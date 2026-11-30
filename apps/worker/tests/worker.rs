@@ -21,6 +21,8 @@ enum Provider {
     Answers,
     /// The vision model answers `UNREADABLE`.
     Unreadable,
+    /// The vision model answers `UNREADABLE` to its first call only: a blank first page.
+    FirstBlank,
     /// Every call fails with 503.
     Down,
 }
@@ -208,6 +210,8 @@ fn handle(
             let content = match provider {
                 Provider::Down => return (503, b"busy".to_vec(), vec![]),
                 Provider::Unreadable => "UNREADABLE",
+                Provider::FirstBlank if s.model_calls == 1 => "UNREADABLE",
+                Provider::FirstBlank => "Hablé con Ana.",
                 Provider::Answers => "Hablé con Ana.",
             };
             let answer = json!({
@@ -332,6 +336,30 @@ fn a_scan_and_a_photo_go_to_the_vision_model_and_report_tokens() {
 }
 
 #[test]
+fn a_blank_page_is_skipped_and_the_rest_of_the_scan_is_read() {
+    let fake = Fake::start(Provider::FirstBlank);
+    let scan = fake.add_job(
+        "pdf",
+        "scan-2-pages.pdf",
+        "application/pdf",
+        fixture("scan-2-pages.pdf"),
+    );
+    fake.run_worker(QUICK);
+
+    let done = fake.complete(&scan);
+    assert_eq!(done["outcome"], "success", "{done}");
+    let text = fake.text(&scan);
+    assert!(
+        text.contains("<!-- страница 1: текст не найден -->"),
+        "{text}"
+    );
+    assert!(
+        text.contains("<!-- страница 2 -->\n\nHablé con Ana."),
+        "{text}"
+    );
+}
+
+#[test]
 fn unreadable_pictures_fail_the_source_with_a_reason() {
     let fake = Fake::start(Provider::Unreadable);
     let scan = fake.add_job("pdf", "scan.pdf", "application/pdf", fixture("scan.pdf"));
@@ -340,7 +368,10 @@ fn unreadable_pictures_fail_the_source_with_a_reason() {
 
     let done = fake.complete(&scan);
     assert_eq!(done["outcome"], "failure");
-    assert_eq!(done["reason"], "не удалось прочитать страницу 1");
+    assert_eq!(
+        done["reason"],
+        "не удалось прочитать PDF: ни на одной странице не нашлось текста"
+    );
     let done = fake.complete(&photo);
     assert_eq!(
         done["reason"],

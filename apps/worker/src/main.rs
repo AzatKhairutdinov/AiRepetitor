@@ -30,6 +30,7 @@ const PHOTO_UNREADABLE: &str = "не удалось прочитать фото:
 const PHOTO_FORMAT: &str = "формат фото не читается";
 const MODEL_UNAVAILABLE: &str = "временная ошибка распознавания";
 const PDF_UNREADABLE: &str = "не удалось прочитать PDF";
+const PDF_NO_TEXT: &str = "не удалось прочитать PDF: ни на одной странице не нашлось текста";
 const MEDIA_UNREADABLE: &str = "не удалось прочитать запись";
 const MEDIA_TOO_LONG: &str = "запись длиннее 2 часов";
 const MEDIA_NO_AUDIO: &str = "в записи нет звука";
@@ -408,22 +409,40 @@ impl Worker {
             .clone()
             .ok_or_else(|| Failure::new("no_pdfium", MODEL_UNAVAILABLE, "pdfium is not loaded"))?;
         let mut rendered = pdf::render_pages(pdfium, bytes);
+        // A blank or illegible page (a back side, a cover) is skipped with a marker, so the rest of
+        // the scan still reaches the Tutor. The Source fails only when no page has text.
         let mut parts = Vec::new();
+        let mut skipped = Vec::new();
         while let Some(event) = rendered.recv().await {
             let number = parts.len() + 1;
-            let page_failed = || format!("не удалось прочитать страницу {number}");
             let jpeg = match event {
                 pdf::Rendered::Unopenable(e) => {
                     return Err(Failure::new("unreadable_pdf", PDF_UNREADABLE, e));
                 }
-                pdf::Rendered::Page(Ok(jpeg)) => jpeg,
+                pdf::Rendered::Page(Ok(jpeg)) => Some(jpeg),
                 pdf::Rendered::Page(Err(e)) => {
-                    return Err(Failure::new("unrenderable_page", page_failed(), e));
+                    self.log.info(
+                        "PDF page not rendered, skipped",
+                        json!({ "source": job.source_id, "page": number, "error": e.to_string() }),
+                    );
+                    None
                 }
             };
-            let text =
-                read_picture(vision, prompt, &jpeg, usage, "unreadable_page", page_failed).await?;
-            parts.push(format!("<!-- страница {number} -->\n\n{text}"));
+            let text = match jpeg {
+                Some(jpeg) => match vision.read(prompt, &jpeg, usage).await {
+                    Ok(Reading::Text(text)) => Some(text),
+                    Ok(Reading::Unreadable) => None,
+                    Err(e) => return Err(Failure::new("vision_unavailable", MODEL_UNAVAILABLE, e)),
+                },
+                None => None,
+            };
+            parts.push(match text {
+                Some(text) => format!("<!-- страница {number} -->\n\n{text}"),
+                None => {
+                    skipped.push(number);
+                    format!("<!-- страница {number}: текст не найден -->")
+                }
+            });
         }
         if parts.is_empty() {
             return Err(Failure::new(
@@ -431,6 +450,19 @@ impl Worker {
                 PDF_UNREADABLE,
                 "the PDF has no pages",
             ));
+        }
+        if skipped.len() == parts.len() {
+            return Err(Failure::new(
+                "unreadable_pdf",
+                PDF_NO_TEXT,
+                "the model found no text on any page",
+            ));
+        }
+        if !skipped.is_empty() {
+            self.log.info(
+                "PDF pages without text skipped",
+                json!({ "source": job.source_id, "pages": skipped }),
+            );
         }
         Ok(Extracted {
             markdown: parts.join("\n\n"),
