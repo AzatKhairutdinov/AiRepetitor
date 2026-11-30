@@ -11,6 +11,9 @@ const api: ProxyOptions = {
 export default defineConfig({
   plugins: [react()],
   server: {
+    // `mise run dev:lan` opens the dev server to the local network under a .local name.
+    host: process.env.DEV_LAN ? "0.0.0.0" : undefined,
+    allowedHosts: [".local"],
     proxy: Object.fromEntries(
       [
         "/health",
