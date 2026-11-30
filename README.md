@@ -12,7 +12,11 @@ Prerequisite: [mise](https://mise.jdx.dev). Everything else is pinned in `mise.t
 mise install        # pinned tools
 mise run setup      # dependencies and git hooks
 mise run dev        # API on :8787, web on :5173 (creates .dev.vars and local D1 first)
+mise run worker     # extraction worker; recordings need ffmpeg in PATH
 ```
+
+- **No ffmpeg on this machine** (Homebrew fails on Intel Macs): `mise run worker:docker` runs the same worker in Docker with ffmpeg and pandoc from Debian.
+- **Open it to the local Wi-Fi:** `mise run dev:lan` in place of `mise run dev` serves `http://repetitor.local:5173` to phones and laptops on the same network (macOS Bonjour; the name is announced while it runs).
 
 ## Everyday commands
 

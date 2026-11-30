@@ -17,6 +17,8 @@ export interface Env {
   WORKER_TOKEN: string;
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
+  /** More browser origins allowed to sign in, comma-separated (e.g. the dev server on the LAN). */
+  BETTER_AUTH_TRUSTED_ORIGINS?: string;
   /** R2 S3 API credentials. When all are set, links point at R2 directly; otherwise at the local storage route. */
   R2_ACCOUNT_ID?: string;
   R2_ACCESS_KEY_ID?: string;
