@@ -43,7 +43,7 @@ export const material = sqliteTable("material", {
   errorReason: text("error_reason"),
   /** Playbook edition fixed when Processing started; every call of this Processing uses it. */
   playbookEdition: text("playbook_edition"),
-  /** Sum of model calls during Processing, in millionths of a dollar. */
+  /** Sum of model calls during Processing (each one is a model_call row), in millionths of a dollar. */
   costMicroUsd: integer("cost_micro_usd").default(0).notNull(),
   /** When Processing ended successfully (topicsReady or noTopics); originals expire 7 days later. */
   processedAt: integer("processed_at", { mode: "timestamp_ms" }),
@@ -207,6 +207,33 @@ export const digestVersion = sqliteTable(
     uniqueIndex("digest_version_topic_number_uq").on(table.topicId, table.number),
     uniqueIndex("digest_version_topic_material_uq").on(table.topicId, table.materialId),
   ],
+);
+
+/** One model call of a Processing, for the Team to see what the money went on. Not shown to the Learner. */
+export const modelCall = sqliteTable(
+  "model_call",
+  {
+    id: text("id").primaryKey(),
+    materialId: text("material_id")
+      .notNull()
+      .references(() => material.id, { onDelete: "cascade" }),
+    /** tutor | methodologist | worker */
+    role: text("role").notNull(),
+    /** A ModelStep of the contract, e.g. digest or transcribe. */
+    step: text("step").notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").default(0).notNull(),
+    outputTokens: integer("output_tokens").default(0).notNull(),
+    /** Part of outputTokens spent reasoning, when the provider reports it. */
+    reasoningTokens: integer("reasoning_tokens").default(0).notNull(),
+    audioMinutes: real("audio_minutes").default(0).notNull(),
+    /** Millionths of a dollar; also added to material.cost_micro_usd in the same batch. */
+    costMicroUsd: integer("cost_micro_usd").default(0).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [index("model_call_material_idx").on(table.materialId)],
 );
 
 /** Check Report: one per check of one draft (Code Checks or Methodologist). Not shown to the Learner. */

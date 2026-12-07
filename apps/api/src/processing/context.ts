@@ -6,14 +6,15 @@ import {
   modelLabel,
   storedLabel,
 } from "@airepetitor/formats/source-labels";
-import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import type { LanguageCode } from "../../../../libs/contract/src/server/api.schemas.ts";
+import type { LanguageCode, ModelStep } from "../../../../libs/contract/src/server/api.schemas.ts";
 import { digestVersion, material, profile, source, sourceText } from "../db/schema.ts";
 import type { Env } from "../env.ts";
 import { languageName } from "../languages.ts";
 import { type ChatMessage, type ModelConfig, chat } from "../models/chat.ts";
 import { type Playbook, loadPlaybook } from "../playbook.ts";
+import { recordCall } from "./costs.ts";
 
 export interface LabelledSource {
   id: string;
@@ -90,21 +91,24 @@ export function labelSources(markdown: string, sources: LabelledSource[]): strin
   });
 }
 
-/** Calls a model and adds the call's cost to the Material. */
+/** Calls a model, records the call under its step and adds its cost to the Material. */
 export async function ask(
   env: Env,
   model: ModelConfig,
   materialId: string,
+  step: ModelStep,
   messages: ChatMessage[],
   json: boolean,
 ): Promise<string> {
   const result = await chat(model, messages, { json });
-  if (result.costMicroUsd > 0) {
-    await drizzle(env.DB)
-      .update(material)
-      .set({ costMicroUsd: sql`${material.costMicroUsd} + ${result.costMicroUsd}` })
-      .where(eq(material.id, materialId));
-  }
+  await recordCall(env, materialId, {
+    step,
+    model: model.model,
+    inputTokens: result.inputTokens,
+    outputTokens: result.outputTokens,
+    reasoningTokens: result.reasoningTokens,
+    costMicroUsd: result.costMicroUsd,
+  });
   return result.text;
 }
 

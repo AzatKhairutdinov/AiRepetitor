@@ -269,6 +269,70 @@ export interface LanguageList {
 }
 
 /**
+ * A step of Processing that calls a model; every call is recorded under one of these.
+ */
+export type ModelStep = typeof ModelStep[keyof typeof ModelStep];
+
+
+export const ModelStep = {
+  split: 'split',
+  reviewSplit: 'reviewSplit',
+  digest: 'digest',
+  update: 'update',
+  revise: 'revise',
+  reviewDigest: 'reviewDigest',
+  reviewUpdate: 'reviewUpdate',
+  textbookEdit: 'textbookEdit',
+  reviewTextbookEdit: 'reviewTextbookEdit',
+  chat: 'chat',
+  transcribe: 'transcribe',
+  vision: 'vision',
+} as const;
+
+/**
+ * Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.
+ */
+export type ModelRole = typeof ModelRole[keyof typeof ModelRole];
+
+
+export const ModelRole = {
+  tutor: 'tutor',
+  methodologist: 'methodologist',
+  worker: 'worker',
+} as const;
+
+/**
+ * Model calls of one step of one Material, summed.
+ */
+export interface StepCost {
+  step: ModelStep;
+  role: ModelRole;
+  /** Models used in this step, as sent to the provider. */
+  models: string[];
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  /** Part of outputTokens the model spent reasoning, when the provider reports it. */
+  reasoningTokens: number;
+  audioMinutes: number;
+  /** Millionths of a dollar. */
+  costMicroUsd: number;
+}
+
+export interface MaterialCost {
+  materialId: string;
+  title?: string;
+  createdAt: string;
+  /** The Material's running total, in millionths of a dollar; equals the sum of its steps. */
+  costMicroUsd: number;
+  steps: StepCost[];
+}
+
+export interface MaterialCostList {
+  items: MaterialCost[];
+}
+
+/**
  * Everything the Learner sent the Tutor in one upload.
  */
 export interface MaterialSummary {

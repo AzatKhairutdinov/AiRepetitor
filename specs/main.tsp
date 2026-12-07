@@ -503,3 +503,67 @@ model CodeChecks {
 @route("/team/checks")
 @get
 op teamGetChecks(): CodeChecks | UnauthorizedError | ForbiddenError;
+
+/** A step of Processing that calls a model; every call is recorded under one of these. */
+union ModelStep {
+  "split",
+  "reviewSplit",
+  "digest",
+  "update",
+  "revise",
+  "reviewDigest",
+  "reviewUpdate",
+  "textbookEdit",
+  "reviewTextbookEdit",
+  "chat",
+  "transcribe",
+  "vision",
+}
+
+/** Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts. */
+union ModelRole {
+  "tutor",
+  "methodologist",
+  "worker",
+}
+
+/** Model calls of one step of one Material, summed. */
+model StepCost {
+  step: ModelStep;
+  role: ModelRole;
+
+  /** Models used in this step, as sent to the provider. */
+  models: string[];
+
+  calls: int32;
+  inputTokens: int64;
+  outputTokens: int64;
+
+  /** Part of outputTokens the model spent reasoning, when the provider reports it. */
+  reasoningTokens: int64;
+
+  audioMinutes: float64;
+
+  /** Millionths of a dollar. */
+  costMicroUsd: int64;
+}
+
+model MaterialCost {
+  materialId: string;
+  title?: string;
+  createdAt: utcDateTime;
+
+  /** The Material's running total, in millionths of a dollar; equals the sum of its steps. */
+  costMicroUsd: int64;
+
+  steps: StepCost[];
+}
+
+model MaterialCostList {
+  items: MaterialCost[];
+}
+
+/** The latest Materials of every Learner with their model costs by step. */
+@route("/team/costs")
+@get
+op teamListCosts(): MaterialCostList | UnauthorizedError | ForbiddenError;

@@ -285,6 +285,27 @@ export const TeamGetChecksResponse = zod.object({
 }).describe('Code Checks of the Playbook (content/checks.yaml), validated by this model at generation.')
 
 
+export const TeamListCostsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "materialId": zod.string(),
+  "title": zod.string().optional(),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "costMicroUsd": zod.int().describe('The Material\'s running total, in millionths of a dollar; equals the sum of its steps.'),
+  "steps": zod.array(zod.object({
+  "step": zod.enum(['split', 'reviewSplit', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision']).describe('A step of Processing that calls a model; every call is recorded under one of these.'),
+  "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
+  "models": zod.array(zod.string()).describe('Models used in this step, as sent to the provider.'),
+  "calls": zod.int(),
+  "inputTokens": zod.int(),
+  "outputTokens": zod.int(),
+  "reasoningTokens": zod.int().describe('Part of outputTokens the model spent reasoning, when the provider reports it.'),
+  "audioMinutes": zod.number(),
+  "costMicroUsd": zod.int().describe('Millionths of a dollar.')
+}).describe('Model calls of one step of one Material, summed.'))
+}))
+})
+
+
 export const TeamListFlowsResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string().describe('Machine id in libs/flows.'),

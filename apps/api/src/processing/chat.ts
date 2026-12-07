@@ -178,6 +178,7 @@ async function compose(
         env,
         tutorModel(env),
         materialId,
+        "chat",
         [
           { role: "system", content: system },
           { role: "user", content: user },

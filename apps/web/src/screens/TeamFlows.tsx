@@ -100,6 +100,9 @@ export function TeamFlows() {
     <main>
       <h1>Схемы процессов</h1>
       <p>
+        <Link to="/team/costs">Цена обработки</Link>
+      </p>
+      <p>
         {Object.values(OWNERS).map((o) => (
           <span
             key={o.label}
