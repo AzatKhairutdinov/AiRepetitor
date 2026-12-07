@@ -504,7 +504,7 @@ model CodeChecks {
 @get
 op teamGetChecks(): CodeChecks | UnauthorizedError | ForbiddenError;
 
-/** A step of Processing that calls a model; every call is recorded under one of these. */
+/** Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these. */
 union ModelStep {
   "split",
   "reviewSplit",
@@ -553,10 +553,32 @@ model MaterialCost {
   title?: string;
   createdAt: utcDateTime;
 
-  /** The Material's running total, in millionths of a dollar; equals the sum of its steps. */
+  /**
+   * The Material's running total, in millionths of a dollar. Equals the sum of its steps for
+   * Materials processed since calls are recorded one by one; older ones have the total only.
+   */
   costMicroUsd: int64;
 
   steps: StepCost[];
+
+  /** Every recorded call, oldest first. */
+  calls: ModelCall[];
+}
+
+/** One recorded model call. */
+model ModelCall {
+  step: ModelStep;
+  role: ModelRole;
+  `model`: string;
+  inputTokens: int64;
+  outputTokens: int64;
+  reasoningTokens: int64;
+  audioMinutes: float64;
+
+  /** Millionths of a dollar. */
+  costMicroUsd: int64;
+
+  createdAt: utcDateTime;
 }
 
 model MaterialCostList {

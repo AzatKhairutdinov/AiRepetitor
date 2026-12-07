@@ -1,6 +1,6 @@
 // Every model call of a Processing is recorded as a model_call row and added to the Material's
 // running total in the same batch, so the two never disagree.
-import { desc, inArray, min, sql } from "drizzle-orm";
+import { asc, desc, eq, inArray, min, sql } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
   MaterialCost,
@@ -63,7 +63,7 @@ export function costStatements(
           d
             .update(material)
             .set({ costMicroUsd: sql`${material.costMicroUsd} + ${total}` })
-            .where(sql`${material.id} = ${materialId}`),
+            .where(eq(material.id, materialId)),
         ]
       : []),
   ];
@@ -76,7 +76,7 @@ export async function recordCall(env: Env, materialId: string, call: ModelCallRe
   await d.batch([first!, ...rest]);
 }
 
-/** How many of the latest Materials the Team sees. */
+/** How many of the latest Materials the Team sees; their ids are bound parameters, and D1 takes 100. */
 const LATEST_MATERIALS = 50;
 
 /** The latest Materials of every Learner, newest first, with their calls summed by step. */
@@ -115,6 +115,16 @@ export async function listCosts(env: Env): Promise<MaterialCost[]> {
     )
     .groupBy(modelCall.materialId, modelCall.step, modelCall.role)
     .orderBy(min(modelCall.createdAt));
+  const calls = await d
+    .select()
+    .from(modelCall)
+    .where(
+      inArray(
+        modelCall.materialId,
+        materials.map((m) => m.id),
+      ),
+    )
+    .orderBy(asc(modelCall.createdAt));
   return materials.map((m) => ({
     materialId: m.id,
     ...(m.title ? { title: m.title } : {}),
@@ -132,6 +142,19 @@ export async function listCosts(env: Env): Promise<MaterialCost[]> {
         reasoningTokens: r.reasoningTokens,
         audioMinutes: r.audioMinutes,
         costMicroUsd: r.costMicroUsd,
+      })),
+    calls: calls
+      .filter((c) => c.materialId === m.id)
+      .map((c) => ({
+        step: c.step as ModelStep,
+        role: c.role as ModelRole,
+        model: c.model,
+        inputTokens: c.inputTokens,
+        outputTokens: c.outputTokens,
+        reasoningTokens: c.reasoningTokens,
+        audioMinutes: c.audioMinutes,
+        costMicroUsd: c.costMicroUsd,
+        createdAt: c.createdAt.toISOString(),
       })),
   }));
 }

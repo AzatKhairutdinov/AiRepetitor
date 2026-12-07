@@ -370,10 +370,10 @@ export async function completeJob(
   return "ok";
 }
 
-/** The worker's report as model calls: minutes of audio are a transcription, tokens are vision. */
+/** The worker's report as model calls: a report with audio minutes is a transcription, else vision. */
 function workerCalls(usage: CompleteJobRequest["usage"]): ModelCallRecord[] {
   return (usage ?? []).map((u) => ({
-    step: u.audioMinutes ? "transcribe" : "vision",
+    step: u.audioMinutes === undefined ? "vision" : "transcribe",
     model: u.model,
     inputTokens: u.inputTokens ?? 0,
     outputTokens: u.outputTokens ?? 0,

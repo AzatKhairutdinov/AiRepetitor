@@ -73,6 +73,27 @@ function MaterialCosts({ m }: { m: MaterialCost }) {
           </tbody>
         </table>
       )}
+      {m.calls.length > 0 && (
+        <details>
+          <summary>Вызовы по одному ({m.calls.length})</summary>
+          <table>
+            <tbody>
+              {m.calls.map((c, i) => (
+                <tr key={i}>
+                  <td>{new Date(c.createdAt).toLocaleTimeString("ru-RU")}</td>
+                  <td>{STEPS[c.step]}</td>
+                  <td>{c.model}</td>
+                  <td style={cell}>{thousands(c.inputTokens)}</td>
+                  <td style={cell}>{thousands(c.outputTokens)}</td>
+                  <td style={cell}>{thousands(c.reasoningTokens)}</td>
+                  <td style={cell}>{c.audioMinutes ? c.audioMinutes.toFixed(1) : ""}</td>
+                  <td style={cell}>{usd(c.costMicroUsd)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
     </section>
   );
 }

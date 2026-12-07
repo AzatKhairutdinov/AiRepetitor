@@ -209,7 +209,7 @@ export const digestVersion = sqliteTable(
   ],
 );
 
-/** One model call of a Processing, for the Team to see what the money went on. Not shown to the Learner. */
+/** One model call made for a Material (its Processing or Chat), for the Team to see what the money went on. Not shown to the Learner. */
 export const modelCall = sqliteTable(
   "model_call",
   {
