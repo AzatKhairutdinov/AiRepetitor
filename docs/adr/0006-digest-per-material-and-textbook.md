@@ -1,0 +1,7 @@
+# One immutable Digest per Material; a Textbook per Profile collects the system
+
+A Material gets exactly one Digest. It retells the whole Material and is never edited afterwards; only reprocessing the same Material at the Learner's request replaces it. Everything that accumulates across Materials goes to the Textbook, one per Profile: Sections (fixed by the Playbook, the same for every language) → Topics → Entries, where an Entry keeps differing explanations as separate Angles. The Textbook is built only from Digests, shows only current content (no lesson links, timecodes or change history), and after each Digest the Tutor edits only the Entries that Material touched, one Material at a time in upload order. A failed Textbook update does not fail the Material.
+
+**Why:** the earlier per-Topic Digest, rewritten by every new Material, lost what each lesson actually said and made "what did we cover on Tuesday" unanswerable, while still not giving a systematic overview (verbs and tenses stayed scattered across Topics). Splitting the two jobs keeps the lesson record stable and lets the overview be reorganised freely.
+
+**Considered options:** keeping per-Topic Digests and appending to them (the old model); a Textbook with full provenance and history visible to the Learner (rejected as noise: provenance stays internal for checks only). The Section scheme "Sounds and writing / Grammar / Speech functions / Vocabulary by theme" was chosen from three variants in `docs/research/textbook-structure.md`.
