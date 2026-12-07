@@ -73,6 +73,7 @@ export type GetSourceTextContext<E extends Env = any> = Context<E, '/sources/:so
  sourceId: string,
  }, } }>
 export type TeamGetChecksContext<E extends Env = any> = Context<E, '/team/checks'>
+export type TeamListCostsContext<E extends Env = any> = Context<E, '/team/costs'>
 export type TeamListFlowsContext<E extends Env = any> = Context<E, '/team/flows'>
 export type GetTopicContext<E extends Env = any> = Context<E, '/topics/:topicId', { in: { param: {
  topicId: string,

@@ -17,6 +17,8 @@ export interface ChatResult {
   text: string;
   inputTokens: number;
   outputTokens: number;
+  /** Part of outputTokens spent reasoning, when the provider reports it. */
+  reasoningTokens: number;
   /** Cost of this call in millionths of a dollar. */
   costMicroUsd: number;
 }
@@ -64,7 +66,11 @@ export async function chat(
     }
     const body = (await res.json()) as {
       choices?: { message?: { content?: string | null } }[];
-      usage?: { prompt_tokens?: number; completion_tokens?: number };
+      usage?: {
+        prompt_tokens?: number;
+        completion_tokens?: number;
+        completion_tokens_details?: { reasoning_tokens?: number | null } | null;
+      };
     };
     const text = body.choices?.[0]?.message?.content ?? "";
     if (!text.trim()) {
@@ -77,6 +83,7 @@ export async function chat(
       text,
       inputTokens,
       outputTokens,
+      reasoningTokens: body.usage?.completion_tokens_details?.reasoning_tokens ?? 0,
       costMicroUsd: costMicroUsd(config.model, inputTokens, outputTokens),
     };
   }

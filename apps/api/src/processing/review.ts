@@ -105,6 +105,7 @@ export async function reviewDigest(
       env,
       methodologistModel(env),
       materialId,
+      previous ? "reviewUpdate" : "reviewDigest",
       [
         {
           role: "system",
@@ -162,6 +163,7 @@ export async function reviewTopics(
       env,
       methodologistModel(env),
       materialId,
+      "reviewSplit",
       [
         {
           role: "system",

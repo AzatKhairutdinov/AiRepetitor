@@ -447,6 +447,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ForbiddenError'
+  /team/costs:
+    get:
+      operationId: teamListCosts
+      description: The latest Materials of every Learner with their model costs by step.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaterialCostList'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
   /team/flows:
     get:
       operationId: teamListFlows
@@ -843,6 +867,46 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MaterialTopic'
+    MaterialCost:
+      type: object
+      required:
+        - materialId
+        - createdAt
+        - costMicroUsd
+        - steps
+        - calls
+      properties:
+        materialId:
+          type: string
+        title:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        costMicroUsd:
+          type: integer
+          format: int64
+          description: |-
+            The Material's running total, in millionths of a dollar. Equals the sum of its steps for
+            Materials processed since calls are recorded one by one; older ones have the total only.
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/StepCost'
+        calls:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelCall'
+          description: Every recorded call, oldest first.
+    MaterialCostList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MaterialCost'
     MaterialList:
       type: object
       required:
@@ -929,6 +993,68 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Message'
+    ModelCall:
+      type: object
+      required:
+        - step
+        - role
+        - model
+        - inputTokens
+        - outputTokens
+        - reasoningTokens
+        - audioMinutes
+        - costMicroUsd
+        - createdAt
+      properties:
+        step:
+          $ref: '#/components/schemas/ModelStep'
+        role:
+          $ref: '#/components/schemas/ModelRole'
+        model:
+          type: string
+        inputTokens:
+          type: integer
+          format: int64
+        outputTokens:
+          type: integer
+          format: int64
+        reasoningTokens:
+          type: integer
+          format: int64
+        audioMinutes:
+          type: number
+          format: double
+        costMicroUsd:
+          type: integer
+          format: int64
+          description: Millionths of a dollar.
+        createdAt:
+          type: string
+          format: date-time
+      description: One recorded model call.
+    ModelRole:
+      type: string
+      enum:
+        - tutor
+        - methodologist
+        - worker
+      description: 'Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'
+    ModelStep:
+      type: string
+      enum:
+        - split
+        - reviewSplit
+        - digest
+        - update
+        - revise
+        - reviewDigest
+        - reviewUpdate
+        - textbookEdit
+        - reviewTextbookEdit
+        - chat
+        - transcribe
+        - vision
+      description: Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.
     ModelUsage:
       type: object
       required:
@@ -1086,6 +1212,49 @@ components:
             type: string
           description: Headers the PUT must carry.
       description: Where the browser PUTs one file.
+    StepCost:
+      type: object
+      required:
+        - step
+        - role
+        - models
+        - calls
+        - inputTokens
+        - outputTokens
+        - reasoningTokens
+        - audioMinutes
+        - costMicroUsd
+      properties:
+        step:
+          $ref: '#/components/schemas/ModelStep'
+        role:
+          $ref: '#/components/schemas/ModelRole'
+        models:
+          type: array
+          items:
+            type: string
+          description: Models used in this step, as sent to the provider.
+        calls:
+          type: integer
+          format: int32
+        inputTokens:
+          type: integer
+          format: int64
+        outputTokens:
+          type: integer
+          format: int64
+        reasoningTokens:
+          type: integer
+          format: int64
+          description: Part of outputTokens the model spent reasoning, when the provider reports it.
+        audioMinutes:
+          type: number
+          format: double
+        costMicroUsd:
+          type: integer
+          format: int64
+          description: Millionths of a dollar.
+      description: Model calls of one step of one Material, summed.
     Topic:
       type: object
       required:

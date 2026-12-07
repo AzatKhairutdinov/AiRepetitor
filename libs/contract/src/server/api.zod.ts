@@ -285,6 +285,38 @@ export const TeamGetChecksResponse = zod.object({
 }).describe('Code Checks of the Playbook (content/checks.yaml), validated by this model at generation.')
 
 
+export const TeamListCostsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "materialId": zod.string(),
+  "title": zod.string().optional(),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "costMicroUsd": zod.int().describe('The Material\'s running total, in millionths of a dollar. Equals the sum of its steps for\nMaterials processed since calls are recorded one by one; older ones have the total only.'),
+  "steps": zod.array(zod.object({
+  "step": zod.enum(['split', 'reviewSplit', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision']).describe('Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.'),
+  "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
+  "models": zod.array(zod.string()).describe('Models used in this step, as sent to the provider.'),
+  "calls": zod.int(),
+  "inputTokens": zod.int(),
+  "outputTokens": zod.int(),
+  "reasoningTokens": zod.int().describe('Part of outputTokens the model spent reasoning, when the provider reports it.'),
+  "audioMinutes": zod.number(),
+  "costMicroUsd": zod.int().describe('Millionths of a dollar.')
+}).describe('Model calls of one step of one Material, summed.')),
+  "calls": zod.array(zod.object({
+  "step": zod.enum(['split', 'reviewSplit', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision']).describe('Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.'),
+  "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
+  "model": zod.string(),
+  "inputTokens": zod.int(),
+  "outputTokens": zod.int(),
+  "reasoningTokens": zod.int(),
+  "audioMinutes": zod.number(),
+  "costMicroUsd": zod.int().describe('Millionths of a dollar.'),
+  "createdAt": zod.iso.datetime({"offset":true})
+}).describe('One recorded model call.')).describe('Every recorded call, oldest first.')
+}))
+})
+
+
 export const TeamListFlowsResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string().describe('Machine id in libs/flows.'),

@@ -503,3 +503,89 @@ model CodeChecks {
 @route("/team/checks")
 @get
 op teamGetChecks(): CodeChecks | UnauthorizedError | ForbiddenError;
+
+/** Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these. */
+union ModelStep {
+  "split",
+  "reviewSplit",
+  "digest",
+  "update",
+  "revise",
+  "reviewDigest",
+  "reviewUpdate",
+  "textbookEdit",
+  "reviewTextbookEdit",
+  "chat",
+  "transcribe",
+  "vision",
+}
+
+/** Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts. */
+union ModelRole {
+  "tutor",
+  "methodologist",
+  "worker",
+}
+
+/** Model calls of one step of one Material, summed. */
+model StepCost {
+  step: ModelStep;
+  role: ModelRole;
+
+  /** Models used in this step, as sent to the provider. */
+  models: string[];
+
+  calls: int32;
+  inputTokens: int64;
+  outputTokens: int64;
+
+  /** Part of outputTokens the model spent reasoning, when the provider reports it. */
+  reasoningTokens: int64;
+
+  audioMinutes: float64;
+
+  /** Millionths of a dollar. */
+  costMicroUsd: int64;
+}
+
+model MaterialCost {
+  materialId: string;
+  title?: string;
+  createdAt: utcDateTime;
+
+  /**
+   * The Material's running total, in millionths of a dollar. Equals the sum of its steps for
+   * Materials processed since calls are recorded one by one; older ones have the total only.
+   */
+  costMicroUsd: int64;
+
+  steps: StepCost[];
+
+  /** Every recorded call, oldest first. */
+  calls: ModelCall[];
+}
+
+/** One recorded model call. */
+model ModelCall {
+  step: ModelStep;
+  role: ModelRole;
+  `model`: string;
+  inputTokens: int64;
+  outputTokens: int64;
+  reasoningTokens: int64;
+  audioMinutes: float64;
+
+  /** Millionths of a dollar. */
+  costMicroUsd: int64;
+
+  createdAt: utcDateTime;
+}
+
+model MaterialCostList {
+  items: MaterialCost[];
+}
+
+/** The latest Materials of every Learner with their model costs by step. */
+@route("/team/costs")
+@get
+op teamListCosts(): MaterialCostList | UnauthorizedError | ForbiddenError;

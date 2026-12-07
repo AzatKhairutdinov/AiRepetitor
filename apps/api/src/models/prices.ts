@@ -35,14 +35,12 @@ function audioCostMicroUsd(model: string, minutes: number): number {
   return Math.round(price * minutes * 1_000_000);
 }
 
-/** What the worker reported spending on one job, in millionths of a dollar. */
-export function usageCostMicroUsd(usage: readonly ModelUsage[] | undefined): number {
-  return (usage ?? []).reduce((sum, u) => {
-    const tokens =
-      u.inputTokens || u.outputTokens
-        ? costMicroUsd(u.model, u.inputTokens ?? 0, u.outputTokens ?? 0)
-        : 0;
-    const audio = u.audioMinutes ? audioCostMicroUsd(u.model, u.audioMinutes) : 0;
-    return sum + tokens + audio;
-  }, 0);
+/** What the worker reported spending on one model of one job, in millionths of a dollar. */
+export function usageCostMicroUsd(u: ModelUsage): number {
+  const tokens =
+    u.inputTokens || u.outputTokens
+      ? costMicroUsd(u.model, u.inputTokens ?? 0, u.outputTokens ?? 0)
+      : 0;
+  const audio = u.audioMinutes ? audioCostMicroUsd(u.model, u.audioMinutes) : 0;
+  return tokens + audio;
 }

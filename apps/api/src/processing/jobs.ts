@@ -10,7 +10,7 @@ import {
   sourceExtraction,
 } from "@airepetitor/flows";
 import { isMedia } from "@airepetitor/formats";
-import { and, asc, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type {
   CompleteJobRequest,
@@ -20,6 +20,7 @@ import type {
 import { flowTransition, job, material, source, sourceText } from "../db/schema.ts";
 import type { Env } from "../env.ts";
 import { usageCostMicroUsd } from "../models/prices.ts";
+import { type ModelCallRecord, costStatements } from "./costs.ts";
 import { loadPlaybook } from "../playbook.ts";
 import type { Storage } from "../storage.ts";
 import { transitionRow } from "./flowStore.ts";
@@ -326,7 +327,6 @@ export async function completeJob(
 
   // One transaction, so the job never looks finished without its Source, text and cost.
   const { from, to } = step(row, { type: ok ? "SUCCEED" : "FAIL" });
-  const cost = usageCostMicroUsd(body.usage);
   await d.batch([
     d
       .update(job)
@@ -350,14 +350,7 @@ export async function completeJob(
         event: ok ? "SUCCEED" : "FAIL",
       }),
     ),
-    ...(cost > 0
-      ? [
-          d
-            .update(material)
-            .set({ costMicroUsd: sql`${material.costMicroUsd} + ${cost}` })
-            .where(eq(material.id, src.materialId)),
-        ]
-      : []),
+    ...costStatements(d, src.materialId, workerCalls(body.usage)),
     ...(ok
       ? [
           d
@@ -375,4 +368,16 @@ export async function completeJob(
 
   await wake();
   return "ok";
+}
+
+/** The worker's report as model calls: a report with audio minutes is a transcription, else vision. */
+function workerCalls(usage: CompleteJobRequest["usage"]): ModelCallRecord[] {
+  return (usage ?? []).map((u) => ({
+    step: u.audioMinutes === undefined ? "vision" : "transcribe",
+    model: u.model,
+    inputTokens: u.inputTokens ?? 0,
+    outputTokens: u.outputTokens ?? 0,
+    audioMinutes: u.audioMinutes ?? 0,
+    costMicroUsd: usageCostMicroUsd(u),
+  }));
 }

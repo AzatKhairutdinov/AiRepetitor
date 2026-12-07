@@ -18,6 +18,7 @@ import type {
   Health,
   LanguageList,
   Material,
+  MaterialCostList,
   MaterialList,
   MessageList,
   NotFoundError,
@@ -903,6 +904,61 @@ export const teamGetChecks = async ( options?: RequestInit): Promise<teamGetChec
 
   const data: teamGetChecksResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as teamGetChecksResponse
+}
+
+
+
+export type teamListCostsResponse200 = {
+  data: MaterialCostList
+  status: 200
+}
+
+export type teamListCostsResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type teamListCostsResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamListCostsResponseSuccess = (teamListCostsResponse200) & {
+  headers: Headers;
+};
+export type teamListCostsResponseError = (teamListCostsResponse401 | teamListCostsResponse403) & {
+  headers: Headers;
+};
+
+export type teamListCostsResponse = (teamListCostsResponseSuccess | teamListCostsResponseError)
+
+export const getTeamListCostsUrl = () => {
+
+
+
+
+  return `/team/costs`
+}
+
+/**
+ * The latest Materials of every Learner with their model costs by step.
+ */
+export const teamListCosts = async ( options?: RequestInit): Promise<teamListCostsResponse> => {
+
+  const res = await fetch(getTeamListCostsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: teamListCostsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamListCostsResponse
 }
 
 

@@ -25,6 +25,7 @@ import { listTopicsHandlers } from '../../../../apps/api/src/handlers/listTopics
 import { retrySourceHandlers } from '../../../../apps/api/src/handlers/retrySource';
 import { getSourceTextHandlers } from '../../../../apps/api/src/handlers/getSourceText';
 import { teamGetChecksHandlers } from '../../../../apps/api/src/handlers/teamGetChecks';
+import { teamListCostsHandlers } from '../../../../apps/api/src/handlers/teamListCosts';
 import { teamListFlowsHandlers } from '../../../../apps/api/src/handlers/teamListFlows';
 import { getTopicHandlers } from '../../../../apps/api/src/handlers/getTopic';
 import { workerClaimJobHandlers } from '../../../../apps/api/src/handlers/workerClaimJob';
@@ -104,6 +105,12 @@ const app = new Hono()
  */
 
   .get('/team/checks', ...teamGetChecksHandlers)
+
+/**
+ * The latest Materials of every Learner with their model costs by step.
+ */
+
+  .get('/team/costs', ...teamListCostsHandlers)
 
 
   .get('/team/flows', ...teamListFlowsHandlers)

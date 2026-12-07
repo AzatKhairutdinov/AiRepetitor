@@ -57,6 +57,7 @@ export async function splitTopics(
       env,
       tutorModel(env),
       materialId,
+      "split",
       [
         {
           role: "system",
@@ -171,6 +172,7 @@ export async function writeDraft(
       env,
       tutorModel(env),
       materialId,
+      previous ? "update" : "digest",
       [
         {
           role: "system",
@@ -217,6 +219,7 @@ export async function reviseDraft(
       env,
       tutorModel(env),
       materialId,
+      "revise",
       [
         {
           role: "system",
