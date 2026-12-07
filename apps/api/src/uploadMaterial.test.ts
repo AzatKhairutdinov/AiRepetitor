@@ -28,77 +28,57 @@ const putInit = (headers: Record<string, string>): RequestInit => ({
 
 // --- Fake model provider -----------------------------------------------------------------------
 
-type Role =
-  | "split"
-  | "reviewSplit"
-  | "digest"
-  | "revise"
-  | "update"
-  | "reviewDigest"
-  | "reviewUpdate"
-  | "chat";
+type Role = "digest" | "revise" | "reviewDigest" | "chat";
 
 /** The first line of each Playbook instruction tells the roles apart. */
 const ROLE_BY_HEADING: Record<string, Role> = {
-  "# Репетитор: деление на Темы": "split",
-  "# Методист: проверка деления на Темы": "reviewSplit",
   "# Репетитор: Конспект": "digest",
   "# Репетитор: правка Конспекта": "revise",
-  "# Репетитор: новая версия Конспекта": "update",
   "# Методист: проверка Конспекта": "reviewDigest",
-  "# Методист: проверка новой версии Конспекта": "reviewUpdate",
   "# Репетитор: Реплика в Чате": "chat",
 };
 
-/** A Digest that passes every Code Check; `extra` lands in «Главное». */
-const digest = (labels: string, extra = "") => `# Pretérito indefinido
-
-## Коротко
-
-Прошедшее время для законченных действий ${labels}.
-
-## Главное
-
-- Окончания: -é и -í ${labels}.${extra ? `\n- ${extra}` : ""}
-
-## Примеры
-
-- Hablé con Ana. — Я поговорил с Аней ${labels}.
-
-## Частые ошибки
-
-- Путают с другим прошедшим временем.
-
-## Связанные темы
-
-- Pretérito imperfecto.
-
-## Источники
-
-- ${labels}
-`;
+/** A Digest that passes every Code Check; `about` overrides «О чём материал». */
+const digest = (about = "Прошедшее время для законченных действий.") =>
+  JSON.stringify({
+    about,
+    map: [{ title: "Окончания", blockId: "b1" }],
+    blocks: [
+      {
+        id: "b1",
+        title: "Окончания",
+        rules: ["У глаголов на -ar окончание -é."],
+        table: {
+          columns: ["Лицо", "Форма"],
+          rows: [
+            [
+              { segments: [{ text: "yo", changed: false }] },
+              {
+                segments: [
+                  { text: "habl", changed: false },
+                  { text: "é", changed: true },
+                ],
+              },
+            ],
+          ],
+        },
+        examples: [{ target: "Hablé con Ana.", translation: "Я поговорил с Аней." }],
+      },
+    ],
+    // Strict mode sends null for a missing optional field.
+    mistakes: [{ wrong: "Yo hablo ayer.", right: "Yo hablé ayer.", note: null }],
+    words: [{ word: "ayer", translation: "вчера" }],
+  });
 
 const PASSED = JSON.stringify({ passed: true, errors: [] });
-const topicsAnswer = (...topics: { title: string; existingTopicId?: string | null }[]) =>
-  JSON.stringify({
-    topics: topics.map((t) => ({
-      title: t.title,
-      description: "Одна тема испанского.",
-      existingTopicId: t.existingTopicId ?? null,
-    })),
-  });
 
 /** `DOWN` answers 400, which the model client does not retry. */
 type Reply = string | "DOWN";
 
 const DEFAULTS: Record<Role, (user: string) => Reply> = {
-  split: () => topicsAnswer({ title: "Pretérito indefinido" }),
-  reviewSplit: () => PASSED,
-  digest: () => digest("[S1]"),
-  revise: () => digest("[S1]"),
-  update: () => digest("[P1] [S1]", "Неправильные глаголы: fui, tuve [S1]."),
+  digest: () => digest(),
+  revise: () => digest(),
   reviewDigest: () => PASSED,
-  reviewUpdate: () => PASSED,
   // Echo the event, so a test sees which Message it was.
   chat: (user) => `Реплика: ${/^Событие: (.+)\.$/m.exec(user)?.[1] ?? "?"}`,
 };
@@ -534,7 +514,7 @@ describe("Worker protocol", () => {
 });
 
 describe("Обработка", () => {
-  it("turns a read Material into Topics with Digest v1, tells about it in the Chat, and adds up cost", async () => {
+  it("turns a read Material into one Digest, tells about it in the Chat, and adds up cost", async () => {
     const learner = await signUp();
     const profileId = await profileOf(learner);
     const materialId = await upload(learner, profileId, ["lesson.txt"]);
@@ -547,18 +527,21 @@ describe("Обработка", () => {
     await workflows.settle();
 
     const material = await materialOf(learner, materialId);
-    expect(material.status).toBe("topicsReady");
-    expect(material.topics).toEqual([expect.objectContaining({ mark: "new" })]);
-    const topic = await learner.json(`/topics/${material.topics[0].id}`);
-    expect(topic.digest.version).toBe(1);
-    expect(topic.digest.markdown).toContain(`[[source:${material.sources[0].id}]]`);
-    expect(topic.sources).toEqual([expect.objectContaining({ fileName: "lesson.txt" })]);
+    expect(material.status).toBe("digestReady");
+    expect(material.topics).toEqual([]);
+    const saved = await learner.json(`/materials/${materialId}/digest`);
+    const { mistakes, ...rest } = JSON.parse(digest());
+    // The null the model sent for a missing optional field is left out.
+    expect(saved).toEqual({
+      ...rest,
+      mistakes: [{ wrong: mistakes[0].wrong, right: mistakes[0].right }],
+    });
 
     const chat = await chatOf(learner, materialId);
     expect(chat).toEqual([
       "Реплика: Материал принят",
       "Реплика: Исходник прочитан",
-      "Реплика: Темы найдены",
+      "Реплика: Конспект готов",
     ]);
 
     // Cost is not part of the API yet (the Team will see it later); read it where it is kept.
@@ -574,12 +557,12 @@ describe("Обработка", () => {
   });
 
   it("revises a draft that fails the Code Checks before the Methodologist sees it", async () => {
-    models.queued.digest = [digest("[S1]").replace("## Примеры", "## Пример")];
+    models.queued.digest = [digest("Данный материал о прошедшем времени.")];
     const learner = await signUp();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     await work();
 
-    expect((await materialOf(learner, materialId)).status).toBe("topicsReady");
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
     expect(models.calls.filter((r) => r === "revise")).toHaveLength(1);
     expect(models.calls.indexOf("revise")).toBeLessThan(models.calls.indexOf("reviewDigest"));
   });
@@ -592,49 +575,9 @@ describe("Обработка", () => {
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     await work();
 
-    expect((await materialOf(learner, materialId)).status).toBe("topicsReady");
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
     expect(models.calls.filter((r) => r === "revise")).toHaveLength(1);
     expect(models.calls.filter((r) => r === "reviewDigest")).toHaveLength(2);
-  });
-
-  it("splits again after a «тема» error from the Methodologist", async () => {
-    models.queued.reviewSplit = [
-      JSON.stringify({ passed: false, errors: [{ kind: "тема", quote: "…", fix: "Разделите." }] }),
-    ];
-    const learner = await signUp();
-    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
-    await work();
-
-    expect((await materialOf(learner, materialId)).status).toBe("topicsReady");
-    expect(models.calls.filter((r) => r === "split")).toHaveLength(2);
-  });
-
-  it("gives a known Topic Digest v2 marked «дополнена»", async () => {
-    const learner = await signUp();
-    const profileId = await profileOf(learner);
-    const first = await materialOf(
-      learner,
-      await upload(learner, profileId, ["lesson1.txt"]).then(async (id) => {
-        await work();
-        return id;
-      }),
-    );
-    const topicId = first.topics[0].id;
-
-    models.queued.split = [
-      topicsAnswer({ title: "Pretérito indefinido", existingTopicId: topicId }),
-    ];
-    const secondId = await upload(learner, profileId, ["lesson2.txt"]);
-    await work();
-
-    const second = await materialOf(learner, secondId);
-    expect(second.topics).toEqual([expect.objectContaining({ id: topicId, mark: "extended" })]);
-    const topic = await learner.json(`/topics/${topicId}`);
-    expect(topic.digest.version).toBe(2);
-    expect(topic.digest.markdown).toContain(`[[source:${first.sources[0].id}]]`);
-    expect(topic.digest.markdown).toContain(`[[source:${second.sources[0].id}]]`);
-    const chat = await chatOf(learner, secondId);
-    expect(chat).toContain("Реплика: Тема дополнена");
   });
 
   it("goes on with the Sources that were read when some fail", async () => {
@@ -643,7 +586,7 @@ describe("Обработка", () => {
     await work({ "bad.txt": "не удалось прочитать документ" });
 
     const material = await materialOf(learner, materialId);
-    expect(material.status).toBe("topicsReady");
+    expect(material.status).toBe("digestReady");
     expect(
       material.sources.find((s: { fileName: string }) => s.fileName === "bad.txt"),
     ).toMatchObject({ status: "failed", errorReason: "не удалось прочитать документ" });
@@ -663,17 +606,6 @@ describe("Обработка", () => {
     });
   });
 
-  it("ends «без тем» when there is no study content", async () => {
-    models.queued.split = [topicsAnswer()];
-    const learner = await signUp();
-    const materialId = await upload(learner, await profileOf(learner), ["receipt.txt"]);
-    await work();
-
-    expect((await materialOf(learner, materialId)).status).toBe("noTopics");
-    const chat = await chatOf(learner, materialId);
-    expect(chat.at(-1)).toBe("Реплика: Без тем");
-  });
-
   it("goes on from the failed step after «Повторить»", async () => {
     const learner = await signUp();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
@@ -690,7 +622,7 @@ describe("Обработка", () => {
     const retried = await learner.call(`/materials/${materialId}/retry`, post());
     expect(retried.status).toBe(200);
     await workflows.settle();
-    expect((await materialOf(learner, materialId)).status).toBe("topicsReady");
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
   });
 
   it("processes the Materials of one Profile one at a time", async () => {
@@ -708,13 +640,13 @@ describe("Обработка", () => {
     await workflows.settle();
     await work();
 
-    expect((await materialOf(learner, first)).status).toBe("topicsReady");
-    expect((await materialOf(learner, second)).status).toBe("topicsReady");
+    expect((await materialOf(learner, first)).status).toBe("digestReady");
+    expect((await materialOf(learner, second)).status).toBe("digestReady");
   });
 });
 
 describe("Удаление и хранение", () => {
-  it("refuses to delete during Processing, then deletes and leaves the Digest with «материал удалён»", async () => {
+  it("refuses to delete during Processing, then deletes the Material with its Digest", async () => {
     const learner = await signUp();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     const busy = await learner.call(`/materials/${materialId}`, { method: "DELETE" });
@@ -725,17 +657,12 @@ describe("Удаление и хранение", () => {
 
     await work();
     const material = await materialOf(learner, materialId);
-    const topicId = material.topics[0].id;
+    expect((await learner.call(`/materials/${materialId}/digest`)).status).toBe(200);
 
     expect((await learner.call(`/materials/${materialId}`, { method: "DELETE" })).status).toBe(204);
     expect((await learner.call(`/materials/${materialId}`)).status).toBe(404);
+    expect((await learner.call(`/materials/${materialId}/digest`)).status).toBe(404);
     expect((await learner.call(`/sources/${material.sources[0].id}/text`)).status).toBe(404);
-
-    // The Digest stays; its label no longer resolves to a Source, which the web shows as
-    // «материал удалён».
-    const topic = await learner.json(`/topics/${topicId}`);
-    expect(topic.digest.markdown).toContain(`[[source:${material.sources[0].id}]]`);
-    expect(topic.sources).toEqual([]);
   });
 
   it("deletes originals 7 days after a successful Processing and keeps the Source text", async () => {
@@ -745,7 +672,7 @@ describe("Удаление и хранение", () => {
     expect((await complete(job, "success")).status).toBe(204);
     await workflows.settle();
     const material = await materialOf(learner, materialId);
-    expect(material.status).toBe("topicsReady");
+    expect(material.status).toBe("digestReady");
 
     expect(await purgeOriginals(env, new Date(Date.now() + 6 * 24 * 3600 * 1000))).toBe(0);
     expect((await app.request(pathOf(job.readUrl), {}, env)).status).toBe(200);

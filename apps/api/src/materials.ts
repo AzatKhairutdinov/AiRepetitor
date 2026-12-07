@@ -11,6 +11,7 @@ import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
   CreateMaterialRequest,
   CreatedMaterial,
+  Digest,
   Material,
   MaterialStatus,
   MaterialSummary,
@@ -22,6 +23,7 @@ import type {
 } from "../../../libs/contract/src/server/api.schemas.ts";
 import {
   material,
+  materialDigest,
   materialFlow,
   materialTopic,
   message,
@@ -114,6 +116,26 @@ export async function getMaterial(env: Env, userId: string, materialId: string) 
   const d = db(env);
   const row = await ownedMaterial(d, userId, materialId);
   return row ? withSources(d, row) : null;
+}
+
+/** The Digest of an owned Material; null when the Material is not the user's or has none yet. */
+export async function getDigest(
+  env: Env,
+  userId: string,
+  materialId: string,
+): Promise<Digest | null> {
+  const d = db(env);
+  if (!(await ownedMaterial(d, userId, materialId))) return null;
+  return storedDigest(env, materialId);
+}
+
+/** The saved Digest of a Material, or null before Processing saved one. */
+export async function storedDigest(env: Env, materialId: string): Promise<Digest | null> {
+  const [row] = await db(env)
+    .select({ digest: materialDigest.digest })
+    .from(materialDigest)
+    .where(eq(materialDigest.materialId, materialId));
+  return row ? (JSON.parse(row.digest) as Digest) : null;
 }
 
 /** The Chat of an owned Material, oldest first; null when the Material is not the user's. */
@@ -281,7 +303,8 @@ async function retry(
     return {
       ok: false,
       error: "conflict",
-      message: "Темы уже разделены, этот файл в них не попадёт. Нажмите «Повторить» у Материала",
+      message:
+        "Конспект уже пишется по прочитанным файлам, этот в него не попадёт. Нажмите «Повторить» у Материала",
     };
   }
   await d.batch([
@@ -351,14 +374,14 @@ const R2_DELETE_BATCH = 1000;
  * A Material can be deleted once Processing ended. Not while uploading either: the browser may
  * still PUT files the delete could no longer find.
  */
-const DELETABLE = new Set<MaterialStatus>(["topicsReady", "noTopics", "failed"]);
+const DELETABLE = new Set<MaterialStatus>(["digestReady", "failed"]);
 
 export type DeleteResult = "ok" | "notFound" | "busy";
 
 /**
- * Deletes a Material: D1 rows go first (Sources, Source texts, jobs, Chat, Material–Topic links,
- * Check Reports and flow records cascade), then its files. Topics and Digest versions stay; their
- * labels of this Material's Sources then show «материал удалён».
+ * Deletes a Material: D1 rows go first (Sources, Source texts, jobs, its Digest, Chat,
+ * Material–Topic links, Check Reports and flow records cascade), then its files. Topics and their
+ * Digest versions from earlier Processing stay.
  */
 export async function deleteMaterial(
   env: Env,

@@ -1,22 +1,22 @@
 import { assign, setup } from "xstate";
+import type { Digest } from "../../contract/src/server/api.schemas.ts";
 import type { StateMeta } from "./meta.ts";
 import type { ReviewError } from "./review.ts";
 
-export const TOPIC_DIGEST_VERSION = 2;
+/** Was «Конспект темы» up to version 2. */
+export const MATERIAL_DIGEST_VERSION = 3;
 
 /** Code-check fixes per draft before it goes to the Methodologist anyway; not a revision round. */
 export const MAX_CODE_FIXES = 2;
 
-export interface TopicDigestInput {
-  topicId: string;
+export interface MaterialDigestInput {
   /** Revision rounds after the Methodologist (setting REVISION_ROUNDS, default 1). */
   revisionRounds: number;
 }
 
-export interface TopicDigestContext {
-  topicId: string;
-  /** Markdown of the current draft. */
-  draft: string | null;
+export interface MaterialDigestContext {
+  /** The current draft, already valid by the Digest schema. */
+  draft: Digest | null;
   /** Code Check violations of the current draft. */
   violations: string[];
   codeFixes: number;
@@ -27,21 +27,25 @@ export interface TopicDigestContext {
   revisionRounds: number;
 }
 
-export type TopicDigestEvent =
-  | { type: "DRAFTED"; markdown: string }
+export type MaterialDigestEvent =
+  | { type: "DRAFTED"; digest: Digest }
   | { type: "CHECKED"; violations: string[] }
   | { type: "REVIEWED"; passed: boolean; errors: ReviewError[] }
   | { type: "SAVED" }
   | { type: "MODEL_FAILED" };
 
 /**
- * «Конспект темы»: draft → Code Checks → (fix by checks)* → Methodologist →
+ * «Конспект» of one Material: draft → Code Checks → (fix by checks)* → Methodologist →
  * (revision → Code Checks → Methodologist) × N → saved. The Learner sees the result in any case.
  */
-export const topicDigest = setup({
-  types: {} as { input: TopicDigestInput; context: TopicDigestContext; events: TopicDigestEvent },
+export const materialDigest = setup({
+  types: {} as {
+    input: MaterialDigestInput;
+    context: MaterialDigestContext;
+    events: MaterialDigestEvent;
+  },
   actions: {
-    /** Workflow: the Tutor writes the Digest by the Template. */
+    /** Workflow: the Tutor writes the Digest by the Template, from every Source text. */
     writeDraft: () => {},
     /** Workflow: run the Code Checks and store the report. */
     runCodeChecks: () => {},
@@ -51,9 +55,9 @@ export const topicDigest = setup({
     reviewDigest: () => {},
     /** Workflow: the Tutor revises by the Methodologist's report. */
     reviseByReport: () => {},
-    /** Workflow: store the draft as the next Digest version. */
-    saveVersion: () => {},
-    keepDraft: assign(({ event }) => (event.type === "DRAFTED" ? { draft: event.markdown } : {})),
+    /** Workflow: store the draft as the Material's Digest, replacing an earlier one. */
+    saveDigest: () => {},
+    keepDraft: assign(({ event }) => (event.type === "DRAFTED" ? { draft: event.digest } : {})),
     keepViolations: assign(({ event }) =>
       event.type === "CHECKED" ? { violations: event.violations } : {},
     ),
@@ -71,10 +75,9 @@ export const topicDigest = setup({
     roundsLeft: ({ context }) => context.rounds < context.revisionRounds,
   },
 }).createMachine({
-  id: "topicDigest",
+  id: "materialDigest",
   initial: "drafting",
   context: ({ input }) => ({
-    topicId: input.topicId,
     draft: null,
     violations: [],
     codeFixes: 0,
@@ -150,8 +153,8 @@ export const topicDigest = setup({
       },
     },
     saving: {
-      meta: { owner: "code", title: "Сохранение версии" } satisfies StateMeta,
-      entry: "saveVersion",
+      meta: { owner: "code", title: "Сохранение Конспекта" } satisfies StateMeta,
+      entry: "saveDigest",
       on: { SAVED: "saved" },
     },
     saved: {

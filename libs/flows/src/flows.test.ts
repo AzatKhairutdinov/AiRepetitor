@@ -16,16 +16,11 @@ import {
   materialProcessing,
   sourceExtraction,
   startFlow,
+  materialDigest,
   stopsHere,
-  topicDigest,
 } from "./index.ts";
 
-const topic = {
-  title: "Pretérito indefinido",
-  description: "Прошедшее время.",
-  existingTopicId: null,
-};
-const themeError = { kind: "тема" as const, quote: "…", fix: "Разделите темы." };
+const draft = { about: "О прошедшем времени.", map: [], blocks: [], mistakes: [], words: [] };
 const factError = { kind: "факт" as const, quote: "…", fix: "Уберите пример." };
 
 /** Inputs and the events worth trying in every state, per machine. */
@@ -45,12 +40,7 @@ const SIMULATION: Record<
       { type: "SOURCE_DONE", sourceId: "a", ok: false },
       { type: "SOURCE_DONE", sourceId: "b", ok: true },
       { type: "SOURCE_DONE", sourceId: "b", ok: false },
-      { type: "TOPICS_SPLIT", topics: [] },
-      { type: "TOPICS_SPLIT", topics: [topic] },
-      { type: "TOPICS_REVIEWED", passed: true, errors: [] },
-      { type: "TOPICS_REVIEWED", passed: false, errors: [themeError] },
-      { type: "TOPICS_COMMITTED", count: 1 },
-      { type: "DIGESTS_DONE" },
+      { type: "DIGEST_DONE" },
       { type: "MODEL_FAILED" },
       { type: "RETRY" },
       { type: "RETRY", sourceIds: ["a"] },
@@ -71,10 +61,10 @@ const SIMULATION: Record<
       return `${String(value)}:${c.attempts - c.attemptsBase}`;
     },
   },
-  [topicDigest.id]: {
-    input: { topicId: "t1", revisionRounds: 1 },
+  [materialDigest.id]: {
+    input: { revisionRounds: 1 },
     events: [
-      { type: "DRAFTED", markdown: "# Конспект" },
+      { type: "DRAFTED", digest: draft },
       { type: "CHECKED", violations: [] },
       { type: "CHECKED", violations: ["Нет раздела «Примеры»."] },
       { type: "REVIEWED", passed: true, errors: [] },
@@ -153,12 +143,17 @@ const ctx = (step: FlowStep) => step.snapshot.context as MaterialProcessingConte
 describe("«Обработка материала»: fallback paths", () => {
   const start = () => startFlow(materialProcessing, { sourceIds: ["a", "b"], revisionRounds: 1 });
 
+  const read: Ev[] = [
+    { type: "SOURCE_DONE", sourceId: "a", ok: true },
+    { type: "SOURCE_DONE", sourceId: "b", ok: true },
+  ];
+
   it("goes on with the Sources that were read when some fail", () => {
     const step = run(materialProcessing, start(), [
       { type: "SOURCE_DONE", sourceId: "a", ok: false },
       { type: "SOURCE_DONE", sourceId: "b", ok: true },
     ]);
-    expect(step.snapshot.value).toBe("splittingTopics");
+    expect(step.snapshot.value).toBe("digest");
   });
 
   it("fails with noSourceRead when none is read, and «Повторить» extracts them again", () => {
@@ -175,63 +170,22 @@ describe("«Обработка материала»: fallback paths", () => {
     expect(ctx(retried).awaiting.sort()).toEqual(["a", "b"]);
   });
 
-  it("ends in «Без тем» when the Tutor finds no Topics", () => {
-    const step = run(materialProcessing, start(), [
-      { type: "SOURCE_DONE", sourceId: "a", ok: true },
+  it("returns to the Digest after a model failure there and «Повторить», without re-extracting", () => {
+    const failed = run(materialProcessing, start(), [
+      { type: "SOURCE_DONE", sourceId: "a", ok: false },
       { type: "SOURCE_DONE", sourceId: "b", ok: true },
-      { type: "TOPICS_SPLIT", topics: [] },
+      { type: "MODEL_FAILED" },
     ]);
-    expect(step.snapshot.value).toBe("noTopics");
-    expect(isFinal(step.snapshot)).toBe(true);
+    expect(failed.snapshot.value).toBe("failed");
+    expect(ctx(failed).failure).toBe("tutorUnavailable");
+    expect(run(materialProcessing, failed, [{ type: "RETRY" }]).snapshot.value).toBe("digest");
+    expect(
+      run(materialProcessing, failed, [{ type: "RETRY", sourceIds: ["a"] }]).snapshot.value,
+    ).toBe("digest");
   });
 
-  it.each(["splittingTopics", "reviewingTopics", "digests"] as const)(
-    "returns to %s after a model failure there and «Повторить»",
-    (at) => {
-      const read: Ev[] = [
-        { type: "SOURCE_DONE", sourceId: "a", ok: true },
-        { type: "SOURCE_DONE", sourceId: "b", ok: true },
-      ];
-      const upTo: Record<typeof at, Ev[]> = {
-        splittingTopics: read,
-        reviewingTopics: [...read, { type: "TOPICS_SPLIT", topics: [topic] }],
-        digests: [
-          ...read,
-          { type: "TOPICS_SPLIT", topics: [topic] },
-          { type: "TOPICS_REVIEWED", passed: true, errors: [] },
-          { type: "TOPICS_COMMITTED", count: 1 },
-        ],
-      };
-      const failed = run(materialProcessing, start(), [...upTo[at], { type: "MODEL_FAILED" }]);
-      expect(failed.snapshot.value).toBe("failed");
-      expect(ctx(failed).failure).toBe("tutorUnavailable");
-      expect(run(materialProcessing, failed, [{ type: "RETRY" }]).snapshot.value).toBe(at);
-    },
-  );
-
-  it("splits again after a «тема» error while rounds are left, then commits anyway", () => {
-    const reviewing = run(materialProcessing, start(), [
-      { type: "SOURCE_DONE", sourceId: "a", ok: true },
-      { type: "SOURCE_DONE", sourceId: "b", ok: true },
-      { type: "TOPICS_SPLIT", topics: [topic] },
-    ]);
-    const wrong = { type: "TOPICS_REVIEWED", passed: false, errors: [themeError] };
-    const again = run(materialProcessing, reviewing, [wrong]);
-    expect(again.snapshot.value).toBe("splittingTopics");
-    expect(ctx(again).topicErrors).toEqual([themeError]);
-    const last = run(materialProcessing, again, [{ type: "TOPICS_SPLIT", topics: [topic] }, wrong]);
-    expect(last.snapshot.value).toBe("committingTopics");
-  });
-
-  it("finishes in «Темы готовы» on the happy path", () => {
-    const step = run(materialProcessing, start(), [
-      { type: "SOURCE_DONE", sourceId: "a", ok: true },
-      { type: "SOURCE_DONE", sourceId: "b", ok: true },
-      { type: "TOPICS_SPLIT", topics: [topic] },
-      { type: "TOPICS_REVIEWED", passed: true, errors: [] },
-      { type: "TOPICS_COMMITTED", count: 1 },
-      { type: "DIGESTS_DONE" },
-    ]);
+  it("finishes in «Конспект готов» on the happy path", () => {
+    const step = run(materialProcessing, start(), [...read, { type: "DIGEST_DONE" }]);
     expect(step.snapshot.value).toBe("done");
     expect(isFinal(step.snapshot)).toBe(true);
   });
@@ -260,13 +214,13 @@ describe("«Извлечение исходника»: fallback paths", () => {
   });
 });
 
-describe("«Конспект темы»: fallback paths", () => {
-  const start = () => startFlow(topicDigest, { topicId: "t1", revisionRounds: 1 });
-  const drafted = { type: "DRAFTED", markdown: "# Конспект" };
+describe("«Конспект»: fallback paths", () => {
+  const start = () => startFlow(materialDigest, { revisionRounds: 1 });
+  const drafted = { type: "DRAFTED", digest: draft };
   const violated = { type: "CHECKED", violations: ["Нет раздела «Примеры»."] };
 
   it(`sends remaining violations to review after ${MAX_CODE_FIXES} fixes by code`, () => {
-    const step = run(topicDigest, start(), [
+    const step = run(materialDigest, start(), [
       drafted,
       ...Array.from({ length: MAX_CODE_FIXES }, () => [violated, drafted]).flat(),
       violated,
@@ -277,14 +231,14 @@ describe("«Конспект темы»: fallback paths", () => {
   it("revises once after a Methodologist error, then saves when rounds run out", () => {
     const clean = { type: "CHECKED", violations: [] };
     const wrong = { type: "REVIEWED", passed: false, errors: [factError] };
-    const revising = run(topicDigest, start(), [drafted, clean, wrong]);
+    const revising = run(materialDigest, start(), [drafted, clean, wrong]);
     expect(revising.snapshot.value).toBe("revising");
-    const saving = run(topicDigest, revising, [drafted, clean, wrong]);
+    const saving = run(materialDigest, revising, [drafted, clean, wrong]);
     expect(saving.snapshot.value).toBe("saving");
-    expect(run(topicDigest, saving, [{ type: "SAVED" }]).snapshot.value).toBe("saved");
+    expect(run(materialDigest, saving, [{ type: "SAVED" }]).snapshot.value).toBe("saved");
   });
 
   it("fails when the model is unavailable", () => {
-    expect(run(topicDigest, start(), [{ type: "MODEL_FAILED" }]).snapshot.value).toBe("failed");
+    expect(run(materialDigest, start(), [{ type: "MODEL_FAILED" }]).snapshot.value).toBe("failed");
   });
 });

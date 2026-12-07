@@ -8,6 +8,19 @@ export interface BadRequestError {
   message: string;
 }
 
+/**
+ * TargetText: text in the target language
+ */
+export type TargetText = string;
+
+/**
+ * A part of a table cell; `changed` marks the part of the stem that changes.
+ */
+export interface CellSegment {
+  text: TargetText;
+  changed: boolean;
+}
+
 export type SourceKind = typeof SourceKind[keyof typeof SourceKind];
 
 
@@ -28,14 +41,12 @@ export interface ClaimJobRequest {
  * Code Checks of the Playbook (content/checks.yaml), validated by this model at generation.
  */
 export interface CodeChecks {
-  /** Template sections (level-2 headings), in order. */
-  sections: string[];
-  /** A Russian sentence may have at most this many words; examples in the studied language do not count. */
+  /** The whole Digest may have at most this many words, over every text field. */
+  maxWords: number;
+  /** A Russian sentence may have at most this many words; text in the target language does not count. */
   maxSentenceWords: number;
-  /** Bureaucratese and every glossary _Avoid_ word (the generator adds the latter). */
+  /** Bureaucratese and every glossary _Avoid_ word (the generator adds the latter); Russian text only. */
   forbiddenWords: string[];
-  /** Every source label must point at a Source of this Processing. */
-  checkSourceLabels: boolean;
 }
 
 export type JobOutcome = typeof JobOutcome[keyof typeof JobOutcome];
@@ -116,7 +127,7 @@ export interface CreateProfileRequest {
 }
 
 /**
- * uploading → uploaded → queued → processing → topicsReady | noTopics | failed
+ * uploading → uploaded → queued → processing → digestReady | failed
  */
 export type MaterialStatus = typeof MaterialStatus[keyof typeof MaterialStatus];
 
@@ -126,8 +137,7 @@ export const MaterialStatus = {
   uploaded: 'uploaded',
   queued: 'queued',
   processing: 'processing',
-  topicsReady: 'topicsReady',
-  noTopics: 'noTopics',
+  digestReady: 'digestReady',
   failed: 'failed',
 } as const;
 
@@ -211,13 +221,73 @@ export interface CreatedMaterial {
 }
 
 /**
- * The latest Digest version; the Learner never sees older ones.
+ * One branch of the map: a short name and the block it leads to.
+ */
+export interface DigestMapItem {
+  title: string;
+  blockId: string;
+}
+
+export interface TableCell {
+  segments: CellSegment[];
+}
+
+export interface DigestTable {
+  /** Column headings, in Russian. */
+  columns: string[];
+  rows: TableCell[][];
+}
+
+/**
+ * A pair «target language → translation».
+ */
+export interface DigestExample {
+  target: TargetText;
+  translation: string;
+}
+
+/**
+ * One rule of the Material.
+ */
+export interface DigestBlock {
+  /** Short id the map refers to, e.g. `b1`. */
+  id: string;
+  title: string;
+  /** Paragraphs of the rule. */
+  rules: string[];
+  table?: DigestTable;
+  examples: DigestExample[];
+}
+
+/**
+ * «как ошибаются → как правильно».
+ */
+export interface DigestMistake {
+  wrong: TargetText;
+  right: TargetText;
+  /** Why, in one sentence. */
+  note?: string;
+}
+
+export interface DigestWord {
+  word: TargetText;
+  translation: string;
+  note?: string;
+}
+
+/**
+ * The Digest of one Material, by the Template «Карта материала».
  */
 export interface Digest {
-  version: number;
-  /** Markdown; `[[source:<sourceId>]]` marks a reference to a Source text. */
-  markdown: string;
-  createdAt: string;
+  /** «О чём материал»: two or three sentences. */
+  about: string;
+  /** «Карта материала». */
+  map: DigestMapItem[];
+  blocks: DigestBlock[];
+  /** «Частые ошибки». */
+  mistakes: DigestMistake[];
+  /** «Слова». */
+  words: DigestWord[];
 }
 
 /**
@@ -417,12 +487,22 @@ export interface SourceText {
   markdown: string;
 }
 
+/**
+ * The latest Digest version of a Topic; the Learner never sees older ones.
+ */
+export interface TopicDigest {
+  version: number;
+  /** Markdown; `[[source:<sourceId>]]` marks a reference to a Source text. */
+  markdown: string;
+  createdAt: string;
+}
+
 export interface Topic {
   id: string;
   title: string;
   description: string;
   profileId: string;
-  digest?: Digest;
+  digest?: TopicDigest;
   sources: DigestSource[];
 }
 

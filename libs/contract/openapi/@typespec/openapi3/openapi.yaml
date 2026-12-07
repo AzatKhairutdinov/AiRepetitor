@@ -86,6 +86,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ConflictError'
+  /materials/{materialId}/digest:
+    get:
+      operationId: Materials_getDigest
+      description: The Digest of the Material; 404 until Processing saved one.
+      parameters:
+        - name: materialId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Digest'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
   /materials/{materialId}/messages:
     get:
       operationId: Materials_listMessages
@@ -622,6 +651,17 @@ components:
       properties:
         message:
           type: string
+    CellSegment:
+      type: object
+      required:
+        - text
+        - changed
+      properties:
+        text:
+          $ref: '#/components/schemas/TargetText'
+        changed:
+          type: boolean
+      description: A part of a table cell; `changed` marks the part of the stem that changes.
     ClaimJobRequest:
       type: object
       required:
@@ -635,28 +675,23 @@ components:
     CodeChecks:
       type: object
       required:
-        - sections
+        - maxWords
         - maxSentenceWords
         - forbiddenWords
-        - checkSourceLabels
       properties:
-        sections:
-          type: array
-          items:
-            type: string
-          description: Template sections (level-2 headings), in order.
+        maxWords:
+          type: integer
+          format: int32
+          description: The whole Digest may have at most this many words, over every text field.
         maxSentenceWords:
           type: integer
           format: int32
-          description: A Russian sentence may have at most this many words; examples in the studied language do not count.
+          description: A Russian sentence may have at most this many words; text in the target language does not count.
         forbiddenWords:
           type: array
           items:
             type: string
-          description: Bureaucratese and every glossary _Avoid_ word (the generator adds the latter).
-        checkSourceLabels:
-          type: boolean
-          description: Every source label must point at a Source of this Processing.
+          description: Bureaucratese and every glossary _Avoid_ word (the generator adds the latter); Russian text only.
       description: Code Checks of the Playbook (content/checks.yaml), validated by this model at generation.
     CompleteJobRequest:
       type: object
@@ -726,20 +761,96 @@ components:
     Digest:
       type: object
       required:
-        - version
-        - markdown
-        - createdAt
+        - about
+        - map
+        - blocks
+        - mistakes
+        - words
       properties:
-        version:
-          type: integer
-          format: int32
-        markdown:
+        about:
           type: string
-          description: Markdown; `[[source:<sourceId>]]` marks a reference to a Source text.
-        createdAt:
+          description: '«О чём материал»: two or three sentences.'
+        map:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestMapItem'
+          description: «Карта материала».
+        blocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestBlock'
+        mistakes:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestMistake'
+          description: «Частые ошибки».
+        words:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestWord'
+          description: «Слова».
+      description: The Digest of one Material, by the Template «Карта материала».
+    DigestBlock:
+      type: object
+      required:
+        - id
+        - title
+        - rules
+        - examples
+      properties:
+        id:
           type: string
-          format: date-time
-      description: The latest Digest version; the Learner never sees older ones.
+          description: Short id the map refers to, e.g. `b1`.
+        title:
+          type: string
+        rules:
+          type: array
+          items:
+            type: string
+          description: Paragraphs of the rule.
+        table:
+          $ref: '#/components/schemas/DigestTable'
+        examples:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestExample'
+      description: One rule of the Material.
+    DigestExample:
+      type: object
+      required:
+        - target
+        - translation
+      properties:
+        target:
+          $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+      description: A pair «target language → translation».
+    DigestMapItem:
+      type: object
+      required:
+        - title
+        - blockId
+      properties:
+        title:
+          type: string
+        blockId:
+          type: string
+      description: 'One branch of the map: a short name and the block it leads to.'
+    DigestMistake:
+      type: object
+      required:
+        - wrong
+        - right
+      properties:
+        wrong:
+          $ref: '#/components/schemas/TargetText'
+        right:
+          $ref: '#/components/schemas/TargetText'
+        note:
+          type: string
+          description: Why, in one sentence.
+      description: «как ошибаются → как правильно».
     DigestSource:
       type: object
       required:
@@ -754,6 +865,35 @@ components:
         materialId:
           type: string
       description: A Source a Digest may cite.
+    DigestTable:
+      type: object
+      required:
+        - columns
+        - rows
+      properties:
+        columns:
+          type: array
+          items:
+            type: string
+          description: Column headings, in Russian.
+        rows:
+          type: array
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/TableCell'
+    DigestWord:
+      type: object
+      required:
+        - word
+        - translation
+      properties:
+        word:
+          $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+        note:
+          type: string
     FlowList:
       type: object
       required:
@@ -923,10 +1063,9 @@ components:
         - uploaded
         - queued
         - processing
-        - topicsReady
-        - noTopics
+        - digestReady
         - failed
-      description: uploading → uploaded → queued → processing → topicsReady | noTopics | failed
+      description: uploading → uploaded → queued → processing → digestReady | failed
     MaterialSummary:
       type: object
       required:
@@ -1255,6 +1394,18 @@ components:
           format: int64
           description: Millionths of a dollar.
       description: Model calls of one step of one Material, summed.
+    TableCell:
+      type: object
+      required:
+        - segments
+      properties:
+        segments:
+          type: array
+          items:
+            $ref: '#/components/schemas/CellSegment'
+    TargetText:
+      type: string
+      description: 'TargetText: text in the target language'
     Topic:
       type: object
       required:
@@ -1273,11 +1424,28 @@ components:
         profileId:
           type: string
         digest:
-          $ref: '#/components/schemas/Digest'
+          $ref: '#/components/schemas/TopicDigest'
         sources:
           type: array
           items:
             $ref: '#/components/schemas/DigestSource'
+    TopicDigest:
+      type: object
+      required:
+        - version
+        - markdown
+        - createdAt
+      properties:
+        version:
+          type: integer
+          format: int32
+        markdown:
+          type: string
+          description: Markdown; `[[source:<sourceId>]]` marks a reference to a Source text.
+        createdAt:
+          type: string
+          format: date-time
+      description: The latest Digest version of a Topic; the Learner never sees older ones.
     TopicList:
       type: object
       required:

@@ -45,7 +45,7 @@ export const material = sqliteTable("material", {
   playbookEdition: text("playbook_edition"),
   /** Sum of model calls during Processing (each one is a model_call row), in millionths of a dollar. */
   costMicroUsd: integer("cost_micro_usd").default(0).notNull(),
-  /** When Processing ended successfully (topicsReady or noTopics); originals expire 7 days later. */
+  /** When Processing ended successfully (digestReady); originals expire 7 days later. */
   processedAt: integer("processed_at", { mode: "timestamp_ms" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
@@ -130,7 +130,7 @@ export const flowTransition = sqliteTable("flow_transition", {
     .references(() => material.id, { onDelete: "cascade" }),
   /** sourceExtraction transitions also carry the Source. */
   sourceId: text("source_id"),
-  /** topicDigest transitions also carry the Topic. */
+  /** Transitions of the earlier per-Topic Digest flow also carry the Topic. */
   topicId: text("topic_id"),
   machine: text("machine").notNull(),
   fromState: text("from_state"),
@@ -209,6 +209,23 @@ export const digestVersion = sqliteTable(
   ],
 );
 
+/**
+ * The Digest of a Material: one per Material, written once by its Processing; a new Processing
+ * of the same Material replaces it.
+ */
+export const materialDigest = sqliteTable("material_digest", {
+  materialId: text("material_id")
+    .primaryKey()
+    .references(() => material.id, { onDelete: "cascade" }),
+  /** JSON by the contract model Digest. */
+  digest: text("digest").notNull(),
+  /** Playbook edition the Digest was written by. */
+  playbookEdition: text("playbook_edition").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .notNull(),
+});
+
 /** One model call made for a Material (its Processing or Chat), for the Team to see what the money went on. Not shown to the Learner. */
 export const modelCall = sqliteTable(
   "model_call",
@@ -242,7 +259,7 @@ export const checkReport = sqliteTable("check_report", {
   materialId: text("material_id")
     .notNull()
     .references(() => material.id, { onDelete: "cascade" }),
-  /** Null for the review of the Topic split. */
+  /** Set only on reports of the earlier per-Topic Digests. */
   topicId: text("topic_id"),
   /** codeChecks | methodologist | topics */
   kind: text("kind").notNull(),

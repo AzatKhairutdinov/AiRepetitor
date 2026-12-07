@@ -2,20 +2,13 @@
 // flow transitions; the Tutor's model writes them by the Playbook, a Playbook fallback line stands
 // in when it cannot. The Chat never fails the flow.
 import type { FlowStep, MaterialProcessingContext } from "@airepetitor/flows";
-import { and, asc, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { LanguageCode } from "../../../../libs/contract/src/server/api.schemas.ts";
-import {
-  digestVersion,
-  material,
-  materialTopic,
-  message,
-  profile,
-  source,
-  topic,
-} from "../db/schema.ts";
+import { material, message, profile, source } from "../db/schema.ts";
 import type { Env } from "../env.ts";
 import { languageName } from "../languages.ts";
+import { storedDigest } from "../materials.ts";
 import { tutorModel } from "../models/roles.ts";
 import { type Playbook, loadPlaybook } from "../playbook.ts";
 import { PLAYBOOK_EDITION } from "../playbook.generated.ts";
@@ -26,9 +19,7 @@ import { FAILURE_REASON, PROCESSING_BROKE } from "./reasons.ts";
 export type ChatEvent =
   | { kind: "Материал принят" }
   | { kind: "Исходник прочитан" | "Исходник не прочитан"; sourceId: string }
-  | { kind: "Темы найдены" }
-  | { kind: "Тема дополнена"; topicId: string }
-  | { kind: "Без тем" }
+  | { kind: "Конспект готов" }
   | { kind: "Ошибка материала"; reason: string }
   /** Processing broke outside the machine; «Повторить» cannot pick it up, so it is not offered. */
   | { kind: "Сбой обработки"; reason: string };
@@ -52,9 +43,6 @@ export function materialChatEvents(from: FlowStep | null, to: FlowStep, event: E
       kind: event.ok ? "Исходник прочитан" : "Исходник не прочитан",
       sourceId: event.sourceId,
     });
-  if (event.type === "TOPICS_COMMITTED") events.push({ kind: "Темы найдены" });
-  if (to.snapshot.value === "noTopics" && from.snapshot.value !== "noTopics")
-    events.push({ kind: "Без тем" });
   if (to.snapshot.value === "failed" && from.snapshot.value !== "failed")
     events.push({
       kind: "Ошибка материала",
@@ -63,10 +51,10 @@ export function materialChatEvents(from: FlowStep | null, to: FlowStep, event: E
   return events;
 }
 
-/** The Chat event of one «Конспект темы» transition: a saved Digest of a known Topic. Pure. */
-export function digestChatEvents(to: FlowStep, topicId: string, event: Event): ChatEvent[] {
+/** The Chat event of one «Конспект» transition: the Digest is saved. Pure. */
+export function digestChatEvents(to: FlowStep, event: Event): ChatEvent[] {
   return event.type === "SAVED" && to.snapshot.value === "saved"
-    ? [{ kind: "Тема дополнена", topicId }]
+    ? [{ kind: "Конспект готов" }]
     : [];
 }
 
@@ -91,30 +79,7 @@ async function factsOf(
       const [row] = await d.select().from(source).where(eq(source.id, event.sourceId));
       return row ? { file: row.fileName, reason: row.errorReason ?? "причина неизвестна" } : null;
     }
-    case "Темы найдены": {
-      const rows = await d
-        .select({ title: topic.title, mark: materialTopic.mark })
-        .from(materialTopic)
-        .innerJoin(topic, eq(topic.id, materialTopic.topicId))
-        .where(eq(materialTopic.materialId, materialId));
-      return {
-        topics: rows
-          .map((r) => `«${r.title}»${r.mark === "extended" ? " (уже была, дополню)" : ""}`)
-          .join(", "),
-      };
-    }
-    case "Тема дополнена": {
-      // Only a Topic the Learner already had is «дополнена»; a new one was listed with the others.
-      const [row] = await d
-        .select({ title: topic.title, mark: materialTopic.mark })
-        .from(materialTopic)
-        .innerJoin(topic, eq(topic.id, materialTopic.topicId))
-        .where(
-          and(eq(materialTopic.materialId, materialId), eq(materialTopic.topicId, event.topicId)),
-        );
-      return row?.mark === "extended" ? { topic: row.title } : null;
-    }
-    case "Без тем":
+    case "Конспект готов":
       return {};
     case "Ошибка материала":
     case "Сбой обработки":
@@ -132,16 +97,10 @@ function fallbackLine(p: Playbook, kind: string, facts: Record<string, string>):
   return (body ?? kind).replace(/\{\{(\w+)\}\}/g, (whole, name: string) => facts[name] ?? whole);
 }
 
-/** The previous and the new Digest of an extended Topic, for «что нового». */
-async function digestsOf(env: Env, materialId: string, topicId: string): Promise<string> {
-  const versions = await drizzle(env.DB)
-    .select({ markdown: digestVersion.markdown, materialId: digestVersion.materialId })
-    .from(digestVersion)
-    .where(eq(digestVersion.topicId, topicId))
-    .orderBy(asc(digestVersion.number));
-  const at = versions.findIndex((v) => v.materialId === materialId);
-  if (at < 1) return "";
-  return `Прошлая версия Конспекта:\n\n${versions[at - 1]!.markdown}\n\nНовая версия Конспекта:\n\n${versions[at]!.markdown}`;
+/** «О чём материал» of the saved Digest, so the Tutor can say what it is about. */
+async function digestAbout(env: Env, materialId: string): Promise<string> {
+  const digest = await storedDigest(env, materialId);
+  return digest ? `О чём материал: ${digest.about}` : "";
 }
 
 async function compose(
@@ -168,23 +127,16 @@ async function compose(
     const user = [
       `Событие: ${event.kind}.`,
       `Заготовка: ${fallback}`,
-      event.kind === "Тема дополнена" ? await digestsOf(env, materialId, event.topicId) : "",
+      event.kind === "Конспект готов" ? await digestAbout(env, materialId) : "",
     ]
       .filter(Boolean)
       .join("\n\n");
     // A hanging provider must not hold the step until Workflows time it out and fail the flow.
     const text = await Promise.race([
-      ask(
-        env,
-        tutorModel(env),
-        materialId,
-        "chat",
-        [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-        false,
-      ),
+      ask(env, tutorModel(env), materialId, "chat", [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ]),
       new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error("the model took too long")), MODEL_WAIT_MS),
       ),

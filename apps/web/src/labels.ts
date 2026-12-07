@@ -9,8 +9,7 @@ export const MATERIAL_STATUS: Record<MaterialStatus, string> = {
   uploaded: "загружен",
   queued: "в очереди",
   processing: "обрабатывается",
-  topicsReady: "темы готовы",
-  noTopics: "без тем",
+  digestReady: "конспект готов",
   failed: "ошибка",
 };
 

@@ -99,6 +99,9 @@ importers:
       hono:
         specifier: '*'
         version: 4.13.21
+      zod:
+        specifier: '*'
+        version: 4.6.7
 
   apps/web:
     dependencies:
