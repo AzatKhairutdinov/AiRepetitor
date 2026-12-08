@@ -15,7 +15,7 @@ import type {
   MaterialStatus,
   Message,
 } from "../../../../libs/contract/src/client/api.schemas.ts";
-import { MATERIAL_STATUS, SOURCE_STATUS, materialTitle } from "../labels.ts";
+import { MATERIAL_STATUS, SOURCE_STATUS, TEXTBOOK_STATUS, materialTitle } from "../labels.ts";
 import { DigestView } from "./DigestView.tsx";
 
 const POLL_MS = 5000;
@@ -47,8 +47,10 @@ export function MaterialCard() {
     setMissing(false);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
-    // Poll the Material and then its Chat every 5 s until the Material reaches a final state.
-    // The Chat is read second: its last line is written before the final status.
+    let digestRead = false;
+    // Poll the Material and then its Chat every 5 s until the Material reaches a final state and
+    // its Textbook edit is over. The Chat is read second: its last line is written before the
+    // status changes.
     const load = () =>
       materialsGetMaterial(materialId)
         .then(async (res) => [res, await materialsListMessages(materialId)] as const)
@@ -57,13 +59,13 @@ export function MaterialCard() {
           if (res.status !== 200) return setMissing(true);
           setMaterial(res.data);
           if (chat.status === 200) setMessages(chat.data.items);
-          if (!FINAL_STATUSES.has(res.data.status)) {
-            timer = setTimeout(load, POLL_MS);
-            return;
-          }
+          const final = FINAL_STATUSES.has(res.data.status);
+          if (!final || res.data.textbookStatus === "pending") timer = setTimeout(load, POLL_MS);
+          if (!final) return;
           reload();
-          if (res.data.status !== "digestReady") return;
-          // Read once Processing is over: the Digest is final then.
+          if (res.data.status !== "digestReady" || digestRead) return;
+          digestRead = true;
+          // The Digest is final once shown; the Textbook edit after it does not change it.
           return materialsGetDigest(materialId).then((d) => {
             if (stopped) return;
             if (d.status === 200) setDigest(d.data);
@@ -119,6 +121,9 @@ export function MaterialCard() {
       <main style={{ flex: "1 1 20rem", minWidth: 0 }}>
         <h2>{materialTitle(material)}</h2>
         <p>Статус: {MATERIAL_STATUS[material.status]}</p>
+        {material.status === "digestReady" && material.textbookStatus && (
+          <p>{TEXTBOOK_STATUS[material.textbookStatus]}</p>
+        )}
         {material.errorReason && <p role="alert">{material.errorReason}</p>}
         {material.status === "failed" && (
           <button

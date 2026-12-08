@@ -27,7 +27,8 @@ export const MaterialsGetMaterialResponse = zod.object({
   "id": zod.string(),
   "profileId": zod.string(),
   "title": zod.string().optional(),
-  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued → processing → digestReady | failed'),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
+  "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in), done, failed («Учебник не дополнен»). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
@@ -113,7 +114,8 @@ export const MaterialsRetryMaterialResponse = zod.object({
   "id": zod.string(),
   "profileId": zod.string(),
   "title": zod.string().optional(),
-  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued → processing → digestReady | failed'),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
+  "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in), done, failed («Учебник не дополнен»). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
@@ -137,7 +139,8 @@ export const MaterialsConfirmUploadResponse = zod.object({
   "id": zod.string(),
   "profileId": zod.string(),
   "title": zod.string().optional(),
-  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued → processing → digestReady | failed'),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
+  "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in), done, failed («Учебник не дополнен»). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
@@ -196,7 +199,8 @@ export const ProfileMaterialsListMaterialsResponse = zod.object({
   "id": zod.string(),
   "profileId": zod.string(),
   "title": zod.string().optional(),
-  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued → processing → digestReady | failed'),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
+  "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in), done, failed («Учебник не дополнен»). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
   "createdAt": zod.iso.datetime({"offset":true})
 }).describe('Everything the Learner sent the Tutor in one upload.'))
 })
@@ -221,7 +225,8 @@ export const ProfileMaterialsCreateMaterialResponse = zod.object({
   "id": zod.string(),
   "profileId": zod.string(),
   "title": zod.string().optional(),
-  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued → processing → digestReady | failed'),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
+  "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in), done, failed («Учебник не дополнен»). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
@@ -243,6 +248,48 @@ export const ProfileMaterialsCreateMaterialResponse = zod.object({
 })
 
 
+export const ProfilesGetTextbookParams = zod.object({
+  "profileId": zod.string()
+})
+
+export const ProfilesGetTextbookResponse = zod.object({
+  "sections": zod.array(zod.object({
+  "key": zod.enum(['sounds', 'grammar', 'functions', 'vocabulary']).describe('Section keys; their names are in the Playbook (content/templates/textbook.md).'),
+  "title": zod.string().describe('Name from the Playbook, e.g. «Грамматика».'),
+  "topics": zod.array(zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "entries": zod.array(zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "rule": zod.array(zod.string()).describe('Paragraphs of the rule.'),
+  "table": zod.object({
+  "columns": zod.array(zod.string()).describe('Column headings, in Russian.'),
+  "rows": zod.array(zod.array(zod.object({
+  "segments": zod.array(zod.object({
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "changed": zod.boolean()
+}).describe('A part of a table cell; `changed` marks the part of the stem that changes.'))
+})))
+}).optional(),
+  "examples": zod.array(zod.object({
+  "target": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string()
+}).describe('A pair «target language → translation».')),
+  "seeAlso": zod.array(zod.object({
+  "id": zod.string(),
+  "title": zod.string()
+}).describe('A link «см. также» to another Entry.')),
+  "angles": zod.array(zod.object({
+  "heading": zod.string(),
+  "text": zod.string()
+}).describe('One explanation of an Entry, as one Material gave it.'))
+}))
+}))
+}))
+})
+
+
 export const RetrySourceParams = zod.object({
   "sourceId": zod.string()
 })
@@ -251,7 +298,8 @@ export const RetrySourceResponse = zod.object({
   "id": zod.string(),
   "profileId": zod.string(),
   "title": zod.string().optional(),
-  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued → processing → digestReady | failed'),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
+  "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in), done, failed («Учебник не дополнен»). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
@@ -283,7 +331,8 @@ export const GetSourceTextResponse = zod.object({
 export const TeamGetChecksResponse = zod.object({
   "maxWords": zod.int().describe('The whole Digest may have at most this many words, over every text field.'),
   "maxSentenceWords": zod.int().describe('A Russian sentence may have at most this many words; text in the target language does not count.'),
-  "forbiddenWords": zod.array(zod.string()).describe('Bureaucratese and every glossary _Avoid_ word (the generator adds the latter); Russian text only.')
+  "forbiddenWords": zod.array(zod.string()).describe('Bureaucratese and every glossary _Avoid_ word (the generator adds the latter); Russian text only.'),
+  "maxEntryWords": zod.int().describe('A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim.')
 }).describe('Code Checks of the Playbook (content/checks.yaml), validated by this model at generation.')
 
 
@@ -326,6 +375,64 @@ export const TeamListFlowsResponse = zod.object({
   "version": zod.int()
 }).describe('One Processing scenario; the diagram itself is drawn from libs/flows.'))
 })
+
+
+export const TeamGetTextbookEditParams = zod.object({
+  "materialId": zod.string()
+})
+
+export const TeamGetTextbookEditResponse = zod.object({
+  "createTopics": zod.array(zod.object({
+  "ref": zod.string(),
+  "section": zod.enum(['sounds', 'grammar', 'functions', 'vocabulary']).describe('Section keys; their names are in the Playbook (content/templates/textbook.md).'),
+  "title": zod.string()
+}).describe('createTopic(section, title).')),
+  "createEntries": zod.array(zod.object({
+  "ref": zod.string(),
+  "topic": zod.string().describe('An existing Topic id or the ref of a new one.'),
+  "title": zod.string(),
+  "rule": zod.array(zod.string()),
+  "table": zod.object({
+  "columns": zod.array(zod.string()).describe('Column headings, in Russian.'),
+  "rows": zod.array(zod.array(zod.object({
+  "segments": zod.array(zod.object({
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "changed": zod.boolean()
+}).describe('A part of a table cell; `changed` marks the part of the stem that changes.'))
+})))
+}).optional(),
+  "examples": zod.array(zod.object({
+  "target": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string()
+}).describe('A pair «target language → translation».'))
+}).describe('createEntry(topic, title, rule, table?, examples).')),
+  "updateEntries": zod.array(zod.object({
+  "entry": zod.string(),
+  "rule": zod.array(zod.string()).optional(),
+  "table": zod.object({
+  "columns": zod.array(zod.string()).describe('Column headings, in Russian.'),
+  "rows": zod.array(zod.array(zod.object({
+  "segments": zod.array(zod.object({
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "changed": zod.boolean()
+}).describe('A part of a table cell; `changed` marks the part of the stem that changes.'))
+})))
+}).optional(),
+  "examples": zod.array(zod.object({
+  "target": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string()
+}).describe('A pair «target language → translation».')).optional()
+}).describe('updateEntry(entry, rule?, table?, examples?): only the given parts change.')),
+  "upsertAngles": zod.array(zod.object({
+  "entry": zod.string(),
+  "heading": zod.string(),
+  "text": zod.string()
+}).describe('upsertAngle(entry, heading, text): the Angle of this Material, added or replaced.')),
+  "links": zod.array(zod.object({
+  "entry": zod.string(),
+  "seeAlso": zod.string()
+}).describe('link(entry, seeAlso).'))
+}).describe('One edit of the Textbook after one Digest. Empty lists: nothing to add.')
 
 
 export const WorkerClaimJobHeader = zod.object({

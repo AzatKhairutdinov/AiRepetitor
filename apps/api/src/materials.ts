@@ -19,6 +19,7 @@ import type {
   Source,
   SourceKind,
   SourceStatus,
+  TextbookStatus,
 } from "../../../libs/contract/src/server/api.schemas.ts";
 import {
   material,
@@ -30,7 +31,7 @@ import {
   sourceText,
 } from "./db/schema.ts";
 import type { Env } from "./env.ts";
-import { instanceId, startNextMaterial } from "./processing/queue.ts";
+import { instanceId, startQueuedMaterials, takeTextbookTurn } from "./processing/queue.ts";
 import type { Storage } from "./storage.ts";
 
 /** A write link outlives a slow 1 GB upload. */
@@ -44,6 +45,7 @@ const toSummary = (row: MaterialRow): MaterialSummary => ({
   profileId: row.profileId,
   ...(row.title ? { title: row.title } : {}),
   status: row.status as MaterialStatus,
+  ...(row.textbookStatus ? { textbookStatus: row.textbookStatus as TextbookStatus } : {}),
   createdAt: row.createdAt.toISOString(),
 });
 
@@ -234,13 +236,16 @@ export async function confirmUpload(
       };
     }
   }
-  // Uploaded, then straight into the Profile queue.
+  // Uploaded, then Processing starts; the Material takes its place in the Textbook queue now.
   await d.batch([
     d.update(source).set({ status: "uploaded" }).where(eq(source.materialId, materialId)),
-    d.update(material).set({ status: "queued" }).where(eq(material.id, materialId)),
+    d
+      .update(material)
+      .set({ status: "queued", textbookStatus: "pending" })
+      .where(eq(material.id, materialId)),
   ]);
   try {
-    await startNextMaterial(env, row.profileId);
+    await startQueuedMaterials(env, row.profileId);
   } catch (error) {
     // The Material stays queued; the next upload or finish in this Profile starts it.
     console.error("Could not start processing", row.id, error);
@@ -269,9 +274,9 @@ async function waitingFlow(d: DrizzleD1Database, row: MaterialRow) {
 }
 
 /**
- * Asks the machine what «Повторить» does and, if it goes on, marks the Sources it re-extracts
- * and puts the Material back in the Profile queue (the queue wakes the waiting Workflow).
- * The Workflow sends the same RETRY again, with the Sources marked here.
+ * Asks the machine what «Повторить» does and, if it goes on, marks the Sources it re-extracts,
+ * queues the Material again and wakes its waiting Workflow. The Material takes its place in the
+ * Textbook queue again. The Workflow sends the same RETRY again, with the Sources marked here.
  */
 async function retry(
   env: Env,
@@ -298,7 +303,10 @@ async function retry(
     };
   }
   await d.batch([
-    d.update(material).set({ status: "queued", errorReason: null }).where(eq(material.id, row.id)),
+    d
+      .update(material)
+      .set({ status: "queued", errorReason: null, textbookStatus: "pending" })
+      .where(eq(material.id, row.id)),
     ...(reextract.length > 0
       ? [
           d
@@ -309,7 +317,7 @@ async function retry(
       : []),
   ]);
   try {
-    await startNextMaterial(env, row.profileId);
+    await startQueuedMaterials(env, row.profileId);
   } catch (error) {
     // The Material stays queued; the next upload or finish in this Profile wakes it.
     console.error("Could not resume processing", row.id, error);
@@ -327,7 +335,7 @@ export async function retryMaterial(
   const d = db(env);
   const row = await ownedMaterial(d, userId, materialId);
   if (!row) return { ok: false, error: "notFound" };
-  // A second press while the Material waits for its Profile changes nothing.
+  // A second press while the Material waits to be started again changes nothing.
   if (row.status === "queued" && (await waitingFlow(d, row))) {
     return { ok: true, material: await withSources(d, row) };
   }
@@ -406,20 +414,20 @@ export async function deleteMaterial(
     .returning({ id: material.id });
   if (deleted.length !== 1) return "busy";
 
-  // The Workflow sets the final status before it frees the Profile; a delete in between would
-  // leave the Profile held by a Material that no longer exists, so free it here too.
+  // A Material deleted during its Textbook edit would leave the Profile held by a Material that
+  // no longer exists, so free it here; the next Material in the Textbook queue goes on.
   await d
     .update(profile)
     .set({ activeMaterialId: null })
     .where(and(eq(profile.id, row.profileId), eq(profile.activeMaterialId, materialId)));
   try {
-    await startNextMaterial(env, row.profileId);
+    await takeTextbookTurn(env, row.profileId);
   } catch (error) {
-    console.error("Could not start the next Material after a delete", row.profileId, error);
+    console.error("Could not start the next Textbook edit after a delete", row.profileId, error);
   }
 
-  if (row.status === "failed") {
-    // Its Workflow waits for «Повторить», which can no longer come.
+  if (row.status === "failed" || row.textbookStatus === "pending") {
+    // Its Workflow waits for «Повторить» or for its Textbook turn, which can no longer come.
     try {
       await (await env.PROCESSING.get(instanceId(materialId))).terminate();
     } catch (error) {

@@ -22,11 +22,13 @@ import { profilesCreateProfileHandlers } from '../../../../apps/api/src/handlers
 import { profilesGetProfileHandlers } from '../../../../apps/api/src/handlers/profilesGetProfile';
 import { profileMaterialsListMaterialsHandlers } from '../../../../apps/api/src/handlers/profileMaterialsListMaterials';
 import { profileMaterialsCreateMaterialHandlers } from '../../../../apps/api/src/handlers/profileMaterialsCreateMaterial';
+import { profilesGetTextbookHandlers } from '../../../../apps/api/src/handlers/profilesGetTextbook';
 import { retrySourceHandlers } from '../../../../apps/api/src/handlers/retrySource';
 import { getSourceTextHandlers } from '../../../../apps/api/src/handlers/getSourceText';
 import { teamGetChecksHandlers } from '../../../../apps/api/src/handlers/teamGetChecks';
 import { teamListCostsHandlers } from '../../../../apps/api/src/handlers/teamListCosts';
 import { teamListFlowsHandlers } from '../../../../apps/api/src/handlers/teamListFlows';
+import { teamGetTextbookEditHandlers } from '../../../../apps/api/src/handlers/teamGetTextbookEdit';
 import { workerClaimJobHandlers } from '../../../../apps/api/src/handlers/workerClaimJob';
 import { workerCompleteJobHandlers } from '../../../../apps/api/src/handlers/workerCompleteJob';
 
@@ -60,7 +62,7 @@ const app = new Hono()
   .get('/materials/:materialId/messages', ...materialsListMessagesHandlers)
 
 /**
- * «Повторить» for a Material in «ошибка»: it goes back to the Profile queue and goes on from
+ * «Повторить» for a Material in «ошибка»: its Processing goes on from
  * the failed step. When no Source was read, the failed Sources are extracted again.
  * 409 when the Material is not in «ошибка».
  */
@@ -92,6 +94,12 @@ const app = new Hono()
   .post('/profiles/:profileId/materials', ...profileMaterialsCreateMaterialHandlers)
 
 /**
+ * The Profile's Textbook: only Sections with content. Sources of its content are not shown.
+ */
+
+  .get('/profiles/:profileId/textbook', ...profilesGetTextbookHandlers)
+
+/**
  * «Повторить» for a Source in «ошибка» while its Material is in «ошибка»: the Source is extracted
  * again and Processing goes on; Sources already read are not extracted again.
  * Returns the Material; 409 when the Source or its Material is not in «ошибка».
@@ -116,6 +124,12 @@ const app = new Hono()
 
 
   .get('/team/flows', ...teamListFlowsHandlers)
+
+/**
+ * The Textbook edit applied after this Material's Digest, as the Tutor wrote it; 404 when none was applied.
+ */
+
+  .get('/team/materials/:materialId/textbook-edit', ...teamGetTextbookEditHandlers)
 
 /**
  * Leases the next job; 204 when there is none.

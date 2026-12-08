@@ -11,6 +11,9 @@ export interface Env {
   /** Methodologist model: OpenAI-compatible base URL and model id. */
   METHODOLOGIST_BASE_URL?: string;
   METHODOLOGIST_MODEL?: string;
+  /** Methodologist of Textbook edits: OpenAI-compatible base URL and model id. */
+  TEXTBOOK_METHODOLOGIST_BASE_URL?: string;
+  TEXTBOOK_METHODOLOGIST_MODEL?: string;
   /** Revision rounds after the Methodologist; default 1. */
   REVISION_ROUNDS?: string;
   /** Shared secret of the extraction worker. */

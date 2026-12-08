@@ -19,7 +19,7 @@ interface ProfileContext {
 
 export const useProfile = () => useOutletContext<ProfileContext>();
 
-/** Profile menu on the left (Материалы), the screen in the middle. */
+/** Profile menu on the left (Учебник, Материалы), the screen in the middle. */
 export function ProfileLayout() {
   const { profileId = "" } = useParams();
   const navigate = useNavigate();
@@ -81,6 +81,9 @@ export function ProfileLayout() {
           <button type="button" onClick={context.openUpload}>
             Загрузить материал
           </button>
+        </p>
+        <p>
+          <NavLink to="textbook">Учебник</NavLink>
         </p>
         <h2>Материалы</h2>
         {materials.length === 0 ? (

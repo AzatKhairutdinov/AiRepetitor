@@ -17,6 +17,13 @@ export const methodologistModel = (env: Env): ModelConfig => ({
   apiKey: env.DEEPINFRA_API_KEY,
 });
 
+/** The Methodologist of Textbook edits: a cheap model, since it only compares the edit with a checked Digest. */
+export const textbookMethodologistModel = (env: Env): ModelConfig => ({
+  baseUrl: env.TEXTBOOK_METHODOLOGIST_BASE_URL || DEEPINFRA,
+  model: env.TEXTBOOK_METHODOLOGIST_MODEL || "deepseek-ai/DeepSeek-V4.1-Flash",
+  apiKey: env.DEEPINFRA_API_KEY,
+});
+
 /** Revision rounds after the Methodologist (REVISION_ROUNDS, default 1). */
 export function revisionRounds(env: Env): number {
   const n = Number(env.REVISION_ROUNDS ?? "1");

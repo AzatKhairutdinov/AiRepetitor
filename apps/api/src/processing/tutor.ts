@@ -1,58 +1,77 @@
 // The Tutor's steps in Processing. Each returns the event for its machine; a model that does
-// not answer after the retries, or keeps answering outside the Digest schema, becomes MODEL_FAILED.
+// not answer after the retries, or keeps answering outside the schema, becomes MODEL_FAILED.
 import type { MaterialDigestEvent, ReviewError } from "@airepetitor/flows";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { Digest, ModelStep } from "../../../../libs/contract/src/server/api.schemas.ts";
 import { material, materialDigest } from "../db/schema.ts";
-import { digestResponseFormat, readDigest } from "../digest.ts";
+import { digestShape } from "../digest.ts";
 import type { Env } from "../env.ts";
 import type { ChatMessage } from "../models/chat.ts";
+import type { Structured } from "../structured.ts";
 import { tutorModel } from "../models/roles.ts";
 import { type MaterialInput, ask, digestRules, fill, loadInput, sourcesBlock } from "./context.ts";
 
-/** Room for a 1200-word Digest in JSON plus the model's reasoning. */
+/** Room for a 1200-word Digest (or a Textbook edit) in JSON plus the model's reasoning. */
 const TUTOR_MAX_TOKENS = 12_000;
 
 /** Tries after an answer outside the schema, each with what was wrong; then the step fails. */
 const SCHEMA_RETRIES = 2;
 
 /**
- * Asks the Tutor for a Digest in strict schema mode. An empty, cut or wrong answer is read as
- * far as it goes; if it is still not a Digest, the Tutor gets the schema errors and tries again.
+ * Asks the Tutor for an answer in a contract shape, in strict schema mode. An empty, cut or wrong
+ * answer is read as far as it goes; if it still does not fit, the Tutor gets the schema errors and
+ * tries again. `what` names the shape for the Tutor, e.g. «Конспекта».
  */
-async function askDigest(
+export async function askStructured<T>(
+  env: Env,
+  materialId: string,
+  step: ModelStep,
+  shape: Structured<T>,
+  what: string,
+  system: string,
+  user: string,
+): Promise<T> {
+  const messages: ChatMessage[] = [
+    { role: "system", content: system },
+    { role: "user", content: user },
+  ];
+  for (let attempt = 0; ; attempt++) {
+    const answer = await ask(env, tutorModel(env), materialId, step, messages, {
+      json: shape.responseFormat(),
+      maxTokens: TUTOR_MAX_TOKENS,
+    });
+    const read = shape.read(answer);
+    if (read.ok) return read.value;
+    if (attempt >= SCHEMA_RETRIES)
+      throw new Error(`Answer outside the ${what} schema: ${read.errors.join("; ")}`);
+    messages.push(
+      { role: "assistant", content: answer },
+      {
+        role: "user",
+        content: `Ответ не по схеме ${what}:\n${read.errors.map((e) => `- ${e}`).join("\n")}\n\nПришлите исправленный JSON целиком.`,
+      },
+    );
+  }
+}
+
+/** Asks the Tutor for a Digest by one of its instructions. */
+const askDigest = (
   env: Env,
   input: MaterialInput,
   step: ModelStep,
   instruction: string,
   user: string,
-): Promise<Digest> {
-  const messages: ChatMessage[] = [
-    {
-      role: "system",
-      content: `${fill(input.playbook.file(instruction), input.language)}\n\n${digestRules(input.playbook)}`,
-    },
-    { role: "user", content: user },
-  ];
-  for (let attempt = 0; ; attempt++) {
-    const answer = await ask(env, tutorModel(env), input.materialId, step, messages, {
-      json: digestResponseFormat(),
-      maxTokens: TUTOR_MAX_TOKENS,
-    });
-    const read = readDigest(answer);
-    if (read.ok) return read.digest;
-    if (attempt >= SCHEMA_RETRIES)
-      throw new Error(`Digest outside the schema: ${read.errors.join("; ")}`);
-    messages.push(
-      { role: "assistant", content: answer },
-      {
-        role: "user",
-        content: `Ответ не по схеме Конспекта:\n${read.errors.map((e) => `- ${e}`).join("\n")}\n\nПришлите исправленный JSON Конспекта целиком.`,
-      },
-    );
-  }
-}
+): Promise<Digest> =>
+  askStructured(
+    env,
+    input.materialId,
+    step,
+    digestShape,
+    "Конспекта",
+    `${fill(input.playbook.file(instruction), input.language)}\n\n${digestRules(input.playbook)}`,
+    user,
+  );
 
 /** «Черновик Конспекта»: the whole Material from every Source text that was read. */
 export async function writeDraft(env: Env, materialId: string): Promise<MaterialDigestEvent> {

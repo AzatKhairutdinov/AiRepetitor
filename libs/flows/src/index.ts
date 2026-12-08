@@ -3,6 +3,7 @@ export type { ReviewError } from "./review.ts";
 export * from "./materialProcessing.ts";
 export * from "./sourceExtraction.ts";
 export * from "./materialDigest.ts";
+export * from "./textbookEdit.ts";
 export * from "./runtime.ts";
 export * from "./graph.ts";
 export * from "./registry.ts";
