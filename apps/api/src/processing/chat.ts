@@ -31,6 +31,10 @@ export type ChatEvent =
   | { kind: "Сбой, повторю сам" }
   /** PROCESSING_BROKE again: the Learner gets «Повторить». */
   | { kind: "Сбой, нужен Повторить" }
+  /** The Textbook edit did not go in the first time: the system tries again by itself. */
+  | { kind: "Учебник, повторю сам" }
+  /** The Textbook edit did not go in again: the Learner gets «Повторить». */
+  | { kind: "Учебник не дополнен" }
   /** Processing broke outside the machine; «Повторить» cannot pick it up, so it is not offered. */
   | { kind: "Сбой обработки"; reason: string };
 
@@ -54,6 +58,8 @@ export function materialChatEvents(from: FlowStep | null, to: FlowStep, event: E
       sourceId: event.sourceId,
     });
   if (to.snapshot.value === "retrying") events.push({ kind: "Сбой, повторю сам" });
+  if (to.snapshot.value === "textbookRetrying") events.push({ kind: "Учебник, повторю сам" });
+  if (to.snapshot.value === "textbookFailed") events.push({ kind: "Учебник не дополнен" });
   if (to.snapshot.value === "failed" && from.snapshot.value !== "failed")
     events.push(
       after.failure === "processingBroke"
@@ -102,7 +108,9 @@ async function factsOf(
       return row ? { file: row.fileName, reason: row.errorReason ?? "причина неизвестна" } : null;
     }
     case "Сбой, повторю сам":
+    case "Учебник, повторю сам":
       return { minutes: String(AUTO_RETRY_MINUTES) };
+    case "Учебник не дополнен":
     case "Конспект готов":
     case "Сбой, нужен Повторить":
       return {};

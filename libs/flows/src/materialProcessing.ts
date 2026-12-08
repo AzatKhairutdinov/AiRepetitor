@@ -2,7 +2,7 @@ import { assign, setup } from "xstate";
 import { type StateMeta, WAITS_FOR_LEARNER } from "./meta.ts";
 
 /** Bump when states or context change shape; stored next to each snapshot in D1. */
-export const MATERIAL_PROCESSING_VERSION = 7;
+export const MATERIAL_PROCESSING_VERSION = 8;
 
 export interface MaterialProcessingInput {
   sourceIds: string[];
@@ -28,8 +28,8 @@ export interface MaterialProcessingContext {
   failure: MaterialFailure | null;
   /** The state a model failure or PROCESSING_BROKE happened in; a retry goes back there. */
   failedAt: RetryPoint | null;
-  /** How the Textbook edit after the Digest ended; it never fails the Material. */
-  textbook: "done" | "failed" | null;
+  /** «done» once the Textbook edit went in. A failed edit never fails the Material. */
+  textbook: "done" | null;
   /** Automatic retries since the last step that went through or the last «Повторить». */
   autoRetries: number;
 }
@@ -86,9 +86,7 @@ export const materialProcessing = setup({
     editTextbook: () => {},
     /** Workflow: sleep AUTO_RETRY_MINUTES, then AUTO_RETRY. */
     pauseBeforeRetry: () => {},
-    recordTextbook: assign(({ event }) =>
-      event.type === "TEXTBOOK_DONE" ? { textbook: event.applied ? "done" : "failed" } : {},
-    ),
+    textbookDone: assign({ textbook: "done" as const }),
     recordSource: assign(({ context, event }) => {
       if (event.type !== "SOURCE_DONE" || !context.awaiting.includes(event.sourceId)) return {};
       return {
@@ -103,7 +101,6 @@ export const materialProcessing = setup({
       failure: "processingBroke" as const,
       failedAt: params.at,
     })),
-    textbookBroke: assign({ textbook: "failed" as const }),
     resetAutoRetries: assign({ autoRetries: 0 }),
     countAutoRetry: assign(({ context }) => ({ autoRetries: context.autoRetries + 1 })),
     tutorUnavailable: assign((_, params: { at: RetryPoint }) => ({
@@ -130,6 +127,7 @@ export const materialProcessing = setup({
       event.type === "RETRY" && sourcesToReextract(context, event.sourceIds).length > 0,
     failedAt: ({ context }, params: { at: RetryPoint }) => context.failedAt === params.at,
     autoRetryLeft: ({ context }) => context.autoRetries < MAX_AUTO_RETRIES,
+    applied: ({ event }) => event.type === "TEXTBOOK_DONE" && event.applied,
   },
 }).createMachine({
   id: "materialProcessing",
@@ -205,10 +203,51 @@ export const materialProcessing = setup({
     textbook: {
       meta: { owner: "system", title: "Правка Учебника, по очереди Профиля" } satisfies StateMeta,
       entry: "editTextbook",
+      // The Digest is shown already: an edit that did not go in never fails the Material.
       on: {
-        TEXTBOOK_DONE: { target: "done", actions: "recordTextbook" },
-        // The Digest is shown already: a broken Textbook edit does not fail the Material.
-        PROCESSING_BROKE: { target: "done", actions: "textbookBroke" },
+        TEXTBOOK_DONE: [
+          {
+            guard: "applied",
+            target: "done",
+            actions: "textbookDone",
+            description: "правка внесена",
+          },
+          {
+            guard: "autoRetryLeft",
+            target: "textbookRetrying",
+            actions: "countAutoRetry",
+            description: "не внесена, первый раз подряд",
+          },
+          { target: "textbookFailed", description: "не внесена снова" },
+        ],
+        PROCESSING_BROKE: [
+          {
+            guard: "autoRetryLeft",
+            target: "textbookRetrying",
+            actions: "countAutoRetry",
+            description: "первый сбой подряд",
+          },
+          { target: "textbookFailed", description: "сбой снова" },
+        ],
+      },
+    },
+    textbookRetrying: {
+      meta: {
+        owner: "system",
+        title: `Учебник не дополнен, повторю через ${AUTO_RETRY_MINUTES} минут`,
+      } satisfies StateMeta,
+      entry: "pauseBeforeRetry",
+      on: { AUTO_RETRY: "textbook" },
+    },
+    textbookFailed: {
+      // Not final: waits for «Повторить»; the Material stays readable with its Digest.
+      tags: [WAITS_FOR_LEARNER],
+      meta: {
+        owner: "system",
+        title: "Учебник не дополнен, кнопка «Повторить»",
+      } satisfies StateMeta,
+      on: {
+        RETRY: { target: "textbook", actions: "resetAutoRetries", description: "правка заново" },
       },
     },
     done: {

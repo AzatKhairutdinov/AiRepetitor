@@ -145,7 +145,8 @@ export const MaterialStatus = {
 
 /**
  * Whether this Material's Digest went into the Profile's Textbook: pending (waits for the Digest or
- * for its turn, or being edited in), done, failed («Учебник не дополнен»). Absent while it cannot
+ * for its turn, or being edited in, or retried by itself), done, failed (did not go in after the
+ * automatic retry; «Повторить» sets it pending again). Absent while it cannot
  * be added, e.g. the Material is in «ошибка».
  */
 export type TextbookStatus = typeof TextbookStatus[keyof typeof TextbookStatus];

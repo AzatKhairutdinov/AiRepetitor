@@ -49,6 +49,8 @@ export const material = sqliteTable("material", {
    * Textbook queue), done or failed after the edit; null while the Material is in «ошибка».
    */
   textbookStatus: text("textbook_status"),
+  /** Place in the Profile's Textbook queue: the upload, or the last «Повторить» of the edit. */
+  textbookQueuedAt: integer("textbook_queued_at", { mode: "timestamp_ms" }),
   /** Playbook edition fixed when Processing started; every call of this Processing uses it. */
   playbookEdition: text("playbook_edition"),
   /** Sum of model calls during Processing (each one is a model_call row), in millionths of a dollar. */

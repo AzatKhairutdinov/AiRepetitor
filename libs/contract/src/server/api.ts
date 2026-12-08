@@ -65,7 +65,9 @@ const app = new Hono()
 /**
  * «Повторить» for a Material in «ошибка»: its Processing goes on from
  * the failed step. When no Source was read, the failed Sources are extracted again.
- * 409 when the Material is not in «ошибка».
+ * For a Material whose Textbook edit did not go in (textbookStatus failed): only the edit runs
+ * again, from the saved Digest, last in the Profile's Textbook queue.
+ * 409 when there is nothing to retry.
  */
 
   .post('/materials/:materialId/retry', ...materialsRetryMaterialHandlers)
