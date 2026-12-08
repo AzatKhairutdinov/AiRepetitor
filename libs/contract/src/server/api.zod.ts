@@ -294,7 +294,7 @@ export const TeamListCostsResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "costMicroUsd": zod.int().describe('The Material\'s running total, in millionths of a dollar. Equals the sum of its steps for\nMaterials processed since calls are recorded one by one; older ones have the total only.'),
   "steps": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision']).describe('Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.'),
+  "step": zod.enum(['split', 'reviewSplit', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision']).describe('Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "models": zod.array(zod.string()).describe('Models used in this step, as sent to the provider.'),
   "calls": zod.int(),
@@ -305,7 +305,7 @@ export const TeamListCostsResponse = zod.object({
   "costMicroUsd": zod.int().describe('Millionths of a dollar.')
 }).describe('Model calls of one step of one Material, summed.')),
   "calls": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision']).describe('Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.'),
+  "step": zod.enum(['split', 'reviewSplit', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision']).describe('Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "model": zod.string(),
   "inputTokens": zod.int(),

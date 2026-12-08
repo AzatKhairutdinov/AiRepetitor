@@ -533,7 +533,11 @@ model CodeChecks {
 @get
 op teamGetChecks(): CodeChecks | UnauthorizedError | ForbiddenError;
 
-/** Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these. */
+/**
+ * Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.
+ * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
+ * before #58 carry them, and the Team costs page still shows those.
+ */
 union ModelStep {
   "split",
   "reviewSplit",

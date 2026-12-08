@@ -37,8 +37,8 @@ export function ProfileLayout() {
   }, []);
 
   const reloadMaterials = useCallback(async () => {
-    const m = await profileMaterialsListMaterials(profileId);
-    if (m.status === 200) setMaterials(m.data.items);
+    const res = await profileMaterialsListMaterials(profileId);
+    if (res.status === 200) setMaterials(res.data.items);
   }, [profileId]);
 
   const reload = useCallback(() => void reloadMaterials(), [reloadMaterials]);
