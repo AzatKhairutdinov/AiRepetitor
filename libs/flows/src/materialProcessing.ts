@@ -1,8 +1,8 @@
-import { assign, setup } from "xstate";
+import { assign, not, setup } from "xstate";
 import { type StateMeta, WAITS_FOR_LEARNER } from "./meta.ts";
 
 /** Bump when states or context change shape; stored next to each snapshot in D1. */
-export const MATERIAL_PROCESSING_VERSION = 6;
+export const MATERIAL_PROCESSING_VERSION = 7;
 
 export interface MaterialProcessingInput {
   sourceIds: string[];
@@ -11,7 +11,10 @@ export interface MaterialProcessingInput {
 }
 
 /** Why a Material ended in «ошибка». */
-export type MaterialFailure = "noSourceRead" | "tutorUnavailable";
+export type MaterialFailure = "noSourceRead" | "tutorUnavailable" | "processingBroke";
+
+/** Automatic retries after PROCESSING_BROKE before the Learner gets «Повторить». */
+export const MAX_AUTO_RETRIES = 1;
 
 export interface MaterialProcessingContext {
   /** Sources whose extraction result the flow still waits for. */
@@ -24,10 +27,12 @@ export interface MaterialProcessingContext {
   failedAt: RetryPoint | null;
   /** How the Textbook edit after the Digest ended; it never fails the Material. */
   textbook: "done" | "failed" | null;
+  /** Automatic retries since the last step that went through. */
+  autoRetries: number;
 }
 
 /** States «Повторить» can return to after a model failure. */
-export type RetryPoint = "digest";
+export type RetryPoint = "extracting" | "digest";
 
 export type MaterialProcessingEvent =
   | { type: "SOURCE_DONE"; sourceId: string; ok: boolean }
@@ -35,11 +40,17 @@ export type MaterialProcessingEvent =
   /** The «Правка Учебника» flow ended: applied, or not (not accepted, or the model failed). */
   | { type: "TEXTBOOK_DONE"; applied: boolean }
   | { type: "MODEL_FAILED" }
+  /** A step kept failing or a wait timed out outside the machine (the Workflow caught it). */
+  | { type: "PROCESSING_BROKE" }
   /**
    * «Повторить». With `sourceIds`: re-extract these failed Sources, or (none) go on from the
    * failed step. Without: the Learner's «Повторить» on the Material, see `sourcesToReextract`.
    */
-  | { type: "RETRY"; sourceIds?: string[] };
+  | { type: "RETRY"; sourceIds?: string[]; auto?: boolean };
+
+/** After PROCESSING_BROKE the system tries once more by itself before it asks the Learner. */
+export const autoRetryDue = (context: MaterialProcessingContext) =>
+  context.failure === "processingBroke" && context.autoRetries < MAX_AUTO_RETRIES;
 
 /**
  * Failed Sources a RETRY extracts again. Once the Digest is being written from the Source texts
@@ -78,12 +89,19 @@ export const materialProcessing = setup({
     recordSource: assign(({ context, event }) => {
       if (event.type !== "SOURCE_DONE" || !context.awaiting.includes(event.sourceId)) return {};
       return {
+        autoRetries: 0,
         awaiting: context.awaiting.filter((id) => id !== event.sourceId),
         extracted: event.ok ? [...context.extracted, event.sourceId] : context.extracted,
         failed: event.ok ? context.failed : [...context.failed, event.sourceId],
       };
     }),
     noSourceRead: assign({ failure: "noSourceRead" as const, failedAt: null }),
+    processingBroke: assign((_, params: { at: RetryPoint }) => ({
+      failure: "processingBroke" as const,
+      failedAt: params.at,
+    })),
+    textbookBroke: assign({ textbook: "failed" as const }),
+    resetAutoRetries: assign({ autoRetries: 0 }),
     tutorUnavailable: assign((_, params: { at: RetryPoint }) => ({
       failure: "tutorUnavailable" as const,
       failedAt: params.at,
@@ -92,13 +110,18 @@ export const materialProcessing = setup({
       if (event.type !== "RETRY") return {};
       const reextract = sourcesToReextract(context, event.sourceIds);
       return {
+        autoRetries: context.autoRetries + (event.auto ? 1 : 0),
         awaiting: reextract,
         failed: context.failed.filter((id) => !reextract.includes(id)),
         failure: null,
         failedAt: null,
       };
     }),
-    clearFailure: assign({ failure: null, failedAt: null }),
+    clearFailure: assign(({ context, event }) => ({
+      failure: null,
+      failedAt: null,
+      autoRetries: context.autoRetries + (event.type === "RETRY" && event.auto ? 1 : 0),
+    })),
   },
   guards: {
     noneExtracted: ({ context }) => context.awaiting.length === 0 && context.extracted.length === 0,
@@ -106,6 +129,9 @@ export const materialProcessing = setup({
     retriesSources: ({ context, event }) =>
       event.type === "RETRY" && sourcesToReextract(context, event.sourceIds).length > 0,
     failedAt: ({ context }, params: { at: RetryPoint }) => context.failedAt === params.at,
+    /** An automatic RETRY counts only while one is due; a Learner's always does. */
+    retryAllowed: ({ context, event }) =>
+      event.type === "RETRY" && (!event.auto || autoRetryDue(context)),
   },
 }).createMachine({
   id: "materialProcessing",
@@ -118,12 +144,19 @@ export const materialProcessing = setup({
     failure: null,
     failedAt: null,
     textbook: null,
+    autoRetries: 0,
   }),
   states: {
     extracting: {
       meta: { owner: "worker", title: "Извлечение текста из Исходников" } satisfies StateMeta,
       entry: "enqueueExtraction",
-      on: { SOURCE_DONE: { actions: "recordSource" } },
+      on: {
+        SOURCE_DONE: { actions: "recordSource" },
+        PROCESSING_BROKE: {
+          target: "failed",
+          actions: { type: "processingBroke", params: { at: "extracting" } },
+        },
+      },
       always: [
         {
           guard: "noneExtracted",
@@ -142,17 +175,25 @@ export const materialProcessing = setup({
       meta: { owner: "system", title: "Конспект Материала" } satisfies StateMeta,
       entry: "writeDigest",
       on: {
-        DIGEST_DONE: "textbook",
+        DIGEST_DONE: { target: "textbook", actions: "resetAutoRetries" },
         MODEL_FAILED: {
           target: "failed",
           actions: { type: "tutorUnavailable", params: { at: "digest" } },
+        },
+        PROCESSING_BROKE: {
+          target: "failed",
+          actions: { type: "processingBroke", params: { at: "digest" } },
         },
       },
     },
     textbook: {
       meta: { owner: "system", title: "Правка Учебника, по очереди Профиля" } satisfies StateMeta,
       entry: "editTextbook",
-      on: { TEXTBOOK_DONE: { target: "done", actions: "recordTextbook" } },
+      on: {
+        TEXTBOOK_DONE: { target: "done", actions: "recordTextbook" },
+        // The Digest is shown already: a broken Textbook edit does not fail the Material.
+        PROCESSING_BROKE: { target: "done", actions: "textbookBroke" },
+      },
     },
     done: {
       type: "final",
@@ -165,6 +206,10 @@ export const materialProcessing = setup({
       on: {
         RETRY: [
           {
+            guard: not("retryAllowed"),
+            description: "автоповтор уже был",
+          },
+          {
             guard: "retriesSources",
             target: "extracting",
             actions: "retrySources",
@@ -175,6 +220,12 @@ export const materialProcessing = setup({
             target: "digest",
             actions: "clearFailure",
             description: "с Конспекта",
+          },
+          {
+            guard: { type: "failedAt", params: { at: "extracting" } },
+            target: "extracting",
+            actions: "clearFailure",
+            description: "с извлечения",
           },
         ],
       },
