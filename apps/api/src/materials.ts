@@ -1,6 +1,7 @@
 import { checkFile } from "@airepetitor/formats";
 import {
   MATERIAL_PROCESSING_VERSION,
+  RETRY_EVENT_TYPE,
   type MaterialProcessingContext,
   type PersistedFlow,
   advanceFlow,
@@ -242,7 +243,7 @@ export async function confirmUpload(
     d.update(source).set({ status: "uploaded" }).where(eq(source.materialId, materialId)),
     d
       .update(material)
-      .set({ status: "queued", textbookStatus: "pending" })
+      .set({ status: "queued", textbookStatus: "pending", textbookQueuedAt: new Date() })
       .where(eq(material.id, materialId)),
   ]);
   try {
@@ -306,7 +307,12 @@ async function retry(
   await d.batch([
     d
       .update(material)
-      .set({ status: "queued", errorReason: null, textbookStatus: "pending" })
+      .set({
+        status: "queued",
+        errorReason: null,
+        textbookStatus: "pending",
+        textbookQueuedAt: new Date(),
+      })
       .where(eq(material.id, row.id)),
     ...(reextract.length > 0
       ? [
@@ -340,7 +346,48 @@ export async function retryMaterial(
   if (row.status === "queued" && (await waitingFlow(d, row))) {
     return { ok: true, material: await withSources(d, row) };
   }
+  if (row.status === "digestReady") return retryTextbook(env, d, row);
   return retry(env, d, row, undefined);
+}
+
+/**
+ * «Повторить» of a Textbook edit that did not go in: only the edit runs again, from the saved
+ * Digest, and it takes the last place in the Profile's Textbook queue. The Workflow waiting in
+ * «Учебник не дополнен» is woken and checks the status set here.
+ */
+async function retryTextbook(
+  env: Env,
+  d: DrizzleD1Database,
+  row: MaterialRow,
+): Promise<RetryResult> {
+  // A second press while the edit waits for its turn changes nothing.
+  if (row.textbookStatus === "pending") return { ok: true, material: await withSources(d, row) };
+  const [flow] = await d.select().from(materialFlow).where(eq(materialFlow.materialId, row.id));
+  const waiting =
+    row.textbookStatus === "failed" &&
+    flow?.machineVersion === MATERIAL_PROCESSING_VERSION &&
+    (JSON.parse(flow.snapshot) as PersistedFlow).value === "textbookFailed";
+  if (!waiting)
+    return { ok: false, error: "conflict", message: "Учебник уже дополнен или дополняется" };
+  await d
+    .update(material)
+    .set({ textbookStatus: "pending", textbookQueuedAt: new Date() })
+    .where(and(eq(material.id, row.id), eq(material.textbookStatus, "failed")));
+  try {
+    await (
+      await env.PROCESSING.get(instanceId(row.id))
+    ).sendEvent({
+      type: RETRY_EVENT_TYPE,
+      payload: {},
+    });
+  } catch (error) {
+    // Without the wake nothing would run: show «Не получилось» again, so it can be pressed again.
+    await d.update(material).set({ textbookStatus: "failed" }).where(eq(material.id, row.id));
+    console.error("Could not resume the Textbook edit", row.id, error);
+    return { ok: false, error: "conflict", message: "Не получилось запустить, попробуйте ещё раз" };
+  }
+  const [current] = await d.select().from(material).where(eq(material.id, row.id));
+  return { ok: true, material: await withSources(d, current!) };
 }
 
 /** «Повторить» for one failed Source of a Material in «Ошибка». */
@@ -434,7 +481,11 @@ export async function deleteMaterial(
     console.error("Could not start the next Textbook edit after a delete", row.profileId, error);
   }
 
-  if (row.status === "failed" || row.textbookStatus === "pending") {
+  if (
+    row.status === "failed" ||
+    row.textbookStatus === "pending" ||
+    row.textbookStatus === "failed"
+  ) {
     // Its Workflow waits for «Повторить» or for its Textbook turn, which can no longer come.
     try {
       await (await env.PROCESSING.get(instanceId(materialId))).terminate();

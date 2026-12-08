@@ -28,7 +28,13 @@ import type { Env } from "../env.ts";
 import { fixCurrentEdition } from "../playbook.ts";
 import { logTransition, saveMaterialFlow } from "./flowStore.ts";
 import { confirmSourceDone, enqueueExtraction, sourcesToRetry } from "./jobs.ts";
-import { finishTextbookEdit, holdsTextbookTurn, isResumed, takeTextbookTurn } from "./queue.ts";
+import {
+  finishTextbookEdit,
+  holdsTextbookTurn,
+  isResumed,
+  takeTextbookTurn,
+  textbookResumed,
+} from "./queue.ts";
 import { FAILURE_REASON, PROCESSING_BROKE } from "./reasons.ts";
 import {
   chatPoster,
@@ -83,7 +89,7 @@ interface FlowSpec {
    */
   confirm?: (context: unknown) => Promise<FlowEvent | null>;
   /** In a state tagged WAITS_FOR_LEARNER: waits for the Learner and returns the machine's event. */
-  waitForLearner?: (context: unknown, key: string) => Promise<FlowEvent>;
+  waitForLearner?: (state: string, context: unknown, key: string) => Promise<FlowEvent>;
   save: (from: FlowStep | null, to: FlowStep, event: string) => Promise<unknown>;
   /**
    * What to tell the Learner about a saved transition: work for its own step (`id` is the step
@@ -177,7 +183,11 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
       if (reply) {
         next = reply;
       } else if (spec.waitForLearner && stopsHere(spec.machine, current.snapshot)) {
-        next = await spec.waitForLearner(current.snapshot.context, `${spec.prefix}${n}`);
+        next = await spec.waitForLearner(
+          current.snapshot.value,
+          current.snapshot.context,
+          `${spec.prefix}${n}`,
+        );
       } else {
         const type = spec.awaited?.(current.snapshot.context);
         if (!type) throw new Error(`${spec.machine.id} is stuck in ${current.snapshot.value}`);
@@ -308,20 +318,47 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
 
   /** Waits until the Profile's Textbook queue gives this Material its turn. */
   const waitForTextbookTurn = async (key: string) => {
+    // D1 first: after an automatic retry the Material still holds the Profile, and no turn
+    // event will come for it.
     for (let i = 0; ; i++) {
       const name = `${key}-wait-${TEXTBOOK_TURN_EVENT_TYPE}-${i}`;
-      try {
-        await step.waitForEvent(name, { type: TEXTBOOK_TURN_EVENT_TYPE, timeout: TURN_LOOK });
-      } catch {
-        // A day without the turn: look at D1 below, and ask the queue again.
-      }
       const held = await stepJson(`${name}-confirm`, async () => {
         if (await holdsTextbookTurn(env, materialId)) return true;
         await takeTextbookTurn(env, await profileOf(env, materialId));
         return holdsTextbookTurn(env, materialId);
       });
       if (held) return;
+      try {
+        await step.waitForEvent(name, { type: TEXTBOOK_TURN_EVENT_TYPE, timeout: TURN_LOOK });
+      } catch {
+        // A day without the turn: look at D1 again, and ask the queue again.
+      }
     }
+  };
+
+  /**
+   * «Учебник не дополнен»: the Material stays readable and gives up the Textbook queue, so the
+   * edits after it go on. «Повторить» puts it back (the API sets it pending and wakes this); a
+   * wake without that is a repeated event and is ignored.
+   */
+  const waitForTextbookRetry = async (key: string): Promise<FlowEvent> => {
+    await step.do(`${key}-pause`, async () => {
+      await drizzle(env.DB)
+        .update(material)
+        .set({ textbookStatus: "failed" })
+        .where(eq(material.id, materialId));
+      await finishTextbookEdit(env, materialId);
+    });
+    for (let i = 0; ; i++) {
+      const name = `${key}-wait-${RETRY_EVENT_TYPE}-${i}`;
+      try {
+        await step.waitForEvent(name, { type: RETRY_EVENT_TYPE, timeout: LEARNER_TIMEOUT });
+      } catch {
+        continue; // Nobody pressed «Повторить» for a year: keep waiting.
+      }
+      if (await stepJson(`${name}-confirm`, () => textbookResumed(env, materialId))) break;
+    }
+    return { type: "RETRY" };
   };
 
   const mp = (context: unknown) => context as MaterialProcessingContext;
@@ -394,7 +431,8 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
         const sourceId = mp(c).awaiting[0];
         return sourceId ? confirmSourceDone(env, sourceId) : null;
       },
-      waitForLearner: async (c, key) => {
+      waitForLearner: async (state, c, key) => {
+        if (state === "textbookFailed") return waitForTextbookRetry(key);
         // The Material shows «Ошибка» and gives up its place in the Textbook queue, so the
         // Materials after it go into the Textbook without it.
         await step.do(`${key}-pause`, async () => {

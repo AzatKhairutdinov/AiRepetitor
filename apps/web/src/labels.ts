@@ -18,7 +18,7 @@ export const MATERIAL_STATUS: Record<MaterialStatus, string> = {
 export const TEXTBOOK_STATUS: Record<TextbookStatus, string> = {
   pending: "Дополняю Учебник…",
   done: "Учебник дополнен",
-  failed: "Учебник не дополнен",
+  failed: "Не получилось дополнить Учебник",
 };
 
 export const SOURCE_STATUS: Record<SourceStatus, string> = {

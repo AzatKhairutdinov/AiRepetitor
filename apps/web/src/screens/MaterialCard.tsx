@@ -122,7 +122,17 @@ export function MaterialCard() {
         <h2>{materialTitle(material)}</h2>
         <p>Статус: {MATERIAL_STATUS[material.status]}</p>
         {material.status === "digestReady" && material.textbookStatus && (
-          <p>{TEXTBOOK_STATUS[material.textbookStatus]}</p>
+          <p role={material.textbookStatus === "failed" ? "alert" : undefined}>
+            {TEXTBOOK_STATUS[material.textbookStatus]}
+          </p>
+        )}
+        {material.status === "digestReady" && material.textbookStatus === "failed" && (
+          <button
+            type="button"
+            onClick={() => void retry(() => materialsRetryMaterial(material.id))}
+          >
+            Повторить
+          </button>
         )}
         {material.errorReason && <p role="alert">{material.errorReason}</p>}
         {material.status === "failed" && (

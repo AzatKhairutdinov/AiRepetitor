@@ -58,8 +58,9 @@ export async function isResumed(env: Env, materialId: string): Promise<boolean> 
 }
 
 /**
- * Gives the Profile to the next Textbook edit, if the Profile is free: the oldest Material still
- * waiting to go into the Textbook. When that one has no Digest yet, nobody goes before it.
+ * Gives the Profile to the next Textbook edit, if the Profile is free: the Material that has
+ * waited longest to go into the Textbook (by upload, or by its last «Повторить» of the edit).
+ * When that one has no Digest yet, nobody goes before it.
  */
 export async function takeTextbookTurn(env: Env, profileId: string): Promise<void> {
   const d = drizzle(env.DB);
@@ -76,7 +77,7 @@ export async function takeTextbookTurn(env: Env, profileId: string): Promise<voi
     .select({ id: material.id, status: material.status })
     .from(material)
     .where(and(eq(material.profileId, profileId), eq(material.textbookStatus, "pending")))
-    .orderBy(asc(material.createdAt))
+    .orderBy(asc(material.textbookQueuedAt), asc(material.createdAt))
     .limit(1);
   if (!next || next.status !== "digestReady") return;
 
@@ -141,4 +142,13 @@ export async function holdsTextbookTurn(env: Env, materialId: string): Promise<b
     .innerJoin(material, eq(material.profileId, profile.id))
     .where(and(eq(material.id, materialId), eq(profile.activeMaterialId, materialId)));
   return Boolean(row);
+}
+
+/** The Material's «Повторить» of its Textbook edit came: it waits for its turn again. */
+export async function textbookResumed(env: Env, materialId: string): Promise<boolean> {
+  const [row] = await drizzle(env.DB)
+    .select({ textbookStatus: material.textbookStatus })
+    .from(material)
+    .where(eq(material.id, materialId));
+  return row?.textbookStatus === "pending";
 }

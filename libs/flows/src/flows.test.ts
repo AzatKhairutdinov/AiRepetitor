@@ -232,13 +232,6 @@ describe("«Обработка материала»: fallback paths", () => {
       },
     );
 
-    it("leaves the Material readable when it breaks in the Textbook edit", () => {
-      const textbook = run(materialProcessing, start(), [...read, { type: "DIGEST_DONE" }]);
-      const broke = run(materialProcessing, textbook, [{ type: "PROCESSING_BROKE" }]);
-      expect(broke.snapshot.value).toBe("done");
-      expect(ctx(broke).textbook).toBe("failed");
-    });
-
     it("gets a fresh automatic retry after a step went through or after «Повторить»", () => {
       const afterStep = run(materialProcessing, start(), [
         { type: "PROCESSING_BROKE" },
@@ -265,10 +258,47 @@ describe("«Обработка материала»: fallback paths", () => {
     });
   });
 
+  describe("a Textbook edit that did not go in", () => {
+    const textbook = () => run(materialProcessing, start(), [...read, { type: "DIGEST_DONE" }]);
+    const notApplied: Ev = { type: "TEXTBOOK_DONE", applied: false };
+
+    it.each([
+      ["not accepted or the model failed", notApplied],
+      ["a step broke", { type: "PROCESSING_BROKE" }],
+    ] as [string, Ev][])(
+      "retries by itself once, then waits for «Повторить» (%s)",
+      (_, failure) => {
+        const retrying = run(materialProcessing, textbook(), [failure]);
+        expect(retrying.snapshot.value).toBe("textbookRetrying");
+        const failed = run(materialProcessing, retrying, [{ type: "AUTO_RETRY" }, failure]);
+        expect(failed.snapshot.value).toBe("textbookFailed");
+        expect(stopsHere(materialProcessing, failed.snapshot)).toBe(true);
+
+        // «Повторить» runs only the Textbook edit again, not the Digest.
+        const again = run(materialProcessing, failed, [{ type: "RETRY" }]);
+        expect(again.snapshot.value).toBe("textbook");
+        const done = run(materialProcessing, again, [{ type: "TEXTBOOK_DONE", applied: true }]);
+        expect(done.snapshot.value).toBe("done");
+        expect(ctx(done).textbook).toBe("done");
+      },
+    );
+
+    it("gets a fresh automatic retry after «Повторить»", () => {
+      const step = run(materialProcessing, textbook(), [
+        notApplied,
+        { type: "AUTO_RETRY" },
+        notApplied,
+        { type: "RETRY" },
+        notApplied,
+      ]);
+      expect(step.snapshot.value).toBe("textbookRetrying");
+    });
+  });
+
   it("finishes in «Конспект готов» on the happy path, after the Textbook edit", () => {
     const digested = run(materialProcessing, start(), [...read, { type: "DIGEST_DONE" }]);
     expect(digested.snapshot.value).toBe("textbook");
-    const step = run(materialProcessing, digested, [{ type: "TEXTBOOK_DONE", applied: false }]);
+    const step = run(materialProcessing, digested, [{ type: "TEXTBOOK_DONE", applied: true }]);
     expect(step.snapshot.value).toBe("done");
     expect(isFinal(step.snapshot)).toBe(true);
   });
