@@ -88,6 +88,7 @@ const EMPTY_EDIT = JSON.stringify({
   createEntries: [],
   updateEntries: [],
   upsertAngles: [],
+  removeAngles: [],
   links: [],
 });
 

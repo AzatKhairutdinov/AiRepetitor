@@ -99,6 +99,13 @@
       "when": 1796753337953,
       "tag": "0013_textbook",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1796754338469,
+      "tag": "0014_textbook_edit_digest",
+      "breakpoints": true
     }
   ]
 }

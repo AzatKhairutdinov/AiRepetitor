@@ -57,7 +57,8 @@ paths:
     delete:
       operationId: Materials_deleteMaterial
       description: |-
-        Deletes the Material with its Sources, files, Digest and Chat.
+        Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
+        its Angles, and Entries and Topics nothing else holds.
         409 while the Material waits for or goes through Processing.
       parameters:
         - name: materialId
@@ -1461,6 +1462,7 @@ components:
         - createEntries
         - updateEntries
         - upsertAngles
+        - removeAngles
         - links
       properties:
         createTopics:
@@ -1479,6 +1481,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TextbookUpsertAngle'
+        removeAngles:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextbookRemoveAngle'
         links:
           type: array
           items:
@@ -1539,6 +1545,14 @@ components:
         seeAlso:
           type: string
       description: link(entry, seeAlso).
+    TextbookRemoveAngle:
+      type: object
+      required:
+        - entry
+      properties:
+        entry:
+          type: string
+      description: "removeAngle(entry): this Material's Angle of the Entry goes, when it re-processes."
     TextbookSection:
       type: object
       required:

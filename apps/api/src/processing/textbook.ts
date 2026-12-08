@@ -22,11 +22,14 @@ import {
   type TextbookView,
   applyEdit,
   checkEdit,
+  contributedEntries,
   editRequest,
+  editedDigest,
   editShape,
   editText,
   entriesBefore,
   loadView,
+  previousDigestBlock,
   sectionTitles,
   touchedEntries,
   unseenEntries,
@@ -51,6 +54,8 @@ interface EditInput {
   language: string;
   playbook: Playbook;
   digest: Digest;
+  /** The Digest whose edit is in the Textbook now, when the Material is processed again. */
+  previous: Digest | null;
   view: TextbookView;
   titles: Record<TextbookSectionKey, string>;
 }
@@ -76,6 +81,7 @@ async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
     language: languageName(row.language as LanguageCode),
     playbook,
     digest,
+    previous: await editedDigest(env, materialId),
     view: await loadView(d, row.material.profileId),
     titles: sectionTitles(playbook),
   };
@@ -93,9 +99,16 @@ const editRules = (p: Playbook) =>
 const system = (input: EditInput, instruction: string) =>
   `${fill(input.playbook.file(instruction), input.language)}\n\n${editRules(input.playbook)}`;
 
-/** Entries given in full: the ones matched by title plus the ones the machine asked for. */
+/**
+ * Entries given in full: the ones this Material already put something into (it is processed
+ * again), the ones matched by title, and the ones the machine asked for.
+ */
 const fullEntries = (input: EditInput, extra: readonly string[]) => [
-  ...new Set([...touchedEntries(input.view, input.digest), ...extra]),
+  ...new Set([
+    ...contributedEntries(input.view, input.materialId),
+    ...touchedEntries(input.view, input.digest),
+    ...extra,
+  ]),
 ];
 
 /** «Правка Учебника»: the Tutor's operations on the Entries the new Digest touches. */
@@ -114,7 +127,7 @@ export async function writeEdit(
       editShape,
       "правки Учебника",
       system(input, "content/tutor/textbook.md"),
-      editRequest(input.view, input.titles, input.digest, full),
+      editRequest(input.view, input.titles, input, full),
     );
     const unseen = unseenEntries(input.view, edit, full);
     return unseen.length
@@ -146,7 +159,7 @@ export async function reviseEdit(
       [
         `Замечания:\n${remarks.map((r, i) => `${i + 1}. ${r}`).join("\n")}`,
         `Правка:\n\n${JSON.stringify(edit, null, 2)}`,
-        editRequest(input.view, input.titles, input.digest, fullEntries(input, extraEntries)),
+        editRequest(input.view, input.titles, input, fullEntries(input, extraEntries)),
       ].join("\n\n"),
     );
     return { type: "DRAFTED", edit: revised };
@@ -164,7 +177,7 @@ export async function checkEditStep(
   round: number,
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
-  const violations = checkEdit(input.view, edit, input.playbook.checks);
+  const violations = checkEdit(input.view, edit, input.playbook.checks, materialId);
   await saveReport(env, {
     materialId,
     kind: "textbookCodeChecks",
@@ -199,7 +212,8 @@ export async function reviewEdit(
               ? `Нарушения Проверок кодом, которые остались:\n${violations.join("\n")}`
               : "",
             `# Конспект нового материала\n\n${digestText(input.digest)}`,
-            `# Пункты до правки\n\n${entriesBefore(input.view, edit)}`,
+            previousDigestBlock(input.previous),
+            `# Пункты до правки\n\n${entriesBefore(input.view, edit, materialId)}`,
             `# Правка\n\n${editText(input.view, input.titles, edit)}`,
           ]
             .filter(Boolean)

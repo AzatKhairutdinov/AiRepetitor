@@ -33,6 +33,7 @@ import {
 import type { Env } from "./env.ts";
 import { instanceId, startQueuedMaterials, takeTextbookTurn } from "./processing/queue.ts";
 import type { Storage } from "./storage.ts";
+import { forgetMaterialStatements } from "./textbook.ts";
 
 /** A write link outlives a slow 1 GB upload. */
 const WRITE_LINK_TTL_SECONDS = 6 * 60 * 60;
@@ -378,7 +379,7 @@ export type DeleteResult = "ok" | "notFound" | "busy";
 
 /**
  * Deletes a Material: D1 rows go first (Sources, Source texts, jobs, its Digest, Chat, Check
- * Reports and flow records cascade), then its files.
+ * Reports, flow records and its part of the Textbook), then its files.
  */
 export async function deleteMaterial(
   env: Env,
@@ -406,12 +407,19 @@ export async function deleteMaterial(
     ...(f.audio ? [f.audio] : []),
   ]);
 
+  // The Material leaves the Textbook in the same transaction: its Angles and source marks go by
+  // cascade, then Entries and Topics nothing else holds. No model is called. A Textbook edit of
+  // this Material still queued or running applies nothing after this: its rows would point at the
+  // deleted Material, so D1 refuses its whole batch.
   // Only a delete that still sees a deletable status goes through. RETURNING, not meta.changes:
   // D1 counts the cascaded rows as changes too.
-  const deleted = await d
-    .delete(material)
-    .where(and(eq(material.id, materialId), inArray(material.status, [...DELETABLE])))
-    .returning({ id: material.id });
+  const [deleted] = await d.batch([
+    d
+      .delete(material)
+      .where(and(eq(material.id, materialId), inArray(material.status, [...DELETABLE])))
+      .returning({ id: material.id }),
+    ...forgetMaterialStatements(d, row.profileId),
+  ]);
   if (deleted.length !== 1) return "busy";
 
   // A Material deleted during its Textbook edit would leave the Profile held by a Material that

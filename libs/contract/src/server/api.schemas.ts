@@ -579,6 +579,13 @@ export interface TextbookUpsertAngle {
 }
 
 /**
+ * removeAngle(entry): this Material's Angle of the Entry goes, when it re-processes.
+ */
+export interface TextbookRemoveAngle {
+  entry: string;
+}
+
+/**
  * link(entry, seeAlso).
  */
 export interface TextbookLink {
@@ -594,6 +601,7 @@ export interface TextbookEdit {
   createEntries: TextbookCreateEntry[];
   updateEntries: TextbookUpdateEntry[];
   upsertAngles: TextbookUpsertAngle[];
+  removeAngles: TextbookRemoveAngle[];
   links: TextbookLink[];
 }
 

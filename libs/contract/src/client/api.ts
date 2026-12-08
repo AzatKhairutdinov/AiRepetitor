@@ -224,7 +224,8 @@ export const getMaterialsDeleteMaterialUrl = (materialId: string,) => {
 }
 
 /**
- * Deletes the Material with its Sources, files, Digest and Chat.
+ * Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
+ * its Angles, and Entries and Topics nothing else holds.
  * 409 while the Material waits for or goes through Processing.
  */
 export const materialsDeleteMaterial = async (materialId: string, options?: RequestInit): Promise<materialsDeleteMaterialResponse> => {
