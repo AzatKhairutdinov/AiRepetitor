@@ -11,7 +11,7 @@ import {
   TEXTBOOK_TURN_EVENT_TYPE,
   type TextbookEditContext,
   advanceFlow,
-  autoRetryDue,
+  AUTO_RETRY_MINUTES,
   awaitedEvent,
   isFinal,
   materialDigest,
@@ -49,9 +49,6 @@ const WORKER_WAIT_DAYS = 30;
 
 /** The longest wait Workflows allow; «Повторить» waits for as many of these as it takes. */
 const LEARNER_TIMEOUT = "365 days";
-
-/** Pause before the automatic retry after PROCESSING_BROKE. */
-const AUTO_RETRY_DELAY = "10 minutes";
 
 /**
  * A Textbook edit waits for its turn as long as older Materials of the Profile take; once a day it
@@ -363,6 +360,14 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
               : { type: "DIGEST_DONE" };
           },
         },
+        // The Material stays «обрабатывается» meanwhile, so «Повторить» cannot come and there is
+        // no event to wait for: a plain sleep.
+        pauseBeforeRetry: {
+          flow: async (_c, key) => {
+            await step.sleep(`${key}-sleep`, `${AUTO_RETRY_MINUTES} minutes`);
+            return { type: "AUTO_RETRY" };
+          },
+        },
         editTextbook: {
           flow: async (c, key) => {
             // The Learner sees the Digest now; the Material keeps its place in the Textbook queue.
@@ -390,12 +395,6 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
         return sourceId ? confirmSourceDone(env, sourceId) : null;
       },
       waitForLearner: async (c, key) => {
-        // The first PROCESSING_BROKE in a row: the system tries again by itself. The Material
-        // stays «обрабатывается», so «Повторить» cannot come meanwhile: a plain sleep will do.
-        if (autoRetryDue(mp(c))) {
-          await step.sleep(`${key}-auto-retry`, AUTO_RETRY_DELAY);
-          return { type: "RETRY", auto: true };
-        }
         // The Material shows «Ошибка» and gives up its place in the Textbook queue, so the
         // Materials after it go into the Textbook without it.
         await step.do(`${key}-pause`, async () => {
@@ -496,9 +495,8 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
   if (!ended) throw new Error(`Processing of ${materialId} ended without a final state`);
   await step.do("finish", async () => {
     // Only the final states reach here; anything else would be a machine bug.
-    const final = ended;
-    const status = FINAL_STATUS[final.snapshot.value];
-    const textbook = mp(final.snapshot.context).textbook;
+    const status = FINAL_STATUS[ended.snapshot.value];
+    const textbook = mp(ended.snapshot.context).textbook;
     await drizzle(env.DB)
       .update(material)
       .set(

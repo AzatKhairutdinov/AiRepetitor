@@ -11,7 +11,6 @@ import {
   type MaterialProcessingContext,
   type PersistedFlow,
   advanceFlow,
-  autoRetryDue,
   flowGraph,
   isFinal,
   materialProcessing,
@@ -54,8 +53,8 @@ const SIMULATION: Record<
       { type: "TEXTBOOK_DONE", applied: true },
       { type: "MODEL_FAILED" },
       { type: "PROCESSING_BROKE" },
+      { type: "AUTO_RETRY" },
       { type: "RETRY" },
-      { type: "RETRY", auto: true },
       { type: "RETRY", sourceIds: ["a"] },
     ] as EventObject[],
   },
@@ -215,14 +214,23 @@ describe("«Обработка материала»: fallback paths", () => {
       ["extracting", []],
       ["digest", read],
     ];
-    it.each(states)("goes from %s to «Ошибка» and back there on «Повторить»", (state, path) => {
-      const before = run(materialProcessing, start(), path);
-      expect(before.snapshot.value).toBe(state);
-      const broke = run(materialProcessing, before, [{ type: "PROCESSING_BROKE" }]);
-      expect(broke.snapshot.value).toBe("failed");
-      expect(ctx(broke)).toMatchObject({ failure: "processingBroke", failedAt: state });
-      expect(run(materialProcessing, broke, [{ type: "RETRY" }]).snapshot.value).toBe(state);
-    });
+    it.each(states)(
+      "goes from %s to an automatic retry, then «Ошибка», and back there on «Повторить»",
+      (state, path) => {
+        const before = run(materialProcessing, start(), path);
+        expect(before.snapshot.value).toBe(state);
+        const broke = run(materialProcessing, before, [{ type: "PROCESSING_BROKE" }]);
+        expect(broke.snapshot.value).toBe("retrying");
+        expect(ctx(broke)).toMatchObject({ failure: "processingBroke", failedAt: state });
+        const again = run(materialProcessing, broke, [
+          { type: "AUTO_RETRY" },
+          { type: "PROCESSING_BROKE" },
+        ]);
+        expect(again.snapshot.value).toBe("failed");
+        expect(stopsHere(materialProcessing, again.snapshot)).toBe(true);
+        expect(run(materialProcessing, again, [{ type: "RETRY" }]).snapshot.value).toBe(state);
+      },
+    );
 
     it("leaves the Material readable when it breaks in the Textbook edit", () => {
       const textbook = run(materialProcessing, start(), [...read, { type: "DIGEST_DONE" }]);
@@ -231,31 +239,29 @@ describe("«Обработка материала»: fallback paths", () => {
       expect(ctx(broke).textbook).toBe("failed");
     });
 
-    it("retries by itself once; a second failure in a row waits for the Learner", () => {
-      const broke = run(materialProcessing, start(), [...read, { type: "PROCESSING_BROKE" }]);
-      expect(autoRetryDue(ctx(broke))).toBe(true);
-      const again = run(materialProcessing, broke, [
-        { type: "RETRY", auto: true },
+    it("gets a fresh automatic retry after a step went through or after «Повторить»", () => {
+      const afterStep = run(materialProcessing, start(), [
         { type: "PROCESSING_BROKE" },
-      ]);
-      expect(again.snapshot.value).toBe("failed");
-      expect(autoRetryDue(ctx(again))).toBe(false);
-    });
-
-    it("gets a fresh automatic retry after a step went through", () => {
-      const once = run(materialProcessing, start(), [
-        { type: "PROCESSING_BROKE" },
-        { type: "RETRY", auto: true },
+        { type: "AUTO_RETRY" },
         ...read,
         { type: "PROCESSING_BROKE" },
       ]);
-      expect(once.snapshot.value).toBe("failed");
-      expect(autoRetryDue(ctx(once))).toBe(true);
+      expect(afterStep.snapshot.value).toBe("retrying");
+
+      const afterLearner = run(materialProcessing, start(), [
+        ...read,
+        { type: "PROCESSING_BROKE" },
+        { type: "AUTO_RETRY" },
+        { type: "PROCESSING_BROKE" },
+        { type: "RETRY" },
+        { type: "PROCESSING_BROKE" },
+      ]);
+      expect(afterLearner.snapshot.value).toBe("retrying");
     });
 
     it("never retries a model failure by itself", () => {
       const failed = run(materialProcessing, start(), [...read, { type: "MODEL_FAILED" }]);
-      expect(autoRetryDue(ctx(failed))).toBe(false);
+      expect(failed.snapshot.value).toBe("failed");
     });
   });
 

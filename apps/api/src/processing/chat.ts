@@ -1,7 +1,11 @@
 // The Chat of a Material: the Tutor tells the Learner what Processing is doing. Messages come from
 // flow transitions; the Tutor's model writes them by the Playbook, a Playbook fallback line stands
 // in when it cannot. The Chat never fails the flow.
-import { type FlowStep, type MaterialProcessingContext, autoRetryDue } from "@airepetitor/flows";
+import {
+  AUTO_RETRY_MINUTES,
+  type FlowStep,
+  type MaterialProcessingContext,
+} from "@airepetitor/flows";
 import { asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { LanguageCode } from "../../../../libs/contract/src/server/api.schemas.ts";
@@ -49,16 +53,15 @@ export function materialChatEvents(from: FlowStep | null, to: FlowStep, event: E
       kind: event.ok ? "Исходник прочитан" : "Исходник не прочитан",
       sourceId: event.sourceId,
     });
+  if (to.snapshot.value === "retrying") events.push({ kind: "Сбой, повторю сам" });
   if (to.snapshot.value === "failed" && from.snapshot.value !== "failed")
     events.push(
-      after.failure !== "processingBroke"
-        ? {
+      after.failure === "processingBroke"
+        ? { kind: "Сбой, нужен Повторить" }
+        : {
             kind: "Ошибка материала",
             reason: after.failure ? FAILURE_REASON[after.failure] : PROCESSING_BROKE,
-          }
-        : autoRetryDue(after)
-          ? { kind: "Сбой, повторю сам" }
-          : { kind: "Сбой, нужен Повторить" },
+          },
     );
   return events;
 }
@@ -98,8 +101,9 @@ async function factsOf(
       const [row] = await d.select().from(source).where(eq(source.id, event.sourceId));
       return row ? { file: row.fileName, reason: row.errorReason ?? "причина неизвестна" } : null;
     }
-    case "Конспект готов":
     case "Сбой, повторю сам":
+      return { minutes: String(AUTO_RETRY_MINUTES) };
+    case "Конспект готов":
     case "Сбой, нужен Повторить":
       return {};
     case "Учебник дополнен":
