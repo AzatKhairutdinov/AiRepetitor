@@ -35,13 +35,10 @@ export function TextbookView({
   textbook,
   serbian,
   opened,
-  label = "Учебник",
 }: {
   textbook: Textbook;
   serbian: boolean;
   opened?: readonly string[];
-  /** Heading of the page, printed too. */
-  label?: string;
 }) {
   const entryIds = useMemo(
     () => textbook.sections.flatMap((s) => s.topics.flatMap((t) => t.entries.map((e) => e.id))),
@@ -83,13 +80,13 @@ export function TextbookView({
 
   return (
     <TargetLanguageProvider words={words} cyrillic={serbian && script === "cyrillic"}>
-      <article className="study" aria-label={label}>
+      <article className="study" aria-label="Учебник">
         {serbian && (
           <div className="study-no-print">
             <ScriptToggle script={script} onChange={setScript} />
           </div>
         )}
-        <h2>{label}</h2>
+        <h2>Учебник</h2>
         {textbook.sections.length === 0 ? (
           <p>Здесь появится всё, что вы прошли, после первого материала.</p>
         ) : (
