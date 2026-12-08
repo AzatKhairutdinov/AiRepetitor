@@ -28,13 +28,23 @@ const putInit = (headers: Record<string, string>): RequestInit => ({
 
 // --- Fake model provider -----------------------------------------------------------------------
 
-type Role = "digest" | "revise" | "reviewDigest" | "chat";
+type Role =
+  | "digest"
+  | "revise"
+  | "reviewDigest"
+  | "textbookEdit"
+  | "textbookRevise"
+  | "reviewTextbookEdit"
+  | "chat";
 
 /** The first line of each Playbook instruction tells the roles apart. */
 const ROLE_BY_HEADING: Record<string, Role> = {
   "# Репетитор: Конспект": "digest",
   "# Репетитор: правка Конспекта": "revise",
   "# Методист: проверка Конспекта": "reviewDigest",
+  "# Репетитор: правка Учебника": "textbookEdit",
+  "# Репетитор: исправление правки Учебника": "textbookRevise",
+  "# Методист: проверка правки Учебника": "reviewTextbookEdit",
   "# Репетитор: Реплика в Чате": "chat",
 };
 
@@ -72,6 +82,15 @@ const digest = (about = "Прошедшее время для законченн
 
 const PASSED = JSON.stringify({ passed: true, errors: [] });
 
+/** A Textbook edit with nothing to add. */
+const EMPTY_EDIT = JSON.stringify({
+  createTopics: [],
+  createEntries: [],
+  updateEntries: [],
+  upsertAngles: [],
+  links: [],
+});
+
 /** `DOWN` answers 400, which the model client does not retry. */
 type Reply = string | "DOWN";
 
@@ -79,6 +98,9 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
   digest: () => digest(),
   revise: () => digest(),
   reviewDigest: () => PASSED,
+  textbookEdit: () => EMPTY_EDIT,
+  textbookRevise: () => EMPTY_EDIT,
+  reviewTextbookEdit: () => PASSED,
   // Echo the event, so a test sees which Message it was.
   chat: (user) => `Реплика: ${/^Событие: (.+)\.$/m.exec(user)?.[1] ?? "?"}`,
 };
@@ -235,6 +257,7 @@ beforeAll(async () => {
     DEEPINFRA_API_KEY: "test-key",
     TUTOR_BASE_URL: MODELS,
     METHODOLOGIST_BASE_URL: MODELS,
+    TEXTBOOK_METHODOLOGIST_BASE_URL: MODELS,
     REVISION_ROUNDS: "1",
     WORKER_TOKEN: randomValue(),
     BETTER_AUTH_SECRET: randomValue(),
@@ -548,11 +571,12 @@ describe("Обработка", () => {
       .bind(materialId)
       .first<{ cost: number }>();
     // Adds up: the worker's call plus every model call of the API, 1000 + 500 tokens each, by
-    // the price table (Tutor 0.2 / 0.6, Methodologist 0.45 / 3.0 dollars per million tokens).
-    const methodologist = models.calls.filter((r) => r.startsWith("review")).length;
-    const tutor = models.calls.length - methodologist;
-    expect(methodologist).toBeGreaterThan(0);
-    expect(row!.cost).toBe(237 + tutor * 500 + methodologist * 1950);
+    // the price table (DeepSeek 0.2 / 0.6, Qwen 0.45 / 3.0 dollars per million tokens). Only the
+    // Methodologist of the Digest runs on Qwen.
+    const qwen = models.calls.filter((r) => r === "reviewDigest").length;
+    const deepseek = models.calls.length - qwen;
+    expect(qwen).toBeGreaterThan(0);
+    expect(row!.cost).toBe(237 + deepseek * 500 + qwen * 1950);
   });
 
   it("revises a draft that fails the Code Checks before the Methodologist sees it", async () => {
@@ -624,23 +648,23 @@ describe("Обработка", () => {
     expect((await materialOf(learner, materialId)).status).toBe("digestReady");
   });
 
-  it("processes the Materials of one Profile one at a time", async () => {
+  it("processes the Materials of one Profile at once and adds both to the Textbook", async () => {
     const learner = await signUp();
     const profileId = await profileOf(learner);
     const first = await upload(learner, profileId, ["one.txt"]);
     const second = await upload(learner, profileId, ["two.txt"]);
-    expect((await materialOf(learner, second)).status).toBe("queued");
 
-    // Only the first Material's file is offered to the worker.
-    const job = (await claim())!;
-    expect(job.fileName).toBe("one.txt");
-    expect(await claim()).toBeNull();
-    expect((await complete(job, "success")).status).toBe(204);
+    // Both Materials' files are offered to the worker: Digests do not wait for each other.
+    const jobs = [(await claim())!, (await claim())!];
+    expect(jobs.map((j) => j.fileName).sort()).toEqual(["one.txt", "two.txt"]);
+    for (const job of jobs) expect((await complete(job, "success")).status).toBe(204);
     await workflows.settle();
-    await work();
 
-    expect((await materialOf(learner, first)).status).toBe("digestReady");
-    expect((await materialOf(learner, second)).status).toBe("digestReady");
+    for (const id of [first, second])
+      expect(await materialOf(learner, id)).toMatchObject({
+        status: "digestReady",
+        textbookStatus: "done",
+      });
   });
 });
 

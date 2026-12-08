@@ -92,6 +92,13 @@
       "when": 1796736498727,
       "tag": "0012_remove_topic_digests",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796753337953,
+      "tag": "0013_textbook",
+      "breakpoints": true
     }
   ]
 }

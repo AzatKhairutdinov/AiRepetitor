@@ -11,21 +11,31 @@ import { methodologistModel } from "../models/roles.ts";
 import { ask, digestRules, fill, loadInput, sourcesBlock } from "./context.ts";
 
 /** Qwen reasons about a thousand tokens before it answers; leave plenty of room. */
-const METHODOLOGIST_MAX_TOKENS = 8_000;
+export const METHODOLOGIST_MAX_TOKENS = 8_000;
 
-const KINDS = new Set<ReviewError["kind"]>(["факт", "пропуск", "шаблон", "простой русский"]);
+/** Finding kinds of the Digest review (content/methodologist/digest.md). */
+const DIGEST_KINDS: ReadonlySet<ReviewError["kind"]> = new Set([
+  "факт",
+  "пропуск",
+  "шаблон",
+  "простой русский",
+]);
 
-function readReview(answer: unknown): { passed: boolean; errors: ReviewError[] } {
+/** The Methodologist's answer; findings of another kind than `kinds` are dropped. */
+export function readReview(
+  answer: unknown,
+  kinds: ReadonlySet<ReviewError["kind"]>,
+): { passed: boolean; errors: ReviewError[] } {
   const a = answer as { passed?: unknown; errors?: unknown };
   if (typeof a?.passed !== "boolean") throw new Error("passed is not a boolean");
   const errors = (Array.isArray(a.errors) ? a.errors : [])
-    .filter((e) => KINDS.has(e?.kind))
+    .filter((e) => kinds.has(e?.kind))
     .map((e) => ({ kind: e.kind, quote: String(e.quote ?? ""), fix: String(e.fix ?? "") }));
   // Findings decide: «passed: false» without a usable finding gives the Tutor nothing to fix.
   return { passed: errors.length === 0, errors };
 }
 
-async function saveReport(
+export async function saveReport(
   env: Env,
   report: { materialId: string; kind: string; round: number; passed: boolean; findings: unknown },
 ) {
@@ -88,7 +98,7 @@ export async function reviewDigest(
       ],
       { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS },
     );
-    const review = readReview(parseJson(answer));
+    const review = readReview(parseJson(answer), DIGEST_KINDS);
     await saveReport(env, {
       materialId,
       kind: "methodologist",

@@ -1,0 +1,595 @@
+// The Textbook of a Profile: Sections (Playbook keys) → Topics → Entries → Angles. Reading it for
+// the Learner, and everything a Textbook edit needs: the Entries a Digest touches, the request
+// text, the Code Checks of an edit and applying it in one D1 batch. Shapes come from TypeSpec.
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
+import type {
+  CodeChecks,
+  Digest,
+  DigestExample,
+  DigestTable,
+  Textbook,
+  TextbookEdit,
+  TextbookSectionKey,
+} from "../../../libs/contract/src/server/api.schemas.ts";
+import {
+  ProfilesGetTextbookResponse,
+  TeamGetTextbookEditResponse as TextbookEditSchema,
+} from "../../../libs/contract/src/server/api.zod.ts";
+import {
+  profile,
+  textbookAngle,
+  textbookEdit,
+  textbookEntry,
+  textbookEntrySource,
+  textbookLink,
+  textbookTopic,
+} from "./db/schema.ts";
+import { digestText, tableLines } from "./digest.ts";
+import type { Env } from "./env.ts";
+import { type Playbook, loadPlaybook } from "./playbook.ts";
+import { PLAYBOOK_EDITION } from "./playbook.generated.ts";
+import { plainRussianViolations, structured, words } from "./structured.ts";
+
+/** Section keys in Textbook order, as TypeSpec lists them. */
+const SECTION_KEYS: readonly TextbookSectionKey[] =
+  ProfilesGetTextbookResponse.shape.sections.element.shape.key.options;
+
+const TEMPLATE = "content/templates/textbook.md";
+
+/** Section names from the Playbook: lines «- `key` — Name» of the Template. */
+export function sectionTitles(p: Playbook): Record<TextbookSectionKey, string> {
+  const text = p.file(TEMPLATE);
+  const titles = {} as Record<TextbookSectionKey, string>;
+  for (const key of SECTION_KEYS) {
+    const line = new RegExp(`^- \`${key}\` — (.+)$`, "m").exec(text);
+    if (!line) throw new Error(`${TEMPLATE} names no Section ${key}`);
+    titles[key] = line[1]!.trim();
+  }
+  return titles;
+}
+
+// --- The Textbook as stored ---------------------------------------------------------------------
+
+interface ViewAngle {
+  materialId: string;
+  heading: string;
+  text: string;
+}
+
+interface ViewEntry {
+  /** Short id for the models: E1, E2, … in Textbook order. */
+  key: string;
+  id: string;
+  topicId: string;
+  title: string;
+  rule: string[];
+  table?: DigestTable;
+  examples: DigestExample[];
+  angles: ViewAngle[];
+  /** Entry ids. */
+  seeAlso: string[];
+}
+
+interface ViewTopic {
+  /** Short id for the models: T1, T2, … in Textbook order. */
+  key: string;
+  id: string;
+  section: TextbookSectionKey;
+  title: string;
+  position: number;
+  entries: ViewEntry[];
+}
+
+/** The whole Textbook of a Profile, in order. Short ids are stable while nobody edits it. */
+export interface TextbookView {
+  topics: ViewTopic[];
+  topicByKey: Map<string, ViewTopic>;
+  entryByKey: Map<string, ViewEntry>;
+  entryById: Map<string, ViewEntry>;
+}
+
+export async function loadView(d: DrizzleD1Database, profileId: string): Promise<TextbookView> {
+  const topicRows = await d
+    .select()
+    .from(textbookTopic)
+    .where(eq(textbookTopic.profileId, profileId))
+    .orderBy(asc(textbookTopic.position));
+  const topicIds = topicRows.map((t) => t.id);
+  const entryRows = topicIds.length
+    ? await d
+        .select()
+        .from(textbookEntry)
+        .where(inArray(textbookEntry.topicId, topicIds))
+        .orderBy(asc(textbookEntry.position))
+    : [];
+  const entryIds = entryRows.map((e) => e.id);
+  const [angleRows, linkRows] = entryIds.length
+    ? await Promise.all([
+        d
+          .select()
+          .from(textbookAngle)
+          .where(inArray(textbookAngle.entryId, entryIds))
+          .orderBy(asc(textbookAngle.createdAt)),
+        d.select().from(textbookLink).where(inArray(textbookLink.entryId, entryIds)),
+      ])
+    : [[], []];
+
+  const sectionOrder = (s: string) => SECTION_KEYS.indexOf(s as TextbookSectionKey);
+  const sorted = [...topicRows].sort(
+    (a, b) => sectionOrder(a.section) - sectionOrder(b.section) || a.position - b.position,
+  );
+  const view: TextbookView = {
+    topics: [],
+    topicByKey: new Map(),
+    entryByKey: new Map(),
+    entryById: new Map(),
+  };
+  let entryNo = 0;
+  for (const [i, t] of sorted.entries()) {
+    const topic: ViewTopic = {
+      key: `T${i + 1}`,
+      id: t.id,
+      section: t.section as TextbookSectionKey,
+      title: t.title,
+      position: t.position,
+      entries: [],
+    };
+    for (const e of entryRows.filter((row) => row.topicId === t.id)) {
+      const entry: ViewEntry = {
+        key: `E${++entryNo}`,
+        id: e.id,
+        topicId: t.id,
+        title: e.title,
+        rule: JSON.parse(e.rule) as string[],
+        ...(e.tableJson ? { table: JSON.parse(e.tableJson) as DigestTable } : {}),
+        examples: JSON.parse(e.examples) as DigestExample[],
+        angles: angleRows
+          .filter((a) => a.entryId === e.id)
+          .map((a) => ({ materialId: a.materialId, heading: a.heading, text: a.text })),
+        seeAlso: linkRows.filter((l) => l.entryId === e.id).map((l) => l.seeAlsoId),
+      };
+      topic.entries.push(entry);
+      view.entryByKey.set(entry.key, entry);
+      view.entryById.set(entry.id, entry);
+    }
+    view.topics.push(topic);
+    view.topicByKey.set(topic.key, topic);
+  }
+  return view;
+}
+
+/**
+ * The Learner's Textbook: Sections with content, Topics with Entries. Which Materials the content
+ * came from is not part of it. Null when the Profile is not this Learner's.
+ */
+export async function getTextbook(
+  env: Env,
+  userId: string,
+  profileId: string,
+): Promise<Textbook | null> {
+  const d = drizzle(env.DB);
+  const [owned] = await d
+    .select({ id: profile.id })
+    .from(profile)
+    .where(and(eq(profile.id, profileId), eq(profile.userId, userId)));
+  if (!owned) return null;
+  const view = await loadView(d, profileId);
+  const titles = sectionTitles(await loadPlaybook(env, PLAYBOOK_EDITION));
+  return {
+    sections: SECTION_KEYS.map((key) => ({
+      key,
+      title: titles[key],
+      topics: view.topics
+        .filter((t) => t.section === key && t.entries.length > 0)
+        .map((t) => ({
+          id: t.id,
+          title: t.title,
+          entries: t.entries.map((e) => ({
+            id: e.id,
+            title: e.title,
+            rule: e.rule,
+            ...(e.table ? { table: e.table } : {}),
+            examples: e.examples,
+            seeAlso: e.seeAlso.flatMap((id) => {
+              const target = view.entryById.get(id);
+              return target ? [{ id, title: target.title }] : [];
+            }),
+            angles: e.angles.map((a) => ({ heading: a.heading, text: a.text })),
+          })),
+        })),
+    })).filter((s) => s.topics.length > 0),
+  };
+}
+
+// --- An edit: input, checks, text for the Methodologist, applying it ----------------------------
+
+export const editShape = structured<TextbookEdit>("textbook_edit", TextbookEditSchema);
+
+/** At most this many Entries go to the Tutor in full by title match. */
+const MAX_TOUCHED = 12;
+
+const norm = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/** Words long enough to tell a subject apart, cut to a stem so that forms of one word meet. */
+const stems = (s: string) =>
+  new Set(
+    norm(s)
+      .split(" ")
+      .filter((w) => w.length >= 5)
+      .map((w) => w.slice(0, 5)),
+  );
+
+/**
+ * Entries the Digest probably touches, by title: the same title, one inside the other, or a shared
+ * word stem with a block or map branch of the Digest. Closer matches first.
+ */
+export function touchedEntries(view: TextbookView, digest: Digest): string[] {
+  const titles = [...digest.blocks.map((b) => b.title), ...digest.map.map((m) => m.title)];
+  const scored: { id: string; score: number }[] = [];
+  for (const entry of view.entryById.values()) {
+    const e = norm(entry.title);
+    let score = 0;
+    for (const title of titles) {
+      const t = norm(title);
+      if (!t || !e) continue;
+      if (t === e) score = Math.max(score, 3);
+      else if (t.includes(e) || e.includes(t)) score = Math.max(score, 2);
+      else if ([...stems(title)].some((w) => stems(entry.title).has(w))) score = Math.max(score, 1);
+    }
+    if (score > 0) scored.push({ id: entry.id, score });
+  }
+  return scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, MAX_TOUCHED)
+    .map((s) => s.id);
+}
+
+const quote = (s: string) => `«${s}»`;
+
+function entryBlock(view: TextbookView, e: ViewEntry): string {
+  const topic = view.topics.find((t) => t.id === e.topicId);
+  const lines = [
+    `### ${e.key} ${quote(e.title)} (Тема ${topic?.key} ${quote(topic?.title ?? "")})`,
+  ];
+  lines.push(...e.rule);
+  if (e.table) lines.push(...tableLines(e.table));
+  for (const x of e.examples) lines.push(`- ${x.target} — ${x.translation}`);
+  if (e.angles.length) {
+    lines.push("Ракурсы:");
+    for (const a of e.angles) lines.push(`- ${quote(a.heading)}: ${a.text}`);
+  }
+  const seeAlso = e.seeAlso.flatMap((id) => view.entryById.get(id)?.key ?? []);
+  if (seeAlso.length) lines.push(`См. также: ${seeAlso.join(", ")}`);
+  return lines.join("\n");
+}
+
+/** Every Topic and Entry by short id and title, by Section. */
+function outline(view: TextbookView, titles: Record<TextbookSectionKey, string>): string {
+  if (view.topics.length === 0) return "Учебник пока пуст.";
+  return SECTION_KEYS.flatMap((key) => {
+    const topics = view.topics.filter((t) => t.section === key);
+    if (!topics.length) return [];
+    return [
+      `## ${titles[key]} (\`${key}\`)`,
+      ...topics.flatMap((t) => [
+        `- ${t.key} ${quote(t.title)}`,
+        ...t.entries.map((e) => `  - ${e.key} ${quote(e.title)}`),
+      ]),
+    ];
+  }).join("\n");
+}
+
+/** What the Tutor reads for an edit: the Digest, the outline and the Entries given in full. */
+export function editRequest(
+  view: TextbookView,
+  titles: Record<TextbookSectionKey, string>,
+  digest: Digest,
+  fullEntries: readonly string[],
+): string {
+  const full = fullEntries.flatMap((id) => view.entryById.get(id) ?? []);
+  return [
+    `# Конспект нового материала\n\n${digestText(digest)}`,
+    `# Учебник: Темы и Пункты\n\n${outline(view, titles)}`,
+    `# Пункты целиком\n\n${full.length ? full.map((e) => entryBlock(view, e)).join("\n\n") : "Нет."}`,
+  ].join("\n\n");
+}
+
+/** Existing Entries the edit changes (rule, table, examples or an Angle) that are not in `seen`. */
+export function unseenEntries(
+  view: TextbookView,
+  edit: TextbookEdit,
+  seen: readonly string[],
+): string[] {
+  const changed = [
+    ...edit.updateEntries.map((u) => u.entry),
+    ...edit.upsertAngles.map((a) => a.entry),
+  ];
+  const ids = changed.flatMap((key) => view.entryByKey.get(key)?.id ?? []);
+  return [...new Set(ids)].filter((id) => !seen.includes(id));
+}
+
+const entryWords = (e: { rule: string[]; table?: DigestTable; examples: DigestExample[] }) =>
+  [
+    ...e.rule,
+    ...(e.table?.columns ?? []),
+    ...(e.table?.rows.flat().flatMap((c) => c.segments.map((s) => s.text)) ?? []),
+    ...e.examples.flatMap((x) => [x.target, x.translation]),
+  ].reduce((sum, t) => sum + words(t).length, 0);
+
+/** Code Check violations of an edit in Russian, for the Tutor to fix; empty when it passes. */
+export function checkEdit(view: TextbookView, edit: TextbookEdit, checks: CodeChecks): string[] {
+  const v: string[] = [];
+  const newTopics = new Map(edit.createTopics.map((t) => [t.ref, t]));
+  const newEntries = new Map(edit.createEntries.map((e) => [e.ref, e]));
+
+  // (1) References: new refs are new, every reference leads somewhere.
+  for (const ref of [
+    ...edit.createTopics.map((t) => t.ref),
+    ...edit.createEntries.map((e) => e.ref),
+  ])
+    if (view.topicByKey.has(ref) || view.entryByKey.has(ref))
+      v.push(`Новый id ${ref} уже занят в Учебнике: дайте новый вида nt1 или ne1.`);
+  if (newTopics.size !== edit.createTopics.length) v.push("У новых Тем повторяется ref.");
+  if (newEntries.size !== edit.createEntries.length) v.push("У новых Пунктов повторяется ref.");
+  const isEntry = (ref: string) => view.entryByKey.has(ref) || newEntries.has(ref);
+  for (const e of edit.createEntries)
+    if (!view.topicByKey.has(e.topic) && !newTopics.has(e.topic))
+      v.push(`Пункт ${quote(e.title)} ссылается на Тему ${e.topic}, которой нет.`);
+  for (const u of edit.updateEntries)
+    if (!view.entryByKey.has(u.entry))
+      v.push(`Обновление ссылается на Пункт ${u.entry}, которого нет в Учебнике.`);
+  for (const a of edit.upsertAngles)
+    if (!isEntry(a.entry))
+      v.push(`Ракурс ${quote(a.heading)} ссылается на Пункт ${a.entry}, которого нет.`);
+  for (const l of edit.links) {
+    if (!isEntry(l.entry) || !isEntry(l.seeAlso))
+      v.push(`Ссылка «см. также» ${l.entry} → ${l.seeAlso} ведёт к Пункту, которого нет.`);
+    if (l.entry === l.seeAlso) v.push(`Пункт ${l.entry} ссылается сам на себя.`);
+  }
+  for (const t of edit.createTopics)
+    if (!edit.createEntries.some((e) => e.topic === t.ref))
+      v.push(`В новой Теме ${quote(t.title)} нет ни одного Пункта.`);
+
+  // (2) No second Topic or Entry with a known title.
+  for (const t of edit.createTopics) {
+    const same = view.topics.find(
+      (x) => x.section === t.section && norm(x.title) === norm(t.title),
+    );
+    if (same) v.push(`Тема ${quote(t.title)} уже есть (${same.key}): дополните её.`);
+  }
+  for (const e of edit.createEntries) {
+    const same = [...view.entryById.values()].find((x) => norm(x.title) === norm(e.title));
+    if (same) v.push(`Пункт ${quote(e.title)} уже есть (${same.key}): обновите его.`);
+  }
+
+  // (3) One or two examples per Entry.
+  for (const e of edit.createEntries)
+    if (e.examples.length < 1 || e.examples.length > 2)
+      v.push(`У Пункта ${quote(e.title)} ${e.examples.length} примеров: нужен один или два.`);
+  for (const u of edit.updateEntries)
+    if (u.examples && (u.examples.length < 1 || u.examples.length > 2))
+      v.push(
+        `У Пункта ${quote(entryTitle(view, edit, u.entry))} ${u.examples.length} примеров: нужен один или два.`,
+      );
+
+  // (4) Size of each new or changed Entry.
+  const sized = [
+    ...edit.createEntries.map((e) => ({ title: e.title, entry: e })),
+    ...edit.updateEntries.flatMap((u) => {
+      const old = view.entryByKey.get(u.entry);
+      if (!old) return [];
+      return [
+        {
+          title: old.title,
+          entry: {
+            rule: u.rule ?? old.rule,
+            table: u.table ?? old.table,
+            examples: u.examples ?? old.examples,
+          },
+        },
+      ];
+    }),
+  ];
+  for (const { title, entry } of sized) {
+    const count = entryWords(entry);
+    if (count > checks.maxEntryWords)
+      v.push(
+        `Пункт ${quote(title)} длиннее ${checks.maxEntryWords} слов (${count}). Сожмите его или разделите на два Пункта.`,
+      );
+  }
+
+  // (5) Plain Russian, in Russian fields only.
+  v.push(...plainRussianViolations(editShape.texts(edit), checks));
+  return [...new Set(v)];
+}
+
+/** Title of an Entry the edit refers to: existing by short id, or new by ref. */
+function entryTitle(view: TextbookView, edit: TextbookEdit, ref: string): string {
+  return (
+    view.entryByKey.get(ref)?.title ?? edit.createEntries.find((e) => e.ref === ref)?.title ?? ref
+  );
+}
+
+/** The edit as plain text, Entries named by title, for the Methodologist. */
+export function editText(
+  view: TextbookView,
+  titles: Record<TextbookSectionKey, string>,
+  edit: TextbookEdit,
+): string {
+  const lines: string[] = [];
+  const entryBody = (e: { rule?: string[]; table?: DigestTable; examples?: DigestExample[] }) => [
+    ...(e.rule ?? []),
+    ...(e.table ? tableLines(e.table) : []),
+    ...(e.examples ?? []).map((x) => `- ${x.target} — ${x.translation}`),
+  ];
+  for (const t of edit.createTopics)
+    lines.push(`## Новая Тема ${quote(t.title)} в Разделе ${quote(titles[t.section])}`, "");
+  for (const e of edit.createEntries) {
+    const topic = view.topicByKey.get(e.topic)?.title ?? newTopicTitle(edit, e.topic);
+    lines.push(`## Новый Пункт ${quote(e.title)} в Теме ${quote(topic)}`, ...entryBody(e), "");
+  }
+  for (const u of edit.updateEntries)
+    lines.push(`## Обновлён Пункт ${quote(entryTitle(view, edit, u.entry))}`, ...entryBody(u), "");
+  for (const a of edit.upsertAngles)
+    lines.push(
+      `## Ракурс к Пункту ${quote(entryTitle(view, edit, a.entry))}: ${quote(a.heading)}`,
+      a.text,
+      "",
+    );
+  for (const l of edit.links)
+    lines.push(
+      `- См. также: ${quote(entryTitle(view, edit, l.entry))} → ${quote(entryTitle(view, edit, l.seeAlso))}`,
+    );
+  return lines.join("\n").trim() || "Правка пустая: добавить нечего.";
+}
+
+const newTopicTitle = (edit: TextbookEdit, ref: string) =>
+  edit.createTopics.find((t) => t.ref === ref)?.title ?? ref;
+
+/** Entries the edit touches before it, for the Methodologist: changed or given an Angle. */
+export function entriesBefore(view: TextbookView, edit: TextbookEdit): string {
+  const keys = new Set([
+    ...edit.updateEntries.map((u) => u.entry),
+    ...edit.upsertAngles.map((a) => a.entry),
+  ]);
+  const entries = [...keys].flatMap((k) => view.entryByKey.get(k) ?? []);
+  return entries.length ? entries.map((e) => entryBlock(view, e)).join("\n\n") : "Нет.";
+}
+
+/**
+ * Applies a checked edit in one D1 batch and returns the titles of the Entries it touched, in
+ * order. A new or updated Entry remembers this Material as a source of its rule; an Angle carries its
+ * own Material, and this Material's earlier Angle of the Entry is replaced.
+ */
+export async function applyEdit(
+  env: Env,
+  view: TextbookView,
+  edit: TextbookEdit,
+  ctx: { profileId: string; materialId: string; edition: string; applyKey: string },
+): Promise<string[]> {
+  const d = drizzle(env.DB);
+  // A Workflow repeats a step whose result it did not record; the batch may have gone through.
+  const [done] = await d
+    .select({ applyKey: textbookEdit.applyKey, touched: textbookEdit.touched })
+    .from(textbookEdit)
+    .where(eq(textbookEdit.materialId, ctx.materialId));
+  if (done?.applyKey === ctx.applyKey) return JSON.parse(done.touched) as string[];
+
+  const topicIds = new Map<string, string>();
+  const entryIds = new Map<string, string>();
+  const topicOf = (ref: string) => view.topicByKey.get(ref)?.id ?? topicIds.get(ref)!;
+  const entryOf = (ref: string) => view.entryByKey.get(ref)?.id ?? entryIds.get(ref)!;
+
+  const nextTopic = new Map<string, number>();
+  for (const t of view.topics)
+    nextTopic.set(t.section, Math.max(nextTopic.get(t.section) ?? 0, t.position + 1));
+  const nextEntry = new Map(view.topics.map((t) => [t.id, t.entries.length]));
+
+  const touched: string[] = [];
+  const touch = (title: string) => {
+    if (!touched.includes(title)) touched.push(title);
+  };
+  const source = (entryId: string) =>
+    d
+      .insert(textbookEntrySource)
+      .values({ entryId, materialId: ctx.materialId })
+      .onConflictDoNothing();
+
+  const statements = [];
+  for (const t of edit.createTopics) {
+    const id = crypto.randomUUID();
+    topicIds.set(t.ref, id);
+    const position = nextTopic.get(t.section) ?? 0;
+    nextTopic.set(t.section, position + 1);
+    statements.push(
+      d
+        .insert(textbookTopic)
+        .values({ id, profileId: ctx.profileId, section: t.section, title: t.title, position }),
+    );
+  }
+  for (const e of edit.createEntries) {
+    const id = crypto.randomUUID();
+    entryIds.set(e.ref, id);
+    const topicId = topicOf(e.topic);
+    const position = nextEntry.get(topicId) ?? 0;
+    nextEntry.set(topicId, position + 1);
+    statements.push(
+      d.insert(textbookEntry).values({
+        id,
+        topicId,
+        title: e.title,
+        rule: JSON.stringify(e.rule),
+        tableJson: e.table ? JSON.stringify(e.table) : null,
+        examples: JSON.stringify(e.examples),
+        position,
+      }),
+      source(id),
+    );
+    touch(e.title);
+  }
+  for (const u of edit.updateEntries) {
+    const old = view.entryByKey.get(u.entry)!;
+    const set = {
+      ...(u.rule ? { rule: JSON.stringify(u.rule) } : {}),
+      ...(u.table ? { tableJson: JSON.stringify(u.table) } : {}),
+      ...(u.examples ? { examples: JSON.stringify(u.examples) } : {}),
+    };
+    if (Object.keys(set).length)
+      statements.push(d.update(textbookEntry).set(set).where(eq(textbookEntry.id, old.id)));
+    statements.push(source(old.id));
+    touch(old.title);
+  }
+  for (const a of edit.upsertAngles) {
+    const row = { heading: a.heading, text: a.text };
+    statements.push(
+      d
+        .insert(textbookAngle)
+        .values({ entryId: entryOf(a.entry), materialId: ctx.materialId, ...row })
+        .onConflictDoUpdate({
+          target: [textbookAngle.entryId, textbookAngle.materialId],
+          set: row,
+        }),
+    );
+    touch(entryTitle(view, edit, a.entry));
+  }
+  for (const l of edit.links) {
+    statements.push(
+      d
+        .insert(textbookLink)
+        .values({ entryId: entryOf(l.entry), seeAlsoId: entryOf(l.seeAlso) })
+        .onConflictDoNothing(),
+    );
+    touch(entryTitle(view, edit, l.entry));
+  }
+  const row = {
+    edit: JSON.stringify(edit),
+    playbookEdition: ctx.edition,
+    applyKey: ctx.applyKey,
+    touched: JSON.stringify(touched),
+    appliedAt: new Date(),
+  };
+  await d.batch([
+    d
+      .insert(textbookEdit)
+      .values({ materialId: ctx.materialId, ...row })
+      .onConflictDoUpdate({ target: textbookEdit.materialId, set: row }),
+    ...statements,
+  ]);
+  return touched;
+}
+
+/** The edit applied after this Material's Digest, for the Team; null when none was applied. */
+export async function storedEdit(env: Env, materialId: string): Promise<TextbookEdit | null> {
+  const [row] = await drizzle(env.DB)
+    .select({ edit: textbookEdit.edit })
+    .from(textbookEdit)
+    .where(eq(textbookEdit.materialId, materialId));
+  return row ? (JSON.parse(row.edit) as TextbookEdit) : null;
+}

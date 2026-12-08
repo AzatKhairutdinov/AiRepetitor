@@ -116,6 +116,11 @@ interface Profiles {
   @route("/{profileId}")
   @get
   getProfile(@path profileId: string): Profile | UnauthorizedError | NotFoundError;
+
+  /** The Profile's Textbook: only Sections with content. Sources of its content are not shown. */
+  @route("/{profileId}/textbook")
+  @get
+  getTextbook(@path profileId: string): Textbook | UnauthorizedError | NotFoundError;
 }
 
 // --- Materials ---------------------------------------------------------------
@@ -138,7 +143,7 @@ union SourceStatus {
   "failed",
 }
 
-/** uploading → uploaded → queued → processing → digestReady | failed */
+/** uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed */
 union MaterialStatus {
   "uploading",
   "uploaded",
@@ -162,12 +167,24 @@ model Source {
   errorReason?: string;
 }
 
+/**
+ * Whether this Material's Digest went into the Profile's Textbook: pending (waits for the Digest or
+ * for its turn, or being edited in), done, failed («Учебник не дополнен»). Absent while it cannot
+ * be added, e.g. the Material is in «ошибка».
+ */
+union TextbookStatus {
+  "pending",
+  "done",
+  "failed",
+}
+
 /** Everything the Learner sent the Tutor in one upload. */
 model MaterialSummary {
   id: string;
   profileId: string;
   title?: string;
   status: MaterialStatus;
+  textbookStatus?: TextbookStatus;
   createdAt: utcDateTime;
 }
 
@@ -252,7 +269,7 @@ interface Materials {
   confirmUpload(@path materialId: string): Material | BadRequestError | UnauthorizedError | NotFoundError;
 
   /**
-   * «Повторить» for a Material in «ошибка»: it goes back to the Profile queue and goes on from
+   * «Повторить» for a Material in «ошибка»: its Processing goes on from
    * the failed step. When no Source was read, the failed Sources are extracted again.
    * 409 when the Material is not in «ошибка».
    */
@@ -378,6 +395,117 @@ model Digest {
 
   /** «Слова». */
   words: DigestWord[];
+}
+
+// --- Textbook of a Profile -----------------------------------------------------
+// Sections (fixed by the Playbook) → Topics → Entries → Angles. The Learner sees only the current
+// content; which Materials it came from stays inside.
+
+/** Section keys; their names are in the Playbook (content/templates/textbook.md). */
+union TextbookSectionKey {
+  "sounds",
+  "grammar",
+  "functions",
+  "vocabulary",
+}
+
+/** A link «см. также» to another Entry. */
+model TextbookEntryRef {
+  id: string;
+  title: string;
+}
+
+/** One explanation of an Entry, as one Material gave it. */
+model TextbookAngle {
+  heading: string;
+  text: string;
+}
+
+model TextbookEntry {
+  id: string;
+  title: string;
+
+  /** Paragraphs of the rule. */
+  rule: string[];
+
+  table?: DigestTable;
+  examples: DigestExample[];
+  seeAlso: TextbookEntryRef[];
+  angles: TextbookAngle[];
+}
+
+model TextbookTopic {
+  id: string;
+  title: string;
+  entries: TextbookEntry[];
+}
+
+model TextbookSection {
+  key: TextbookSectionKey;
+
+  /** Name from the Playbook, e.g. «Грамматика». */
+  title: string;
+
+  topics: TextbookTopic[];
+}
+
+model Textbook {
+  sections: TextbookSection[];
+}
+
+// The Tutor's edit of a Textbook (strict JSON Schema mode, like the Digest): operations on the
+// Entries the new Digest touches, never the whole Textbook. Existing Topics and Entries are named
+// by the ids given in the request (`T1`, `E1`, …); new ones get a `ref` of the edit (`nt1`, `ne1`, …)
+// that later operations of the same edit may use.
+
+/** createTopic(section, title). */
+model TextbookCreateTopic {
+  ref: string;
+  section: TextbookSectionKey;
+  title: string;
+}
+
+/** createEntry(topic, title, rule, table?, examples). */
+model TextbookCreateEntry {
+  ref: string;
+
+  /** An existing Topic id or the ref of a new one. */
+  topic: string;
+
+  title: string;
+  rule: string[];
+  table?: DigestTable;
+  examples: DigestExample[];
+}
+
+/** updateEntry(entry, rule?, table?, examples?): only the given parts change. */
+model TextbookUpdateEntry {
+  entry: string;
+  rule?: string[];
+  table?: DigestTable;
+  examples?: DigestExample[];
+}
+
+/** upsertAngle(entry, heading, text): the Angle of this Material, added or replaced. */
+model TextbookUpsertAngle {
+  entry: string;
+  heading: string;
+  text: string;
+}
+
+/** link(entry, seeAlso). */
+model TextbookLink {
+  entry: string;
+  seeAlso: string;
+}
+
+/** One edit of the Textbook after one Digest. Empty lists: nothing to add. */
+model TextbookEdit {
+  createTopics: TextbookCreateTopic[];
+  createEntries: TextbookCreateEntry[];
+  updateEntries: TextbookUpdateEntry[];
+  upsertAngles: TextbookUpsertAngle[];
+  links: TextbookLink[];
 }
 
 // --- Source texts ------------------------------------------------------------
@@ -526,12 +654,20 @@ model CodeChecks {
 
   /** Bureaucratese and every glossary _Avoid_ word (the generator adds the latter); Russian text only. */
   forbiddenWords: string[];
+
+  /** A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim. */
+  maxEntryWords: int32;
 }
 
 /** The Code Checks of the Playbook edition this API was built with. */
 @route("/team/checks")
 @get
 op teamGetChecks(): CodeChecks | UnauthorizedError | ForbiddenError;
+
+/** The Textbook edit applied after this Material's Digest, as the Tutor wrote it; 404 when none was applied. */
+@route("/team/materials/{materialId}/textbook-edit")
+@get
+op teamGetTextbookEdit(@path materialId: string): TextbookEdit | UnauthorizedError | ForbiddenError | NotFoundError;
 
 /**
  * Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.

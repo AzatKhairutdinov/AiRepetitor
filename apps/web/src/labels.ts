@@ -2,6 +2,7 @@ import type {
   MaterialStatus,
   MaterialSummary,
   SourceStatus,
+  TextbookStatus,
 } from "../../../libs/contract/src/client/api.schemas.ts";
 
 export const MATERIAL_STATUS: Record<MaterialStatus, string> = {
@@ -11,6 +12,13 @@ export const MATERIAL_STATUS: Record<MaterialStatus, string> = {
   processing: "обрабатывается",
   digestReady: "конспект готов",
   failed: "ошибка",
+};
+
+/** What became of the Material in the Profile's Textbook. */
+export const TEXTBOOK_STATUS: Record<TextbookStatus, string> = {
+  pending: "Дополняю Учебник…",
+  done: "Учебник дополнен",
+  failed: "Учебник не дополнен",
 };
 
 export const SOURCE_STATUS: Record<SourceStatus, string> = {

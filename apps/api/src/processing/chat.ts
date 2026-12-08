@@ -20,11 +20,13 @@ export type ChatEvent =
   | { kind: "Материал принят" }
   | { kind: "Исходник прочитан" | "Исходник не прочитан"; sourceId: string }
   | { kind: "Конспект готов" }
+  /** Titles of the Entries the Textbook edit touched. */
+  | { kind: "Учебник дополнен"; entries: string[] }
   | { kind: "Ошибка материала"; reason: string }
   /** Processing broke outside the machine; «Повторить» cannot pick it up, so it is not offered. */
   | { kind: "Сбой обработки"; reason: string };
 
-type Event = { type: string; sourceId?: string; ok?: boolean };
+type Event = { type: string; sourceId?: string; ok?: boolean; touched?: string[] };
 
 /** Longest wait for the Tutor's model; then the fallback line is written. */
 const MODEL_WAIT_MS = 60_000;
@@ -58,6 +60,13 @@ export function digestChatEvents(to: FlowStep, event: Event): ChatEvent[] {
     : [];
 }
 
+/** The Chat event of one «Правка Учебника» transition: the edit is applied and not empty. Pure. */
+export function textbookChatEvents(to: FlowStep, event: Event): ChatEvent[] {
+  return event.type === "SAVED" && to.snapshot.value === "saved" && event.touched?.length
+    ? [{ kind: "Учебник дополнен", entries: event.touched }]
+    : [];
+}
+
 /** Facts for the fallback line and the model, as `{{name}}` values. */
 async function factsOf(
   env: Env,
@@ -81,6 +90,8 @@ async function factsOf(
     }
     case "Конспект готов":
       return {};
+    case "Учебник дополнен":
+      return { entries: event.entries.map((t) => `«${t}»`).join(", ") };
     case "Ошибка материала":
     case "Сбой обработки":
       return { reason: event.reason };

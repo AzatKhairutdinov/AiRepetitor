@@ -148,7 +148,7 @@ paths:
     post:
       operationId: Materials_retryMaterial
       description: |-
-        «Повторить» for a Material in «ошибка»: it goes back to the Profile queue and goes on from
+        «Повторить» for a Material in «ошибка»: its Processing goes on from
         the failed step. When no Source was read, the failed Sources are extracted again.
         409 when the Material is not in «ошибка».
       parameters:
@@ -358,6 +358,35 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CreateMaterialRequest'
+  /profiles/{profileId}/textbook:
+    get:
+      operationId: Profiles_getTextbook
+      description: "The Profile's Textbook: only Sections with content. Sources of its content are not shown."
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Textbook'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
   /sources/{sourceId}/retry:
     post:
       operationId: retrySource
@@ -495,6 +524,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ForbiddenError'
+  /team/materials/{materialId}/textbook-edit:
+    get:
+      operationId: teamGetTextbookEdit
+      description: The Textbook edit applied after this Material's Digest, as the Tutor wrote it; 404 when none was applied.
+      parameters:
+        - name: materialId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TextbookEdit'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
   /worker/claim:
     post:
       operationId: Worker_claimJob
@@ -622,6 +686,7 @@ components:
         - maxWords
         - maxSentenceWords
         - forbiddenWords
+        - maxEntryWords
       properties:
         maxWords:
           type: integer
@@ -636,6 +701,10 @@ components:
           items:
             type: string
           description: Bureaucratese and every glossary _Avoid_ word (the generator adds the latter); Russian text only.
+        maxEntryWords:
+          type: integer
+          format: int32
+          description: A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim.
       description: Code Checks of the Playbook (content/checks.yaml), validated by this model at generation.
     CompleteJobRequest:
       type: object
@@ -922,6 +991,8 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/MaterialStatus'
+        textbookStatus:
+          $ref: '#/components/schemas/TextbookStatus'
         createdAt:
           type: string
           format: date-time
@@ -990,7 +1061,7 @@ components:
         - processing
         - digestReady
         - failed
-      description: uploading → uploaded → queued → processing → digestReady | failed
+      description: uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed
     MaterialSummary:
       type: object
       required:
@@ -1007,6 +1078,8 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/MaterialStatus'
+        textbookStatus:
+          $ref: '#/components/schemas/TextbookStatus'
         createdAt:
           type: string
           format: date-time
@@ -1320,6 +1393,233 @@ components:
     TargetText:
       type: string
       description: 'TargetText: text in the target language'
+    Textbook:
+      type: object
+      required:
+        - sections
+      properties:
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextbookSection'
+    TextbookAngle:
+      type: object
+      required:
+        - heading
+        - text
+      properties:
+        heading:
+          type: string
+        text:
+          type: string
+      description: One explanation of an Entry, as one Material gave it.
+    TextbookCreateEntry:
+      type: object
+      required:
+        - ref
+        - topic
+        - title
+        - rule
+        - examples
+      properties:
+        ref:
+          type: string
+        topic:
+          type: string
+          description: An existing Topic id or the ref of a new one.
+        title:
+          type: string
+        rule:
+          type: array
+          items:
+            type: string
+        table:
+          $ref: '#/components/schemas/DigestTable'
+        examples:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestExample'
+      description: createEntry(topic, title, rule, table?, examples).
+    TextbookCreateTopic:
+      type: object
+      required:
+        - ref
+        - section
+        - title
+      properties:
+        ref:
+          type: string
+        section:
+          $ref: '#/components/schemas/TextbookSectionKey'
+        title:
+          type: string
+      description: createTopic(section, title).
+    TextbookEdit:
+      type: object
+      required:
+        - createTopics
+        - createEntries
+        - updateEntries
+        - upsertAngles
+        - links
+      properties:
+        createTopics:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextbookCreateTopic'
+        createEntries:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextbookCreateEntry'
+        updateEntries:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextbookUpdateEntry'
+        upsertAngles:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextbookUpsertAngle'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextbookLink'
+      description: 'One edit of the Textbook after one Digest. Empty lists: nothing to add.'
+    TextbookEntry:
+      type: object
+      required:
+        - id
+        - title
+        - rule
+        - examples
+        - seeAlso
+        - angles
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        rule:
+          type: array
+          items:
+            type: string
+          description: Paragraphs of the rule.
+        table:
+          $ref: '#/components/schemas/DigestTable'
+        examples:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestExample'
+        seeAlso:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextbookEntryRef'
+        angles:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextbookAngle'
+    TextbookEntryRef:
+      type: object
+      required:
+        - id
+        - title
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+      description: A link «см. также» to another Entry.
+    TextbookLink:
+      type: object
+      required:
+        - entry
+        - seeAlso
+      properties:
+        entry:
+          type: string
+        seeAlso:
+          type: string
+      description: link(entry, seeAlso).
+    TextbookSection:
+      type: object
+      required:
+        - key
+        - title
+        - topics
+      properties:
+        key:
+          $ref: '#/components/schemas/TextbookSectionKey'
+        title:
+          type: string
+          description: Name from the Playbook, e.g. «Грамматика».
+        topics:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextbookTopic'
+    TextbookSectionKey:
+      type: string
+      enum:
+        - sounds
+        - grammar
+        - functions
+        - vocabulary
+      description: Section keys; their names are in the Playbook (content/templates/textbook.md).
+    TextbookStatus:
+      type: string
+      enum:
+        - pending
+        - done
+        - failed
+      description: |-
+        Whether this Material's Digest went into the Profile's Textbook: pending (waits for the Digest or
+        for its turn, or being edited in), done, failed («Учебник не дополнен»). Absent while it cannot
+        be added, e.g. the Material is in «ошибка».
+    TextbookTopic:
+      type: object
+      required:
+        - id
+        - title
+        - entries
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextbookEntry'
+    TextbookUpdateEntry:
+      type: object
+      required:
+        - entry
+      properties:
+        entry:
+          type: string
+        rule:
+          type: array
+          items:
+            type: string
+        table:
+          $ref: '#/components/schemas/DigestTable'
+        examples:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestExample'
+      description: 'updateEntry(entry, rule?, table?, examples?): only the given parts change.'
+    TextbookUpsertAngle:
+      type: object
+      required:
+        - entry
+        - heading
+        - text
+      properties:
+        entry:
+          type: string
+        heading:
+          type: string
+        text:
+          type: string
+      description: 'upsertAngle(entry, heading, text): the Angle of this Material, added or replaced.'
     UnauthorizedError:
       type: object
       required:

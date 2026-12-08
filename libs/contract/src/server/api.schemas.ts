@@ -47,6 +47,8 @@ export interface CodeChecks {
   maxSentenceWords: number;
   /** Bureaucratese and every glossary _Avoid_ word (the generator adds the latter); Russian text only. */
   forbiddenWords: string[];
+  /** A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim. */
+  maxEntryWords: number;
 }
 
 export type JobOutcome = typeof JobOutcome[keyof typeof JobOutcome];
@@ -127,7 +129,7 @@ export interface CreateProfileRequest {
 }
 
 /**
- * uploading → uploaded → queued → processing → digestReady | failed
+ * uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed
  */
 export type MaterialStatus = typeof MaterialStatus[keyof typeof MaterialStatus];
 
@@ -138,6 +140,20 @@ export const MaterialStatus = {
   queued: 'queued',
   processing: 'processing',
   digestReady: 'digestReady',
+  failed: 'failed',
+} as const;
+
+/**
+ * Whether this Material's Digest went into the Profile's Textbook: pending (waits for the Digest or
+ * for its turn, or being edited in), done, failed («Учебник не дополнен»). Absent while it cannot
+ * be added, e.g. the Material is in «ошибка».
+ */
+export type TextbookStatus = typeof TextbookStatus[keyof typeof TextbookStatus];
+
+
+export const TextbookStatus = {
+  pending: 'pending',
+  done: 'done',
   failed: 'failed',
 } as const;
 
@@ -176,6 +192,7 @@ export interface Material {
   profileId: string;
   title?: string;
   status: MaterialStatus;
+  textbookStatus?: TextbookStatus;
   createdAt: string;
   /** Russian reason for the Learner, set when status is failed. */
   errorReason?: string;
@@ -406,6 +423,7 @@ export interface MaterialSummary {
   profileId: string;
   title?: string;
   status: MaterialStatus;
+  textbookStatus?: TextbookStatus;
   createdAt: string;
 }
 
@@ -460,6 +478,123 @@ export interface SourceText {
   materialId: string;
   profileId: string;
   markdown: string;
+}
+
+/**
+ * Section keys; their names are in the Playbook (content/templates/textbook.md).
+ */
+export type TextbookSectionKey = typeof TextbookSectionKey[keyof typeof TextbookSectionKey];
+
+
+export const TextbookSectionKey = {
+  sounds: 'sounds',
+  grammar: 'grammar',
+  functions: 'functions',
+  vocabulary: 'vocabulary',
+} as const;
+
+/**
+ * A link «см. также» to another Entry.
+ */
+export interface TextbookEntryRef {
+  id: string;
+  title: string;
+}
+
+/**
+ * One explanation of an Entry, as one Material gave it.
+ */
+export interface TextbookAngle {
+  heading: string;
+  text: string;
+}
+
+export interface TextbookEntry {
+  id: string;
+  title: string;
+  /** Paragraphs of the rule. */
+  rule: string[];
+  table?: DigestTable;
+  examples: DigestExample[];
+  seeAlso: TextbookEntryRef[];
+  angles: TextbookAngle[];
+}
+
+export interface TextbookTopic {
+  id: string;
+  title: string;
+  entries: TextbookEntry[];
+}
+
+export interface TextbookSection {
+  key: TextbookSectionKey;
+  /** Name from the Playbook, e.g. «Грамматика». */
+  title: string;
+  topics: TextbookTopic[];
+}
+
+export interface Textbook {
+  sections: TextbookSection[];
+}
+
+/**
+ * createEntry(topic, title, rule, table?, examples).
+ */
+export interface TextbookCreateEntry {
+  ref: string;
+  /** An existing Topic id or the ref of a new one. */
+  topic: string;
+  title: string;
+  rule: string[];
+  table?: DigestTable;
+  examples: DigestExample[];
+}
+
+/**
+ * createTopic(section, title).
+ */
+export interface TextbookCreateTopic {
+  ref: string;
+  section: TextbookSectionKey;
+  title: string;
+}
+
+/**
+ * updateEntry(entry, rule?, table?, examples?): only the given parts change.
+ */
+export interface TextbookUpdateEntry {
+  entry: string;
+  rule?: string[];
+  table?: DigestTable;
+  examples?: DigestExample[];
+}
+
+/**
+ * upsertAngle(entry, heading, text): the Angle of this Material, added or replaced.
+ */
+export interface TextbookUpsertAngle {
+  entry: string;
+  heading: string;
+  text: string;
+}
+
+/**
+ * link(entry, seeAlso).
+ */
+export interface TextbookLink {
+  entry: string;
+  seeAlso: string;
+}
+
+/**
+ * One edit of the Textbook after one Digest. Empty lists: nothing to add.
+ */
+export interface TextbookEdit {
+  createTopics: TextbookCreateTopic[];
+  createEntries: TextbookCreateEntry[];
+  updateEntries: TextbookUpdateEntry[];
+  upsertAngles: TextbookUpsertAngle[];
+  links: TextbookLink[];
 }
 
 export interface UnauthorizedError {

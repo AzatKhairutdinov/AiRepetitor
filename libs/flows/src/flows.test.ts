@@ -18,9 +18,17 @@ import {
   startFlow,
   materialDigest,
   stopsHere,
+  textbookEdit,
 } from "./index.ts";
 
 const draft = { about: "О прошедшем времени.", map: [], blocks: [], mistakes: [], words: [] };
+const emptyEdit = {
+  createTopics: [],
+  createEntries: [],
+  updateEntries: [],
+  upsertAngles: [],
+  links: [],
+};
 const factError = { kind: "факт" as const, quote: "…", fix: "Уберите пример." };
 
 /** Inputs and the events worth trying in every state, per machine. */
@@ -41,6 +49,7 @@ const SIMULATION: Record<
       { type: "SOURCE_DONE", sourceId: "b", ok: true },
       { type: "SOURCE_DONE", sourceId: "b", ok: false },
       { type: "DIGEST_DONE" },
+      { type: "TEXTBOOK_DONE", applied: true },
       { type: "MODEL_FAILED" },
       { type: "RETRY" },
       { type: "RETRY", sourceIds: ["a"] },
@@ -70,6 +79,19 @@ const SIMULATION: Record<
       { type: "REVIEWED", passed: true, errors: [] },
       { type: "REVIEWED", passed: false, errors: [factError] },
       { type: "SAVED" },
+      { type: "MODEL_FAILED" },
+    ] as EventObject[],
+  },
+  [textbookEdit.id]: {
+    input: { revisionRounds: 1 },
+    events: [
+      { type: "DRAFTED", edit: emptyEdit },
+      { type: "NEEDS_ENTRIES", edit: emptyEdit, entries: ["E1"] },
+      { type: "CHECKED", violations: [] },
+      { type: "CHECKED", violations: ["Пункт длиннее 200 слов."] },
+      { type: "REVIEWED", passed: true, errors: [] },
+      { type: "REVIEWED", passed: false, errors: [factError] },
+      { type: "SAVED", touched: ["Pretérito indefinido"] },
       { type: "MODEL_FAILED" },
     ] as EventObject[],
   },
@@ -184,8 +206,10 @@ describe("«Обработка материала»: fallback paths", () => {
     ).toBe("digest");
   });
 
-  it("finishes in «Конспект готов» on the happy path", () => {
-    const step = run(materialProcessing, start(), [...read, { type: "DIGEST_DONE" }]);
+  it("finishes in «Конспект готов» on the happy path, after the Textbook edit", () => {
+    const digested = run(materialProcessing, start(), [...read, { type: "DIGEST_DONE" }]);
+    expect(digested.snapshot.value).toBe("textbook");
+    const step = run(materialProcessing, digested, [{ type: "TEXTBOOK_DONE", applied: false }]);
     expect(step.snapshot.value).toBe("done");
     expect(isFinal(step.snapshot)).toBe(true);
   });

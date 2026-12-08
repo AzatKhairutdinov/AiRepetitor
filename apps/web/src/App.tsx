@@ -9,6 +9,7 @@ import { SignIn } from "./screens/SignIn.tsx";
 import { SourceTextView } from "./screens/SourceTextView.tsx";
 import { TeamCosts } from "./screens/TeamCosts.tsx";
 import { TeamFlows } from "./screens/TeamFlows.tsx";
+import { TextbookScreen } from "./screens/TextbookScreen.tsx";
 
 export function App() {
   const { data: session, isPending } = authClient.useSession();
@@ -24,6 +25,7 @@ export function App() {
       <Route path="/team/costs" element={<TeamCosts />} />
       <Route path="/profiles/:profileId" element={<ProfileLayout />}>
         <Route index element={<ProfileHome />} />
+        <Route path="textbook" element={<TextbookScreen />} />
         <Route path="materials/:materialId" element={<MaterialCard />} />
         <Route path="sources/:sourceId" element={<SourceTextView />} />
       </Route>

@@ -7,6 +7,8 @@ import {
   type MaterialDigestContext,
   type MaterialProcessingContext,
   RETRY_EVENT_TYPE,
+  TEXTBOOK_TURN_EVENT_TYPE,
+  type TextbookEditContext,
   advanceFlow,
   awaitedEvent,
   isFinal,
@@ -14,6 +16,7 @@ import {
   materialProcessing,
   startFlow,
   stopsHere,
+  textbookEdit,
 } from "@airepetitor/flows";
 import type { WorkflowStep } from "cloudflare:workers";
 import { asc, eq } from "drizzle-orm";
@@ -23,12 +26,19 @@ import type { Env } from "../env.ts";
 import { fixCurrentEdition } from "../playbook.ts";
 import { logTransition, saveMaterialFlow } from "./flowStore.ts";
 import { confirmSourceDone, enqueueExtraction, sourcesToRetry } from "./jobs.ts";
-import { finishMaterial, holdsProfile } from "./queue.ts";
+import { finishTextbookEdit, holdsTextbookTurn, isResumed, takeTextbookTurn } from "./queue.ts";
 import { FAILURE_REASON, PROCESSING_BROKE } from "./reasons.ts";
-import { chatPoster, digestChatEvents, materialChatEvents, postMessages } from "./chat.ts";
+import {
+  chatPoster,
+  digestChatEvents,
+  materialChatEvents,
+  postMessages,
+  textbookChatEvents,
+} from "./chat.ts";
 import { revisionRounds } from "../models/roles.ts";
 import { checkDraft, reviewDigest } from "./review.ts";
 import { remarksFromReport, reviseDraft, saveDigest, writeDraft } from "./tutor.ts";
+import { applyEditStep, checkEditStep, reviewEdit, reviseEdit, writeEdit } from "./textbook.ts";
 
 type FlowEvent = { type: string };
 
@@ -37,6 +47,12 @@ const WORKER_WAIT_DAYS = 30;
 
 /** The longest wait Workflows allow; «Повторить» waits for as many of these as it takes. */
 const LEARNER_TIMEOUT = "365 days";
+
+/**
+ * A Textbook edit waits for its turn as long as older Materials of the Profile take; once a day it
+ * looks at D1 itself, so a lost turn event does not hold it.
+ */
+const TURN_LOOK = "1 day";
 
 /** Material status for each final state. */
 const FINAL_STATUS: Record<string, "digestReady"> = { done: "digestReady" };
@@ -74,6 +90,16 @@ interface FlowSpec {
     to: FlowStep,
     event: FlowEvent,
   ) => ((id: string) => Promise<void>) | null;
+}
+
+/** The Profile of a Material. */
+async function profileOf(env: Env, materialId: string): Promise<string> {
+  const [row] = await drizzle(env.DB)
+    .select({ profileId: material.profileId })
+    .from(material)
+    .where(eq(material.id, materialId));
+  if (!row) throw new Error(`Material ${materialId} not found`);
+  return row.profileId;
 }
 
 /** The durable-step API Processing needs; tests drive the same code with their own. */
@@ -197,6 +223,70 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
     });
   };
 
+  /** «Правка Учебника» after the Digest, as a child flow of this instance (one per `key`). */
+  const editMaterialTextbook = (rounds: number, key: string) => {
+    const ctx = (context: unknown) => context as TextbookEditContext;
+    /** Every action after the first draft has one; the machine stores it on DRAFTED. */
+    const edit = (context: unknown) => {
+      const e = ctx(context).edit;
+      if (!e) throw new Error("textbookEdit has no edit");
+      return e;
+    };
+    return runFlow({
+      machine: textbookEdit,
+      prefix: `${key}-textbook-`,
+      input: { revisionRounds: rounds },
+      actions: {
+        writeEdit: { step: (c) => writeEdit(env, materialId, ctx(c).extraEntries) },
+        runCodeChecks: { step: (c) => checkEditStep(env, materialId, edit(c), ctx(c).rounds) },
+        fixByChecks: {
+          step: (c) => reviseEdit(env, materialId, edit(c), ctx(c).violations, ctx(c).extraEntries),
+        },
+        reviewEdit: {
+          step: (c) => reviewEdit(env, materialId, edit(c), ctx(c).rounds, ctx(c).violations),
+        },
+        reviseByReport: {
+          step: (c) =>
+            reviseEdit(
+              env,
+              materialId,
+              edit(c),
+              [...remarksFromReport(ctx(c).errors), ...ctx(c).violations],
+              ctx(c).extraEntries,
+            ),
+        },
+        applyEdit: { step: (c) => applyEditStep(env, materialId, edit(c), key) },
+      },
+      notify: (_, to, event) => chatPoster(env, materialId, textbookChatEvents(to, event)),
+      save: (from, to, eventType) =>
+        logTransition(env, {
+          machine: textbookEdit,
+          materialId,
+          from: from?.snapshot ?? null,
+          to: to.snapshot,
+          event: eventType,
+        }),
+    });
+  };
+
+  /** Waits until the Profile's Textbook queue gives this Material its turn. */
+  const waitForTextbookTurn = async (key: string) => {
+    for (let i = 0; ; i++) {
+      const name = `${key}-wait-${TEXTBOOK_TURN_EVENT_TYPE}-${i}`;
+      try {
+        await step.waitForEvent(name, { type: TEXTBOOK_TURN_EVENT_TYPE, timeout: TURN_LOOK });
+      } catch {
+        // A day without the turn: look at D1 below, and ask the queue again.
+      }
+      const held = await stepJson(`${name}-confirm`, async () => {
+        if (await holdsTextbookTurn(env, materialId)) return true;
+        await takeTextbookTurn(env, await profileOf(env, materialId));
+        return holdsTextbookTurn(env, materialId);
+      });
+      if (held) return;
+    }
+  };
+
   const mp = (context: unknown) => context as MaterialProcessingContext;
   let final: FlowStep;
   try {
@@ -232,6 +322,26 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
               : { type: "DIGEST_DONE" };
           },
         },
+        editTextbook: {
+          flow: async (c, key) => {
+            // The Learner sees the Digest now; the Material keeps its place in the Textbook queue.
+            await step.do(`${key}-digest-shown`, async () => {
+              await drizzle(env.DB)
+                .update(material)
+                .set({
+                  status: "digestReady",
+                  errorReason: null,
+                  processedAt: new Date(),
+                  textbookStatus: "pending",
+                })
+                .where(eq(material.id, materialId));
+              await takeTextbookTurn(env, await profileOf(env, materialId));
+            });
+            await waitForTextbookTurn(key);
+            const done = await editMaterialTextbook(mp(c).revisionRounds, key);
+            return { type: "TEXTBOOK_DONE", applied: done.snapshot.value === "saved" };
+          },
+        },
       },
       awaited: (context) => awaitedEvent(context as MaterialProcessingContext),
       confirm: async (c) => {
@@ -239,18 +349,22 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
         return sourceId ? confirmSourceDone(env, sourceId) : null;
       },
       waitForLearner: async (c, key) => {
-        // The Material shows «Ошибка» and frees its Profile, so the next Material can start.
+        // The Material shows «Ошибка» and gives up its place in the Textbook queue, so the
+        // Materials after it go into the Textbook without it.
         await step.do(`${key}-pause`, async () => {
           const failure = mp(c).failure;
           await drizzle(env.DB)
             .update(material)
-            .set({ status: "failed", errorReason: failure ? FAILURE_REASON[failure] : null })
+            .set({
+              status: "failed",
+              errorReason: failure ? FAILURE_REASON[failure] : null,
+              textbookStatus: null,
+            })
             .where(eq(material.id, materialId));
-          await finishMaterial(env, materialId);
+          await takeTextbookTurn(env, await profileOf(env, materialId));
         });
-        // «Повторить» puts the Material back in the Profile queue; the queue sends the event
-        // once it gives this Material the Profile. A wake without the Profile is a repeated
-        // event and is ignored.
+        // «Повторить» queues the Material again; the queue starts it and sends the event. A wake
+        // while the Material is not started again is a repeated event and is ignored.
         for (let i = 0; ; i++) {
           const name = `${key}-wait-${RETRY_EVENT_TYPE}-${i}`;
           try {
@@ -258,7 +372,7 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
           } catch {
             continue; // Nobody pressed «Повторить» for a year: keep waiting.
           }
-          if (await stepJson(`${name}-confirm`, () => holdsProfile(env, materialId))) break;
+          if (await stepJson(`${name}-confirm`, () => isResumed(env, materialId))) break;
         }
         return stepJson(`${key}-retry`, async () => ({
           type: "RETRY",
@@ -277,19 +391,32 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
         }),
     });
   } catch (error) {
-    // A wait that timed out or a step that kept failing: never leave the Profile queue blocked.
+    // A wait that timed out or a step that kept failing: never leave the Textbook queue blocked.
+    // Once the Digest is shown, only the Textbook edit broke: the Material stays readable.
+    const shown = await stepJson("finish-after-error-check", async () => {
+      const [row] = await drizzle(env.DB)
+        .select({ status: material.status })
+        .from(material)
+        .where(eq(material.id, materialId));
+      return row?.status === "digestReady";
+    });
     // The Chat line goes first, so it is there when the card sees the final status.
-    await step.do("finish-after-error-notify", () =>
-      postMessages(env, materialId, "finish-after-error", [
-        { kind: "Сбой обработки", reason: PROCESSING_BROKE },
-      ]),
-    );
+    if (!shown)
+      await step.do("finish-after-error-notify", () =>
+        postMessages(env, materialId, "finish-after-error", [
+          { kind: "Сбой обработки", reason: PROCESSING_BROKE },
+        ]),
+      );
     await step.do("finish-after-error", async () => {
       await drizzle(env.DB)
         .update(material)
-        .set({ status: "failed", errorReason: PROCESSING_BROKE })
+        .set(
+          shown
+            ? { textbookStatus: "failed" }
+            : { status: "failed", errorReason: PROCESSING_BROKE, textbookStatus: null },
+        )
         .where(eq(material.id, materialId));
-      await finishMaterial(env, materialId);
+      await finishTextbookEdit(env, materialId);
     });
     throw error;
   }
@@ -297,14 +424,15 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
   await step.do("finish", async () => {
     // Only the final states reach here; anything else would be a machine bug.
     const status = FINAL_STATUS[final.snapshot.value];
+    const textbook = mp(final.snapshot.context).textbook;
     await drizzle(env.DB)
       .update(material)
       .set(
         status
-          ? { status, errorReason: null, processedAt: new Date() }
-          : { status: "failed", errorReason: PROCESSING_BROKE },
+          ? { status, errorReason: null, textbookStatus: textbook }
+          : { status: "failed", errorReason: PROCESSING_BROKE, textbookStatus: null },
       )
       .where(eq(material.id, materialId));
-    await finishMaterial(env, materialId);
+    await finishTextbookEdit(env, materialId);
   });
 }
