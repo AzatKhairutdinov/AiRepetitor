@@ -428,6 +428,9 @@ export const TeamGetTextbookEditResponse = zod.object({
   "heading": zod.string(),
   "text": zod.string()
 }).describe('upsertAngle(entry, heading, text): the Angle of this Material, added or replaced.')),
+  "removeAngles": zod.array(zod.object({
+  "entry": zod.string()
+}).describe('removeAngle(entry): this Material\'s Angle of the Entry goes, when it re-processes.')),
   "links": zod.array(zod.object({
   "entry": zod.string(),
   "seeAlso": zod.string()

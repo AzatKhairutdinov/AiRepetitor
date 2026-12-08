@@ -27,6 +27,7 @@ const emptyEdit = {
   createEntries: [],
   updateEntries: [],
   upsertAngles: [],
+  removeAngles: [],
   links: [],
 };
 const factError = { kind: "факт" as const, quote: "…", fix: "Уберите пример." };

@@ -337,6 +337,11 @@ export const textbookEdit = sqliteTable("textbook_edit", {
   applyKey: text("apply_key").notNull(),
   /** JSON string[]: titles of the Entries it touched, for the Chat. */
   touched: text("touched").notNull(),
+  /**
+   * JSON Digest the edit was made from: what this Material put into the Textbook. A new
+   * Processing of the Material replaces that with its new Digest.
+   */
+  digest: text("digest"),
   appliedAt: integer("applied_at", { mode: "timestamp_ms" })
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
     .notNull(),

@@ -253,7 +253,8 @@ interface Materials {
   getMaterial(@path materialId: string): Material | UnauthorizedError | NotFoundError;
 
   /**
-   * Deletes the Material with its Sources, files, Digest and Chat.
+   * Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
+   * its Angles, and Entries and Topics nothing else holds.
    * 409 while the Material waits for or goes through Processing.
    */
   @delete
@@ -493,6 +494,11 @@ model TextbookUpsertAngle {
   text: string;
 }
 
+/** removeAngle(entry): this Material's Angle of the Entry goes, when it re-processes. */
+model TextbookRemoveAngle {
+  entry: string;
+}
+
 /** link(entry, seeAlso). */
 model TextbookLink {
   entry: string;
@@ -505,6 +511,7 @@ model TextbookEdit {
   createEntries: TextbookCreateEntry[];
   updateEntries: TextbookUpdateEntry[];
   upsertAngles: TextbookUpsertAngle[];
+  removeAngles: TextbookRemoveAngle[];
   links: TextbookLink[];
 }
 

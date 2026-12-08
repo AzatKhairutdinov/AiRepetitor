@@ -224,7 +224,9 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
   };
 
   /** «Правка Учебника» after the Digest, as a child flow of this instance (one per `key`). */
-  const editMaterialTextbook = (rounds: number, key: string) => {
+  const editMaterialTextbook = async (rounds: number, key: string) => {
+    // Step names repeat when the same Material is processed again; this id does not.
+    const runId = await stepJson(`${key}-textbook-run`, async () => crypto.randomUUID());
     const ctx = (context: unknown) => context as TextbookEditContext;
     /** Every action after the first draft has one; the machine stores it on DRAFTED. */
     const edit = (context: unknown) => {
@@ -255,7 +257,7 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
               ctx(c).extraEntries,
             ),
         },
-        applyEdit: { step: (c) => applyEditStep(env, materialId, edit(c), key) },
+        applyEdit: { step: (c) => applyEditStep(env, materialId, edit(c), runId) },
       },
       notify: (_, to, event) => chatPoster(env, materialId, textbookChatEvents(to, event)),
       save: (from, to, eventType) =>

@@ -1,7 +1,7 @@
 // The Textbook of a Profile: Sections (Playbook keys) → Topics → Entries → Angles. Reading it for
 // the Learner, and everything a Textbook edit needs: the Entries a Digest touches, the request
 // text, the Code Checks of an edit and applying it in one D1 batch. Shapes come from TypeSpec.
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, notExists, or } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
   CodeChecks,
@@ -67,6 +67,8 @@ interface ViewEntry {
   table?: DigestTable;
   examples: DigestExample[];
   angles: ViewAngle[];
+  /** Materials the rule, table and examples came from. */
+  sources: string[];
   /** Entry ids. */
   seeAlso: string[];
 }
@@ -104,7 +106,7 @@ export async function loadView(d: DrizzleD1Database, profileId: string): Promise
         .orderBy(asc(textbookEntry.position))
     : [];
   const entryIds = entryRows.map((e) => e.id);
-  const [angleRows, linkRows] = entryIds.length
+  const [angleRows, linkRows, sourceRows] = entryIds.length
     ? await Promise.all([
         d
           .select()
@@ -112,8 +114,9 @@ export async function loadView(d: DrizzleD1Database, profileId: string): Promise
           .where(inArray(textbookAngle.entryId, entryIds))
           .orderBy(asc(textbookAngle.createdAt)),
         d.select().from(textbookLink).where(inArray(textbookLink.entryId, entryIds)),
+        d.select().from(textbookEntrySource).where(inArray(textbookEntrySource.entryId, entryIds)),
       ])
-    : [[], []];
+    : [[], [], []];
 
   const sectionOrder = (s: string) => SECTION_KEYS.indexOf(s as TextbookSectionKey);
   const sorted = [...topicRows].sort(
@@ -147,6 +150,7 @@ export async function loadView(d: DrizzleD1Database, profileId: string): Promise
         angles: angleRows
           .filter((a) => a.entryId === e.id)
           .map((a) => ({ materialId: a.materialId, heading: a.heading, text: a.text })),
+        sources: sourceRows.filter((r) => r.entryId === e.id).map((r) => r.materialId),
         seeAlso: linkRows.filter((l) => l.entryId === e.id).map((l) => l.seeAlsoId),
       };
       topic.entries.push(entry);
@@ -251,9 +255,19 @@ export function touchedEntries(view: TextbookView, digest: Digest): string[] {
     .map((s) => s.id);
 }
 
+/** Entries this Material already put something into: a source of the rule or an Angle. */
+export function contributedEntries(view: TextbookView, materialId: string): string[] {
+  return [...view.entryById.values()]
+    .filter(
+      (e) => e.sources.includes(materialId) || e.angles.some((a) => a.materialId === materialId),
+    )
+    .map((e) => e.id);
+}
+
 const quote = (s: string) => `«${s}»`;
 
-function entryBlock(view: TextbookView, e: ViewEntry): string {
+/** An Entry in full; the Angle of `self` (the Material being edited in) is marked. */
+function entryBlock(view: TextbookView, e: ViewEntry, self: string): string {
   const topic = view.topics.find((t) => t.id === e.topicId);
   const lines = [
     `### ${e.key} ${quote(e.title)} (Тема ${topic?.key} ${quote(topic?.title ?? "")})`,
@@ -263,7 +277,10 @@ function entryBlock(view: TextbookView, e: ViewEntry): string {
   for (const x of e.examples) lines.push(`- ${x.target} — ${x.translation}`);
   if (e.angles.length) {
     lines.push("Ракурсы:");
-    for (const a of e.angles) lines.push(`- ${quote(a.heading)}: ${a.text}`);
+    for (const a of e.angles)
+      lines.push(
+        `- ${quote(a.heading)}${a.materialId === self ? " (Ракурс этого материала)" : ""}: ${a.text}`,
+      );
   }
   const seeAlso = e.seeAlso.flatMap((id) => view.entryById.get(id)?.key ?? []);
   if (seeAlso.length) lines.push(`См. также: ${seeAlso.join(", ")}`);
@@ -286,19 +303,35 @@ function outline(view: TextbookView, titles: Record<TextbookSectionKey, string>)
   }).join("\n");
 }
 
-/** What the Tutor reads for an edit: the Digest, the outline and the Entries given in full. */
+/** What one edit is about: the Material, its Digest and, if it was edited in before, that Digest. */
+export interface EditSubject {
+  materialId: string;
+  digest: Digest;
+  /** The Digest of this Material that is in the Textbook now, when it is processed again. */
+  previous: Digest | null;
+}
+
+/**
+ * What the Tutor reads for an edit: the Digest (and the earlier one when the Material is processed
+ * again), the outline and the Entries given in full.
+ */
 export function editRequest(
   view: TextbookView,
   titles: Record<TextbookSectionKey, string>,
-  digest: Digest,
+  subject: EditSubject,
   fullEntries: readonly string[],
 ): string {
   const full = fullEntries.flatMap((id) => view.entryById.get(id) ?? []);
   return [
-    `# Конспект нового материала\n\n${digestText(digest)}`,
+    `# Конспект нового материала\n\n${digestText(subject.digest)}`,
+    subject.previous
+      ? `# Прежний Конспект этого материала\n\nМатериал обработан заново. Замените его вклад в Учебник: это то, что он вносил раньше.\n\n${digestText(subject.previous)}`
+      : "",
     `# Учебник: Темы и Пункты\n\n${outline(view, titles)}`,
-    `# Пункты целиком\n\n${full.length ? full.map((e) => entryBlock(view, e)).join("\n\n") : "Нет."}`,
-  ].join("\n\n");
+    `# Пункты целиком\n\n${full.length ? full.map((e) => entryBlock(view, e, subject.materialId)).join("\n\n") : "Нет."}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 /** Existing Entries the edit changes (rule, table, examples or an Angle) that are not in `seen`. */
@@ -310,6 +343,7 @@ export function unseenEntries(
   const changed = [
     ...edit.updateEntries.map((u) => u.entry),
     ...edit.upsertAngles.map((a) => a.entry),
+    ...edit.removeAngles.map((a) => a.entry),
   ];
   const ids = changed.flatMap((key) => view.entryByKey.get(key)?.id ?? []);
   return [...new Set(ids)].filter((id) => !seen.includes(id));
@@ -324,7 +358,12 @@ const entryWords = (e: { rule: string[]; table?: DigestTable; examples: DigestEx
   ].reduce((sum, t) => sum + words(t).length, 0);
 
 /** Code Check violations of an edit in Russian, for the Tutor to fix; empty when it passes. */
-export function checkEdit(view: TextbookView, edit: TextbookEdit, checks: CodeChecks): string[] {
+export function checkEdit(
+  view: TextbookView,
+  edit: TextbookEdit,
+  checks: CodeChecks,
+  materialId: string,
+): string[] {
   const v: string[] = [];
   const newTopics = new Map(edit.createTopics.map((t) => [t.ref, t]));
   const newEntries = new Map(edit.createEntries.map((e) => [e.ref, e]));
@@ -348,6 +387,13 @@ export function checkEdit(view: TextbookView, edit: TextbookEdit, checks: CodeCh
   for (const a of edit.upsertAngles)
     if (!isEntry(a.entry))
       v.push(`Ракурс ${quote(a.heading)} ссылается на Пункт ${a.entry}, которого нет.`);
+  for (const r of edit.removeAngles) {
+    const entry = view.entryByKey.get(r.entry);
+    if (!entry?.angles.some((a) => a.materialId === materialId))
+      v.push(`У Пункта ${r.entry} нет Ракурса этого материала: убирать нечего.`);
+    if (edit.upsertAngles.some((a) => a.entry === r.entry))
+      v.push(`Ракурс Пункта ${r.entry} и заменён, и убран: оставьте что-то одно.`);
+  }
   for (const l of edit.links) {
     if (!isEntry(l.entry) || !isEntry(l.seeAlso))
       v.push(`Ссылка «см. также» ${l.entry} → ${l.seeAlso} ведёт к Пункту, которого нет.`);
@@ -443,6 +489,11 @@ export function editText(
       a.text,
       "",
     );
+  for (const r of edit.removeAngles)
+    lines.push(
+      `## Убран Ракурс этого материала у Пункта ${quote(entryTitle(view, edit, r.entry))}`,
+      "",
+    );
   for (const l of edit.links)
     lines.push(
       `- См. также: ${quote(entryTitle(view, edit, l.entry))} → ${quote(entryTitle(view, edit, l.seeAlso))}`,
@@ -453,14 +504,15 @@ export function editText(
 const newTopicTitle = (edit: TextbookEdit, ref: string) =>
   edit.createTopics.find((t) => t.ref === ref)?.title ?? ref;
 
-/** Entries the edit touches before it, for the Methodologist: changed or given an Angle. */
-export function entriesBefore(view: TextbookView, edit: TextbookEdit): string {
+/** Entries the edit touches before it, for the Methodologist: changed, given or losing an Angle. */
+export function entriesBefore(view: TextbookView, edit: TextbookEdit, materialId: string): string {
   const keys = new Set([
     ...edit.updateEntries.map((u) => u.entry),
     ...edit.upsertAngles.map((a) => a.entry),
+    ...edit.removeAngles.map((a) => a.entry),
   ]);
   const entries = [...keys].flatMap((k) => view.entryByKey.get(k) ?? []);
-  return entries.length ? entries.map((e) => entryBlock(view, e)).join("\n\n") : "Нет.";
+  return entries.length ? entries.map((e) => entryBlock(view, e, materialId)).join("\n\n") : "Нет.";
 }
 
 /**
@@ -472,7 +524,13 @@ export async function applyEdit(
   env: Env,
   view: TextbookView,
   edit: TextbookEdit,
-  ctx: { profileId: string; materialId: string; edition: string; applyKey: string },
+  ctx: {
+    profileId: string;
+    materialId: string;
+    edition: string;
+    applyKey: string;
+    digest: Digest;
+  },
 ): Promise<string[]> {
   const d = drizzle(env.DB);
   // A Workflow repeats a step whose result it did not record; the batch may have gone through.
@@ -559,6 +617,19 @@ export async function applyEdit(
     );
     touch(entryTitle(view, edit, a.entry));
   }
+  for (const r of edit.removeAngles) {
+    statements.push(
+      d
+        .delete(textbookAngle)
+        .where(
+          and(
+            eq(textbookAngle.entryId, entryOf(r.entry)),
+            eq(textbookAngle.materialId, ctx.materialId),
+          ),
+        ),
+    );
+    touch(entryTitle(view, edit, r.entry));
+  }
   for (const l of edit.links) {
     statements.push(
       d
@@ -573,6 +644,7 @@ export async function applyEdit(
     playbookEdition: ctx.edition,
     applyKey: ctx.applyKey,
     touched: JSON.stringify(touched),
+    digest: JSON.stringify(ctx.digest),
     appliedAt: new Date(),
   };
   await d.batch([
@@ -592,4 +664,99 @@ export async function storedEdit(env: Env, materialId: string): Promise<Textbook
     .from(textbookEdit)
     .where(eq(textbookEdit.materialId, materialId));
   return row ? (JSON.parse(row.edit) as TextbookEdit) : null;
+}
+
+/** The Digest this Material's Textbook edit was made from, if one was applied. */
+export async function editedDigest(env: Env, materialId: string): Promise<Digest | null> {
+  const [row] = await drizzle(env.DB)
+    .select({ digest: textbookEdit.digest })
+    .from(textbookEdit)
+    .where(eq(textbookEdit.materialId, materialId));
+  return row?.digest ? (JSON.parse(row.digest) as Digest) : null;
+}
+
+/**
+ * Statements that take a deleted Material out of the Textbook; run them in the batch right after
+ * the Material's delete, whose cascade already removed its Angles and source marks. An Entry left
+ * with neither goes (with the «см. также» links to it), then a Topic left without Entries. Only
+ * what this Material touched is looked at: `touched` is read before the delete.
+ */
+export function forgetMaterialStatements(
+  d: DrizzleD1Database,
+  touched: { entryIds: string[]; topicIds: string[] },
+) {
+  return [
+    d
+      .delete(textbookEntry)
+      .where(
+        and(
+          inArray(textbookEntry.id, touched.entryIds),
+          notExists(
+            d
+              .select({ x: textbookAngle.entryId })
+              .from(textbookAngle)
+              .where(eq(textbookAngle.entryId, textbookEntry.id)),
+          ),
+          notExists(
+            d
+              .select({ x: textbookEntrySource.entryId })
+              .from(textbookEntrySource)
+              .where(eq(textbookEntrySource.entryId, textbookEntry.id)),
+          ),
+        ),
+      ),
+    d
+      .delete(textbookTopic)
+      .where(
+        and(
+          inArray(textbookTopic.id, touched.topicIds),
+          notExists(
+            d
+              .select({ x: textbookEntry.id })
+              .from(textbookEntry)
+              .where(eq(textbookEntry.topicId, textbookTopic.id)),
+          ),
+        ),
+      ),
+  ] as const;
+}
+
+/** The Entries and their Topics this Material put something into, read before it is deleted. */
+export async function touchedBy(
+  d: DrizzleD1Database,
+  materialId: string,
+): Promise<{ entryIds: string[]; topicIds: string[] }> {
+  const rows = await d
+    .selectDistinct({ entryId: textbookEntry.id, topicId: textbookEntry.topicId })
+    .from(textbookEntry)
+    .where(
+      or(
+        exists(
+          d
+            .select({ x: textbookAngle.entryId })
+            .from(textbookAngle)
+            .where(
+              and(
+                eq(textbookAngle.entryId, textbookEntry.id),
+                eq(textbookAngle.materialId, materialId),
+              ),
+            ),
+        ),
+        exists(
+          d
+            .select({ x: textbookEntrySource.entryId })
+            .from(textbookEntrySource)
+            .where(
+              and(
+                eq(textbookEntrySource.entryId, textbookEntry.id),
+                eq(textbookEntrySource.materialId, materialId),
+              ),
+            ),
+        ),
+      ),
+    );
+  return {
+    entryIds: rows.map((r) => r.entryId),
+    topicIds: [...new Set(rows.map((r) => r.topicId))],
+  };
 }
