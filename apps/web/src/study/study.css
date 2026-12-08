@@ -289,3 +289,73 @@
     -webkit-print-color-adjust: exact;
   }
 }
+
+/* Textbook: contents by Section, Angles under their headings, «см. также». */
+.study-toc-section {
+  margin: 0.75rem 0 0.35rem;
+  font-weight: 600;
+  color: var(--study-mute);
+}
+.study-topic {
+  scroll-margin-top: 1rem;
+}
+.study-angle h5 {
+  margin: 0.6rem 0 0.2rem;
+  font-size: 0.95rem;
+}
+.study-angle p {
+  margin: 0 0 0.4rem;
+}
+.study-see-also {
+  color: var(--study-mute);
+}
+
+/* The Textbook beside the Digest on the Material card. */
+.textbook-panel {
+  flex: 0 1 22rem;
+  min-width: 0;
+  max-height: 100vh;
+  overflow: auto;
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  padding-left: 1rem;
+  border-left: 1px solid #e3e4ea;
+}
+.textbook-panel .study h2 {
+  margin-top: 0;
+  font-size: 1.2rem;
+}
+.textbook-panel-open,
+.textbook-panel-close {
+  display: none;
+}
+/* A phone: the panel is a screen of its own behind a button. */
+@media (max-width: 52rem) {
+  .textbook-panel-open {
+    display: block;
+  }
+  .textbook-panel {
+    display: none;
+  }
+  .textbook-panel[data-shown] {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    max-height: none;
+    padding: 1rem;
+    border: 0;
+    background: #fff;
+  }
+  .textbook-panel[data-shown] .textbook-panel-close {
+    display: block;
+  }
+}
+
+@media print {
+  /* Beats the rule above that shows every ancestor of .study: the card prints its Digest only. */
+  #root .study-no-print {
+    display: none !important;
+  }
+}

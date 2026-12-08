@@ -185,6 +185,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ConflictError'
+  /materials/{materialId}/textbook-entries:
+    get:
+      operationId: Materials_getTextbookEntries
+      description: |-
+        Ids of the Textbook Entries this Material put something into (its rule or an Angle), so the
+        card can open them in the Textbook beside the Digest. Not which Materials an Entry came from.
+      parameters:
+        - name: materialId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TextbookEntryIds'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
   /materials/{materialId}/uploaded:
     post:
       operationId: Materials_confirmUpload
@@ -1525,6 +1556,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TextbookAngle'
+    TextbookEntryIds:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            type: string
+      description: Entries one Material touched.
     TextbookEntryRef:
       type: object
       required:

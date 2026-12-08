@@ -606,6 +606,13 @@ export interface TextbookEdit {
   links: TextbookLink[];
 }
 
+/**
+ * Entries one Material touched.
+ */
+export interface TextbookEntryIds {
+  items: string[];
+}
+
 export interface UnauthorizedError {
   message: string;
 }

@@ -131,6 +131,15 @@ export const MaterialsRetryMaterialResponse = zod.object({
 })
 
 
+export const MaterialsGetTextbookEntriesParams = zod.object({
+  "materialId": zod.string()
+})
+
+export const MaterialsGetTextbookEntriesResponse = zod.object({
+  "items": zod.array(zod.string())
+}).describe('Entries one Material touched.')
+
+
 export const MaterialsConfirmUploadParams = zod.object({
   "materialId": zod.string()
 })

@@ -16,6 +16,7 @@ import { materialsDeleteMaterialHandlers } from '../../../../apps/api/src/handle
 import { materialsGetDigestHandlers } from '../../../../apps/api/src/handlers/materialsGetDigest';
 import { materialsListMessagesHandlers } from '../../../../apps/api/src/handlers/materialsListMessages';
 import { materialsRetryMaterialHandlers } from '../../../../apps/api/src/handlers/materialsRetryMaterial';
+import { materialsGetTextbookEntriesHandlers } from '../../../../apps/api/src/handlers/materialsGetTextbookEntries';
 import { materialsConfirmUploadHandlers } from '../../../../apps/api/src/handlers/materialsConfirmUpload';
 import { profilesListProfilesHandlers } from '../../../../apps/api/src/handlers/profilesListProfiles';
 import { profilesCreateProfileHandlers } from '../../../../apps/api/src/handlers/profilesCreateProfile';
@@ -71,6 +72,13 @@ const app = new Hono()
  */
 
   .post('/materials/:materialId/retry', ...materialsRetryMaterialHandlers)
+
+/**
+ * Ids of the Textbook Entries this Material put something into (its rule or an Angle), so the
+ * card can open them in the Textbook beside the Digest. Not which Materials an Entry came from.
+ */
+
+  .get('/materials/:materialId/textbook-entries', ...materialsGetTextbookEntriesHandlers)
 
 /**
  * Called after every PUT finished: checks the files are in storage.
