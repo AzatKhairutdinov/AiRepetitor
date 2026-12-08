@@ -135,7 +135,13 @@ export function MaterialCard() {
             Удалить материал
           </button>
         )}
-        {digest && <DigestView digest={digest} serbian={profile.language === "sr"} />}
+        {digest && (
+          <DigestView
+            digest={digest}
+            title={materialTitle(material)}
+            serbian={profile.language === "sr"}
+          />
+        )}
         {noDigest && (
           <p>У этого материала нет конспекта: его обработали раньше, по старой схеме.</p>
         )}

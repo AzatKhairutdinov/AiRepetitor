@@ -1,4 +1,4 @@
-/* Study material (Конспект, later Учебник): the «Карта урока» look, hints and A4 print. */
+/* Study material (Конспект, later Учебник): map and blocks, hints, A4 print. */
 .study {
   --study-ink: #16171c;
   --study-mute: #5b5e6b;
@@ -84,18 +84,18 @@
 }
 
 /* Tables: the changed part is coloured and underlined, so it reads without colour too. */
-.study-table-wrap {
-  overflow-x: auto;
-}
+/* No scroll box around tables: it would clip the hints of words inside. */
 .study-table {
   border-collapse: collapse;
   margin: 0.5rem 0;
+  max-width: 100%;
 }
 .study-table th,
 .study-table td {
   border: 1px solid var(--study-line);
   padding: 0.3rem 0.6rem;
   text-align: left;
+  overflow-wrap: anywhere;
 }
 .study-table th {
   background: var(--study-soft);
@@ -184,9 +184,17 @@
     display: block;
   }
 }
-.study-word:focus-visible .study-hint,
+.study-word:focus-visible {
+  outline: 2px solid var(--study-g1);
+  outline-offset: 1px;
+}
 .study-word[data-open] .study-hint {
   display: block;
+}
+
+/* The Material's name, shown only on paper. */
+.study-print-title {
+  display: none;
 }
 
 /* A4: no app around it, every block open, no hints, a plain map; about three pages per 1200 words. */
@@ -213,6 +221,11 @@
     margin: 0.8em 0 0.3em;
     font-size: 12pt;
     break-after: avoid;
+  }
+  .study-print-title {
+    display: block;
+    margin: 0 0 0.4em;
+    font-size: 15pt;
   }
   .study-no-print,
   .study-hint,

@@ -9,7 +9,7 @@ import {
   StudyMap,
   Words,
   blockDomId,
-  hue,
+  branchColors,
 } from "../study/parts.tsx";
 import { TargetLanguageProvider } from "../study/target.tsx";
 
@@ -17,16 +17,26 @@ import { TargetLanguageProvider } from "../study/target.tsx";
  * The Digest of a Material, «Карта материала»: the map leads to the blocks, blocks fold,
  * words of «Слова» show their translation. `serbian` adds the Latin/Cyrillic switch.
  */
-export function DigestView({ digest, serbian }: { digest: Digest; serbian: boolean }) {
+export function DigestView({
+  digest,
+  title,
+  serbian,
+}: {
+  digest: Digest;
+  /** The Material's name, printed above the Digest. */
+  title: string;
+  serbian: boolean;
+}) {
   // Every block starts open; which ones the Learner folded is not kept.
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const [goTo, setGoTo] = useState<string | null>(null);
   const [script, setScript] = useSerbianScript();
 
-  const toggle = (id: string) =>
+  const setOpen = (id: string, open: boolean) =>
     setClosed((prev) => {
       const next = new Set(prev);
-      if (!next.delete(id)) next.add(id);
+      if (open) next.delete(id);
+      else next.add(id);
       return next;
     });
 
@@ -38,16 +48,15 @@ export function DigestView({ digest, serbian }: { digest: Digest; serbian: boole
   }, [goTo]);
 
   const select = (id: string) => {
-    setClosed((prev) => {
-      const next = new Set(prev);
-      next.delete(id);
-      return next;
-    });
+    setOpen(id, true);
     setGoTo(id);
   };
 
   // A branch and its block share a colour.
-  const colorOf = new Map(digest.map.map((item, i) => [item.blockId, hue(i)]));
+  const colors = branchColors(
+    digest.map,
+    digest.blocks.map((b) => b.id),
+  );
 
   return (
     <TargetLanguageProvider words={digest.words} cyrillic={serbian && script === "cyrillic"}>
@@ -57,20 +66,21 @@ export function DigestView({ digest, serbian }: { digest: Digest; serbian: boole
             <ScriptToggle script={script} onChange={setScript} />
           </div>
         )}
+        <h2 className="study-print-title">{title}</h2>
         <h3>О чём материал</h3>
         <p>{digest.about}</p>
 
         <h3>Карта материала</h3>
-        <StudyMap items={digest.map} onSelect={select} />
+        <StudyMap items={digest.map} colors={colors} onSelect={select} />
 
-        {digest.blocks.map((block, i) => (
+        {digest.blocks.map((block) => (
           <StudyBlock
             key={block.id}
             id={block.id}
             title={block.title}
-            color={colorOf.get(block.id) ?? hue(i)}
+            color={colors.get(block.id)!}
             open={!closed.has(block.id)}
-            onToggle={() => toggle(block.id)}
+            onToggle={() => setOpen(block.id, closed.has(block.id))}
           >
             {block.rules.map((rule, r) => (
               <p key={r}>{rule}</p>

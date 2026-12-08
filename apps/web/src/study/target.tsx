@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { DigestWord } from "../../../../libs/contract/src/client/api.schemas.ts";
 import { latinToCyrillic } from "../serbian/transliterate.ts";
 import { type WordIndex, indexWords, splitByEntries } from "./match.ts";
@@ -61,13 +61,16 @@ export function Target({ text, hints = true }: { text: string; hints?: boolean }
   );
 }
 
-/** A word with its translation: on hover on a desktop, on tap on a phone. */
+/**
+ * A word with its translation: on hover on a desktop, on tap on a phone, Enter or Space from the
+ * keyboard. Escape or a tap elsewhere closes it.
+ */
 function WordHint({ word, children }: { word: DigestWord; children: React.ReactNode }) {
   const { script } = useContext(TargetContext);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
+  const hintId = useId();
 
-  // A tap elsewhere or Escape closes a hint opened by tap.
   useEffect(() => {
     if (!open) return;
     const close = (e: Event) => {
@@ -84,16 +87,38 @@ function WordHint({ word, children }: { word: DigestWord; children: React.ReactN
     };
   }, [open]);
 
+  // Keeps the hint on screen: a word near the right edge shifts its hint left.
+  const place = () =>
+    requestAnimationFrame(() => {
+      const hint = ref.current?.querySelector<HTMLElement>(".study-hint");
+      if (!hint) return;
+      hint.style.left = "";
+      const rect = hint.getBoundingClientRect();
+      const over = rect.right - (document.documentElement.clientWidth - 8);
+      if (over > 0) hint.style.left = `${-Math.min(over, rect.left - 8)}px`;
+    });
+
   return (
     <span
       ref={ref}
       className="study-word"
       data-open={open || undefined}
       tabIndex={0}
-      onClick={() => setOpen((o) => !o)}
+      aria-describedby={hintId}
+      onMouseEnter={place}
+      onClick={() => {
+        setOpen((o) => !o);
+        place();
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        setOpen((o) => !o);
+        place();
+      }}
     >
       {children}
-      <span className="study-hint" role="tooltip">
+      <span id={hintId} className="study-hint" role="tooltip">
         <b>{script(word.word)}</b> — {word.translation}
         {word.note && <span className="study-hint-note">{word.note}</span>}
       </span>

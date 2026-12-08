@@ -10,25 +10,38 @@ import "./study.css";
 
 /** Branch colours, in map order; a block takes the colour of its branch. */
 const HUES = 7;
-export const hue = (i: number) => `var(--study-g${(i % HUES) + 1})`;
+const hue = (i: number) => `var(--study-g${(i % HUES) + 1})`;
+
+/** The colour of each block's branch; a block missing from the map gets the next free colour. */
+export function branchColors(
+  map: readonly DigestMapItem[],
+  blockIds: readonly string[],
+): Map<string, string> {
+  const colors = new Map(map.map((item, i) => [item.blockId, hue(i)]));
+  let next = map.length;
+  for (const id of blockIds) if (!colors.has(id)) colors.set(id, hue(next++));
+  return colors;
+}
 
 export const blockDomId = (blockId: string) => `study-${blockId}`;
 
 /** The map: each branch leads to its block. */
 export function StudyMap({
   items,
+  colors,
   onSelect,
 }: {
   items: readonly DigestMapItem[];
+  colors: ReadonlyMap<string, string>;
   onSelect: (blockId: string) => void;
 }) {
   return (
     <ul className="study-map">
-      {items.map((item, i) => (
+      {items.map((item) => (
         <li key={item.blockId}>
           <a
             className="study-node"
-            style={{ "--c": hue(i) } as React.CSSProperties}
+            style={{ "--c": colors.get(item.blockId) } as React.CSSProperties}
             href={`#${blockDomId(item.blockId)}`}
             onClick={(e) => {
               e.preventDefault();
@@ -84,36 +97,34 @@ export function StudyBlock({
 /** A table whose changing part of the stem is marked by colour and underline. */
 export function RuleTable({ table }: { table: DigestTable }) {
   return (
-    <div className="study-table-wrap">
-      <table className="study-table">
-        <thead>
-          <tr>
-            {table.columns.map((c, i) => (
-              <th key={i}>{c}</th>
+    <table className="study-table">
+      <thead>
+        <tr>
+          {table.columns.map((c, i) => (
+            <th key={i}>{c}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {table.rows.map((row, r) => (
+          <tr key={r}>
+            {row.map((cell, c) => (
+              <td key={c}>
+                {cell.segments.map((s, i) =>
+                  s.changed ? (
+                    <mark key={i} className="study-changed">
+                      <Target text={s.text} />
+                    </mark>
+                  ) : (
+                    <Target key={i} text={s.text} />
+                  ),
+                )}
+              </td>
             ))}
           </tr>
-        </thead>
-        <tbody>
-          {table.rows.map((row, r) => (
-            <tr key={r}>
-              {row.map((cell, c) => (
-                <td key={c}>
-                  {cell.segments.map((s, i) =>
-                    s.changed ? (
-                      <mark key={i} className="study-changed">
-                        <Target text={s.text} />
-                      </mark>
-                    ) : (
-                      <Target key={i} text={s.text} />
-                    ),
-                  )}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
