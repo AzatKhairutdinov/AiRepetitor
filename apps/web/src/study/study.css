@@ -1,0 +1,291 @@
+/* Study material (Конспект, later Учебник): map and blocks, hints, A4 print. */
+.study {
+  --study-ink: #16171c;
+  --study-mute: #5b5e6b;
+  --study-line: #e3e4ea;
+  --study-soft: #f4f5f9;
+  --study-changed: #c2410c;
+  --study-g1: #2a6fdb;
+  --study-g2: #d9480f;
+  --study-g3: #0c8a5b;
+  --study-g4: #8a3ffc;
+  --study-g5: #c2185b;
+  --study-g6: #b7791f;
+  --study-g7: #00838f;
+  max-width: 48rem;
+  line-height: 1.55;
+  color: var(--study-ink);
+}
+
+.study h3 {
+  margin: 1.5rem 0 0.5rem;
+}
+
+/* Map */
+.study-map {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.study-node {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0.4rem 0.75rem;
+  border: 1.5px solid var(--c);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--c) 8%, transparent);
+  color: var(--study-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.study-node:hover,
+.study-node:focus-visible {
+  background: var(--c);
+  color: #fff;
+}
+
+/* Blocks */
+.study-block {
+  border-left: 3px solid var(--c);
+  padding-left: 1rem;
+  margin: 1.25rem 0;
+  scroll-margin-top: 1rem;
+}
+.study-block h4 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+.study-block h4 button {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  color: var(--c);
+  min-height: 32px;
+}
+.study-block h4 button:focus-visible {
+  outline: 2px solid var(--c);
+  outline-offset: 2px;
+}
+.study-chevron {
+  display: inline-block;
+  transition: transform 0.15s;
+}
+.study-block h4 button[aria-expanded="true"] .study-chevron {
+  transform: rotate(90deg);
+}
+.study-block-body[data-closed] {
+  display: none;
+}
+
+/* Tables: the changed part is coloured and underlined, so it reads without colour too. */
+/* No scroll box around tables: it would clip the hints of words inside. */
+.study-table {
+  border-collapse: collapse;
+  margin: 0.5rem 0;
+  max-width: 100%;
+}
+.study-table th,
+.study-table td {
+  border: 1px solid var(--study-line);
+  padding: 0.3rem 0.6rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.study-table th {
+  background: var(--study-soft);
+  font-weight: 600;
+}
+.study-changed {
+  background: none;
+  color: var(--study-changed);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}
+
+/* Examples, mistakes, words */
+.study-examples,
+.study-mistakes {
+  padding-left: 1.25rem;
+  margin: 0.5rem 0;
+}
+.study-example {
+  margin-bottom: 0.25rem;
+}
+.study-target {
+  font-weight: 600;
+}
+.study-arrow {
+  margin: 0 0.4rem;
+  color: var(--study-mute);
+}
+.study-translation,
+.study-note {
+  color: var(--study-mute);
+}
+.study-wrong {
+  color: var(--study-mute);
+}
+.study-words {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.25rem 1.5rem;
+  margin: 0.5rem 0;
+}
+.study-words dt {
+  display: inline;
+}
+.study-words dt::after {
+  content: " — ";
+  font-weight: 400;
+}
+.study-words dd {
+  display: inline;
+  margin: 0;
+}
+
+/* Hints: hover on a desktop, tap (data-open) on a phone */
+.study-word {
+  position: relative;
+  border-bottom: 1.5px dotted var(--study-g1);
+  cursor: help;
+}
+.study-hint {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 10;
+  width: max-content;
+  max-width: min(260px, 70vw);
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  background: var(--study-ink);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: normal;
+}
+.study-hint-note {
+  display: block;
+  margin-top: 0.25rem;
+  opacity: 0.8;
+}
+@media (hover: hover) {
+  .study-word:hover .study-hint {
+    display: block;
+  }
+}
+.study-word:focus-visible {
+  outline: 2px solid var(--study-g1);
+  outline-offset: 1px;
+}
+.study-word[data-open] .study-hint {
+  display: block;
+}
+
+/* The Material's name, shown only on paper. */
+.study-print-title {
+  display: none;
+}
+
+/* A4: no app around it, every block open, no hints, a plain map; about three pages per 1200 words. */
+@media print {
+  @page {
+    size: A4;
+    margin: 15mm;
+  }
+  #root *:not(:has(.study)):not(.study):not(.study *) {
+    display: none !important;
+  }
+  #root *:has(.study) {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+  }
+  .study {
+    max-width: none;
+    font-size: 10.5pt;
+    line-height: 1.4;
+  }
+  .study h3 {
+    margin: 0.8em 0 0.3em;
+    font-size: 12pt;
+    break-after: avoid;
+  }
+  .study-print-title {
+    display: block;
+    margin: 0 0 0.4em;
+    font-size: 15pt;
+  }
+  .study-no-print,
+  .study-hint,
+  .study-chevron {
+    display: none !important;
+  }
+  /* Static, so words copied from the PDF keep their order. */
+  .study-word {
+    position: static;
+    border-bottom: 0;
+  }
+  .study-node {
+    min-height: 0;
+    padding: 0.1em 0.5em;
+    background: none;
+  }
+  .study p {
+    margin: 0.2em 0;
+  }
+  .study-block {
+    margin: 0.6em 0;
+    padding-left: 0.6em;
+  }
+  .study-block h4 {
+    margin: 0 0 0.2em;
+    font-size: 11pt;
+    break-after: avoid;
+  }
+  .study-block h4 button {
+    min-height: 0;
+  }
+  .study-table {
+    margin: 0.3em 0;
+  }
+  .study-table th,
+  .study-table td {
+    padding: 0.05em 0.4em;
+  }
+  .study-examples,
+  .study-mistakes {
+    margin: 0.2em 0;
+  }
+  .study-example {
+    margin: 0;
+  }
+  .study-words {
+    gap: 0 1.5em;
+    margin: 0.2em 0;
+  }
+  .study-block-body[data-closed] {
+    display: block;
+  }
+  .study-table,
+  .study-example,
+  .study-mistakes li {
+    break-inside: avoid;
+  }
+  .study,
+  .study * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
