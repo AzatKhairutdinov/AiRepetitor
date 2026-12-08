@@ -29,6 +29,7 @@ import {
   editText,
   entriesBefore,
   loadView,
+  previousDigestBlock,
   sectionTitles,
   touchedEntries,
   unseenEntries,
@@ -211,9 +212,7 @@ export async function reviewEdit(
               ? `Нарушения Проверок кодом, которые остались:\n${violations.join("\n")}`
               : "",
             `# Конспект нового материала\n\n${digestText(input.digest)}`,
-            input.previous
-              ? `# Прежний Конспект этого материала\n\nМатериал обработан заново: правка заменяет его прежний вклад.\n\n${digestText(input.previous)}`
-              : "",
+            previousDigestBlock(input.previous),
             `# Пункты до правки\n\n${entriesBefore(input.view, edit, materialId)}`,
             `# Правка\n\n${editText(input.view, input.titles, edit)}`,
           ]

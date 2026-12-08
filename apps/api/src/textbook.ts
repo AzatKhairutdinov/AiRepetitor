@@ -1,7 +1,7 @@
 // The Textbook of a Profile: Sections (Playbook keys) → Topics → Entries → Angles. Reading it for
 // the Learner, and everything a Textbook edit needs: the Entries a Digest touches, the request
 // text, the Code Checks of an edit and applying it in one D1 batch. Shapes come from TypeSpec.
-import { and, asc, eq, exists, inArray, notExists, or } from "drizzle-orm";
+import { and, asc, eq, inArray, notExists } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
   CodeChecks,
@@ -71,6 +71,7 @@ interface ViewEntry {
   sources: string[];
   /** Entry ids. */
   seeAlso: string[];
+  position: number;
 }
 
 interface ViewTopic {
@@ -152,6 +153,7 @@ export async function loadView(d: DrizzleD1Database, profileId: string): Promise
           .map((a) => ({ materialId: a.materialId, heading: a.heading, text: a.text })),
         sources: sourceRows.filter((r) => r.entryId === e.id).map((r) => r.materialId),
         seeAlso: linkRows.filter((l) => l.entryId === e.id).map((l) => l.seeAlsoId),
+        position: e.position,
       };
       topic.entries.push(entry);
       view.entryByKey.set(entry.key, entry);
@@ -303,6 +305,10 @@ function outline(view: TextbookView, titles: Record<TextbookSectionKey, string>)
   }).join("\n");
 }
 
+/** The earlier Digest of a Material processed again; the Playbook instructions say what to do. */
+export const previousDigestBlock = (previous: Digest | null) =>
+  previous ? `# Прежний Конспект этого материала\n\n${digestText(previous)}` : "";
+
 /** What one edit is about: the Material, its Digest and, if it was edited in before, that Digest. */
 export interface EditSubject {
   materialId: string;
@@ -324,9 +330,7 @@ export function editRequest(
   const full = fullEntries.flatMap((id) => view.entryById.get(id) ?? []);
   return [
     `# Конспект нового материала\n\n${digestText(subject.digest)}`,
-    subject.previous
-      ? `# Прежний Конспект этого материала\n\nМатериал обработан заново. Замените его вклад в Учебник: это то, что он вносил раньше.\n\n${digestText(subject.previous)}`
-      : "",
+    previousDigestBlock(subject.previous),
     `# Учебник: Темы и Пункты\n\n${outline(view, titles)}`,
     `# Пункты целиком\n\n${full.length ? full.map((e) => entryBlock(view, e, subject.materialId)).join("\n\n") : "Нет."}`,
   ]
@@ -548,7 +552,9 @@ export async function applyEdit(
   const nextTopic = new Map<string, number>();
   for (const t of view.topics)
     nextTopic.set(t.section, Math.max(nextTopic.get(t.section) ?? 0, t.position + 1));
-  const nextEntry = new Map(view.topics.map((t) => [t.id, t.entries.length]));
+  const nextEntry = new Map(
+    view.topics.map((t) => [t.id, Math.max(-1, ...t.entries.map((e) => e.position)) + 1]),
+  );
 
   const touched: string[] = [];
   const touch = (title: string) => {
@@ -676,21 +682,22 @@ export async function editedDigest(env: Env, materialId: string): Promise<Digest
 }
 
 /**
- * Statements that take a deleted Material out of the Textbook; run them in the batch right after
- * the Material's delete, whose cascade already removed its Angles and source marks. An Entry left
- * with neither goes (with the «см. также» links to it), then a Topic left without Entries. Only
- * what this Material touched is looked at: `touched` is read before the delete.
+ * Statements that take a deleted Material out of its Profile's Textbook; run them in the batch
+ * right after the Material's delete, whose cascade already removed its Angles and source marks.
+ * Every Entry of the Profile left with neither goes (with the «см. также» links to it), then every
+ * Topic left without Entries. Inside the batch, so an edit that committed just before is covered.
  */
-export function forgetMaterialStatements(
-  d: DrizzleD1Database,
-  touched: { entryIds: string[]; topicIds: string[] },
-) {
+export function forgetMaterialStatements(d: DrizzleD1Database, profileId: string) {
+  const profileTopics = d
+    .select({ id: textbookTopic.id })
+    .from(textbookTopic)
+    .where(eq(textbookTopic.profileId, profileId));
   return [
     d
       .delete(textbookEntry)
       .where(
         and(
-          inArray(textbookEntry.id, touched.entryIds),
+          inArray(textbookEntry.topicId, profileTopics),
           notExists(
             d
               .select({ x: textbookAngle.entryId })
@@ -709,7 +716,7 @@ export function forgetMaterialStatements(
       .delete(textbookTopic)
       .where(
         and(
-          inArray(textbookTopic.id, touched.topicIds),
+          eq(textbookTopic.profileId, profileId),
           notExists(
             d
               .select({ x: textbookEntry.id })
@@ -719,44 +726,4 @@ export function forgetMaterialStatements(
         ),
       ),
   ] as const;
-}
-
-/** The Entries and their Topics this Material put something into, read before it is deleted. */
-export async function touchedBy(
-  d: DrizzleD1Database,
-  materialId: string,
-): Promise<{ entryIds: string[]; topicIds: string[] }> {
-  const rows = await d
-    .selectDistinct({ entryId: textbookEntry.id, topicId: textbookEntry.topicId })
-    .from(textbookEntry)
-    .where(
-      or(
-        exists(
-          d
-            .select({ x: textbookAngle.entryId })
-            .from(textbookAngle)
-            .where(
-              and(
-                eq(textbookAngle.entryId, textbookEntry.id),
-                eq(textbookAngle.materialId, materialId),
-              ),
-            ),
-        ),
-        exists(
-          d
-            .select({ x: textbookEntrySource.entryId })
-            .from(textbookEntrySource)
-            .where(
-              and(
-                eq(textbookEntrySource.entryId, textbookEntry.id),
-                eq(textbookEntrySource.materialId, materialId),
-              ),
-            ),
-        ),
-      ),
-    );
-  return {
-    entryIds: rows.map((r) => r.entryId),
-    topicIds: [...new Set(rows.map((r) => r.topicId))],
-  };
 }

@@ -33,7 +33,7 @@ import {
 import type { Env } from "./env.ts";
 import { instanceId, startQueuedMaterials, takeTextbookTurn } from "./processing/queue.ts";
 import type { Storage } from "./storage.ts";
-import { forgetMaterialStatements, touchedBy } from "./textbook.ts";
+import { forgetMaterialStatements } from "./textbook.ts";
 
 /** A write link outlives a slow 1 GB upload. */
 const WRITE_LINK_TTL_SECONDS = 6 * 60 * 60;
@@ -411,7 +411,6 @@ export async function deleteMaterial(
   // cascade, then Entries and Topics nothing else holds. No model is called. A Textbook edit of
   // this Material still queued or running applies nothing after this: its rows would point at the
   // deleted Material, so D1 refuses its whole batch.
-  const touched = await touchedBy(d, materialId);
   // Only a delete that still sees a deletable status goes through. RETURNING, not meta.changes:
   // D1 counts the cascaded rows as changes too.
   const [deleted] = await d.batch([
@@ -419,7 +418,7 @@ export async function deleteMaterial(
       .delete(material)
       .where(and(eq(material.id, materialId), inArray(material.status, [...DELETABLE])))
       .returning({ id: material.id }),
-    ...(touched.entryIds.length ? forgetMaterialStatements(d, touched) : []),
+    ...forgetMaterialStatements(d, row.profileId),
   ]);
   if (deleted.length !== 1) return "busy";
 
