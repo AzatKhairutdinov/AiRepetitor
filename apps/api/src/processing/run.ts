@@ -4,16 +4,16 @@ import {
   type FlowMachine,
   type FlowStep,
   MATERIAL_PROCESSING_VERSION,
+  type MaterialDigestContext,
   type MaterialProcessingContext,
   RETRY_EVENT_TYPE,
-  type TopicDigestContext,
   advanceFlow,
   awaitedEvent,
   isFinal,
+  materialDigest,
   materialProcessing,
   startFlow,
   stopsHere,
-  topicDigest,
 } from "@airepetitor/flows";
 import type { WorkflowStep } from "cloudflare:workers";
 import { asc, eq } from "drizzle-orm";
@@ -27,16 +27,8 @@ import { finishMaterial, holdsProfile } from "./queue.ts";
 import { FAILURE_REASON, PROCESSING_BROKE } from "./reasons.ts";
 import { chatPoster, digestChatEvents, materialChatEvents, postMessages } from "./chat.ts";
 import { revisionRounds } from "../models/roles.ts";
-import { checkDraft, reviewDigest, reviewTopics } from "./review.ts";
-import {
-  commitTopics,
-  topicsWithoutDigest,
-  remarksFromReport,
-  reviseDraft,
-  saveVersion,
-  splitTopics,
-  writeDraft,
-} from "./tutor.ts";
+import { checkDraft, reviewDigest } from "./review.ts";
+import { remarksFromReport, reviseDraft, saveDigest, writeDraft } from "./tutor.ts";
 
 type FlowEvent = { type: string };
 
@@ -47,10 +39,7 @@ const WORKER_WAIT_DAYS = 30;
 const LEARNER_TIMEOUT = "365 days";
 
 /** Material status for each final state. */
-const FINAL_STATUS: Record<string, "topicsReady" | "noTopics"> = {
-  done: "topicsReady",
-  noTopics: "noTopics",
-};
+const FINAL_STATUS: Record<string, "digestReady"> = { done: "digestReady" };
 
 interface FlowSpec {
   machine: FlowMachine;
@@ -169,50 +158,38 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
     }
   };
 
-  /** «Конспект темы» for one Topic, as a child flow of this instance (one per `key`). */
-  const digestTopic = (topicId: string, rounds: number, key: string) => {
-    const ctx = (context: unknown) => context as TopicDigestContext;
+  /** «Конспект» of this Material, as a child flow of this instance (one per `key`). */
+  const digestMaterial = (rounds: number, key: string) => {
+    const ctx = (context: unknown) => context as MaterialDigestContext;
+    /** Every action after the draft has one; the machine stores it on DRAFTED. */
+    const draft = (context: unknown) => {
+      const d = ctx(context).draft;
+      if (!d) throw new Error("materialDigest has no draft");
+      return d;
+    };
     return runFlow({
-      machine: topicDigest,
-      prefix: `${key}-topic-${topicId}-`,
-      input: { topicId, revisionRounds: rounds },
+      machine: materialDigest,
+      prefix: `${key}-digest-`,
+      input: { revisionRounds: rounds },
       actions: {
-        writeDraft: { step: () => writeDraft(env, materialId, topicId) },
-        runCodeChecks: {
-          step: (c) => checkDraft(env, materialId, topicId, ctx(c).draft ?? "", ctx(c).rounds),
-        },
+        writeDraft: { step: () => writeDraft(env, materialId) },
+        runCodeChecks: { step: (c) => checkDraft(env, materialId, draft(c), ctx(c).rounds) },
         fixByChecks: {
-          step: (c) => reviseDraft(env, materialId, topicId, ctx(c).draft ?? "", ctx(c).violations),
+          step: (c) => reviseDraft(env, materialId, draft(c), ctx(c).violations),
         },
         reviewDigest: {
-          step: (c) =>
-            reviewDigest(
-              env,
-              materialId,
-              topicId,
-              ctx(c).draft ?? "",
-              ctx(c).rounds,
-              ctx(c).violations,
-            ),
+          step: (c) => reviewDigest(env, materialId, draft(c), ctx(c).rounds, ctx(c).violations),
         },
         reviseByReport: {
-          step: (c) =>
-            reviseDraft(
-              env,
-              materialId,
-              topicId,
-              ctx(c).draft ?? "",
-              remarksFromReport(ctx(c).errors),
-            ),
+          step: (c) => reviseDraft(env, materialId, draft(c), remarksFromReport(ctx(c).errors)),
         },
-        saveVersion: { step: (c) => saveVersion(env, materialId, topicId, ctx(c).draft ?? "") },
+        saveDigest: { step: (c) => saveDigest(env, materialId, draft(c)) },
       },
-      notify: (_, to, event) => chatPoster(env, materialId, digestChatEvents(to, topicId, event)),
+      notify: (_, to, event) => chatPoster(env, materialId, digestChatEvents(to, event)),
       save: (from, to, eventType) =>
         logTransition(env, {
-          machine: topicDigest,
+          machine: materialDigest,
           materialId,
-          topicId,
           from: from?.snapshot ?? null,
           to: to.snapshot,
           event: eventType,
@@ -247,23 +224,12 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
         enqueueExtraction: {
           step: (c) => enqueueExtraction(env, materialId, mp(c).awaiting),
         },
-        splitTopics: { step: (c) => splitTopics(env, materialId, mp(c).topicErrors) },
-        reviewTopics: {
-          step: (c) => reviewTopics(env, materialId, mp(c).proposal, mp(c).topicRounds),
-        },
-        commitTopics: { step: (c) => commitTopics(env, materialId, mp(c).proposal) },
-        writeDigests: {
+        writeDigest: {
           flow: async (c, key) => {
-            // After «Повторить», Topics whose Digest this Material already wrote are skipped.
-            const topicIds = await stepJson(`${key}-topics`, () =>
-              topicsWithoutDigest(env, materialId),
-            );
-            // One Topic after another, so a Processing stays one Workflow instance.
-            for (const topicId of topicIds) {
-              const done = await digestTopic(topicId, mp(c).revisionRounds, key);
-              if (done.snapshot.value === "failed") return { type: "MODEL_FAILED" };
-            }
-            return { type: "DIGESTS_DONE" };
+            const done = await digestMaterial(mp(c).revisionRounds, key);
+            return done.snapshot.value === "failed"
+              ? { type: "MODEL_FAILED" }
+              : { type: "DIGEST_DONE" };
           },
         },
       },

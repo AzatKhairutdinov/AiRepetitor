@@ -13,6 +13,7 @@ import { healthHandlers } from '../../../../apps/api/src/handlers/health';
 import { listLanguagesHandlers } from '../../../../apps/api/src/handlers/listLanguages';
 import { materialsGetMaterialHandlers } from '../../../../apps/api/src/handlers/materialsGetMaterial';
 import { materialsDeleteMaterialHandlers } from '../../../../apps/api/src/handlers/materialsDeleteMaterial';
+import { materialsGetDigestHandlers } from '../../../../apps/api/src/handlers/materialsGetDigest';
 import { materialsListMessagesHandlers } from '../../../../apps/api/src/handlers/materialsListMessages';
 import { materialsRetryMaterialHandlers } from '../../../../apps/api/src/handlers/materialsRetryMaterial';
 import { materialsConfirmUploadHandlers } from '../../../../apps/api/src/handlers/materialsConfirmUpload';
@@ -47,6 +48,12 @@ const app = new Hono()
  */
 
   .delete('/materials/:materialId', ...materialsDeleteMaterialHandlers)
+
+/**
+ * The Digest of the Material; 404 until Processing saved one.
+ */
+
+  .get('/materials/:materialId/digest', ...materialsGetDigestHandlers)
 
 /**
  * The Chat of the Material, oldest Message first.

@@ -1,36 +1,19 @@
 // Checks of the Tutor's work: Code Checks first, then the Methodologist. Every check stores a
 // Check Report; the Learner never sees them.
-import type {
-  MaterialProcessingEvent,
-  ProposedTopic,
-  ReviewError,
-  TopicDigestEvent,
-} from "@airepetitor/flows";
-import { eq } from "drizzle-orm";
+import type { MaterialDigestEvent, ReviewError } from "@airepetitor/flows";
 import { drizzle } from "drizzle-orm/d1";
-import { runCodeChecks } from "../checks.ts";
-import { checkReport, topic } from "../db/schema.ts";
+import type { Digest } from "../../../../libs/contract/src/server/api.schemas.ts";
+import { checkReport } from "../db/schema.ts";
+import { digestText, runCodeChecks } from "../digest.ts";
 import type { Env } from "../env.ts";
 import { parseJson } from "../models/chat.ts";
 import { methodologistModel } from "../models/roles.ts";
-import {
-  ask,
-  citableSourceIds,
-  digestRules,
-  fill,
-  labelSources,
-  loadInput,
-  previousVersion,
-  sourcesBlock,
-} from "./context.ts";
+import { ask, digestRules, fill, loadInput, sourcesBlock } from "./context.ts";
 
-const KINDS = new Set<ReviewError["kind"]>([
-  "факт",
-  "пропуск",
-  "шаблон",
-  "простой русский",
-  "тема",
-]);
+/** Qwen reasons about a thousand tokens before it answers; leave plenty of room. */
+const METHODOLOGIST_MAX_TOKENS = 8_000;
+
+const KINDS = new Set<ReviewError["kind"]>(["факт", "пропуск", "шаблон", "простой русский"]);
 
 function readReview(answer: unknown): { passed: boolean; errors: ReviewError[] } {
   const a = answer as { passed?: unknown; errors?: unknown };
@@ -44,14 +27,7 @@ function readReview(answer: unknown): { passed: boolean; errors: ReviewError[] }
 
 async function saveReport(
   env: Env,
-  report: {
-    materialId: string;
-    topicId: string | null;
-    kind: string;
-    round: number;
-    passed: boolean;
-    findings: unknown;
-  },
+  report: { materialId: string; kind: string; round: number; passed: boolean; findings: unknown },
 ) {
   await drizzle(env.DB)
     .insert(checkReport)
@@ -62,20 +38,13 @@ async function saveReport(
 export async function checkDraft(
   env: Env,
   materialId: string,
-  topicId: string,
-  draft: string,
+  draft: Digest,
   round: number,
-): Promise<TopicDigestEvent> {
+): Promise<MaterialDigestEvent> {
   const input = await loadInput(env, materialId);
-  const previous = await previousVersion(env, topicId, materialId);
-  const violations = runCodeChecks(
-    draft,
-    input.playbook.checks,
-    await citableSourceIds(env, materialId, previous),
-  );
+  const violations = runCodeChecks(draft, input.playbook.checks);
   await saveReport(env, {
     materialId,
-    topicId,
     kind: "codeChecks",
     round,
     passed: violations.length === 0,
@@ -84,56 +53,44 @@ export async function checkDraft(
   return { type: "CHECKED", violations };
 }
 
-/** The Methodologist checks the draft against the Source texts of this Material. */
+/** The Methodologist checks the draft, as plain text, against the Source texts of this Material. */
 export async function reviewDigest(
   env: Env,
   materialId: string,
-  topicId: string,
-  draft: string,
+  draft: Digest,
   round: number,
   violations: string[],
-): Promise<TopicDigestEvent> {
+): Promise<MaterialDigestEvent> {
   const input = await loadInput(env, materialId);
-  const [t] = await drizzle(env.DB).select().from(topic).where(eq(topic.id, topicId));
-  const previous = await previousVersion(env, topicId, materialId);
-  const labels = [...input.sources, ...(previous?.labels ?? [])];
-  const instruction = previous
-    ? "content/methodologist/digest-update.md"
-    : "content/methodologist/digest.md";
   try {
     const answer = await ask(
       env,
       methodologistModel(env),
       materialId,
-      previous ? "reviewUpdate" : "reviewDigest",
+      "reviewDigest",
       [
         {
           role: "system",
-          content: `${fill(input.playbook.file(instruction), input.language)}\n\n${digestRules(input.playbook)}`,
+          content: `${fill(input.playbook.file("content/methodologist/digest.md"), input.language)}\n\n${digestRules(input.playbook)}`,
         },
         {
           role: "user",
           content: [
-            `Тема: ${t?.title}\nОписание: ${t?.description}`,
             violations.length
               ? `Нарушения Проверок кодом, которые остались:\n${violations.join("\n")}`
               : "",
-            previous
-              ? `Прошлая проверенная версия (${previous.number}):\n\n${labelSources(previous.markdown, labels)}`
-              : "",
-            `${previous ? "Новая версия" : "Конспект"}:\n\n${labelSources(draft, labels)}`,
+            `Конспект:\n\n${digestText(draft)}`,
             sourcesBlock(input.sources),
           ]
             .filter(Boolean)
             .join("\n\n"),
         },
       ],
-      true,
+      { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS },
     );
     const review = readReview(parseJson(answer));
     await saveReport(env, {
       materialId,
-      topicId,
       kind: "methodologist",
       round,
       passed: review.passed,
@@ -141,57 +98,7 @@ export async function reviewDigest(
     });
     return { type: "REVIEWED", ...review };
   } catch (error) {
-    console.error("Methodologist could not review the digest", materialId, topicId, error);
-    return { type: "MODEL_FAILED" };
-  }
-}
-
-/** The Methodologist checks the Tutor's split against the Profile's Topics. */
-export async function reviewTopics(
-  env: Env,
-  materialId: string,
-  proposal: ProposedTopic[],
-  round: number,
-): Promise<MaterialProcessingEvent> {
-  const input = await loadInput(env, materialId);
-  const known = await drizzle(env.DB)
-    .select({ id: topic.id, title: topic.title, description: topic.description })
-    .from(topic)
-    .where(eq(topic.profileId, input.profileId));
-  try {
-    const answer = await ask(
-      env,
-      methodologistModel(env),
-      materialId,
-      "reviewSplit",
-      [
-        {
-          role: "system",
-          content: `${fill(input.playbook.file("content/methodologist/topics.md"), input.language)}\n\n${input.playbook.file("content/plain-russian.md")}`,
-        },
-        {
-          role: "user",
-          content: [
-            `Темы Профиля:\n${known.length ? JSON.stringify(known, null, 2) : "пока нет"}`,
-            `Деление Репетитора:\n${JSON.stringify(proposal, null, 2)}`,
-            sourcesBlock(input.sources),
-          ].join("\n\n"),
-        },
-      ],
-      true,
-    );
-    const review = readReview(parseJson(answer));
-    await saveReport(env, {
-      materialId,
-      topicId: null,
-      kind: "topics",
-      round,
-      passed: review.passed,
-      findings: review.errors,
-    });
-    return { type: "TOPICS_REVIEWED", ...review };
-  } catch (error) {
-    console.error("Methodologist could not review the topics", materialId, error);
+    console.error("Methodologist could not review the digest", materialId, error);
     return { type: "MODEL_FAILED" };
   }
 }

@@ -1,5 +1,6 @@
 import {
   materialsDeleteMaterial,
+  materialsGetDigest,
   materialsGetMaterial,
   materialsListMessages,
   materialsRetryMaterial,
@@ -9,22 +10,27 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useProfile } from "./ProfileLayout.tsx";
 import type {
+  Digest,
   Material,
   MaterialStatus,
   Message,
 } from "../../../../libs/contract/src/client/api.schemas.ts";
 import { MATERIAL_STATUS, SOURCE_STATUS, materialTitle } from "../labels.ts";
+import { DigestView } from "./DigestView.tsx";
 
 const POLL_MS = 5000;
-const FINAL_STATUSES = new Set<MaterialStatus>(["topicsReady", "noTopics", "failed"]);
+const FINAL_STATUSES = new Set<MaterialStatus>(["digestReady", "failed"]);
 
 const TIME = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" });
 
-/** Material Card: the Tutor's Chat in the middle, Sources with statuses beside it. */
+/** Material Card: its Digest and the Tutor's Chat in the middle, Sources with statuses beside it. */
 export function MaterialCard() {
   const { materialId = "" } = useParams();
   const [material, setMaterial] = useState<Material | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [digest, setDigest] = useState<Digest | null>(null);
+  // Materials processed before one Digest per Material have none.
+  const [noDigest, setNoDigest] = useState(false);
   const [missing, setMissing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   // Bumped after «Повторить» so polling starts again.
@@ -36,6 +42,8 @@ export function MaterialCard() {
   useEffect(() => {
     setMaterial(null);
     setMessages([]);
+    setDigest(null);
+    setNoDigest(false);
     setMissing(false);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
@@ -49,9 +57,18 @@ export function MaterialCard() {
           if (res.status !== 200) return setMissing(true);
           setMaterial(res.data);
           if (chat.status === 200) setMessages(chat.data.items);
-          if (!FINAL_STATUSES.has(res.data.status)) timer = setTimeout(load, POLL_MS);
-          // New Topics appear in the menu once Processing is over.
-          else reload();
+          if (!FINAL_STATUSES.has(res.data.status)) {
+            timer = setTimeout(load, POLL_MS);
+            return;
+          }
+          reload();
+          if (res.data.status !== "digestReady") return;
+          // Read once Processing is over: the Digest is final then.
+          return materialsGetDigest(materialId).then((d) => {
+            if (stopped) return;
+            if (d.status === 200) setDigest(d.data);
+            else setNoDigest(true);
+          });
         })
         .catch(() => {
           if (!stopped) timer = setTimeout(load, POLL_MS);
@@ -77,9 +94,9 @@ export function MaterialCard() {
     }
   };
 
-  /** Deletes the whole Material after a confirmation; Digests of its Topics stay. */
+  /** Deletes the whole Material with its Digest after a confirmation. */
   const remove = async (current: Material) => {
-    if (!window.confirm("Удалить материал? Конспекты тем останутся")) return;
+    if (!window.confirm("Удалить материал вместе с конспектом?")) return;
     setActionError(null);
     setDeleting(true);
     try {
@@ -118,6 +135,8 @@ export function MaterialCard() {
             Удалить материал
           </button>
         )}
+        {digest && <DigestView digest={digest} />}
+        {noDigest && <p>У этого материала нет конспекта: он разобран по темам, раньше.</p>}
         <section aria-label="Чат">
           {messages.length === 0 ? (
             <p>Репетитор ещё ничего не написал.</p>

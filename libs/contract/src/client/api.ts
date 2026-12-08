@@ -13,6 +13,7 @@ import type {
   CreateMaterialRequest,
   CreateProfileRequest,
   CreatedMaterial,
+  Digest,
   FlowList,
   ForbiddenError,
   Health,
@@ -242,6 +243,61 @@ export const materialsDeleteMaterial = async (materialId: string, options?: Requ
 
   const data: materialsDeleteMaterialResponse['data'] = body ? JSON.parse(body) : undefined
   return { data, status: res.status, headers: res.headers } as materialsDeleteMaterialResponse
+}
+
+
+
+export type materialsGetDigestResponse200 = {
+  data: Digest
+  status: 200
+}
+
+export type materialsGetDigestResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type materialsGetDigestResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type materialsGetDigestResponseSuccess = (materialsGetDigestResponse200) & {
+  headers: Headers;
+};
+export type materialsGetDigestResponseError = (materialsGetDigestResponse401 | materialsGetDigestResponse404) & {
+  headers: Headers;
+};
+
+export type materialsGetDigestResponse = (materialsGetDigestResponseSuccess | materialsGetDigestResponseError)
+
+export const getMaterialsGetDigestUrl = (materialId: string,) => {
+
+
+
+
+  return `/materials/${materialId}/digest`
+}
+
+/**
+ * The Digest of the Material; 404 until Processing saved one.
+ */
+export const materialsGetDigest = async (materialId: string, options?: RequestInit): Promise<materialsGetDigestResponse> => {
+
+  const res = await fetch(getMaterialsGetDigestUrl(materialId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: materialsGetDigestResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as materialsGetDigestResponse
 }
 
 

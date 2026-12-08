@@ -27,7 +27,7 @@ export const MaterialsGetMaterialResponse = zod.object({
   "id": zod.string(),
   "profileId": zod.string(),
   "title": zod.string().optional(),
-  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'topicsReady', 'noTopics', 'failed']).describe('uploading → uploaded → queued → processing → topicsReady | noTopics | failed'),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued → processing → digestReady | failed'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
@@ -55,6 +55,47 @@ export const MaterialsDeleteMaterialParams = zod.object({
 export const MaterialsDeleteMaterialResponse = zod.void()
 
 
+export const MaterialsGetDigestParams = zod.object({
+  "materialId": zod.string()
+})
+
+export const MaterialsGetDigestResponse = zod.object({
+  "about": zod.string().describe('«О чём материал»: two or three sentences.'),
+  "map": zod.array(zod.object({
+  "title": zod.string(),
+  "blockId": zod.string()
+}).describe('One branch of the map: a short name and the block it leads to.')).describe('«Карта материала».'),
+  "blocks": zod.array(zod.object({
+  "id": zod.string().describe('Short id the map refers to, e.g. `b1`.'),
+  "title": zod.string(),
+  "rules": zod.array(zod.string()).describe('Paragraphs of the rule.'),
+  "table": zod.object({
+  "columns": zod.array(zod.string()).describe('Column headings, in Russian.'),
+  "rows": zod.array(zod.array(zod.object({
+  "segments": zod.array(zod.object({
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "changed": zod.boolean()
+}).describe('A part of a table cell; `changed` marks the part of the stem that changes.'))
+})))
+}).optional(),
+  "examples": zod.array(zod.object({
+  "target": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string()
+}).describe('A pair «target language → translation».'))
+}).describe('One rule of the Material.')),
+  "mistakes": zod.array(zod.object({
+  "wrong": zod.string().describe('TargetText: text in the target language'),
+  "right": zod.string().describe('TargetText: text in the target language'),
+  "note": zod.string().optional().describe('Why, in one sentence.')
+}).describe('«как ошибаются → как правильно».')).describe('«Частые ошибки».'),
+  "words": zod.array(zod.object({
+  "word": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string(),
+  "note": zod.string().optional()
+})).describe('«Слова».')
+}).describe('The Digest of one Material, by the Template «Карта материала».')
+
+
 export const MaterialsListMessagesParams = zod.object({
   "materialId": zod.string()
 })
@@ -77,7 +118,7 @@ export const MaterialsRetryMaterialResponse = zod.object({
   "id": zod.string(),
   "profileId": zod.string(),
   "title": zod.string().optional(),
-  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'topicsReady', 'noTopics', 'failed']).describe('uploading → uploaded → queued → processing → topicsReady | noTopics | failed'),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued → processing → digestReady | failed'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
@@ -106,7 +147,7 @@ export const MaterialsConfirmUploadResponse = zod.object({
   "id": zod.string(),
   "profileId": zod.string(),
   "title": zod.string().optional(),
-  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'topicsReady', 'noTopics', 'failed']).describe('uploading → uploaded → queued → processing → topicsReady | noTopics | failed'),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued → processing → digestReady | failed'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
@@ -170,7 +211,7 @@ export const ProfileMaterialsListMaterialsResponse = zod.object({
   "id": zod.string(),
   "profileId": zod.string(),
   "title": zod.string().optional(),
-  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'topicsReady', 'noTopics', 'failed']).describe('uploading → uploaded → queued → processing → topicsReady | noTopics | failed'),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued → processing → digestReady | failed'),
   "createdAt": zod.iso.datetime({"offset":true})
 }).describe('Everything the Learner sent the Tutor in one upload.'))
 })
@@ -195,7 +236,7 @@ export const ProfileMaterialsCreateMaterialResponse = zod.object({
   "id": zod.string(),
   "profileId": zod.string(),
   "title": zod.string().optional(),
-  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'topicsReady', 'noTopics', 'failed']).describe('uploading → uploaded → queued → processing → topicsReady | noTopics | failed'),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued → processing → digestReady | failed'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
@@ -243,7 +284,7 @@ export const RetrySourceResponse = zod.object({
   "id": zod.string(),
   "profileId": zod.string(),
   "title": zod.string().optional(),
-  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'topicsReady', 'noTopics', 'failed']).describe('uploading → uploaded → queued → processing → topicsReady | noTopics | failed'),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued → processing → digestReady | failed'),
   "createdAt": zod.iso.datetime({"offset":true}),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
@@ -278,10 +319,9 @@ export const GetSourceTextResponse = zod.object({
 
 
 export const TeamGetChecksResponse = zod.object({
-  "sections": zod.array(zod.string()).describe('Template sections (level-2 headings), in order.'),
-  "maxSentenceWords": zod.int().describe('A Russian sentence may have at most this many words; examples in the studied language do not count.'),
-  "forbiddenWords": zod.array(zod.string()).describe('Bureaucratese and every glossary _Avoid_ word (the generator adds the latter).'),
-  "checkSourceLabels": zod.boolean().describe('Every source label must point at a Source of this Processing.')
+  "maxWords": zod.int().describe('The whole Digest may have at most this many words, over every text field.'),
+  "maxSentenceWords": zod.int().describe('A Russian sentence may have at most this many words; text in the target language does not count.'),
+  "forbiddenWords": zod.array(zod.string()).describe('Bureaucratese and every glossary _Avoid_ word (the generator adds the latter); Russian text only.')
 }).describe('Code Checks of the Playbook (content/checks.yaml), validated by this model at generation.')
 
 
@@ -339,7 +379,7 @@ export const GetTopicResponse = zod.object({
   "version": zod.int(),
   "markdown": zod.string().describe('Markdown; `[[source:<sourceId>]]` marks a reference to a Source text.'),
   "createdAt": zod.iso.datetime({"offset":true})
-}).optional().describe('The latest Digest version; the Learner never sees older ones.'),
+}).optional().describe('The latest Digest version of a Topic; the Learner never sees older ones.'),
   "sources": zod.array(zod.object({
   "sourceId": zod.string(),
   "fileName": zod.string(),

@@ -1,13 +1,12 @@
 import { assign, setup } from "xstate";
 import { type StateMeta, WAITS_FOR_LEARNER } from "./meta.ts";
-import type { ProposedTopic, ReviewError } from "./review.ts";
 
 /** Bump when states or context change shape; stored next to each snapshot in D1. */
-export const MATERIAL_PROCESSING_VERSION = 4;
+export const MATERIAL_PROCESSING_VERSION = 5;
 
 export interface MaterialProcessingInput {
   sourceIds: string[];
-  /** Revision rounds (setting REVISION_ROUNDS); a wrong Topic split costs one round. */
+  /** Revision rounds of the Digest (setting REVISION_ROUNDS). */
   revisionRounds: number;
 }
 
@@ -19,27 +18,18 @@ export interface MaterialProcessingContext {
   awaiting: string[];
   extracted: string[];
   failed: string[];
-  /** The Tutor's latest split, until it is committed. */
-  proposal: ProposedTopic[];
-  /** Methodologist findings on the last split, for the Tutor's next try. */
-  topicErrors: ReviewError[];
-  topicRounds: number;
   revisionRounds: number;
-  topicCount: number;
   failure: MaterialFailure | null;
   /** The state a model failure happened in; «Повторить» goes back there. */
   failedAt: RetryPoint | null;
 }
 
 /** States «Повторить» can return to after a model failure. */
-export type RetryPoint = "splittingTopics" | "reviewingTopics" | "digests";
+export type RetryPoint = "digest";
 
 export type MaterialProcessingEvent =
   | { type: "SOURCE_DONE"; sourceId: string; ok: boolean }
-  | { type: "TOPICS_SPLIT"; topics: ProposedTopic[] }
-  | { type: "TOPICS_REVIEWED"; passed: boolean; errors: ReviewError[] }
-  | { type: "TOPICS_COMMITTED"; count: number }
-  | { type: "DIGESTS_DONE" }
+  | { type: "DIGEST_DONE" }
   | { type: "MODEL_FAILED" }
   /**
    * «Повторить». With `sourceIds`: re-extract these failed Sources, or (none) go on from the
@@ -48,14 +38,15 @@ export type MaterialProcessingEvent =
   | { type: "RETRY"; sourceIds?: string[] };
 
 /**
- * Failed Sources a RETRY extracts again. Once the Topics are committed, a new Source text could
- * not change them, so none is. «Повторить» on the Material re-extracts only when none was read.
+ * Failed Sources a RETRY extracts again. Once the Digest is being written from the Source texts
+ * that were read, a new one could not change it, so none is. «Повторить» on the Material
+ * re-extracts only when none was read.
  */
 function sourcesToReextract(
   context: MaterialProcessingContext,
   sourceIds: string[] | undefined,
 ): string[] {
-  if (context.failedAt === "digests") return [];
+  if (context.failedAt === "digest") return [];
   if (sourceIds) return sourceIds.filter((id) => context.failed.includes(id));
   return context.failure === "noSourceRead" ? context.failed : [];
 }
@@ -70,14 +61,8 @@ export const materialProcessing = setup({
   actions: {
     /** Workflow: one extraction job per Source. */
     enqueueExtraction: () => {},
-    /** Workflow: the Tutor splits the Source texts into Topics (with the last findings, if any). */
-    splitTopics: () => {},
-    /** Workflow: the Methodologist checks the split against the Profile's Topics. */
-    reviewTopics: () => {},
-    /** Workflow: store the split as Topics of the Profile and of this Material. */
-    commitTopics: () => {},
-    /** Workflow: one «Конспект темы» flow per Topic of this Material. */
-    writeDigests: () => {},
+    /** Workflow: the «Конспект» flow of this Material. */
+    writeDigest: () => {},
     recordSource: assign(({ context, event }) => {
       if (event.type !== "SOURCE_DONE" || !context.awaiting.includes(event.sourceId)) return {};
       return {
@@ -86,17 +71,6 @@ export const materialProcessing = setup({
         failed: event.ok ? context.failed : [...context.failed, event.sourceId],
       };
     }),
-    keepProposal: assign(({ event }) =>
-      event.type === "TOPICS_SPLIT" ? { proposal: event.topics } : {},
-    ),
-    keepTopicErrors: assign(({ context, event }) =>
-      event.type === "TOPICS_REVIEWED"
-        ? { topicErrors: event.errors, topicRounds: context.topicRounds + 1 }
-        : {},
-    ),
-    recordTopics: assign(({ event }) =>
-      event.type === "TOPICS_COMMITTED" ? { topicCount: event.count } : {},
-    ),
     noSourceRead: assign({ failure: "noSourceRead" as const, failedAt: null }),
     tutorUnavailable: assign((_, params: { at: RetryPoint }) => ({
       failure: "tutorUnavailable" as const,
@@ -117,9 +91,6 @@ export const materialProcessing = setup({
   guards: {
     noneExtracted: ({ context }) => context.awaiting.length === 0 && context.extracted.length === 0,
     allFinished: ({ context }) => context.awaiting.length === 0,
-    noTopics: ({ event }) => event.type === "TOPICS_SPLIT" && event.topics.length === 0,
-    splitPassed: ({ event }) => event.type === "TOPICS_REVIEWED" && event.passed,
-    roundsLeft: ({ context }) => context.topicRounds < context.revisionRounds,
     retriesSources: ({ context, event }) =>
       event.type === "RETRY" && sourcesToReextract(context, event.sourceIds).length > 0,
     failedAt: ({ context }, params: { at: RetryPoint }) => context.failedAt === params.at,
@@ -131,11 +102,7 @@ export const materialProcessing = setup({
     awaiting: [...input.sourceIds],
     extracted: [],
     failed: [],
-    proposal: [],
-    topicErrors: [],
-    topicRounds: 0,
     revisionRounds: input.revisionRounds,
-    topicCount: 0,
     failure: null,
     failedAt: null,
   }),
@@ -153,68 +120,25 @@ export const materialProcessing = setup({
         },
         {
           guard: "allFinished",
-          target: "splittingTopics",
+          target: "digest",
           description: "все Исходники обработаны",
         },
       ],
     },
-    splittingTopics: {
-      meta: { owner: "tutor", title: "Деление на Темы" } satisfies StateMeta,
-      entry: "splitTopics",
+    digest: {
+      meta: { owner: "system", title: "Конспект Материала" } satisfies StateMeta,
+      entry: "writeDigest",
       on: {
-        TOPICS_SPLIT: [
-          { guard: "noTopics", target: "noTopics", description: "учебного содержания нет" },
-          { target: "reviewingTopics", actions: "keepProposal" },
-        ],
+        DIGEST_DONE: "done",
         MODEL_FAILED: {
           target: "failed",
-          actions: { type: "tutorUnavailable", params: { at: "splittingTopics" } },
-        },
-      },
-    },
-    reviewingTopics: {
-      meta: { owner: "methodologist", title: "Проверка деления на Темы" } satisfies StateMeta,
-      entry: "reviewTopics",
-      on: {
-        TOPICS_REVIEWED: [
-          { guard: "splitPassed", target: "committingTopics", description: "деление верное" },
-          {
-            guard: "roundsLeft",
-            target: "splittingTopics",
-            actions: "keepTopicErrors",
-            description: "ошибка «тема», есть круг правки",
-          },
-          { target: "committingTopics", description: "круги правки кончились" },
-        ],
-        MODEL_FAILED: {
-          target: "failed",
-          actions: { type: "tutorUnavailable", params: { at: "reviewingTopics" } },
-        },
-      },
-    },
-    committingTopics: {
-      meta: { owner: "code", title: "Сохранение Тем" } satisfies StateMeta,
-      entry: "commitTopics",
-      on: { TOPICS_COMMITTED: { target: "digests", actions: "recordTopics" } },
-    },
-    digests: {
-      meta: { owner: "system", title: "Конспекты по Темам" } satisfies StateMeta,
-      entry: "writeDigests",
-      on: {
-        DIGESTS_DONE: "done",
-        MODEL_FAILED: {
-          target: "failed",
-          actions: { type: "tutorUnavailable", params: { at: "digests" } },
+          actions: { type: "tutorUnavailable", params: { at: "digest" } },
         },
       },
     },
     done: {
       type: "final",
-      meta: { owner: "system", title: "Темы готовы" } satisfies StateMeta,
-    },
-    noTopics: {
-      type: "final",
-      meta: { owner: "system", title: "Без тем" } satisfies StateMeta,
+      meta: { owner: "system", title: "Конспект готов" } satisfies StateMeta,
     },
     failed: {
       // Not final: the Processing stops here and waits for «Повторить» from the Learner.
@@ -229,22 +153,10 @@ export const materialProcessing = setup({
             description: "повторить упавшие Исходники",
           },
           {
-            guard: { type: "failedAt", params: { at: "splittingTopics" } },
-            target: "splittingTopics",
+            guard: { type: "failedAt", params: { at: "digest" } },
+            target: "digest",
             actions: "clearFailure",
-            description: "с деления на Темы",
-          },
-          {
-            guard: { type: "failedAt", params: { at: "reviewingTopics" } },
-            target: "reviewingTopics",
-            actions: "clearFailure",
-            description: "с проверки деления",
-          },
-          {
-            guard: { type: "failedAt", params: { at: "digests" } },
-            target: "digests",
-            actions: "clearFailure",
-            description: "с Конспектов",
+            description: "с Конспекта",
           },
         ],
       },

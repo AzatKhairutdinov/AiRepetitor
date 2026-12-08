@@ -138,14 +138,13 @@ union SourceStatus {
   "failed",
 }
 
-/** uploading → uploaded → queued → processing → topicsReady | noTopics | failed */
+/** uploading → uploaded → queued → processing → digestReady | failed */
 union MaterialStatus {
   "uploading",
   "uploaded",
   "queued",
   "processing",
-  "topicsReady",
-  "noTopics",
+  "digestReady",
   "failed",
 }
 
@@ -274,6 +273,11 @@ interface Materials {
   @post
   retryMaterial(@path materialId: string): Material | ConflictError | UnauthorizedError | NotFoundError;
 
+  /** The Digest of the Material; 404 until Processing saved one. */
+  @route("/digest")
+  @get
+  getDigest(@path materialId: string): Digest | UnauthorizedError | NotFoundError;
+
   /** The Chat of the Material, oldest Message first. */
   @route("/messages")
   @get
@@ -306,6 +310,89 @@ model MessageList {
 @post
 op retrySource(@path sourceId: string): Material | ConflictError | UnauthorizedError | NotFoundError;
 
+// --- Digest of a Material («Карта материала») --------------------------------------
+// The Tutor answers in exactly this shape (strict JSON Schema mode); the API validates it with the
+// generated zod schema. Russian text is `string`; text in the target language is `TargetText`.
+
+/** Text in the target language. Plain-Russian checks skip it; the web shows hints on it. */
+@doc("TargetText: text in the target language")
+scalar TargetText extends string;
+
+/** One branch of the map: a short name and the block it leads to. */
+model DigestMapItem {
+  title: string;
+  blockId: string;
+}
+
+/** A part of a table cell; `changed` marks the part of the stem that changes. */
+model CellSegment {
+  text: TargetText;
+  changed: boolean;
+}
+
+model TableCell {
+  segments: CellSegment[];
+}
+
+model DigestTable {
+  /** Column headings, in Russian. */
+  columns: string[];
+
+  rows: TableCell[][];
+}
+
+/** A pair «target language → translation». */
+model DigestExample {
+  target: TargetText;
+  translation: string;
+}
+
+/** One rule of the Material. */
+model DigestBlock {
+  /** Short id the map refers to, e.g. `b1`. */
+  id: string;
+
+  title: string;
+
+  /** Paragraphs of the rule. */
+  rules: string[];
+
+  table?: DigestTable;
+  examples: DigestExample[];
+}
+
+/** «как ошибаются → как правильно». */
+model DigestMistake {
+  wrong: TargetText;
+  right: TargetText;
+
+  /** Why, in one sentence. */
+  note?: string;
+}
+
+model DigestWord {
+  word: TargetText;
+  translation: string;
+  note?: string;
+}
+
+/** The Digest of one Material, by the Template «Карта материала». */
+model Digest {
+  /** «О чём материал»: two or three sentences. */
+  about: string;
+
+  /** «Карта материала». */
+  map: DigestMapItem[];
+
+  blocks: DigestBlock[];
+
+  /** «Частые ошибки». */
+  mistakes: DigestMistake[];
+
+  /** «Слова». */
+  words: DigestWord[];
+}
+
 // --- Topics and Digests ------------------------------------------------------
 
 model TopicSummary {
@@ -318,8 +405,8 @@ model TopicList {
   items: TopicSummary[];
 }
 
-/** The latest Digest version; the Learner never sees older ones. */
-model Digest {
+/** The latest Digest version of a Topic; the Learner never sees older ones. */
+model TopicDigest {
   version: int32;
 
   /** Markdown; `[[source:<sourceId>]]` marks a reference to a Source text. */
@@ -338,7 +425,7 @@ model DigestSource {
 model Topic {
   ...TopicSummary;
   profileId: string;
-  digest?: Digest;
+  digest?: TopicDigest;
   sources: DigestSource[];
 }
 
@@ -486,17 +573,14 @@ op teamListFlows(): FlowList | UnauthorizedError | ForbiddenError;
 
 /** Code Checks of the Playbook (content/checks.yaml), validated by this model at generation. */
 model CodeChecks {
-  /** Template sections (level-2 headings), in order. */
-  sections: string[];
+  /** The whole Digest may have at most this many words, over every text field. */
+  maxWords: int32;
 
-  /** A Russian sentence may have at most this many words; examples in the studied language do not count. */
+  /** A Russian sentence may have at most this many words; text in the target language does not count. */
   maxSentenceWords: int32;
 
-  /** Bureaucratese and every glossary _Avoid_ word (the generator adds the latter). */
+  /** Bureaucratese and every glossary _Avoid_ word (the generator adds the latter); Russian text only. */
   forbiddenWords: string[];
-
-  /** Every source label must point at a Source of this Processing. */
-  checkSourceLabels: boolean;
 }
 
 /** The Code Checks of the Playbook edition this API was built with. */
