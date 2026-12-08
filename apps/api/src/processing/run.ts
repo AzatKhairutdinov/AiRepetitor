@@ -6,10 +6,12 @@ import {
   MATERIAL_PROCESSING_VERSION,
   type MaterialDigestContext,
   type MaterialProcessingContext,
+  type PersistedFlow,
   RETRY_EVENT_TYPE,
   TEXTBOOK_TURN_EVENT_TYPE,
   type TextbookEditContext,
   advanceFlow,
+  AUTO_RETRY_MINUTES,
   awaitedEvent,
   isFinal,
   materialDigest,
@@ -21,7 +23,7 @@ import {
 import type { WorkflowStep } from "cloudflare:workers";
 import { asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { material, source } from "../db/schema.ts";
+import { material, materialFlow, source } from "../db/schema.ts";
 import type { Env } from "../env.ts";
 import { fixCurrentEdition } from "../playbook.ts";
 import { logTransition, saveMaterialFlow } from "./flowStore.ts";
@@ -71,6 +73,8 @@ interface FlowSpec {
     | { step: (context: unknown) => Promise<FlowEvent | void> }
     | { flow: (context: unknown, key: string) => Promise<FlowEvent | void> }
   >;
+  /** Go on from this step (already saved) instead of starting the machine. */
+  resume?: FlowStep;
   /** Workflow event to wait for when no action answered, or null. */
   awaited?: (context: unknown) => string | null;
   /**
@@ -92,6 +96,35 @@ interface FlowSpec {
   ) => ((id: string) => Promise<void>) | null;
 }
 
+/**
+ * Feeds PROCESSING_BROKE to the saved «Обработка материала» and saves the transition. Null when
+ * there is nothing to move: no flow saved yet, or its state does not take the event (it broke
+ * while waiting in «Ошибка»), so the caller falls back to failing the Material outright.
+ */
+async function breakFlow(
+  env: Env,
+  materialId: string,
+): Promise<{ from: FlowStep; to: FlowStep } | null> {
+  const [row] = await drizzle(env.DB)
+    .select({ snapshot: materialFlow.snapshot, version: materialFlow.machineVersion })
+    .from(materialFlow)
+    .where(eq(materialFlow.materialId, materialId));
+  if (!row || row.version !== MATERIAL_PROCESSING_VERSION) return null;
+  const snapshot = JSON.parse(row.snapshot) as PersistedFlow;
+  const to = advanceFlow(materialProcessing, snapshot, { type: "PROCESSING_BROKE" } as never);
+  if (to.snapshot.value === snapshot.value) return null;
+  const from: FlowStep = { snapshot, actions: [] };
+  await saveMaterialFlow(env, {
+    machine: materialProcessing,
+    machineVersion: MATERIAL_PROCESSING_VERSION,
+    materialId,
+    from: snapshot,
+    to: to.snapshot,
+    event: "PROCESSING_BROKE",
+  });
+  return { from, to };
+}
+
 /** The Profile of a Material. */
 async function profileOf(env: Env, materialId: string): Promise<string> {
   const [row] = await drizzle(env.DB)
@@ -103,7 +136,7 @@ async function profileOf(env: Env, materialId: string): Promise<string> {
 }
 
 /** The durable-step API Processing needs; tests drive the same code with their own. */
-export type ProcessingStep = Pick<WorkflowStep, "do" | "waitForEvent">;
+export type ProcessingStep = Pick<WorkflowStep, "do" | "waitForEvent" | "sleep">;
 
 /** One Material's Processing, as the body of its Workflow instance. */
 export async function runProcessing(env: Env, materialId: string, step: ProcessingStep) {
@@ -113,12 +146,14 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
 
   /** The generic loop: actions → steps, waits → waitForEvent, transition() outside steps. */
   const runFlow = async (spec: FlowSpec): Promise<FlowStep> => {
-    let current = await stepJson(`${spec.prefix}start`, async () => {
-      const started = startFlow(spec.machine, spec.input as never);
-      await spec.save(null, started, "START");
-      return started;
-    });
-    const tellStart = spec.notify?.(null, current, { type: "START" });
+    let current =
+      spec.resume ??
+      (await stepJson(`${spec.prefix}start`, async () => {
+        const started = startFlow(spec.machine, spec.input as never);
+        await spec.save(null, started, "START");
+        return started;
+      }));
+    const tellStart = spec.resume ? null : spec.notify?.(null, current, { type: "START" });
     if (tellStart) {
       const name = `${spec.prefix}start-notify`;
       await step.do(name, () => tellStart(name));
@@ -290,7 +325,7 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
   };
 
   const mp = (context: unknown) => context as MaterialProcessingContext;
-  let final: FlowStep;
+  let final: FlowStep | null = null;
   try {
     await step.do("fix-playbook-edition", async () => {
       const edition = await fixCurrentEdition(env);
@@ -308,9 +343,10 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
       return rows.map((r) => r.id);
     });
 
-    final = await runFlow({
+    const processing = (prefix: string, resume: FlowStep | null): FlowSpec => ({
       machine: materialProcessing,
-      prefix: "",
+      prefix,
+      ...(resume ? { resume } : {}),
       input: { sourceIds, revisionRounds: revisionRounds(env) },
       actions: {
         enqueueExtraction: {
@@ -322,6 +358,14 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
             return done.snapshot.value === "failed"
               ? { type: "MODEL_FAILED" }
               : { type: "DIGEST_DONE" };
+          },
+        },
+        // The Material stays «обрабатывается» meanwhile, so «Повторить» cannot come and there is
+        // no event to wait for: a plain sleep.
+        pauseBeforeRetry: {
+          flow: async (_c, key) => {
+            await step.sleep(`${key}-sleep`, `${AUTO_RETRY_MINUTES} minutes`);
+            return { type: "AUTO_RETRY" };
           },
         },
         editTextbook: {
@@ -392,8 +436,32 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
           event: eventType,
         }),
     });
+
+    // A step that kept failing or a wait that timed out is an event of the machine: it goes
+    // to «Ошибка» (or, once the Digest is shown, ends the Textbook edit) and the loop goes on
+    // with fresh step names.
+    let resume: FlowStep | null = null;
+    for (let broke = 0; ; broke++) {
+      try {
+        final = await runFlow(processing(broke ? `broke${broke}-` : "", resume));
+        break;
+      } catch (error) {
+        console.error("Processing broke, telling the machine", materialId, error);
+        const name = `broke${broke + 1}`;
+        const moved = await stepJson(`${name}-event`, () => breakFlow(env, materialId));
+        if (!moved) throw error;
+        const tell = chatPoster(
+          env,
+          materialId,
+          materialChatEvents(moved.from, moved.to, { type: "PROCESSING_BROKE" }),
+        );
+        if (tell) await step.do(`${name}-notify`, () => tell(`${name}-notify`));
+        resume = moved.to;
+      }
+    }
   } catch (error) {
-    // A wait that timed out or a step that kept failing: never leave the Textbook queue blocked.
+    // Only when the machine could not take PROCESSING_BROKE: before it started, or D1 itself
+    // failed. Never leave the Textbook queue blocked.
     // Once the Digest is shown, only the Textbook edit broke: the Material stays readable.
     const shown = await stepJson("finish-after-error-check", async () => {
       const [row] = await drizzle(env.DB)
@@ -423,10 +491,12 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
     throw error;
   }
 
+  const ended = final;
+  if (!ended) throw new Error(`Processing of ${materialId} ended without a final state`);
   await step.do("finish", async () => {
     // Only the final states reach here; anything else would be a machine bug.
-    const status = FINAL_STATUS[final.snapshot.value];
-    const textbook = mp(final.snapshot.context).textbook;
+    const status = FINAL_STATUS[ended.snapshot.value];
+    const textbook = mp(ended.snapshot.context).textbook;
     await drizzle(env.DB)
       .update(material)
       .set(

@@ -145,6 +145,8 @@ type InstanceState = "running" | "waiting" | "done" | "errored" | "terminated";
 
 class FakeInstance {
   state: InstanceState = "running";
+  /** Names of the sleeps the flow took; they end at once here. */
+  readonly slept: string[] = [];
   error: unknown = null;
   private buffered = new Map<string, unknown[]>();
   private waiter: {
@@ -158,6 +160,9 @@ class FakeInstance {
     do: async (_name: string, a: unknown, b?: unknown) => {
       const fn = (typeof a === "function" ? a : b) as () => Promise<unknown>;
       return fn();
+    },
+    sleep: async (name: string) => {
+      this.slept.push(name);
     },
     waitForEvent: (_name: string, options: { type: string }) => {
       const queued = this.buffered.get(options.type);
@@ -646,6 +651,46 @@ describe("Обработка", () => {
     const retried = await learner.call(`/materials/${materialId}/retry`, post());
     expect(retried.status).toBe(200);
     await workflows.settle();
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+  });
+
+  it("retries a step that keeps breaking once by itself, then «Повторить» goes on from it", async () => {
+    const learner = await signUp();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    // Source texts cannot be read from storage: the Digest step throws every time.
+    const files = env.FILES;
+    env.FILES = new Proxy(files, {
+      get: (target, key) =>
+        key === "get"
+          ? async (k: string) => {
+              if (k.startsWith("texts/")) throw new Error("storage is down");
+              return target.get(k);
+            }
+          : Reflect.get(target, key),
+    });
+    try {
+      await work();
+    } finally {
+      env.FILES = files;
+    }
+
+    expect(await materialOf(learner, materialId)).toMatchObject({
+      status: "failed",
+      errorReason: "Не удалось обработать материал",
+    });
+    const instance = await workflows.get(`material-${materialId}`);
+    expect(instance.slept).toHaveLength(1);
+    const chat = await chatOf(learner, materialId);
+    expect(chat.filter((t) => t.startsWith("Реплика: Сбой"))).toEqual([
+      "Реплика: Сбой, повторю сам",
+      "Реплика: Сбой, нужен Повторить",
+    ]);
+
+    const retried = await learner.call(`/materials/${materialId}/retry`, post());
+    expect(retried.status).toBe(200);
+    await workflows.settle();
+    // From the Digest: the Source that was read is not offered to the worker again.
+    expect(await claim()).toBeNull();
     expect((await materialOf(learner, materialId)).status).toBe("digestReady");
   });
 

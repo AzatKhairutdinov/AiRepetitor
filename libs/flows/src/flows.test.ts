@@ -52,6 +52,8 @@ const SIMULATION: Record<
       { type: "DIGEST_DONE" },
       { type: "TEXTBOOK_DONE", applied: true },
       { type: "MODEL_FAILED" },
+      { type: "PROCESSING_BROKE" },
+      { type: "AUTO_RETRY" },
       { type: "RETRY" },
       { type: "RETRY", sourceIds: ["a"] },
     ] as EventObject[],
@@ -205,6 +207,62 @@ describe("«Обработка материала»: fallback paths", () => {
     expect(
       run(materialProcessing, failed, [{ type: "RETRY", sourceIds: ["a"] }]).snapshot.value,
     ).toBe("digest");
+  });
+
+  describe("PROCESSING_BROKE: a step that kept failing outside the machine", () => {
+    const states: [string, Ev[]][] = [
+      ["extracting", []],
+      ["digest", read],
+    ];
+    it.each(states)(
+      "goes from %s to an automatic retry, then «Ошибка», and back there on «Повторить»",
+      (state, path) => {
+        const before = run(materialProcessing, start(), path);
+        expect(before.snapshot.value).toBe(state);
+        const broke = run(materialProcessing, before, [{ type: "PROCESSING_BROKE" }]);
+        expect(broke.snapshot.value).toBe("retrying");
+        expect(ctx(broke)).toMatchObject({ failure: "processingBroke", failedAt: state });
+        const again = run(materialProcessing, broke, [
+          { type: "AUTO_RETRY" },
+          { type: "PROCESSING_BROKE" },
+        ]);
+        expect(again.snapshot.value).toBe("failed");
+        expect(stopsHere(materialProcessing, again.snapshot)).toBe(true);
+        expect(run(materialProcessing, again, [{ type: "RETRY" }]).snapshot.value).toBe(state);
+      },
+    );
+
+    it("leaves the Material readable when it breaks in the Textbook edit", () => {
+      const textbook = run(materialProcessing, start(), [...read, { type: "DIGEST_DONE" }]);
+      const broke = run(materialProcessing, textbook, [{ type: "PROCESSING_BROKE" }]);
+      expect(broke.snapshot.value).toBe("done");
+      expect(ctx(broke).textbook).toBe("failed");
+    });
+
+    it("gets a fresh automatic retry after a step went through or after «Повторить»", () => {
+      const afterStep = run(materialProcessing, start(), [
+        { type: "PROCESSING_BROKE" },
+        { type: "AUTO_RETRY" },
+        ...read,
+        { type: "PROCESSING_BROKE" },
+      ]);
+      expect(afterStep.snapshot.value).toBe("retrying");
+
+      const afterLearner = run(materialProcessing, start(), [
+        ...read,
+        { type: "PROCESSING_BROKE" },
+        { type: "AUTO_RETRY" },
+        { type: "PROCESSING_BROKE" },
+        { type: "RETRY" },
+        { type: "PROCESSING_BROKE" },
+      ]);
+      expect(afterLearner.snapshot.value).toBe("retrying");
+    });
+
+    it("never retries a model failure by itself", () => {
+      const failed = run(materialProcessing, start(), [...read, { type: "MODEL_FAILED" }]);
+      expect(failed.snapshot.value).toBe("failed");
+    });
   });
 
   it("finishes in «Конспект готов» on the happy path, after the Textbook edit", () => {

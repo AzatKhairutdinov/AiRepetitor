@@ -2,7 +2,7 @@ import { assign, setup } from "xstate";
 import { type StateMeta, WAITS_FOR_LEARNER } from "./meta.ts";
 
 /** Bump when states or context change shape; stored next to each snapshot in D1. */
-export const MATERIAL_PROCESSING_VERSION = 6;
+export const MATERIAL_PROCESSING_VERSION = 7;
 
 export interface MaterialProcessingInput {
   sourceIds: string[];
@@ -11,7 +11,13 @@ export interface MaterialProcessingInput {
 }
 
 /** Why a Material ended in «ошибка». */
-export type MaterialFailure = "noSourceRead" | "tutorUnavailable";
+export type MaterialFailure = "noSourceRead" | "tutorUnavailable" | "processingBroke";
+
+/** Automatic retries after PROCESSING_BROKE before the Learner gets «Повторить». */
+export const MAX_AUTO_RETRIES = 1;
+
+/** Pause before an automatic retry, in minutes. */
+export const AUTO_RETRY_MINUTES = 10;
 
 export interface MaterialProcessingContext {
   /** Sources whose extraction result the flow still waits for. */
@@ -20,14 +26,16 @@ export interface MaterialProcessingContext {
   failed: string[];
   revisionRounds: number;
   failure: MaterialFailure | null;
-  /** The state a model failure happened in; «Повторить» goes back there. */
+  /** The state a model failure or PROCESSING_BROKE happened in; a retry goes back there. */
   failedAt: RetryPoint | null;
   /** How the Textbook edit after the Digest ended; it never fails the Material. */
   textbook: "done" | "failed" | null;
+  /** Automatic retries since the last step that went through or the last «Повторить». */
+  autoRetries: number;
 }
 
-/** States «Повторить» can return to after a model failure. */
-export type RetryPoint = "digest";
+/** States a retry can return to: after a model failure or PROCESSING_BROKE. */
+export type RetryPoint = "extracting" | "digest";
 
 export type MaterialProcessingEvent =
   | { type: "SOURCE_DONE"; sourceId: string; ok: boolean }
@@ -35,6 +43,10 @@ export type MaterialProcessingEvent =
   /** The «Правка Учебника» flow ended: applied, or not (not accepted, or the model failed). */
   | { type: "TEXTBOOK_DONE"; applied: boolean }
   | { type: "MODEL_FAILED" }
+  /** A step kept failing or a wait timed out outside the machine (the Workflow caught it). */
+  | { type: "PROCESSING_BROKE" }
+  /** The pause before the automatic retry is over. */
+  | { type: "AUTO_RETRY" }
   /**
    * «Повторить». With `sourceIds`: re-extract these failed Sources, or (none) go on from the
    * failed step. Without: the Learner's «Повторить» on the Material, see `sourcesToReextract`.
@@ -72,18 +84,28 @@ export const materialProcessing = setup({
      * turn, the «Правка Учебника» flow.
      */
     editTextbook: () => {},
+    /** Workflow: sleep AUTO_RETRY_MINUTES, then AUTO_RETRY. */
+    pauseBeforeRetry: () => {},
     recordTextbook: assign(({ event }) =>
       event.type === "TEXTBOOK_DONE" ? { textbook: event.applied ? "done" : "failed" } : {},
     ),
     recordSource: assign(({ context, event }) => {
       if (event.type !== "SOURCE_DONE" || !context.awaiting.includes(event.sourceId)) return {};
       return {
+        autoRetries: event.ok ? 0 : context.autoRetries,
         awaiting: context.awaiting.filter((id) => id !== event.sourceId),
         extracted: event.ok ? [...context.extracted, event.sourceId] : context.extracted,
         failed: event.ok ? context.failed : [...context.failed, event.sourceId],
       };
     }),
     noSourceRead: assign({ failure: "noSourceRead" as const, failedAt: null }),
+    processingBroke: assign((_, params: { at: RetryPoint }) => ({
+      failure: "processingBroke" as const,
+      failedAt: params.at,
+    })),
+    textbookBroke: assign({ textbook: "failed" as const }),
+    resetAutoRetries: assign({ autoRetries: 0 }),
+    countAutoRetry: assign(({ context }) => ({ autoRetries: context.autoRetries + 1 })),
     tutorUnavailable: assign((_, params: { at: RetryPoint }) => ({
       failure: "tutorUnavailable" as const,
       failedAt: params.at,
@@ -92,6 +114,7 @@ export const materialProcessing = setup({
       if (event.type !== "RETRY") return {};
       const reextract = sourcesToReextract(context, event.sourceIds);
       return {
+        autoRetries: 0,
         awaiting: reextract,
         failed: context.failed.filter((id) => !reextract.includes(id)),
         failure: null,
@@ -106,6 +129,7 @@ export const materialProcessing = setup({
     retriesSources: ({ context, event }) =>
       event.type === "RETRY" && sourcesToReextract(context, event.sourceIds).length > 0,
     failedAt: ({ context }, params: { at: RetryPoint }) => context.failedAt === params.at,
+    autoRetryLeft: ({ context }) => context.autoRetries < MAX_AUTO_RETRIES,
   },
 }).createMachine({
   id: "materialProcessing",
@@ -118,12 +142,28 @@ export const materialProcessing = setup({
     failure: null,
     failedAt: null,
     textbook: null,
+    autoRetries: 0,
   }),
   states: {
     extracting: {
       meta: { owner: "worker", title: "Извлечение текста из Исходников" } satisfies StateMeta,
       entry: "enqueueExtraction",
-      on: { SOURCE_DONE: { actions: "recordSource" } },
+      on: {
+        SOURCE_DONE: { actions: "recordSource" },
+        PROCESSING_BROKE: [
+          {
+            guard: "autoRetryLeft",
+            target: "retrying",
+            actions: [{ type: "processingBroke", params: { at: "extracting" } }, "countAutoRetry"],
+            description: "первый сбой подряд",
+          },
+          {
+            target: "failed",
+            actions: { type: "processingBroke", params: { at: "extracting" } },
+            description: "сбой снова",
+          },
+        ],
+      },
       always: [
         {
           guard: "noneExtracted",
@@ -142,21 +182,56 @@ export const materialProcessing = setup({
       meta: { owner: "system", title: "Конспект Материала" } satisfies StateMeta,
       entry: "writeDigest",
       on: {
-        DIGEST_DONE: "textbook",
+        DIGEST_DONE: { target: "textbook", actions: "resetAutoRetries" },
         MODEL_FAILED: {
           target: "failed",
           actions: { type: "tutorUnavailable", params: { at: "digest" } },
         },
+        PROCESSING_BROKE: [
+          {
+            guard: "autoRetryLeft",
+            target: "retrying",
+            actions: [{ type: "processingBroke", params: { at: "digest" } }, "countAutoRetry"],
+            description: "первый сбой подряд",
+          },
+          {
+            target: "failed",
+            actions: { type: "processingBroke", params: { at: "digest" } },
+            description: "сбой снова",
+          },
+        ],
       },
     },
     textbook: {
       meta: { owner: "system", title: "Правка Учебника, по очереди Профиля" } satisfies StateMeta,
       entry: "editTextbook",
-      on: { TEXTBOOK_DONE: { target: "done", actions: "recordTextbook" } },
+      on: {
+        TEXTBOOK_DONE: { target: "done", actions: "recordTextbook" },
+        // The Digest is shown already: a broken Textbook edit does not fail the Material.
+        PROCESSING_BROKE: { target: "done", actions: "textbookBroke" },
+      },
     },
     done: {
       type: "final",
       meta: { owner: "system", title: "Конспект готов" } satisfies StateMeta,
+    },
+    retrying: {
+      meta: {
+        owner: "system",
+        title: `Сбой, повторю через ${AUTO_RETRY_MINUTES} минут`,
+      } satisfies StateMeta,
+      entry: "pauseBeforeRetry",
+      on: {
+        AUTO_RETRY: [
+          {
+            guard: { type: "failedAt", params: { at: "digest" } },
+            target: "digest",
+            actions: "clearFailure",
+            description: "с Конспекта",
+          },
+          { target: "extracting", actions: "clearFailure", description: "с извлечения" },
+        ],
+      },
     },
     failed: {
       // Not final: the Processing stops here and waits for «Повторить» from the Learner.
@@ -173,8 +248,14 @@ export const materialProcessing = setup({
           {
             guard: { type: "failedAt", params: { at: "digest" } },
             target: "digest",
-            actions: "clearFailure",
+            actions: ["clearFailure", "resetAutoRetries"],
             description: "с Конспекта",
+          },
+          {
+            guard: { type: "failedAt", params: { at: "extracting" } },
+            target: "extracting",
+            actions: ["clearFailure", "resetAutoRetries"],
+            description: "с извлечения",
           },
         ],
       },

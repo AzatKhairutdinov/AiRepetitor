@@ -1,7 +1,11 @@
 // The Chat of a Material: the Tutor tells the Learner what Processing is doing. Messages come from
 // flow transitions; the Tutor's model writes them by the Playbook, a Playbook fallback line stands
 // in when it cannot. The Chat never fails the flow.
-import type { FlowStep, MaterialProcessingContext } from "@airepetitor/flows";
+import {
+  AUTO_RETRY_MINUTES,
+  type FlowStep,
+  type MaterialProcessingContext,
+} from "@airepetitor/flows";
 import { asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { LanguageCode } from "../../../../libs/contract/src/server/api.schemas.ts";
@@ -23,6 +27,10 @@ export type ChatEvent =
   /** Titles of the Entries the Textbook edit touched. */
   | { kind: "Учебник дополнен"; entries: string[] }
   | { kind: "Ошибка материала"; reason: string }
+  /** The first PROCESSING_BROKE in a row: the system tries again by itself. */
+  | { kind: "Сбой, повторю сам" }
+  /** PROCESSING_BROKE again: the Learner gets «Повторить». */
+  | { kind: "Сбой, нужен Повторить" }
   /** Processing broke outside the machine; «Повторить» cannot pick it up, so it is not offered. */
   | { kind: "Сбой обработки"; reason: string };
 
@@ -45,11 +53,16 @@ export function materialChatEvents(from: FlowStep | null, to: FlowStep, event: E
       kind: event.ok ? "Исходник прочитан" : "Исходник не прочитан",
       sourceId: event.sourceId,
     });
+  if (to.snapshot.value === "retrying") events.push({ kind: "Сбой, повторю сам" });
   if (to.snapshot.value === "failed" && from.snapshot.value !== "failed")
-    events.push({
-      kind: "Ошибка материала",
-      reason: after.failure ? FAILURE_REASON[after.failure] : PROCESSING_BROKE,
-    });
+    events.push(
+      after.failure === "processingBroke"
+        ? { kind: "Сбой, нужен Повторить" }
+        : {
+            kind: "Ошибка материала",
+            reason: after.failure ? FAILURE_REASON[after.failure] : PROCESSING_BROKE,
+          },
+    );
   return events;
 }
 
@@ -88,7 +101,10 @@ async function factsOf(
       const [row] = await d.select().from(source).where(eq(source.id, event.sourceId));
       return row ? { file: row.fileName, reason: row.errorReason ?? "причина неизвестна" } : null;
     }
+    case "Сбой, повторю сам":
+      return { minutes: String(AUTO_RETRY_MINUTES) };
     case "Конспект готов":
+    case "Сбой, нужен Повторить":
       return {};
     case "Учебник дополнен":
       return { entries: event.entries.map((t) => `«${t}»`).join(", ") };
