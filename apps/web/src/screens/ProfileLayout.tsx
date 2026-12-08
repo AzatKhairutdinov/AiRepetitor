@@ -1,16 +1,11 @@
 import {
-  listTopics,
   profileMaterialsListMaterials,
   profilesGetProfile,
   teamListFlows,
 } from "@airepetitor/contract/client";
 import { useCallback, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams } from "react-router";
-import type {
-  MaterialSummary,
-  Profile,
-  TopicSummary,
-} from "../../../../libs/contract/src/client/api.schemas.ts";
+import type { MaterialSummary, Profile } from "../../../../libs/contract/src/client/api.schemas.ts";
 import { materialTitle } from "../labels.ts";
 import { UploadDialog } from "./UploadDialog.tsx";
 
@@ -30,7 +25,6 @@ export function ProfileLayout() {
   const navigate = useNavigate();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [materials, setMaterials] = useState<MaterialSummary[]>([]);
-  const [topics, setTopics] = useState<TopicSummary[]>([]);
   const [missing, setMissing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [team, setTeam] = useState(false);
@@ -43,12 +37,8 @@ export function ProfileLayout() {
   }, []);
 
   const reloadMaterials = useCallback(async () => {
-    const [m, t] = await Promise.all([
-      profileMaterialsListMaterials(profileId),
-      listTopics(profileId),
-    ]);
+    const m = await profileMaterialsListMaterials(profileId);
     if (m.status === 200) setMaterials(m.data.items);
-    if (t.status === 200) setTopics(t.data.items);
   }, [profileId]);
 
   const reload = useCallback(() => void reloadMaterials(), [reloadMaterials]);
@@ -100,18 +90,6 @@ export function ProfileLayout() {
             {materials.map((m) => (
               <li key={m.id}>
                 <NavLink to={`materials/${m.id}`}>{materialTitle(m)}</NavLink>
-              </li>
-            ))}
-          </ul>
-        )}
-        <h2>Темы</h2>
-        {topics.length === 0 ? (
-          <p>Пока нет</p>
-        ) : (
-          <ul>
-            {topics.map((t) => (
-              <li key={t.id}>
-                <NavLink to={`topics/${t.id}`}>{t.title}</NavLink>
               </li>
             ))}
           </ul>

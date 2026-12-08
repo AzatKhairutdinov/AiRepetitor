@@ -22,13 +22,11 @@ import { profilesCreateProfileHandlers } from '../../../../apps/api/src/handlers
 import { profilesGetProfileHandlers } from '../../../../apps/api/src/handlers/profilesGetProfile';
 import { profileMaterialsListMaterialsHandlers } from '../../../../apps/api/src/handlers/profileMaterialsListMaterials';
 import { profileMaterialsCreateMaterialHandlers } from '../../../../apps/api/src/handlers/profileMaterialsCreateMaterial';
-import { listTopicsHandlers } from '../../../../apps/api/src/handlers/listTopics';
 import { retrySourceHandlers } from '../../../../apps/api/src/handlers/retrySource';
 import { getSourceTextHandlers } from '../../../../apps/api/src/handlers/getSourceText';
 import { teamGetChecksHandlers } from '../../../../apps/api/src/handlers/teamGetChecks';
 import { teamListCostsHandlers } from '../../../../apps/api/src/handlers/teamListCosts';
 import { teamListFlowsHandlers } from '../../../../apps/api/src/handlers/teamListFlows';
-import { getTopicHandlers } from '../../../../apps/api/src/handlers/getTopic';
 import { workerClaimJobHandlers } from '../../../../apps/api/src/handlers/workerClaimJob';
 import { workerCompleteJobHandlers } from '../../../../apps/api/src/handlers/workerCompleteJob';
 
@@ -43,8 +41,8 @@ const app = new Hono()
   .get('/materials/:materialId', ...materialsGetMaterialHandlers)
 
 /**
- * Deletes the Material with its Sources, files, Chat and links to Topics; Topics and Digest
- * versions stay. 409 while the Material waits for or goes through Processing.
+ * Deletes the Material with its Sources, files, Digest and Chat.
+ * 409 while the Material waits for or goes through Processing.
  */
 
   .delete('/materials/:materialId', ...materialsDeleteMaterialHandlers)
@@ -93,9 +91,6 @@ const app = new Hono()
 
   .post('/profiles/:profileId/materials', ...profileMaterialsCreateMaterialHandlers)
 
-
-  .get('/profiles/:profileId/topics', ...listTopicsHandlers)
-
 /**
  * «Повторить» for a Source in «ошибка» while its Material is in «ошибка»: the Source is extracted
  * again and Processing goes on; Sources already read are not extracted again.
@@ -121,9 +116,6 @@ const app = new Hono()
 
 
   .get('/team/flows', ...teamListFlowsHandlers)
-
-
-  .get('/topics/:topicId', ...getTopicHandlers)
 
 /**
  * Leases the next job; 204 when there is none.

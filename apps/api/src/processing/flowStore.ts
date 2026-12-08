@@ -8,7 +8,6 @@ interface Transition {
   machineVersion: number;
   materialId: string;
   sourceId?: string;
-  topicId?: string;
   from: PersistedFlow | null;
   to: PersistedFlow;
   event: string;
@@ -25,7 +24,6 @@ export function transitionRow(t: Omit<Transition, "machineVersion">) {
     id: crypto.randomUUID(),
     materialId: t.materialId,
     sourceId: t.sourceId ?? null,
-    topicId: t.topicId ?? null,
     machine: t.machine.id,
     fromState: t.from?.value ?? null,
     toState: t.to.value,

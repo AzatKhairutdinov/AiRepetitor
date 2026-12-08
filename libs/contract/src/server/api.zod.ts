@@ -39,12 +39,7 @@ export const MaterialsGetMaterialResponse = zod.object({
   "durationSeconds": zod.number().optional(),
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'extracting', 'extracted', 'failed']).describe('uploading → uploaded → queued → extracting → extracted | failed'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.')
-}).describe('One file the Learner sent within a Material.')),
-  "topics": zod.array(zod.object({
-  "id": zod.string(),
-  "title": zod.string(),
-  "mark": zod.enum(['new', 'extended'])
-}).describe('A Topic this Material touched.'))
+}).describe('One file the Learner sent within a Material.'))
 })
 
 
@@ -130,12 +125,7 @@ export const MaterialsRetryMaterialResponse = zod.object({
   "durationSeconds": zod.number().optional(),
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'extracting', 'extracted', 'failed']).describe('uploading → uploaded → queued → extracting → extracted | failed'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.')
-}).describe('One file the Learner sent within a Material.')),
-  "topics": zod.array(zod.object({
-  "id": zod.string(),
-  "title": zod.string(),
-  "mark": zod.enum(['new', 'extended'])
-}).describe('A Topic this Material touched.'))
+}).describe('One file the Learner sent within a Material.'))
 })
 
 
@@ -159,12 +149,7 @@ export const MaterialsConfirmUploadResponse = zod.object({
   "durationSeconds": zod.number().optional(),
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'extracting', 'extracted', 'failed']).describe('uploading → uploaded → queued → extracting → extracted | failed'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.')
-}).describe('One file the Learner sent within a Material.')),
-  "topics": zod.array(zod.object({
-  "id": zod.string(),
-  "title": zod.string(),
-  "mark": zod.enum(['new', 'extended'])
-}).describe('A Topic this Material touched.'))
+}).describe('One file the Learner sent within a Material.'))
 })
 
 
@@ -248,31 +233,13 @@ export const ProfileMaterialsCreateMaterialResponse = zod.object({
   "durationSeconds": zod.number().optional(),
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'extracting', 'extracted', 'failed']).describe('uploading → uploaded → queued → extracting → extracted | failed'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.')
-}).describe('One file the Learner sent within a Material.')),
-  "topics": zod.array(zod.object({
-  "id": zod.string(),
-  "title": zod.string(),
-  "mark": zod.enum(['new', 'extended'])
-}).describe('A Topic this Material touched.'))
+}).describe('One file the Learner sent within a Material.'))
 }),
   "uploads": zod.array(zod.object({
   "sourceId": zod.string(),
   "url": zod.string(),
   "headers": zod.record(zod.string(), zod.string()).describe('Headers the PUT must carry.')
 }).describe('Where the browser PUTs one file.'))
-})
-
-
-export const ListTopicsParams = zod.object({
-  "profileId": zod.string()
-})
-
-export const ListTopicsResponse = zod.object({
-  "items": zod.array(zod.object({
-  "id": zod.string(),
-  "title": zod.string(),
-  "description": zod.string()
-}))
 })
 
 
@@ -296,12 +263,7 @@ export const RetrySourceResponse = zod.object({
   "durationSeconds": zod.number().optional(),
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'extracting', 'extracted', 'failed']).describe('uploading → uploaded → queued → extracting → extracted | failed'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.')
-}).describe('One file the Learner sent within a Material.')),
-  "topics": zod.array(zod.object({
-  "id": zod.string(),
-  "title": zod.string(),
-  "mark": zod.enum(['new', 'extended'])
-}).describe('A Topic this Material touched.'))
+}).describe('One file the Learner sent within a Material.'))
 })
 
 
@@ -363,28 +325,6 @@ export const TeamListFlowsResponse = zod.object({
   "title": zod.string(),
   "version": zod.int()
 }).describe('One Processing scenario; the diagram itself is drawn from libs/flows.'))
-})
-
-
-export const GetTopicParams = zod.object({
-  "topicId": zod.string()
-})
-
-export const GetTopicResponse = zod.object({
-  "id": zod.string(),
-  "title": zod.string(),
-  "description": zod.string(),
-  "profileId": zod.string(),
-  "digest": zod.object({
-  "version": zod.int(),
-  "markdown": zod.string().describe('Markdown; `[[source:<sourceId>]]` marks a reference to a Source text.'),
-  "createdAt": zod.iso.datetime({"offset":true})
-}).optional().describe('The latest Digest version of a Topic; the Learner never sees older ones.'),
-  "sources": zod.array(zod.object({
-  "sourceId": zod.string(),
-  "fileName": zod.string(),
-  "materialId": zod.string()
-}).describe('A Source a Digest may cite.'))
 })
 
 
