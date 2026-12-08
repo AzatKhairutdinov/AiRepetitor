@@ -13,6 +13,8 @@ CREATE TABLE `textbook_edit` (
 	`material_id` text PRIMARY KEY NOT NULL,
 	`edit` text NOT NULL,
 	`playbook_edition` text NOT NULL,
+	`apply_key` text NOT NULL,
+	`touched` text NOT NULL,
 	`applied_at` integer DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
 	FOREIGN KEY (`material_id`) REFERENCES `material`(`id`) ON UPDATE no action ON DELETE cascade
 );

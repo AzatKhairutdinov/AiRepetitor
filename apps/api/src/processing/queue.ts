@@ -1,7 +1,7 @@
 // Queues of a Profile. Processing of its Materials starts at once and Digests are written in
 // parallel. Textbook edits go strictly one at a time, in upload order: the Profile is held by the
 // Material whose Digest goes into the Textbook now. Different Profiles never wait for each other.
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, exists, isNull, notInArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { RETRY_EVENT_TYPE, TEXTBOOK_TURN_EVENT_TYPE } from "@airepetitor/flows";
 import { material, materialFlow, profile } from "../db/schema.ts";
@@ -63,6 +63,15 @@ export async function isResumed(env: Env, materialId: string): Promise<boolean> 
  */
 export async function takeTextbookTurn(env: Env, profileId: string): Promise<void> {
   const d = drizzle(env.DB);
+  const waiting = d
+    .select({ id: material.id })
+    .from(material)
+    .where(and(eq(material.profileId, profileId), eq(material.textbookStatus, "pending")));
+  // A holder whose edit is over (or that is gone) never frees the Profile itself any more.
+  await d
+    .update(profile)
+    .set({ activeMaterialId: null })
+    .where(and(eq(profile.id, profileId), notInArray(profile.activeMaterialId, waiting)));
   const [next] = await d
     .select({ id: material.id, status: material.status })
     .from(material)
@@ -71,10 +80,28 @@ export async function takeTextbookTurn(env: Env, profileId: string): Promise<voi
     .limit(1);
   if (!next || next.status !== "digestReady") return;
 
+  // Taken only while `next` still waits: its edit may have ended since it was read.
   const taken = await d
     .update(profile)
     .set({ activeMaterialId: next.id })
-    .where(and(eq(profile.id, profileId), isNull(profile.activeMaterialId)))
+    .where(
+      and(
+        eq(profile.id, profileId),
+        isNull(profile.activeMaterialId),
+        exists(
+          d
+            .select({ id: material.id })
+            .from(material)
+            .where(
+              and(
+                eq(material.id, next.id),
+                eq(material.textbookStatus, "pending"),
+                eq(material.status, "digestReady"),
+              ),
+            ),
+        ),
+      ),
+    )
     .run();
   if (taken.meta.changes !== 1) return; // A Textbook edit is running.
 
@@ -107,7 +134,7 @@ export async function finishTextbookEdit(env: Env, materialId: string): Promise<
 }
 
 /** The queue gave this Material its Profile: its Digest goes into the Textbook now. */
-export async function holdsProfile(env: Env, materialId: string): Promise<boolean> {
+export async function holdsTextbookTurn(env: Env, materialId: string): Promise<boolean> {
   const [row] = await drizzle(env.DB)
     .select({ id: profile.id })
     .from(profile)

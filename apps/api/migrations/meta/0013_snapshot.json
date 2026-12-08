@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "28623ede-2df7-4841-8aa1-dbf4479970d0",
+  "id": "d710a831-9648-4709-9c35-bf4a5c35f51a",
   "prevId": "0d680268-daad-4380-9228-e51872f71be5",
   "tables": {
     "check_report": {
@@ -965,6 +965,20 @@
         },
         "playbook_edition": {
           "name": "playbook_edition",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "apply_key": {
+          "name": "apply_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "touched": {
+          "name": "touched",
           "type": "text",
           "primaryKey": false,
           "notNull": true,

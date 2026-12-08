@@ -333,6 +333,10 @@ export const textbookEdit = sqliteTable("textbook_edit", {
   /** JSON by the contract model TextbookEdit. */
   edit: text("edit").notNull(),
   playbookEdition: text("playbook_edition").notNull(),
+  /** The Workflow run that applied it: a repeated step of that run applies nothing again. */
+  applyKey: text("apply_key").notNull(),
+  /** JSON string[]: titles of the Entries it touched, for the Chat. */
+  touched: text("touched").notNull(),
   appliedAt: integer("applied_at", { mode: "timestamp_ms" })
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
     .notNull(),

@@ -26,7 +26,7 @@ import type { Env } from "../env.ts";
 import { fixCurrentEdition } from "../playbook.ts";
 import { logTransition, saveMaterialFlow } from "./flowStore.ts";
 import { confirmSourceDone, enqueueExtraction, sourcesToRetry } from "./jobs.ts";
-import { finishTextbookEdit, holdsProfile, isResumed, takeTextbookTurn } from "./queue.ts";
+import { finishTextbookEdit, holdsTextbookTurn, isResumed, takeTextbookTurn } from "./queue.ts";
 import { FAILURE_REASON, PROCESSING_BROKE } from "./reasons.ts";
 import {
   chatPoster,
@@ -255,7 +255,7 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
               ctx(c).extraEntries,
             ),
         },
-        applyEdit: { step: (c) => applyEditStep(env, materialId, edit(c)) },
+        applyEdit: { step: (c) => applyEditStep(env, materialId, edit(c), key) },
       },
       notify: (_, to, event) => chatPoster(env, materialId, textbookChatEvents(to, event)),
       save: (from, to, eventType) =>
@@ -279,9 +279,9 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
         // A day without the turn: look at D1 below, and ask the queue again.
       }
       const held = await stepJson(`${name}-confirm`, async () => {
-        if (await holdsProfile(env, materialId)) return true;
+        if (await holdsTextbookTurn(env, materialId)) return true;
         await takeTextbookTurn(env, await profileOf(env, materialId));
-        return holdsProfile(env, materialId);
+        return holdsTextbookTurn(env, materialId);
       });
       if (held) return;
     }

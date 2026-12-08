@@ -228,8 +228,9 @@ export async function applyEditStep(
   env: Env,
   materialId: string,
   edit: TextbookEdit,
+  applyKey: string,
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
-  const touched = await applyEdit(env, input.view, edit, input);
+  const touched = await applyEdit(env, input.view, edit, { ...input, applyKey });
   return { type: "SAVED", touched };
 }

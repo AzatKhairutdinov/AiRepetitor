@@ -369,7 +369,17 @@ export function checkEdit(view: TextbookView, edit: TextbookEdit, checks: CodeCh
     if (same) v.push(`Пункт ${quote(e.title)} уже есть (${same.key}): обновите его.`);
   }
 
-  // (3) Size of each new or changed Entry.
+  // (3) One or two examples per Entry.
+  for (const e of edit.createEntries)
+    if (e.examples.length < 1 || e.examples.length > 2)
+      v.push(`У Пункта ${quote(e.title)} ${e.examples.length} примеров: нужен один или два.`);
+  for (const u of edit.updateEntries)
+    if (u.examples && (u.examples.length < 1 || u.examples.length > 2))
+      v.push(
+        `У Пункта ${quote(entryTitle(view, edit, u.entry))} ${u.examples.length} примеров: нужен один или два.`,
+      );
+
+  // (4) Size of each new or changed Entry.
   const sized = [
     ...edit.createEntries.map((e) => ({ title: e.title, entry: e })),
     ...edit.updateEntries.flatMap((u) => {
@@ -395,7 +405,7 @@ export function checkEdit(view: TextbookView, edit: TextbookEdit, checks: CodeCh
       );
   }
 
-  // (4) Plain Russian, in Russian fields only.
+  // (5) Plain Russian, in Russian fields only.
   v.push(...plainRussianViolations(editShape.texts(edit), checks));
   return [...new Set(v)];
 }
@@ -455,15 +465,23 @@ export function entriesBefore(view: TextbookView, edit: TextbookEdit): string {
 
 /**
  * Applies a checked edit in one D1 batch and returns the titles of the Entries it touched, in
- * order. Each Entry remembers this Material as a source; its Angle from this Material is replaced.
+ * order. A new or updated Entry remembers this Material as a source of its rule; an Angle carries its
+ * own Material, and this Material's earlier Angle of the Entry is replaced.
  */
 export async function applyEdit(
   env: Env,
   view: TextbookView,
   edit: TextbookEdit,
-  ctx: { profileId: string; materialId: string; edition: string },
+  ctx: { profileId: string; materialId: string; edition: string; applyKey: string },
 ): Promise<string[]> {
   const d = drizzle(env.DB);
+  // A Workflow repeats a step whose result it did not record; the batch may have gone through.
+  const [done] = await d
+    .select({ applyKey: textbookEdit.applyKey, touched: textbookEdit.touched })
+    .from(textbookEdit)
+    .where(eq(textbookEdit.materialId, ctx.materialId));
+  if (done?.applyKey === ctx.applyKey) return JSON.parse(done.touched) as string[];
+
   const topicIds = new Map<string, string>();
   const entryIds = new Map<string, string>();
   const topicOf = (ref: string) => view.topicByKey.get(ref)?.id ?? topicIds.get(ref)!;
@@ -541,14 +559,22 @@ export async function applyEdit(
     );
     touch(entryTitle(view, edit, a.entry));
   }
-  for (const l of edit.links)
+  for (const l of edit.links) {
     statements.push(
       d
         .insert(textbookLink)
         .values({ entryId: entryOf(l.entry), seeAlsoId: entryOf(l.seeAlso) })
         .onConflictDoNothing(),
     );
-  const row = { edit: JSON.stringify(edit), playbookEdition: ctx.edition, appliedAt: new Date() };
+    touch(entryTitle(view, edit, l.entry));
+  }
+  const row = {
+    edit: JSON.stringify(edit),
+    playbookEdition: ctx.edition,
+    applyKey: ctx.applyKey,
+    touched: JSON.stringify(touched),
+    appliedAt: new Date(),
+  };
   await d.batch([
     d
       .insert(textbookEdit)
