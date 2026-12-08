@@ -43,10 +43,12 @@ minimumReleaseAgeExclude:
   - "@oxlint/binding-win32-x64-msvc@1.95.0"
   - oxfmt@0.80.0
   - oxlint@1.95.0
+  - minimatch@11.0.11
 allowBuilds:
   esbuild: true
   nx: true
   workerd: true
 overrides:
-  minimatch: 11.0.1
+  minimatch: 11.0.11
+  ws: 8.23.1
   "@esbuild-kit/core-utils>esbuild": 0.25.12
