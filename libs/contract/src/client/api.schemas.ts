@@ -171,23 +171,6 @@ export interface Source {
   errorReason?: string;
 }
 
-export type TopicMark = typeof TopicMark[keyof typeof TopicMark];
-
-
-export const TopicMark = {
-  new: 'new',
-  extended: 'extended',
-} as const;
-
-/**
- * A Topic this Material touched.
- */
-export interface MaterialTopic {
-  id: string;
-  title: string;
-  mark: TopicMark;
-}
-
 export interface Material {
   id: string;
   profileId: string;
@@ -197,7 +180,6 @@ export interface Material {
   /** Russian reason for the Learner, set when status is failed. */
   errorReason?: string;
   sources: Source[];
-  topics: MaterialTopic[];
 }
 
 /**
@@ -291,15 +273,6 @@ export interface Digest {
 }
 
 /**
- * A Source a Digest may cite.
- */
-export interface DigestSource {
-  sourceId: string;
-  fileName: string;
-  materialId: string;
-}
-
-/**
  * One Processing scenario; the diagram itself is drawn from libs/flows.
  */
 export interface FlowSummary {
@@ -340,6 +313,8 @@ export interface LanguageList {
 
 /**
  * Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.
+ * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
+ * before #58 carry them, and the Team costs page still shows those.
  */
 export type ModelStep = typeof ModelStep[keyof typeof ModelStep];
 
@@ -485,35 +460,6 @@ export interface SourceText {
   materialId: string;
   profileId: string;
   markdown: string;
-}
-
-/**
- * The latest Digest version of a Topic; the Learner never sees older ones.
- */
-export interface TopicDigest {
-  version: number;
-  /** Markdown; `[[source:<sourceId>]]` marks a reference to a Source text. */
-  markdown: string;
-  createdAt: string;
-}
-
-export interface Topic {
-  id: string;
-  title: string;
-  description: string;
-  profileId: string;
-  digest?: TopicDigest;
-  sources: DigestSource[];
-}
-
-export interface TopicSummary {
-  id: string;
-  title: string;
-  description: string;
-}
-
-export interface TopicList {
-  items: TopicSummary[];
 }
 
 export interface UnauthorizedError {

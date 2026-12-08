@@ -528,7 +528,6 @@ describe("Обработка", () => {
 
     const material = await materialOf(learner, materialId);
     expect(material.status).toBe("digestReady");
-    expect(material.topics).toEqual([]);
     const saved = await learner.json(`/materials/${materialId}/digest`);
     const { mistakes, ...rest } = JSON.parse(digest());
     // The null the model sent for a missing optional field is left out.

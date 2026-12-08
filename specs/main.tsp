@@ -171,18 +171,6 @@ model MaterialSummary {
   createdAt: utcDateTime;
 }
 
-union TopicMark {
-  "new",
-  "extended",
-}
-
-/** A Topic this Material touched. */
-model MaterialTopic {
-  id: string;
-  title: string;
-  mark: TopicMark;
-}
-
 model Material {
   ...MaterialSummary;
 
@@ -190,7 +178,6 @@ model Material {
   errorReason?: string;
 
   sources: Source[];
-  topics: MaterialTopic[];
 }
 
 model MaterialList {
@@ -249,8 +236,8 @@ interface Materials {
   getMaterial(@path materialId: string): Material | UnauthorizedError | NotFoundError;
 
   /**
-   * Deletes the Material with its Sources, files, Chat and links to Topics; Topics and Digest
-   * versions stay. 409 while the Material waits for or goes through Processing.
+   * Deletes the Material with its Sources, files, Digest and Chat.
+   * 409 while the Material waits for or goes through Processing.
    */
   @delete
   deleteMaterial(@path materialId: string):
@@ -393,41 +380,7 @@ model Digest {
   words: DigestWord[];
 }
 
-// --- Topics and Digests ------------------------------------------------------
-
-model TopicSummary {
-  id: string;
-  title: string;
-  description: string;
-}
-
-model TopicList {
-  items: TopicSummary[];
-}
-
-/** The latest Digest version of a Topic; the Learner never sees older ones. */
-model TopicDigest {
-  version: int32;
-
-  /** Markdown; `[[source:<sourceId>]]` marks a reference to a Source text. */
-  markdown: string;
-
-  createdAt: utcDateTime;
-}
-
-/** A Source a Digest may cite. */
-model DigestSource {
-  sourceId: string;
-  fileName: string;
-  materialId: string;
-}
-
-model Topic {
-  ...TopicSummary;
-  profileId: string;
-  digest?: TopicDigest;
-  sources: DigestSource[];
-}
+// --- Source texts ------------------------------------------------------------
 
 model SourceText {
   sourceId: string;
@@ -436,14 +389,6 @@ model SourceText {
   profileId: string;
   markdown: string;
 }
-
-@route("/profiles/{profileId}/topics")
-@get
-op listTopics(@path profileId: string): TopicList | UnauthorizedError | NotFoundError;
-
-@route("/topics/{topicId}")
-@get
-op getTopic(@path topicId: string): Topic | UnauthorizedError | NotFoundError;
 
 @route("/sources/{sourceId}/text")
 @get
@@ -588,7 +533,11 @@ model CodeChecks {
 @get
 op teamGetChecks(): CodeChecks | UnauthorizedError | ForbiddenError;
 
-/** Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these. */
+/**
+ * Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.
+ * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
+ * before #58 carry them, and the Team costs page still shows those.
+ */
 union ModelStep {
   "split",
   "reviewSplit",

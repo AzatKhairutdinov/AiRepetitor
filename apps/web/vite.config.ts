@@ -23,7 +23,6 @@ export default defineConfig({
         "/materials",
         "/storage",
         "/team",
-        "/topics",
         "/sources",
       ].map((p) => [p, api]),
     ),

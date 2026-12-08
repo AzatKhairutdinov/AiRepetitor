@@ -19,18 +19,15 @@ import type {
   Source,
   SourceKind,
   SourceStatus,
-  TopicMark,
 } from "../../../libs/contract/src/server/api.schemas.ts";
 import {
   material,
   materialDigest,
   materialFlow,
-  materialTopic,
   message,
   profile,
   source,
   sourceText,
-  topic,
 } from "./db/schema.ts";
 import type { Env } from "./env.ts";
 import { instanceId, startNextMaterial } from "./processing/queue.ts";
@@ -87,17 +84,10 @@ async function withSources(d: DrizzleD1Database, row: MaterialRow): Promise<Mate
     .from(source)
     .where(eq(source.materialId, row.id))
     .orderBy(asc(source.position));
-  const topics = await d
-    .select({ id: topic.id, title: topic.title, mark: materialTopic.mark })
-    .from(materialTopic)
-    .innerJoin(topic, eq(topic.id, materialTopic.topicId))
-    .where(eq(materialTopic.materialId, row.id))
-    .orderBy(asc(materialTopic.position));
   return {
     ...toSummary(row),
     ...(row.errorReason ? { errorReason: row.errorReason } : {}),
     sources: sources.map(toSource),
-    topics: topics.map((t) => ({ ...t, mark: t.mark as TopicMark })),
   };
 }
 
@@ -379,9 +369,8 @@ const DELETABLE = new Set<MaterialStatus>(["digestReady", "failed"]);
 export type DeleteResult = "ok" | "notFound" | "busy";
 
 /**
- * Deletes a Material: D1 rows go first (Sources, Source texts, jobs, its Digest, Chat,
- * Material–Topic links, Check Reports and flow records cascade), then its files. Topics and their
- * Digest versions from earlier Processing stay.
+ * Deletes a Material: D1 rows go first (Sources, Source texts, jobs, its Digest, Chat, Check
+ * Reports and flow records cascade), then its files.
  */
 export async function deleteMaterial(
   env: Env,

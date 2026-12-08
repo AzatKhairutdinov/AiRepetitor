@@ -7,7 +7,7 @@ import {
   retrySource,
 } from "@airepetitor/contract/client";
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { useProfile } from "./ProfileLayout.tsx";
 import type {
   Digest,
@@ -136,7 +136,9 @@ export function MaterialCard() {
           </button>
         )}
         {digest && <DigestView digest={digest} />}
-        {noDigest && <p>У этого материала нет конспекта: он разобран по темам, раньше.</p>}
+        {noDigest && (
+          <p>У этого материала нет конспекта: его обработали раньше, по старой схеме.</p>
+        )}
         <section aria-label="Чат">
           {messages.length === 0 ? (
             <p>Репетитор ещё ничего не написал.</p>
@@ -168,19 +170,6 @@ export function MaterialCard() {
             </li>
           ))}
         </ul>
-        <h3>Темы</h3>
-        {material.topics.length === 0 ? (
-          <p>Пока нет</p>
-        ) : (
-          <ul>
-            {material.topics.map((t) => (
-              <li key={t.id}>
-                <Link to={`/profiles/${material.profileId}/topics/${t.id}`}>{t.title}</Link> —{" "}
-                {t.mark === "new" ? "новая" : "дополнена"}
-              </li>
-            ))}
-          </ul>
-        )}
       </aside>
     </div>
   );
