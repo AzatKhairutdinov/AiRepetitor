@@ -311,7 +311,6 @@ async function retry(
         status: "queued",
         errorReason: null,
         textbookStatus: "pending",
-        textbookQueuedAt: new Date(),
       })
       .where(eq(material.id, row.id)),
     ...(reextract.length > 0
@@ -368,11 +367,22 @@ async function retryTextbook(
     flow?.machineVersion === MATERIAL_PROCESSING_VERSION &&
     (JSON.parse(flow.snapshot) as PersistedFlow).value === "textbookFailed";
   if (!waiting)
-    return { ok: false, error: "conflict", message: "Учебник уже дополнен или дополняется" };
-  await d
+    return {
+      ok: false,
+      error: "conflict",
+      message:
+        row.textbookStatus === "failed"
+          ? "Для этого материала повторить нельзя: его обработали по старой схеме"
+          : "Учебник уже дополнен",
+    };
+  const queuedAt = new Date();
+  const [taken] = await d
     .update(material)
-    .set({ textbookStatus: "pending", textbookQueuedAt: new Date() })
-    .where(and(eq(material.id, row.id), eq(material.textbookStatus, "failed")));
+    .set({ textbookStatus: "pending", textbookQueuedAt: queuedAt })
+    .where(and(eq(material.id, row.id), eq(material.textbookStatus, "failed")))
+    .returning({ id: material.id });
+  // Another press got here first and woke the edit already.
+  if (!taken) return currentMaterial(d, row.id);
   try {
     await (
       await env.PROCESSING.get(instanceId(row.id))
@@ -382,12 +392,29 @@ async function retryTextbook(
     });
   } catch (error) {
     // Without the wake nothing would run: show «Не получилось» again, so it can be pressed again.
-    await d.update(material).set({ textbookStatus: "failed" }).where(eq(material.id, row.id));
+    // Only this press's own mark goes back: a running edit must keep its place.
+    await d
+      .update(material)
+      .set({ textbookStatus: "failed" })
+      .where(
+        and(
+          eq(material.id, row.id),
+          eq(material.textbookStatus, "pending"),
+          eq(material.textbookQueuedAt, queuedAt),
+        ),
+      );
     console.error("Could not resume the Textbook edit", row.id, error);
     return { ok: false, error: "conflict", message: "Не получилось запустить, попробуйте ещё раз" };
   }
-  const [current] = await d.select().from(material).where(eq(material.id, row.id));
-  return { ok: true, material: await withSources(d, current!) };
+  return currentMaterial(d, row.id);
+}
+
+/** The Material as it is now; it may have been deleted meanwhile. */
+async function currentMaterial(d: DrizzleD1Database, id: string): Promise<RetryResult> {
+  const [current] = await d.select().from(material).where(eq(material.id, id));
+  return current
+    ? { ok: true, material: await withSources(d, current) }
+    : { ok: false, error: "notFound" };
 }
 
 /** «Повторить» for one failed Source of a Material in «Ошибка». */

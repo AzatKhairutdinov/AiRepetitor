@@ -21,7 +21,7 @@ import {
   textbookEdit,
 } from "@airepetitor/flows";
 import type { WorkflowStep } from "cloudflare:workers";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { material, materialFlow, source } from "../db/schema.ts";
 import type { Env } from "../env.ts";
@@ -414,7 +414,8 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
                 .set({
                   status: "digestReady",
                   errorReason: null,
-                  processedAt: new Date(),
+                  // The time the Digest was first shown; a retried edit does not move it.
+                  processedAt: sql`coalesce(${material.processedAt}, ${Date.now()})`,
                   textbookStatus: "pending",
                 })
                 .where(eq(material.id, materialId));
