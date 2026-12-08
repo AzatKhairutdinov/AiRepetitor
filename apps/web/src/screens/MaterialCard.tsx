@@ -35,7 +35,7 @@ export function MaterialCard() {
   const [actionError, setActionError] = useState<string | null>(null);
   // Bumped after «Повторить» so polling starts again.
   const [round, setRound] = useState(0);
-  const { reload } = useProfile();
+  const { reload, profile } = useProfile();
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
 
@@ -115,8 +115,8 @@ export function MaterialCard() {
   if (!material) return <main>Загрузка…</main>;
 
   return (
-    <div style={{ display: "flex", gap: "2rem", flex: 1 }}>
-      <main style={{ flex: 1 }}>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "2rem", flex: "1 1 20rem", minWidth: 0 }}>
+      <main style={{ flex: "1 1 20rem", minWidth: 0 }}>
         <h2>{materialTitle(material)}</h2>
         <p>Статус: {MATERIAL_STATUS[material.status]}</p>
         {material.errorReason && <p role="alert">{material.errorReason}</p>}
@@ -135,7 +135,7 @@ export function MaterialCard() {
             Удалить материал
           </button>
         )}
-        {digest && <DigestView digest={digest} />}
+        {digest && <DigestView digest={digest} serbian={profile.language === "sr"} />}
         {noDigest && (
           <p>У этого материала нет конспекта: его обработали раньше, по старой схеме.</p>
         )}

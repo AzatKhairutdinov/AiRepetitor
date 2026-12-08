@@ -68,7 +68,7 @@ export function ProfileLayout() {
   };
 
   return (
-    <div style={{ display: "flex", gap: "2rem" }}>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "2rem" }}>
       <nav style={{ minWidth: "14rem" }}>
         <h1>{profile.name}</h1>
         <Link to="/">Сменить язык</Link>
