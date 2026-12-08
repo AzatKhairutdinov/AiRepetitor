@@ -28,6 +28,7 @@ import type {
   SourceText,
   Textbook,
   TextbookEdit,
+  TextbookEntryIds,
   UnauthorizedError,
   UpgradeRequiredError,
   WorkerJob
@@ -418,6 +419,62 @@ export const materialsRetryMaterial = async (materialId: string, options?: Reque
 
   const data: materialsRetryMaterialResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as materialsRetryMaterialResponse
+}
+
+
+
+export type materialsGetTextbookEntriesResponse200 = {
+  data: TextbookEntryIds
+  status: 200
+}
+
+export type materialsGetTextbookEntriesResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type materialsGetTextbookEntriesResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type materialsGetTextbookEntriesResponseSuccess = (materialsGetTextbookEntriesResponse200) & {
+  headers: Headers;
+};
+export type materialsGetTextbookEntriesResponseError = (materialsGetTextbookEntriesResponse401 | materialsGetTextbookEntriesResponse404) & {
+  headers: Headers;
+};
+
+export type materialsGetTextbookEntriesResponse = (materialsGetTextbookEntriesResponseSuccess | materialsGetTextbookEntriesResponseError)
+
+export const getMaterialsGetTextbookEntriesUrl = (materialId: string,) => {
+
+
+
+
+  return `/materials/${materialId}/textbook-entries`
+}
+
+/**
+ * Ids of the Textbook Entries this Material put something into (its rule or an Angle), so the
+ * card can open them in the Textbook beside the Digest. Not which Materials an Entry came from.
+ */
+export const materialsGetTextbookEntries = async (materialId: string, options?: RequestInit): Promise<materialsGetTextbookEntriesResponse> => {
+
+  const res = await fetch(getMaterialsGetTextbookEntriesUrl(materialId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: materialsGetTextbookEntriesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as materialsGetTextbookEntriesResponse
 }
 
 

@@ -17,6 +17,7 @@ import {
   TeamGetTextbookEditResponse as TextbookEditSchema,
 } from "../../../libs/contract/src/server/api.zod.ts";
 import {
+  material,
   profile,
   textbookAngle,
   textbookEdit,
@@ -726,4 +727,23 @@ export function forgetMaterialStatements(d: DrizzleD1Database, profileId: string
         ),
       ),
   ] as const;
+}
+
+/**
+ * Ids of the Entries this Material put something into, for the Learner's card. Null when the
+ * Material is not this Learner's.
+ */
+export async function materialEntryIds(
+  env: Env,
+  userId: string,
+  materialId: string,
+): Promise<string[] | null> {
+  const d = drizzle(env.DB);
+  const [owned] = await d
+    .select({ profileId: material.profileId })
+    .from(material)
+    .innerJoin(profile, eq(profile.id, material.profileId))
+    .where(and(eq(material.id, materialId), eq(profile.userId, userId)));
+  if (!owned) return null;
+  return contributedEntries(await loadView(d, owned.profileId), materialId);
 }

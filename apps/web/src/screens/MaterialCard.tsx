@@ -17,6 +17,7 @@ import type {
 } from "../../../../libs/contract/src/client/api.schemas.ts";
 import { MATERIAL_STATUS, SOURCE_STATUS, TEXTBOOK_STATUS, materialTitle } from "../labels.ts";
 import { DigestView } from "./DigestView.tsx";
+import { TextbookPanel } from "./TextbookPanel.tsx";
 
 const POLL_MS = 5000;
 const FINAL_STATUSES = new Set<MaterialStatus>(["digestReady", "failed"]);
@@ -176,6 +177,15 @@ export function MaterialCard() {
           )}
         </section>
       </main>
+      {material.status === "digestReady" && (
+        <TextbookPanel
+          profileId={profile.id}
+          materialId={material.id}
+          serbian={profile.language === "sr"}
+          // Read again once the edit is over, so its Entries are there and open.
+          version={material.textbookStatus ?? ""}
+        />
+      )}
       <aside>
         <h3>Исходники</h3>
         <ul>

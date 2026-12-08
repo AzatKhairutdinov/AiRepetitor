@@ -286,6 +286,14 @@ interface Materials {
   @get
   getDigest(@path materialId: string): Digest | UnauthorizedError | NotFoundError;
 
+  /**
+   * Ids of the Textbook Entries this Material put something into (its rule or an Angle), so the
+   * card can open them in the Textbook beside the Digest. Not which Materials an Entry came from.
+   */
+  @route("/textbook-entries")
+  @get
+  getTextbookEntries(@path materialId: string): TextbookEntryIds | UnauthorizedError | NotFoundError;
+
   /** The Chat of the Material, oldest Message first. */
   @route("/messages")
   @get
@@ -411,6 +419,11 @@ union TextbookSectionKey {
   "grammar",
   "functions",
   "vocabulary",
+}
+
+/** Entries one Material touched. */
+model TextbookEntryIds {
+  items: string[];
 }
 
 /** A link «см. также» to another Entry. */

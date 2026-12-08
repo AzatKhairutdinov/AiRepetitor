@@ -1,29 +1,40 @@
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import { latinToCyrillic } from "./transliterate.ts";
 
 type Script = "latin" | "cyrillic";
 const KEY = "airepetitor.serbianScript";
 
-/** The Learner's choice of Serbian script, kept in this browser. */
+function readScript(): Script {
+  try {
+    return localStorage.getItem(KEY) === "cyrillic" ? "cyrillic" : "latin";
+  } catch {
+    return "latin"; // Storage blocked by the browser.
+  }
+}
+
+/** One choice for the whole page: the Digest and the Textbook beside it switch together. */
+let current: Script | null = null;
+const listeners = new Set<() => void>();
+
+function setScript(next: Script) {
+  try {
+    localStorage.setItem(KEY, next);
+  } catch {
+    // Not remembered, but still switched for this visit.
+  }
+  current = next;
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** The Learner's choice of Serbian script, kept in this browser and shared by every view. */
 export function useSerbianScript(): [Script, (s: Script) => void] {
-  const [script, setScript] = useState<Script>(() => {
-    try {
-      return localStorage.getItem(KEY) === "cyrillic" ? "cyrillic" : "latin";
-    } catch {
-      return "latin"; // Storage blocked by the browser.
-    }
-  });
-  return [
-    script,
-    (next) => {
-      try {
-        localStorage.setItem(KEY, next);
-      } catch {
-        // Not remembered, but still switched for this visit.
-      }
-      setScript(next);
-    },
-  ];
+  const script = useSyncExternalStore(subscribe, () => (current ??= readScript()));
+  return [script, setScript];
 }
 
 export function ScriptToggle({
