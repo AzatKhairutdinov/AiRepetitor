@@ -9,7 +9,7 @@
     "@airepetitor/formats": "workspace:*",
     "@xyflow/react": "^13.0.3",
     "better-auth": "^1.7.27",
-    "elkjs": "^0.12.1",
+    "elkjs": "^0.12.2",
     "react": "*",
     "react-dom": "*",
     "react-markdown": "^10.1.0",
