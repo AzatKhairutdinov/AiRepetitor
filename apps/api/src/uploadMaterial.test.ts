@@ -112,10 +112,13 @@ const models = {
   /** Every role answers DOWN while set. */
   down: false,
   calls: [] as Role[],
+  /** Every request, as the provider saw it. */
+  requests: [] as { role: Role; model: string; user: string }[],
   reset() {
     this.queued = {};
     this.down = false;
     this.calls = [];
+    this.requests = [];
   },
 };
 
@@ -124,6 +127,7 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   const url = input instanceof Request ? input.url : String(input);
   if (!url.startsWith(MODELS)) return realFetch(input, init);
   const body = JSON.parse(String(init?.body)) as {
+    model: string;
     messages: { role: string; content: string }[];
   };
   const system = body.messages.find((m) => m.role === "system")?.content ?? "";
@@ -131,6 +135,14 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   const role = ROLE_BY_HEADING[system.split("\n")[0]!.trim()];
   if (!role) throw new Error(`Unknown model role: ${system.slice(0, 80)}`);
   models.calls.push(role);
+  models.requests.push({
+    role,
+    model: body.model,
+    user: body.messages
+      .filter((m) => m.role !== "system")
+      .map((m) => m.content)
+      .join("\n"),
+  });
   const reply = models.down ? "DOWN" : (models.queued[role]?.shift() ?? DEFAULTS[role](user));
   if (reply === "DOWN") return new Response("unavailable", { status: 400 });
   return Response.json({
@@ -596,6 +608,53 @@ describe("Обработка", () => {
     expect(models.calls.indexOf("revise")).toBeLessThan(models.calls.indexOf("reviewDigest"));
   });
 
+  it("asks the Tutor again with the schema errors when the answer is outside the schema", async () => {
+    models.queued.digest = [JSON.stringify({ about: 1, map: [] }), digest()];
+    const learner = await signUp();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    // Both tries are one step; the Methodologist sees only the Digest that fits the schema.
+    expect(models.calls.slice(0, models.calls.indexOf("reviewDigest"))).toEqual(
+      expect.arrayContaining(["digest", "digest"]),
+    );
+    expect(models.calls.filter((r) => r === "reviewDigest")).toHaveLength(1);
+    expect(models.requests.filter((r) => r.role === "digest")[1]!.user).toContain(
+      "Ответ не по схеме",
+    );
+  });
+
+  it("takes the JSON out of text around it", async () => {
+    models.queued.digest = [`Вот Конспект:\n\n\`\`\`json\n${digest()}\n\`\`\`\nГотово.`];
+    const learner = await signUp();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    expect(models.calls.filter((r) => r === "digest")).toHaveLength(1);
+  });
+
+  it("checks length and plain Russian in Russian fields only", async () => {
+    const long = JSON.parse(digest());
+    // A Spanish example of 25 words passes: target-language text is not checked.
+    long.blocks[0].examples.push({
+      target: Array.from({ length: 25 }, () => "hablé").join(" ") + ".",
+      translation: "Я говорил.",
+    });
+    long.about = `${"Слово ".repeat(1250)}.`;
+    models.queued.digest = [JSON.stringify(long)];
+    const learner = await signUp();
+    await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+
+    // The remarks come before the Digest itself in the request.
+    const remarks = models.requests.find((r) => r.role === "revise")!.user.split("Конспект:\n")[0]!;
+    expect(remarks).toContain("Конспект длиннее 1200 слов");
+    expect(remarks).toContain("Предложение длиннее 20 слов");
+    expect(remarks).not.toContain("hablé hablé");
+  });
+
   it("runs a revision round when the Methodologist finds an error", async () => {
     models.queued.reviewDigest = [
       JSON.stringify({ passed: false, errors: [{ kind: "факт", quote: "-é", fix: "Уберите." }] }),
@@ -753,10 +812,317 @@ describe("Удаление и хранение", () => {
   });
 });
 
+// --- Textbook ---------------------------------------------------------------------------------
+
+/** A Textbook edit; lists left out are empty. */
+const edit = (operations: Record<string, unknown> = {}) =>
+  JSON.stringify({
+    createTopics: [],
+    createEntries: [],
+    updateEntries: [],
+    upsertAngles: [],
+    removeAngles: [],
+    links: [],
+    ...operations,
+  });
+const example = { target: "Hablé con Ana.", translation: "Я поговорил с Аней." };
+/** Creates Topic «Прошедшие времена» with Entry «Окончания» (E1) and its Angle. */
+const firstEdit = edit({
+  createTopics: [{ ref: "nt1", section: "grammar", title: "Прошедшие времена" }],
+  createEntries: [
+    {
+      ref: "ne1",
+      topic: "nt1",
+      title: "Окончания",
+      rule: ["У глаголов на -ar окончание -é."],
+      table: null,
+      examples: [example],
+    },
+  ],
+  upsertAngles: [{ entry: "ne1", heading: "Через таблицу", text: "Смотрим на окончание." }],
+});
+const NOT_ACCEPTED = JSON.stringify({
+  passed: false,
+  errors: [{ kind: "добавлено", quote: "Окончания", fix: "Уберите то, чего нет в Конспекте." }],
+});
+
+const textbookOf = (learner: Learner, profileId: string) =>
+  learner.json(`/profiles/${profileId}/textbook`);
+/** Entries of the Textbook as «title: Angle headings». */
+const entriesOf = async (learner: Learner, profileId: string) =>
+  (
+    (await textbookOf(learner, profileId)) as {
+      sections: {
+        topics: { entries: { title: string; angles: { heading: string }[] }[] }[];
+      }[];
+    }
+  ).sections.flatMap((s) =>
+    s.topics.flatMap((t) =>
+      t.entries.map((e) => `${e.title}: ${e.angles.map((a) => a.heading).join(", ")}`),
+    ),
+  );
+
+/** Every key anywhere in a JSON value. */
+const keysOf = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.flatMap(keysOf)
+    : value && typeof value === "object"
+      ? Object.entries(value).flatMap(([k, v]) => [k, ...keysOf(v)])
+      : [];
+
+/**
+ * Processes a Material again from the Source texts it has: a new run of its Workflow. The product
+ * has no button for it yet; the Textbook edit must handle it already (#62).
+ */
+async function processAgain(learner: Learner, materialId: string) {
+  const material = await materialOf(learner, materialId);
+  const instance = await workflows.create({ id: `material-${materialId}`, params: { materialId } });
+  for (const s of material.sources as { id: string }[])
+    await instance.sendEvent({ type: `source-${s.id}`, payload: {} });
+  await workflows.settle();
+}
+
+describe("Учебник", () => {
+  it("adds the Digest to the Textbook, says so in the Chat, and shows no sources", async () => {
+    models.queued.textbookEdit = [firstEdit];
+    const learner = await signUp();
+    const profileId = await profileOf(learner);
+    expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
+    const materialId = await upload(learner, profileId, ["lesson.txt"]);
+    await work();
+
+    expect(await materialOf(learner, materialId)).toMatchObject({
+      status: "digestReady",
+      textbookStatus: "done",
+    });
+    expect(await chatOf(learner, materialId)).toEqual([
+      "Реплика: Материал принят",
+      "Реплика: Исходник прочитан",
+      "Реплика: Конспект готов",
+      "Реплика: Учебник дополнен",
+    ]);
+    // The fallback line names the Entries; the fake model echoes only the event.
+    const chatRequest = models.requests.filter((r) => r.role === "chat").at(-1)!;
+    expect(chatRequest.user).toContain("«Окончания»");
+
+    const textbook = await textbookOf(learner, profileId);
+    expect(textbook.sections).toHaveLength(1);
+    expect(textbook.sections[0]).toMatchObject({
+      key: "grammar",
+      title: "Грамматика",
+      topics: [
+        {
+          title: "Прошедшие времена",
+          entries: [
+            {
+              title: "Окончания",
+              examples: [example],
+              angles: [{ heading: "Через таблицу", text: "Смотрим на окончание." }],
+              seeAlso: [],
+            },
+          ],
+        },
+      ],
+    });
+    // No Material, Source or timecode: only what the Learner reads.
+    expect(keysOf(textbook).filter((k) => /material|source|time|lesson/i.test(k))).toEqual([]);
+    expect(JSON.stringify(textbook)).not.toContain(materialId);
+    expect(await learner.json(`/materials/${materialId}/textbook-entries`)).toEqual({
+      items: [textbook.sections[0].topics[0].entries[0].id],
+    });
+  });
+
+  it("edits the Textbook on DeepSeek V4.1 Flash, without the Source texts", async () => {
+    models.queued.textbookEdit = [firstEdit];
+    const learner = await signUp();
+    await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+
+    const digestCall = models.requests.find((r) => r.role === "digest")!;
+    expect(digestCall.user).toContain(BODY);
+    const edits = models.requests.filter(
+      (r) => r.role === "textbookEdit" || r.role === "reviewTextbookEdit",
+    );
+    expect(edits.map((r) => r.role)).toEqual(["textbookEdit", "reviewTextbookEdit"]);
+    for (const r of edits) {
+      expect(r.model).toBe("deepseek-ai/DeepSeek-V4.1-Flash");
+      expect(r.user).not.toContain(BODY);
+      expect(r.user).toContain("Hablé con Ana."); // the Digest it works from
+    }
+    expect(models.requests.find((r) => r.role === "reviewDigest")!.model).toBe(
+      "Qwen/Qwen3.5-397B-A17B",
+    );
+  });
+
+  it("records role, step, model, tokens and price of every call; they add up", async () => {
+    models.queued.textbookEdit = [firstEdit];
+    const learner = await signUp();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+
+    const { results } = await env.DB.prepare(
+      "SELECT role, step, model, input_tokens AS input, output_tokens AS output, cost_micro_usd AS cost FROM model_call WHERE material_id = ?",
+    )
+      .bind(materialId)
+      .all<{
+        role: string;
+        step: string;
+        model: string;
+        input: number;
+        output: number;
+        cost: number;
+      }>();
+    expect(results).toHaveLength(models.calls.length);
+    expect(results.map((r) => `${r.role}:${r.step}`).sort()).toEqual(
+      [
+        "tutor:digest",
+        "methodologist:reviewDigest",
+        "tutor:textbookEdit",
+        "methodologist:reviewTextbookEdit",
+        ...Array.from({ length: 4 }, () => "tutor:chat"),
+      ].sort(),
+    );
+    for (const r of results) {
+      expect(r).toMatchObject({ input: 1000, output: 500 });
+      expect(r.cost).toBe(r.model.startsWith("Qwen") ? 1950 : 500);
+    }
+    const material = await env.DB.prepare(
+      "SELECT cost_micro_usd AS cost FROM material WHERE id = ?",
+    )
+      .bind(materialId)
+      .first<{ cost: number }>();
+    expect(material!.cost).toBe(results.reduce((sum, r) => sum + r.cost, 0));
+  });
+
+  it("leaves the Textbook as it was when the Methodologist does not accept, then «Повторить» adds it", async () => {
+    // Not accepted, revised, not accepted; the same after the automatic retry.
+    models.queued.textbookEdit = [firstEdit, firstEdit];
+    models.queued.reviewTextbookEdit = [NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED];
+    models.queued.textbookRevise = [firstEdit, firstEdit];
+    const learner = await signUp();
+    const profileId = await profileOf(learner);
+    const first = await upload(learner, profileId, ["one.txt"]);
+    await work();
+
+    expect(await materialOf(learner, first)).toMatchObject({
+      status: "digestReady",
+      textbookStatus: "failed",
+    });
+    expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
+    expect((await chatOf(learner, first)).slice(-2)).toEqual([
+      "Реплика: Учебник, повторю сам",
+      "Реплика: Учебник не дополнен",
+    ]);
+    expect((await learner.json(`/materials/${first}/digest`)).about).toBeTruthy();
+
+    // The next Material is not held up by it.
+    const second = await upload(learner, profileId, ["two.txt"]);
+    await work();
+    expect((await materialOf(learner, second)).textbookStatus).toBe("done");
+
+    models.queued.textbookEdit = [firstEdit];
+    const digests = models.calls.filter((r) => r === "digest").length;
+    expect((await learner.call(`/materials/${first}/retry`, post())).status).toBe(200);
+    await workflows.settle();
+    expect((await materialOf(learner, first)).textbookStatus).toBe("done");
+    expect(models.calls.filter((r) => r === "digest")).toHaveLength(digests);
+    expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
+  });
+
+  it("edits the Textbook one Material at a time, in upload order", async () => {
+    const learner = await signUp();
+    const profileId = await profileOf(learner);
+    const first = await upload(learner, profileId, ["first.txt"]);
+    const second = await upload(learner, profileId, ["second.txt"]);
+    const jobs = [(await claim())!, (await claim())!];
+    const byFile = (name: string) => jobs.find((j) => j.fileName === name)!;
+
+    // The second Digest is ready first; its Textbook edit still waits for the first.
+    models.queued.digest = [digest("Про второй материал."), digest("Про первый материал.")];
+    expect((await complete(byFile("second.txt"), "success")).status).toBe(204);
+    await workflows.settle();
+    expect(await materialOf(learner, second)).toMatchObject({
+      status: "digestReady",
+      textbookStatus: "pending",
+    });
+    expect(models.calls).not.toContain("textbookEdit");
+
+    expect((await complete(byFile("first.txt"), "success")).status).toBe(204);
+    await workflows.settle();
+    const order = models.requests
+      .filter((r) => r.role === "textbookEdit")
+      .map((r) => (r.user.includes("Про первый") ? "first" : "second"));
+    expect(order).toEqual(["first", "second"]);
+    for (const id of [first, second])
+      expect((await materialOf(learner, id)).textbookStatus).toBe("done");
+  });
+
+  it("takes a deleted Material out of the Textbook without the model", async () => {
+    const learner = await signUp();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [firstEdit];
+    const first = await upload(learner, profileId, ["one.txt"]);
+    await work();
+    // The second gives «Окончания» its own Angle and adds an Entry only it holds.
+    models.queued.textbookEdit = [
+      edit({
+        createEntries: [
+          {
+            ref: "ne1",
+            topic: "T1",
+            title: "Наречия времени",
+            rule: ["Ayer — вчера."],
+            table: null,
+            examples: [example],
+          },
+        ],
+        upsertAngles: [{ entry: "E1", heading: "Через время", text: "Смотрим, когда это было." }],
+      }),
+    ];
+    const second = await upload(learner, profileId, ["two.txt"]);
+    await work();
+    expect(await entriesOf(learner, profileId)).toEqual([
+      "Окончания: Через таблицу, Через время",
+      "Наречия времени: ",
+    ]);
+
+    const calls = models.calls.length;
+    expect((await learner.call(`/materials/${second}`, { method: "DELETE" })).status).toBe(204);
+    expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
+    expect(models.calls).toHaveLength(calls);
+
+    expect((await learner.call(`/materials/${first}`, { method: "DELETE" })).status).toBe(204);
+    expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
+  });
+
+  it("replaces the Angles of a Material processed again instead of adding second ones", async () => {
+    const learner = await signUp();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [firstEdit];
+    const materialId = await upload(learner, profileId, ["one.txt"]);
+    await work();
+
+    models.queued.digest = [digest("Новый пересказ урока.")];
+    models.queued.textbookEdit = [
+      edit({ upsertAngles: [{ entry: "E1", heading: "По-новому", text: "Иначе." }] }),
+    ];
+    await processAgain(learner, materialId);
+
+    expect((await learner.json(`/materials/${materialId}/digest`)).about).toBe(
+      "Новый пересказ урока.",
+    );
+    const request = models.requests.filter((r) => r.role === "textbookEdit").at(-1)!;
+    expect(request.user).toContain("# Прежний Конспект этого материала");
+    expect(request.user).toContain("(Ракурс этого материала)");
+    expect(await entriesOf(learner, profileId)).toEqual(["Окончания: По-новому"]);
+  });
+});
+
 describe("Команда", () => {
   it("closes the Team pages to a Learner without the role", async () => {
     const learner = await signUp();
     expect((await learner.call("/team/flows")).status).toBe(403);
     expect((await learner.call("/team/checks")).status).toBe(403);
+    expect((await learner.call("/team/costs")).status).toBe(403);
   });
 });
