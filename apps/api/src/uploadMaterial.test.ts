@@ -6,7 +6,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getPlatformProxy } from "wrangler";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CreatedMaterial, WorkerJob } from "../../../libs/contract/src/server/api.schemas.ts";
+import type {
+  CreatedMaterial,
+  MaterialCostList,
+  WorkerJob,
+} from "../../../libs/contract/src/server/api.schemas.ts";
 import type { Env } from "./env.ts";
 import app from "./index.ts";
 import { type ProcessingStep, runProcessing } from "./processing/run.ts";
@@ -109,6 +113,8 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
 const models = {
   /** Replies used before the defaults, per role, in order. */
   queued: {} as Partial<Record<Role, Reply[]>>,
+  /** Answers by the request, per role, used instead of the defaults. */
+  answers: {} as Partial<Record<Role, (user: string) => Reply>>,
   /** Every role answers DOWN while set. */
   down: false,
   calls: [] as Role[],
@@ -116,6 +122,7 @@ const models = {
   requests: [] as { role: Role; model: string; user: string }[],
   reset() {
     this.queued = {};
+    this.answers = {};
     this.down = false;
     this.calls = [];
     this.requests = [];
@@ -143,7 +150,9 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
       .map((m) => m.content)
       .join("\n"),
   });
-  const reply = models.down ? "DOWN" : (models.queued[role]?.shift() ?? DEFAULTS[role](user));
+  const reply = models.down
+    ? "DOWN"
+    : (models.queued[role]?.shift() ?? (models.answers[role] ?? DEFAULTS[role])(user));
   if (reply === "DOWN") return new Response("unavailable", { status: 400 });
   return Response.json({
     choices: [{ message: { content: reply } }],
@@ -299,14 +308,16 @@ interface Learner {
   json<T = any>(path: string, init?: RequestInit): Promise<T>;
 }
 
-async function signUp(): Promise<Learner> {
+/** A new account; `team` gives it the Team role, as `mise run team:grant` does. */
+async function signUp({ team = false } = {}): Promise<Learner> {
+  const email = `${crypto.randomUUID()}@example.com`;
   const res = await app.request(
     "/api/auth/sign-up/email",
     {
       method: "POST",
       headers: { "content-type": "application/json", origin: ORIGIN },
       body: JSON.stringify({
-        email: `${crypto.randomUUID()}@example.com`,
+        email,
         password: randomValue(),
         name: "Ученик",
       }),
@@ -314,6 +325,7 @@ async function signUp(): Promise<Learner> {
     env,
   );
   expect(res.status).toBe(200);
+  if (team) await env.DB.prepare("UPDATE user SET role = 'team' WHERE email = ?").bind(email).run();
   const cookie = res.headers
     .getSetCookie()
     .map((c) => c.split(";")[0])
@@ -616,9 +628,8 @@ describe("Обработка", () => {
 
     expect((await materialOf(learner, materialId)).status).toBe("digestReady");
     // Both tries are one step; the Methodologist sees only the Digest that fits the schema.
-    expect(models.calls.slice(0, models.calls.indexOf("reviewDigest"))).toEqual(
-      expect.arrayContaining(["digest", "digest"]),
-    );
+    const beforeReview = models.calls.slice(0, models.calls.indexOf("reviewDigest"));
+    expect(beforeReview.filter((r) => r === "digest")).toHaveLength(2);
     expect(models.calls.filter((r) => r === "reviewDigest")).toHaveLength(1);
     expect(models.requests.filter((r) => r.role === "digest")[1]!.user).toContain(
       "Ответ не по схеме",
@@ -934,16 +945,23 @@ describe("Учебник", () => {
 
   it("edits the Textbook on DeepSeek V4.1 Flash, without the Source texts", async () => {
     models.queued.textbookEdit = [firstEdit];
+    models.queued.reviewTextbookEdit = [NOT_ACCEPTED];
+    models.queued.textbookRevise = [firstEdit];
     const learner = await signUp();
     await upload(learner, await profileOf(learner), ["lesson.txt"]);
     await work();
 
     const digestCall = models.requests.find((r) => r.role === "digest")!;
     expect(digestCall.user).toContain(BODY);
-    const edits = models.requests.filter(
-      (r) => r.role === "textbookEdit" || r.role === "reviewTextbookEdit",
+    const edits = models.requests.filter((r) =>
+      ["textbookEdit", "textbookRevise", "reviewTextbookEdit"].includes(r.role),
     );
-    expect(edits.map((r) => r.role)).toEqual(["textbookEdit", "reviewTextbookEdit"]);
+    expect(edits.map((r) => r.role)).toEqual([
+      "textbookEdit",
+      "reviewTextbookEdit",
+      "textbookRevise",
+      "reviewTextbookEdit",
+    ]);
     for (const r of edits) {
       expect(r.model).toBe("deepseek-ai/DeepSeek-V4.1-Flash");
       expect(r.user).not.toContain(BODY);
@@ -960,20 +978,11 @@ describe("Учебник", () => {
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     await work();
 
-    const { results } = await env.DB.prepare(
-      "SELECT role, step, model, input_tokens AS input, output_tokens AS output, cost_micro_usd AS cost FROM model_call WHERE material_id = ?",
-    )
-      .bind(materialId)
-      .all<{
-        role: string;
-        step: string;
-        model: string;
-        input: number;
-        output: number;
-        cost: number;
-      }>();
-    expect(results).toHaveLength(models.calls.length);
-    expect(results.map((r) => `${r.role}:${r.step}`).sort()).toEqual(
+    const team = await signUp({ team: true });
+    const { items } = await team.json<MaterialCostList>("/team/costs");
+    const cost = items.find((m) => m.materialId === materialId)!;
+    expect(cost.calls).toHaveLength(models.calls.length);
+    expect(cost.calls.map((c) => `${c.role}:${c.step}`).sort()).toEqual(
       [
         "tutor:digest",
         "methodologist:reviewDigest",
@@ -982,16 +991,13 @@ describe("Учебник", () => {
         ...Array.from({ length: 4 }, () => "tutor:chat"),
       ].sort(),
     );
-    for (const r of results) {
-      expect(r).toMatchObject({ input: 1000, output: 500 });
-      expect(r.cost).toBe(r.model.startsWith("Qwen") ? 1950 : 500);
+    for (const c of cost.calls) {
+      expect(c).toMatchObject({ inputTokens: 1000, outputTokens: 500 });
+      expect(c.costMicroUsd).toBe(c.model.startsWith("Qwen") ? 1950 : 500);
     }
-    const material = await env.DB.prepare(
-      "SELECT cost_micro_usd AS cost FROM material WHERE id = ?",
-    )
-      .bind(materialId)
-      .first<{ cost: number }>();
-    expect(material!.cost).toBe(results.reduce((sum, r) => sum + r.cost, 0));
+    const sum = (xs: { costMicroUsd: number }[]) => xs.reduce((n, x) => n + x.costMicroUsd, 0);
+    expect(cost.costMicroUsd).toBe(sum(cost.calls));
+    expect(sum(cost.steps)).toBe(cost.costMicroUsd);
   });
 
   it("leaves the Textbook as it was when the Methodologist does not accept, then «Повторить» adds it", async () => {
@@ -1055,6 +1061,26 @@ describe("Учебник", () => {
     expect(order).toEqual(["first", "second"]);
     for (const id of [first, second])
       expect((await materialOf(learner, id)).textbookStatus).toBe("done");
+  });
+
+  it("goes on with the next Material's edit while the first one is not accepted", async () => {
+    models.answers.textbookEdit = () => firstEdit;
+    models.answers.textbookRevise = () => firstEdit;
+    models.answers.reviewTextbookEdit = (user) =>
+      user.includes("Про первый") ? NOT_ACCEPTED : PASSED;
+    models.queued.digest = [digest("Про первый материал."), digest("Про второй материал.")];
+    const learner = await signUp();
+    const profileId = await profileOf(learner);
+    const first = await upload(learner, profileId, ["first.txt"]);
+    const second = await upload(learner, profileId, ["second.txt"]);
+    await work();
+
+    expect((await materialOf(learner, first)).textbookStatus).toBe("failed");
+    expect((await materialOf(learner, second)).textbookStatus).toBe("done");
+    // Only the second Material's edit went in.
+    expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
+    const sources = await learner.json(`/materials/${first}/textbook-entries`);
+    expect(sources).toEqual({ items: [] });
   });
 
   it("takes a deleted Material out of the Textbook without the model", async () => {
