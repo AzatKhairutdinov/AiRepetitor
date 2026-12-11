@@ -10,8 +10,11 @@ import { parseJson } from "../models/chat.ts";
 import { methodologistModel } from "../models/roles.ts";
 import { ask, digestRules, fill, loadInput, sourcesBlock } from "./context.ts";
 
-/** Qwen reasons about a thousand tokens before it answers; leave plenty of room. */
-export const METHODOLOGIST_MAX_TOKENS = 8_000;
+/**
+ * Room for Qwen's reasoning and answer. On «Урок 1» it reasoned 7.5k tokens over a Digest and ran
+ * past 8k over a Textbook edit, which left the answer empty.
+ */
+export const METHODOLOGIST_MAX_TOKENS = 32_000;
 
 /** Finding kinds of the Digest review (content/methodologist/digest.md). */
 const DIGEST_KINDS: ReadonlySet<ReviewError["kind"]> = new Set([
