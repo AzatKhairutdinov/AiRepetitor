@@ -161,7 +161,7 @@ importers:
     dependencies:
       '@nx/devkit':
         specifier: '*'
-        version: 24.0.6(nx@24.0.6)
+        version: 24.1.0(nx@24.0.6)
 
 packages:
 
@@ -976,8 +976,8 @@ packages:
     resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
     engines: {node: '>= 20.19.0'}
 
-  '@nx/devkit@24.0.6':
-    resolution: {integrity: sha512-b/VfBRKLcjQm3w8m+tsQCpUIq8ChTiAghMFk2zgNDwXHFkQNblAA96Hm7a7+kbX2diPsQ7a1HpMXPp0iNbL6AA==}
+  '@nx/devkit@24.1.0':
+    resolution: {integrity: sha512-PTKU2Er+++6KBcNe6+RWUt/FYs6snrxRW/k8pPIv3dl6Lrp2eObdRjnq1r5zjvsjDvDJ/CYDesQ4hPgSnk9mQg==}
     peerDependencies:
       nx: '>= 23 <= 25 || ^24.0.0-0'
 
@@ -4553,7 +4553,7 @@ snapshots:
 
   '@noble/hashes@2.4.0': {}
 
-  '@nx/devkit@24.0.6(nx@24.0.6)':
+  '@nx/devkit@24.1.0(nx@24.0.6)':
     dependencies:
       ejs: 5.0.1
       minimatch: 11.0.11
