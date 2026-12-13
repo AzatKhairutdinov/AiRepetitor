@@ -355,3 +355,67 @@ describe("«Конспект»: fallback paths", () => {
     expect(run(materialDigest, start(), [{ type: "MODEL_FAILED" }]).snapshot.value).toBe("failed");
   });
 });
+
+describe("«Правка Учебника»: fallback paths", () => {
+  const start = () => startFlow(textbookEdit, { revisionRounds: 1 });
+  const drafted = { type: "DRAFTED", edit: emptyEdit };
+  const clean = { type: "CHECKED", violations: [] };
+  const violated = { type: "CHECKED", violations: ["Пункт длиннее 200 слов."] };
+  const accepted = { type: "REVIEWED", passed: true, errors: [] };
+  const notAccepted = { type: "REVIEWED", passed: false, errors: [factError] };
+
+  it("asks once more with the Entries it changed unseen, then goes on", () => {
+    const needs = { type: "NEEDS_ENTRIES", edit: emptyEdit, entries: ["id-1"] };
+    const widened = run(textbookEdit, start(), [needs]);
+    expect(widened.snapshot.value).toBe("drafting");
+    expect(widened.snapshot.context).toMatchObject({ extraEntries: ["id-1"], widened: true });
+    expect(run(textbookEdit, widened, [needs]).snapshot.value).toBe("codeChecks");
+  });
+
+  it(`sends remaining violations to review after ${MAX_CODE_FIXES} fixes by code`, () => {
+    const step = run(textbookEdit, start(), [
+      drafted,
+      ...Array.from({ length: MAX_CODE_FIXES }, () => [violated, drafted]).flat(),
+      violated,
+    ]);
+    expect(step.snapshot.value).toBe("reviewing");
+  });
+
+  it("does not apply an edit with Code Check violations left, even if the Methodologist passes it", () => {
+    const step = run(textbookEdit, start(), [
+      drafted,
+      ...Array.from({ length: MAX_CODE_FIXES }, () => [violated, drafted]).flat(),
+      violated,
+      accepted,
+    ]);
+    expect(step.snapshot.value).toBe("revising");
+  });
+
+  it("refuses to apply an edit not accepted after the revision round", () => {
+    const step = run(textbookEdit, start(), [
+      drafted,
+      clean,
+      notAccepted,
+      drafted,
+      clean,
+      notAccepted,
+    ]);
+    expect(step.snapshot.value).toBe("rejected");
+    expect(isFinal(step.snapshot)).toBe(true);
+  });
+
+  it("applies an accepted edit", () => {
+    const saving = run(textbookEdit, start(), [drafted, clean, accepted]);
+    expect(saving.snapshot.value).toBe("saving");
+    expect(run(textbookEdit, saving, [{ type: "SAVED", touched: [] }]).snapshot.value).toBe(
+      "saved",
+    );
+  });
+
+  it("fails when the model is unavailable", () => {
+    expect(run(textbookEdit, start(), [{ type: "MODEL_FAILED" }]).snapshot.value).toBe("failed");
+    expect(
+      run(textbookEdit, start(), [drafted, clean, { type: "MODEL_FAILED" }]).snapshot.value,
+    ).toBe("failed");
+  });
+});
