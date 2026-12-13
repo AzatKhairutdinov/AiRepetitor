@@ -23,7 +23,7 @@ run = ["pnpm install --frozen-lockfile"]
 
 # Tier 1: fast, runs on pre-commit (no network)
 [tasks."check:fast"]
-description = "Fast checks (pre-commit)"
+description = "Fast checks"
 run = [
   "rumdl check .",
   "typos",
@@ -34,7 +34,7 @@ run = [
   "pnpm exec oxfmt --check .",
 ]
 
-# Tier 2/3: full set, runs on pre-push and in CI
+# Tier 2/3: full set, runs in CI
 [tasks.check]
 description = "Everything CI runs"
 depends = ["check:fast"]
