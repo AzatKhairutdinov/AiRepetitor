@@ -11,5 +11,5 @@ DEEPINFRA_API_KEY=
 # TUTOR_BASE_URL=https://api.deepinfra.com/v1/openai
 # TUTOR_MODEL=deepseek-ai/DeepSeek-V4.1-Flash
 # METHODOLOGIST_MODEL=Qwen/Qwen3.5-397B-A17B
-# Methodologist of Textbook edits (a cheap model)
-# TEXTBOOK_METHODOLOGIST_MODEL=deepseek-ai/DeepSeek-V4.1-Flash
+# Methodologist of Textbook edits
+# TEXTBOOK_METHODOLOGIST_MODEL=Qwen/Qwen3.5-397B-A17B

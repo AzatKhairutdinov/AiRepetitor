@@ -17,10 +17,13 @@ export const methodologistModel = (env: Env): ModelConfig => ({
   apiKey: env.DEEPINFRA_API_KEY,
 });
 
-/** The Methodologist of Textbook edits: a cheap model, since it only compares the edit with a checked Digest. */
+/**
+ * The Methodologist of Textbook edits. The same model as for the Digest: on «Урок 1» DeepSeek V4.1
+ * Flash contradicted itself between rounds and never accepted an edit.
+ */
 export const textbookMethodologistModel = (env: Env): ModelConfig => ({
   baseUrl: env.TEXTBOOK_METHODOLOGIST_BASE_URL || DEEPINFRA,
-  model: env.TEXTBOOK_METHODOLOGIST_MODEL || "deepseek-ai/DeepSeek-V4.1-Flash",
+  model: env.TEXTBOOK_METHODOLOGIST_MODEL || "Qwen/Qwen3.5-397B-A17B",
   apiKey: env.DEEPINFRA_API_KEY,
 });
 
