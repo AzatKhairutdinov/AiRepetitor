@@ -1,5 +1,5 @@
 // One OpenAI-compatible Chat Completions client for every model. Only the common minimum:
-// messages, temperature, response_format json_object.
+// messages, temperature, max_tokens, response_format json_object or a strict json_schema.
 import { costMicroUsd } from "./prices.ts";
 
 export interface ModelConfig {
@@ -17,6 +17,8 @@ export interface ChatResult {
   text: string;
   inputTokens: number;
   outputTokens: number;
+  /** Part of outputTokens spent reasoning, when the provider reports it. */
+  reasoningTokens: number;
   /** Cost of this call in millionths of a dollar. */
   costMicroUsd: number;
 }
@@ -30,10 +32,25 @@ const RETRY_PAUSES_MS = [1000, 4000, 16000];
 const retryable = (status: number) => status === 429 || status >= 500;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+export interface ChatOptions {
+  /** `true`: any JSON object; a `json_schema` value: an answer in exactly that schema. */
+  json?: boolean | { name: string; strict: boolean; schema: unknown };
+  temperature?: number;
+  /** Room for the answer, reasoning included. */
+  maxTokens?: number;
+}
+
+const responseFormat = (json: ChatOptions["json"]) =>
+  !json
+    ? {}
+    : json === true
+      ? { response_format: { type: "json_object" } }
+      : { response_format: { type: "json_schema", json_schema: json } };
+
 export async function chat(
   config: ModelConfig,
   messages: ChatMessage[],
-  options: { json?: boolean; temperature?: number } = {},
+  options: ChatOptions = {},
 ): Promise<ChatResult> {
   let lastError = "";
   for (let attempt = 0; attempt <= RETRY_PAUSES_MS.length; attempt++) {
@@ -50,7 +67,8 @@ export async function chat(
           model: config.model,
           messages,
           temperature: options.temperature ?? 0.2,
-          ...(options.json ? { response_format: { type: "json_object" } } : {}),
+          ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
+          ...responseFormat(options.json),
         }),
       });
     } catch (error) {
@@ -64,7 +82,11 @@ export async function chat(
     }
     const body = (await res.json()) as {
       choices?: { message?: { content?: string | null } }[];
-      usage?: { prompt_tokens?: number; completion_tokens?: number };
+      usage?: {
+        prompt_tokens?: number;
+        completion_tokens?: number;
+        completion_tokens_details?: { reasoning_tokens?: number | null } | null;
+      };
     };
     const text = body.choices?.[0]?.message?.content ?? "";
     if (!text.trim()) {
@@ -77,6 +99,7 @@ export async function chat(
       text,
       inputTokens,
       outputTokens,
+      reasoningTokens: body.usage?.completion_tokens_details?.reasoning_tokens ?? 0,
       costMicroUsd: costMicroUsd(config.model, inputTokens, outputTokens),
     };
   }

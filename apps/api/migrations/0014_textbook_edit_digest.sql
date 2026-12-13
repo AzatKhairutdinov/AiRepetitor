@@ -1,0 +1,1 @@
+ALTER TABLE `textbook_edit` ADD `digest` text;

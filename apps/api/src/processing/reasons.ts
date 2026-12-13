@@ -5,7 +5,8 @@ import type { MaterialFailure } from "@airepetitor/flows";
 export const FAILURE_REASON: Record<MaterialFailure, string> = {
   noSourceRead: "Не удалось прочитать ни один файл",
   tutorUnavailable: "Репетитор сейчас недоступен",
+  processingBroke: "Не удалось обработать материал",
 };
 
-/** A wait that timed out or a step that kept failing. */
-export const PROCESSING_BROKE = "Не удалось обработать материал";
+/** A wait that timed out or a step that kept failing, where the machine could not take it. */
+export const PROCESSING_BROKE = FAILURE_REASON.processingBroke;

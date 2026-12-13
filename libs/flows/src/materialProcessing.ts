@@ -1,46 +1,52 @@
 import { assign, setup } from "xstate";
 import { type StateMeta, WAITS_FOR_LEARNER } from "./meta.ts";
-import type { ProposedTopic, ReviewError } from "./review.ts";
 
 /** Bump when states or context change shape; stored next to each snapshot in D1. */
-export const MATERIAL_PROCESSING_VERSION = 4;
+export const MATERIAL_PROCESSING_VERSION = 8;
 
 export interface MaterialProcessingInput {
   sourceIds: string[];
-  /** Revision rounds (setting REVISION_ROUNDS); a wrong Topic split costs one round. */
+  /** Revision rounds of the Digest (setting REVISION_ROUNDS). */
   revisionRounds: number;
 }
 
 /** Why a Material ended in «ошибка». */
-export type MaterialFailure = "noSourceRead" | "tutorUnavailable";
+export type MaterialFailure = "noSourceRead" | "tutorUnavailable" | "processingBroke";
+
+/** Automatic retries after PROCESSING_BROKE before the Learner gets «Повторить». */
+export const MAX_AUTO_RETRIES = 1;
+
+/** Pause before an automatic retry, in minutes. */
+export const AUTO_RETRY_MINUTES = 10;
 
 export interface MaterialProcessingContext {
   /** Sources whose extraction result the flow still waits for. */
   awaiting: string[];
   extracted: string[];
   failed: string[];
-  /** The Tutor's latest split, until it is committed. */
-  proposal: ProposedTopic[];
-  /** Methodologist findings on the last split, for the Tutor's next try. */
-  topicErrors: ReviewError[];
-  topicRounds: number;
   revisionRounds: number;
-  topicCount: number;
   failure: MaterialFailure | null;
-  /** The state a model failure happened in; «Повторить» goes back there. */
+  /** The state a model failure or PROCESSING_BROKE happened in; a retry goes back there. */
   failedAt: RetryPoint | null;
+  /** «done» once the Textbook edit went in. A failed edit never fails the Material. */
+  textbook: "done" | null;
+  /** Automatic retries since the last step that went through or the last «Повторить». */
+  autoRetries: number;
 }
 
-/** States «Повторить» can return to after a model failure. */
-export type RetryPoint = "splittingTopics" | "reviewingTopics" | "digests";
+/** States a retry can return to: after a model failure or PROCESSING_BROKE. */
+export type RetryPoint = "extracting" | "digest";
 
 export type MaterialProcessingEvent =
   | { type: "SOURCE_DONE"; sourceId: string; ok: boolean }
-  | { type: "TOPICS_SPLIT"; topics: ProposedTopic[] }
-  | { type: "TOPICS_REVIEWED"; passed: boolean; errors: ReviewError[] }
-  | { type: "TOPICS_COMMITTED"; count: number }
-  | { type: "DIGESTS_DONE" }
+  | { type: "DIGEST_DONE" }
+  /** The «Правка Учебника» flow ended: applied, or not (not accepted, or the model failed). */
+  | { type: "TEXTBOOK_DONE"; applied: boolean }
   | { type: "MODEL_FAILED" }
+  /** A step kept failing or a wait timed out outside the machine (the Workflow caught it). */
+  | { type: "PROCESSING_BROKE" }
+  /** The pause before the automatic retry is over. */
+  | { type: "AUTO_RETRY" }
   /**
    * «Повторить». With `sourceIds`: re-extract these failed Sources, or (none) go on from the
    * failed step. Without: the Learner's «Повторить» on the Material, see `sourcesToReextract`.
@@ -48,14 +54,15 @@ export type MaterialProcessingEvent =
   | { type: "RETRY"; sourceIds?: string[] };
 
 /**
- * Failed Sources a RETRY extracts again. Once the Topics are committed, a new Source text could
- * not change them, so none is. «Повторить» on the Material re-extracts only when none was read.
+ * Failed Sources a RETRY extracts again. Once the Digest is being written from the Source texts
+ * that were read, a new one could not change it, so none is. «Повторить» on the Material
+ * re-extracts only when none was read.
  */
 function sourcesToReextract(
   context: MaterialProcessingContext,
   sourceIds: string[] | undefined,
 ): string[] {
-  if (context.failedAt === "digests") return [];
+  if (context.failedAt === "digest") return [];
   if (sourceIds) return sourceIds.filter((id) => context.failed.includes(id));
   return context.failure === "noSourceRead" ? context.failed : [];
 }
@@ -70,34 +77,32 @@ export const materialProcessing = setup({
   actions: {
     /** Workflow: one extraction job per Source. */
     enqueueExtraction: () => {},
-    /** Workflow: the Tutor splits the Source texts into Topics (with the last findings, if any). */
-    splitTopics: () => {},
-    /** Workflow: the Methodologist checks the split against the Profile's Topics. */
-    reviewTopics: () => {},
-    /** Workflow: store the split as Topics of the Profile and of this Material. */
-    commitTopics: () => {},
-    /** Workflow: one «Конспект темы» flow per Topic of this Material. */
-    writeDigests: () => {},
+    /** Workflow: the «Конспект» flow of this Material. */
+    writeDigest: () => {},
+    /**
+     * Workflow: the Digest is shown; once the Profile's Textbook queue gives this Material its
+     * turn, the «Правка Учебника» flow.
+     */
+    editTextbook: () => {},
+    /** Workflow: sleep AUTO_RETRY_MINUTES, then AUTO_RETRY. */
+    pauseBeforeRetry: () => {},
+    textbookDone: assign({ textbook: "done" as const }),
     recordSource: assign(({ context, event }) => {
       if (event.type !== "SOURCE_DONE" || !context.awaiting.includes(event.sourceId)) return {};
       return {
+        autoRetries: event.ok ? 0 : context.autoRetries,
         awaiting: context.awaiting.filter((id) => id !== event.sourceId),
         extracted: event.ok ? [...context.extracted, event.sourceId] : context.extracted,
         failed: event.ok ? context.failed : [...context.failed, event.sourceId],
       };
     }),
-    keepProposal: assign(({ event }) =>
-      event.type === "TOPICS_SPLIT" ? { proposal: event.topics } : {},
-    ),
-    keepTopicErrors: assign(({ context, event }) =>
-      event.type === "TOPICS_REVIEWED"
-        ? { topicErrors: event.errors, topicRounds: context.topicRounds + 1 }
-        : {},
-    ),
-    recordTopics: assign(({ event }) =>
-      event.type === "TOPICS_COMMITTED" ? { topicCount: event.count } : {},
-    ),
     noSourceRead: assign({ failure: "noSourceRead" as const, failedAt: null }),
+    processingBroke: assign((_, params: { at: RetryPoint }) => ({
+      failure: "processingBroke" as const,
+      failedAt: params.at,
+    })),
+    resetAutoRetries: assign({ autoRetries: 0 }),
+    countAutoRetry: assign(({ context }) => ({ autoRetries: context.autoRetries + 1 })),
     tutorUnavailable: assign((_, params: { at: RetryPoint }) => ({
       failure: "tutorUnavailable" as const,
       failedAt: params.at,
@@ -106,6 +111,7 @@ export const materialProcessing = setup({
       if (event.type !== "RETRY") return {};
       const reextract = sourcesToReextract(context, event.sourceIds);
       return {
+        autoRetries: 0,
         awaiting: reextract,
         failed: context.failed.filter((id) => !reextract.includes(id)),
         failure: null,
@@ -117,12 +123,11 @@ export const materialProcessing = setup({
   guards: {
     noneExtracted: ({ context }) => context.awaiting.length === 0 && context.extracted.length === 0,
     allFinished: ({ context }) => context.awaiting.length === 0,
-    noTopics: ({ event }) => event.type === "TOPICS_SPLIT" && event.topics.length === 0,
-    splitPassed: ({ event }) => event.type === "TOPICS_REVIEWED" && event.passed,
-    roundsLeft: ({ context }) => context.topicRounds < context.revisionRounds,
     retriesSources: ({ context, event }) =>
       event.type === "RETRY" && sourcesToReextract(context, event.sourceIds).length > 0,
     failedAt: ({ context }, params: { at: RetryPoint }) => context.failedAt === params.at,
+    autoRetryLeft: ({ context }) => context.autoRetries < MAX_AUTO_RETRIES,
+    applied: ({ event }) => event.type === "TEXTBOOK_DONE" && event.applied,
   },
 }).createMachine({
   id: "materialProcessing",
@@ -131,19 +136,32 @@ export const materialProcessing = setup({
     awaiting: [...input.sourceIds],
     extracted: [],
     failed: [],
-    proposal: [],
-    topicErrors: [],
-    topicRounds: 0,
     revisionRounds: input.revisionRounds,
-    topicCount: 0,
     failure: null,
     failedAt: null,
+    textbook: null,
+    autoRetries: 0,
   }),
   states: {
     extracting: {
       meta: { owner: "worker", title: "Извлечение текста из Исходников" } satisfies StateMeta,
       entry: "enqueueExtraction",
-      on: { SOURCE_DONE: { actions: "recordSource" } },
+      on: {
+        SOURCE_DONE: { actions: "recordSource" },
+        PROCESSING_BROKE: [
+          {
+            guard: "autoRetryLeft",
+            target: "retrying",
+            actions: [{ type: "processingBroke", params: { at: "extracting" } }, "countAutoRetry"],
+            description: "первый сбой подряд",
+          },
+          {
+            target: "failed",
+            actions: { type: "processingBroke", params: { at: "extracting" } },
+            description: "сбой снова",
+          },
+        ],
+      },
       always: [
         {
           guard: "noneExtracted",
@@ -153,68 +171,106 @@ export const materialProcessing = setup({
         },
         {
           guard: "allFinished",
-          target: "splittingTopics",
+          target: "digest",
           description: "все Исходники обработаны",
         },
       ],
     },
-    splittingTopics: {
-      meta: { owner: "tutor", title: "Деление на Темы" } satisfies StateMeta,
-      entry: "splitTopics",
+    digest: {
+      meta: { owner: "system", title: "Конспект Материала" } satisfies StateMeta,
+      entry: "writeDigest",
       on: {
-        TOPICS_SPLIT: [
-          { guard: "noTopics", target: "noTopics", description: "учебного содержания нет" },
-          { target: "reviewingTopics", actions: "keepProposal" },
-        ],
+        DIGEST_DONE: { target: "textbook", actions: "resetAutoRetries" },
         MODEL_FAILED: {
           target: "failed",
-          actions: { type: "tutorUnavailable", params: { at: "splittingTopics" } },
+          actions: { type: "tutorUnavailable", params: { at: "digest" } },
         },
-      },
-    },
-    reviewingTopics: {
-      meta: { owner: "methodologist", title: "Проверка деления на Темы" } satisfies StateMeta,
-      entry: "reviewTopics",
-      on: {
-        TOPICS_REVIEWED: [
-          { guard: "splitPassed", target: "committingTopics", description: "деление верное" },
+        PROCESSING_BROKE: [
           {
-            guard: "roundsLeft",
-            target: "splittingTopics",
-            actions: "keepTopicErrors",
-            description: "ошибка «тема», есть круг правки",
+            guard: "autoRetryLeft",
+            target: "retrying",
+            actions: [{ type: "processingBroke", params: { at: "digest" } }, "countAutoRetry"],
+            description: "первый сбой подряд",
           },
-          { target: "committingTopics", description: "круги правки кончились" },
+          {
+            target: "failed",
+            actions: { type: "processingBroke", params: { at: "digest" } },
+            description: "сбой снова",
+          },
         ],
-        MODEL_FAILED: {
-          target: "failed",
-          actions: { type: "tutorUnavailable", params: { at: "reviewingTopics" } },
-        },
       },
     },
-    committingTopics: {
-      meta: { owner: "code", title: "Сохранение Тем" } satisfies StateMeta,
-      entry: "commitTopics",
-      on: { TOPICS_COMMITTED: { target: "digests", actions: "recordTopics" } },
-    },
-    digests: {
-      meta: { owner: "system", title: "Конспекты по Темам" } satisfies StateMeta,
-      entry: "writeDigests",
+    textbook: {
+      meta: { owner: "system", title: "Правка Учебника, по очереди Профиля" } satisfies StateMeta,
+      entry: "editTextbook",
+      // The Digest is shown already: an edit that did not go in never fails the Material.
       on: {
-        DIGESTS_DONE: "done",
-        MODEL_FAILED: {
-          target: "failed",
-          actions: { type: "tutorUnavailable", params: { at: "digests" } },
-        },
+        TEXTBOOK_DONE: [
+          {
+            guard: "applied",
+            target: "done",
+            actions: "textbookDone",
+            description: "правка внесена",
+          },
+          {
+            guard: "autoRetryLeft",
+            target: "textbookRetrying",
+            actions: "countAutoRetry",
+            description: "не внесена, первый раз подряд",
+          },
+          { target: "textbookFailed", description: "не внесена снова" },
+        ],
+        PROCESSING_BROKE: [
+          {
+            guard: "autoRetryLeft",
+            target: "textbookRetrying",
+            actions: "countAutoRetry",
+            description: "первый сбой подряд",
+          },
+          { target: "textbookFailed", description: "сбой снова" },
+        ],
+      },
+    },
+    textbookRetrying: {
+      meta: {
+        owner: "system",
+        title: `Учебник не дополнен, повторю через ${AUTO_RETRY_MINUTES} минут`,
+      } satisfies StateMeta,
+      entry: "pauseBeforeRetry",
+      on: { AUTO_RETRY: "textbook" },
+    },
+    textbookFailed: {
+      // Not final: waits for «Повторить»; the Material stays readable with its Digest.
+      tags: [WAITS_FOR_LEARNER],
+      meta: {
+        owner: "system",
+        title: "Учебник не дополнен, кнопка «Повторить»",
+      } satisfies StateMeta,
+      on: {
+        RETRY: { target: "textbook", actions: "resetAutoRetries", description: "правка заново" },
       },
     },
     done: {
       type: "final",
-      meta: { owner: "system", title: "Темы готовы" } satisfies StateMeta,
+      meta: { owner: "system", title: "Конспект готов" } satisfies StateMeta,
     },
-    noTopics: {
-      type: "final",
-      meta: { owner: "system", title: "Без тем" } satisfies StateMeta,
+    retrying: {
+      meta: {
+        owner: "system",
+        title: `Сбой, повторю через ${AUTO_RETRY_MINUTES} минут`,
+      } satisfies StateMeta,
+      entry: "pauseBeforeRetry",
+      on: {
+        AUTO_RETRY: [
+          {
+            guard: { type: "failedAt", params: { at: "digest" } },
+            target: "digest",
+            actions: "clearFailure",
+            description: "с Конспекта",
+          },
+          { target: "extracting", actions: "clearFailure", description: "с извлечения" },
+        ],
+      },
     },
     failed: {
       // Not final: the Processing stops here and waits for «Повторить» from the Learner.
@@ -229,22 +285,16 @@ export const materialProcessing = setup({
             description: "повторить упавшие Исходники",
           },
           {
-            guard: { type: "failedAt", params: { at: "splittingTopics" } },
-            target: "splittingTopics",
-            actions: "clearFailure",
-            description: "с деления на Темы",
+            guard: { type: "failedAt", params: { at: "digest" } },
+            target: "digest",
+            actions: ["clearFailure", "resetAutoRetries"],
+            description: "с Конспекта",
           },
           {
-            guard: { type: "failedAt", params: { at: "reviewingTopics" } },
-            target: "reviewingTopics",
-            actions: "clearFailure",
-            description: "с проверки деления",
-          },
-          {
-            guard: { type: "failedAt", params: { at: "digests" } },
-            target: "digests",
-            actions: "clearFailure",
-            description: "с Конспектов",
+            guard: { type: "failedAt", params: { at: "extracting" } },
+            target: "extracting",
+            actions: ["clearFailure", "resetAutoRetries"],
+            description: "с извлечения",
           },
         ],
       },
@@ -260,6 +310,9 @@ export function awaitedEvent(context: MaterialProcessingContext): string | null 
 
 /** Workflow event type that wakes a Processing waiting in «Ошибка» after «Повторить». */
 export const RETRY_EVENT_TYPE = "retry";
+
+/** Workflow event type: the Profile's Textbook queue gave this Material its turn. */
+export const TEXTBOOK_TURN_EVENT_TYPE = "textbook-turn";
 
 /** Workflow event type carrying one Source's extraction result. */
 export const sourceDoneEventType = (sourceId: string) => `source-${sourceId}`;

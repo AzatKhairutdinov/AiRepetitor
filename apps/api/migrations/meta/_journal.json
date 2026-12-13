@@ -71,6 +71,48 @@
       "when": 1795705511559,
       "tag": "0009_skinny_jasper_sitwell",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796649654482,
+      "tag": "0010_slippery_catseye",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796657660125,
+      "tag": "0011_cheerful_green_goblin",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796736498727,
+      "tag": "0012_remove_topic_digests",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796753337953,
+      "tag": "0013_textbook",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1796754338469,
+      "tag": "0014_textbook_edit_digest",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1796759566500,
+      "tag": "0015_textbook_queued_at",
+      "breakpoints": true
     }
   ]
 }

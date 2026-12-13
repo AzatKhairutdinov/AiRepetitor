@@ -12,7 +12,7 @@ import {
   GetSourceTextResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { getSourceText } from "../topics.ts";
+import { getSourceText } from "../sourceTexts.ts";
 import { currentUserId, unauthorized } from "../session.ts";
 
 const factory = createFactory();

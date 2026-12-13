@@ -1,6 +1,7 @@
 import { checkFile } from "@airepetitor/formats";
 import {
   MATERIAL_PROCESSING_VERSION,
+  RETRY_EVENT_TYPE,
   type MaterialProcessingContext,
   type PersistedFlow,
   advanceFlow,
@@ -11,6 +12,7 @@ import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
   CreateMaterialRequest,
   CreatedMaterial,
+  Digest,
   Material,
   MaterialStatus,
   MaterialSummary,
@@ -18,21 +20,21 @@ import type {
   Source,
   SourceKind,
   SourceStatus,
-  TopicMark,
+  TextbookStatus,
 } from "../../../libs/contract/src/server/api.schemas.ts";
 import {
   material,
+  materialDigest,
   materialFlow,
-  materialTopic,
   message,
   profile,
   source,
   sourceText,
-  topic,
 } from "./db/schema.ts";
 import type { Env } from "./env.ts";
-import { instanceId, startNextMaterial } from "./processing/queue.ts";
+import { instanceId, startQueuedMaterials, takeTextbookTurn } from "./processing/queue.ts";
 import type { Storage } from "./storage.ts";
+import { forgetMaterialStatements } from "./textbook.ts";
 
 /** A write link outlives a slow 1 GB upload. */
 const WRITE_LINK_TTL_SECONDS = 6 * 60 * 60;
@@ -45,6 +47,7 @@ const toSummary = (row: MaterialRow): MaterialSummary => ({
   profileId: row.profileId,
   ...(row.title ? { title: row.title } : {}),
   status: row.status as MaterialStatus,
+  ...(row.textbookStatus ? { textbookStatus: row.textbookStatus as TextbookStatus } : {}),
   createdAt: row.createdAt.toISOString(),
 });
 
@@ -85,17 +88,10 @@ async function withSources(d: DrizzleD1Database, row: MaterialRow): Promise<Mate
     .from(source)
     .where(eq(source.materialId, row.id))
     .orderBy(asc(source.position));
-  const topics = await d
-    .select({ id: topic.id, title: topic.title, mark: materialTopic.mark })
-    .from(materialTopic)
-    .innerJoin(topic, eq(topic.id, materialTopic.topicId))
-    .where(eq(materialTopic.materialId, row.id))
-    .orderBy(asc(materialTopic.position));
   return {
     ...toSummary(row),
     ...(row.errorReason ? { errorReason: row.errorReason } : {}),
     sources: sources.map(toSource),
-    topics: topics.map((t) => ({ ...t, mark: t.mark as TopicMark })),
   };
 }
 
@@ -114,6 +110,26 @@ export async function getMaterial(env: Env, userId: string, materialId: string) 
   const d = db(env);
   const row = await ownedMaterial(d, userId, materialId);
   return row ? withSources(d, row) : null;
+}
+
+/** The Digest of an owned Material; null when the Material is not the user's or has none yet. */
+export async function getDigest(
+  env: Env,
+  userId: string,
+  materialId: string,
+): Promise<Digest | null> {
+  const d = db(env);
+  if (!(await ownedMaterial(d, userId, materialId))) return null;
+  return storedDigest(env, materialId);
+}
+
+/** The saved Digest of a Material, or null before Processing saved one. */
+export async function storedDigest(env: Env, materialId: string): Promise<Digest | null> {
+  const [row] = await db(env)
+    .select({ digest: materialDigest.digest })
+    .from(materialDigest)
+    .where(eq(materialDigest.materialId, materialId));
+  return row ? (JSON.parse(row.digest) as Digest) : null;
 }
 
 /** The Chat of an owned Material, oldest first; null when the Material is not the user's. */
@@ -222,13 +238,16 @@ export async function confirmUpload(
       };
     }
   }
-  // Uploaded, then straight into the Profile queue.
+  // Uploaded, then Processing starts; the Material takes its place in the Textbook queue now.
   await d.batch([
     d.update(source).set({ status: "uploaded" }).where(eq(source.materialId, materialId)),
-    d.update(material).set({ status: "queued" }).where(eq(material.id, materialId)),
+    d
+      .update(material)
+      .set({ status: "queued", textbookStatus: "pending", textbookQueuedAt: new Date() })
+      .where(eq(material.id, materialId)),
   ]);
   try {
-    await startNextMaterial(env, row.profileId);
+    await startQueuedMaterials(env, row.profileId);
   } catch (error) {
     // The Material stays queued; the next upload or finish in this Profile starts it.
     console.error("Could not start processing", row.id, error);
@@ -257,9 +276,9 @@ async function waitingFlow(d: DrizzleD1Database, row: MaterialRow) {
 }
 
 /**
- * Asks the machine what «Повторить» does and, if it goes on, marks the Sources it re-extracts
- * and puts the Material back in the Profile queue (the queue wakes the waiting Workflow).
- * The Workflow sends the same RETRY again, with the Sources marked here.
+ * Asks the machine what «Повторить» does and, if it goes on, marks the Sources it re-extracts,
+ * queues the Material again and wakes its waiting Workflow. The Material takes its place in the
+ * Textbook queue again. The Workflow sends the same RETRY again, with the Sources marked here.
  */
 async function retry(
   env: Env,
@@ -281,11 +300,19 @@ async function retry(
     return {
       ok: false,
       error: "conflict",
-      message: "Темы уже разделены, этот файл в них не попадёт. Нажмите «Повторить» у Материала",
+      message:
+        "Конспект уже пишется по прочитанным файлам, этот в него не попадёт. Нажмите «Повторить» у Материала",
     };
   }
   await d.batch([
-    d.update(material).set({ status: "queued", errorReason: null }).where(eq(material.id, row.id)),
+    d
+      .update(material)
+      .set({
+        status: "queued",
+        errorReason: null,
+        textbookStatus: "pending",
+      })
+      .where(eq(material.id, row.id)),
     ...(reextract.length > 0
       ? [
           d
@@ -296,7 +323,7 @@ async function retry(
       : []),
   ]);
   try {
-    await startNextMaterial(env, row.profileId);
+    await startQueuedMaterials(env, row.profileId);
   } catch (error) {
     // The Material stays queued; the next upload or finish in this Profile wakes it.
     console.error("Could not resume processing", row.id, error);
@@ -314,11 +341,80 @@ export async function retryMaterial(
   const d = db(env);
   const row = await ownedMaterial(d, userId, materialId);
   if (!row) return { ok: false, error: "notFound" };
-  // A second press while the Material waits for its Profile changes nothing.
+  // A second press while the Material waits to be started again changes nothing.
   if (row.status === "queued" && (await waitingFlow(d, row))) {
     return { ok: true, material: await withSources(d, row) };
   }
+  if (row.status === "digestReady") return retryTextbook(env, d, row);
   return retry(env, d, row, undefined);
+}
+
+/**
+ * «Повторить» of a Textbook edit that did not go in: only the edit runs again, from the saved
+ * Digest, and it takes the last place in the Profile's Textbook queue. The Workflow waiting in
+ * «Учебник не дополнен» is woken and checks the status set here.
+ */
+async function retryTextbook(
+  env: Env,
+  d: DrizzleD1Database,
+  row: MaterialRow,
+): Promise<RetryResult> {
+  // A second press while the edit waits for its turn changes nothing.
+  if (row.textbookStatus === "pending") return { ok: true, material: await withSources(d, row) };
+  const [flow] = await d.select().from(materialFlow).where(eq(materialFlow.materialId, row.id));
+  const waiting =
+    row.textbookStatus === "failed" &&
+    flow?.machineVersion === MATERIAL_PROCESSING_VERSION &&
+    (JSON.parse(flow.snapshot) as PersistedFlow).value === "textbookFailed";
+  if (!waiting)
+    return {
+      ok: false,
+      error: "conflict",
+      message:
+        row.textbookStatus === "failed"
+          ? "Для этого материала повторить нельзя: его обработали по старой схеме"
+          : "Учебник уже дополнен",
+    };
+  const queuedAt = new Date();
+  const [taken] = await d
+    .update(material)
+    .set({ textbookStatus: "pending", textbookQueuedAt: queuedAt })
+    .where(and(eq(material.id, row.id), eq(material.textbookStatus, "failed")))
+    .returning({ id: material.id });
+  // Another press got here first and woke the edit already.
+  if (!taken) return currentMaterial(d, row.id);
+  try {
+    await (
+      await env.PROCESSING.get(instanceId(row.id))
+    ).sendEvent({
+      type: RETRY_EVENT_TYPE,
+      payload: {},
+    });
+  } catch (error) {
+    // Without the wake nothing would run: show «Не получилось» again, so it can be pressed again.
+    // Only this press's own mark goes back: a running edit must keep its place.
+    await d
+      .update(material)
+      .set({ textbookStatus: "failed" })
+      .where(
+        and(
+          eq(material.id, row.id),
+          eq(material.textbookStatus, "pending"),
+          eq(material.textbookQueuedAt, queuedAt),
+        ),
+      );
+    console.error("Could not resume the Textbook edit", row.id, error);
+    return { ok: false, error: "conflict", message: "Не получилось запустить, попробуйте ещё раз" };
+  }
+  return currentMaterial(d, row.id);
+}
+
+/** The Material as it is now; it may have been deleted meanwhile. */
+async function currentMaterial(d: DrizzleD1Database, id: string): Promise<RetryResult> {
+  const [current] = await d.select().from(material).where(eq(material.id, id));
+  return current
+    ? { ok: true, material: await withSources(d, current) }
+    : { ok: false, error: "notFound" };
 }
 
 /** «Повторить» for one failed Source of a Material in «Ошибка». */
@@ -351,14 +447,13 @@ const R2_DELETE_BATCH = 1000;
  * A Material can be deleted once Processing ended. Not while uploading either: the browser may
  * still PUT files the delete could no longer find.
  */
-const DELETABLE = new Set<MaterialStatus>(["topicsReady", "noTopics", "failed"]);
+const DELETABLE = new Set<MaterialStatus>(["digestReady", "failed"]);
 
 export type DeleteResult = "ok" | "notFound" | "busy";
 
 /**
- * Deletes a Material: D1 rows go first (Sources, Source texts, jobs, Chat, Material–Topic links,
- * Check Reports and flow records cascade), then its files. Topics and Digest versions stay; their
- * labels of this Material's Sources then show «материал удалён».
+ * Deletes a Material: D1 rows go first (Sources, Source texts, jobs, its Digest, Chat, Check
+ * Reports, flow records and its part of the Textbook), then its files.
  */
 export async function deleteMaterial(
   env: Env,
@@ -386,28 +481,39 @@ export async function deleteMaterial(
     ...(f.audio ? [f.audio] : []),
   ]);
 
+  // The Material leaves the Textbook in the same transaction: its Angles and source marks go by
+  // cascade, then Entries and Topics nothing else holds. No model is called. A Textbook edit of
+  // this Material still queued or running applies nothing after this: its rows would point at the
+  // deleted Material, so D1 refuses its whole batch.
   // Only a delete that still sees a deletable status goes through. RETURNING, not meta.changes:
   // D1 counts the cascaded rows as changes too.
-  const deleted = await d
-    .delete(material)
-    .where(and(eq(material.id, materialId), inArray(material.status, [...DELETABLE])))
-    .returning({ id: material.id });
+  const [deleted] = await d.batch([
+    d
+      .delete(material)
+      .where(and(eq(material.id, materialId), inArray(material.status, [...DELETABLE])))
+      .returning({ id: material.id }),
+    ...forgetMaterialStatements(d, row.profileId),
+  ]);
   if (deleted.length !== 1) return "busy";
 
-  // The Workflow sets the final status before it frees the Profile; a delete in between would
-  // leave the Profile held by a Material that no longer exists, so free it here too.
+  // A Material deleted during its Textbook edit would leave the Profile held by a Material that
+  // no longer exists, so free it here; the next Material in the Textbook queue goes on.
   await d
     .update(profile)
     .set({ activeMaterialId: null })
     .where(and(eq(profile.id, row.profileId), eq(profile.activeMaterialId, materialId)));
   try {
-    await startNextMaterial(env, row.profileId);
+    await takeTextbookTurn(env, row.profileId);
   } catch (error) {
-    console.error("Could not start the next Material after a delete", row.profileId, error);
+    console.error("Could not start the next Textbook edit after a delete", row.profileId, error);
   }
 
-  if (row.status === "failed") {
-    // Its Workflow waits for «Повторить», which can no longer come.
+  if (
+    row.status === "failed" ||
+    row.textbookStatus === "pending" ||
+    row.textbookStatus === "failed"
+  ) {
+    // Its Workflow waits for «Повторить» or for its Textbook turn, which can no longer come.
     try {
       await (await env.PROCESSING.get(instanceId(materialId))).terminate();
     } catch (error) {
