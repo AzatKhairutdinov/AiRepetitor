@@ -10,7 +10,7 @@ Prerequisite: [mise](https://mise.jdx.dev). Everything else is pinned in `mise.t
 
 ```sh
 mise install        # pinned tools
-mise run setup      # dependencies and git hooks
+mise run setup      # dependencies
 mise run dev        # API on :8787, web on :5173 (creates .dev.vars and local D1 first)
 mise run worker     # extraction worker; recordings need ffmpeg in PATH
 ```
