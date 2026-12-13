@@ -1,46 +1,57 @@
 import {
   materialsDeleteMaterial,
+  materialsGetDigest,
   materialsGetMaterial,
   materialsListMessages,
   materialsRetryMaterial,
   retrySource,
 } from "@airepetitor/contract/client";
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { useProfile } from "./ProfileLayout.tsx";
 import type {
+  Digest,
   Material,
   MaterialStatus,
   Message,
 } from "../../../../libs/contract/src/client/api.schemas.ts";
-import { MATERIAL_STATUS, SOURCE_STATUS, materialTitle } from "../labels.ts";
+import { MATERIAL_STATUS, SOURCE_STATUS, TEXTBOOK_STATUS, materialTitle } from "../labels.ts";
+import { DigestView } from "./DigestView.tsx";
+import { TextbookPanel } from "./TextbookPanel.tsx";
 
 const POLL_MS = 5000;
-const FINAL_STATUSES = new Set<MaterialStatus>(["topicsReady", "noTopics", "failed"]);
+const FINAL_STATUSES = new Set<MaterialStatus>(["digestReady", "failed"]);
 
 const TIME = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" });
 
-/** Material Card: the Tutor's Chat in the middle, Sources with statuses beside it. */
+/** Material Card: its Digest and the Tutor's Chat in the middle, Sources with statuses beside it. */
 export function MaterialCard() {
   const { materialId = "" } = useParams();
   const [material, setMaterial] = useState<Material | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [digest, setDigest] = useState<Digest | null>(null);
+  // Materials processed before one Digest per Material have none.
+  const [noDigest, setNoDigest] = useState(false);
   const [missing, setMissing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   // Bumped after «Повторить» so polling starts again.
   const [round, setRound] = useState(0);
-  const { reload } = useProfile();
+  const { reload, profile } = useProfile();
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     setMaterial(null);
     setMessages([]);
+    setDigest(null);
+    setNoDigest(false);
     setMissing(false);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
-    // Poll the Material and then its Chat every 5 s until the Material reaches a final state.
-    // The Chat is read second: its last line is written before the final status.
+    let digestRead = false;
+    // Poll the Material and then its Chat every 5 s until the Material reaches a final state and
+    // its Textbook edit is over. The Chat is read second: its last line is written before the
+    // status changes.
     const load = () =>
       materialsGetMaterial(materialId)
         .then(async (res) => [res, await materialsListMessages(materialId)] as const)
@@ -49,9 +60,18 @@ export function MaterialCard() {
           if (res.status !== 200) return setMissing(true);
           setMaterial(res.data);
           if (chat.status === 200) setMessages(chat.data.items);
-          if (!FINAL_STATUSES.has(res.data.status)) timer = setTimeout(load, POLL_MS);
-          // New Topics appear in the menu once Processing is over.
-          else reload();
+          const final = FINAL_STATUSES.has(res.data.status);
+          if (!final || res.data.textbookStatus === "pending") timer = setTimeout(load, POLL_MS);
+          if (!final) return;
+          reload();
+          if (res.data.status !== "digestReady" || digestRead) return;
+          digestRead = true;
+          // The Digest is final once shown; the Textbook edit after it does not change it.
+          return materialsGetDigest(materialId).then((d) => {
+            if (stopped) return;
+            if (d.status === 200) setDigest(d.data);
+            else setNoDigest(true);
+          });
         })
         .catch(() => {
           if (!stopped) timer = setTimeout(load, POLL_MS);
@@ -77,9 +97,9 @@ export function MaterialCard() {
     }
   };
 
-  /** Deletes the whole Material after a confirmation; Digests of its Topics stay. */
+  /** Deletes the whole Material with its Digest after a confirmation. */
   const remove = async (current: Material) => {
-    if (!window.confirm("Удалить материал? Конспекты тем останутся")) return;
+    if (!window.confirm("Удалить материал вместе с конспектом?")) return;
     setActionError(null);
     setDeleting(true);
     try {
@@ -98,10 +118,23 @@ export function MaterialCard() {
   if (!material) return <main>Загрузка…</main>;
 
   return (
-    <div style={{ display: "flex", gap: "2rem", flex: 1 }}>
-      <main style={{ flex: 1 }}>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "2rem", flex: "1 1 20rem", minWidth: 0 }}>
+      <main style={{ flex: "1 1 20rem", minWidth: 0 }}>
         <h2>{materialTitle(material)}</h2>
         <p>Статус: {MATERIAL_STATUS[material.status]}</p>
+        {material.status === "digestReady" && material.textbookStatus && (
+          <p role={material.textbookStatus === "failed" ? "alert" : undefined}>
+            {TEXTBOOK_STATUS[material.textbookStatus]}
+          </p>
+        )}
+        {material.status === "digestReady" && material.textbookStatus === "failed" && (
+          <button
+            type="button"
+            onClick={() => void retry(() => materialsRetryMaterial(material.id))}
+          >
+            Повторить
+          </button>
+        )}
         {material.errorReason && <p role="alert">{material.errorReason}</p>}
         {material.status === "failed" && (
           <button
@@ -117,6 +150,16 @@ export function MaterialCard() {
           <button type="button" disabled={deleting} onClick={() => void remove(material)}>
             Удалить материал
           </button>
+        )}
+        {digest && (
+          <DigestView
+            digest={digest}
+            title={materialTitle(material)}
+            serbian={profile.language === "sr"}
+          />
+        )}
+        {noDigest && (
+          <p>У этого материала нет конспекта: его обработали раньше, по старой схеме.</p>
         )}
         <section aria-label="Чат">
           {messages.length === 0 ? (
@@ -134,6 +177,15 @@ export function MaterialCard() {
           )}
         </section>
       </main>
+      {material.status === "digestReady" && (
+        <TextbookPanel
+          profileId={profile.id}
+          materialId={material.id}
+          serbian={profile.language === "sr"}
+          // Read again once the edit is over, so its Entries are there and open.
+          version={material.textbookStatus ?? ""}
+        />
+      )}
       <aside>
         <h3>Исходники</h3>
         <ul>
@@ -149,19 +201,6 @@ export function MaterialCard() {
             </li>
           ))}
         </ul>
-        <h3>Темы</h3>
-        {material.topics.length === 0 ? (
-          <p>Пока нет</p>
-        ) : (
-          <ul>
-            {material.topics.map((t) => (
-              <li key={t.id}>
-                <Link to={`/profiles/${material.profileId}/topics/${t.id}`}>{t.title}</Link> —{" "}
-                {t.mark === "new" ? "новая" : "дополнена"}
-              </li>
-            ))}
-          </ul>
-        )}
       </aside>
     </div>
   );

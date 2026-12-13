@@ -22,7 +22,10 @@ export const profile = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     language: text("language").notNull(),
-    /** The Material being processed now; Materials of one Profile go strictly one at a time. */
+    /**
+     * The Material whose Digest goes into the Textbook now: Textbook edits of one Profile go
+     * strictly one at a time, in upload order. Digests do not wait for it.
+     */
     activeMaterialId: text("active_material_id"),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
@@ -41,11 +44,18 @@ export const material = sqliteTable("material", {
   status: text("status").notNull(),
   /** Russian reason shown to the Learner when status is failed. */
   errorReason: text("error_reason"),
+  /**
+   * TextbookStatus of the contract: pending from the upload (it keeps the Material's place in the
+   * Textbook queue), done or failed after the edit; null while the Material is in «ошибка».
+   */
+  textbookStatus: text("textbook_status"),
+  /** Place in the Profile's Textbook queue: the upload, or the last «Повторить» of the edit. */
+  textbookQueuedAt: integer("textbook_queued_at", { mode: "timestamp_ms" }),
   /** Playbook edition fixed when Processing started; every call of this Processing uses it. */
   playbookEdition: text("playbook_edition"),
-  /** Sum of model calls during Processing, in millionths of a dollar. */
+  /** Sum of model calls during Processing (each one is a model_call row), in millionths of a dollar. */
   costMicroUsd: integer("cost_micro_usd").default(0).notNull(),
-  /** When Processing ended successfully (topicsReady or noTopics); originals expire 7 days later. */
+  /** When Processing ended successfully (digestReady); originals expire 7 days later. */
   processedAt: integer("processed_at", { mode: "timestamp_ms" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
@@ -130,8 +140,6 @@ export const flowTransition = sqliteTable("flow_transition", {
     .references(() => material.id, { onDelete: "cascade" }),
   /** sourceExtraction transitions also carry the Source. */
   sourceId: text("source_id"),
-  /** topicDigest transitions also carry the Topic. */
-  topicId: text("topic_id"),
   machine: text("machine").notNull(),
   fromState: text("from_state"),
   toState: text("to_state").notNull(),
@@ -154,59 +162,48 @@ export const playbookEdition = sqliteTable("playbook_edition", {
     .notNull(),
 });
 
-/** One coherent part of what the Learner studies in a Profile; never repeated within it. */
-export const topic = sqliteTable("topic", {
-  id: text("id").primaryKey(),
-  profileId: text("profile_id")
-    .notNull()
-    .references(() => profile.id, { onDelete: "cascade" }),
-  title: text("title").notNull(),
-  description: text("description").notNull(),
+/**
+ * The Digest of a Material: one per Material, written once by its Processing; a new Processing
+ * of the same Material replaces it.
+ */
+export const materialDigest = sqliteTable("material_digest", {
+  materialId: text("material_id")
+    .primaryKey()
+    .references(() => material.id, { onDelete: "cascade" }),
+  /** JSON by the contract model Digest. */
+  digest: text("digest").notNull(),
+  /** Playbook edition the Digest was written by. */
+  playbookEdition: text("playbook_edition").notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
     .notNull(),
 });
 
-/** Which Topics a Material touched: «new» or «extended». */
-export const materialTopic = sqliteTable(
-  "material_topic",
+/** One model call made for a Material (its Processing or Chat), for the Team to see what the money went on. Not shown to the Learner. */
+export const modelCall = sqliteTable(
+  "model_call",
   {
+    id: text("id").primaryKey(),
     materialId: text("material_id")
       .notNull()
       .references(() => material.id, { onDelete: "cascade" }),
-    topicId: text("topic_id")
-      .notNull()
-      .references(() => topic.id, { onDelete: "cascade" }),
-    mark: text("mark").notNull(),
-    position: integer("position").notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.materialId, table.topicId] })],
-);
-
-/** One version of a Topic's Digest. The Learner sees the latest. */
-export const digestVersion = sqliteTable(
-  "digest_version",
-  {
-    id: text("id").primaryKey(),
-    topicId: text("topic_id")
-      .notNull()
-      .references(() => topic.id, { onDelete: "cascade" }),
-    number: integer("number").notNull(),
-    /** Markdown with source labels `[[source:<id>]]`. */
-    markdown: text("markdown").notNull(),
-    playbookEdition: text("playbook_edition").notNull(),
-    /** The Material whose Processing wrote this version. */
-    materialId: text("material_id").notNull(),
-    /** JSON array of every Material this version rests on (earlier versions' plus this one). */
-    sourceMaterialIds: text("source_material_ids").notNull(),
+    /** tutor | methodologist | worker */
+    role: text("role").notNull(),
+    /** A ModelStep of the contract, e.g. digest or transcribe. */
+    step: text("step").notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").default(0).notNull(),
+    outputTokens: integer("output_tokens").default(0).notNull(),
+    /** Part of outputTokens spent reasoning, when the provider reports it. */
+    reasoningTokens: integer("reasoning_tokens").default(0).notNull(),
+    audioMinutes: real("audio_minutes").default(0).notNull(),
+    /** Millionths of a dollar; also added to material.cost_micro_usd in the same batch. */
+    costMicroUsd: integer("cost_micro_usd").default(0).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),
   },
-  (table) => [
-    uniqueIndex("digest_version_topic_number_uq").on(table.topicId, table.number),
-    uniqueIndex("digest_version_topic_material_uq").on(table.topicId, table.materialId),
-  ],
+  (table) => [index("model_call_material_idx").on(table.materialId)],
 );
 
 /** Check Report: one per check of one draft (Code Checks or Methodologist). Not shown to the Learner. */
@@ -215,9 +212,7 @@ export const checkReport = sqliteTable("check_report", {
   materialId: text("material_id")
     .notNull()
     .references(() => material.id, { onDelete: "cascade" }),
-  /** Null for the review of the Topic split. */
-  topicId: text("topic_id"),
-  /** codeChecks | methodologist | topics */
+  /** codeChecks | methodologist (of the Digest) | textbookCodeChecks | textbookMethodologist */
   kind: text("kind").notNull(),
   /** Revision round the draft belongs to (0 before any revision). */
   round: integer("round").notNull(),
@@ -245,3 +240,111 @@ export const message = sqliteTable(
   },
   (table) => [index("message_material_idx").on(table.materialId, table.createdAt)],
 );
+
+// --- Textbook of a Profile: Section (a Playbook key) → Topic → Entry → Angle ---------------------
+
+/** A Topic of the Textbook within a Section. */
+export const textbookTopic = sqliteTable(
+  "textbook_topic",
+  {
+    id: text("id").primaryKey(),
+    profileId: text("profile_id")
+      .notNull()
+      .references(() => profile.id, { onDelete: "cascade" }),
+    /** TextbookSectionKey of the contract. */
+    section: text("section").notNull(),
+    title: text("title").notNull(),
+    position: integer("position").notNull(),
+  },
+  (table) => [index("textbook_topic_profile_idx").on(table.profileId)],
+);
+
+/** An Entry of a Topic: a short rule, an optional table, one or two examples. */
+export const textbookEntry = sqliteTable(
+  "textbook_entry",
+  {
+    id: text("id").primaryKey(),
+    topicId: text("topic_id")
+      .notNull()
+      .references(() => textbookTopic.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    /** JSON string[]: paragraphs of the rule. */
+    rule: text("rule").notNull(),
+    /** JSON DigestTable, or null. */
+    tableJson: text("table_json"),
+    /** JSON DigestExample[]. */
+    examples: text("examples").notNull(),
+    position: integer("position").notNull(),
+  },
+  (table) => [index("textbook_entry_topic_idx").on(table.topicId)],
+);
+
+/** Materials the rule, table and examples of an Entry came from. Not shown to the Learner. */
+export const textbookEntrySource = sqliteTable(
+  "textbook_entry_source",
+  {
+    entryId: text("entry_id")
+      .notNull()
+      .references(() => textbookEntry.id, { onDelete: "cascade" }),
+    materialId: text("material_id")
+      .notNull()
+      .references(() => material.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.entryId, table.materialId] })],
+);
+
+/** One explanation of an Entry, from one Material; a Material has at most one per Entry. */
+export const textbookAngle = sqliteTable(
+  "textbook_angle",
+  {
+    entryId: text("entry_id")
+      .notNull()
+      .references(() => textbookEntry.id, { onDelete: "cascade" }),
+    /** The Material it came from; never shown to the Learner. */
+    materialId: text("material_id")
+      .notNull()
+      .references(() => material.id, { onDelete: "cascade" }),
+    heading: text("heading").notNull(),
+    text: text("text").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.entryId, table.materialId] })],
+);
+
+/** «См. также»: from one Entry to another. */
+export const textbookLink = sqliteTable(
+  "textbook_link",
+  {
+    entryId: text("entry_id")
+      .notNull()
+      .references(() => textbookEntry.id, { onDelete: "cascade" }),
+    seeAlsoId: text("see_also_id")
+      .notNull()
+      .references(() => textbookEntry.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.entryId, table.seeAlsoId] })],
+);
+
+/** The Textbook edit applied after a Material's Digest, as the Tutor wrote it; for the Team. */
+export const textbookEdit = sqliteTable("textbook_edit", {
+  materialId: text("material_id")
+    .primaryKey()
+    .references(() => material.id, { onDelete: "cascade" }),
+  /** JSON by the contract model TextbookEdit. */
+  edit: text("edit").notNull(),
+  playbookEdition: text("playbook_edition").notNull(),
+  /** The Workflow run that applied it: a repeated step of that run applies nothing again. */
+  applyKey: text("apply_key").notNull(),
+  /** JSON string[]: titles of the Entries it touched, for the Chat. */
+  touched: text("touched").notNull(),
+  /**
+   * JSON Digest the edit was made from: what this Material put into the Textbook. A new
+   * Processing of the Material replaces that with its new Digest.
+   */
+  digest: text("digest"),
+  appliedAt: integer("applied_at", { mode: "timestamp_ms" })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .notNull(),
+});

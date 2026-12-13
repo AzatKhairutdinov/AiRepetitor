@@ -81,9 +81,17 @@ description = "Run the API (:8787) and web app (:5173) with hot reload"
 depends = ["dev:setup"]
 run = "pnpm nx run-many -t dev --parallel=2"
 
+[tasks."dev:lan"]
+description = "Run dev open to the local network as http://repetitor.local:5173 (macOS)"
+run = "bash scripts/dev-lan.sh"
+
 [tasks.worker]
 description = "Run the extraction worker against the local API"
 run = "bash apps/worker/scripts/dev.sh"
+
+[tasks."worker:docker"]
+description = "Run the extraction worker in Docker (ffmpeg and pandoc included)"
+run = "bash apps/worker/scripts/docker.sh"
 
 [tasks."worker:install"]
 description = "Install the worker as a launchd agent (macOS)"

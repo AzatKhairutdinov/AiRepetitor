@@ -13,20 +13,23 @@ import { healthHandlers } from '../../../../apps/api/src/handlers/health';
 import { listLanguagesHandlers } from '../../../../apps/api/src/handlers/listLanguages';
 import { materialsGetMaterialHandlers } from '../../../../apps/api/src/handlers/materialsGetMaterial';
 import { materialsDeleteMaterialHandlers } from '../../../../apps/api/src/handlers/materialsDeleteMaterial';
+import { materialsGetDigestHandlers } from '../../../../apps/api/src/handlers/materialsGetDigest';
 import { materialsListMessagesHandlers } from '../../../../apps/api/src/handlers/materialsListMessages';
 import { materialsRetryMaterialHandlers } from '../../../../apps/api/src/handlers/materialsRetryMaterial';
+import { materialsGetTextbookEntriesHandlers } from '../../../../apps/api/src/handlers/materialsGetTextbookEntries';
 import { materialsConfirmUploadHandlers } from '../../../../apps/api/src/handlers/materialsConfirmUpload';
 import { profilesListProfilesHandlers } from '../../../../apps/api/src/handlers/profilesListProfiles';
 import { profilesCreateProfileHandlers } from '../../../../apps/api/src/handlers/profilesCreateProfile';
 import { profilesGetProfileHandlers } from '../../../../apps/api/src/handlers/profilesGetProfile';
 import { profileMaterialsListMaterialsHandlers } from '../../../../apps/api/src/handlers/profileMaterialsListMaterials';
 import { profileMaterialsCreateMaterialHandlers } from '../../../../apps/api/src/handlers/profileMaterialsCreateMaterial';
-import { listTopicsHandlers } from '../../../../apps/api/src/handlers/listTopics';
+import { profilesGetTextbookHandlers } from '../../../../apps/api/src/handlers/profilesGetTextbook';
 import { retrySourceHandlers } from '../../../../apps/api/src/handlers/retrySource';
 import { getSourceTextHandlers } from '../../../../apps/api/src/handlers/getSourceText';
 import { teamGetChecksHandlers } from '../../../../apps/api/src/handlers/teamGetChecks';
+import { teamListCostsHandlers } from '../../../../apps/api/src/handlers/teamListCosts';
 import { teamListFlowsHandlers } from '../../../../apps/api/src/handlers/teamListFlows';
-import { getTopicHandlers } from '../../../../apps/api/src/handlers/getTopic';
+import { teamGetTextbookEditHandlers } from '../../../../apps/api/src/handlers/teamGetTextbookEdit';
 import { workerClaimJobHandlers } from '../../../../apps/api/src/handlers/workerClaimJob';
 import { workerCompleteJobHandlers } from '../../../../apps/api/src/handlers/workerCompleteJob';
 
@@ -41,11 +44,18 @@ const app = new Hono()
   .get('/materials/:materialId', ...materialsGetMaterialHandlers)
 
 /**
- * Deletes the Material with its Sources, files, Chat and links to Topics; Topics and Digest
- * versions stay. 409 while the Material waits for or goes through Processing.
+ * Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
+ * its Angles, and Entries and Topics nothing else holds.
+ * 409 while the Material waits for or goes through Processing.
  */
 
   .delete('/materials/:materialId', ...materialsDeleteMaterialHandlers)
+
+/**
+ * The Digest of the Material; 404 until Processing saved one.
+ */
+
+  .get('/materials/:materialId/digest', ...materialsGetDigestHandlers)
 
 /**
  * The Chat of the Material, oldest Message first.
@@ -54,12 +64,21 @@ const app = new Hono()
   .get('/materials/:materialId/messages', ...materialsListMessagesHandlers)
 
 /**
- * «Повторить» for a Material in «ошибка»: it goes back to the Profile queue and goes on from
+ * «Повторить» for a Material in «ошибка»: its Processing goes on from
  * the failed step. When no Source was read, the failed Sources are extracted again.
- * 409 when the Material is not in «ошибка».
+ * For a Material whose Textbook edit did not go in (textbookStatus failed): only the edit runs
+ * again, from the saved Digest, last in the Profile's Textbook queue.
+ * 409 when there is nothing to retry.
  */
 
   .post('/materials/:materialId/retry', ...materialsRetryMaterialHandlers)
+
+/**
+ * Ids of the Textbook Entries this Material put something into (its rule or an Angle), so the
+ * card can open them in the Textbook beside the Digest. Not which Materials an Entry came from.
+ */
+
+  .get('/materials/:materialId/textbook-entries', ...materialsGetTextbookEntriesHandlers)
 
 /**
  * Called after every PUT finished: checks the files are in storage.
@@ -85,8 +104,11 @@ const app = new Hono()
 
   .post('/profiles/:profileId/materials', ...profileMaterialsCreateMaterialHandlers)
 
+/**
+ * The Profile's Textbook: only Sections with content. Sources of its content are not shown.
+ */
 
-  .get('/profiles/:profileId/topics', ...listTopicsHandlers)
+  .get('/profiles/:profileId/textbook', ...profilesGetTextbookHandlers)
 
 /**
  * «Повторить» for a Source in «ошибка» while its Material is in «ошибка»: the Source is extracted
@@ -105,11 +127,20 @@ const app = new Hono()
 
   .get('/team/checks', ...teamGetChecksHandlers)
 
+/**
+ * The latest Materials of every Learner with their model costs by step.
+ */
+
+  .get('/team/costs', ...teamListCostsHandlers)
+
 
   .get('/team/flows', ...teamListFlowsHandlers)
 
+/**
+ * The Textbook edit applied after this Material's Digest, as the Tutor wrote it; 404 when none was applied.
+ */
 
-  .get('/topics/:topicId', ...getTopicHandlers)
+  .get('/team/materials/:materialId/textbook-edit', ...teamGetTextbookEditHandlers)
 
 /**
  * Leases the next job; 204 when there is none.

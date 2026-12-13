@@ -25,12 +25,22 @@ export type MaterialsDeleteMaterialContext<E extends Env = any> = Context<E, '/m
  }, }, out: { param: {
  materialId: string,
  }, } }>
+export type MaterialsGetDigestContext<E extends Env = any> = Context<E, '/materials/:materialId/digest', { in: { param: {
+ materialId: string,
+ }, }, out: { param: {
+ materialId: string,
+ }, } }>
 export type MaterialsListMessagesContext<E extends Env = any> = Context<E, '/materials/:materialId/messages', { in: { param: {
  materialId: string,
  }, }, out: { param: {
  materialId: string,
  }, } }>
 export type MaterialsRetryMaterialContext<E extends Env = any> = Context<E, '/materials/:materialId/retry', { in: { param: {
+ materialId: string,
+ }, }, out: { param: {
+ materialId: string,
+ }, } }>
+export type MaterialsGetTextbookEntriesContext<E extends Env = any> = Context<E, '/materials/:materialId/textbook-entries', { in: { param: {
  materialId: string,
  }, }, out: { param: {
  materialId: string,
@@ -57,7 +67,7 @@ export type ProfileMaterialsCreateMaterialContext<E extends Env = any> = Context
  },json: CreateMaterialRequest, }, out: { param: {
  profileId: string,
  },json: CreateMaterialRequest, } }>
-export type ListTopicsContext<E extends Env = any> = Context<E, '/profiles/:profileId/topics', { in: { param: {
+export type ProfilesGetTextbookContext<E extends Env = any> = Context<E, '/profiles/:profileId/textbook', { in: { param: {
  profileId: string,
  }, }, out: { param: {
  profileId: string,
@@ -73,11 +83,12 @@ export type GetSourceTextContext<E extends Env = any> = Context<E, '/sources/:so
  sourceId: string,
  }, } }>
 export type TeamGetChecksContext<E extends Env = any> = Context<E, '/team/checks'>
+export type TeamListCostsContext<E extends Env = any> = Context<E, '/team/costs'>
 export type TeamListFlowsContext<E extends Env = any> = Context<E, '/team/flows'>
-export type GetTopicContext<E extends Env = any> = Context<E, '/topics/:topicId', { in: { param: {
- topicId: string,
+export type TeamGetTextbookEditContext<E extends Env = any> = Context<E, '/team/materials/:materialId/textbook-edit', { in: { param: {
+ materialId: string,
  }, }, out: { param: {
- topicId: string,
+ materialId: string,
  }, } }>
 export type WorkerClaimJobContext<E extends Env = any> = Context<E, '/worker/claim', { in: { json: ClaimJobRequest, }, out: { json: ClaimJobRequest, } }>
 export type WorkerCompleteJobContext<E extends Env = any> = Context<E, '/worker/jobs/:jobId/complete', { in: { param: {

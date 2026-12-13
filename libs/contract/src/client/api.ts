@@ -13,19 +13,22 @@ import type {
   CreateMaterialRequest,
   CreateProfileRequest,
   CreatedMaterial,
+  Digest,
   FlowList,
   ForbiddenError,
   Health,
   LanguageList,
   Material,
+  MaterialCostList,
   MaterialList,
   MessageList,
   NotFoundError,
   Profile,
   ProfileList,
   SourceText,
-  Topic,
-  TopicList,
+  Textbook,
+  TextbookEdit,
+  TextbookEntryIds,
   UnauthorizedError,
   UpgradeRequiredError,
   WorkerJob
@@ -222,8 +225,9 @@ export const getMaterialsDeleteMaterialUrl = (materialId: string,) => {
 }
 
 /**
- * Deletes the Material with its Sources, files, Chat and links to Topics; Topics and Digest
- * versions stay. 409 while the Material waits for or goes through Processing.
+ * Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
+ * its Angles, and Entries and Topics nothing else holds.
+ * 409 while the Material waits for or goes through Processing.
  */
 export const materialsDeleteMaterial = async (materialId: string, options?: RequestInit): Promise<materialsDeleteMaterialResponse> => {
 
@@ -241,6 +245,61 @@ export const materialsDeleteMaterial = async (materialId: string, options?: Requ
 
   const data: materialsDeleteMaterialResponse['data'] = body ? JSON.parse(body) : undefined
   return { data, status: res.status, headers: res.headers } as materialsDeleteMaterialResponse
+}
+
+
+
+export type materialsGetDigestResponse200 = {
+  data: Digest
+  status: 200
+}
+
+export type materialsGetDigestResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type materialsGetDigestResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type materialsGetDigestResponseSuccess = (materialsGetDigestResponse200) & {
+  headers: Headers;
+};
+export type materialsGetDigestResponseError = (materialsGetDigestResponse401 | materialsGetDigestResponse404) & {
+  headers: Headers;
+};
+
+export type materialsGetDigestResponse = (materialsGetDigestResponseSuccess | materialsGetDigestResponseError)
+
+export const getMaterialsGetDigestUrl = (materialId: string,) => {
+
+
+
+
+  return `/materials/${materialId}/digest`
+}
+
+/**
+ * The Digest of the Material; 404 until Processing saved one.
+ */
+export const materialsGetDigest = async (materialId: string, options?: RequestInit): Promise<materialsGetDigestResponse> => {
+
+  const res = await fetch(getMaterialsGetDigestUrl(materialId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: materialsGetDigestResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as materialsGetDigestResponse
 }
 
 
@@ -338,9 +397,11 @@ export const getMaterialsRetryMaterialUrl = (materialId: string,) => {
 }
 
 /**
- * «Повторить» for a Material in «ошибка»: it goes back to the Profile queue and goes on from
+ * «Повторить» for a Material in «ошибка»: its Processing goes on from
  * the failed step. When no Source was read, the failed Sources are extracted again.
- * 409 when the Material is not in «ошибка».
+ * For a Material whose Textbook edit did not go in (textbookStatus failed): only the edit runs
+ * again, from the saved Digest, last in the Profile's Textbook queue.
+ * 409 when there is nothing to retry.
  */
 export const materialsRetryMaterial = async (materialId: string, options?: RequestInit): Promise<materialsRetryMaterialResponse> => {
 
@@ -358,6 +419,62 @@ export const materialsRetryMaterial = async (materialId: string, options?: Reque
 
   const data: materialsRetryMaterialResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as materialsRetryMaterialResponse
+}
+
+
+
+export type materialsGetTextbookEntriesResponse200 = {
+  data: TextbookEntryIds
+  status: 200
+}
+
+export type materialsGetTextbookEntriesResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type materialsGetTextbookEntriesResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type materialsGetTextbookEntriesResponseSuccess = (materialsGetTextbookEntriesResponse200) & {
+  headers: Headers;
+};
+export type materialsGetTextbookEntriesResponseError = (materialsGetTextbookEntriesResponse401 | materialsGetTextbookEntriesResponse404) & {
+  headers: Headers;
+};
+
+export type materialsGetTextbookEntriesResponse = (materialsGetTextbookEntriesResponseSuccess | materialsGetTextbookEntriesResponseError)
+
+export const getMaterialsGetTextbookEntriesUrl = (materialId: string,) => {
+
+
+
+
+  return `/materials/${materialId}/textbook-entries`
+}
+
+/**
+ * Ids of the Textbook Entries this Material put something into (its rule or an Angle), so the
+ * card can open them in the Textbook beside the Digest. Not which Materials an Entry came from.
+ */
+export const materialsGetTextbookEntries = async (materialId: string, options?: RequestInit): Promise<materialsGetTextbookEntriesResponse> => {
+
+  const res = await fetch(getMaterialsGetTextbookEntriesUrl(materialId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: materialsGetTextbookEntriesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as materialsGetTextbookEntriesResponse
 }
 
 
@@ -686,41 +803,44 @@ export const profileMaterialsCreateMaterial = async (profileId: string,
 
 
 
-export type listTopicsResponse200 = {
-  data: TopicList
+export type profilesGetTextbookResponse200 = {
+  data: Textbook
   status: 200
 }
 
-export type listTopicsResponse401 = {
+export type profilesGetTextbookResponse401 = {
   data: UnauthorizedError
   status: 401
 }
 
-export type listTopicsResponse404 = {
+export type profilesGetTextbookResponse404 = {
   data: NotFoundError
   status: 404
 }
 
-export type listTopicsResponseSuccess = (listTopicsResponse200) & {
+export type profilesGetTextbookResponseSuccess = (profilesGetTextbookResponse200) & {
   headers: Headers;
 };
-export type listTopicsResponseError = (listTopicsResponse401 | listTopicsResponse404) & {
+export type profilesGetTextbookResponseError = (profilesGetTextbookResponse401 | profilesGetTextbookResponse404) & {
   headers: Headers;
 };
 
-export type listTopicsResponse = (listTopicsResponseSuccess | listTopicsResponseError)
+export type profilesGetTextbookResponse = (profilesGetTextbookResponseSuccess | profilesGetTextbookResponseError)
 
-export const getListTopicsUrl = (profileId: string,) => {
-
-
+export const getProfilesGetTextbookUrl = (profileId: string,) => {
 
 
-  return `/profiles/${profileId}/topics`
+
+
+  return `/profiles/${profileId}/textbook`
 }
 
-export const listTopics = async (profileId: string, options?: RequestInit): Promise<listTopicsResponse> => {
+/**
+ * The Profile's Textbook: only Sections with content. Sources of its content are not shown.
+ */
+export const profilesGetTextbook = async (profileId: string, options?: RequestInit): Promise<profilesGetTextbookResponse> => {
 
-  const res = await fetch(getListTopicsUrl(profileId),
+  const res = await fetch(getProfilesGetTextbookUrl(profileId),
   {
     ...options,
     method: 'GET'
@@ -732,8 +852,8 @@ export const listTopics = async (profileId: string, options?: RequestInit): Prom
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: listTopicsResponse['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as listTopicsResponse
+  const data: profilesGetTextbookResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesGetTextbookResponse
 }
 
 
@@ -907,6 +1027,61 @@ export const teamGetChecks = async ( options?: RequestInit): Promise<teamGetChec
 
 
 
+export type teamListCostsResponse200 = {
+  data: MaterialCostList
+  status: 200
+}
+
+export type teamListCostsResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type teamListCostsResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamListCostsResponseSuccess = (teamListCostsResponse200) & {
+  headers: Headers;
+};
+export type teamListCostsResponseError = (teamListCostsResponse401 | teamListCostsResponse403) & {
+  headers: Headers;
+};
+
+export type teamListCostsResponse = (teamListCostsResponseSuccess | teamListCostsResponseError)
+
+export const getTeamListCostsUrl = () => {
+
+
+
+
+  return `/team/costs`
+}
+
+/**
+ * The latest Materials of every Learner with their model costs by step.
+ */
+export const teamListCosts = async ( options?: RequestInit): Promise<teamListCostsResponse> => {
+
+  const res = await fetch(getTeamListCostsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: teamListCostsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamListCostsResponse
+}
+
+
+
 export type teamListFlowsResponse200 = {
   data: FlowList
   status: 200
@@ -959,41 +1134,49 @@ export const teamListFlows = async ( options?: RequestInit): Promise<teamListFlo
 
 
 
-export type getTopicResponse200 = {
-  data: Topic
+export type teamGetTextbookEditResponse200 = {
+  data: TextbookEdit
   status: 200
 }
 
-export type getTopicResponse401 = {
+export type teamGetTextbookEditResponse401 = {
   data: UnauthorizedError
   status: 401
 }
 
-export type getTopicResponse404 = {
+export type teamGetTextbookEditResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamGetTextbookEditResponse404 = {
   data: NotFoundError
   status: 404
 }
 
-export type getTopicResponseSuccess = (getTopicResponse200) & {
+export type teamGetTextbookEditResponseSuccess = (teamGetTextbookEditResponse200) & {
   headers: Headers;
 };
-export type getTopicResponseError = (getTopicResponse401 | getTopicResponse404) & {
+export type teamGetTextbookEditResponseError = (teamGetTextbookEditResponse401 | teamGetTextbookEditResponse403 | teamGetTextbookEditResponse404) & {
   headers: Headers;
 };
 
-export type getTopicResponse = (getTopicResponseSuccess | getTopicResponseError)
+export type teamGetTextbookEditResponse = (teamGetTextbookEditResponseSuccess | teamGetTextbookEditResponseError)
 
-export const getGetTopicUrl = (topicId: string,) => {
-
-
+export const getTeamGetTextbookEditUrl = (materialId: string,) => {
 
 
-  return `/topics/${topicId}`
+
+
+  return `/team/materials/${materialId}/textbook-edit`
 }
 
-export const getTopic = async (topicId: string, options?: RequestInit): Promise<getTopicResponse> => {
+/**
+ * The Textbook edit applied after this Material's Digest, as the Tutor wrote it; 404 when none was applied.
+ */
+export const teamGetTextbookEdit = async (materialId: string, options?: RequestInit): Promise<teamGetTextbookEditResponse> => {
 
-  const res = await fetch(getGetTopicUrl(topicId),
+  const res = await fetch(getTeamGetTextbookEditUrl(materialId),
   {
     ...options,
     method: 'GET'
@@ -1005,8 +1188,8 @@ export const getTopic = async (topicId: string, options?: RequestInit): Promise<
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: getTopicResponse['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as getTopicResponse
+  const data: teamGetTextbookEditResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamGetTextbookEditResponse
 }
 
 

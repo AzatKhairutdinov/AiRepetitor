@@ -18,7 +18,7 @@ export async function purgeOriginals(env: Env, now = new Date()): Promise<number
     .innerJoin(material, eq(material.id, source.materialId))
     .where(
       and(
-        inArray(material.status, ["topicsReady", "noTopics"]),
+        eq(material.status, "digestReady"),
         lt(material.processedAt, new Date(now.getTime() - KEEP_ORIGINALS_MS)),
         isNull(source.originalDeletedAt),
       ),
