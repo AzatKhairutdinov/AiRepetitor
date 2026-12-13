@@ -21,7 +21,7 @@ osv-scanner = "2.7.1"
 description = "Install dependencies"
 run = ["pnpm install --frozen-lockfile"]
 
-# Tier 1: fast, runs on pre-commit (no network)
+# Tier 1: fast, no network
 [tasks."check:fast"]
 description = "Fast checks"
 run = [
