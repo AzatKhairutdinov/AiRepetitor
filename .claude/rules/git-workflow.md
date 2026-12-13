@@ -1,6 +1,6 @@
 # Git and pull request workflow
 
-- Never commit or push to `main`; a hook blocks pushes to it and force-pushes. All changes land through a pull request.
+- Never commit or push to `main`; never force-push. All changes land through a pull request.
 - Start from fresh `main`: `git switch main && git pull --ff-only && git switch -c <type>/<short-kebab-name>`.
 - Branch types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `ci`. Example: `feat/lesson-endpoint`.
 - One concern per branch and per PR. Keep PRs small enough to review in one sitting.
