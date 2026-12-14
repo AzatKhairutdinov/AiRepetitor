@@ -20,7 +20,9 @@ describe("Loading", () => {
 
 describe("PageHeader", () => {
   it("shows the title as the page heading, then the description and the actions", () => {
-    const out = html(<PageHeader title="Материалы" description="Все ваши" actions={<b>Новый</b>} />);
+    const out = html(
+      <PageHeader title="Материалы" description="Все ваши" actions={<b>Новый</b>} />,
+    );
     expect(out).toContain("<h1");
     expect(out).toContain("Материалы");
     expect(out).toContain("Все ваши");
