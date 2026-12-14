@@ -5,6 +5,9 @@
   "workspaces": {
     "apps/api": {
       "entry": ["src/auth.cli.ts"]
+    },
+    "apps/web": {
+      "entry": ["src/components/ui/**/*.tsx"]
     }
   }
 }
