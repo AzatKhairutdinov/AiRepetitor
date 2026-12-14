@@ -10,6 +10,10 @@ Work arrives as a task of the delivery pipeline. A task carries its decisions; m
 - Scaffold with Nx generators: `pnpm nx g @airepetitor/workspace-plugin:<endpoint|app-api|app-web>`.
 - API handlers in `apps/api/src/handlers/` are hand-written; routes, validators and the client are generated.
 
+## System map
+
+- The system map is LikeC4 code in `architecture/`; `pnpm run architecture:validate` checks it. See `docs/adr/0008-likec4-system-map.md`.
+
 ## Git workflow
 
 Commit on the task's branch; the pipeline pushes, opens the pull request, runs CI and merges. Never push to `main`. See `.claude/rules/git-workflow.md`.
