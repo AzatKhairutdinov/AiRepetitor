@@ -1,4 +1,4 @@
-import { teamListFlows } from "@airepetitor/contract/client";
+import { useTeamListFlows } from "@airepetitor/contract/react-query";
 import { FLOWS, type FlowGraph, type Owner, flowGraph } from "@airepetitor/flows";
 import { type Edge, MarkerType, type Node, ReactFlow } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -79,22 +79,15 @@ function Diagram({ flow }: { flow: FlowSummary }) {
 
 /** Team page: a diagram per Processing scenario, coloured by who carries out each step. */
 export function TeamFlows() {
-  const [flows, setFlows] = useState<FlowSummary[] | null>(null);
-  const [denied, setDenied] = useState(false);
+  const { data: res, isError } = useTeamListFlows();
 
-  useEffect(() => {
-    teamListFlows()
-      .then((res) => (res.status === 200 ? setFlows(res.data.items) : setDenied(true)))
-      .catch(() => setDenied(true));
-  }, []);
-
-  if (denied)
+  if (isError || (res && res.status !== 200))
     return (
       <main>
         Страница только для команды. <Link to="/">На главную</Link>
       </main>
     );
-  if (!flows) return <main>Загрузка…</main>;
+  if (!res) return <main>Загрузка…</main>;
 
   return (
     <main>
@@ -112,7 +105,7 @@ export function TeamFlows() {
           </span>
         ))}
       </p>
-      {flows.map((f) => (
+      {res.data.items.map((f) => (
         <Diagram key={f.id} flow={f} />
       ))}
     </main>

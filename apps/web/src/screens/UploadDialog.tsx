@@ -1,7 +1,7 @@
 import {
-  materialsConfirmUpload,
-  profileMaterialsCreateMaterial,
-} from "@airepetitor/contract/client";
+  useMaterialsConfirmUpload,
+  useProfileMaterialsCreateMaterial,
+} from "@airepetitor/contract/react-query";
 import { ACCEPT, checkFile } from "@airepetitor/formats";
 import { type DragEvent, useState } from "react";
 import { mediaDuration, putFile } from "../upload.ts";
@@ -26,6 +26,8 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
   const [title, setTitle] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const createMaterial = useProfileMaterialsCreateMaterial();
+  const confirmUpload = useMaterialsConfirmUpload();
 
   async function add(files: FileList | null) {
     if (!files) return;
@@ -56,14 +58,17 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
     setSending(true);
     setError(null);
     try {
-      const created = await profileMaterialsCreateMaterial(profileId, {
-        ...(title.trim() ? { title: title.trim() } : {}),
-        sources: picked.map((p) => ({
-          fileName: p.file.name,
-          mimeType: p.file.type,
-          size: p.file.size,
-          ...(p.durationSeconds === undefined ? {} : { durationSeconds: p.durationSeconds }),
-        })),
+      const created = await createMaterial.mutateAsync({
+        profileId,
+        data: {
+          ...(title.trim() ? { title: title.trim() } : {}),
+          sources: picked.map((p) => ({
+            fileName: p.file.name,
+            mimeType: p.file.type,
+            size: p.file.size,
+            ...(p.durationSeconds === undefined ? {} : { durationSeconds: p.durationSeconds }),
+          })),
+        },
       });
       if (created.status !== 201) throw new Error(created.data.message);
       const { material, uploads } = created.data;
@@ -76,7 +81,7 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
           ),
         ),
       );
-      const confirmed = await materialsConfirmUpload(material.id);
+      const confirmed = await confirmUpload.mutateAsync({ materialId: material.id });
       if (confirmed.status !== 200) throw new Error(confirmed.data.message);
       onUploaded(material.id);
     } catch (e) {

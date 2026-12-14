@@ -1,11 +1,10 @@
-import { getSourceText } from "@airepetitor/contract/client";
+import { useGetSourceText } from "@airepetitor/contract/react-query";
 import { secondsOf } from "@airepetitor/formats/source-labels";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import Markdown from "react-markdown";
 import { useLocation, useParams } from "react-router";
 import { ScriptToggle, rehypeCyrillic, useSerbianScript } from "../serbian/script.tsx";
 import { useProfile } from "./ProfileLayout.tsx";
-import type { SourceText } from "../../../../libs/contract/src/client/api.schemas.ts";
 
 /** A transcript line starts with its time: `[00:12:34] …`. */
 const TIMED_LINE = /^\[(\d{2}:\d{2}:\d{2})\]/;
@@ -26,8 +25,8 @@ function lineAt(markdown: string, hash: string): string | null {
 export function SourceTextView() {
   const { sourceId = "" } = useParams();
   const { hash } = useLocation();
-  const [text, setText] = useState<SourceText | null>(null);
-  const [missing, setMissing] = useState(false);
+  const { data: res, isError } = useGetSourceText(sourceId);
+  const text = res?.status === 200 ? res.data : null;
   const { profile } = useProfile();
   const serbian = profile.language === "sr";
   const [script, setScript] = useSerbianScript();
@@ -35,19 +34,11 @@ export function SourceTextView() {
   const active = text ? lineAt(text.markdown, hash) : null;
 
   useEffect(() => {
-    setText(null);
-    setMissing(false);
-    getSourceText(sourceId)
-      .then((res) => (res.status === 200 ? setText(res.data) : setMissing(true)))
-      .catch(() => setMissing(true));
-  }, [sourceId]);
-
-  useEffect(() => {
     if (active)
       document.querySelector(`[data-time="${active}"]`)?.scrollIntoView({ block: "center" });
   }, [active]);
 
-  if (missing) return <main>Текст файла не найден.</main>;
+  if (isError || (res && res.status !== 200)) return <main>Текст файла не найден.</main>;
   if (!text) return <main>Загрузка…</main>;
 
   return (

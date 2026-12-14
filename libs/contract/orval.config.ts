@@ -24,4 +24,49 @@ export default defineConfig({
       client: "fetch",
     },
   },
+  web: {
+    input,
+    output: {
+      mode: "split",
+      target: "./src/react-query/api.ts",
+      client: "react-query",
+      httpClient: "fetch",
+      override: {
+        query: {
+          // A change refreshes the lists and cards the screens read.
+          mutationInvalidates: [
+            {
+              onMutations: ["materialsConfirmUpload"],
+              invalidates: ["materialsGetMaterial", "profileMaterialsListMaterials"],
+            },
+            {
+              onMutations: ["materialsDeleteMaterial"],
+              invalidates: ["profileMaterialsListMaterials"],
+            },
+            {
+              onMutations: ["materialsRetryMaterial"],
+              invalidates: [
+                "materialsGetMaterial",
+                "materialsListMessages",
+                "profileMaterialsListMaterials",
+              ],
+            },
+            {
+              onMutations: ["retrySource"],
+              invalidates: [
+                "materialsGetMaterial",
+                "materialsListMessages",
+                "profileMaterialsListMaterials",
+              ],
+            },
+            {
+              onMutations: ["profileMaterialsCreateMaterial"],
+              invalidates: ["profileMaterialsListMaterials"],
+            },
+            { onMutations: ["profilesCreateProfile"], invalidates: ["profilesListProfiles"] },
+          ],
+        },
+      },
+    },
+  },
 });

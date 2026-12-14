@@ -1,5 +1,4 @@
-import { teamListCosts } from "@airepetitor/contract/client";
-import { useEffect, useState } from "react";
+import { useTeamListCosts } from "@airepetitor/contract/react-query";
 import { Link } from "react-router";
 import type {
   MaterialCost,
@@ -100,22 +99,17 @@ function MaterialCosts({ m }: { m: MaterialCost }) {
 
 /** Team page: what the model calls of the latest Materials cost, step by step. */
 export function TeamCosts() {
-  const [items, setItems] = useState<MaterialCost[] | null>(null);
-  const [denied, setDenied] = useState(false);
+  const { data: res, isError } = useTeamListCosts();
 
-  useEffect(() => {
-    teamListCosts()
-      .then((res) => (res.status === 200 ? setItems(res.data.items) : setDenied(true)))
-      .catch(() => setDenied(true));
-  }, []);
-
-  if (denied)
+  if (isError || (res && res.status !== 200))
     return (
       <main>
         Страница только для команды. <Link to="/">На главную</Link>
       </main>
     );
-  if (!items) return <main>Загрузка…</main>;
+  if (!res) return <main>Загрузка…</main>;
+
+  const items = res.data.items;
 
   return (
     <main>

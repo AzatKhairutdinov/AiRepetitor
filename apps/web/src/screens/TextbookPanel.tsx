@@ -1,4 +1,10 @@
-import { materialsGetTextbookEntries, profilesGetTextbook } from "@airepetitor/contract/client";
+import {
+  getMaterialsGetTextbookEntriesQueryKey,
+  getProfilesGetTextbookQueryKey,
+  useMaterialsGetTextbookEntries,
+  useProfilesGetTextbook,
+} from "@airepetitor/contract/react-query";
+import { keepPreviousData } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { Textbook } from "../../../../libs/contract/src/client/api.schemas.ts";
 import { TextbookView } from "./TextbookView.tsx";
@@ -20,8 +26,27 @@ export function TextbookPanel({
   /** Changes when the Textbook may have changed for this Material. */
   version: string;
 }) {
-  const [data, setData] = useState<{ textbook: Textbook; touched: string[] } | null>(null);
-  const [failed, setFailed] = useState(false);
+  // The version is part of the keys: a new one reads both again, and the old Textbook stays on
+  // screen until the new one is there.
+  const reread = { placeholderData: keepPreviousData };
+  const tb = useProfilesGetTextbook(profileId, {
+    query: { ...reread, queryKey: [...getProfilesGetTextbookQueryKey(profileId), version] },
+  });
+  const entries = useMaterialsGetTextbookEntries(materialId, {
+    query: {
+      ...reread,
+      queryKey: [...getMaterialsGetTextbookEntriesQueryKey(materialId), version],
+    },
+  });
+  const failed =
+    tb.isError ||
+    entries.isError ||
+    (tb.data !== undefined && tb.data.status !== 200) ||
+    (entries.data !== undefined && entries.data.status !== 200);
+  const data =
+    tb.data?.status === 200 && entries.data?.status === 200
+      ? { textbook: tb.data.data, touched: entries.data.data.items }
+      : null;
   const [shown, setShown] = useState(false);
   const openButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -42,21 +67,6 @@ export function TextbookPanel({
       opener?.focus();
     };
   }, [shown]);
-
-  useEffect(() => {
-    let stopped = false;
-    setFailed(false);
-    Promise.all([profilesGetTextbook(profileId), materialsGetTextbookEntries(materialId)])
-      .then(([tb, entries]) => {
-        if (stopped) return;
-        if (tb.status !== 200 || entries.status !== 200) return setFailed(true);
-        setData({ textbook: tb.data, touched: entries.data.items });
-      })
-      .catch(() => !stopped && setFailed(true));
-    return () => {
-      stopped = true;
-    };
-  }, [profileId, materialId, version]);
 
   return (
     <>
