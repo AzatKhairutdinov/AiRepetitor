@@ -1,9 +1,9 @@
 import {
-  profileMaterialsListMaterials,
-  profilesGetProfile,
-  teamListFlows,
-} from "@airepetitor/contract/client";
-import { useCallback, useEffect, useState } from "react";
+  useProfileMaterialsListMaterials,
+  useProfilesGetProfile,
+  useTeamListFlows,
+} from "@airepetitor/contract/react-query";
+import { useCallback, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams } from "react-router";
 import type { MaterialSummary, Profile } from "../../../../libs/contract/src/client/api.schemas.ts";
 import { materialTitle } from "../labels.ts";
@@ -23,34 +23,21 @@ export const useProfile = () => useOutletContext<ProfileContext>();
 export function ProfileLayout() {
   const { profileId = "" } = useParams();
   const navigate = useNavigate();
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [materials, setMaterials] = useState<MaterialSummary[]>([]);
-  const [missing, setMissing] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [team, setTeam] = useState(false);
 
   // The Team menu item shows only when the Team endpoint lets this account in.
-  useEffect(() => {
-    teamListFlows()
-      .then((res) => setTeam(res.status === 200))
-      .catch(() => setTeam(false));
-  }, []);
+  const team = useTeamListFlows().data?.status === 200;
+  const profileQuery = useProfilesGetProfile(profileId);
+  const materialsQuery = useProfileMaterialsListMaterials(profileId);
 
-  const reloadMaterials = useCallback(async () => {
-    const res = await profileMaterialsListMaterials(profileId);
-    if (res.status === 200) setMaterials(res.data.items);
-  }, [profileId]);
-
-  const reload = useCallback(() => void reloadMaterials(), [reloadMaterials]);
-
-  useEffect(() => {
-    setProfile(null);
-    setMissing(false);
-    profilesGetProfile(profileId)
-      .then((res) => (res.status === 200 ? setProfile(res.data) : setMissing(true)))
-      .catch(() => setMissing(true));
-    reloadMaterials().catch(() => setMissing(true));
-  }, [profileId, reloadMaterials]);
+  const profile = profileQuery.data?.status === 200 ? profileQuery.data.data : null;
+  const materials = materialsQuery.data?.status === 200 ? materialsQuery.data.data.items : [];
+  const missing =
+    profileQuery.isError ||
+    materialsQuery.isError ||
+    (profileQuery.data !== undefined && profileQuery.data.status !== 200);
+  const { refetch } = materialsQuery;
+  const reload = useCallback(() => void refetch(), [refetch]);
 
   if (missing)
     return (
@@ -105,7 +92,6 @@ export function ProfileLayout() {
           onClose={() => setUploading(false)}
           onUploaded={(materialId) => {
             setUploading(false);
-            void reloadMaterials();
             void navigate(`/profiles/${profile.id}/materials/${materialId}`);
           }}
         />
