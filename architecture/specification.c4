@@ -1,6 +1,6 @@
 // Карта системы AiRepetitor: словарь. Виды элементов, пометки и теги процессов.
 // Пометки «вендор» и «движок» стоят на каждом внешнем модуле. Остальные файлы этой папки
-// описывают сами элементы: products.c4, clients.c4, external.c4, relations.c4, views.c4.
+// описывают сами элементы: products.c4, clients.c4, external.c4, relations.c4, views.c4, engineering.c4.
 
 specification {
   element product {
@@ -31,6 +31,20 @@ specification {
       color amber
     }
   }
+  element app {
+    notation 'Приложение'
+    style {
+      shape browser
+      color indigo
+    }
+  }
+  element lib {
+    notation 'Библиотека'
+    style {
+      shape component
+      color sky
+    }
+  }
   element externalModule {
     notation 'Внешний модуль'
     style {
@@ -50,6 +64,11 @@ specification {
   // Запланировано: в коде этого пока нет.
   tag planned {
     color #94A3B8
+  }
+
+  // Код: элемент инженерного вида. Бизнес-виды его не показывают.
+  tag code {
+    color #0EA5E9
   }
 
   // По одному тегу на каждую машину Обработки из libs/flows/src/registry.ts.
