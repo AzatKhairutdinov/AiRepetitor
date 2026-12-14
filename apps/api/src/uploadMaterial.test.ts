@@ -238,7 +238,11 @@ class FakeWorkflows {
     return instance;
   }
 
-  /** Waits until every instance waits for an event or has ended. */
+  /**
+   * Waits until every instance waits for an event or has ended. An instance that does work is
+   * "running" at every look, also while it awaits storage; five calm looks in a row, one turn of
+   * the event loop apart, only cover the hand-over between two instances.
+   */
   async settle() {
     const deadline = Date.now() + 20_000;
     let calm = 0;
@@ -248,7 +252,7 @@ class FakeWorkflows {
       if (broken) throw broken.error;
       calm = all.every((i) => i.state !== "running") ? calm + 1 : 0;
       if (Date.now() > deadline) throw new Error("Processing did not settle");
-      await new Promise((r) => setTimeout(r, 20));
+      await new Promise((r) => setTimeout(r, 2));
     }
   }
 }
