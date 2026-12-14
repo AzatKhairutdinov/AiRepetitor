@@ -8,6 +8,25 @@ import { teamOnly } from "./team.ts";
 
 const app = new Hono<{ Bindings: Env }>();
 
+// Paths that only the API answers. Page routes share other prefixes (/profiles/…, /team/…).
+const API_ONLY = /^\/(api|health|storage|worker)(\/|$)/;
+const isRead = (method: string) => method === "GET" || method === "HEAD";
+
+// Production serves the web build from the same Worker (wrangler.prod.toml binds ASSETS).
+// Page navigations (Accept: text/html) go to the build, as the dev proxy does in vite.config.ts.
+// Without the binding nothing changes.
+app.use(async (c, next) => {
+  if (
+    c.env.ASSETS &&
+    isRead(c.req.method) &&
+    !API_ONLY.test(c.req.path) &&
+    c.req.header("accept")?.includes("text/html")
+  ) {
+    return c.env.ASSETS.fetch(c.req.raw);
+  }
+  await next();
+});
+
 // Better Auth owns /api/auth/* (not described in TypeSpec; see ADR 0002).
 app.on(["POST", "GET"], "/api/auth/*", (c) => createAuth(c.env).handler(c.req.raw));
 // Local stand-in for R2 presigned links (raw bytes, not a product API).
@@ -17,5 +36,13 @@ app.use("/worker/*", workerOnly);
 // Team pages: the "team" role only.
 app.use("/team/*", teamOnly);
 app.route("/", routes);
+
+// Files of the web build (/assets/…, icons) match no API route.
+app.notFound((c) => {
+  if (c.env.ASSETS && isRead(c.req.method) && !API_ONLY.test(c.req.path)) {
+    return c.env.ASSETS.fetch(c.req.raw);
+  }
+  return c.text("404 Not Found", 404);
+});
 
 export default app;
