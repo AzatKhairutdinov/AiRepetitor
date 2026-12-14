@@ -83,7 +83,7 @@ describe("web build in the Worker", () => {
 });
 
 describe("wrangler.prod.toml", () => {
-  const read = (name: string) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+  const read = (name: string) => readFileSync(`${import.meta.dirname}/../${name}`, "utf8");
   const bindings = (toml: string) =>
     [...toml.matchAll(/^\s*binding\s*=\s*"(\w+)"/gm)].map((m) => m[1]).sort();
 
