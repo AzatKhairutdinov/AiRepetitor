@@ -1,6 +1,6 @@
 ## What and why
 
-<!-- One or two sentences: what changed and the reason. Link the issue: Closes #123 -->
+<!-- One or two sentences: what changed and the reason. Name the task it delivers. -->
 
 ## How it was verified
 

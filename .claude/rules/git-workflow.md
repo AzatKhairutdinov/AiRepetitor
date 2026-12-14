@@ -1,12 +1,9 @@
 # Git and pull request workflow
 
-- Never commit or push to `main`; never force-push. All changes land through a pull request.
-- Start from fresh `main`: `git switch main && git pull --ff-only && git switch -c <type>/<short-kebab-name>`.
-- Branch types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `ci`. Example: `feat/lesson-endpoint`.
-- One concern per branch and per PR. Keep PRs small enough to review in one sitting.
-- Before pushing, run `mise run check`. CI runs it on every PR.
-- Open the PR with `gh pr create`. Write the body with the `/pr` skill and fill in `.github/PULL_REQUEST_TEMPLATE.md`. Link the issue with `Closes #<n>`.
-- Watch CI with `gh pr checks --watch`. When it fails, fix the cause on the same branch.
-- Merge with `gh pr merge --auto --squash`. GitHub merges once the required `check` passes. The branch is deleted automatically.
+- A task runs on its own branch. Commit there; the delivery pipeline pushes the branch, opens the pull request, runs CI and merges.
+- Never push, never open or merge a pull request yourself, never force-push, never commit to `main`.
+- One concern per task. Keep the change small enough to review in one sitting.
+- Before finishing, run `mise run check` (the same set CI runs) and fix what it reports.
+- Commit subjects follow Conventional Commits: `<type>: <what>`, with types `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `ci`.
+- Tests for new or changed behaviour go in the same task as the change.
 - Leave major dependency bumps for a human to merge.
-- Track work in GitHub Issues (see `docs/agents/issue-tracker.md`).

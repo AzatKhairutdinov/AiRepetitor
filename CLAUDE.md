@@ -1,16 +1,6 @@
-## Agent skills
+## How work arrives
 
-### Issue tracker
-
-Issues are tracked in GitHub Issues (AzatKhairutdinov/AiRepetitor) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
-
-### Domain docs
-
-Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
-
-## Delivery flow
-
-Features go grill-with-docs → to-spec → to-tickets → implement, one stage per command the user types. See `.claude/rules/delivery-flow.md`.
+Work arrives as a task of the delivery pipeline. A task carries its decisions; make engineering choices yourself and record them in the code, `GLOSSARY.md` or a new ADR in `docs/adr/`. See `.claude/rules/git-workflow.md`.
 
 ## Quality gates and generated code
 
@@ -22,7 +12,7 @@ Features go grill-with-docs → to-spec → to-tickets → implement, one stage 
 
 ## Git workflow
 
-Work on a branch `<type>/<short-kebab>` and open a pull request; never push to `main`. See `.claude/rules/git-workflow.md`.
+Commit on the task's branch; the pipeline pushes, opens the pull request, runs CI and merges. Never push to `main`. See `.claude/rules/git-workflow.md`.
 
 ## Security
 
