@@ -38,3 +38,5 @@ mise run worker     # extraction worker; recordings need ffmpeg in PATH
 - `tools/workspace-plugin/` Nx generators (`endpoint`, `app-api`, `app-web`)
 
 Work happens on branches and pull requests; see `.claude/rules/git-workflow.md`.
+
+Work on AiRepetitor arrives as requests through the Polymath pipeline: the operator files a request with the `/new-request` command, and agents write the code and tests, review them and merge.
