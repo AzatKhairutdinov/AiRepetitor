@@ -1,0 +1,7 @@
+{
+  "name": "airepetitor workspace",
+  "build": {
+    "dockerfile": "workspace.Dockerfile",
+    "context": ".."
+  }
+}
