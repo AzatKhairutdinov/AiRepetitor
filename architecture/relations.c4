@@ -1,0 +1,84 @@
+// Связи между скоупами, клиентами и внешними модулями. Взяты из кода.
+
+model {
+  // Ученик
+  learner -> learnerApp.auth 'входит в аккаунт'
+  learner -> learnerApp.profiles 'выбирает язык'
+  learner -> learnerApp.intake 'загружает Материал'
+  learner -> learnerApp.digest 'читает Конспект'
+  learner -> learnerApp.textbook 'читает Учебник'
+  learner -> learnerApp.chat 'читает Чат'
+  learner -> learnerApp.lifecycle 'удаляет Материал'
+
+  // Команда
+  team -> teamConsole.observability 'смотрит схемы процессов'
+  team -> teamConsole.economy 'смотрит расходы'
+  team -> teamConsole.playbook 'меняет Методичку'
+  team -> teamConsole.teamAccess 'получает роль'
+
+  // Клиенты процесса
+  worker -> learnerApp.extraction 'берёт задания и сдаёт тексты'
+  workflow -> learnerApp.orchestration 'выполняет шаги Обработки'
+  cron -> learnerApp.lifecycle 'раз в сутки стирает оригиналы'
+  workflow -> cloudflare.workflows 'работает на'
+  cron -> cloudflare.cronTrigger 'запускается по расписанию'
+
+  // Вход и роли
+  learnerApp.auth -> betterAuth 'проверяет вход'
+  teamConsole.teamAccess -> betterAuth 'проверяет роль Команды'
+
+  // Приём и Обработка
+  learnerApp.intake -> cloudflare.r2 'выдаёт ссылки для записи файлов'
+  learnerApp.intake -> learnerApp.orchestration 'ставит Материал в очередь'
+  learnerApp.orchestration -> learnerApp.extraction 'ждёт текст исходников'
+  learnerApp.orchestration -> learnerApp.digest 'просит написать Конспект'
+  learnerApp.orchestration -> learnerApp.textbook 'просит дополнить Учебник'
+  learnerApp.orchestration -> learnerApp.chat 'просит сообщить Ученику'
+
+  // Извлечение текста
+  learnerApp.extraction -> cloudflare.r2 'читает оригиналы, пишет тексты'
+  learnerApp.extraction -> xberg 'читает документы'
+  learnerApp.extraction -> pdfium 'читает PDF'
+  learnerApp.extraction -> ffmpeg 'берёт звук из записей'
+  learnerApp.extraction -> deepinfra.speechModel 'расшифровывает речь'
+  learnerApp.extraction -> deepinfra.visionModel 'читает фото и сканы'
+
+  // Конспект, Учебник и Чат
+  learnerApp.digest -> deepinfra.tutorModel 'пишет Конспект'
+  learnerApp.digest -> deepinfra.methodologistModel 'проверяет Конспект'
+  learnerApp.digest -> teamConsole.playbook 'берёт шаблон и инструкции'
+  learnerApp.textbook -> deepinfra.tutorModel 'пишет правку Учебника'
+  learnerApp.textbook -> deepinfra.methodologistModel 'проверяет правку'
+  learnerApp.textbook -> teamConsole.playbook 'берёт шаблон и инструкции'
+  learnerApp.chat -> deepinfra.tutorModel 'пишет реплики'
+  learnerApp.chat -> teamConsole.playbook 'берёт инструкции и готовые реплики'
+
+  // Жизненный цикл данных
+  learnerApp.lifecycle -> cloudflare.r2 'стирает оригиналы'
+
+  // Консоль Команды
+  teamConsole.observability -> sharedCore 'читает машины и журнал переходов'
+  teamConsole.economy -> cloudflare.d1 'читает записи о вызовах моделей'
+  teamConsole.playbook -> cloudflare.d1 'хранит Редакции Методички'
+
+  // Общее ядро
+  learnerApp.profiles -> sharedCore 'хранит Профили'
+  learnerApp.intake -> sharedCore 'хранит Материалы и исходники'
+  learnerApp.extraction -> sharedCore 'берёт форматы исходников'
+  learnerApp.orchestration -> sharedCore 'берёт машины Обработки'
+  learnerApp.digest -> sharedCore 'берёт машину Конспекта'
+  learnerApp.textbook -> sharedCore 'берёт машину правки Учебника'
+  sharedCore -> cloudflare.d1 'хранит данные'
+
+  // Платформа разработки
+  developer -> devPlatform.contractApi 'описывает API в TypeSpec'
+  developer -> devPlatform.scaffolding 'создаёт код по образцу'
+  developer -> devPlatform.harness 'работает по правилам'
+  developer -> devPlatform.quality 'запускает общую проверку'
+  ci -> devPlatform.quality 'запускает общую проверку'
+  devPlatform.quality -> github.checks 'показывает итог в pull request'
+  devPlatform.harness -> github 'открывает pull request'
+  ci -> github.checks 'работает как'
+  learnerApp -> devPlatform.contractApi 'берёт типы и клиент API'
+  teamConsole -> devPlatform.contractApi 'берёт типы и клиент API'
+}
