@@ -1,3 +1,4 @@
+/** A block whose content the reader can open and close. */
 import { Collapsible as CollapsiblePrimitive } from "radix-ui";
 import type * as React from "react";
 

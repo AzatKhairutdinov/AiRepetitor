@@ -1,3 +1,4 @@
+/** A short hint that shows when the reader points at or focuses an element. */
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";

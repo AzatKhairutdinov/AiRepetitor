@@ -1,3 +1,4 @@
+/** One form field: a label, the control, a hint and an error. */
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
 import { Label } from "./label.tsx";

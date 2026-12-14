@@ -1,3 +1,4 @@
+/** A window over the page that asks for attention and closes with a button or Escape. */
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";

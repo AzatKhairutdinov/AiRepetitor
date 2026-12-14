@@ -1,3 +1,4 @@
+/** A table with a header, rows and cells in a fixed look. */
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
 

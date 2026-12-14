@@ -1,3 +1,4 @@
+/** Text with one of the fixed looks, as a paragraph, a span or a heading. */
 import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";

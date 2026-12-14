@@ -1,3 +1,4 @@
+/** A button with a fixed look and size; it can also wrap a link. */
 import { cva, type VariantProps } from "class-variance-authority";
 import { Slot } from "radix-ui";
 import type * as React from "react";

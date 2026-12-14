@@ -1,3 +1,4 @@
+/** A bordered box that groups related content, with a header, a body and a footer. */
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
 
