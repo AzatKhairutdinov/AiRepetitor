@@ -29,9 +29,7 @@ function Alert({
 }
 
 function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div data-slot="alert-title" className={cn("mb-1 font-medium", className)} {...props} />
-  );
+  return <div data-slot="alert-title" className={cn("mb-1 font-medium", className)} {...props} />;
 }
 
 function AlertDescription({ className, ...props }: React.ComponentProps<"div">) {
