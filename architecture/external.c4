@@ -1,0 +1,109 @@
+// Внешние модули. Вендор: сервис, который мы арендуем. Движок: библиотека или программа внутри нашего кода.
+
+model {
+  cloudflare = externalModule 'Cloudflare' {
+    #vendor
+    description 'Облако, где работает API. Даёт базу, файлы, Workflows и расписание.'
+    link ../apps/api/wrangler.toml 'Настройки Cloudflare'
+    link ../docs/adr/0001-stack.md 'ADR 0001: стек'
+
+    d1 = externalModule 'Cloudflare D1' {
+      #vendor
+      description 'База данных. В ней аккаунты, Профили, Материалы, снимки Обработки и расходы.'
+      link ../apps/api/src/db/schema.ts 'Схема базы данных'
+      link ../apps/api/migrations/0000_heavy_kulan_gath.sql 'Первая миграция'
+    }
+    r2 = externalModule 'Cloudflare R2' {
+      #vendor
+      description 'Хранилище файлов. В нём оригиналы исходников, звук из записей и тексты исходников.'
+      link ../apps/api/src/storage.ts 'Хранилище файлов'
+      link ../docs/adr/0003-processing-worker.md 'ADR 0003: Worker'
+    }
+    workflows = externalModule 'Cloudflare Workflows' {
+      #vendor
+      description 'Надёжно выполняет шаги Обработки. Если шаг упал, его повторяют.'
+      link ../apps/api/src/processing/workflow.ts 'Workflow'
+      link ../docs/adr/0004-xstate-and-workflows.md 'ADR 0004: XState и Workflows'
+    }
+    cronTrigger = externalModule 'Cloudflare Cron' {
+      #vendor
+      description 'Запускает очистку оригиналов каждый день в 03:17.'
+      link ../apps/api/wrangler.toml 'Расписание'
+      link ../apps/api/src/worker.ts 'Вход по расписанию'
+    }
+  }
+
+  deepinfra = externalModule 'DeepInfra' {
+    #vendor
+    description 'Сервис, который запускает модели. Все вызовы идут по одному совместимому протоколу.'
+    link ../apps/api/src/models/roles.ts 'Модели Репетитора и Методиста'
+    link ../apps/worker/src/config.rs 'Модели Worker'
+    link ../docs/research/model-selection.md 'Исследование: выбор моделей'
+
+    tutorModel = externalModule 'DeepSeek V4.1 Flash' {
+      #vendor
+      description 'Модель Репетитора. Пишет Конспект, правки Учебника и реплики Чата.'
+      link ../apps/api/src/models/roles.ts 'Модель Репетитора'
+      link ../docs/research/model-selection.md 'Исследование: выбор моделей'
+    }
+    methodologistModel = externalModule 'Qwen3.5-397B-A17B' {
+      #vendor
+      description 'Модель Методиста. Проверяет Конспект и правки Учебника до того, как Ученик их увидит.'
+      link ../apps/api/src/models/roles.ts 'Модель Методиста'
+      link ../docs/research/model-selection.md 'Исследование: выбор моделей'
+    }
+    visionModel = externalModule 'Qwen3-VL-30B-A3B' {
+      #vendor
+      description 'Читает текст с фото и со страниц сканов.'
+      link ../apps/worker/src/config.rs 'Модель Worker для фото'
+      link ../apps/worker/src/vision.rs 'Чтение фото'
+      link ../content/worker/vision.md 'Инструкция для чтения фото'
+    }
+    speechModel = externalModule 'whisper-large-v3-turbo' {
+      #vendor
+      description 'Расшифровывает речь из аудио и видео.'
+      link ../apps/worker/src/asr.rs 'Расшифровка речи'
+      link ../docs/adr/0003-processing-worker.md 'ADR 0003: Worker'
+      link ../docs/research/code-switching-asr.md 'Исследование: речь на двух языках'
+    }
+  }
+
+  betterAuth = externalModule 'Better Auth' {
+    #engine
+    description 'Библиотека входа. Работает внутри API: хранит аккаунты, сессии и роли.'
+    link ../apps/api/src/auth.ts 'Настройка входа'
+    link ../docs/adr/0002-better-auth.md 'ADR 0002: Better Auth'
+  }
+  xberg = externalModule 'xberg' {
+    #engine
+    description 'Библиотека, которая достаёт текст из документов и таблиц. Работает внутри Worker.'
+    link ../apps/worker/src/document.rs 'Чтение документов'
+    link ../apps/worker/Cargo.toml 'Зависимости Worker'
+  }
+  pdfium = externalModule 'pdfium' {
+    #engine
+    description 'Библиотека для PDF. Достаёт текст и рисует страницы сканов для чтения по фото.'
+    link ../apps/worker/src/pdf.rs 'Чтение PDF'
+    link ../apps/worker/scripts/install-pdfium.sh 'Установка pdfium'
+  }
+  ffmpeg = externalModule 'ffmpeg' {
+    #engine
+    description 'Программа, которая берёт звук из записей и видео. Работает рядом с Worker.'
+    link ../apps/worker/src/media.rs 'Звук из записей'
+    link ../apps/worker/docker/Dockerfile 'Образ Worker с ffmpeg'
+  }
+  github = externalModule 'GitHub' {
+    #vendor
+    description 'Хранит код и pull request. Запускает проверки на каждом изменении.'
+    link ../.claude/rules/git-workflow.md 'Правило: работа с git'
+    link ../.github/workflows/check.yml 'Проверка в CI'
+
+    checks = externalModule 'Проверки GitHub' {
+      #vendor
+      description 'Проверки pull request: общая проверка, поиск уязвимостей и автослияние обновлений.'
+      link ../.github/workflows/check.yml 'Общая проверка'
+      link ../.github/workflows/security.yml 'Поиск уязвимостей'
+      link ../.github/workflows/dependabot-automerge.yml 'Автослияние обновлений'
+    }
+  }
+}

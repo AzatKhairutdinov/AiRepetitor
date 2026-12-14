@@ -1,0 +1,31 @@
+// Бизнес-виды карты. Инженерный вид и виды процессов лежат в других файлах.
+
+views {
+  view index {
+    title 'Карта системы'
+    description 'Три продукта, общее ядро, клиенты и внешние модули.'
+    include *
+  }
+
+  view scopes {
+    title 'Продукты и скоупы'
+    description 'Три продукта и 18 скоупов в них.'
+    include learnerApp, teamConsole, devPlatform
+    include learnerApp.*, teamConsole.*, devPlatform.*
+  }
+
+  view clients {
+    title 'Клиенты'
+    description 'Семь клиентов и скоупы, к которым они обращаются.'
+    include learner, team, worker, workflow, cron, ci, developer
+    include learnerApp, teamConsole, devPlatform
+  }
+
+  view externalModules {
+    title 'Внешние модули'
+    description 'Вендоры и движки, на которых стоит система, и скоупы, которые их используют.'
+    include cloudflare, cloudflare.*, deepinfra, deepinfra.*, github, github.*
+    include betterAuth, xberg, pdfium, ffmpeg
+    include learnerApp.*, teamConsole.*, devPlatform.*
+  }
+}
