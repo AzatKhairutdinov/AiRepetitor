@@ -1,3 +1,4 @@
+/** A progress bar for a value from 0 to 100. */
 import { Progress as ProgressPrimitive } from "radix-ui";
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";

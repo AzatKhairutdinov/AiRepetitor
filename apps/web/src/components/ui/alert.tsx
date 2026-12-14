@@ -1,8 +1,8 @@
+/** A notice with an optional title and text, in a normal or an error look. */
 import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
 
-/** A banner: a notice above or inside a screen. */
 const alertVariants = cva("relative w-full rounded-lg border px-4 py-3 text-sm", {
   variants: {
     variant: {
