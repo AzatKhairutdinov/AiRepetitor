@@ -44,3 +44,5 @@ Work on AiRepetitor arrives as requests through the Polymath pipeline: the opera
 The pipeline's agents work in a dedicated workspace image, built from `.devcontainer/workspace.Dockerfile`, and run the full `mise run check` in it; `docs/adr/0007-workspace-image.md` explains why the image exists.
 
 The full `mise run check` scans the git history for secrets (Betterleaks). Keep secrets only in `.dev.vars` or in Wrangler secrets, never in tracked files.
+
+`mise run security` scans `pnpm-lock.yaml` for known vulnerabilities (OSV). CI runs this scan once a week and whenever the lockfile changes.
