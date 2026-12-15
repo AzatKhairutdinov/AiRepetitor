@@ -34,7 +34,7 @@ mise run worker     # extraction worker; recordings need ffmpeg in PATH
 - `specs/` TypeSpec, the source of every API type
 - `libs/contract/` generated routes, validators and client (never hand-edit)
 - `apps/api/` Hono on Cloudflare Workers, Better Auth, Drizzle on D1
-- `apps/web/` React and Vite
+- `apps/web/` React and Vite; the code check guards its style rules ([ADR 0010](docs/adr/0010-web-base-and-style-rules.md))
 - `tools/workspace-plugin/` Nx generators (`endpoint`, `app-api`, `app-web`)
 - `architecture/` the system map as LikeC4 code: products, scopes, clients, external modules and processes ([ADR 0008](docs/adr/0008-likec4-system-map.md))
 

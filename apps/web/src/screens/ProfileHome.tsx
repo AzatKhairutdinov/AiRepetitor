@@ -1,16 +1,23 @@
+import { Button } from "@/components/ui/button.tsx";
+import { Text } from "@/components/ui/text.tsx";
 import { useProfile } from "./ProfileLayout.tsx";
 
 /** Empty Profile: a single «Загрузить материал» button. Otherwise a hint to pick a Material. */
 export function ProfileHome() {
   const { materials, openUpload } = useProfile();
 
-  if (materials.length > 0) return <main>Выберите материал слева.</main>;
+  if (materials.length > 0)
+    return (
+      <main>
+        <Text>Выберите материал слева.</Text>
+      </main>
+    );
 
   return (
     <main>
-      <button type="button" onClick={openUpload}>
+      <Button type="button" onClick={openUpload}>
         Загрузить материал
-      </button>
+      </Button>
     </main>
   );
 }

@@ -1,11 +1,17 @@
-import { teamListCosts } from "@airepetitor/contract/client";
-import { useEffect, useState } from "react";
+import { useTeamListCosts } from "@airepetitor/contract/react-query";
 import { Link } from "react-router";
 import type {
   MaterialCost,
   ModelRole,
   ModelStep,
 } from "../../../../libs/contract/src/client/api.schemas.ts";
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table.tsx";
+import { Text } from "@/components/ui/text.tsx";
+import { DataTable } from "@/components/kit/data-table.tsx";
+import { EmptyState } from "@/components/kit/empty-state.tsx";
+import { ListPage } from "@/components/kit/list-page.tsx";
+import { Loading } from "@/components/kit/loading.tsx";
+import { Section } from "@/components/kit/section.tsx";
 
 const STEPS: Record<ModelStep, string> = {
   split: "деление на Темы",
@@ -30,105 +36,114 @@ const ROLES: Record<ModelRole, string> = {
 
 const usd = (micro: number) => `$${(micro / 1_000_000).toFixed(4)}`;
 const thousands = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
-const cell = { padding: "2px 8px", textAlign: "right" } as const;
+
+type StepCost = MaterialCost["steps"][number];
+
+const STEP_COLUMNS = [
+  { key: "step", header: "Шаг", cell: (s: StepCost) => STEPS[s.step] },
+  { key: "role", header: "Кто", cell: (s: StepCost) => ROLES[s.role] },
+  { key: "models", header: "Модель", cell: (s: StepCost) => s.models.join(", ") },
+  { key: "calls", header: "Вызовов", align: "right", cell: (s: StepCost) => s.calls },
+  {
+    key: "input",
+    header: "Вход",
+    align: "right",
+    cell: (s: StepCost) => thousands(s.inputTokens),
+  },
+  {
+    key: "output",
+    header: "Выход",
+    align: "right",
+    cell: (s: StepCost) => thousands(s.outputTokens),
+  },
+  {
+    key: "reasoning",
+    header: "Из них рассуждения",
+    align: "right",
+    cell: (s: StepCost) => thousands(s.reasoningTokens),
+  },
+  {
+    key: "audio",
+    header: "Минут аудио",
+    align: "right",
+    cell: (s: StepCost) => (s.audioMinutes ? s.audioMinutes.toFixed(1) : ""),
+  },
+  { key: "cost", header: "Цена", align: "right", cell: (s: StepCost) => usd(s.costMicroUsd) },
+] as const;
 
 function MaterialCosts({ m }: { m: MaterialCost }) {
   return (
-    <section>
-      <h2>
-        {m.title ?? m.materialId} — {usd(m.costMicroUsd)}
-      </h2>
-      <p>{new Date(m.createdAt).toLocaleString("ru-RU")}</p>
-      {m.steps.length === 0 ? (
-        <p>Вызовов моделей не записано.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th style={{ textAlign: "left" }}>Шаг</th>
-              <th style={{ textAlign: "left" }}>Кто</th>
-              <th style={{ textAlign: "left" }}>Модель</th>
-              <th style={cell}>Вызовов</th>
-              <th style={cell}>Вход</th>
-              <th style={cell}>Выход</th>
-              <th style={cell}>Из них рассуждения</th>
-              <th style={cell}>Минут аудио</th>
-              <th style={cell}>Цена</th>
-            </tr>
-          </thead>
-          <tbody>
-            {m.steps.map((s) => (
-              <tr key={`${s.step}-${s.role}`}>
-                <td>{STEPS[s.step]}</td>
-                <td>{ROLES[s.role]}</td>
-                <td>{s.models.join(", ")}</td>
-                <td style={cell}>{s.calls}</td>
-                <td style={cell}>{thousands(s.inputTokens)}</td>
-                <td style={cell}>{thousands(s.outputTokens)}</td>
-                <td style={cell}>{thousands(s.reasoningTokens)}</td>
-                <td style={cell}>{s.audioMinutes ? s.audioMinutes.toFixed(1) : ""}</td>
-                <td style={cell}>{usd(s.costMicroUsd)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+    <Section
+      title={`${m.title ?? m.materialId} — ${usd(m.costMicroUsd)}`}
+      description={new Date(m.createdAt).toLocaleString("ru-RU")}
+    >
+      <DataTable
+        columns={STEP_COLUMNS}
+        rows={m.steps}
+        rowKey={(s) => `${s.step}-${s.role}`}
+        empty="Вызовов моделей не записано."
+      />
       {m.calls.length > 0 && (
         <details>
           <summary>Вызовы по одному ({m.calls.length})</summary>
-          <table>
-            <tbody>
+          <Table>
+            <TableBody>
               {m.calls.map((c, i) => (
-                <tr key={i}>
-                  <td>{new Date(c.createdAt).toLocaleTimeString("ru-RU")}</td>
-                  <td>{STEPS[c.step]}</td>
-                  <td>{c.model}</td>
-                  <td style={cell}>{thousands(c.inputTokens)}</td>
-                  <td style={cell}>{thousands(c.outputTokens)}</td>
-                  <td style={cell}>{thousands(c.reasoningTokens)}</td>
-                  <td style={cell}>{c.audioMinutes ? c.audioMinutes.toFixed(1) : ""}</td>
-                  <td style={cell}>{usd(c.costMicroUsd)}</td>
-                </tr>
+                <TableRow key={i}>
+                  <TableCell>{new Date(c.createdAt).toLocaleTimeString("ru-RU")}</TableCell>
+                  <TableCell>{STEPS[c.step]}</TableCell>
+                  <TableCell>{c.model}</TableCell>
+                  <TableCell className="text-right">{thousands(c.inputTokens)}</TableCell>
+                  <TableCell className="text-right">{thousands(c.outputTokens)}</TableCell>
+                  <TableCell className="text-right">{thousands(c.reasoningTokens)}</TableCell>
+                  <TableCell className="text-right">
+                    {c.audioMinutes ? c.audioMinutes.toFixed(1) : ""}
+                  </TableCell>
+                  <TableCell className="text-right">{usd(c.costMicroUsd)}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </details>
       )}
-    </section>
+    </Section>
   );
 }
 
 /** Team page: what the model calls of the latest Materials cost, step by step. */
 export function TeamCosts() {
-  const [items, setItems] = useState<MaterialCost[] | null>(null);
-  const [denied, setDenied] = useState(false);
+  const { data: res, isError } = useTeamListCosts();
 
-  useEffect(() => {
-    teamListCosts()
-      .then((res) => (res.status === 200 ? setItems(res.data.items) : setDenied(true)))
-      .catch(() => setDenied(true));
-  }, []);
-
-  if (denied)
+  if (isError || (res && res.status !== 200))
     return (
       <main>
-        Страница только для команды. <Link to="/">На главную</Link>
+        <EmptyState title="Страница только для команды." action={<Link to="/">На главную</Link>} />
       </main>
     );
-  if (!items) return <main>Загрузка…</main>;
+  if (!res)
+    return (
+      <main>
+        <Loading />
+      </main>
+    );
+
+  const items = res.data.items;
 
   return (
-    <main>
-      <h1>Цена обработки</h1>
-      <p>
-        Последние материалы всех учеников. Материалы, обработанные до учёта по вызовам, показывают
-        только общую сумму. <Link to="/team/flows">Схемы процессов</Link>
-      </p>
+    <ListPage
+      title="Цена обработки"
+      description={
+        <>
+          Последние материалы всех учеников. Материалы, обработанные до учёта по вызовам, показывают
+          только общую сумму. <Link to="/team/flows">Схемы процессов</Link>
+        </>
+      }
+    >
       {items.length === 0 ? (
-        <p>Материалов пока нет.</p>
+        <Text>Материалов пока нет.</Text>
       ) : (
         items.map((m) => <MaterialCosts key={m.materialId} m={m} />)
       )}
-    </main>
+    </ListPage>
   );
 }

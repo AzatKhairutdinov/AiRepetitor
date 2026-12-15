@@ -9,40 +9,43 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # The check runs inside the pipeline agents' workspace image (.devcontainer/workspace.Dockerfile),
+  # so CI and the agents share one environment: the same tools, browser and fonts, and so the same
+  # reference screenshots (ADR 0007).
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30 # a cold Rust build of the worker takes ~10 min
+    timeout-minutes: 60 # a cold image build and a cold Rust build of the worker
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0 # secret scan reads full history
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-      - id: pnpm-store
-        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .lycheecache
-          key: lychee-${{ github.run_id }}
-          restore-keys: lychee-
+          context: .
+          file: .devcontainer/workspace.Dockerfile
+          tags: airepetitor-workspace:ci
+          load: true
+          cache-from: type=gha,scope=workspace
+          cache-to: type=gha,scope=workspace,mode=max
+          secrets: github_token=${{ secrets.GITHUB_TOKEN }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
+            ${{ runner.temp }}/pnpm-store
+            .lycheecache
             apps/worker/target
-          key: cargo-${{ runner.os }}-${{ hashFiles('apps/worker/Cargo.lock', 'mise.toml') }}
-          restore-keys: cargo-${{ runner.os }}-
-      - run: pnpm install --frozen-lockfile
-      # The worker tests make and transcribe a short recording.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-      - run: bash scripts/install-screenshot-browser.sh
-      - run: mise run check
+          key: check-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/worker/Cargo.lock', 'mise.toml') }}
+          restore-keys: check-${{ runner.os }}-
+      - name: mise run check (in the workspace image)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REQUIRE_FFMPEG: "1"
+        run: |
+          docker run --rm --shm-size=2g \
+            -v "$PWD:/work" -w /work \
+            -v "$RUNNER_TEMP/pnpm-store:/pnpm-store" \
+            -e GITHUB_TOKEN -e REQUIRE_FFMPEG=1 -e CI=true \
+            -e npm_config_store_dir=/pnpm-store \
+            airepetitor-workspace:ci \
+            bash -lc 'git config --global --add safe.directory /work && pnpm install --frozen-lockfile && mise run check'

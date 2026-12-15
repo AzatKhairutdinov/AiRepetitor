@@ -1,35 +1,45 @@
-import { profilesListProfiles } from "@airepetitor/contract/client";
-import type { Profile } from "../../../../libs/contract/src/client/api.schemas.ts";
-import { useEffect, useState } from "react";
+import { useProfilesListProfiles } from "@airepetitor/contract/react-query";
 import { Link, Navigate } from "react-router";
+import { Button } from "@/components/ui/button.tsx";
+import { Banner } from "@/components/kit/banner.tsx";
+import { ListPage } from "@/components/kit/list-page.tsx";
+import { Loading } from "@/components/kit/loading.tsx";
 
 /** No Profiles → choose a language; one → straight into it; several → pick one. */
 export function ChooseProfile() {
-  const [profiles, setProfiles] = useState<Profile[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { data: res, isError } = useProfilesListProfiles();
 
-  useEffect(() => {
-    profilesListProfiles()
-      .then((res) => (res.status === 200 ? setProfiles(res.data.items) : setFailed(true)))
-      .catch(() => setFailed(true));
-  }, []);
+  if (isError || (res && res.status !== 200))
+    return (
+      <main>
+        <Banner tone="error">Не удалось загрузить профили. Обновите страницу.</Banner>
+      </main>
+    );
+  if (!res)
+    return (
+      <main>
+        <Loading />
+      </main>
+    );
 
-  if (failed) return <main role="alert">Не удалось загрузить профили. Обновите страницу.</main>;
-  if (!profiles) return <main>Загрузка…</main>;
+  const profiles = res.data.items;
   if (profiles.length === 0) return <Navigate to="/languages" replace />;
   if (profiles.length === 1) return <Navigate to={`/profiles/${profiles[0]!.id}`} replace />;
 
   return (
-    <main>
-      <h1>Выберите язык</h1>
-      <ul>
+    <ListPage title="Выберите язык">
+      <ul className="m-0 flex list-none flex-col items-start gap-2 p-0">
         {profiles.map((p) => (
           <li key={p.id}>
-            <Link to={`/profiles/${p.id}`}>{p.name}</Link>
+            <Button asChild variant="outline">
+              <Link to={`/profiles/${p.id}`}>{p.name}</Link>
+            </Button>
           </li>
         ))}
       </ul>
-      <Link to="/languages">Добавить язык</Link>
-    </main>
+      <Button asChild variant="link" className="self-start">
+        <Link to="/languages">Добавить язык</Link>
+      </Button>
+    </ListPage>
   );
 }

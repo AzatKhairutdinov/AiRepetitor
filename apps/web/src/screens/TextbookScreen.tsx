@@ -1,29 +1,30 @@
-import { profilesGetTextbook } from "@airepetitor/contract/client";
-import { useEffect, useState } from "react";
-import type { Textbook } from "../../../../libs/contract/src/client/api.schemas.ts";
+import { useProfilesGetTextbook } from "@airepetitor/contract/react-query";
+import { Banner } from "@/components/kit/banner.tsx";
+import { Loading } from "@/components/kit/loading.tsx";
 import { useProfile } from "./ProfileLayout.tsx";
 import { TextbookView } from "./TextbookView.tsx";
 
 /** The «Учебник» tab of the Profile: every Entry open. */
 export function TextbookScreen() {
   const { profile } = useProfile();
-  const [textbook, setTextbook] = useState<Textbook | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { data: res, isError } = useProfilesGetTextbook(profile.id);
 
-  useEffect(() => {
-    setTextbook(null);
-    setFailed(false);
-    profilesGetTextbook(profile.id)
-      .then((res) => (res.status === 200 ? setTextbook(res.data) : setFailed(true)))
-      .catch(() => setFailed(true));
-  }, [profile.id]);
-
-  if (failed) return <main role="alert">Не удалось открыть Учебник. Обновите страницу.</main>;
-  if (!textbook) return <main>Загрузка…</main>;
+  if (isError || (res && res.status !== 200))
+    return (
+      <main>
+        <Banner tone="error">Не удалось открыть Учебник. Обновите страницу.</Banner>
+      </main>
+    );
+  if (!res)
+    return (
+      <main>
+        <Loading />
+      </main>
+    );
 
   return (
-    <main style={{ flex: "1 1 20rem", minWidth: 0 }}>
-      <TextbookView textbook={textbook} serbian={profile.language === "sr"} />
+    <main className="min-w-0 flex-[1_1_20rem] print:block">
+      <TextbookView textbook={res.data} serbian={profile.language === "sr"} />
     </main>
   );
 }

@@ -1,5 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "jsx": "react-jsx", "lib": ["es2023", "dom", "dom.iterable"] },
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "paths": { "@/*": ["./src/*"] }
+  },
   "include": ["src", "vite.config.ts"]
 }

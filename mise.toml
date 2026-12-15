@@ -49,6 +49,8 @@ run = [
   # The system map in architecture/ must parse and every reference in it must resolve.
   "pnpm run architecture:validate",
   "pnpm exec vitest run --passWithNoTests",
+  # Each screen in a light and a dark colour scheme against its saved image (apps/web/vitest.config.ts).
+  "pnpm exec vitest run --config apps/web/vitest.config.ts",
   "bash scripts/gen-check.sh",
   "lychee --config lychee.toml --no-progress '**/*.md'",
   "cargo fmt --manifest-path apps/worker/Cargo.toml --check",
@@ -63,11 +65,12 @@ description = "Apply autofixes"
 run = ["rumdl check --fix .", "typos -w", "pnpm exec oxlint --fix .", "pnpm exec oxfmt ."]
 
 [tasks.generate]
-description = "Regenerate contract code from TypeSpec and the embedded Playbook"
+description = "Regenerate contract code from TypeSpec, the embedded Playbook and the web parts catalog"
 run = [
   "pnpm nx run contract:generate",
   "node scripts/gen-playbook.ts",
   "pnpm exec oxfmt apps/api/src/playbook.generated.ts",
+  "node scripts/gen-web-catalog.ts",
 ]
 
 # Slow, network-bound: known-vulnerability scan of the lockfile (runs on a schedule and on lockfile changes)

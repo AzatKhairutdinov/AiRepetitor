@@ -5,7 +5,15 @@
   "type": "module",
   "dependencies": {
     "@airepetitor/contract": "workspace:*",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "radix-ui": "^1.4.3",
     "react": "*",
-    "react-dom": "*"
+    "react-dom": "*",
+    "tailwind-merge": "^3.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.18",
+    "tailwindcss": "^4.1.18"
   }
 }

@@ -12,3 +12,4 @@ coverage/
 *.log
 .claude/settings.local.json
 tsconfig.tsbuildinfo
+.vitest-attachments/
