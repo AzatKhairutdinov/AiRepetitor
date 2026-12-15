@@ -892,13 +892,17 @@ describe("Обработка", () => {
     // Source texts cannot be read from storage: the Digest step throws every time.
     const files = env.FILES;
     env.FILES = new Proxy(files, {
-      get: (target, key) =>
-        key === "get"
-          ? async (k: string) => {
-              if (k.startsWith("texts/")) throw new Error("storage is down");
-              return target.get(k);
-            }
-          : Reflect.get(target, key),
+      get: (target, key) => {
+        if (key === "get") {
+          return async (k: string) => {
+            if (k.startsWith("texts/")) throw new Error("storage is down");
+            return target.get(k);
+          };
+        }
+        // The native binding runs its methods only on itself, not on the proxy.
+        const member = Reflect.get(target, key) as unknown;
+        return typeof member === "function" ? member.bind(target) : member;
+      },
     });
     try {
       await work();
