@@ -43,6 +43,8 @@ struct State {
 struct Fake {
     base: String,
     state: Arc<Mutex<State>>,
+    /// The TinyASR model folder the worker is given; a folder that does not exist by default.
+    models: PathBuf,
 }
 
 impl Fake {
@@ -73,7 +75,32 @@ impl Fake {
                 });
             }
         });
-        Self { base, state }
+        let models = tempdir().join("no-tinyasr-models");
+        Self {
+            base,
+            state,
+            models,
+        }
+    }
+
+    /// Gives the worker another TinyASR model folder.
+    fn with_models(mut self, models: PathBuf) -> Self {
+        self.models = models;
+        self
+    }
+
+    /// Sets fields of a queued job, as the API does for a recording: the Profile language and the
+    /// speech provider of the Team.
+    fn set_fields(&self, id: &str, fields: Value) {
+        let mut s = self.state.lock().unwrap();
+        let job = s
+            .jobs
+            .iter_mut()
+            .find(|j| j["jobId"] == id)
+            .expect("queued job");
+        for (name, value) in fields.as_object().expect("fields") {
+            job[name] = value.clone();
+        }
     }
 
     /// Queues a job for `file` (served by the fake API) and returns its id.
@@ -107,6 +134,7 @@ impl Fake {
             .env("DEEPINFRA_API_KEY", "test-key")
             .env("MODEL_BASE_URL", format!("{}/v1", self.base))
             .env("LOG_DIR", &logs)
+            .env("TINYASR_MODELS", &self.models)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
@@ -461,6 +489,8 @@ fn a_video_becomes_timed_lines_and_its_audio_is_saved() {
     );
     assert_eq!(done["method"], "whisper");
     assert_eq!(done["audioSaved"], true);
+    // The job names no provider: Whisper reads, and nothing is marked as a backup.
+    assert!(done.get("speechFallback").is_none(), "{done}");
     let minutes = done["usage"][0]["audioMinutes"].as_f64().unwrap();
     assert!((minutes - 20.0 / 60.0).abs() < 0.02, "{minutes}");
     assert_eq!(
@@ -509,4 +539,107 @@ fn speech_recognition_errors_are_retried_three_times_then_fail_the_source() {
         "worker log:\n{log}"
     );
     assert_eq!(fake.state.lock().unwrap().model_calls, 4);
+}
+
+/// What the fake provider answers to every chunk, as the Whisper text of a 20-second recording.
+const WHISPER_TEXT: &str = "[00:00:01] Hola, ¿qué tal?\n\n[00:00:12] Добрый день";
+
+#[test]
+fn an_explicit_whisper_choice_reads_with_whisper_and_marks_nothing() {
+    if !ffmpeg_or_skip() {
+        return;
+    }
+    let fake = Fake::start(Provider::Answers);
+    let job = fake.add_job("audio", "lesson.ogg", "audio/ogg", recording(20, false));
+    fake.set_fields(&job, json!({ "language": "sr", "asrProvider": "whisper" }));
+    fake.run_worker(QUICK);
+
+    let done = fake.complete(&job);
+    assert_eq!(done["outcome"], "success", "{done}\n{}", fake.log());
+    assert_eq!(done["method"], "whisper");
+    assert!(done.get("speechFallback").is_none(), "{done}");
+    assert_eq!(fake.text(&job), WHISPER_TEXT);
+}
+
+#[test]
+fn when_tinyasr_cannot_read_a_recording_whisper_does_and_the_job_says_so() {
+    if !ffmpeg_or_skip() {
+        return;
+    }
+    // The model folder is empty, so TinyASR has nothing to read with; the job without a language
+    // gives it no model to choose either.
+    let fake = Fake::start(Provider::Answers);
+    let serbian = fake.add_job("audio", "lesson.ogg", "audio/ogg", recording(20, false));
+    fake.set_fields(
+        &serbian,
+        json!({ "language": "sr", "asrProvider": "tinyasr" }),
+    );
+    let no_language = fake.add_job("audio", "other.ogg", "audio/ogg", recording(20, false));
+    fake.set_fields(&no_language, json!({ "asrProvider": "tinyasr" }));
+    fake.run_worker(QUICK);
+
+    for job in [&serbian, &no_language] {
+        let done = fake.complete(job);
+        assert_eq!(done["outcome"], "success", "{done}\n{}", fake.log());
+        assert_eq!(done["method"], "whisper", "{job}");
+        assert_eq!(done["speechFallback"], true, "{job}");
+        assert_eq!(done["usage"][0]["model"], "openai/whisper-large-v3-turbo");
+        assert_eq!(fake.text(job), WHISPER_TEXT);
+    }
+    // No retries of an engine that has no model: one Whisper call for each recording.
+    assert_eq!(fake.state.lock().unwrap().model_calls, 2);
+    assert!(fake.log().contains("TinyASR did not read the chunk"));
+}
+
+/// The folder of the TinyASR models, when `install-tinyasr-models.sh` has filled it. CI sets
+/// REQUIRE_TINYASR=1 so that missing models fail there.
+fn installed_models_or_skip() -> Option<PathBuf> {
+    let dir = std::env::var_os("TINYASR_MODELS")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(|home| PathBuf::from(home).join(".local/lib/airepetitor/tinyasr"))
+        })?;
+    if dir.join("en-ru-uk.tzf").is_file() && dir.join("silero_vad.onnx").is_file() {
+        return Some(dir);
+    }
+    assert!(
+        std::env::var_os("REQUIRE_TINYASR").is_none(),
+        "the TinyASR models are required here (REQUIRE_TINYASR is set)"
+    );
+    eprintln!(
+        "skipped: the TinyASR models are not installed in {} (run apps/worker/scripts/install-tinyasr-models.sh)",
+        dir.display()
+    );
+    None
+}
+
+#[test]
+fn tinyasr_reads_a_recording_offline_when_its_models_are_installed() {
+    if !ffmpeg_or_skip() {
+        return;
+    }
+    let Some(models) = installed_models_or_skip() else {
+        return;
+    };
+    let fake = Fake::start(Provider::Answers).with_models(models);
+    // A tone holds no speech, so TinyASR may find no text; what counts is that it read the
+    // chunk by itself: Whisper is never called and nothing is marked as a backup.
+    let job = fake.add_job("audio", "lesson.ogg", "audio/ogg", recording(20, false));
+    fake.set_fields(&job, json!({ "language": "en", "asrProvider": "tinyasr" }));
+    fake.run_worker(Duration::from_secs(300));
+
+    let done = fake.complete(&job);
+    assert_eq!(fake.state.lock().unwrap().model_calls, 0, "{done}");
+    assert!(done.get("speechFallback").is_none(), "{done}");
+    match done["outcome"].as_str() {
+        Some("success") => {
+            assert_eq!(done["method"], "tinyasr");
+            assert_eq!(done["usage"][0]["model"], "tinyasr");
+        }
+        _ => assert_eq!(
+            done["reason"], "в записи не удалось разобрать речь",
+            "{done}"
+        ),
+    }
 }

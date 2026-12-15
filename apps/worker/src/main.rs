@@ -6,16 +6,18 @@ mod config;
 mod document;
 mod log;
 mod media;
+mod offline;
 mod pdf;
 mod photo;
 mod provider;
 mod vision;
 
 use api::{Api, ApiError, Job, Outcome, Usage};
-use asr::Asr;
+use asr::{Audio, Speech, Whisper};
 use config::Config;
 use document::Extracted;
 use log::Log;
+use offline::TinyAsr;
 use pdfium_render::prelude::Pdfium;
 use serde_json::json;
 use std::{sync::Arc, time::Duration};
@@ -35,6 +37,15 @@ const MEDIA_UNREADABLE: &str = "не удалось прочитать запи�
 const MEDIA_TOO_LONG: &str = "запись длиннее 2 часов";
 const MEDIA_NO_AUDIO: &str = "в записи нет звука";
 const MEDIA_NO_SPEECH: &str = "в записи не удалось разобрать речь";
+
+/// What a read leaves besides the text.
+#[derive(Default)]
+struct Extra {
+    /// Recordings: the whole audio track, to save for the Learner.
+    audio: Option<Vec<u8>>,
+    /// Recordings: the backup engine read a chunk that the job asked TinyASR to read.
+    speech_fallback: bool,
+}
 
 /// Why a Source failed: a code for the API, a reason for the Learner, details for the log.
 struct Failure {
@@ -58,7 +69,8 @@ struct Worker {
     http: reqwest::Client,
     log: Log,
     vision: Option<Vision>,
-    asr: Option<Asr>,
+    whisper: Option<Whisper>,
+    tinyasr: TinyAsr,
     pdfium: Option<Arc<Pdfium>>,
 }
 
@@ -104,10 +116,11 @@ async fn main() {
                 &config.vision_model,
             )
         }),
-        asr: config
+        whisper: config
             .deepinfra_api_key
             .as_deref()
-            .map(|key| Asr::new(http.clone(), &config.model_base_url, key, &config.asr_model)),
+            .map(|key| Whisper::new(http.clone(), &config.model_base_url, key, &config.asr_model)),
+        tinyasr: TinyAsr::new(&config.tinyasr_models),
         http,
         log,
         pdfium,
@@ -120,8 +133,16 @@ async fn main() {
             "modelKey": config.deepinfra_api_key.is_some(),
             "visionModel": config.vision_model,
             "asrModel": config.asr_model,
+            "tinyasrModels": config.tinyasr_models,
+            "tinyasrRelease": worker.tinyasr.installed_release(),
         }),
     );
+    if worker.tinyasr.installed_release().is_none() {
+        worker.log.info(
+            "TinyASR models are not installed; recordings go to Whisper even when the Team chose TinyASR (run apps/worker/scripts/install-tinyasr-models.sh)",
+            json!({ "folder": config.tinyasr_models }),
+        );
+    }
 
     loop {
         match worker.api.claim(&kinds).await {
@@ -158,8 +179,9 @@ impl Worker {
         self.log.info("job claimed", ids.clone());
 
         let mut usage = Usage::new("");
+        let mut media_usage = Vec::new();
         let extracted = match job.kind.as_str() {
-            "audio" | "video" => self.read_media(job, &mut usage).await,
+            "audio" | "video" => self.read_media(job, &mut media_usage).await,
             kind => {
                 let bytes = match download(&self.http, &job.read_url).await {
                     Ok(b) => b,
@@ -190,13 +212,13 @@ impl Worker {
                         "",
                     )),
                 }
-                .map(|text| (text, None))
+                .map(|text| (text, Extra::default()))
             }
         };
 
         let outcome = match extracted {
-            Ok((text, audio)) => {
-                let audio_saved = match (audio, &job.write_audio) {
+            Ok((text, extra)) => {
+                let audio_saved = match (extra.audio, &job.write_audio) {
                     (Some(bytes), Some(link)) => {
                         if let Err(e) = upload(&self.http, link, bytes).await {
                             return self
@@ -224,6 +246,7 @@ impl Worker {
                 Outcome::Success {
                     method: text.method.to_owned(),
                     audio_saved,
+                    speech_fallback: extra.speech_fallback.then_some(true),
                 }
             }
             Err(failure) => {
@@ -238,11 +261,10 @@ impl Worker {
             }
         };
 
-        let spent = if usage.is_spent() {
-            vec![usage]
-        } else {
-            vec![]
-        };
+        let spent: Vec<Usage> = std::iter::once(usage)
+            .chain(media_usage)
+            .filter(Usage::is_spent)
+            .collect();
         match self.api.complete(job, &outcome, &spent).await {
             Ok(()) => self.log.info(
                 "job completed",
@@ -275,20 +297,23 @@ impl Worker {
     }
 
     /// Audio straight from the signed link: duration check, the whole track as Opus for the
-    /// Learner, then speech recognition chunk by chunk. Returns the transcript and the track.
+    /// Learner, then speech recognition chunk by chunk: with TinyASR when the job asks for it and
+    /// Whisper as its backup, otherwise with Whisper. Returns the transcript, the track and
+    /// whether the backup read anything the job asked TinyASR to read.
     async fn read_media(
         &self,
         job: &Job,
-        usage: &mut Usage,
-    ) -> Result<(Extracted, Option<Vec<u8>>), Failure> {
-        let asr = self.asr.as_ref().ok_or_else(|| {
+        usage: &mut Vec<Usage>,
+    ) -> Result<(Extracted, Extra), Failure> {
+        let whisper = self.whisper.as_ref().ok_or_else(|| {
             Failure::new(
                 "no_model_key",
                 MODEL_UNAVAILABLE,
                 "DEEPINFRA_API_KEY is not set",
             )
         })?;
-        *usage = asr.usage();
+        let wants_tinyasr = job.asr_provider.as_deref() == Some("tinyasr");
+        let language = job.language.as_deref();
         let probe = media::probe(&job.read_url)
             .await
             .map_err(|e| Failure::new("unreadable_media", MEDIA_UNREADABLE, e))?;
@@ -312,21 +337,33 @@ impl Worker {
             .map_err(|e| Failure::new("unreadable_media", MEDIA_UNREADABLE, e))?;
 
         let mut lines = Vec::new();
-        let mut minutes = 0.0;
+        let (mut by_tinyasr, mut fell_back) = (false, false);
         for chunk in &chunks {
             let ogg = tokio::fs::read(&chunk.path)
                 .await
                 .map_err(|e| Failure::new("unreadable_media", MEDIA_UNREADABLE, e.to_string()))?;
-            let segments = asr.transcribe(&ogg).await;
-            // Billed by the provider once answered, so count it before looking at the result.
-            if segments.is_ok() {
-                minutes += (chunk.end - chunk.start) / 60.0;
-                usage.audio_minutes = Some(minutes);
+            let chunk_audio = Audio {
+                path: &chunk.path,
+                ogg: &ogg,
+            };
+            let read = if wants_tinyasr {
+                asr::read_with_backup(&self.tinyasr, whisper, &chunk_audio, language).await
+            } else {
+                asr::read_alone(whisper, &chunk_audio, language).await
             }
-            let segments =
-                segments.map_err(|e| Failure::new("asr_unavailable", MODEL_UNAVAILABLE, e))?;
+            .map_err(|e| Failure::new("asr_unavailable", MODEL_UNAVAILABLE, e))?;
+            // Billed by the provider once answered, so count it before looking at the text.
+            asr::bill(usage, &read.model, (chunk.end - chunk.start) / 60.0);
+            if let Some(why) = &read.fallback {
+                fell_back = true;
+                self.log.info(
+                    "TinyASR did not read the chunk; Whisper did",
+                    json!({ "source": job.source_id, "from": chunk.start, "language": language, "why": why }),
+                );
+            }
+            by_tinyasr |= read.method == self.tinyasr.method();
             lines.extend(
-                segments
+                read.segments
                     .into_iter()
                     .map(|s| format!("[{}] {}", media::timestamp(chunk.start + s.start), s.text)),
             );
@@ -341,9 +378,17 @@ impl Worker {
             Extracted {
                 // A blank line between lines keeps each one its own paragraph in Markdown.
                 markdown: lines.join("\n\n"),
-                method: "whisper",
+                // The method names the engine that read the text; Whisper when TinyASR read none.
+                method: if by_tinyasr {
+                    self.tinyasr.method()
+                } else {
+                    whisper.method()
+                },
             },
-            Some(track),
+            Extra {
+                audio: Some(track),
+                speech_fallback: fell_back,
+            },
         ))
     }
 
