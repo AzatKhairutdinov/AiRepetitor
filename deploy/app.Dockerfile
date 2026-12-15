@@ -18,7 +18,11 @@ RUN pnpm exec vite build
 
 FROM node:${NODE_VERSION}-bookworm-slim
 # Debian, not Alpine: the local runtime of wrangler (workerd) needs glibc.
-RUN useradd --system --create-home --uid 10001 app \
+# workerd refuses to start without the system CA certificates (its outbound TLS for the model API).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --system --create-home --uid 10001 app \
  && mkdir /data \
  && chown app:app /data
 WORKDIR /app
