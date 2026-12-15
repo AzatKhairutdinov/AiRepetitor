@@ -1,7 +1,7 @@
 // Queues of a Profile. Processing of its Materials starts at once and Digests are written in
 // parallel. Textbook edits go strictly one at a time, in upload order: the Profile is held by the
 // Material whose Digest goes into the Textbook now. Different Profiles never wait for each other.
-import { and, asc, eq, exists, isNull, notInArray } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNull, notInArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { RETRY_EVENT_TYPE, TEXTBOOK_TURN_EVENT_TYPE } from "@airepetitor/flows";
 import { material, materialFlow, profile } from "../db/schema.ts";
@@ -68,17 +68,20 @@ export async function takeTextbookTurn(env: Env, profileId: string): Promise<voi
     .select({ id: material.id })
     .from(material)
     .where(and(eq(material.profileId, profileId), eq(material.textbookStatus, "pending")));
-  // A holder whose edit is over (or that is gone) never frees the Profile itself any more.
-  await d
-    .update(profile)
-    .set({ activeMaterialId: null })
-    .where(and(eq(profile.id, profileId), notInArray(profile.activeMaterialId, waiting)));
-  const [next] = await d
-    .select({ id: material.id, status: material.status })
-    .from(material)
-    .where(and(eq(material.profileId, profileId), eq(material.textbookStatus, "pending")))
-    .orderBy(asc(material.textbookQueuedAt), asc(material.createdAt))
-    .limit(1);
+  // One call: a holder whose edit is over (or that is gone) never frees the Profile itself any
+  // more, and the next Material is read after that.
+  const [, [next]] = await d.batch([
+    d
+      .update(profile)
+      .set({ activeMaterialId: null })
+      .where(and(eq(profile.id, profileId), notInArray(profile.activeMaterialId, waiting))),
+    d
+      .select({ id: material.id, status: material.status })
+      .from(material)
+      .where(and(eq(material.profileId, profileId), eq(material.textbookStatus, "pending")))
+      .orderBy(asc(material.textbookQueuedAt), asc(material.createdAt))
+      .limit(1),
+  ]);
   if (!next || next.status !== "digestReady") return;
 
   // Taken only while `next` still waits: its edit may have ended since it was read.
@@ -119,29 +122,41 @@ export async function takeTextbookTurn(env: Env, profileId: string): Promise<voi
   }
 }
 
-/** Frees the Profile if this Material holds it, then gives it to the next Textbook edit. */
+/**
+ * Frees the Profile if this Material holds it, then gives it to the next Textbook edit. A Material
+ * that is gone frees nothing. The Profile is read and freed in one call.
+ */
 export async function finishTextbookEdit(env: Env, materialId: string): Promise<void> {
   const d = drizzle(env.DB);
-  const [row] = await d
-    .select({ profileId: material.profileId })
+  const profileOfMaterial = d
+    .select({ id: material.profileId })
     .from(material)
     .where(eq(material.id, materialId));
+  const [[row]] = await d.batch([
+    d.select({ profileId: material.profileId }).from(material).where(eq(material.id, materialId)),
+    d
+      .update(profile)
+      .set({ activeMaterialId: null })
+      .where(and(eq(profile.activeMaterialId, materialId), inArray(profile.id, profileOfMaterial))),
+  ]);
   if (!row) return;
-  await d
-    .update(profile)
-    .set({ activeMaterialId: null })
-    .where(and(eq(profile.id, row.profileId), eq(profile.activeMaterialId, materialId)));
   await takeTextbookTurn(env, row.profileId);
 }
 
-/** The queue gave this Material its Profile: its Digest goes into the Textbook now. */
-export async function holdsTextbookTurn(env: Env, materialId: string): Promise<boolean> {
+/**
+ * The Material's Profile, and whether the queue gave the Material that Profile: its Digest goes
+ * into the Textbook now. `null` when the Material is gone.
+ */
+export async function textbookTurnOf(
+  env: Env,
+  materialId: string,
+): Promise<{ profileId: string; holds: boolean } | null> {
   const [row] = await drizzle(env.DB)
-    .select({ id: profile.id })
-    .from(profile)
-    .innerJoin(material, eq(material.profileId, profile.id))
-    .where(and(eq(material.id, materialId), eq(profile.activeMaterialId, materialId)));
-  return Boolean(row);
+    .select({ profileId: profile.id, activeMaterialId: profile.activeMaterialId })
+    .from(material)
+    .innerJoin(profile, eq(material.profileId, profile.id))
+    .where(eq(material.id, materialId));
+  return row ? { profileId: row.profileId, holds: row.activeMaterialId === materialId } : null;
 }
 
 /** The Material's «Повторить» of its Textbook edit came: it waits for its turn again. */

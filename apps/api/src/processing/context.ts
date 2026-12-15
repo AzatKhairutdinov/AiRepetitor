@@ -23,23 +23,26 @@ export interface MaterialInput {
   sources: SourceInput[];
 }
 
+/** The Material with its Profile and its Source texts are one D1 batch. */
 export async function loadInput(env: Env, materialId: string): Promise<MaterialInput> {
   const d = drizzle(env.DB);
-  const [row] = await d
-    .select({ material, language: profile.language })
-    .from(material)
-    .innerJoin(profile, eq(profile.id, material.profileId))
-    .where(eq(material.id, materialId));
+  const [[row], texts] = await d.batch([
+    d
+      .select({ material, language: profile.language })
+      .from(material)
+      .innerJoin(profile, eq(profile.id, material.profileId))
+      .where(eq(material.id, materialId)),
+    d
+      .select({ fileName: source.fileName, textKey: sourceText.textKey })
+      .from(sourceText)
+      .innerJoin(source, eq(source.id, sourceText.sourceId))
+      .where(eq(source.materialId, materialId))
+      .orderBy(asc(source.position)),
+  ]);
   if (!row) throw new Error(`Material ${materialId} not found`);
   if (!row.material.playbookEdition)
     throw new Error(`Material ${materialId} has no Playbook edition`);
 
-  const texts = await d
-    .select({ fileName: source.fileName, textKey: sourceText.textKey })
-    .from(sourceText)
-    .innerJoin(source, eq(source.id, sourceText.sourceId))
-    .where(eq(source.materialId, materialId))
-    .orderBy(asc(source.position));
   const sources = await Promise.all(
     texts.map(async (t) => ({
       fileName: t.fileName,

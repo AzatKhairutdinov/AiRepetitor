@@ -218,16 +218,14 @@ export async function claimJob(
   // or the oldest job turns out to have used up its leases.
   for (let i = 0; i < 5; i++) {
     const [found] = await d
-      .select({ job })
+      .select({ job, source })
       .from(job)
       .innerJoin(source, eq(source.id, job.id))
       .where(available)
       .orderBy(asc(job.createdAt))
       .limit(1);
-    const candidate = found?.job;
-    if (!candidate) return null;
-    const [src] = await d.select().from(source).where(eq(source.id, candidate.id));
-    if (!src) return null;
+    if (!found) return null;
+    const { job: candidate, source: src } = found;
 
     const expired = candidate.state === "leased";
     const requeued = expired ? step(candidate, { type: "LEASE_EXPIRED" }).to : persisted(candidate);
@@ -304,10 +302,13 @@ export async function completeJob(
   body: CompleteJobRequest,
 ): Promise<CompleteResult> {
   const d = drizzle(env.DB);
-  const [row] = await d.select().from(job).where(eq(job.id, jobId));
-  if (!row) return "notFound";
-  const [src] = await d.select().from(source).where(eq(source.id, jobId));
-  if (!src) return "notFound";
+  const [found] = await d
+    .select({ job, source })
+    .from(job)
+    .innerJoin(source, eq(source.id, job.id))
+    .where(eq(job.id, jobId));
+  if (!found) return "notFound";
+  const { job: row, source: src } = found;
 
   const ok = body.outcome === "success";
   const wake = () => wakeWorkflow(env, src.materialId, src.id, ok);
