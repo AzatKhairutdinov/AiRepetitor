@@ -12,6 +12,7 @@ import type {
   MaterialCostList,
   WorkerJob,
 } from "../../../libs/contract/src/server/api.schemas.ts";
+import { cheapPasswordHash } from "./auth.testing.ts";
 import type { Env } from "./env.ts";
 import app from "./index.ts";
 import { finishTextbookEdit, takeTextbookTurn } from "./processing/queue.ts";
@@ -385,6 +386,10 @@ function printD1Calls() {
 // --- Environment --------------------------------------------------------------------------------
 
 let env: Env;
+/** The database without the round trip counter, for set-up that is not under test. */
+let plainDb: D1Database;
+/** One Learner for the tests that do not need an account of their own. */
+let sharedLearner: Learner;
 let workflows: FakeWorkflows;
 let dispose: () => Promise<void>;
 
@@ -406,6 +411,7 @@ beforeAll(async () => {
     }
   }
   workflows = new FakeWorkflows();
+  plainDb = proxy.env.DB;
   env = {
     DB: countingDb(proxy.env.DB),
     FILES: proxy.env.FILES,
@@ -418,8 +424,10 @@ beforeAll(async () => {
     WORKER_TOKEN: randomValue(),
     BETTER_AUTH_SECRET: randomValue(),
     BETTER_AUTH_URL: ORIGIN,
+    TEST_PASSWORD_HASH: cheapPasswordHash,
   };
   globalThis.fetch = fakeFetch as typeof fetch;
+  sharedLearner = await signUp();
 }, 60_000);
 
 afterAll(async () => {
@@ -434,6 +442,7 @@ afterEach(() => vi.useRealTimers());
 // --- The Learner --------------------------------------------------------------------------------
 
 interface Learner {
+  email: string;
   call(path: string, init?: RequestInit): Promise<Response>;
   json<T = any>(path: string, init?: RequestInit): Promise<T>;
 }
@@ -474,7 +483,20 @@ async function signUp({ team = false } = {}): Promise<Learner> {
       },
       env,
     );
-  return { call, json: async (path, init) => (await call(path, init)).json() };
+  return { email, call, json: async (path, init) => (await call(path, init)).json() };
+}
+
+/**
+ * The Learner all tests share, with no Profile left from an earlier test, so `profileOf` makes a
+ * new one. A Profile takes its Materials, Digests and Textbook with it. Tests about ownership,
+ * empty lists, counts or the Team role sign up their own account instead.
+ */
+async function reusedLearner(): Promise<Learner> {
+  await plainDb
+    .prepare("DELETE FROM profile WHERE user_id = (SELECT id FROM user WHERE email = ?)")
+    .bind(sharedLearner.email)
+    .run();
+  return sharedLearner;
 }
 
 const post = (body?: unknown): RequestInit => ({
@@ -590,7 +612,7 @@ describe("Профили", () => {
 
 describe("Загрузка", () => {
   it("refuses an unknown format and a file over 1 GB", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     const wrongFormat = await learner.call(
       `/profiles/${profileId}/materials`,
@@ -627,7 +649,7 @@ describe("Загрузка", () => {
 
 describe("Worker protocol", () => {
   it("serves parts of an original by Range, as ffmpeg reads recordings", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     await upload(learner, await profileOf(learner), ["lesson.txt"]);
     const job = (await claim())!;
     const bytes = new TextEncoder().encode(BODY);
@@ -655,7 +677,7 @@ describe("Worker protocol", () => {
   });
 
   it("reads the job with its Source in one D1 call when it claims and when it completes", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     await upload(learner, await profileOf(learner), ["lesson.txt"]);
     // The Workflow that wakes on the complete reads D1 inside its own steps: not counted here.
     const roundTrips = () => d1Calls.get(OUTSIDE_STEPS) ?? 0;
@@ -685,7 +707,7 @@ describe("Worker protocol", () => {
   });
 
   it("gives an expired lease to the next claim and refuses the old attempt", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     await upload(learner, await profileOf(learner), ["lesson.txt"]);
     const first = (await claim())!;
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -701,7 +723,7 @@ describe("Worker protocol", () => {
   });
 
   it("fails the Source after its third lease ran out", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     vi.useFakeTimers({ toFake: ["Date"] });
     for (let i = 0; i < 3; i++) {
@@ -723,7 +745,7 @@ describe("Worker protocol", () => {
 
 describe("Обработка", () => {
   it("turns a read Material into one Digest, tells about it in the Chat, and adds up cost", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     const materialId = await upload(learner, profileId, ["lesson.txt"]);
     // The worker read a scan with the vision model: 1500 + 20 tokens = 237 millionths of a dollar.
@@ -768,7 +790,7 @@ describe("Обработка", () => {
 
   it("revises a draft that fails the Code Checks before the Methodologist sees it", async () => {
     models.queued.digest = [digest("Данный материал о прошедшем времени.")];
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     await work();
 
@@ -779,7 +801,7 @@ describe("Обработка", () => {
 
   it("asks the Tutor again with the schema errors when the answer is outside the schema", async () => {
     models.queued.digest = [JSON.stringify({ about: 1, map: [] }), digest()];
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     await work();
 
@@ -795,7 +817,7 @@ describe("Обработка", () => {
 
   it("takes the JSON out of text around it", async () => {
     models.queued.digest = [`Вот Конспект:\n\n\`\`\`json\n${digest()}\n\`\`\`\nГотово.`];
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     await work();
 
@@ -812,7 +834,7 @@ describe("Обработка", () => {
     });
     long.about = `${"Слово ".repeat(1250)}.`;
     models.queued.digest = [JSON.stringify(long)];
-    const learner = await signUp();
+    const learner = await reusedLearner();
     await upload(learner, await profileOf(learner), ["lesson.txt"]);
     await work();
 
@@ -827,7 +849,7 @@ describe("Обработка", () => {
     models.queued.reviewDigest = [
       JSON.stringify({ passed: false, errors: [{ kind: "факт", quote: "-é", fix: "Уберите." }] }),
     ];
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     await work();
 
@@ -837,7 +859,7 @@ describe("Обработка", () => {
   });
 
   it("goes on with the Sources that were read when some fail", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["good.txt", "bad.txt"]);
     await work({ "bad.txt": "не удалось прочитать документ" });
 
@@ -851,7 +873,7 @@ describe("Обработка", () => {
   });
 
   it("fails the Material when no Source was read", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["bad.txt"]);
     await work({ "bad.txt": "не удалось прочитать документ" });
 
@@ -863,7 +885,7 @@ describe("Обработка", () => {
   });
 
   it("goes on from the failed step after «Повторить»", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     models.down = true;
     await work();
@@ -882,7 +904,7 @@ describe("Обработка", () => {
   });
 
   it("retries a step that keeps breaking once by itself, then «Повторить» goes on from it", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     // Source texts cannot be read from storage: the Digest step throws every time.
     const files = env.FILES;
@@ -922,7 +944,7 @@ describe("Обработка", () => {
   });
 
   it("processes the Materials of one Profile at once and adds both to the Textbook", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     const first = await upload(learner, profileId, ["one.txt"]);
     const second = await upload(learner, profileId, ["two.txt"]);
@@ -943,7 +965,7 @@ describe("Обработка", () => {
 
 describe("Удаление и хранение", () => {
   it("refuses to delete during Processing, then deletes the Material with its Digest", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     const busy = await learner.call(`/materials/${materialId}`, { method: "DELETE" });
     expect(busy.status).toBe(409);
@@ -962,7 +984,7 @@ describe("Удаление и хранение", () => {
   });
 
   it("deletes originals 7 days after a successful Processing and keeps the Source text", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     const job = (await claim())!;
     expect((await complete(job, "success")).status).toBe(204);
@@ -1053,7 +1075,7 @@ async function processAgain(learner: Learner, materialId: string) {
 describe("Учебник", () => {
   it("adds the Digest to the Textbook, says so in the Chat, and shows no sources", async () => {
     models.queued.textbookEdit = [firstEdit];
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
     const materialId = await upload(learner, profileId, ["lesson.txt"]);
@@ -1104,7 +1126,7 @@ describe("Учебник", () => {
     models.queued.textbookEdit = [firstEdit];
     models.queued.reviewTextbookEdit = [NOT_ACCEPTED];
     models.queued.textbookRevise = [firstEdit];
-    const learner = await signUp();
+    const learner = await reusedLearner();
     await upload(learner, await profileOf(learner), ["lesson.txt"]);
     await work();
 
@@ -1162,7 +1184,7 @@ describe("Учебник", () => {
     models.queued.textbookEdit = [firstEdit, firstEdit];
     models.queued.reviewTextbookEdit = [NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED];
     models.queued.textbookRevise = [firstEdit, firstEdit];
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     const first = await upload(learner, profileId, ["one.txt"]);
     await work();
@@ -1212,7 +1234,7 @@ describe("Учебник", () => {
   });
 
   it("edits the Textbook one Material at a time, in upload order", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     const first = await upload(learner, profileId, ["first.txt"]);
     const second = await upload(learner, profileId, ["second.txt"]);
@@ -1245,7 +1267,7 @@ describe("Учебник", () => {
     models.answers.reviewTextbookEdit = (user) =>
       user.includes("Про первый") ? NOT_ACCEPTED : PASSED;
     models.queued.digest = [digest("Про первый материал."), digest("Про второй материал.")];
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     const first = await upload(learner, profileId, ["first.txt"]);
     const second = await upload(learner, profileId, ["second.txt"]);
@@ -1260,7 +1282,7 @@ describe("Учебник", () => {
   });
 
   it("takes a deleted Material out of the Textbook without the model", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     models.queued.textbookEdit = [firstEdit];
     const first = await upload(learner, profileId, ["one.txt"]);
@@ -1298,7 +1320,7 @@ describe("Учебник", () => {
   });
 
   it("replaces the Angles of a Material processed again instead of adding second ones", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     models.queued.textbookEdit = [firstEdit];
     const materialId = await upload(learner, profileId, ["one.txt"]);
@@ -1339,7 +1361,7 @@ describe("Очередь Учебника", () => {
       .run();
 
   it("frees a stale holder and looks for the next Material in one call", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     await hold(profileId, "gone");
 
@@ -1348,7 +1370,7 @@ describe("Очередь Учебника", () => {
   });
 
   it("reads the Profile and frees it in one call when the Material finishes", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     const materialId = await upload(learner, profileId, ["lesson.txt"]);
     await hold(profileId, materialId);
@@ -1359,7 +1381,7 @@ describe("Очередь Учебника", () => {
   });
 
   it("frees the Profile only for the Material that holds it", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     const materialId = await upload(learner, profileId, ["lesson.txt"]);
     const other = await upload(learner, profileId, ["other.txt"]);
@@ -1370,7 +1392,7 @@ describe("Очередь Учебника", () => {
   });
 
   it("frees nothing for a deleted Material", async () => {
-    const learner = await signUp();
+    const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     await hold(profileId, "gone");
 

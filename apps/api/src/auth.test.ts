@@ -2,13 +2,14 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getPlatformProxy } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import app from "./index.ts";
+import { cheapPasswordHash, isCheapHash } from "./auth.testing.ts";
 import type { Env } from "./env.ts";
+import app from "./index.ts";
 
 // Generated per run so no secret-looking literals live in the repo.
 const randomValue = () => `${crypto.randomUUID()}${crypto.randomUUID()}`;
 
-let env: Pick<Env, "DB" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL">;
+let env: Pick<Env, "DB" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "TEST_PASSWORD_HASH">;
 let dispose: () => Promise<void>;
 
 beforeAll(async () => {
@@ -36,6 +37,7 @@ beforeAll(async () => {
     DB: proxy.env.DB,
     BETTER_AUTH_SECRET: randomValue(),
     BETTER_AUTH_URL: "http://localhost",
+    TEST_PASSWORD_HASH: cheapPasswordHash,
   };
 });
 
@@ -84,5 +86,66 @@ describe("auth", () => {
       env,
     );
     expect(res.status).toBe(401);
+  });
+});
+
+// The real hash is slow on purpose, so each test here does as few hash runs as it can.
+describe("production hashing", () => {
+  /** The Env of the app without the test hash, as a deployment has it. */
+  const productionEnv = (extra: Partial<Pick<Env, "TEST_PASSWORD_HASH">> = {}) => ({
+    DB: env.DB,
+    BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET,
+    BETTER_AUTH_URL: env.BETTER_AUTH_URL,
+    ...extra,
+  });
+
+  const storedHash = async (email: string) =>
+    (
+      await env.DB.prepare(
+        "SELECT account.password AS hash FROM account JOIN user ON user.id = account.user_id WHERE user.email = ?",
+      )
+        .bind(email)
+        .first<{ hash: string }>()
+    )?.hash ?? "";
+
+  const newCredentials = () => ({
+    email: `${crypto.randomUUID()}@example.com`,
+    password: randomValue(),
+    name: "Student",
+  });
+
+  it("stores a real hash, not the test hash, when the Env has none", async () => {
+    const credentials = newCredentials();
+    const signUp = await app.request("/api/auth/sign-up/email", json(credentials), productionEnv());
+    expect(signUp.status).toBe(200);
+    const stored = await storedHash(credentials.email);
+    expect(stored).not.toBe("");
+    expect(isCheapHash(stored)).toBe(false);
+    expect(stored).not.toContain(credentials.password);
+  });
+
+  it("ignores a test hash that is not a pair of functions", async () => {
+    const credentials = newCredentials();
+    const notFunctions = { hash: "fast", verify: true } as unknown as Env["TEST_PASSWORD_HASH"];
+    const signUp = await app.request(
+      "/api/auth/sign-up/email",
+      json(credentials),
+      productionEnv({ TEST_PASSWORD_HASH: notFunctions }),
+    );
+    expect(signUp.status).toBe(200);
+    expect(isCheapHash(await storedHash(credentials.email))).toBe(false);
+  });
+
+  it("refuses a wrong password against a real hash", async () => {
+    const credentials = newCredentials();
+    const signUp = await app.request("/api/auth/sign-up/email", json(credentials), productionEnv());
+    expect(signUp.status).toBe(200);
+
+    const wrong = await app.request(
+      "/api/auth/sign-in/email",
+      json({ email: credentials.email, password: randomValue() }),
+      productionEnv(),
+    );
+    expect(wrong.status).toBe(401);
   });
 });
