@@ -1,7 +1,7 @@
 // The Textbook of a Profile: Sections (Playbook keys) → Topics → Entries → Angles. Reading it for
 // the Learner, and everything a Textbook edit needs: the Entries a Digest touches, the request
 // text, the Code Checks of an edit and applying it in one D1 batch. Shapes come from TypeSpec.
-import { and, asc, eq, inArray, notExists } from "drizzle-orm";
+import { type SQLWrapper, and, asc, eq, inArray, notExists } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
   CodeChecks,
@@ -93,33 +93,63 @@ export interface TextbookView {
   entryById: Map<string, ViewEntry>;
 }
 
-export async function loadView(d: DrizzleD1Database, profileId: string): Promise<TextbookView> {
-  const topicRows = await d
-    .select()
-    .from(textbookTopic)
-    .where(eq(textbookTopic.profileId, profileId))
-    .orderBy(asc(textbookTopic.position));
-  const topicIds = topicRows.map((t) => t.id);
-  const entryRows = topicIds.length
-    ? await d
-        .select()
-        .from(textbookEntry)
-        .where(inArray(textbookEntry.topicId, topicIds))
-        .orderBy(asc(textbookEntry.position))
-    : [];
-  const entryIds = entryRows.map((e) => e.id);
-  const [angleRows, linkRows, sourceRows] = entryIds.length
-    ? await Promise.all([
-        d
-          .select()
-          .from(textbookAngle)
-          .where(inArray(textbookAngle.entryId, entryIds))
-          .orderBy(asc(textbookAngle.createdAt)),
-        d.select().from(textbookLink).where(inArray(textbookLink.entryId, entryIds)),
-        d.select().from(textbookEntrySource).where(inArray(textbookEntrySource.entryId, entryIds)),
-      ])
-    : [[], [], []];
+/** Rows of the Textbook of a Profile, as the statements of `viewStatements` read them. */
+interface ViewRows {
+  topics: (typeof textbookTopic.$inferSelect)[];
+  entries: (typeof textbookEntry.$inferSelect)[];
+  angles: (typeof textbookAngle.$inferSelect)[];
+  links: (typeof textbookLink.$inferSelect)[];
+  sources: (typeof textbookEntrySource.$inferSelect)[];
+}
 
+/**
+ * The reads of the Textbook of a Profile (its id, or a subquery that selects it), for one D1
+ * batch: topics, entries, Angles, links, Sources. Each finds its rows through subqueries, so none
+ * waits for another; `buildView` turns the results into the view.
+ */
+export function viewStatements(d: DrizzleD1Database, profileIds: readonly string[] | SQLWrapper) {
+  const topicIds = d
+    .select({ id: textbookTopic.id })
+    .from(textbookTopic)
+    .where(inArray(textbookTopic.profileId, profileIds));
+  const entryIds = d
+    .select({ id: textbookEntry.id })
+    .from(textbookEntry)
+    .where(inArray(textbookEntry.topicId, topicIds));
+  return [
+    d
+      .select()
+      .from(textbookTopic)
+      .where(inArray(textbookTopic.profileId, profileIds))
+      .orderBy(asc(textbookTopic.position)),
+    d
+      .select()
+      .from(textbookEntry)
+      .where(inArray(textbookEntry.topicId, topicIds))
+      .orderBy(asc(textbookEntry.position)),
+    d
+      .select()
+      .from(textbookAngle)
+      .where(inArray(textbookAngle.entryId, entryIds))
+      .orderBy(asc(textbookAngle.createdAt)),
+    d.select().from(textbookLink).where(inArray(textbookLink.entryId, entryIds)),
+    d.select().from(textbookEntrySource).where(inArray(textbookEntrySource.entryId, entryIds)),
+  ] as const;
+}
+
+async function loadView(d: DrizzleD1Database, profileId: string): Promise<TextbookView> {
+  const [topics, entries, angles, links, sources] = await d.batch(viewStatements(d, [profileId]));
+  return buildView({ topics, entries, angles, links, sources });
+}
+
+/** The view of the rows `viewStatements` read. */
+export function buildView({
+  topics: topicRows,
+  entries: entryRows,
+  angles: angleRows,
+  links: linkRows,
+  sources: sourceRows,
+}: ViewRows): TextbookView {
   const sectionOrder = (s: string) => SECTION_KEYS.indexOf(s as TextbookSectionKey);
   const sorted = [...topicRows].sort(
     (a, b) => sectionOrder(a.section) - sectionOrder(b.section) || a.position - b.position,
@@ -671,15 +701,6 @@ export async function storedEdit(env: Env, materialId: string): Promise<Textbook
     .from(textbookEdit)
     .where(eq(textbookEdit.materialId, materialId));
   return row ? (JSON.parse(row.edit) as TextbookEdit) : null;
-}
-
-/** The Digest this Material's Textbook edit was made from, if one was applied. */
-export async function editedDigest(env: Env, materialId: string): Promise<Digest | null> {
-  const [row] = await drizzle(env.DB)
-    .select({ digest: textbookEdit.digest })
-    .from(textbookEdit)
-    .where(eq(textbookEdit.materialId, materialId));
-  return row?.digest ? (JSON.parse(row.digest) as Digest) : null;
 }
 
 /**

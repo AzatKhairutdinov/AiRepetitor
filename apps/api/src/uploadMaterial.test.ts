@@ -2,6 +2,7 @@
 // worker at once; models are a fake OpenAI-compatible provider; Workflows run the real
 // Processing loop (runProcessing) on an in-memory step executor, since `cloudflare:workers`
 // does not load in Node.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getPlatformProxy } from "wrangler";
@@ -13,6 +14,7 @@ import type {
 } from "../../../libs/contract/src/server/api.schemas.ts";
 import type { Env } from "./env.ts";
 import app from "./index.ts";
+import { finishTextbookEdit, takeTextbookTurn } from "./processing/queue.ts";
 import { type ProcessingStep, runProcessing } from "./processing/run.ts";
 import { purgeOriginals } from "./processing/retention.ts";
 
@@ -202,11 +204,11 @@ class FakeInstance {
 
   /** Durable steps run once here; a throwing step fails the test instead of being retried. */
   readonly step = {
-    do: async (_name: string, a: unknown, b?: unknown) => {
+    do: async (name: string, a: unknown, b?: unknown) => {
       const fn = (typeof a === "function" ? a : b) as () => Promise<unknown>;
       this.stepsRunning += 1;
       try {
-        return await fn();
+        return await runningStep.run(name, fn);
       } finally {
         this.stepsRunning -= 1;
         this.onChange();
@@ -321,6 +323,65 @@ class FakeWorkflows {
   }
 }
 
+// --- D1 call counter ----------------------------------------------------------------------------
+
+/** Name of the Workflow step that runs now; the store follows the step through its awaits. */
+const runningStep = new AsyncLocalStorage<string>();
+const OUTSIDE_STEPS = "(outside a step)";
+const d1Calls = new Map<string, number>();
+const COUNTED_METHODS = new Set<string | symbol>(["run", "all", "raw", "first"]);
+/** The real statement behind each counted one, since `batch` of the real database wants it. */
+const realStatements = new WeakMap<object, D1PreparedStatement>();
+
+/** One round trip to D1: a `run`, `all`, `raw` or `first`, or a whole `batch`. */
+function countCall() {
+  const name = runningStep.getStore() ?? OUTSIDE_STEPS;
+  d1Calls.set(name, (d1Calls.get(name) ?? 0) + 1);
+}
+
+function countedStatement(real: D1PreparedStatement): D1PreparedStatement {
+  const counted = new Proxy(real, {
+    get(target, prop) {
+      if (prop === "bind") {
+        return (...values: unknown[]) => countedStatement(target.bind(...values));
+      }
+      const member = Reflect.get(target, prop) as unknown;
+      if (!COUNTED_METHODS.has(prop) || typeof member !== "function") return member;
+      return (...args: unknown[]) => {
+        countCall();
+        return member.apply(target, args) as unknown;
+      };
+    },
+  });
+  realStatements.set(counted, real);
+  return counted;
+}
+
+/** The database as the code under test sees it: every round trip is counted by the running step. */
+function countingDb(real: D1Database): D1Database {
+  return {
+    prepare: (sql: string) => countedStatement(real.prepare(sql)),
+    batch: (statements: D1PreparedStatement[]) => {
+      countCall();
+      return real.batch(statements.map((s) => realStatements.get(s) ?? s));
+    },
+    exec: (query: string) => {
+      countCall();
+      return real.exec(query);
+    },
+  } as unknown as D1Database;
+}
+
+/** The table of D1 round trips per step name, the most calls first. */
+function printD1Calls() {
+  const rows = [...d1Calls].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const total = rows.reduce((sum, [, calls]) => sum + calls, 0);
+  console.table([
+    ...rows.map(([step, calls]) => ({ step, calls })),
+    { step: "TOTAL", calls: total },
+  ]);
+}
+
 // --- Environment --------------------------------------------------------------------------------
 
 let env: Env;
@@ -346,7 +407,7 @@ beforeAll(async () => {
   }
   workflows = new FakeWorkflows();
   env = {
-    DB: proxy.env.DB,
+    DB: countingDb(proxy.env.DB),
     FILES: proxy.env.FILES,
     PROCESSING: workflows as unknown as Env["PROCESSING"],
     DEEPINFRA_API_KEY: "test-key",
@@ -363,6 +424,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   globalThis.fetch = realFetch;
+  printD1Calls();
   await dispose();
 });
 
@@ -589,6 +651,31 @@ describe("Worker protocol", () => {
       body: bytes.slice(-4),
     });
     expect((await complete(job, "success")).status).toBe(204);
+    await workflows.settle();
+  });
+
+  it("reads the job with its Source in one D1 call when it claims and when it completes", async () => {
+    const learner = await signUp();
+    await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    // The Workflow that wakes on the complete reads D1 inside its own steps: not counted here.
+    const roundTrips = () => d1Calls.get(OUTSIDE_STEPS) ?? 0;
+
+    const beforeClaim = roundTrips();
+    const job = (await claim())!;
+    // The select with the Source, the lease update, and the batch with the Source status and log.
+    expect(roundTrips() - beforeClaim).toBe(3);
+
+    const put = await app.request(pathOf(job.writeText.url), putInit(job.writeText.headers), env);
+    expect(put.status).toBeLessThan(300);
+    const beforeComplete = roundTrips();
+    const res = await workerCall(`/worker/jobs/${job.jobId}/complete`, {
+      attempt: job.attempt,
+      outcome: "success",
+      method: "vision",
+    });
+    expect(res.status).toBe(204);
+    // The select with the Source, and the batch with every write.
+    expect(roundTrips() - beforeComplete).toBe(2);
     await workflows.settle();
   });
 
@@ -1105,6 +1192,25 @@ describe("Учебник", () => {
     expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
   });
 
+  it("makes no more D1 round trips than the limit from signing up to the finished Textbook", async () => {
+    // Measured: 91 round trips for one Learner, one Profile and one Material with one Source, with
+    // every Workflow step and the Chat counted. The limit is that number plus about 10 %. It
+    // counts calls, not seconds, so the load of the machine does not change it. A new extra call
+    // in any step fails the test: cut the call, and lower the numbers when a cut makes room.
+    const MEASURED = 91;
+    const LIMIT = 100;
+    models.queued.textbookEdit = [firstEdit];
+    const total = () => [...d1Calls.values()].reduce((sum, calls) => sum + calls, 0);
+    const before = total();
+    const learner = await signUp();
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["lesson.txt"]);
+    await work();
+    expect(await materialOf(learner, materialId)).toMatchObject({ textbookStatus: "done" });
+    const used = total() - before;
+    expect(used, `measured ${MEASURED}, limit ${LIMIT}`).toBeLessThanOrEqual(LIMIT);
+  });
+
   it("edits the Textbook one Material at a time, in upload order", async () => {
     const learner = await signUp();
     const profileId = await profileOf(learner);
@@ -1211,6 +1317,65 @@ describe("Учебник", () => {
     expect(request.user).toContain("# Прежний Конспект этого материала");
     expect(request.user).toContain("(Ракурс этого материала)");
     expect(await entriesOf(learner, profileId)).toEqual(["Окончания: По-новому"]);
+  });
+});
+
+describe("Очередь Учебника", () => {
+  /** The D1 round trips `run` makes, counted as one step. */
+  async function callsOf(run: () => Promise<void>): Promise<number> {
+    const name = `test-${crypto.randomUUID()}`;
+    await runningStep.run(name, run);
+    return d1Calls.get(name) ?? 0;
+  }
+  const holderOf = async (profileId: string) =>
+    (
+      await env.DB.prepare("SELECT active_material_id AS id FROM profile WHERE id = ?")
+        .bind(profileId)
+        .first<{ id: string | null }>()
+    )?.id;
+  const hold = (profileId: string, materialId: string) =>
+    env.DB.prepare("UPDATE profile SET active_material_id = ? WHERE id = ?")
+      .bind(materialId, profileId)
+      .run();
+
+  it("frees a stale holder and looks for the next Material in one call", async () => {
+    const learner = await signUp();
+    const profileId = await profileOf(learner);
+    await hold(profileId, "gone");
+
+    expect(await callsOf(() => takeTextbookTurn(env, profileId))).toBe(1);
+    expect(await holderOf(profileId)).toBeNull();
+  });
+
+  it("reads the Profile and frees it in one call when the Material finishes", async () => {
+    const learner = await signUp();
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["lesson.txt"]);
+    await hold(profileId, materialId);
+
+    // One call to read and free, one to give the Profile to the next Material (none waits).
+    expect(await callsOf(() => finishTextbookEdit(env, materialId))).toBe(2);
+    expect(await holderOf(profileId)).toBeNull();
+  });
+
+  it("frees the Profile only for the Material that holds it", async () => {
+    const learner = await signUp();
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["lesson.txt"]);
+    const other = await upload(learner, profileId, ["other.txt"]);
+    await hold(profileId, other);
+
+    await finishTextbookEdit(env, materialId);
+    expect(await holderOf(profileId)).toBe(other);
+  });
+
+  it("frees nothing for a deleted Material", async () => {
+    const learner = await signUp();
+    const profileId = await profileOf(learner);
+    await hold(profileId, "gone");
+
+    expect(await callsOf(() => finishTextbookEdit(env, "gone"))).toBe(1);
+    expect(await holderOf(profileId)).toBe("gone");
   });
 });
 
