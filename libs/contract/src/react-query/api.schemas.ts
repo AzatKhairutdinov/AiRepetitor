@@ -4,6 +4,24 @@
  * AiRepetitor API
  * OpenAPI spec version: 0.0.0
  */
+/**
+ * Which engine turns recordings into text.
+ */
+export type AsrProvider = typeof AsrProvider[keyof typeof AsrProvider];
+
+
+export const AsrProvider = {
+  whisper: 'whisper',
+  tinyasr: 'tinyasr',
+} as const;
+
+/**
+ * The Team's choice of the speech-recognition provider; Whisper until the Team saves another.
+ */
+export interface AsrProviderSetting {
+  provider: AsrProvider;
+}
+
 export interface BadRequestError {
   message: string;
 }
@@ -79,6 +97,8 @@ export interface CompleteJobRequest {
   method?: string;
   /** Success, audio and video: the audio track was saved through `writeAudio`. */
   audioSaved?: boolean;
+  /** Success, audio and video: the backup speech path read the recording, so the text may hold mistakes; the Learner is told in the Chat. */
+  speechFallback?: boolean;
   /** Failure: a machine-readable code. */
   code?: string;
   /** Failure: the reason in Russian, shown to the Learner. */
@@ -657,5 +677,9 @@ export interface WorkerJob {
   writeAudio?: WriteLink;
   /** PDF and images only: the vision model instruction from the Processing's Playbook edition. */
   visionPrompt?: string;
+  /** Audio and video only: the language of the Profile of the Material, to hint the speech model. */
+  language?: LanguageCode;
+  /** Audio and video only: the speech-recognition provider the Team chose when the job was claimed. */
+  asrProvider?: AsrProvider;
 }
 

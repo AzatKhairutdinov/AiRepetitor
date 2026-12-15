@@ -26,6 +26,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AsrProviderSetting,
   BadRequestError,
   ClaimJobRequest,
   CodeChecks,
@@ -2708,6 +2709,241 @@ export function useTeamGetTextbookEdit<TData = Awaited<ReturnType<typeof teamGet
 
 
 
+
+export type teamSettingsGetAsrProviderResponse200 = {
+  data: AsrProviderSetting
+  status: 200
+}
+
+export type teamSettingsGetAsrProviderResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type teamSettingsGetAsrProviderResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamSettingsGetAsrProviderResponseSuccess = (teamSettingsGetAsrProviderResponse200) & {
+  headers: Headers;
+};
+export type teamSettingsGetAsrProviderResponseError = (teamSettingsGetAsrProviderResponse401 | teamSettingsGetAsrProviderResponse403) & {
+  headers: Headers;
+};
+
+export type teamSettingsGetAsrProviderResponse = (teamSettingsGetAsrProviderResponseSuccess | teamSettingsGetAsrProviderResponseError)
+
+export const getTeamSettingsGetAsrProviderUrl = () => {
+
+
+
+
+  return `/team/settings/asr-provider`
+}
+
+/**
+ * The provider the worker is told to use for audio and video; Whisper when nothing was saved.
+ */
+export const teamSettingsGetAsrProvider = async ( options?: RequestInit): Promise<teamSettingsGetAsrProviderResponse> => {
+
+  const res = await fetch(getTeamSettingsGetAsrProviderUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: teamSettingsGetAsrProviderResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamSettingsGetAsrProviderResponse
+}
+
+
+
+
+
+export const getTeamSettingsGetAsrProviderQueryKey = () => {
+    return [
+    `/team/settings/asr-provider`
+    ] as const;
+    }
+
+
+export const getTeamSettingsGetAsrProviderQueryOptions = <TData = Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>, TError = UnauthorizedError | ForbiddenError>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTeamSettingsGetAsrProviderQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>> = ({ signal }) => teamSettingsGetAsrProvider({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type TeamSettingsGetAsrProviderQueryResult = NonNullable<Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>>
+export type TeamSettingsGetAsrProviderQueryError = UnauthorizedError | ForbiddenError
+
+
+/** The provider the worker is told to use for audio and video; Whisper when nothing was saved. */
+export function useTeamSettingsGetAsrProvider<TData = Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>, TError = UnauthorizedError | ForbiddenError>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>,
+          TError,
+          Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The provider the worker is told to use for audio and video; Whisper when nothing was saved. */
+export function useTeamSettingsGetAsrProvider<TData = Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>, TError = UnauthorizedError | ForbiddenError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>,
+          TError,
+          Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The provider the worker is told to use for audio and video; Whisper when nothing was saved. */
+export function useTeamSettingsGetAsrProvider<TData = Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>, TError = UnauthorizedError | ForbiddenError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The provider the worker is told to use for audio and video; Whisper when nothing was saved. */
+export function useTeamSettingsGetAsrProvider<TData = Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>, TError = UnauthorizedError | ForbiddenError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof teamSettingsGetAsrProvider>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getTeamSettingsGetAsrProviderQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type teamSettingsSetAsrProviderResponse200 = {
+  data: AsrProviderSetting
+  status: 200
+}
+
+export type teamSettingsSetAsrProviderResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type teamSettingsSetAsrProviderResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamSettingsSetAsrProviderResponseSuccess = (teamSettingsSetAsrProviderResponse200) & {
+  headers: Headers;
+};
+export type teamSettingsSetAsrProviderResponseError = (teamSettingsSetAsrProviderResponse401 | teamSettingsSetAsrProviderResponse403) & {
+  headers: Headers;
+};
+
+export type teamSettingsSetAsrProviderResponse = (teamSettingsSetAsrProviderResponseSuccess | teamSettingsSetAsrProviderResponseError)
+
+export const getTeamSettingsSetAsrProviderUrl = () => {
+
+
+
+
+  return `/team/settings/asr-provider`
+}
+
+/**
+ * Saves the provider; the worker reads it with the next claimed job, with no restart.
+ */
+export const teamSettingsSetAsrProvider = async (asrProviderSetting: AsrProviderSetting, options?: RequestInit): Promise<teamSettingsSetAsrProviderResponse> => {
+
+  const res = await fetch(getTeamSettingsSetAsrProviderUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(asrProviderSetting)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: teamSettingsSetAsrProviderResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamSettingsSetAsrProviderResponse
+}
+
+
+
+
+
+export const getTeamSettingsSetAsrProviderMutationKey = () => ['teamSettingsSetAsrProvider'] as const;
+
+export const getTeamSettingsSetAsrProviderMutationOptions = <TError = UnauthorizedError | ForbiddenError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof teamSettingsSetAsrProvider>>, TError,TeamSettingsSetAsrProviderMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof teamSettingsSetAsrProvider>>, TError,TeamSettingsSetAsrProviderMutationVariables, TContext> => {
+
+const mutationKey = getTeamSettingsSetAsrProviderMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof teamSettingsSetAsrProvider>>, TeamSettingsSetAsrProviderMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  teamSettingsSetAsrProvider(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TeamSettingsSetAsrProviderMutationResult = NonNullable<Awaited<ReturnType<typeof teamSettingsSetAsrProvider>>>
+    export type TeamSettingsSetAsrProviderMutationBody = AsrProviderSetting
+    export type TeamSettingsSetAsrProviderMutationError = UnauthorizedError | ForbiddenError
+    export type TeamSettingsSetAsrProviderMutationVariables = {data: AsrProviderSetting}
+
+    /** Saves the provider; the worker reads it with the next claimed job, with no restart. */
+export const useTeamSettingsSetAsrProvider = <TError = UnauthorizedError | ForbiddenError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof teamSettingsSetAsrProvider>>, TError,TeamSettingsSetAsrProviderMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof teamSettingsSetAsrProvider>>,
+        TError,
+        TeamSettingsSetAsrProviderMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTeamSettingsSetAsrProviderMutationOptions(options), queryClient);
+    }
 
 export type workerClaimJobResponse200 = {
   data: WorkerJob
