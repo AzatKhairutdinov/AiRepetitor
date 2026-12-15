@@ -1,3 +1,9 @@
+/** How a password is hashed and checked; the shape Better Auth takes. */
+export interface PasswordHash {
+  hash: (password: string) => Promise<string>;
+  verify: (data: { hash: string; password: string }) => Promise<boolean>;
+}
+
 export interface Env {
   DB: D1Database;
   FILES: R2Bucket;
@@ -24,6 +30,11 @@ export interface Env {
   BETTER_AUTH_URL: string;
   /** More browser origins allowed to sign in, comma-separated (e.g. the dev server on the LAN). */
   BETTER_AUTH_TRUSTED_ORIGINS?: string;
+  /**
+   * A password hash that tests hand in with the Env. Functions cannot come from a Workers binding or
+   * a variable, so a deployment cannot set it. Without it, the real slow hash runs.
+   */
+  TEST_PASSWORD_HASH?: PasswordHash;
   /** R2 S3 API credentials. When all are set, links point at R2 directly; otherwise at the local storage route. */
   R2_ACCOUNT_ID?: string;
   R2_ACCESS_KEY_ID?: string;

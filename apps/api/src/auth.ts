@@ -8,8 +8,21 @@ import { ac, roles } from "./permissions.ts";
 
 // Built per request: Workers bindings (DB, secrets) only exist inside a request.
 export function createAuth(
-  env: Pick<Env, "DB" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "BETTER_AUTH_TRUSTED_ORIGINS">,
+  env: Pick<
+    Env,
+    | "DB"
+    | "BETTER_AUTH_SECRET"
+    | "BETTER_AUTH_URL"
+    | "BETTER_AUTH_TRUSTED_ORIGINS"
+    | "TEST_PASSWORD_HASH"
+  >,
 ) {
+  // Only a pair of functions counts; any other value leaves the real hash in place.
+  const test = env.TEST_PASSWORD_HASH;
+  const password =
+    typeof test?.hash === "function" && typeof test.verify === "function"
+      ? { hash: test.hash, verify: test.verify }
+      : undefined;
   return betterAuth({
     database: drizzleAdapter(drizzle(env.DB), { provider: "sqlite", schema }),
     secret: env.BETTER_AUTH_SECRET,
@@ -18,7 +31,7 @@ export function createAuth(
       .split(",")
       .map((o) => o.trim())
       .filter(Boolean),
-    emailAndPassword: { enabled: true },
+    emailAndPassword: { enabled: true, ...(password && { password }) },
     // Roles only; no admin screens. A role is granted with `mise run team:grant <email>`.
     plugins: [admin({ ac, roles, defaultRole: "user" })],
   });
