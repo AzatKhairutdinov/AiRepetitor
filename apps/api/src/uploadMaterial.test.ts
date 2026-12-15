@@ -259,7 +259,7 @@ class FakeWorkflows {
   private readonly watchers = new Set<() => void>();
 
   private changed() {
-    for (const watcher of [...this.watchers]) watcher();
+    for (const watcher of this.watchers) watcher();
   }
 
   /** Resolves at the next change of the state of any instance. */
@@ -293,7 +293,7 @@ class FakeWorkflows {
   }
 
   private async untilCalm() {
-    for (let calm = 0; calm < 5; ) {
+    for (let calm = 0; calm < 5;) {
       const all = [...this.instances.values()];
       const broken = all.find((i) => i.state === "errored");
       if (broken) throw broken.error;
