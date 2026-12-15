@@ -5,7 +5,6 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 
 const tokens = read("./tokens.css");
 const code = tokens.replace(/\/\*[\s\S]*?\*\//g, "");
-const studyCss = read("../study/study.css");
 const teamFlows = read("../screens/TeamFlows.tsx");
 
 /** The `--name: value` pairs of one CSS block. */
@@ -36,19 +35,22 @@ function contrast(a: string, b: string): number {
 const groups = [1, 2, 3, 4, 5, 6, 7].map((n) => `--group-${n}`);
 
 describe("light tokens", () => {
-  it("keep the study colours of study.css", () => {
-    const study = declarations(studyCss);
-    const same: [string, string][] = [
-      ["--ink", "--study-ink"],
-      ["--mute", "--study-mute"],
-      ["--line", "--study-line"],
-      ["--soft", "--study-soft"],
-      ["--changed", "--study-changed"],
-      ...groups.map((g, i): [string, string] => [g, `--study-g${i + 1}`]),
+  it("keep the study colours the screens had before the move", () => {
+    const study: [string, string][] = [
+      ["--ink", "#16171c"],
+      ["--mute", "#5b5e6b"],
+      ["--line", "#e3e4ea"],
+      ["--soft", "#f4f5f9"],
+      ["--changed", "#c2410c"],
+      ["--group-1", "#2a6fdb"],
+      ["--group-2", "#d9480f"],
+      ["--group-3", "#0c8a5b"],
+      ["--group-4", "#8a3ffc"],
+      ["--group-5", "#c2185b"],
+      ["--group-6", "#b7791f"],
+      ["--group-7", "#00838f"],
     ];
-    for (const [token, studyVar] of same) {
-      expect(light.get(token), token).toBe(study.get(studyVar));
-    }
+    for (const [token, color] of study) expect(light.get(token), token).toBe(color);
   });
 
   it("keep the colours of the six step owners", () => {

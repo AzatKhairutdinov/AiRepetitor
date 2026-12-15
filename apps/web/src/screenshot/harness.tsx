@@ -93,15 +93,14 @@ const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 /**
  * Compares the screen with its saved image. The image is named after the screen and the colour
  * scheme of the run, because both runs are Chromium on Linux and would share one file name.
+ * `target` is the screen by default; a window that opens over the page gives its own.
  */
-export async function matchScreen(name: string) {
+export async function matchScreen(name: string, target = page.getByTestId("screen")) {
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   await frame();
   await document.fonts.ready;
   expect(network, "the screen asked the network for what the test did not seed").toEqual([]);
   // The whole screen must fit in the viewport, or the picture would cut it off.
   await page.viewport(1280, Math.max(800, document.documentElement.scrollHeight));
-  await expect
-    .element(page.getByTestId("screen"))
-    .toMatchScreenshot(`${name}-${dark ? "dark" : "light"}`);
+  await expect.element(target).toMatchScreenshot(`${name}-${dark ? "dark" : "light"}`);
 }

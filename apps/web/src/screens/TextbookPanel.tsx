@@ -7,6 +7,10 @@ import {
 import { keepPreviousData } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { Textbook } from "../../../../libs/contract/src/client/api.schemas.ts";
+import { Button } from "@/components/ui/button.tsx";
+import { Banner } from "@/components/kit/banner.tsx";
+import { Loading } from "@/components/kit/loading.tsx";
+import { cn } from "@/lib/utils.ts";
 import { TextbookView } from "./TextbookView.tsx";
 
 /**
@@ -70,24 +74,32 @@ export function TextbookPanel({
 
   return (
     <>
-      <p className="textbook-panel-open study-no-print">
-        <button ref={openButton} type="button" onClick={() => setShown(true)}>
+      {/* On paper the card prints its Digest only, so the Textbook never prints. The phone width
+          also matches an A4 page, hence the important marks. */}
+      <p className="my-4 hidden print:hidden! [@media(max-width:52rem)]:block">
+        <Button ref={openButton} type="button" variant="outline" onClick={() => setShown(true)}>
           Учебник
-        </button>
+        </Button>
       </p>
       <aside
-        className="textbook-panel study-no-print"
+        className={cn(
+          "group min-w-0 flex-[0_1_22rem] self-start sticky top-0 max-h-screen overflow-auto border-l border-border pl-4 print:hidden!",
+          // A phone: the panel is a screen of its own behind a button.
+          shown
+            ? "[@media(max-width:52rem)]:fixed [@media(max-width:52rem)]:inset-0 [@media(max-width:52rem)]:z-20 [@media(max-width:52rem)]:max-h-none [@media(max-width:52rem)]:border-0 [@media(max-width:52rem)]:bg-background [@media(max-width:52rem)]:p-4"
+            : "[@media(max-width:52rem)]:hidden",
+        )}
         data-shown={shown || undefined}
         aria-label="Учебник рядом с конспектом"
         {...(shown ? { role: "dialog", "aria-modal": true } : {})}
       >
-        <p className="textbook-panel-close">
-          <button ref={closeButton} type="button" onClick={() => setShown(false)}>
+        <p className="my-4 hidden [@media(max-width:52rem)]:group-data-[shown]:block">
+          <Button ref={closeButton} type="button" variant="outline" onClick={() => setShown(false)}>
             ← К материалу
-          </button>
+          </Button>
         </p>
-        {failed && <p role="alert">Не удалось открыть Учебник.</p>}
-        {!failed && !data && <p>Загрузка…</p>}
+        {failed && <Banner tone="error">Не удалось открыть Учебник.</Banner>}
+        {!failed && !data && <Loading />}
         {data && (
           <TextbookView
             // Which Entries start open is read once: a new Textbook or new touched ids remount it.
@@ -95,6 +107,7 @@ export function TextbookPanel({
             textbook={data.textbook}
             serbian={serbian}
             opened={data.touched}
+            compact
           />
         )}
       </aside>

@@ -1,4 +1,6 @@
 import { useProfilesGetTextbook } from "@airepetitor/contract/react-query";
+import { Banner } from "@/components/kit/banner.tsx";
+import { Loading } from "@/components/kit/loading.tsx";
 import { useProfile } from "./ProfileLayout.tsx";
 import { TextbookView } from "./TextbookView.tsx";
 
@@ -8,11 +10,20 @@ export function TextbookScreen() {
   const { data: res, isError } = useProfilesGetTextbook(profile.id);
 
   if (isError || (res && res.status !== 200))
-    return <main role="alert">Не удалось открыть Учебник. Обновите страницу.</main>;
-  if (!res) return <main>Загрузка…</main>;
+    return (
+      <main>
+        <Banner tone="error">Не удалось открыть Учебник. Обновите страницу.</Banner>
+      </main>
+    );
+  if (!res)
+    return (
+      <main>
+        <Loading />
+      </main>
+    );
 
   return (
-    <main style={{ flex: "1 1 20rem", minWidth: 0 }}>
+    <main className="min-w-0 flex-[1_1_20rem] print:block">
       <TextbookView textbook={res.data} serbian={profile.language === "sr"} />
     </main>
   );
