@@ -10,29 +10,28 @@ import type {
   TextbookEdit,
   TextbookSectionKey,
 } from "../../../../libs/contract/src/server/api.schemas.ts";
-import { material, profile } from "../db/schema.ts";
+import { material, materialDigest, profile, textbookEdit } from "../db/schema.ts";
 import { digestText } from "../digest.ts";
 import type { Env } from "../env.ts";
 import { languageName } from "../languages.ts";
-import { storedDigest } from "../materials.ts";
 import { parseJson } from "../models/chat.ts";
 import { textbookMethodologistModel } from "../models/roles.ts";
 import { type Playbook, loadPlaybook } from "../playbook.ts";
 import {
   type TextbookView,
   applyEdit,
+  buildView,
   checkEdit,
   contributedEntries,
   editRequest,
-  editedDigest,
   editShape,
   editText,
   entriesBefore,
-  loadView,
   previousDigestBlock,
   sectionTitles,
   touchedEntries,
   unseenEntries,
+  viewStatements,
 } from "../textbook.ts";
 import { ask, fill } from "./context.ts";
 import { METHODOLOGIST_MAX_TOKENS, readReview, saveReport } from "./review.ts";
@@ -60,19 +59,35 @@ interface EditInput {
   titles: Record<TextbookSectionKey, string>;
 }
 
-/** The Textbook as it is now: the Profile's queue lets only this Material edit it meanwhile. */
+/**
+ * The Textbook as it is now: the Profile's queue lets only this Material edit it meanwhile. The
+ * Material with its Profile, the stored Digest, the edited Digest and the view are one D1 batch.
+ */
 async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
   const d = drizzle(env.DB);
-  const [row] = await d
-    .select({ material, language: profile.language })
-    .from(material)
-    .innerJoin(profile, eq(profile.id, material.profileId))
-    .where(eq(material.id, materialId));
+  const [[row], [stored], [edited], topics, entries, angles, links, sources] = await d.batch([
+    d
+      .select({ material, language: profile.language })
+      .from(material)
+      .innerJoin(profile, eq(profile.id, material.profileId))
+      .where(eq(material.id, materialId)),
+    d
+      .select({ digest: materialDigest.digest })
+      .from(materialDigest)
+      .where(eq(materialDigest.materialId, materialId)),
+    d
+      .select({ digest: textbookEdit.digest })
+      .from(textbookEdit)
+      .where(eq(textbookEdit.materialId, materialId)),
+    ...viewStatements(
+      d,
+      d.select({ id: material.profileId }).from(material).where(eq(material.id, materialId)),
+    ),
+  ]);
   if (!row) throw new Error(`Material ${materialId} not found`);
   const edition = row.material.playbookEdition;
   if (!edition) throw new Error(`Material ${materialId} has no Playbook edition`);
-  const digest = await storedDigest(env, materialId);
-  if (!digest) throw new Error(`Material ${materialId} has no Digest`);
+  if (!stored) throw new Error(`Material ${materialId} has no Digest`);
   const playbook = await loadPlaybook(env, edition);
   return {
     materialId,
@@ -80,9 +95,9 @@ async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
     edition,
     language: languageName(row.language as LanguageCode),
     playbook,
-    digest,
-    previous: await editedDigest(env, materialId),
-    view: await loadView(d, row.material.profileId),
+    digest: JSON.parse(stored.digest) as Digest,
+    previous: edited?.digest ? (JSON.parse(edited.digest) as Digest) : null,
+    view: buildView({ topics, entries, angles, links, sources }),
     titles: sectionTitles(playbook),
   };
 }

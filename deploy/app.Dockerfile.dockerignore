@@ -1,0 +1,11 @@
+# The build context of deploy/app.Dockerfile: no secrets, no local builds, no history.
+**/.git
+**/node_modules
+**/dist
+**/.wrangler
+**/.nx
+**/.dev.vars
+**/.env
+**/.env.*
+!**/.env.example
+apps/worker/target
