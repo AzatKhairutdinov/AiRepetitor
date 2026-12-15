@@ -37,7 +37,10 @@ describe("teamGrantSql", () => {
 
 describe("reportAccount", () => {
   const output = (rows: unknown[]) =>
-    JSON.stringify([{ results: [], success: true }, { results: rows, success: true }]);
+    JSON.stringify([
+      { results: [], success: true },
+      { results: rows, success: true },
+    ]);
 
   it("shows the account with its role", () => {
     const text = reportAccount(output([{ email: "a@b.com", role: "team" }]), "a@b.com");
