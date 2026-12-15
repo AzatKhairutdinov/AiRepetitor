@@ -9,11 +9,8 @@
  * and the utilities load.
  */
 @layer theme, base, components, xyflow, utilities;
-/* The font Onest, from an npm package so no screen depends on what the device has. Its faces: 400, 500, 600, 700. */
-@import "@fontsource/onest/400.css";
-@import "@fontsource/onest/500.css";
-@import "@fontsource/onest/600.css";
-@import "@fontsource/onest/700.css";
+/* The font Onest, from an npm package so no screen depends on what the device has: one variable font for every weight. */
+@import "@fontsource-variable/onest";
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 /* The diagram of TeamFlows. It sits in its own layer below the utilities, so a class on a node wins. */
@@ -134,7 +131,7 @@
 /* No Tailwind palette: only our colours exist as utilities. */
 @theme {
   --color-*: initial;
-  --font-sans: "Onest", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Onest Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
 @theme inline {
