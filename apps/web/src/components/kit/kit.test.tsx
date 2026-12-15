@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
+import { AppShell } from "./app-shell.tsx";
 import { Banner } from "./banner.tsx";
 import { CentredPage } from "./centred-page.tsx";
 import { DataTable } from "./data-table.tsx";
@@ -168,5 +170,39 @@ describe("CentredPage", () => {
     );
     expect(out).not.toContain("<h1");
     expect(out).toContain(">Загрузка…<");
+  });
+});
+
+describe("AppShell", () => {
+  const shell = (props: Parameters<typeof AppShell>[0]) =>
+    html(
+      <MemoryRouter>
+        <AppShell {...props} />
+      </MemoryRouter>,
+    );
+
+  it("shows the product name and the menu in a header above the content", () => {
+    const out = shell({ profileId: "p1", team: true, children: <b>экран</b> });
+    expect(out).toMatch(/<header[^>]*print:hidden/);
+    expect(out).toContain("AI-репетитор");
+    expect(out).toMatch(/<button[^>]*>Профиль/);
+    expect(out).toMatch(/<button[^>]*>Команда/);
+    expect(out).toContain("<b>экран</b>");
+    expect(out.indexOf("</header>")).toBeLessThan(out.indexOf("<b>экран</b>"));
+  });
+
+  it("puts the content in a container with margins and a maximum width", () => {
+    const out = shell({ children: "экран" });
+    expect(out).toMatch(/<div class="[^"]*max-w-5xl[^"]*px-6[^"]*">экран<\/div>/);
+  });
+
+  it("leads «Профиль» straight to the language choice outside a Profile", () => {
+    const out = shell({ team: true, children: "экран" });
+    expect(out).toMatch(/<a[^>]*href="\/"[^>]*>Профиль<\/a>/);
+    expect(out).not.toMatch(/<button[^>]*>Профиль/);
+  });
+
+  it("leaves out «Команда» when the account may not open the Team screens", () => {
+    expect(shell({ profileId: "p1", children: "экран" })).not.toContain("Команда");
   });
 });

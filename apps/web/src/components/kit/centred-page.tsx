@@ -1,10 +1,10 @@
 /** A screen in the middle of the page: the product name and its line above a card with the content. */
 import type * as React from "react";
+import { PRODUCT_NAME } from "@/lib/product.ts";
 import { cn } from "@/lib/utils.ts";
 import { Card, CardContent, CardHeader } from "../ui/card.tsx";
 import { Text } from "../ui/text.tsx";
 
-const PRODUCT_NAME = "AI-репетитор";
 const PRODUCT_LINE =
   "Загружайте свои материалы по языку — Репетитор сделает из них понятные конспекты и учебник";
 

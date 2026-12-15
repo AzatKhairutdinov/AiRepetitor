@@ -15,6 +15,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `Field`, `FieldDescription`, `FieldError`, `FieldLabel` (`ui/field.tsx`): One form field: a label, the control, a hint and an error.
 - `Input` (`ui/input.tsx`): A one-line text input.
 - `Label` (`ui/label.tsx`): A text label that names a form control.
+- `NavigationMenu`, `NavigationMenuContent`, `NavigationMenuItem`, `NavigationMenuLink`, `NavigationMenuList`, `NavigationMenuTrigger` (`ui/navigation-menu.tsx`): A row of menu items; an item is a link or opens a small list of links under it.
 - `Progress` (`ui/progress.tsx`): A progress bar for a value from 0 to 100.
 - `Select`, `SelectContent`, `SelectGroup`, `SelectItem`, `SelectLabel`, `SelectSeparator`, `SelectTrigger`, `SelectValue` (`ui/select.tsx`): A drop-down list that lets the reader pick one option.
 - `Separator` (`ui/separator.tsx`): A thin line that splits content, horizontal or vertical.
@@ -25,6 +26,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 
 ## Own parts (`components/kit`)
 
+- `AppShell` (`kit/app-shell.tsx`): The frame of the Profile and Team screens: a header with the menu, then the screen in a reading container.
 - `Banner` (`kit/banner.tsx`): A notice above or inside a screen, with an optional title, in an info or an error look.
 - `CentredPage` (`kit/centred-page.tsx`): A screen in the middle of the page: the product name and its line above a card with the content.
 - `DataTable` (`kit/data-table.tsx`): A table of rows from a list of columns; with no rows it shows an empty state instead.
