@@ -507,6 +507,7 @@ export const WorkerCompleteJobBody = zod.object({
   "outcome": zod.enum(['success', 'failure']),
   "method": zod.string().optional().describe('Success: how the text was extracted, e.g. xberg, pandoc, whisper, vision.'),
   "audioSaved": zod.boolean().optional().describe('Success, audio and video: the audio track was saved through `writeAudio`.'),
+  "speechFallback": zod.boolean().optional().describe('Success, audio and video: the backup speech path read the recording, so the text may hold mistakes; the Learner is told in the Chat.'),
   "code": zod.string().optional().describe('Failure: a machine-readable code.'),
   "reason": zod.string().optional().describe('Failure: the reason in Russian, shown to the Learner.'),
   "usage": zod.array(zod.object({

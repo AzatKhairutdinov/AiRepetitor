@@ -34,6 +34,8 @@ export type ChatEvent =
   | { kind: "Учебник, повторю сам" }
   /** The Textbook edit did not go in again: the Learner gets «Повторить». */
   | { kind: "Учебник не дополнен" }
+  /** The worker read a recording by the backup speech path: the text may hold mistakes. */
+  | { kind: "Речь прочитана запасным способом" }
   /** Processing broke outside the machine; «Повторить» cannot pick it up, so it is not offered. */
   | { kind: "Сбой обработки"; reason: string };
 
@@ -43,6 +45,9 @@ type Event = { type: string; sourceId?: string; ok?: boolean; touched?: string[]
 
 /** Longest wait for the Tutor's model; then the fallback line is written. */
 const MODEL_WAIT_MS = 60_000;
+
+/** Events whose Playbook line goes to the Learner as it is: the warning keeps its exact words. */
+const FIXED_WORDING: readonly ChatEvent["kind"][] = ["Речь прочитана запасным способом"];
 
 /**
  * The Chat events of one «Обработка материала» transition, in order. Pure. One transition may
@@ -117,6 +122,7 @@ function factsOf(event: ChatEvent, rows: SourceFacts[]): Record<string, string> 
     case "Учебник, повторю сам":
       return { minutes: String(AUTO_RETRY_MINUTES) };
     case "Учебник не дополнен":
+    case "Речь прочитана запасным способом":
     case "Конспект готов":
     case "Сбой, нужен Повторить":
       return {};
@@ -154,6 +160,7 @@ async function compose(
   // A Material without its edition still gets a line, by the Playbook built into this API.
   const p = await loadPlaybook(env, row?.edition ?? PLAYBOOK_EDITION);
   const fallback = fallbackLine(p, event.kind, facts);
+  if (FIXED_WORDING.includes(event.kind)) return fallback;
   if (!row) return fallback;
   try {
     const system = [
