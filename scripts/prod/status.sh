@@ -15,7 +15,7 @@ for label in io.airepetitor.prod.api io.airepetitor.prod.mdns io.airepetitor.wor
     if echo "$info" | grep -q 'state = running'; then state=running; else state="not running"; fi
   elif [ -f "$agents/$label.plist" ]; then
     state="not loaded"
-  elif [[ $label == io.airepetitor.prod.deploy || $label == io.airepetitor.prod.backup ]]; then
+  elif [[ $label == io.airepetitor.prod.backup ]]; then
     continue # installed by a later step; do not report what does not exist yet
   else
     state="not installed"

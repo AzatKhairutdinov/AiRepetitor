@@ -36,4 +36,17 @@ describe("buildPlist", () => {
     expect(plist).not.toContain("KeepAlive");
     expect(plist).not.toContain("RunAtLoad");
   });
+
+  it("keeps a service alive and does not run it on a timer", () => {
+    const plist = buildPlist(agent);
+    expect(plist).toContain("<key>KeepAlive</key><true/>");
+    expect(plist).not.toContain("StartInterval");
+  });
+
+  it("runs a job on a timer and does not keep it alive", () => {
+    const plist = buildPlist({ ...agent, everySeconds: 300 });
+    expect(plist).toContain("<key>StartInterval</key><integer>300</integer>");
+    expect(plist).toContain("<key>RunAtLoad</key><true/>");
+    expect(plist).not.toContain("KeepAlive");
+  });
 });

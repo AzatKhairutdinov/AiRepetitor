@@ -125,6 +125,10 @@ run = "pnpm dlx auth@1.7.27 generate --config src/auth.cli.ts --output src/db/au
 description = "Install production: folders, secrets, worker and the API and name services (macOS)"
 run = "bash scripts/prod/install.sh"
 
+[tasks."prod:deploy"]
+description = "Deploy the newest green commit of main, or force a commit: mise run prod:deploy [commit] (macOS)"
+run = "bash scripts/prod/deploy.sh"
+
 [tasks."prod:status"]
 description = "Show the production services, version, health, last deploy, newest copy and address"
 run = "bash scripts/prod/status.sh"

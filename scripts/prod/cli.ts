@@ -11,6 +11,8 @@ import {
 } from "node:fs";
 import { dirname } from "node:path";
 import { backupNames, backupsToRemove, chooseBackup } from "./backups.ts";
+import { checkRunState, decide, parseList, parseRemote, releasesToRemove } from "./deploy.ts";
+import type { CheckState } from "./deploy.ts";
 import { buildPlist } from "./plist.ts";
 import { buildApiVars, buildProdVars, buildWorkerEnv, parseVars } from "./vars.ts";
 
@@ -26,6 +28,31 @@ function writeIfChanged(path: string, text: string, mode: number): boolean {
   }
   chmodSync(path, mode);
   return !same;
+}
+
+const GITHUB_ATTEMPTS = 3;
+
+/** Reads the `check` run of a commit from the public GitHub API (no token). Retries a network error, 429 and 5xx. */
+async function fetchCheckState(origin: string, sha: string): Promise<CheckState> {
+  const remote = parseRemote(origin);
+  if (!remote) throw new Error(`origin is not a GitHub address: ${origin}`);
+  const url = `https://api.github.com/repos/${remote.owner}/${remote.repo}/commits/${sha}/check-runs?check_name=check`;
+  let failure = "";
+  for (let attempt = 1; attempt <= GITHUB_ATTEMPTS; attempt++) {
+    if (attempt > 1) await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: "application/vnd.github+json", "User-Agent": "airepetitor-deploy" },
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (res.ok) return checkRunState(await res.json());
+      failure = `GitHub answered ${res.status}`;
+      if (res.status !== 429 && res.status < 500) break;
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+  }
+  throw new Error(`cannot read the check run of ${sha}: ${failure}`);
 }
 
 const [command, ...args] = process.argv.slice(2);
@@ -62,7 +89,7 @@ switch (command) {
     writeIfChanged(arg(2), buildApiVars(read(arg(0)), arg(1)), 0o600);
     break;
   }
-  // plist <plist path> <label> <log path> <mise path> <script> [HH:MM: run once a day]
+  // plist <plist path> <label> <log path> <mise path> <script> [HH:MM: run once a day | seconds between runs]
   case "plist": {
     const mise = arg(3);
     const time = /^(\d{1,2}):(\d{2})$/.exec(arg(5));
@@ -75,6 +102,7 @@ switch (command) {
       },
       logPath: arg(2),
       daily: time ? { hour: Number(time[1]), minute: Number(time[2]) } : undefined,
+      everySeconds: time ? undefined : Number(arg(5)) || undefined,
     });
     console.log(writeIfChanged(arg(0), plist, 0o644) ? "changed" : "unchanged");
     break;
@@ -96,6 +124,29 @@ switch (command) {
       process.exit(1);
     }
     break;
+  // decide <origin url> <commit> <deployed file> <failed file>
+  // Prints "deploy <reason>" or "skip <reason>". Exits 1 when GitHub cannot be read.
+  case "decide": {
+    try {
+      const decision = await decide({
+        head: arg(1),
+        deployed: parseList(read(arg(2))),
+        failed: parseList(read(arg(3))),
+        checkState: () => fetchCheckState(arg(0), arg(1)),
+      });
+      console.log(`${decision.deploy ? "deploy" : "skip"} ${decision.reason}`);
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(1);
+    }
+    break;
+  }
+  // prune <current> <previous> <release names, newest first...>
+  // Prints the releases to delete, one per line.
+  case "prune": {
+    for (const name of releasesToRemove(args.slice(2), [arg(0), arg(1)])) console.log(name);
+    break;
+  }
   default:
     console.error(`unknown command: ${command ?? ""}`);
     process.exit(2);
