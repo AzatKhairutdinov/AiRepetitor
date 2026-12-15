@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
 import type { Digest } from "../../../../libs/contract/src/client/api.schemas.ts";
 import { ScriptToggle, useSerbianScript } from "../serbian/script.tsx";
+import { Text } from "@/components/ui/text.tsx";
 import {
   Examples,
   Mistakes,
+  Paragraph,
   RuleTable,
+  StudyArticle,
   StudyBlock,
+  StudyHeading,
   StudyMap,
   Words,
   blockDomId,
@@ -60,17 +64,24 @@ export function DigestView({
 
   return (
     <TargetLanguageProvider words={digest.words} cyrillic={serbian && script === "cyrillic"}>
-      <article className="study" aria-label="Конспект">
+      <StudyArticle aria-label="Конспект">
         {serbian && (
-          <div className="study-no-print">
+          <div className="print:hidden">
             <ScriptToggle script={script} onChange={setScript} />
           </div>
         )}
-        <h2 className="study-print-title">{title}</h2>
-        <h3>О чём материал</h3>
-        <p>{digest.about}</p>
+        {/* The Material's name, shown only on paper. */}
+        <Text
+          as="h2"
+          variant="title"
+          className="hidden print:mb-[0.4em] print:block print:text-[15pt]"
+        >
+          {title}
+        </Text>
+        <StudyHeading>О чём материал</StudyHeading>
+        <Paragraph>{digest.about}</Paragraph>
 
-        <h3>Карта материала</h3>
+        <StudyHeading>Карта материала</StudyHeading>
         <StudyMap items={digest.map} colors={colors} onSelect={select} />
 
         {digest.blocks.map((block) => (
@@ -83,7 +94,7 @@ export function DigestView({
             onToggle={() => setOpen(block.id, closed.has(block.id))}
           >
             {block.rules.map((rule, r) => (
-              <p key={r}>{rule}</p>
+              <Paragraph key={r}>{rule}</Paragraph>
             ))}
             {block.table && <RuleTable table={block.table} />}
             <Examples examples={block.examples} />
@@ -92,18 +103,18 @@ export function DigestView({
 
         {digest.mistakes.length > 0 && (
           <>
-            <h3>Частые ошибки</h3>
+            <StudyHeading>Частые ошибки</StudyHeading>
             <Mistakes mistakes={digest.mistakes} />
           </>
         )}
 
         {digest.words.length > 0 && (
           <>
-            <h3>Слова</h3>
+            <StudyHeading>Слова</StudyHeading>
             <Words words={digest.words} />
           </>
         )}
-      </article>
+      </StudyArticle>
     </TargetLanguageProvider>
   );
 }

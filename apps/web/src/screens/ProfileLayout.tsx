@@ -64,9 +64,10 @@ export function ProfileLayout() {
     reload,
   };
 
+  // On paper only the screen prints (a Digest, a Textbook): no menu, and no row of columns.
   return (
-    <div className="flex flex-wrap gap-8">
-      <nav className="flex min-w-56 flex-col items-start gap-3">
+    <div className="flex flex-wrap gap-8 print:block">
+      <nav className="flex min-w-56 flex-col items-start gap-3 print:hidden">
         <Text as="h1" variant="title">
           {profile.name}
         </Text>

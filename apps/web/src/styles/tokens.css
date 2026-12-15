@@ -1,8 +1,8 @@
 /*
- * The one place for colours. Light values are today's: the study colours of study.css and the
- * step owners of TeamFlows.tsx. Dark values keep each hue and change the brightness, so text
- * keeps a contrast of 4.5 or more (tokens.test.ts checks both). Dark applies only when the device
- * asks for it, on screen: paper stays light.
+ * The one place for colours. Light values are today's: the study colours the screens had before
+ * they moved to this base, and the step owners of TeamFlows.tsx. Dark values keep each hue and
+ * change the brightness, so text keeps a contrast of 4.5 or more (tokens.test.ts checks both).
+ * Dark applies only when the device asks for it, on screen: paper stays light.
  *
  * Tailwind here has no base reset (preflight), so importing it changes no screen. Only the theme
  * and the utilities load.
@@ -80,6 +80,12 @@
       color: var(--foreground);
     }
   }
+}
+
+/* Paper is A4. The screens that print carry the rest of their rules as `print:` variants. */
+@page {
+  size: A4;
+  margin: 15mm;
 }
 
 /* The shadcn names, built from the tokens above. They follow the scheme through `var()`. */

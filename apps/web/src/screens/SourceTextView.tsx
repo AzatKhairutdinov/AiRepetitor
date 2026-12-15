@@ -3,6 +3,10 @@ import { secondsOf } from "@airepetitor/formats/source-labels";
 import { useEffect } from "react";
 import Markdown from "react-markdown";
 import { useLocation, useParams } from "react-router";
+import { EmptyState } from "@/components/kit/empty-state.tsx";
+import { Loading } from "@/components/kit/loading.tsx";
+import { Text } from "@/components/ui/text.tsx";
+import { cn } from "@/lib/utils.ts";
 import { ScriptToggle, rehypeCyrillic, useSerbianScript } from "../serbian/script.tsx";
 import { useProfile } from "./ProfileLayout.tsx";
 
@@ -38,13 +42,25 @@ export function SourceTextView() {
       document.querySelector(`[data-time="${active}"]`)?.scrollIntoView({ block: "center" });
   }, [active]);
 
-  if (isError || (res && res.status !== 200)) return <main>Текст файла не найден.</main>;
-  if (!text) return <main>Загрузка…</main>;
+  if (isError || (res && res.status !== 200))
+    return (
+      <main>
+        <EmptyState title="Текст файла не найден." />
+      </main>
+    );
+  if (!text)
+    return (
+      <main>
+        <Loading />
+      </main>
+    );
 
   return (
-    <main style={{ flex: 1, maxWidth: "48rem" }}>
+    <main className="max-w-[48rem] flex-1">
       {serbian && <ScriptToggle script={script} onChange={setScript} />}
-      <h2>{text.fileName}</h2>
+      <Text as="h2" variant="title" className="my-5">
+        {text.fileName}
+      </Text>
       <Markdown
         rehypePlugins={plugins}
         components={{
@@ -52,9 +68,13 @@ export function SourceTextView() {
             const first = node?.children[0];
             const at = first?.type === "text" ? TIMED_LINE.exec(first.value)?.[1] : undefined;
             return (
+              // The marked line takes the colours the browser gives to marked text.
               <p
                 data-time={at}
-                style={at && at === active ? { background: "Mark", color: "MarkText" } : undefined}
+                className={cn(
+                  "my-4 text-foreground",
+                  at && at === active && "bg-[color:Mark] text-[color:MarkText]",
+                )}
               >
                 {children}
               </p>

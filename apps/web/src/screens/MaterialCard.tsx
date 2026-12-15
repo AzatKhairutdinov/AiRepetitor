@@ -13,6 +13,11 @@ import {
 import { keepPreviousData } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
+import { Banner } from "@/components/kit/banner.tsx";
+import { EmptyState } from "@/components/kit/empty-state.tsx";
+import { Loading } from "@/components/kit/loading.tsx";
+import { Button } from "@/components/ui/button.tsx";
+import { Text } from "@/components/ui/text.tsx";
 import { useProfile } from "./ProfileLayout.tsx";
 import type { Material, MaterialStatus } from "../../../../libs/contract/src/client/api.schemas.ts";
 import { MATERIAL_STATUS, SOURCE_STATUS, TEXTBOOK_STATUS, materialTitle } from "../labels.ts";
@@ -102,47 +107,70 @@ export function MaterialCard() {
     }
   };
 
-  if (missing) return <main>Материал не найден.</main>;
-  if (!material) return <main>Загрузка…</main>;
+  if (missing)
+    return (
+      <main>
+        <EmptyState title="Материал не найден." />
+      </main>
+    );
+  if (!material)
+    return (
+      <main>
+        <Loading />
+      </main>
+    );
 
+  // On paper the card prints its Digest only: the rest hides, and the boxes around the Digest
+  // stop being a row of columns.
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: "2rem", flex: "1 1 20rem", minWidth: 0 }}>
-      <main style={{ flex: "1 1 20rem", minWidth: 0 }}>
-        <h2>{materialTitle(material)}</h2>
-        <p>Статус: {MATERIAL_STATUS[material.status]}</p>
-        {material.status === "digestReady" && material.textbookStatus && (
-          <p role={material.textbookStatus === "failed" ? "alert" : undefined}>
-            {TEXTBOOK_STATUS[material.textbookStatus]}
-          </p>
-        )}
-        {material.status === "digestReady" && material.textbookStatus === "failed" && (
-          <button
-            type="button"
-            onClick={() => void retry(() => retryMaterial.mutateAsync({ materialId: material.id }))}
-          >
-            Повторить
-          </button>
-        )}
-        {material.errorReason && <p role="alert">{material.errorReason}</p>}
-        {material.status === "failed" && (
-          <button
-            type="button"
-            onClick={() => void retry(() => retryMaterial.mutateAsync({ materialId: material.id }))}
-          >
-            Повторить
-          </button>
-        )}
-        {actionError && <p role="alert">{actionError}</p>}
-        {/* The API deletes only after Processing ended (409 otherwise). */}
-        {FINAL_STATUSES.has(material.status) && (
-          <button
-            type="button"
-            disabled={deleteMaterial.isPending}
-            onClick={() => void remove(material)}
-          >
-            Удалить материал
-          </button>
-        )}
+    <div className="flex min-w-0 flex-[1_1_20rem] flex-wrap gap-8 print:block">
+      <main className="flex min-w-0 flex-[1_1_20rem] flex-col gap-4 print:block">
+        <div className="flex flex-col items-start gap-3 print:hidden">
+          <Text as="h2" variant="title">
+            {materialTitle(material)}
+          </Text>
+          <Text>Статус: {MATERIAL_STATUS[material.status]}</Text>
+          {material.status === "digestReady" &&
+            material.textbookStatus &&
+            (material.textbookStatus === "failed" ? (
+              <Banner tone="error">{TEXTBOOK_STATUS[material.textbookStatus]}</Banner>
+            ) : (
+              <Text>{TEXTBOOK_STATUS[material.textbookStatus]}</Text>
+            ))}
+          {material.status === "digestReady" && material.textbookStatus === "failed" && (
+            <Button
+              type="button"
+              onClick={() =>
+                void retry(() => retryMaterial.mutateAsync({ materialId: material.id }))
+              }
+            >
+              Повторить
+            </Button>
+          )}
+          {material.errorReason && <Banner tone="error">{material.errorReason}</Banner>}
+          {material.status === "failed" && (
+            <Button
+              type="button"
+              onClick={() =>
+                void retry(() => retryMaterial.mutateAsync({ materialId: material.id }))
+              }
+            >
+              Повторить
+            </Button>
+          )}
+          {actionError && <Banner tone="error">{actionError}</Banner>}
+          {/* The API deletes only after Processing ended (409 otherwise). */}
+          {FINAL_STATUSES.has(material.status) && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deleteMaterial.isPending}
+              onClick={() => void remove(material)}
+            >
+              Удалить материал
+            </Button>
+          )}
+        </div>
         {digest && (
           <DigestView
             digest={digest}
@@ -150,24 +178,26 @@ export function MaterialCard() {
             serbian={profile.language === "sr"}
           />
         )}
-        {noDigest && (
-          <p>У этого материала нет конспекта: его обработали раньше, по старой схеме.</p>
-        )}
-        <section aria-label="Чат">
-          {messages.length === 0 ? (
-            <p>Репетитор ещё ничего не написал.</p>
-          ) : (
-            <ol style={{ listStyle: "none", padding: 0 }}>
-              {messages.map((m) => (
-                <li key={m.id} style={{ marginBottom: "0.75rem" }}>
-                  <strong>{m.author === "tutor" ? "Репетитор" : "Вы"}</strong>{" "}
-                  <time dateTime={m.createdAt}>{TIME.format(new Date(m.createdAt))}</time>
-                  <p style={{ margin: "0.25rem 0 0" }}>{m.text}</p>
-                </li>
-              ))}
-            </ol>
+        <div className="flex flex-col gap-4 print:hidden">
+          {noDigest && (
+            <Text>У этого материала нет конспекта: его обработали раньше, по старой схеме.</Text>
           )}
-        </section>
+          <section aria-label="Чат">
+            {messages.length === 0 ? (
+              <Text>Репетитор ещё ничего не написал.</Text>
+            ) : (
+              <ol className="m-0 flex list-none flex-col gap-3 p-0">
+                {messages.map((m) => (
+                  <li key={m.id}>
+                    <strong>{m.author === "tutor" ? "Репетитор" : "Вы"}</strong>{" "}
+                    <time dateTime={m.createdAt}>{TIME.format(new Date(m.createdAt))}</time>
+                    <Text className="mt-1">{m.text}</Text>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        </div>
       </main>
       {material.status === "digestReady" && (
         <TextbookPanel
@@ -178,20 +208,24 @@ export function MaterialCard() {
           version={material.textbookStatus ?? ""}
         />
       )}
-      <aside>
-        <h3>Исходники</h3>
-        <ul>
+      <aside className="print:hidden">
+        <Text as="h3" variant="subheading" className="mb-2">
+          Исходники
+        </Text>
+        <ul className="m-0 pl-5">
           {material.sources.map((s) => (
-            <li key={s.id}>
+            <li key={s.id} className="mb-2">
               {s.fileName} — {SOURCE_STATUS[s.status]}
-              {s.errorReason && <div role="alert">{s.errorReason}</div>}
+              {s.errorReason && <Banner tone="error">{s.errorReason}</Banner>}
               {s.status === "failed" && material.status === "failed" && (
-                <button
+                <Button
                   type="button"
+                  size="sm"
+                  className="mt-1"
                   onClick={() => void retry(() => retrySource.mutateAsync({ sourceId: s.id }))}
                 >
                   Повторить
-                </button>
+                </Button>
               )}
             </li>
           ))}
