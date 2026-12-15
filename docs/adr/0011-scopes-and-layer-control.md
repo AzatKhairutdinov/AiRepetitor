@@ -38,15 +38,27 @@ Every rule has severity `error`. No rule is off, and none has a list of known vi
 
 `mise run architecture:graph` writes `.reports/archi.dot`, the `archi` report with one box for each scope folder (`reporterOptions.archi.collapsePattern`). `.reports/` is ignored by git, and the task is not part of `mise run check`. Draw the file with Graphviz (`dot -Tsvg .reports/archi.dot -o .reports/archi.svg`) and compare it with the engineering view of the map.
 
+## Proof
+
+Each rule was shown to fail, as `.claude/skills/prove-gate/SKILL.md` asks, on 2026-12-15. One run of `mise run check` had six real violations in the tree, and `pnpm exec depcruise` in the `check:fast` step reported each one with its rule:
+
+- `scope-internals`: a file of `apps/api/src` imported `scopes/chat/internal.ts`.
+- `scope-internals-between-scopes`: `scopes/lifecycle/index.ts` imported `scopes/chat/internal.ts`.
+- `worker-entry`: `worker.ts` imported `scopes/chat/internal.ts`. In the same run `worker.ts` also imported `scopes/orchestration/workflow.ts`, and the check accepted that import.
+- `common-not-scopes`: `shared/` imported `scopes/chat/index.ts`.
+- `web-not-api`: a file of `apps/web/src` imported `apps/api/src/env.ts`.
+- `no-circular`: two web files imported each other through the `@/` alias, which also shows that the alias resolves.
+
+A second run had a folder `apps/web/src/scopes/notascope`. The test `architecture/scopes.test.ts` failed in the `vitest` step and named the folder. The violations were removed after the runs and are not in the history.
+
 ## Considered options
 
 - **Tags in the build tool (Nx module boundaries):** they need a tag on every project, and the scopes are folders inside two projects, not projects. Out of scope.
 - **`eslint-plugin-boundaries` or an oxlint rule:** the repository has no ESLint, and oxlint has no import-graph rule. Cycles through several files need a graph, not a file-by-file lint.
 - **`madge` for cycles only:** finds cycles, but has no path rules, so a second tool would be needed for the doors.
-- **A list of known violations in the config:** would let the check start green without fixing anything. The repository rules forbid loosening a check, so the cycles are fixed instead.
+- **A list of known violations in the config:** would let the check start green without fixing anything. The repository rules forbid loosening a check, so a cycle is fixed in the code. The first cruise found none: the cycle of `storedDigest` named in the plan was already gone (`bbb4e99`), and the web screens have none.
 
 ## Consequences
 
 - `mise run check:fast` gets one more step and the repository gets one more dev dependency, `dependency-cruiser`, with its own older `typescript` for reading code. Upgrading either is a normal dependency change. When dependency-cruiser supports TypeScript 7, remove the `packageExtensions` entry.
 - A new file has one place to go: the folder of its scope, or `shared/` when no scope owns it.
-- Each rule was shown to fail on a real violation, as `.claude/skills/prove-gate/SKILL.md` asks.
