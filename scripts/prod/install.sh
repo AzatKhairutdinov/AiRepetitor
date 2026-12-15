@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Installs production on this Mac: folders, secrets, the extraction worker and three LaunchAgents
-# (the API on :8080, the name repetitor.local and the daily copy of the data).
+# Installs production on this Mac: folders, secrets, the extraction worker and four LaunchAgents
+# (the API on :8080, the name repetitor.local, the daily copy of the data and the deploy agent), then runs
+# the first deploy.
 # Safe to run again. Never calls sudo, never prints a secret.
 set -euo pipefail
 
@@ -41,11 +42,11 @@ else
   echo "worker: already set up"
 fi
 
-# install_agent <name> <script> [HH:MM]: with a time the agent runs once a day, without one it keeps running.
+# install_agent <name> <script> [HH:MM or seconds between runs]: a service, a daily job (HH:MM) or a timed job (seconds).
 install_agent() {
-  local name=$1 script=$2 daily=${3:-} label=io.airepetitor.prod.$1
+  local name=$1 script=$2 schedule=${3:-} label=io.airepetitor.prod.$1
   local state
-  state=$(cli plist "$agents/$label.plist" "$label" "$logs/$name.log" "$mise" "$here/$script" "$daily")
+  state=$(cli plist "$agents/$label.plist" "$label" "$logs/$name.log" "$mise" "$here/$script" "$schedule")
   if [ "$state" = changed ] || ! launchctl print "$domain/$label" >/dev/null 2>&1; then
     launchctl bootout "$domain/$label" 2>/dev/null || true
     launchctl bootstrap "$domain" "$agents/$label.plist"
@@ -58,7 +59,13 @@ install_agent api run-api.sh
 install_agent mdns run-mdns.sh
 install_agent backup backup.sh 03:15
 
+# The first deploy comes before the deploy agent, so the agent finds nothing new when it starts.
+if ! MISE="$mise" bash "$here/deploy.sh"; then
+  echo "The first deploy did not finish. Read the newest file in $logs/deploy, then run: mise run prod:deploy" >&2
+fi
+install_agent deploy deploy.sh 300
+
 echo "copies: every day at 03:15 in $support/backups (the 14 newest stay). Restore with: mise run prod:restore"
 echo "address: http://repetitor.local:8080"
-echo "The API waits for the first release. Check it with: mise run prod:status"
+echo "The deploy agent looks at main every 5 minutes. Check production with: mise run prod:status"
 echo "Set automatic login and keep the Mac awake yourself (see the worker note above); this script uses no sudo."

@@ -1,5 +1,6 @@
 // A launchd agent file. By default it starts at login and starts again when the program stops.
 // With `daily` it runs the program once a day at that time and does nothing in between.
+// With `everySeconds` it runs the program at login and again after that many seconds.
 
 export interface Agent {
   label: string;
@@ -8,6 +9,8 @@ export interface Agent {
   /** Standard output and error both go here. */
   logPath: string;
   daily?: { hour: number; minute: number };
+  /** Makes the agent a job: it runs the program again every so many seconds and is not kept alive. */
+  everySeconds?: number;
 }
 
 function xml(text: string): string {
@@ -19,11 +22,14 @@ export function buildPlist(agent: Agent): string {
   const env = Object.entries(agent.env)
     .map(([key, value]) => `    <key>${xml(key)}</key><string>${xml(value)}</string>`)
     .join("\n");
+  const restart = agent.everySeconds
+    ? `<key>StartInterval</key><integer>${agent.everySeconds}</integer>`
+    : "<key>KeepAlive</key><true/>";
   const run = agent.daily
     ? `  <key>StartCalendarInterval</key>
   <dict><key>Hour</key><integer>${agent.daily.hour}</integer><key>Minute</key><integer>${agent.daily.minute}</integer></dict>`
     : `  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
+  ${restart}
   <key>ThrottleInterval</key><integer>10</integer>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
