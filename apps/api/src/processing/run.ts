@@ -30,10 +30,10 @@ import { logTransition, saveMaterialFlow } from "./flowStore.ts";
 import { confirmSourceDone, enqueueExtraction, sourcesToRetry } from "./jobs.ts";
 import {
   finishTextbookEdit,
-  holdsTextbookTurn,
   isResumed,
   takeTextbookTurn,
   textbookResumed,
+  textbookTurnOf,
 } from "./queue.ts";
 import { FAILURE_REASON, PROCESSING_BROKE } from "./reasons.ts";
 import {
@@ -131,12 +131,9 @@ async function breakFlow(
   return { from, to };
 }
 
-/** The Profile of a Material. */
-async function profileOf(env: Env, materialId: string): Promise<string> {
-  const [row] = await drizzle(env.DB)
-    .select({ profileId: material.profileId })
-    .from(material)
-    .where(eq(material.id, materialId));
+/** The Profile of the Material that an update returned; the update found no row if it is gone. */
+function profileOf(rows: { profileId: string }[], materialId: string): string {
+  const [row] = rows;
   if (!row) throw new Error(`Material ${materialId} not found`);
   return row.profileId;
 }
@@ -323,9 +320,11 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
     for (let i = 0; ; i++) {
       const name = `${key}-wait-${TEXTBOOK_TURN_EVENT_TYPE}-${i}`;
       const held = await stepJson(`${name}-confirm`, async () => {
-        if (await holdsTextbookTurn(env, materialId)) return true;
-        await takeTextbookTurn(env, await profileOf(env, materialId));
-        return holdsTextbookTurn(env, materialId);
+        const turn = await textbookTurnOf(env, materialId);
+        if (!turn) throw new Error(`Material ${materialId} not found`);
+        if (turn.holds) return true;
+        await takeTextbookTurn(env, turn.profileId);
+        return (await textbookTurnOf(env, materialId))?.holds ?? false;
       });
       if (held) return;
       try {
@@ -365,11 +364,7 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
   let final: FlowStep | null = null;
   try {
     await step.do("fix-playbook-edition", async () => {
-      const edition = await fixCurrentEdition(env);
-      await drizzle(env.DB)
-        .update(material)
-        .set({ playbookEdition: edition })
-        .where(eq(material.id, materialId));
+      await fixCurrentEdition(env, materialId);
     });
     const sourceIds = await stepJson("sources", async () => {
       const rows = await drizzle(env.DB)
@@ -409,7 +404,7 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
           flow: async (c, key) => {
             // The Learner sees the Digest now; the Material keeps its place in the Textbook queue.
             await step.do(`${key}-digest-shown`, async () => {
-              await drizzle(env.DB)
+              const rows = await drizzle(env.DB)
                 .update(material)
                 .set({
                   status: "digestReady",
@@ -418,8 +413,9 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
                   processedAt: sql`coalesce(${material.processedAt}, ${Date.now()})`,
                   textbookStatus: "pending",
                 })
-                .where(eq(material.id, materialId));
-              await takeTextbookTurn(env, await profileOf(env, materialId));
+                .where(eq(material.id, materialId))
+                .returning({ profileId: material.profileId });
+              await takeTextbookTurn(env, profileOf(rows, materialId));
             });
             await waitForTextbookTurn(key);
             const done = await editMaterialTextbook(mp(c).revisionRounds, key);
@@ -438,15 +434,16 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
         // Materials after it go into the Textbook without it.
         await step.do(`${key}-pause`, async () => {
           const failure = mp(c).failure;
-          await drizzle(env.DB)
+          const rows = await drizzle(env.DB)
             .update(material)
             .set({
               status: "failed",
               errorReason: failure ? FAILURE_REASON[failure] : null,
               textbookStatus: null,
             })
-            .where(eq(material.id, materialId));
-          await takeTextbookTurn(env, await profileOf(env, materialId));
+            .where(eq(material.id, materialId))
+            .returning({ profileId: material.profileId });
+          await takeTextbookTurn(env, profileOf(rows, materialId));
         });
         // «Повторить» queues the Material again; the queue starts it and sends the event. A wake
         // while the Material is not started again is a repeated event and is ignored.

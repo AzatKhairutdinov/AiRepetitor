@@ -14,6 +14,7 @@ import type {
 } from "../../../libs/contract/src/server/api.schemas.ts";
 import type { Env } from "./env.ts";
 import app from "./index.ts";
+import { finishTextbookEdit, takeTextbookTurn } from "./processing/queue.ts";
 import { type ProcessingStep, runProcessing } from "./processing/run.ts";
 import { purgeOriginals } from "./processing/retention.ts";
 
@@ -1272,6 +1273,65 @@ describe("Учебник", () => {
     expect(request.user).toContain("# Прежний Конспект этого материала");
     expect(request.user).toContain("(Ракурс этого материала)");
     expect(await entriesOf(learner, profileId)).toEqual(["Окончания: По-новому"]);
+  });
+});
+
+describe("Очередь Учебника", () => {
+  /** The D1 round trips `run` makes, counted as one step. */
+  async function callsOf(run: () => Promise<void>): Promise<number> {
+    const name = `test-${crypto.randomUUID()}`;
+    await runningStep.run(name, run);
+    return d1Calls.get(name) ?? 0;
+  }
+  const holderOf = async (profileId: string) =>
+    (
+      await env.DB.prepare("SELECT active_material_id AS id FROM profile WHERE id = ?")
+        .bind(profileId)
+        .first<{ id: string | null }>()
+    )?.id;
+  const hold = (profileId: string, materialId: string) =>
+    env.DB.prepare("UPDATE profile SET active_material_id = ? WHERE id = ?")
+      .bind(materialId, profileId)
+      .run();
+
+  it("frees a stale holder and looks for the next Material in one call", async () => {
+    const learner = await signUp();
+    const profileId = await profileOf(learner);
+    await hold(profileId, "gone");
+
+    expect(await callsOf(() => takeTextbookTurn(env, profileId))).toBe(1);
+    expect(await holderOf(profileId)).toBeNull();
+  });
+
+  it("reads the Profile and frees it in one call when the Material finishes", async () => {
+    const learner = await signUp();
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["lesson.txt"]);
+    await hold(profileId, materialId);
+
+    // One call to read and free, one to give the Profile to the next Material (none waits).
+    expect(await callsOf(() => finishTextbookEdit(env, materialId))).toBe(2);
+    expect(await holderOf(profileId)).toBeNull();
+  });
+
+  it("frees the Profile only for the Material that holds it", async () => {
+    const learner = await signUp();
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["lesson.txt"]);
+    const other = await upload(learner, profileId, ["other.txt"]);
+    await hold(profileId, other);
+
+    await finishTextbookEdit(env, materialId);
+    expect(await holderOf(profileId)).toBe(other);
+  });
+
+  it("frees nothing for a deleted Material", async () => {
+    const learner = await signUp();
+    const profileId = await profileOf(learner);
+    await hold(profileId, "gone");
+
+    expect(await callsOf(() => finishTextbookEdit(env, "gone"))).toBe(1);
+    expect(await holderOf(profileId)).toBe("gone");
   });
 });
 
