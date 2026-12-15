@@ -72,7 +72,7 @@ Production runs on the product owner's Mac with Docker Compose. It serves the we
 
 5. Check it with `mise run prod:status`. When the app is "healthy", open the address and create the first account.
 
-The images are `ghcr.io/azatkhairutdinov/airepetitor-app` and `ghcr.io/azatkhairutdinov/airepetitor-worker`. They are public, so no login is needed. The tags are `main` (the newest) and `sha-<commit>`. This tag format is an assumption until the operator confirms what the publishing workflow makes.
+The images are `ghcr.io/azatkhairutdinov/airepetitor-app` and `ghcr.io/azatkhairutdinov/airepetitor-worker`. They are public, so no login is needed. The tags are `main` (the newest) and `sha-<commit>`. `.github/workflows/publish.yml` builds and pushes both after the `check` of a `main` commit is green.
 
 ### Commands
 
