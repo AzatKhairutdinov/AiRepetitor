@@ -2,6 +2,7 @@
 // worker at once; models are a fake OpenAI-compatible provider; Workflows run the real
 // Processing loop (runProcessing) on an in-memory step executor, since `cloudflare:workers`
 // does not load in Node.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getPlatformProxy } from "wrangler";
@@ -202,11 +203,11 @@ class FakeInstance {
 
   /** Durable steps run once here; a throwing step fails the test instead of being retried. */
   readonly step = {
-    do: async (_name: string, a: unknown, b?: unknown) => {
+    do: async (name: string, a: unknown, b?: unknown) => {
       const fn = (typeof a === "function" ? a : b) as () => Promise<unknown>;
       this.stepsRunning += 1;
       try {
-        return await fn();
+        return await runningStep.run(name, fn);
       } finally {
         this.stepsRunning -= 1;
         this.onChange();
@@ -321,6 +322,65 @@ class FakeWorkflows {
   }
 }
 
+// --- D1 call counter ----------------------------------------------------------------------------
+
+/** Name of the Workflow step that runs now; the store follows the step through its awaits. */
+const runningStep = new AsyncLocalStorage<string>();
+const OUTSIDE_STEPS = "(outside a step)";
+const d1Calls = new Map<string, number>();
+const COUNTED_METHODS = new Set<string | symbol>(["run", "all", "raw", "first"]);
+/** The real statement behind each counted one, since `batch` of the real database wants it. */
+const realStatements = new WeakMap<object, D1PreparedStatement>();
+
+/** One round trip to D1: a `run`, `all`, `raw` or `first`, or a whole `batch`. */
+function countCall() {
+  const name = runningStep.getStore() ?? OUTSIDE_STEPS;
+  d1Calls.set(name, (d1Calls.get(name) ?? 0) + 1);
+}
+
+function countedStatement(real: D1PreparedStatement): D1PreparedStatement {
+  const counted = new Proxy(real, {
+    get(target, prop) {
+      if (prop === "bind") {
+        return (...values: unknown[]) => countedStatement(target.bind(...values));
+      }
+      const member = Reflect.get(target, prop) as unknown;
+      if (!COUNTED_METHODS.has(prop) || typeof member !== "function") return member;
+      return (...args: unknown[]) => {
+        countCall();
+        return member.apply(target, args) as unknown;
+      };
+    },
+  });
+  realStatements.set(counted, real);
+  return counted;
+}
+
+/** The database as the code under test sees it: every round trip is counted by the running step. */
+function countingDb(real: D1Database): D1Database {
+  return {
+    prepare: (sql: string) => countedStatement(real.prepare(sql)),
+    batch: (statements: D1PreparedStatement[]) => {
+      countCall();
+      return real.batch(statements.map((s) => realStatements.get(s) ?? s));
+    },
+    exec: (query: string) => {
+      countCall();
+      return real.exec(query);
+    },
+  } as unknown as D1Database;
+}
+
+/** The table of D1 round trips per step name, the most calls first. */
+function printD1Calls() {
+  const rows = [...d1Calls].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const total = rows.reduce((sum, [, calls]) => sum + calls, 0);
+  console.table([
+    ...rows.map(([step, calls]) => ({ step, calls })),
+    { step: "TOTAL", calls: total },
+  ]);
+}
+
 // --- Environment --------------------------------------------------------------------------------
 
 let env: Env;
@@ -346,7 +406,7 @@ beforeAll(async () => {
   }
   workflows = new FakeWorkflows();
   env = {
-    DB: proxy.env.DB,
+    DB: countingDb(proxy.env.DB),
     FILES: proxy.env.FILES,
     PROCESSING: workflows as unknown as Env["PROCESSING"],
     DEEPINFRA_API_KEY: "test-key",
@@ -363,6 +423,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   globalThis.fetch = realFetch;
+  printD1Calls();
   await dispose();
 });
 
