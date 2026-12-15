@@ -19,12 +19,22 @@ const dark = declarations(
   /@media screen and \(prefers-color-scheme: dark\) \{\s*:root \{([^}]*)\}/.exec(code)![1],
 );
 
-function luminance(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+/** The relative luminance (WCAG) of an `oklch(L C H)` colour, clipped to sRGB. */
+function luminance(color: string): number {
+  const match = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(color);
+  if (!match) throw new Error(`Not an oklch colour: ${color}`);
+  const [lightness, chroma, hue] = match.slice(1).map(Number);
+  const a = chroma * Math.cos((hue * Math.PI) / 180);
+  const b = chroma * Math.sin((hue * Math.PI) / 180);
+  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const [r, g, bl] = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ].map((c) => Math.min(1, Math.max(0, c)));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
 }
 
 function contrast(a: string, b: string): number {
@@ -34,36 +44,43 @@ function contrast(a: string, b: string): number {
 
 const groups = [1, 2, 3, 4, 5, 6, 7].map((n) => `--group-${n}`);
 
+/** The hue (degrees) of an `oklch(L C H)` colour. */
+const hueOf = (color: string) => Number(/^oklch\([\d.]+ [\d.]+ ([\d.]+)\)$/.exec(color)![1]);
+
+/** How far two hues are apart on the colour wheel. */
+const hueGap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+
 describe("light tokens", () => {
-  it("keep the study colours the screens had before the move", () => {
-    const study: [string, string][] = [
-      ["--ink", "#16171c"],
-      ["--mute", "#5b5e6b"],
-      ["--line", "#e3e4ea"],
-      ["--soft", "#f4f5f9"],
-      ["--changed", "#c2410c"],
-      ["--group-1", "#2a6fdb"],
-      ["--group-2", "#d9480f"],
-      ["--group-3", "#0c8a5b"],
-      ["--group-4", "#8a3ffc"],
-      ["--group-5", "#c2185b"],
-      ["--group-6", "#b7791f"],
-      ["--group-7", "#00838f"],
+  it("take the Stone base and the Indigo accent of the shadcn theme", () => {
+    const base: [string, string][] = [
+      ["--ink", "oklch(0.147 0.004 49.25)"],
+      ["--line", "oklch(0.923 0.003 48.717)"],
+      ["--soft", "oklch(0.97 0.001 106.424)"],
+      ["--brand", "oklch(0.511 0.262 276.966)"],
     ];
-    for (const [token, color] of study) expect(light.get(token), token).toBe(color);
+    for (const [token, color] of base) expect(light.get(token), token).toBe(color);
   });
 
-  it("keep the colours of the six step owners", () => {
-    const owners = {
-      tutor: "#cfe3ff",
-      methodologist: "#ffd9e6",
-      worker: "#ffe8c2",
-      code: "#d8f3dc",
-      system: "#e9e9ef",
-      learner: "#fff3b0",
-    };
-    for (const [owner, color] of Object.entries(owners)) {
-      expect(light.get(`--owner-${owner}`), owner).toBe(color);
+  it("keep the meaning of the branch and status colours, in both schemes", () => {
+    // The hue each colour had before the new base: blue, orange, green, purple, pink, amber, teal.
+    const hues: [string, number][] = [
+      ["--changed", 38],
+      ["--group-1", 259],
+      ["--group-2", 38],
+      ["--group-3", 160],
+      ["--group-4", 295],
+      ["--group-5", 6],
+      ["--group-6", 70],
+      ["--group-7", 206],
+      ["--owner-tutor", 257],
+      ["--owner-methodologist", 355],
+      ["--owner-worker", 80],
+      ["--owner-code", 150],
+      ["--owner-learner", 99],
+    ];
+    for (const [token, hue] of hues) {
+      expect(hueGap(hueOf(light.get(token)!), hue), `light ${token}`).toBeLessThanOrEqual(15);
+      expect(hueGap(hueOf(dark.get(token)!), hue), `dark ${token}`).toBeLessThanOrEqual(15);
     }
   });
 
@@ -83,12 +100,13 @@ describe("dark tokens", () => {
 
   const pairs: [string, string][] = [];
   for (const surface of ["--surface", "--card-surface", "--soft"]) {
-    for (const text of ["--ink", "--mute", "--changed", ...groups]) pairs.push([text, surface]);
+    for (const text of ["--ink", "--mute", "--brand", "--changed", ...groups])
+      pairs.push([text, surface]);
   }
   for (const owner of ["tutor", "methodologist", "worker", "code", "system", "learner"]) {
     pairs.push(["--ink", `--owner-${owner}`]);
   }
-  pairs.push(["--surface", "--ink"], ["--on-changed", "--changed"]);
+  pairs.push(["--surface", "--ink"], ["--on-changed", "--changed"], ["--on-brand", "--brand"]);
 
   it.each(pairs)("%s on %s reads with a contrast of 4.5 or more", (text, surface) => {
     expect(contrast(dark.get(text)!, dark.get(surface)!)).toBeGreaterThanOrEqual(4.5);
