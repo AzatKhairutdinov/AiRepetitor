@@ -23,5 +23,7 @@ document.head.append(style);
 // Load every face the screens use, for Latin, Latin Extended and Cyrillic text, before the first test.
 const SAMPLE = "AaBb čćšžđ АаБб";
 await Promise.all(
-  ["400", "500", "600", "700"].map((face) => document.fonts.load(`${face} 16px "Onest Variable"`, SAMPLE)),
+  ["400", "500", "600", "700"].map((face) =>
+    document.fonts.load(`${face} 16px "Onest Variable"`, SAMPLE),
+  ),
 );
