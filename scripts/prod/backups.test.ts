@@ -6,7 +6,14 @@ const days = (count: number) =>
 
 describe("backupNames", () => {
   it("lists dated folders newest first and ignores everything else", () => {
-    const entries = ["2026-12-01", "notes", "2026-12-03", ".tmp-2026-12-04", "2026-12-02", "2026-12-3"];
+    const entries = [
+      "2026-12-01",
+      "notes",
+      "2026-12-03",
+      ".tmp-2026-12-04",
+      "2026-12-02",
+      "2026-12-3",
+    ];
     expect(backupNames(entries)).toEqual(["2026-12-03", "2026-12-02", "2026-12-01"]);
   });
 });
