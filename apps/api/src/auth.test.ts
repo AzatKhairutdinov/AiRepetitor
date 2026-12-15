@@ -1,7 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { getPlatformProxy } from "wrangler";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { env as workerEnv } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
 import { cheapPasswordHash, isCheapHash } from "./auth.testing.ts";
 import type { Env } from "./env.ts";
 import app from "./index.ts";
@@ -9,41 +7,13 @@ import app from "./index.ts";
 // Generated per run so no secret-looking literals live in the repo.
 const randomValue = () => `${crypto.randomUUID()}${crypto.randomUUID()}`;
 
-let env: Pick<Env, "DB" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "TEST_PASSWORD_HASH">;
-let dispose: () => Promise<void>;
-
-beforeAll(async () => {
-  const proxy = await getPlatformProxy<Pick<Env, "DB">>({
-    configPath: join(import.meta.dirname, "../wrangler.toml"),
-    persist: false,
-  });
-  dispose = proxy.dispose;
-
-  // Apply the real migrations to the throwaway local D1.
-  const dir = join(import.meta.dirname, "../migrations");
-  for (const file of readdirSync(dir)
-    .filter((f) => f.endsWith(".sql"))
-    .sort()) {
-    const statements = readFileSync(join(dir, file), "utf-8")
-      .split("--> statement-breakpoint")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    for (const statement of statements) {
-      await proxy.env.DB.prepare(statement).run();
-    }
-  }
-
-  env = {
-    DB: proxy.env.DB,
-    BETTER_AUTH_SECRET: randomValue(),
-    BETTER_AUTH_URL: "http://localhost",
-    TEST_PASSWORD_HASH: cheapPasswordHash,
-  };
-});
-
-afterAll(async () => {
-  await dispose();
-});
+// The real migrations are applied to the test database by `src/test-setup.ts`.
+const env: Pick<Env, "DB" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "TEST_PASSWORD_HASH"> = {
+  DB: (workerEnv as unknown as Pick<Env, "DB">).DB,
+  BETTER_AUTH_SECRET: randomValue(),
+  BETTER_AUTH_URL: "http://localhost",
+  TEST_PASSWORD_HASH: cheapPasswordHash,
+};
 
 const json = (body: unknown) => ({
   method: "POST",

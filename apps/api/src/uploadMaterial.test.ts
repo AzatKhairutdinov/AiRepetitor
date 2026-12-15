@@ -1,11 +1,10 @@
 // Seam 1: the HTTP API of «Загрузить материал» end to end. The test plays the Learner and the
 // worker at once; models are a fake OpenAI-compatible provider; Workflows run the real
-// Processing loop (runProcessing) on an in-memory step executor, since `cloudflare:workers`
-// does not load in Node.
+// Processing loop (runProcessing) on an in-memory step executor. The test runs inside workerd
+// (apps/api/vitest.config.ts): D1 and R2 are the native bindings, with no bridge to Node.
+import { env as workerEnv } from "cloudflare:workers";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { getPlatformProxy } from "wrangler";
+import { setImmediate } from "node:timers";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   CreatedMaterial,
@@ -385,36 +384,21 @@ function printD1Calls() {
 
 // --- Environment --------------------------------------------------------------------------------
 
+/** The bindings of workerd, as `wrangler.toml` declares them. */
+const bindings = workerEnv as unknown as Pick<Env, "DB" | "FILES">;
 let env: Env;
 /** The database without the round trip counter, for set-up that is not under test. */
-let plainDb: D1Database;
+const plainDb = bindings.DB;
 /** One Learner for the tests that do not need an account of their own. */
 let sharedLearner: Learner;
 let workflows: FakeWorkflows;
-let dispose: () => Promise<void>;
 
+// The migrations are applied by `src/test-setup.ts`.
 beforeAll(async () => {
-  const proxy = await getPlatformProxy<Pick<Env, "DB" | "FILES">>({
-    configPath: join(import.meta.dirname, "../wrangler.toml"),
-    persist: false,
-  });
-  dispose = proxy.dispose;
-  const dir = join(import.meta.dirname, "../migrations");
-  for (const file of readdirSync(dir)
-    .filter((f) => f.endsWith(".sql"))
-    .sort()) {
-    for (const statement of readFileSync(join(dir, file), "utf-8")
-      .split("--> statement-breakpoint")
-      .map((s) => s.trim())
-      .filter(Boolean)) {
-      await proxy.env.DB.prepare(statement).run();
-    }
-  }
   workflows = new FakeWorkflows();
-  plainDb = proxy.env.DB;
   env = {
-    DB: countingDb(proxy.env.DB),
-    FILES: proxy.env.FILES,
+    DB: countingDb(plainDb),
+    FILES: bindings.FILES,
     PROCESSING: workflows as unknown as Env["PROCESSING"],
     DEEPINFRA_API_KEY: "test-key",
     TUTOR_BASE_URL: MODELS,
@@ -430,10 +414,9 @@ beforeAll(async () => {
   sharedLearner = await signUp();
 }, 60_000);
 
-afterAll(async () => {
+afterAll(() => {
   globalThis.fetch = realFetch;
   printD1Calls();
-  await dispose();
 });
 
 beforeEach(() => models.reset());
