@@ -1,6 +1,8 @@
 export interface Env {
   DB: D1Database;
   FILES: R2Bucket;
+  /** The built web app. Bound only in wrangler.prod.toml; dev has no web build to serve. */
+  ASSETS?: Fetcher;
   /** Processing of one Material (Cloudflare Workflow, class MaterialProcessing). */
   PROCESSING: Workflow<{ materialId: string }>;
   /** Key of the OpenAI-compatible model provider. */

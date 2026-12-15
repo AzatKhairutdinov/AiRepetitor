@@ -8,6 +8,7 @@ rumdl = "0.3.5"
 typos = "1.52.2"
 lychee = "0.24.2"
 actionlint = "1.7.12"
+shellcheck = "0.11.0"
 rust = { version = "1.100.0", components = "rustfmt,clippy" }
 # agnix: no Intel-macOS build, so compile on macOS; use the prebuilt binary on Linux/CI (saves ~5 min cold).
 "cargo:agnix-cli" = { version = "0.61.0", os = ["macos"] }
@@ -28,6 +29,7 @@ run = [
   "rumdl check .",
   "typos",
   "actionlint",
+  "git ls-files -z '*.sh' | xargs -0 shellcheck",
   "agnix --strict .",
   "betterleaks git . --no-banner",
   "pnpm exec oxlint --no-error-on-unmatched-pattern .",
@@ -44,6 +46,8 @@ run = [
   "pnpm exec tsc -p apps/web",
   "pnpm nx run-many -t build",
   "pnpm exec knip",
+  # The system map in architecture/ must parse and every reference in it must resolve.
+  "pnpm run architecture:validate",
   "pnpm exec vitest run --passWithNoTests",
   "bash scripts/gen-check.sh",
   "lychee --config lychee.toml --no-progress '**/*.md'",
@@ -118,3 +122,29 @@ run = ["rm -rf apps/api/.wrangler/state", "mise run db:migrate"]
 description = "Regenerate Better Auth tables (then run db:generate)"
 dir = "apps/api"
 run = "pnpm dlx auth@1.7.27 generate --config src/auth.cli.ts --output src/db/auth-schema.ts -y"
+
+# --- Production on this Mac (macOS) ------------------------------------------
+[tasks."prod:install"]
+description = "Install production: folders, secrets, worker and the API and name services (macOS)"
+run = "bash scripts/prod/install.sh"
+
+[tasks."prod:deploy"]
+description = "Deploy the newest green commit of main, or force a commit: mise run prod:deploy [commit] (macOS)"
+run = "bash scripts/prod/deploy.sh"
+
+[tasks."prod:status"]
+description = "Show the production services, version, health, last deploy, newest copy and address"
+run = "bash scripts/prod/status.sh"
+
+[tasks."prod:team:grant"]
+description = "Give an account the Team role in production: mise run prod:team:grant <email> (macOS)"
+run = "bash scripts/prod/team-grant.sh"
+
+[tasks."prod:restore"]
+description = "List the daily copies, or put one back: mise run prod:restore [folder]"
+run = "bash scripts/prod/restore.sh"
+raw = true # restore.sh asks for the word yes on stdin
+
+[tasks."prod:uninstall"]
+description = "Stop the production services and remove their agents; all data stays"
+run = "bash scripts/prod/uninstall.sh"

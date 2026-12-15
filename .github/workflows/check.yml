@@ -41,6 +41,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The worker tests make and transcribe a short recording.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: bash scripts/install-screenshot-browser.sh
       - run: mise run check
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

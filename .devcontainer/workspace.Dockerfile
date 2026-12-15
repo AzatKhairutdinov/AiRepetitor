@@ -28,6 +28,7 @@ RUN printf '%s\n' \
       'export MISE_DATA_DIR=/opt/mise MISE_CACHE_DIR=/opt/mise/cache MISE_STATE_DIR=/opt/mise/state' \
       'export MISE_TRUSTED_CONFIG_PATHS=/ RUSTUP_HOME=/opt/mise/rustup CARGO_HOME=/opt/mise/cargo' \
       'case ":$PATH:" in *:/opt/mise/shims:*) ;; *) export PATH="/opt/mise/shims:$PATH" ;; esac' \
+      'export PLAYWRIGHT_BROWSERS_PATH=/opt/playwright' \
     > /etc/profile.d/mise.sh
 
 # The optional secret `github_token` lifts the GitHub rate limit for the tools mise downloads from
@@ -38,5 +39,11 @@ RUN --mount=type=secret,id=github_token,required=false \
     if [ -s /run/secrets/github_token ]; then GITHUB_TOKEN="$(cat /run/secrets/github_token)"; export GITHUB_TOKEN; fi \
  && mise install \
  && chmod -R a+rwX /opt/mise
+# The screenshot tests' browser and fonts, from the script CI runs too. It runs here, next to
+# mise.toml, so the npx shim finds the Node version of the layer above.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
+COPY scripts/install-screenshot-browser.sh ./
+RUN bash install-screenshot-browser.sh \
+ && chmod -R a+rX /opt/playwright
 WORKDIR /
 RUN rm -rf /tmp/toolchain

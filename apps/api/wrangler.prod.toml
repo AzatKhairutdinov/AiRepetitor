@@ -1,0 +1,31 @@
+# Production: one address for the web app and the API. Used with `wrangler ... -c wrangler.prod.toml`.
+# Keep the bindings the same as wrangler.toml (index.test.ts checks it). The web build must exist
+# in ../web/dist. It is not in wrangler.toml, because `wrangler dev` and `build` run without it.
+name = "airepetitor-api"
+main = "src/worker.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"] # Better Auth uses AsyncLocalStorage
+
+# The Worker answers first: it sends page requests to the web build and keeps API paths.
+[assets]
+directory = "../web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "airepetitor"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "airepetitor-files"
+
+[[workflows]]
+name = "material-processing"
+binding = "PROCESSING"
+class_name = "MaterialProcessing"
+
+# No [triggers]: the retention job stays off here.

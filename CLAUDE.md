@@ -11,6 +11,10 @@ Work arrives as a task of the delivery pipeline. A task carries its decisions; m
 - API handlers in `apps/api/src/handlers/` are hand-written; routes, validators and the client are generated.
 - Web screens: build them from the parts in `apps/web/src/components/CATALOG.md`, by the rules in `.claude/rules/web.md`.
 
+## System map
+
+- The system map is LikeC4 code in `architecture/`; `pnpm run architecture:validate` checks it. See `docs/adr/0008-likec4-system-map.md`.
+
 ## Git workflow
 
 Commit on the task's branch; the pipeline pushes, opens the pull request, runs CI and merges. Never push to `main`. See `.claude/rules/git-workflow.md`.

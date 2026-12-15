@@ -1,0 +1,169 @@
+// Три продукта и 18 скоупов. Деление 10 / 4 / 4 взято как предположение: владелец проверяет его
+// при просмотре карты.
+
+model {
+  learnerApp = product 'AiRepetitor · Ученик' {
+    description 'Всё, что видит и делает Ученик: войти, загрузить Материал, получить Конспект, Учебник и Чат.'
+    link ../docs/domain/model.md 'Доменная модель'
+    link ../GLOSSARY.md 'Глоссарий'
+
+    auth = scope 'Вход и аккаунт' {
+      description 'Ученик создаёт аккаунт и входит в него. Команда получает свою роль.'
+      link ../apps/api/src/auth.ts 'Вход на стороне API'
+      link ../apps/web/src/screens/SignIn.tsx 'Экран входа'
+      link ../docs/adr/0002-better-auth.md 'ADR 0002: Better Auth'
+    }
+    profiles = scope 'Профили языков' {
+      description 'Ученик изучает несколько языков. У каждого языка свой Профиль: в нём лежат Материалы и Учебник.'
+      link ../apps/api/src/profiles.ts 'Профили в API'
+      link ../apps/api/src/languages.ts 'Список языков'
+      link ../apps/web/src/screens/ChooseProfile.tsx 'Выбор Профиля'
+      link ../GLOSSARY.md 'Глоссарий: Профиль'
+    }
+    intake = scope 'Приём Материала' {
+      description 'Ученик загружает файлы и ссылки. Система сохраняет исходники и ставит Материал в очередь на Обработку.'
+      link ../apps/api/src/materials.ts 'Материалы в API'
+      link ../apps/api/src/storage.ts 'Хранилище файлов'
+      link ../apps/web/src/upload.ts 'Загрузка в браузере'
+      link ../apps/web/src/screens/UploadDialog.tsx 'Окно загрузки'
+      link ../docs/domain/model.md 'Доменная модель'
+    }
+    extraction = scope 'Извлечение текста' {
+      description 'Worker достаёт текст из документов, PDF, фото, записей и видео. Если текст не разобрать, Ученик может повторить.'
+      link ../apps/worker/src 'Код Worker'
+      link ../apps/api/src/processing/jobs.ts 'Задания для Worker'
+      link ../libs/flows/src/sourceExtraction.ts 'Машина извлечения'
+      link ../docs/adr/0003-processing-worker.md 'ADR 0003: Worker'
+      link ../docs/research/media-extraction.md 'Исследование: извлечение из медиа'
+    }
+    orchestration = scope 'Оркестрация Обработки' {
+      description 'Ведёт Материал от загрузки до Учебника. Машина решает, что делать дальше, а Workflow выполняет шаги.'
+      link ../libs/flows/src/materialProcessing.ts 'Машина Обработки'
+      link ../apps/api/src/processing/run.ts 'Исполнитель шагов'
+      link ../apps/api/src/processing/workflow.ts 'Workflow'
+      link ../apps/api/src/processing/queue.ts 'Очередь Профиля'
+      link ../docs/adr/0004-xstate-and-workflows.md 'ADR 0004: XState и Workflows'
+      link ../docs/research/workflow-engine.md 'Исследование: движок процессов'
+    }
+    digest = scope 'Конспект' {
+      description 'Репетитор пишет один Конспект на один Материал. Методист проверяет его до того, как Ученик его увидит.'
+      link ../apps/api/src/digest.ts 'Конспект в API'
+      link ../libs/flows/src/materialDigest.ts 'Машина Конспекта'
+      link ../apps/api/src/processing/tutor.ts 'Работа Репетитора'
+      link ../apps/api/src/processing/review.ts 'Проверка Методиста'
+      link ../apps/web/src/screens/DigestView.tsx 'Экран Конспекта'
+      link ../content/templates/digest.md 'Шаблон Конспекта'
+      link ../docs/adr/0006-digest-per-material-and-textbook.md 'ADR 0006: Конспект и Учебник'
+    }
+    textbook = scope 'Учебник' {
+      description 'После каждого нового Материала Репетитор дополняет Учебник Профиля. Материалы одного Профиля попадают в Учебник по очереди.'
+      link ../apps/api/src/textbook.ts 'Учебник в API'
+      link ../apps/api/src/processing/textbook.ts 'Правка Учебника'
+      link ../libs/flows/src/textbookEdit.ts 'Машина правки Учебника'
+      link ../apps/web/src/screens/TextbookScreen.tsx 'Экран Учебника'
+      link ../content/templates/textbook.md 'Шаблон Учебника'
+      link ../docs/research/textbook-structure.md 'Исследование: устройство Учебника'
+    }
+    chat = scope 'Чат' {
+      description 'Репетитор рассказывает Ученику в Чате Материала, что происходит с Обработкой. Если Репетитор недоступен, пишет готовая реплика.'
+      link ../apps/api/src/processing/chat.ts 'Реплики Чата'
+      link ../apps/api/src/handlers/materialsListMessages.ts 'Список сообщений'
+      link ../content/tutor/chat.md 'Инструкция Репетитора для Чата'
+      link ../content/templates/chat.md 'Готовые реплики'
+    }
+    lifecycle = scope 'Жизненный цикл данных' {
+      description 'Оригиналы файлов стираются через 7 дней после успешной Обработки. Ученик может удалить Материал целиком.'
+      link ../apps/api/src/processing/retention.ts 'Срок хранения оригиналов'
+      link ../apps/api/src/handlers/materialsDeleteMaterial.ts 'Удаление Материала'
+      link ../apps/api/wrangler.toml 'Расписание очистки'
+      link ../docs/domain/model.md 'Доменная модель'
+    }
+    workouts = scope 'Тренировки (запланирован)' {
+      #planned
+      description 'Упражнения по Конспекту. Этого пока нет в коде. Скоуп описан в доменной модели.'
+      link ../docs/domain/model.md 'Доменная модель: тренировки'
+      link ../GLOSSARY.md 'Глоссарий'
+    }
+  }
+
+  teamConsole = product 'Консоль Команды' {
+    description 'Служебные страницы и материалы, которыми Команда следит за Обработкой и улучшает работу Репетитора.'
+    link ../GLOSSARY.md 'Глоссарий: Команда'
+
+    observability = scope 'Наблюдаемость процессов' {
+      description 'Команда видит схемы процессов Обработки и то, как Материалы проходят по их шагам.'
+      link ../apps/api/src/processing/flowStore.ts 'Журнал переходов'
+      link ../apps/api/src/handlers/teamListFlows.ts 'Схемы процессов в API'
+      link ../apps/web/src/screens/TeamFlows.tsx 'Страница схем'
+      link ../libs/flows/src/registry.ts 'Реестр машин'
+      link ../.claude/rules/flows.md 'Правила процессов'
+    }
+    economy = scope 'Экономика' {
+      description 'Команда видит, сколько стоит Обработка каждого Материала: все вызовы моделей записаны с ценой.'
+      link ../apps/api/src/processing/costs.ts 'Учёт вызовов моделей'
+      link ../apps/api/src/models/prices.ts 'Цены моделей'
+      link ../apps/api/src/handlers/teamListCosts.ts 'Расходы в API'
+      link ../apps/web/src/screens/TeamCosts.tsx 'Страница расходов'
+    }
+    playbook = scope 'Методичка' {
+      description 'Файлы, по которым работают Репетитор и Методист. Команда меняет их через pull request, а система хранит каждую Редакцию.'
+      link ../content/README.md 'Состав Методички'
+      link ../content/plain-russian.md 'Правила простого русского'
+      link ../content/checks.yaml 'Проверки кодом'
+      link ../apps/api/src/playbook.ts 'Редакции Методички'
+      link ../scripts/gen-playbook.ts 'Встраивание Методички'
+      link ../docs/adr/0005-playbook-in-repo.md 'ADR 0005: Методичка в репозитории'
+    }
+    teamAccess = scope 'Доступ Команды' {
+      description 'Только Команда открывает служебные страницы. Роль выдаёт один человек из Команды командой в терминале.'
+      link ../apps/api/src/team.ts 'Защита страниц Команды'
+      link ../apps/api/src/permissions.ts 'Роли'
+      link ../scripts/team-grant.sh 'Выдача роли'
+      link ../docs/adr/0002-better-auth.md 'ADR 0002: Better Auth'
+    }
+  }
+
+  devPlatform = product 'Платформа разработки' {
+    description 'Всё, на чём люди и агенты делают продукт: контракт API, сборка, проверки и правила работы.'
+    link ../CLAUDE.md 'Правила работы'
+    link ../docs/adr/0001-stack.md 'ADR 0001: стек'
+
+    contractApi = scope 'Контракт API' {
+      description 'Типы API описаны один раз в TypeSpec. Из них создаются маршруты, проверки данных и клиент.'
+      link ../specs/main.tsp 'Описание API'
+      link ../libs/contract/package.json 'Сгенерированный код'
+      link ../.claude/rules/typespec-first.md 'Правило: сначала TypeSpec'
+      link ../.claude/rules/generated-files.md 'Правило: сгенерированные файлы'
+    }
+    scaffolding = scope 'Сборка и скаффолдинг' {
+      description 'Nx собирает проекты. Генераторы создают новый запрос, приложение или экран по образцу.'
+      link ../nx.json 'Настройки Nx'
+      link ../tools/workspace-plugin/package.json 'Генераторы'
+      link ../.claude/skills/new-endpoint/SKILL.md 'Навык: новый запрос API'
+      link ../docs/adr/0001-stack.md 'ADR 0001: стек'
+    }
+    quality = scope 'Качество и безопасность' {
+      description 'Одна команда проверки запускает все проверки. Те же проверки идут в CI. Проверка ищет секреты в истории git и известные уязвимости в пакетах.'
+      link ../mise.toml 'Команды проверки'
+      link ../.github/workflows/check.yml 'Проверка в CI'
+      link ../.github/workflows/security.yml 'Проверка уязвимостей'
+      link ../.claude/rules/quality-gates.md 'Правило: проверки'
+    }
+    harness = scope 'Агентный харнес' {
+      description 'Правила и образ рабочего места, по которым агенты пишут код. Задача идёт по конвейеру: ветка, проверка, pull request.'
+      link ../CLAUDE.md 'Правила для агентов'
+      link ../.claude/rules/git-workflow.md 'Правило: работа с git'
+      link ../.devcontainer/workspace.Dockerfile 'Образ рабочего места'
+      link ../docs/adr/0007-workspace-image.md 'ADR 0007: образ рабочего места'
+    }
+  }
+
+  sharedCore = core 'Общее ядро' {
+    description 'То, на чём стоят все скоупы: доменная модель, база данных, машины Обработки и общие форматы.'
+    link ../docs/domain/model.md 'Доменная модель'
+    link ../GLOSSARY.md 'Глоссарий'
+    link ../apps/api/src/db/schema.ts 'Схема базы данных'
+    link ../libs/flows/src/index.ts 'Машины Обработки'
+    link ../libs/formats/src/index.ts 'Общие форматы'
+  }
+}
