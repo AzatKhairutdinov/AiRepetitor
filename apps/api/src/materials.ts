@@ -124,7 +124,7 @@ export async function getDigest(
 }
 
 /** The saved Digest of a Material, or null before Processing saved one. */
-export async function storedDigest(env: Env, materialId: string): Promise<Digest | null> {
+async function storedDigest(env: Env, materialId: string): Promise<Digest | null> {
   const [row] = await db(env)
     .select({ digest: materialDigest.digest })
     .from(materialDigest)
