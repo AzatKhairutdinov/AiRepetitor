@@ -1192,6 +1192,25 @@ describe("Учебник", () => {
     expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
   });
 
+  it("makes no more D1 round trips than the limit from signing up to the finished Textbook", async () => {
+    // Measured: 91 round trips for one Learner, one Profile and one Material with one Source, with
+    // every Workflow step and the Chat counted. The limit is that number plus about 10 %. It
+    // counts calls, not seconds, so the load of the machine does not change it. A new extra call
+    // in any step fails the test: cut the call, and lower the numbers when a cut makes room.
+    const MEASURED = 91;
+    const LIMIT = 100;
+    models.queued.textbookEdit = [firstEdit];
+    const total = () => [...d1Calls.values()].reduce((sum, calls) => sum + calls, 0);
+    const before = total();
+    const learner = await signUp();
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["lesson.txt"]);
+    await work();
+    expect(await materialOf(learner, materialId)).toMatchObject({ textbookStatus: "done" });
+    const used = total() - before;
+    expect(used, `measured ${MEASURED}, limit ${LIMIT}`).toBeLessThanOrEqual(LIMIT);
+  });
+
   it("edits the Textbook one Material at a time, in upload order", async () => {
     const learner = await signUp();
     const profileId = await profileOf(learner);
