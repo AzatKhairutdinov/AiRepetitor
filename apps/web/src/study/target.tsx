@@ -69,6 +69,7 @@ function WordHint({ word, children }: { word: DigestWord; children: React.ReactN
   const { script } = useContext(TargetContext);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
+  const hintRef = useRef<HTMLSpanElement>(null);
   const hintId = useId();
 
   useEffect(() => {
@@ -90,7 +91,7 @@ function WordHint({ word, children }: { word: DigestWord; children: React.ReactN
   // Keeps the hint on screen: a word near the right edge shifts its hint left.
   const place = () =>
     requestAnimationFrame(() => {
-      const hint = ref.current?.querySelector<HTMLElement>(".study-hint");
+      const hint = hintRef.current;
       if (!hint) return;
       hint.style.left = "";
       const rect = hint.getBoundingClientRect();
@@ -101,7 +102,7 @@ function WordHint({ word, children }: { word: DigestWord; children: React.ReactN
   return (
     <span
       ref={ref}
-      className="study-word"
+      className="group/word relative cursor-help border-b-[1.5px] border-dotted border-group-1 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-group-1 print:static print:border-b-0"
       data-open={open || undefined}
       tabIndex={0}
       aria-describedby={hintId}
@@ -118,9 +119,15 @@ function WordHint({ word, children }: { word: DigestWord; children: React.ReactN
       }}
     >
       {children}
-      <span id={hintId} className="study-hint" role="tooltip">
+      {/* On a desktop it shows on hover, on a phone when tapped (data-open); paper has no hints. */}
+      <span
+        ref={hintRef}
+        id={hintId}
+        role="tooltip"
+        className="absolute top-[calc(100%+6px)] left-0 z-10 hidden w-max max-w-[min(260px,70vw)] rounded-lg bg-foreground px-[0.65rem] py-2 text-sm leading-[1.4] font-normal whitespace-normal text-background group-hover/word:block group-data-[open]/word:block print:hidden!"
+      >
         <b>{script(word.word)}</b> — {word.translation}
-        {word.note && <span className="study-hint-note">{word.note}</span>}
+        {word.note && <span className="mt-1 block opacity-80">{word.note}</span>}
       </span>
     </span>
   );

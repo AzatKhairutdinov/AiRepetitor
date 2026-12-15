@@ -1,0 +1,87 @@
+/** The frame of the Profile and Team screens: a header with the menu, then the screen in a reading container. */
+import type * as React from "react";
+import { Link } from "react-router";
+import { PRODUCT_NAME } from "@/lib/product.ts";
+import { cn } from "@/lib/utils.ts";
+import {
+  NavigationMenu,
+  NavigationMenuContent,
+  NavigationMenuItem,
+  NavigationMenuLink,
+  NavigationMenuList,
+  NavigationMenuTrigger,
+} from "../ui/navigation-menu.tsx";
+import { Text } from "../ui/text.tsx";
+
+// The header and the container line up on one width. On paper both lose their frame.
+const widthClass = "mx-auto w-full max-w-5xl px-6 print:max-w-none print:p-0";
+
+function AppShell({
+  profileId,
+  team = false,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** The Profile in the address. Without it "Профиль" leads straight to the language choice. */
+  profileId?: string;
+  /** Whether the account may open the Team screens; "Команда" shows only then. */
+  team?: boolean;
+}) {
+  return (
+    <div data-slot="app-shell" className={cn("flex min-h-svh flex-col", className)} {...props}>
+      <header className="border-b border-border bg-background print:hidden">
+        <div className={cn(widthClass, "flex h-14 items-center gap-6")}>
+          <Text as="span" variant="subheading">
+            {PRODUCT_NAME}
+          </Text>
+          <NavigationMenu>
+            <NavigationMenuList>
+              <NavigationMenuItem>
+                {profileId === undefined ? (
+                  <NavigationMenuLink asChild>
+                    <Link to="/">Профиль</Link>
+                  </NavigationMenuLink>
+                ) : (
+                  <>
+                    <NavigationMenuTrigger>Профиль</NavigationMenuTrigger>
+                    <NavigationMenuContent>
+                      <NavigationMenuLink asChild>
+                        <Link to={`/profiles/${profileId}`}>Текущий профиль</Link>
+                      </NavigationMenuLink>
+                      <NavigationMenuLink asChild>
+                        <Link to="/">Сменить язык</Link>
+                      </NavigationMenuLink>
+                    </NavigationMenuContent>
+                  </>
+                )}
+              </NavigationMenuItem>
+              {team && (
+                <NavigationMenuItem>
+                  <NavigationMenuTrigger>Команда</NavigationMenuTrigger>
+                  <NavigationMenuContent>
+                    <NavigationMenuLink asChild>
+                      <Link to="/team/flows">Схемы процессов</Link>
+                    </NavigationMenuLink>
+                    <NavigationMenuLink asChild>
+                      <Link to="/team/costs">Цена обработки</Link>
+                    </NavigationMenuLink>
+                    <NavigationMenuLink asChild>
+                      <Link to="/team/map">Карта системы</Link>
+                    </NavigationMenuLink>
+                    <NavigationMenuLink asChild>
+                      <Link to="/team/settings">Настройки</Link>
+                    </NavigationMenuLink>
+                  </NavigationMenuContent>
+                </NavigationMenuItem>
+              )}
+            </NavigationMenuList>
+          </NavigationMenu>
+        </div>
+      </header>
+      <div className={cn(widthClass, "flex-1 py-6 print:py-0")}>{children}</div>
+    </div>
+  );
+}
+
+export { AppShell };

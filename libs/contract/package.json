@@ -5,10 +5,12 @@
   "version": "0.0.0",
   "exports": {
     "./server": "./src/server/api.ts",
-    "./client": "./src/client/api.ts"
+    "./client": "./src/client/api.ts",
+    "./react-query": "./src/react-query/api.ts"
   },
   "dependencies": {
     "@hono/zod-validator": "*",
+    "@tanstack/react-query": "^5.108.7",
     "hono": "*",
     "zod": "*"
   }

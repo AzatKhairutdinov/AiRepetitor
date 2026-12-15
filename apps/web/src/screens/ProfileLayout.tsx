@@ -1,11 +1,15 @@
 import {
-  profileMaterialsListMaterials,
-  profilesGetProfile,
-  teamListFlows,
-} from "@airepetitor/contract/client";
-import { useCallback, useEffect, useState } from "react";
+  useProfileMaterialsListMaterials,
+  useProfilesGetProfile,
+} from "@airepetitor/contract/react-query";
+import { useCallback, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams } from "react-router";
 import type { MaterialSummary, Profile } from "../../../../libs/contract/src/client/api.schemas.ts";
+import { Button } from "@/components/ui/button.tsx";
+import { Text } from "@/components/ui/text.tsx";
+import { EmptyState } from "@/components/kit/empty-state.tsx";
+import { Loading } from "@/components/kit/loading.tsx";
+import { Section } from "@/components/kit/section.tsx";
 import { materialTitle } from "../labels.ts";
 import { UploadDialog } from "./UploadDialog.tsx";
 
@@ -23,42 +27,32 @@ export const useProfile = () => useOutletContext<ProfileContext>();
 export function ProfileLayout() {
   const { profileId = "" } = useParams();
   const navigate = useNavigate();
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [materials, setMaterials] = useState<MaterialSummary[]>([]);
-  const [missing, setMissing] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [team, setTeam] = useState(false);
 
-  // The Team menu item shows only when the Team endpoint lets this account in.
-  useEffect(() => {
-    teamListFlows()
-      .then((res) => setTeam(res.status === 200))
-      .catch(() => setTeam(false));
-  }, []);
+  const profileQuery = useProfilesGetProfile(profileId);
+  const materialsQuery = useProfileMaterialsListMaterials(profileId);
 
-  const reloadMaterials = useCallback(async () => {
-    const res = await profileMaterialsListMaterials(profileId);
-    if (res.status === 200) setMaterials(res.data.items);
-  }, [profileId]);
-
-  const reload = useCallback(() => void reloadMaterials(), [reloadMaterials]);
-
-  useEffect(() => {
-    setProfile(null);
-    setMissing(false);
-    profilesGetProfile(profileId)
-      .then((res) => (res.status === 200 ? setProfile(res.data) : setMissing(true)))
-      .catch(() => setMissing(true));
-    reloadMaterials().catch(() => setMissing(true));
-  }, [profileId, reloadMaterials]);
+  const profile = profileQuery.data?.status === 200 ? profileQuery.data.data : null;
+  const materials = materialsQuery.data?.status === 200 ? materialsQuery.data.data.items : [];
+  const missing =
+    profileQuery.isError ||
+    materialsQuery.isError ||
+    (profileQuery.data !== undefined && profileQuery.data.status !== 200);
+  const { refetch } = materialsQuery;
+  const reload = useCallback(() => void refetch(), [refetch]);
 
   if (missing)
     return (
       <main>
-        Профиль не найден. <Link to="/">К профилям</Link>
+        <EmptyState title="Профиль не найден." action={<Link to="/">К профилям</Link>} />
       </main>
     );
-  if (!profile) return <main>Загрузка…</main>;
+  if (!profile)
+    return (
+      <main>
+        <Loading />
+      </main>
+    );
 
   const context: ProfileContext = {
     profile,
@@ -67,36 +61,30 @@ export function ProfileLayout() {
     reload,
   };
 
+  // On paper only the screen prints (a Digest, a Textbook): no menu, and no row of columns.
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: "2rem" }}>
-      <nav style={{ minWidth: "14rem" }}>
-        <h1>{profile.name}</h1>
-        <Link to="/">Сменить язык</Link>
-        {team && (
-          <p>
-            <Link to="/team/flows">Схемы процессов</Link>
-          </p>
-        )}
-        <p>
-          <button type="button" onClick={context.openUpload}>
-            Загрузить материал
-          </button>
-        </p>
-        <p>
-          <NavLink to="textbook">Учебник</NavLink>
-        </p>
-        <h2>Материалы</h2>
-        {materials.length === 0 ? (
-          <p>Пока нет</p>
-        ) : (
-          <ul>
-            {materials.map((m) => (
-              <li key={m.id}>
-                <NavLink to={`materials/${m.id}`}>{materialTitle(m)}</NavLink>
-              </li>
-            ))}
-          </ul>
-        )}
+    <div className="flex flex-wrap gap-8 print:block">
+      <nav className="flex min-w-56 flex-col items-start gap-3 print:hidden">
+        <Text as="h1" variant="title">
+          {profile.name}
+        </Text>
+        <Button type="button" onClick={context.openUpload}>
+          Загрузить материал
+        </Button>
+        <NavLink to="textbook">Учебник</NavLink>
+        <Section title="Материалы">
+          {materials.length === 0 ? (
+            <Text>Пока нет</Text>
+          ) : (
+            <ul className="m-0 flex list-none flex-col gap-1 p-0">
+              {materials.map((m) => (
+                <li key={m.id}>
+                  <NavLink to={`materials/${m.id}`}>{materialTitle(m)}</NavLink>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
       </nav>
       <Outlet context={context} />
       {uploading && (
@@ -105,7 +93,6 @@ export function ProfileLayout() {
           onClose={() => setUploading(false)}
           onUploaded={(materialId) => {
             setUploading(false);
-            void reloadMaterials();
             void navigate(`/profiles/${profile.id}/materials/${materialId}`);
           }}
         />

@@ -1,0 +1,5 @@
+# Context of deploy/worker.Dockerfile: only what the image build copies.
+*
+!LICENSE
+!apps/worker
+apps/worker/target

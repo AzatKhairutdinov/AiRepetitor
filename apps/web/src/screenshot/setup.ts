@@ -1,0 +1,29 @@
+// What every screenshot test shares, so two machines draw the same picture: the Onest font from
+// an npm package (not the one the machine has; tokens.css loads it), the language ru-RU, the time
+// zone UTC, no motion.
+import "../styles/tokens.css";
+
+// The browser context sets these in vitest.config.ts; stop early if a run does not have them.
+const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+if (navigator.language !== "ru-RU" || zone !== "UTC")
+  throw new Error(`Screenshots need ru-RU and UTC, got ${navigator.language} and ${zone}`);
+
+const style = document.createElement("style");
+style.textContent = `
+  *, *::before, *::after {
+    font-family: "Onest Variable", sans-serif !important;
+    animation: none !important;
+    transition: none !important;
+    caret-color: transparent !important;
+    scroll-behavior: auto !important;
+  }
+`;
+document.head.append(style);
+
+// Load every face the screens use, for Latin, Latin Extended and Cyrillic text, before the first test.
+const SAMPLE = "AaBb čćšžđ АаБб";
+await Promise.all(
+  ["400", "500", "600", "700"].map((face) =>
+    document.fonts.load(`${face} 16px "Onest Variable"`, SAMPLE),
+  ),
+);

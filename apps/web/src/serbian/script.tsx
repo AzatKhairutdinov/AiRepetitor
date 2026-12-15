@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { Button } from "@/components/ui/button.tsx";
 import { latinToCyrillic } from "./transliterate.ts";
 
 type Script = "latin" | "cyrillic";
@@ -45,18 +46,26 @@ export function ScriptToggle({
   onChange: (s: Script) => void;
 }) {
   return (
-    <p role="group" aria-label="Азбука сербского">
-      <button type="button" aria-pressed={script === "latin"} onClick={() => onChange("latin")}>
-        Latinica
-      </button>{" "}
-      <button
+    <div role="group" aria-label="Азбука сербского" className="my-4 flex gap-2">
+      <Button
         type="button"
+        size="sm"
+        variant={script === "latin" ? "default" : "outline"}
+        aria-pressed={script === "latin"}
+        onClick={() => onChange("latin")}
+      >
+        Latinica
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant={script === "cyrillic" ? "default" : "outline"}
         aria-pressed={script === "cyrillic"}
         onClick={() => onChange("cyrillic")}
       >
         Ћирилица
-      </button>
-    </p>
+      </Button>
+    </div>
   );
 }
 
