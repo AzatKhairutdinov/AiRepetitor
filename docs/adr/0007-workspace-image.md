@@ -1,6 +1,6 @@
 # One workspace image for the pipeline's agents
 
-The pipeline's agents work and run `mise run check` in a container built from `.devcontainer/workspace.Dockerfile`: Debian with the system packages the check needs (a C toolchain for the Rust builds, `libatomic1` for mise's Node, ffmpeg for the worker's recording tests) and mise. The image also installs the toolchain of `mise.toml` (Node, pnpm, Rust with cargo and the check tools) when it is built, so a fresh workspace runs `pnpm install`, the agent and `mise run check` without extra setup. `mise.toml` stays the only source of versions, so developers, CI and agents run the same versions.
+The pipeline's agents work and run `mise run check` in a container built from `.devcontainer/workspace.Dockerfile`: Debian with the system packages the check needs (a C toolchain for the Rust builds, `libatomic1` for mise's Node, ffmpeg for the worker's recording tests) and mise. The image also installs the toolchain of `mise.toml` (Node, pnpm, Rust with cargo and the check tools) when it is built, so a fresh workspace runs `pnpm install`, the agent and `mise run check` without extra setup. `mise.toml` stays the only source of versions, so developers, CI and agents run the same versions. The image also carries Chromium headless shell and a fixed set of fonts for the screenshot tests.
 
 **Design:**
 
@@ -8,6 +8,7 @@ The pipeline's agents work and run `mise run check` in a container built from `.
 - The mise shims (`/opt/mise/shims`) are on `PATH` through `ENV` for every process and through `/etc/profile.d/mise.sh` for login shells. A shim reads the `mise.toml` nearest to the working directory, so a branch that changes a version installs it on first use.
 - `MISE_TRUSTED_CONFIG_PATHS=/` trusts the project's `mise.toml` wherever the workspace is mounted.
 - The build accepts an optional secret `github_token` (`docker build --secret id=github_token,...`) for the GitHub rate limit of the tools that mise downloads from GitHub. The build works without it, and the token stays out of the image.
+- Chromium headless shell of the pinned Playwright version and the fonts `fontconfig`, `fonts-liberation`, `fonts-noto-core` come from `scripts/install-screenshot-browser.sh`, which CI runs too, so both make the same pictures. The browser lives in `/opt/playwright` (`PLAYWRIGHT_BROWSERS_PATH`, also in `/etc/profile.d/mise.sh`), readable by every user.
 - `.devcontainer/devcontainer.json` names the build file and the repository root as the build context. The build needs the root because the image copies `mise.toml`.
 
 The operator builds the image from the repository root and rebuilds it after each change of `mise.toml`. The workspace's prepare script reduces to `pnpm install --frozen-lockfile`.
