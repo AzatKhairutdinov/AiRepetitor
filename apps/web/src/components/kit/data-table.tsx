@@ -7,7 +7,12 @@ type Column<Row> = {
   key: string;
   header: React.ReactNode;
   cell: (row: Row) => React.ReactNode;
+  /** Which side the column text lines up to; numbers read best on the right. */
+  align?: "left" | "right";
 };
+
+const alignClass = (column: { align?: "left" | "right" }) =>
+  column.align === "right" ? "text-right" : undefined;
 
 function DataTable<Row>({
   columns,
@@ -28,7 +33,9 @@ function DataTable<Row>({
       <TableHeader>
         <TableRow>
           {columns.map((column) => (
-            <TableHead key={column.key}>{column.header}</TableHead>
+            <TableHead key={column.key} className={alignClass(column)}>
+              {column.header}
+            </TableHead>
           ))}
         </TableRow>
       </TableHeader>
@@ -36,7 +43,9 @@ function DataTable<Row>({
         {rows.map((row) => (
           <TableRow key={rowKey(row)}>
             {columns.map((column) => (
-              <TableCell key={column.key}>{column.cell(row)}</TableCell>
+              <TableCell key={column.key} className={alignClass(column)}>
+                {column.cell(row)}
+              </TableCell>
             ))}
           </TableRow>
         ))}

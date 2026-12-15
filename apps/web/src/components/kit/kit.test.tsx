@@ -99,6 +99,19 @@ describe("DataTable", () => {
     expect(out).toContain("Нет");
     expect(out).not.toContain("<table");
   });
+
+  it("lines a column up to the right when it asks to", () => {
+    const rows = [{ id: "1", name: "Один" }];
+    const right = [{ ...columns[0]!, align: "right" as const }];
+    const aligned = html(
+      <DataTable columns={right} rows={rows} rowKey={(r) => r.id} empty="Нет" />,
+    );
+    const plain = html(
+      <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} empty="Нет" />,
+    );
+    expect(aligned.match(/text-right/g)).toHaveLength(2);
+    expect(plain).not.toContain("text-right");
+  });
 });
 
 describe("ListPage", () => {

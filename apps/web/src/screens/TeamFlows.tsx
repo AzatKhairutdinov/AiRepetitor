@@ -1,20 +1,41 @@
 import { useTeamListFlows } from "@airepetitor/contract/react-query";
 import { FLOWS, type FlowGraph, type Owner, flowGraph } from "@airepetitor/flows";
 import { type Edge, MarkerType, type Node, ReactFlow } from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
 import ELK from "elkjs/lib/elk.bundled.js";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { FlowSummary } from "../../../../libs/contract/src/client/api.schemas.ts";
+import { Badge } from "@/components/ui/badge.tsx";
+import { Text } from "@/components/ui/text.tsx";
+import { EmptyState } from "@/components/kit/empty-state.tsx";
+import { ListPage } from "@/components/kit/list-page.tsx";
+import { Loading } from "@/components/kit/loading.tsx";
+import { Section } from "@/components/kit/section.tsx";
+import { cn } from "@/lib/utils.ts";
 
-const OWNERS: Record<Owner, { label: string; color: string }> = {
-  tutor: { label: "Репетитор", color: "#cfe3ff" },
-  methodologist: { label: "Методист", color: "#ffd9e6" },
-  worker: { label: "worker", color: "#ffe8c2" },
-  code: { label: "код", color: "#d8f3dc" },
-  system: { label: "система", color: "#e9e9ef" },
-  learner: { label: "Ученик", color: "#fff3b0" },
+const OWNER_LABEL: Record<Owner, string> = {
+  tutor: "Репетитор",
+  methodologist: "Методист",
+  worker: "worker",
+  code: "код",
+  system: "система",
+  learner: "Ученик",
 };
+
+/** The fill of each step owner. The colours are the `--owner-*` tokens, light and dark. */
+const OWNER_CLASS: Record<Owner, string> = {
+  tutor: "bg-owner-tutor text-foreground",
+  methodologist: "bg-owner-methodologist text-foreground",
+  worker: "bg-owner-worker text-foreground",
+  code: "bg-owner-code text-foreground",
+  system: "bg-owner-system text-foreground",
+  learner: "bg-owner-learner text-foreground",
+};
+
+const NODE_CLASS = "w-50 rounded-lg border border-muted-foreground";
+const FINAL_NODE_CLASS = "w-50 rounded-lg border-3 border-double border-foreground";
+
+const OWNER_ORDER = Object.keys(OWNER_LABEL) as Owner[];
 
 const NODE_W = 200;
 const NODE_H = 56;
@@ -39,12 +60,7 @@ async function layout(graph: FlowGraph): Promise<{ nodes: Node[]; edges: Edge[] 
       id: n.id,
       position: position.get(n.id) ?? { x: 0, y: 0 },
       data: { label: `${n.initial ? "▶ " : ""}${n.title}` },
-      style: {
-        width: NODE_W,
-        background: OWNERS[n.owner].color,
-        border: n.final ? "3px double #333" : "1px solid #555",
-        borderRadius: 8,
-      },
+      className: cn(n.final ? FINAL_NODE_CLASS : NODE_CLASS, OWNER_CLASS[n.owner]),
     })),
     edges: graph.edges.map((e) => ({
       id: e.id,
@@ -64,16 +80,22 @@ function Diagram({ flow }: { flow: FlowSummary }) {
     if (entry) void layout(flowGraph(entry.machine)).then(setLaid);
   }, [entry]);
 
-  if (!entry) return <p>Схемы «{flow.title}» нет в этой сборке сайта.</p>;
+  if (!entry) return <Text>Схемы «{flow.title}» нет в этой сборке сайта.</Text>;
   return (
-    <section>
-      <h2>
-        {flow.title} <small>v{flow.version}</small>
-      </h2>
-      <div style={{ height: 420, border: "1px solid #ddd" }}>
+    <Section
+      title={
+        <>
+          {flow.title}{" "}
+          <Text as="span" variant="muted">
+            v{flow.version}
+          </Text>
+        </>
+      }
+    >
+      <div className="h-105 border border-border">
         {laid && <ReactFlow nodes={laid.nodes} edges={laid.edges} fitView nodesDraggable={false} />}
       </div>
-    </section>
+    </Section>
   );
 }
 
@@ -84,30 +106,31 @@ export function TeamFlows() {
   if (isError || (res && res.status !== 200))
     return (
       <main>
-        Страница только для команды. <Link to="/">На главную</Link>
+        <EmptyState title="Страница только для команды." action={<Link to="/">На главную</Link>} />
       </main>
     );
-  if (!res) return <main>Загрузка…</main>;
+  if (!res)
+    return (
+      <main>
+        <Loading />
+      </main>
+    );
 
   return (
-    <main>
-      <h1>Схемы процессов</h1>
-      <p>
+    <ListPage title="Схемы процессов">
+      <Text>
         <Link to="/team/costs">Цена обработки</Link>
-      </p>
-      <p>
-        {Object.values(OWNERS).map((o) => (
-          <span
-            key={o.label}
-            style={{ background: o.color, padding: "2px 8px", marginRight: 8, borderRadius: 4 }}
-          >
-            {o.label}
-          </span>
+      </Text>
+      <div className="flex flex-wrap gap-2">
+        {OWNER_ORDER.map((owner) => (
+          <Badge key={owner} className={OWNER_CLASS[owner]}>
+            {OWNER_LABEL[owner]}
+          </Badge>
         ))}
-      </p>
+      </div>
       {res.data.items.map((f) => (
         <Diagram key={f.id} flow={f} />
       ))}
-    </main>
+    </ListPage>
   );
 }
