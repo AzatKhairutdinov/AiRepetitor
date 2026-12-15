@@ -7,12 +7,11 @@ import {
   type MaterialProcessingContext,
 } from "@airepetitor/flows";
 import { asc, eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
-import type { LanguageCode } from "../../../../libs/contract/src/server/api.schemas.ts";
-import { material, message, profile, source } from "../db/schema.ts";
+import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
+import type { Digest, LanguageCode } from "../../../../libs/contract/src/server/api.schemas.ts";
+import { material, materialDigest, message, profile, source } from "../db/schema.ts";
 import type { Env } from "../env.ts";
 import { languageName } from "../languages.ts";
-import { storedDigest } from "../materials.ts";
 import { tutorModel } from "../models/roles.ts";
 import { type Playbook, loadPlaybook } from "../playbook.ts";
 import { PLAYBOOK_EDITION } from "../playbook.generated.ts";
@@ -37,6 +36,8 @@ export type ChatEvent =
   | { kind: "Учебник не дополнен" }
   /** Processing broke outside the machine; «Повторить» cannot pick it up, so it is not offered. */
   | { kind: "Сбой обработки"; reason: string };
+
+type SourceFacts = { fileName: string; errorReason: string | null };
 
 type Event = { type: string; sourceId?: string; ok?: boolean; touched?: string[] };
 
@@ -86,25 +87,28 @@ export function textbookChatEvents(to: FlowStep, event: Event): ChatEvent[] {
     : [];
 }
 
-/** Facts for the fallback line and the model, as `{{name}}` values. */
-async function factsOf(
-  env: Env,
-  materialId: string,
-  event: ChatEvent,
-): Promise<Record<string, string> | null> {
-  const d = drizzle(env.DB);
+/** The Source rows the facts of an event come from; none for the other events. */
+const factsQuery = (d: DrizzleD1Database, materialId: string, event: ChatEvent) => {
+  const rows = d.select({ fileName: source.fileName, errorReason: source.errorReason }).from(source);
   switch (event.kind) {
-    case "Материал принят": {
-      const rows = await d
-        .select({ fileName: source.fileName })
-        .from(source)
-        .where(eq(source.materialId, materialId))
-        .orderBy(asc(source.position));
+    case "Материал принят":
+      return rows.where(eq(source.materialId, materialId)).orderBy(asc(source.position));
+    case "Исходник прочитан":
+    case "Исходник не прочитан":
+      return rows.where(eq(source.id, event.sourceId));
+    default:
+      return rows.where(eq(source.id, "")).limit(0);
+  }
+};
+
+/** Facts for the fallback line and the model, as `{{name}}` values. */
+function factsOf(event: ChatEvent, rows: SourceFacts[]): Record<string, string> | null {
+  switch (event.kind) {
+    case "Материал принят":
       return { files: rows.map((r) => `«${r.fileName}»`).join(", ") };
-    }
     case "Исходник прочитан":
     case "Исходник не прочитан": {
-      const [row] = await d.select().from(source).where(eq(source.id, event.sourceId));
+      const [row] = rows;
       return row ? { file: row.fileName, reason: row.errorReason ?? "причина неизвестна" } : null;
     }
     case "Сбой, повторю сам":
@@ -133,9 +137,8 @@ function fallbackLine(p: Playbook, kind: string, facts: Record<string, string>):
 }
 
 /** «О чём материал» of the saved Digest, so the Tutor can say what it is about. */
-async function digestAbout(env: Env, materialId: string): Promise<string> {
-  const digest = await storedDigest(env, materialId);
-  return digest ? `О чём материал: ${digest.about}` : "";
+function digestAbout(stored: string | undefined): string {
+  return stored ? `О чём материал: ${(JSON.parse(stored) as Digest).about}` : "";
 }
 
 async function compose(
@@ -143,12 +146,9 @@ async function compose(
   materialId: string,
   event: ChatEvent,
   facts: Record<string, string>,
+  row: { edition: string | null; language: string } | undefined,
+  storedDigest: string | undefined,
 ): Promise<string> {
-  const [row] = await drizzle(env.DB)
-    .select({ edition: material.playbookEdition, language: profile.language })
-    .from(material)
-    .innerJoin(profile, eq(profile.id, material.profileId))
-    .where(eq(material.id, materialId));
   // A Material without its edition still gets a line, by the Playbook built into this API.
   const p = await loadPlaybook(env, row?.edition ?? PLAYBOOK_EDITION);
   const fallback = fallbackLine(p, event.kind, facts);
@@ -162,7 +162,7 @@ async function compose(
     const user = [
       `Событие: ${event.kind}.`,
       `Заготовка: ${fallback}`,
-      event.kind === "Конспект готов" ? await digestAbout(env, materialId) : "",
+      event.kind === "Конспект готов" ? digestAbout(storedDigest) : "",
     ]
       .filter(Boolean)
       .join("\n\n");
@@ -214,11 +214,25 @@ async function postMessage(
 ): Promise<void> {
   try {
     const d = drizzle(env.DB);
-    const [written] = await d.select({ id: message.id }).from(message).where(eq(message.id, id));
+    // The Message, the Material with its Profile, the facts and the Digest are one D1 batch.
+    const [[written], [row], sourceRows, [digest]] = await d.batch([
+      d.select({ id: message.id }).from(message).where(eq(message.id, id)),
+      d
+        .select({ edition: material.playbookEdition, language: profile.language })
+        .from(material)
+        .innerJoin(profile, eq(profile.id, material.profileId))
+        .where(eq(material.id, materialId)),
+      factsQuery(d, materialId, event),
+      d
+        .select({ digest: materialDigest.digest })
+        .from(materialDigest)
+        .where(eq(materialDigest.materialId, materialId))
+        .limit(event.kind === "Конспект готов" ? 1 : 0),
+    ]);
     if (written) return;
-    const facts = await factsOf(env, materialId, event);
+    const facts = factsOf(event, sourceRows);
     if (!facts) return;
-    const text = await compose(env, materialId, event, facts);
+    const text = await compose(env, materialId, event, facts, row, digest?.digest);
     await d.insert(message).values({ id, materialId, author: "tutor", text }).onConflictDoNothing();
   } catch (error) {
     console.error("Could not write a Chat Message", materialId, event.kind, error);
