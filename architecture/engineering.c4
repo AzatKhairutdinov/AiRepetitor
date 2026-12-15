@@ -1,0 +1,126 @@
+// Инженерный вид: три приложения, три библиотеки, их внешние зависимости и вызовы между ними.
+// Внешние модули из external.c4 использованы повторно. Новые зависимости помечены тегом code:
+// они видны только в инженерном виде, а бизнес-виды их не показывают.
+
+model {
+  apiApp = app 'apps/api' {
+    #code
+    description 'Сервер на Cloudflare Workers. Принимает запросы, ведёт Обработку Материала, пишет Конспект и Учебник, выдаёт задания Worker.'
+    link ../apps/api/src/index.ts 'Сервер и маршруты'
+    link ../apps/api/src/worker.ts 'Вход Workers: запросы и расписание'
+    link ../apps/api/src/handlers 'Обработчики запросов'
+    link ../apps/api/src/processing 'Обработка Материала'
+    link ../apps/api/wrangler.toml 'Привязки Cloudflare'
+    link ../docs/adr/0001-stack.md 'ADR 0001: стек'
+  }
+  webApp = app 'apps/web' {
+    #code
+    description 'Веб-приложение Ученика и Команды. Работает в браузере и ходит в API по запросам из контракта.'
+    link ../apps/web/src/main.tsx 'Вход в приложение'
+    link ../apps/web/src/App.tsx 'Маршруты экранов'
+    link ../apps/web/src/screens 'Экраны'
+    link ../apps/web/vite.config.ts 'Сборка и прокси к API'
+    link ../docs/adr/0001-stack.md 'ADR 0001: стек'
+  }
+  workerApp = app 'apps/worker' {
+    #code
+    description 'Программа на Rust. Берёт задания у API, достаёт текст из исходников и сдаёт его обратно.'
+    link ../apps/worker/src/main.rs 'Вход Worker'
+    link ../apps/worker/src/api.rs 'Протокол заданий'
+    link ../apps/worker/Cargo.toml 'Зависимости Worker'
+    link ../docs/adr/0003-processing-worker.md 'ADR 0003: Worker'
+  }
+
+  contractLib = lib 'libs/contract' {
+    #code
+    description 'Контракт API. Код создаётся из описания TypeSpec: маршруты и проверки для сервера, типы и клиент для браузера. Руками не правится.'
+    link ../libs/contract/src/server/api.ts 'Маршруты и проверки'
+    link ../libs/contract/src/client/api.ts 'Клиент'
+    link ../libs/contract/package.json 'Пакет'
+    link ../specs/main.tsp 'Описание API'
+    link ../.claude/rules/typespec-first.md 'Правило: сначала TypeSpec'
+  }
+  flowsLib = lib 'libs/flows' {
+    #code
+    description 'Машины Обработки на XState. Машина решает, что делать дальше. Реестр машин показывает их Команде.'
+    link ../libs/flows/src/index.ts 'Вход библиотеки'
+    link ../libs/flows/src/registry.ts 'Реестр машин'
+    link ../libs/flows/src/materialProcessing.ts 'Машина Обработки'
+    link ../.claude/rules/flows.md 'Правила процессов'
+    link ../docs/adr/0004-xstate-and-workflows.md 'ADR 0004: XState и Workflows'
+  }
+  formatsLib = lib 'libs/formats' {
+    #code
+    description 'Общие форматы исходников: какие файлы принимает система и как их назвать для Ученика.'
+    link ../libs/formats/src/index.ts 'Вход библиотеки'
+    link ../libs/formats/src/sourceLabels.ts 'Названия исходников'
+  }
+
+  // Библиотеки, которые работают внутри нашего кода. Остальные зависимости взяты из external.c4.
+  hono = externalModule 'Hono' {
+    #engine #code
+    description 'Библиотека для сервера. В API она принимает запросы, а контракт описывает на ней маршруты.'
+    link ../apps/api/src/index.ts 'Сервер API'
+    link ../libs/contract/src/server/api.ts 'Маршруты контракта'
+  }
+  drizzle = externalModule 'Drizzle ORM' {
+    #engine #code
+    description 'Библиотека для работы с базой. Описывает таблицы в коде и строит запросы к D1.'
+    link ../apps/api/src/db/schema.ts 'Схема базы данных'
+    link ../apps/api/package.json 'Зависимости API'
+  }
+  xstate = externalModule 'XState' {
+    #engine #code
+    description 'Библиотека конечных автоматов. На ней записаны машины Обработки.'
+    link ../libs/flows/src/runtime.ts 'Запуск машин'
+    link ../libs/flows/package.json 'Зависимости библиотеки'
+    link ../docs/adr/0004-xstate-and-workflows.md 'ADR 0004: XState и Workflows'
+  }
+  react = externalModule 'React' {
+    #engine #code
+    description 'Библиотека для экранов веб-приложения.'
+    link ../apps/web/src/main.tsx 'Вход в приложение'
+    link ../apps/web/package.json 'Зависимости веб-приложения'
+  }
+
+  // Вызовы между приложениями и библиотеками.
+  webApp -> apiApp 'запросы к API по HTTP'
+  workerApp -> apiApp 'берёт задания и сдаёт тексты по HTTP'
+  contractLib -> apiApp 'вызывает обработчики запросов'
+  apiApp -> contractLib 'подключает маршруты и проверки'
+  webApp -> contractLib 'берёт клиент и типы'
+  apiApp -> flowsLib 'запускает машины Обработки'
+  webApp -> flowsLib 'берёт схемы процессов для страницы Команды'
+  apiApp -> formatsLib 'проверяет форматы исходников'
+  webApp -> formatsLib 'показывает названия исходников'
+
+  // Приложения и библиотеки обращаются к внешним модулям.
+  apiApp -> cloudflare.d1 'читает и пишет данные'
+  apiApp -> cloudflare.r2 'хранит файлы'
+  apiApp -> cloudflare.workflows 'запускает шаги Обработки'
+  cloudflare.cronTrigger -> apiApp 'раз в сутки запускает очистку'
+  apiApp -> deepinfra 'вызывает модели Репетитора и Методиста'
+  apiApp -> betterAuth 'проверяет вход'
+  apiApp -> hono 'принимает запросы'
+  apiApp -> drizzle 'строит запросы к базе'
+  webApp -> betterAuth 'входит в аккаунт'
+  webApp -> react 'рисует экраны'
+  workerApp -> deepinfra 'читает фото и расшифровывает речь'
+  workerApp -> xberg 'читает документы'
+  workerApp -> pdfium 'читает PDF и рисует страницы'
+  workerApp -> ffmpeg 'берёт звук из записей'
+  contractLib -> hono 'описывает маршруты'
+  flowsLib -> xstate 'записывает машины'
+}
+
+views {
+  view engineering {
+    title 'Инженерный вид: приложения и библиотеки'
+    description 'Три приложения, три библиотеки, их внешние зависимости и вызовы между ними.'
+    include apiApp, webApp, workerApp
+    include contractLib, flowsLib, formatsLib
+    include hono, drizzle, xstate, react
+    include cloudflare.d1, cloudflare.r2, cloudflare.workflows, cloudflare.cronTrigger
+    include deepinfra, betterAuth, xberg, pdfium, ffmpeg
+  }
+}
