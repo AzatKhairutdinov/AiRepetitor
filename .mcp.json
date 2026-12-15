@@ -1,5 +1,6 @@
 {
   "mcpServers": {
-    "context7": { "type": "http", "url": "https://mcp.context7.com/mcp/oauth" }
+    "context7": { "type": "http", "url": "https://mcp.context7.com/mcp/oauth" },
+    "shadcn": { "command": "pnpm", "args": ["dlx", "shadcn@4.24.1", "mcp"] }
   }
 }
