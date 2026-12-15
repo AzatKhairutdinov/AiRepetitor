@@ -6,6 +6,10 @@ import {
 import type { LanguageCode } from "../../../../libs/contract/src/client/api.schemas.ts";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { Button } from "@/components/ui/button.tsx";
+import { Banner } from "@/components/kit/banner.tsx";
+import { ListPage } from "@/components/kit/list-page.tsx";
+import { Loading } from "@/components/kit/loading.tsx";
 
 /** Creates a Profile for a language the Learner does not study yet. */
 export function ChooseLanguage() {
@@ -23,8 +27,17 @@ export function ChooseLanguage() {
   }
 
   if (langs.isError || profiles.isError)
-    return <main>Не удалось загрузить список языков. Обновите страницу.</main>;
-  if (!langs.data || !profiles.data) return <main>Загрузка…</main>;
+    return (
+      <main>
+        <Banner tone="error">Не удалось загрузить список языков. Обновите страницу.</Banner>
+      </main>
+    );
+  if (!langs.data || !profiles.data)
+    return (
+      <main>
+        <Loading />
+      </main>
+    );
 
   const taken = new Set(
     profiles.data.status === 200 ? profiles.data.data.items.map((p) => p.language) : [],
@@ -32,18 +45,17 @@ export function ChooseLanguage() {
   const languages = langs.data.data.items.filter((l) => !taken.has(l.code));
 
   return (
-    <main>
-      <h1>Какой язык вы изучаете?</h1>
-      <ul>
+    <ListPage title="Какой язык вы изучаете?">
+      <ul className="m-0 flex list-none flex-col items-start gap-2 p-0">
         {languages.map((l) => (
           <li key={l.code}>
-            <button type="button" onClick={() => void choose(l.code)}>
+            <Button type="button" variant="outline" onClick={() => void choose(l.code)}>
               {l.name}
-            </button>
+            </Button>
           </li>
         ))}
       </ul>
-      {error && <p role="alert">{error}</p>}
-    </main>
+      {error && <Banner tone="error">{error}</Banner>}
+    </ListPage>
   );
 }

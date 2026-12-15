@@ -52,11 +52,25 @@ describe("light tokens", () => {
   });
 
   it("keep the colours of the six step owners", () => {
-    const owners = [...teamFlows.matchAll(/(\w+): \{ label: "[^"]+", color: "(#\w+)" \}/g)];
-    expect(owners).toHaveLength(6);
-    for (const [, owner, color] of owners) {
+    const owners = {
+      tutor: "#cfe3ff",
+      methodologist: "#ffd9e6",
+      worker: "#ffe8c2",
+      code: "#d8f3dc",
+      system: "#e9e9ef",
+      learner: "#fff3b0",
+    };
+    for (const [owner, color] of Object.entries(owners)) {
       expect(light.get(`--owner-${owner}`), owner).toBe(color);
     }
+  });
+
+  it("give TeamFlows a ready class for each step owner, with no colour of its own", () => {
+    for (const owner of ["tutor", "methodologist", "worker", "code", "system", "learner"]) {
+      expect(teamFlows).toContain(`${owner}: "bg-owner-${owner} text-foreground"`);
+    }
+    expect(teamFlows).not.toMatch(/#[0-9a-f]{3,6}\b/i);
+    expect(teamFlows).not.toContain("style=");
   });
 });
 

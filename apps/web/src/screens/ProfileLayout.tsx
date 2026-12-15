@@ -6,6 +6,11 @@ import {
 import { useCallback, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams } from "react-router";
 import type { MaterialSummary, Profile } from "../../../../libs/contract/src/client/api.schemas.ts";
+import { Button } from "@/components/ui/button.tsx";
+import { Text } from "@/components/ui/text.tsx";
+import { EmptyState } from "@/components/kit/empty-state.tsx";
+import { Loading } from "@/components/kit/loading.tsx";
+import { Section } from "@/components/kit/section.tsx";
 import { materialTitle } from "../labels.ts";
 import { UploadDialog } from "./UploadDialog.tsx";
 
@@ -42,10 +47,15 @@ export function ProfileLayout() {
   if (missing)
     return (
       <main>
-        Профиль не найден. <Link to="/">К профилям</Link>
+        <EmptyState title="Профиль не найден." action={<Link to="/">К профилям</Link>} />
       </main>
     );
-  if (!profile) return <main>Загрузка…</main>;
+  if (!profile)
+    return (
+      <main>
+        <Loading />
+      </main>
+    );
 
   const context: ProfileContext = {
     profile,
@@ -55,35 +65,30 @@ export function ProfileLayout() {
   };
 
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: "2rem" }}>
-      <nav style={{ minWidth: "14rem" }}>
-        <h1>{profile.name}</h1>
+    <div className="flex flex-wrap gap-8">
+      <nav className="flex min-w-56 flex-col items-start gap-3">
+        <Text as="h1" variant="title">
+          {profile.name}
+        </Text>
         <Link to="/">Сменить язык</Link>
-        {team && (
-          <p>
-            <Link to="/team/flows">Схемы процессов</Link>
-          </p>
-        )}
-        <p>
-          <button type="button" onClick={context.openUpload}>
-            Загрузить материал
-          </button>
-        </p>
-        <p>
-          <NavLink to="textbook">Учебник</NavLink>
-        </p>
-        <h2>Материалы</h2>
-        {materials.length === 0 ? (
-          <p>Пока нет</p>
-        ) : (
-          <ul>
-            {materials.map((m) => (
-              <li key={m.id}>
-                <NavLink to={`materials/${m.id}`}>{materialTitle(m)}</NavLink>
-              </li>
-            ))}
-          </ul>
-        )}
+        {team && <Link to="/team/flows">Схемы процессов</Link>}
+        <Button type="button" onClick={context.openUpload}>
+          Загрузить материал
+        </Button>
+        <NavLink to="textbook">Учебник</NavLink>
+        <Section title="Материалы">
+          {materials.length === 0 ? (
+            <Text>Пока нет</Text>
+          ) : (
+            <ul className="m-0 flex list-none flex-col gap-1 p-0">
+              {materials.map((m) => (
+                <li key={m.id}>
+                  <NavLink to={`materials/${m.id}`}>{materialTitle(m)}</NavLink>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
       </nav>
       <Outlet context={context} />
       {uploading && (

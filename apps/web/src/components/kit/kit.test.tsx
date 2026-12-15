@@ -1,3 +1,12 @@
+
+  it("lines a column up to the right when it asks to", () => {
+    const right = [{ ...columns[0]!, align: "right" as const }];
+    const out = html(
+      <DataTable columns={right} rows={[{ id: "1", name: "Один" }]} rowKey={(r) => r.id} empty="Нет" />,
+    );
+    expect(out.match(/text-right/g)).toHaveLength(2);
+    expect(html(<DataTable columns={columns} rows={[{ id: "1", name: "Один" }]} rowKey={(r) => r.id} empty="Нет" />)).not.toContain("text-right");
+  });
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Banner } from "./banner.tsx";
@@ -98,6 +107,15 @@ describe("DataTable", () => {
     const out = html(<DataTable columns={columns} rows={[]} rowKey={(r) => r.id} empty="Нет" />);
     expect(out).toContain("Нет");
     expect(out).not.toContain("<table");
+  });
+
+  it("lines a column up to the right when it asks to", () => {
+    const right = [{ ...columns[0]!, align: "right" as const }];
+    const out = html(
+      <DataTable columns={right} rows={[{ id: "1", name: "Один" }]} rowKey={(r) => r.id} empty="Нет" />,
+    );
+    expect(out.match(/text-right/g)).toHaveLength(2);
+    expect(html(<DataTable columns={columns} rows={[{ id: "1", name: "Один" }]} rowKey={(r) => r.id} empty="Нет" />)).not.toContain("text-right");
   });
 });
 
