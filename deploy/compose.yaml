@@ -1,0 +1,63 @@
+# Production on one machine: the app, the worker, an updater and a backup service.
+#   docker compose -f deploy/compose.yaml up -d      (or: mise run prod:up)
+# The secrets come from ~/.config/airepetitor/prod.env, outside the repository.
+# Copy deploy/prod.env.example there, fill it in and set mode 600 before the first start.
+#
+# Pin an older image to roll back: APP_TAG=sha-<commit> WORKER_TAG=sha-<commit> mise run prod:up
+# The updater only follows the tag that is set: a pinned tag keeps its image.
+name: airepetitor
+
+services:
+  app:
+    image: ghcr.io/azatkhairutdinov/airepetitor-app:${APP_TAG:-main}
+    restart: unless-stopped
+    env_file: ${HOME}/.config/airepetitor/prod.env
+    ports:
+      - "8080:8080"
+    volumes:
+      - data:/data
+    labels:
+      # The updater pulls a newer image of this service.
+      com.centurylinklabs.watchtower.enable: "true"
+      # The backup service stops this service during the copy, so the copy is consistent.
+      docker-volume-backup.stop-during-backup: "true"
+
+  worker:
+    image: ghcr.io/azatkhairutdinov/airepetitor-worker:${WORKER_TAG:-main}
+    restart: unless-stopped
+    env_file: ${HOME}/.config/airepetitor/prod.env
+    environment:
+      API_URL: http://app:8080
+    depends_on:
+      app:
+        condition: service_healthy
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+
+  watchtower:
+    image: nickfedor/watchtower:1.14.1
+    restart: unless-stopped
+    environment:
+      # Only the services with the label above are updated. The images are public: no credentials.
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_POLL_INTERVAL: "300"
+      WATCHTOWER_CLEANUP: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  backup:
+    image: offen/docker-volume-backup:v2.43.0
+    restart: unless-stopped
+    environment:
+      BACKUP_CRON_EXPRESSION: "15 3 * * *"
+      BACKUP_FILENAME: airepetitor-%Y-%m-%dT%H-%M-%S.tar.gz
+      BACKUP_RETENTION_DAYS: "14"
+    volumes:
+      - data:/backup/data:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ${BACKUP_DIR:-${HOME}/Backups/airepetitor}:/archive
+
+volumes:
+  data:
+    # A fixed name, so the move and restore commands can name the volume.
+    name: airepetitor-data
