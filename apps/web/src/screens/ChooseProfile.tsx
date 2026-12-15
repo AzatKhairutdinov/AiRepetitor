@@ -2,7 +2,7 @@ import { useProfilesListProfiles } from "@airepetitor/contract/react-query";
 import { Link, Navigate } from "react-router";
 import { Button } from "@/components/ui/button.tsx";
 import { Banner } from "@/components/kit/banner.tsx";
-import { ListPage } from "@/components/kit/list-page.tsx";
+import { CentredPage } from "@/components/kit/centred-page.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 
 /** No Profiles → choose a language; one → straight into it; several → pick one. */
@@ -11,15 +11,15 @@ export function ChooseProfile() {
 
   if (isError || (res && res.status !== 200))
     return (
-      <main>
+      <CentredPage>
         <Banner tone="error">Не удалось загрузить профили. Обновите страницу.</Banner>
-      </main>
+      </CentredPage>
     );
   if (!res)
     return (
-      <main>
+      <CentredPage>
         <Loading />
-      </main>
+      </CentredPage>
     );
 
   const profiles = res.data.items;
@@ -27,7 +27,7 @@ export function ChooseProfile() {
   if (profiles.length === 1) return <Navigate to={`/profiles/${profiles[0]!.id}`} replace />;
 
   return (
-    <ListPage title="Выберите язык">
+    <CentredPage title="Выберите язык">
       <ul className="m-0 flex list-none flex-col items-start gap-2 p-0">
         {profiles.map((p) => (
           <li key={p.id}>
@@ -40,6 +40,6 @@ export function ChooseProfile() {
       <Button asChild variant="link" className="self-start">
         <Link to="/languages">Добавить язык</Link>
       </Button>
-    </ListPage>
+    </CentredPage>
   );
 }
