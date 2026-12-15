@@ -1,0 +1,107 @@
+import { QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { type Root, createRoot } from "react-dom/client";
+import { MemoryRouter, Outlet, Route, Routes } from "react-router";
+import { afterEach, beforeEach, expect, vi } from "vitest";
+import { page } from "vitest/browser";
+import type { MaterialSummary, Profile } from "../../../../libs/contract/src/client/api.schemas.ts";
+
+/** What the screen shows in the screenshot: the Profile menu's data, when the screen sits in it. */
+interface ProfileMenu {
+  profile: Profile;
+  materials: MaterialSummary[];
+}
+
+interface Screen {
+  /** The address the router starts at. */
+  at?: string;
+  /** The route pattern of the screen, so it reads its parameters from `at`. */
+  route?: string;
+  /** Routes inside the screen, for a screen that draws them in its `Outlet`. */
+  nested?: ReactNode;
+  /** Wraps the screen in a stand-in for the Profile menu's context (not for ProfileLayout itself). */
+  inProfile?: ProfileMenu;
+  /** Fills the cache with what the screen reads. A call to the network fails the test. */
+  seed: (put: (key: QueryKey, data: unknown) => void) => void;
+}
+
+/** A 200 answer, as the generated query functions return it. */
+const answer = (data: unknown) => ({ data, status: 200 as const, headers: new Headers() });
+
+let root: Root | undefined;
+let host: HTMLElement | undefined;
+let network: string[] = [];
+
+beforeEach(() => {
+  network = [];
+  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
+    network.push(String(input));
+    return Promise.reject(new Error("The screenshot test seeded nothing for this call"));
+  });
+});
+
+afterEach(() => {
+  root?.unmount();
+  host?.remove();
+  root = host = undefined;
+  vi.unstubAllGlobals();
+});
+
+/** Stands in for the Profile menu: gives its screen the context ProfileLayout would give. */
+function ProfileOutlet({ profile, materials }: ProfileMenu) {
+  const context = { profile, materials, openUpload: () => undefined, reload: () => undefined };
+  return <Outlet context={context} />;
+}
+
+/** Draws the screen in a router and a query cache that holds only the seeded data. */
+export function show(ui: ReactNode, { at = "/", route = "*", nested, inProfile, seed }: Screen) {
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { staleTime: Infinity, retry: false, refetchOnWindowFocus: false },
+    },
+  });
+  seed((key, data) => client.setQueryData(key, answer(data)));
+
+  const screen = (
+    <Route path={route} element={ui}>
+      {nested}
+    </Route>
+  );
+  host = document.body.appendChild(document.createElement("div"));
+  host.dataset.testid = "screen";
+  root = createRoot(host);
+  flushSync(() =>
+    root!.render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[at]}>
+          <Routes>
+            {inProfile ? (
+              <Route element={<ProfileOutlet {...inProfile} />}>{screen}</Route>
+            ) : (
+              screen
+            )}
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    ),
+  );
+}
+
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+/**
+ * Compares the screen with its saved image. The image is named after the screen and the colour
+ * scheme of the run, because both runs are Chromium on Linux and would share one file name.
+ */
+export async function matchScreen(name: string) {
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  await frame();
+  await document.fonts.ready;
+  expect(network, "the screen asked the network for what the test did not seed").toEqual([]);
+  // The whole screen must fit in the viewport, or the picture would cut it off.
+  await page.viewport(1280, Math.max(800, document.documentElement.scrollHeight));
+  await expect
+    .element(page.getByTestId("screen"))
+    .toMatchScreenshot(`${name}-${dark ? "dark" : "light"}`);
+}

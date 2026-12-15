@@ -10,7 +10,7 @@
       "entry": ["src/auth.cli.ts"]
     },
     "apps/web": {
-      "entry": ["src/components/ui/**/*.tsx"]
+      "entry": ["src/components/ui/**/*.tsx", "src/**/*.test.{ts,tsx}", "src/**/*.screenshot.tsx"]
     }
   }
 }
