@@ -656,7 +656,8 @@ describe("Worker protocol", () => {
   it("reads the job with its Source in one D1 call when it claims and when it completes", async () => {
     const learner = await signUp();
     await upload(learner, await profileOf(learner), ["lesson.txt"]);
-    const roundTrips = () => [...d1Calls.values()].reduce((sum, calls) => sum + calls, 0);
+    // The Workflow that wakes on the complete reads D1 inside its own steps: not counted here.
+    const roundTrips = () => d1Calls.get(OUTSIDE_STEPS) ?? 0;
 
     const beforeClaim = roundTrips();
     const job = (await claim())!;
