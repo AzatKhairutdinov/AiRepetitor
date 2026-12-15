@@ -686,32 +686,39 @@ describe("Worker protocol", () => {
     await workflows.settle();
   });
 
-  it("adds the Profile language and the speech provider to audio jobs only", async () => {
+  /** Uploads one file into a new Profile of `language`, claims it and finishes it. */
+  async function claimed(language: string, fileName: string, mimeType: string, kind: string) {
     const learner = await signUp();
+    await upload(learner, await profileOf(learner, language), [fileName], mimeType);
+    const res = await workerCall("/worker/claim", { kinds: [kind] });
+    expect(res.status).toBe(200);
+    const found = (await res.json()) as Job;
+    expect((await complete(found, "success")).status).toBe(204);
+    await workflows.settle();
+    return found;
+  }
+
+  it("adds the Profile language and Whisper to an audio job when no provider was saved", async () => {
+    const found = await claimed("sr", "talk.mp3", "audio/mpeg", "audio");
+    expect(found).toMatchObject({ kind: "audio", language: "sr", asrProvider: "whisper" });
+  });
+
+  it("adds the provider the Team saved to the next audio job, with no restart", async () => {
     const team = await signUp({ team: true });
-    await upload(learner, await profileOf(learner, "sr"), ["talk.mp3"], "audio/mpeg");
-    const audioRes = await workerCall("/worker/claim", { kinds: ["audio"] });
-    expect(audioRes.status).toBe(200);
-    const audio = (await audioRes.json()) as Job;
-    expect(audio).toMatchObject({ kind: "audio", language: "sr", asrProvider: "whisper" });
-    expect((await complete(audio, "success")).status).toBe(204);
-    await workflows.settle();
+    try {
+      await team.call("/team/settings/asr-provider", put({ provider: "tinyasr" }));
+      const found = await claimed("es", "talk.mp3", "audio/mpeg", "audio");
+      expect(found).toMatchObject({ language: "es", asrProvider: "tinyasr" });
+    } finally {
+      await env.DB.prepare("DELETE FROM setting").run();
+    }
+  });
 
-    // The next claim sees the change at once: no restart.
-    await team.call("/team/settings/asr-provider", put({ provider: "tinyasr" }));
-    await upload(learner, await profileOf(learner, "es"), ["talk2.mp3"], "audio/mpeg");
-    const second = (await (await workerCall("/worker/claim", { kinds: ["audio"] })).json()) as Job;
-    expect(second).toMatchObject({ language: "es", asrProvider: "tinyasr" });
-    expect((await complete(second, "success")).status).toBe(204);
-    await workflows.settle();
-
-    await upload(learner, await profileOf(learner, "fr"), ["lesson.txt"]);
-    const document = (await claim())!;
-    expect(document.kind).toBe("document");
-    expect(document).not.toHaveProperty("language");
-    expect(document).not.toHaveProperty("asrProvider");
-    expect((await complete(document, "success")).status).toBe(204);
-    await workflows.settle();
+  it("leaves the language and the provider out of a job that is not audio or video", async () => {
+    const found = await claimed("fr", "lesson.txt", "text/plain", "document");
+    expect(found.kind).toBe("document");
+    expect(found).not.toHaveProperty("language");
+    expect(found).not.toHaveProperty("asrProvider");
   });
 
   it("answers 426 to another protocol version", async () => {
