@@ -1,0 +1,41 @@
+// Семь клиентов: кто обращается к системе.
+
+model {
+  learner = client 'Ученик' {
+    description 'Человек, который загружает Материалы и учится по Конспектам и Учебнику. Работает в веб-приложении.'
+    link ../apps/web/src/App.tsx 'Веб-приложение'
+    link ../GLOSSARY.md 'Глоссарий: Ученик'
+  }
+  team = client 'Команда' {
+    description 'Люди, которые делают продукт. Открывают служебные страницы и правят Методичку.'
+    link ../apps/web/src/screens/TeamFlows.tsx 'Служебная страница'
+    link ../GLOSSARY.md 'Глоссарий: Команда'
+  }
+  worker = client 'Worker' {
+    description 'Отдельная программа на ноутбуке. Сама берёт задания у API, достаёт текст из исходников и сдаёт результат.'
+    link ../apps/worker/src/main.rs 'Код Worker'
+    link ../apps/worker/src/api.rs 'Протокол заданий'
+    link ../docs/adr/0003-processing-worker.md 'ADR 0003: Worker'
+  }
+  workflow = client 'Workflow' {
+    description 'Выполняет Обработку одного Материала по шагам. Каждый шаг можно повторить без вреда.'
+    link ../apps/api/src/processing/workflow.ts 'Workflow'
+    link ../apps/api/src/processing/run.ts 'Исполнитель шагов'
+    link ../docs/adr/0004-xstate-and-workflows.md 'ADR 0004: XState и Workflows'
+  }
+  cron = client 'Cron' {
+    description 'Раз в сутки запускает очистку: стирает оригиналы, которым больше 7 дней после Обработки.'
+    link ../apps/api/src/worker.ts 'Вход по расписанию'
+    link ../apps/api/wrangler.toml 'Расписание'
+  }
+  ci = client 'CI' {
+    description 'Автоматика на GitHub. Запускает общую проверку репозитория на каждом pull request.'
+    link ../.github/workflows/check.yml 'Проверка в CI'
+    link ../.github/workflows/security.yml 'Проверка уязвимостей'
+  }
+  developer = client 'Разработчик/агент' {
+    description 'Человек или агент, который меняет код. Работает на своей ветке и перед сдачей запускает общую проверку.'
+    link ../CLAUDE.md 'Правила работы'
+    link ../.claude/rules/git-workflow.md 'Правило: работа с git'
+  }
+}

@@ -46,6 +46,8 @@ run = [
   "pnpm exec tsc -p apps/web",
   "pnpm nx run-many -t build",
   "pnpm exec knip",
+  # The system map in architecture/ must parse and every reference in it must resolve.
+  "pnpm run architecture:validate",
   "pnpm exec vitest run --passWithNoTests",
   "bash scripts/gen-check.sh",
   "lychee --config lychee.toml --no-progress '**/*.md'",

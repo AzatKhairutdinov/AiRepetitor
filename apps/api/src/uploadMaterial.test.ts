@@ -165,11 +165,35 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
 type InstanceState = "running" | "waiting" | "done" | "errored" | "terminated";
 
 class FakeInstance {
-  state: InstanceState = "running";
+  private current: InstanceState = "running";
   /** Names of the sleeps the flow took; they end at once here. */
   readonly slept: string[] = [];
   error: unknown = null;
   private buffered = new Map<string, unknown[]>();
+
+  /** `onChange` runs at every change of the state, so a waiter looks again at once. */
+  private readonly onChange: () => void;
+
+  constructor(onChange: () => void) {
+    this.onChange = onChange;
+  }
+
+  get state(): InstanceState {
+    return this.current;
+  }
+
+  set state(next: InstanceState) {
+    this.current = next;
+    this.onChange();
+  }
+
+  /** Steps in flight: an instance that waits for one event may still run another step. */
+  private stepsRunning = 0;
+
+  get busy(): boolean {
+    return this.current === "running" || this.stepsRunning > 0;
+  }
+
   private waiter: {
     type: string;
     resolve: (e: { payload: unknown }) => void;
@@ -180,7 +204,13 @@ class FakeInstance {
   readonly step = {
     do: async (_name: string, a: unknown, b?: unknown) => {
       const fn = (typeof a === "function" ? a : b) as () => Promise<unknown>;
-      return fn();
+      this.stepsRunning += 1;
+      try {
+        return await fn();
+      } finally {
+        this.stepsRunning -= 1;
+        this.onChange();
+      }
     },
     sleep: async (name: string) => {
       this.slept.push(name);
@@ -217,16 +247,17 @@ class FakeWorkflows {
   readonly instances = new Map<string, FakeInstance>();
 
   async create({ id, params }: { id: string; params: { materialId: string } }) {
-    const instance = new FakeInstance();
+    const instance = new FakeInstance(() => this.changed());
     this.instances.set(id, instance);
+    this.changed();
     runProcessing(env, params.materialId, instance.step).then(
       () => {
         if (instance.state !== "terminated") instance.state = "done";
       },
       (error) => {
         if (instance.state === "terminated") return;
-        instance.state = "errored";
         instance.error = error;
+        instance.state = "errored";
       },
     );
     return instance;
@@ -238,21 +269,54 @@ class FakeWorkflows {
     return instance;
   }
 
+  private readonly watchers = new Set<() => void>();
+
+  private changed() {
+    for (const watcher of this.watchers) watcher();
+  }
+
+  /** Resolves at the next change of the state of any instance. */
+  private nextChange() {
+    return new Promise<void>((resolve) => {
+      const watcher = () => {
+        this.watchers.delete(watcher);
+        resolve();
+      };
+      this.watchers.add(watcher);
+    });
+  }
+
   /**
    * Waits until every instance waits for an event or has ended. An instance that does work is
-   * "running" at every look, also while it awaits storage; five calm looks in a row, one turn of
-   * the event loop apart, only cover the hand-over between two instances.
+   * "running" while it awaits storage, so the wait ends only when a state change leaves none
+   * running; five turns of the event loop in a row, with none running, only cover the hand-over
+   * between two instances. One guard of 20 seconds fails a Processing that never settles; the
+   * guard stops when the wait ends.
    */
   async settle() {
-    const deadline = Date.now() + 20_000;
-    let calm = 0;
-    while (calm < 5) {
+    let guard: ReturnType<typeof setTimeout> | undefined;
+    const stuck = new Promise<never>((_, reject) => {
+      guard = setTimeout(() => reject(new Error("Processing did not settle")), 20_000);
+    });
+    try {
+      await Promise.race([this.untilCalm(), stuck]);
+    } finally {
+      clearTimeout(guard);
+    }
+  }
+
+  private async untilCalm() {
+    for (let calm = 0; calm < 5;) {
       const all = [...this.instances.values()];
       const broken = all.find((i) => i.state === "errored");
       if (broken) throw broken.error;
-      calm = all.every((i) => i.state !== "running") ? calm + 1 : 0;
-      if (Date.now() > deadline) throw new Error("Processing did not settle");
-      await new Promise((r) => setTimeout(r, 2));
+      if (all.some((i) => i.busy)) {
+        calm = 0;
+        await this.nextChange();
+      } else {
+        calm += 1;
+        await new Promise((resolve) => setImmediate(resolve));
+      }
     }
   }
 }
@@ -981,12 +1045,11 @@ describe("Учебник", () => {
 
   it("records role, step, model, tokens and price of every call; they add up", async () => {
     models.queued.textbookEdit = [firstEdit];
-    const learner = await signUp();
+    const learner = await signUp({ team: true });
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     await work();
 
-    const team = await signUp({ team: true });
-    const { items } = await team.json<MaterialCostList>("/team/costs");
+    const { items } = await learner.json<MaterialCostList>("/team/costs");
     const cost = items.find((m) => m.materialId === materialId)!;
     expect(cost.calls).toHaveLength(models.calls.length);
     expect(cost.calls.map((c) => `${c.role}:${c.step}`).sort()).toEqual(

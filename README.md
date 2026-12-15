@@ -36,6 +36,7 @@ mise run worker     # extraction worker; recordings need ffmpeg in PATH
 - `apps/api/` Hono on Cloudflare Workers, Better Auth, Drizzle on D1
 - `apps/web/` React and Vite
 - `tools/workspace-plugin/` Nx generators (`endpoint`, `app-api`, `app-web`)
+- `architecture/` the system map as LikeC4 code: products, scopes, clients, external modules and processes ([ADR 0008](docs/adr/0008-likec4-system-map.md))
 
 Work happens on branches and pull requests; see `.claude/rules/git-workflow.md`.
 
