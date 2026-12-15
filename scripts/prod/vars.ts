@@ -1,9 +1,9 @@
 // Pure logic of `mise run prod:install` and the API launcher: vars files and trusted origins.
 // No file access here, so the tests can cover it; cli.ts does the reading and writing.
 
-export const PROD_HOST = "repetitor.local";
-export const PROD_PORT = 8080;
-export const PROD_URL = `http://${PROD_HOST}:${PROD_PORT}`;
+const PROD_HOST = "repetitor.local";
+const PROD_PORT = 8080;
+const PROD_URL = `http://${PROD_HOST}:${PROD_PORT}`;
 
 function lineKey(line: string): string | undefined {
   const match = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(line);
