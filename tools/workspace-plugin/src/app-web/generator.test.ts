@@ -20,7 +20,9 @@ describe("app-web generator", () => {
       expect(tree.exists(`apps/demo/${file}`), file).toBe(true);
     }
     expect(tree.read("apps/demo/vite.config.ts", "utf8")).toContain("tailwindcss()");
-    expect(tree.read("apps/demo/src/main.tsx", "utf8")).toContain('import "./styles/tokens.css"');
+    expect(tree.read("apps/demo/src/main.tsx", "utf8")).toMatch(
+      /import ["']\.\/styles\/tokens\.css["']/,
+    );
     const pkg = JSON.parse(tree.read("apps/demo/package.json", "utf8")!);
     expect(pkg.name).toBe("@airepetitor/demo");
     expect(pkg.devDependencies).toHaveProperty("tailwindcss");
