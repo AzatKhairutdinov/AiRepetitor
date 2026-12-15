@@ -89,7 +89,9 @@ export function textbookChatEvents(to: FlowStep, event: Event): ChatEvent[] {
 
 /** The Source rows the facts of an event come from; none for the other events. */
 const factsQuery = (d: DrizzleD1Database, materialId: string, event: ChatEvent) => {
-  const rows = d.select({ fileName: source.fileName, errorReason: source.errorReason }).from(source);
+  const rows = d
+    .select({ fileName: source.fileName, errorReason: source.errorReason })
+    .from(source);
   switch (event.kind) {
     case "Материал принят":
       return rows.where(eq(source.materialId, materialId)).orderBy(asc(source.position));
