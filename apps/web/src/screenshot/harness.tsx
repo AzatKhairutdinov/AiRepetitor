@@ -1,3 +1,4 @@
+import { getTeamListFlowsQueryKey } from "@airepetitor/contract/react-query";
 import { QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -6,6 +7,7 @@ import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { page } from "vitest/browser";
 import type { MaterialSummary, Profile } from "../../../../libs/contract/src/client/api.schemas.ts";
+import { ShellRoute } from "../screens/ShellRoute.tsx";
 
 /** What the screen shows in the screenshot: the Profile menu's data, when the screen sits in it. */
 interface ProfileMenu {
@@ -22,6 +24,8 @@ interface Screen {
   nested?: ReactNode;
   /** Wraps the screen in a stand-in for the Profile menu's context (not for ProfileLayout itself). */
   inProfile?: ProfileMenu;
+  /** Draws the screen inside the header and the reading container. On by default for a screen in the Profile menu; the Team screens ask for it. */
+  inShell?: boolean;
   /** Fills the cache with what the screen reads. A call to the network fails the test. */
   seed: (put: (key: QueryKey, data: unknown) => void) => void;
 }
@@ -55,18 +59,29 @@ function ProfileOutlet({ profile, materials }: ProfileMenu) {
 }
 
 /** Draws the screen in a router and a query cache that holds only the seeded data. */
-export function show(ui: ReactNode, { at = "/", route = "*", nested, inProfile, seed }: Screen) {
+export function show(
+  ui: ReactNode,
+  { at = "/", route = "*", nested, inProfile, inShell = inProfile !== undefined, seed }: Screen,
+) {
   const client = new QueryClient({
     defaultOptions: {
       queries: { staleTime: Infinity, retry: false, refetchOnWindowFocus: false },
     },
   });
-  seed((key, data) => client.setQueryData(key, answer(data)));
+  // The shell asks whether the account sees the Team menu; the screen may seed its own answer after.
+  const put = (key: QueryKey, data: unknown) => client.setQueryData(key, answer(data));
+  if (inShell) put(getTeamListFlowsQueryKey(), { items: [] });
+  seed(put);
 
   const screen = (
     <Route path={route} element={ui}>
       {nested}
     </Route>
+  );
+  const inScreen = inProfile ? (
+    <Route element={<ProfileOutlet {...inProfile} />}>{screen}</Route>
+  ) : (
+    screen
   );
   host = document.body.appendChild(document.createElement("div"));
   host.dataset.testid = "screen";
@@ -75,13 +90,7 @@ export function show(ui: ReactNode, { at = "/", route = "*", nested, inProfile, 
     root!.render(
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={[at]}>
-          <Routes>
-            {inProfile ? (
-              <Route element={<ProfileOutlet {...inProfile} />}>{screen}</Route>
-            ) : (
-              screen
-            )}
-          </Routes>
+          <Routes>{inShell ? <Route element={<ShellRoute />}>{inScreen}</Route> : inScreen}</Routes>
         </MemoryRouter>
       </QueryClientProvider>,
     ),

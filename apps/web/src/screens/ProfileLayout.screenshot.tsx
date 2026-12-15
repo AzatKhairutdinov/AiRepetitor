@@ -12,6 +12,7 @@ import { ProfileLayout } from "./ProfileLayout.tsx";
 
 it("shows the Profile menu with the Materials and the Team link", async () => {
   show(<ProfileLayout />, {
+    inShell: true,
     at: `/profiles/${PROFILE.id}`,
     route: "/profiles/:profileId",
     nested: <Route index element={<ProfileHome />} />,

@@ -9,6 +9,7 @@ const SHOWN = FLOWS.slice(0, 2);
 
 it("shows a diagram for each Processing scenario", async () => {
   show(<TeamFlows />, {
+    inShell: true,
     seed: (put) =>
       put(getTeamListFlowsQueryKey(), {
         items: SHOWN.map((f) => ({ id: f.machine.id, title: f.title, version: f.version })),
