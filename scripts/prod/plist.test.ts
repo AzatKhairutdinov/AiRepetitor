@@ -27,4 +27,13 @@ describe("buildPlist", () => {
     expect(plist).toContain("<string>/Users/me/AiRepetitor &amp; co/run-api.sh</string>");
     expect(plist).toContain("<key>MISE</key><string>/opt/homebrew/bin/mise</string>");
   });
+
+  it("runs once a day at the given time and does not restart when it ends", () => {
+    const plist = buildPlist({ ...agent, daily: { hour: 3, minute: 15 } });
+    expect(plist).toContain(
+      "<key>StartCalendarInterval</key>\n  <dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>15</integer></dict>",
+    );
+    expect(plist).not.toContain("KeepAlive");
+    expect(plist).not.toContain("RunAtLoad");
+  });
 });

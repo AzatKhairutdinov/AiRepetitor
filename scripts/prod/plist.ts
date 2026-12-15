@@ -1,4 +1,5 @@
-// A launchd agent file that starts at login and starts again when the program stops.
+// A launchd agent file. By default it starts at login and starts again when the program stops.
+// With `daily` it runs the program once a day at that time and does nothing in between.
 
 export interface Agent {
   label: string;
@@ -6,6 +7,7 @@ export interface Agent {
   env: Record<string, string>;
   /** Standard output and error both go here. */
   logPath: string;
+  daily?: { hour: number; minute: number };
 }
 
 function xml(text: string): string {
@@ -17,6 +19,12 @@ export function buildPlist(agent: Agent): string {
   const env = Object.entries(agent.env)
     .map(([key, value]) => `    <key>${xml(key)}</key><string>${xml(value)}</string>`)
     .join("\n");
+  const run = agent.daily
+    ? `  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>${agent.daily.hour}</integer><key>Minute</key><integer>${agent.daily.minute}</integer></dict>`
+    : `  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -30,9 +38,7 @@ ${program}
   <dict>
 ${env}
   </dict>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>ThrottleInterval</key><integer>10</integer>
+${run}
   <key>StandardOutPath</key><string>${xml(agent.logPath)}</string>
   <key>StandardErrorPath</key><string>${xml(agent.logPath)}</string>
 </dict>
