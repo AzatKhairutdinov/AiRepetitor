@@ -5,7 +5,8 @@
 #   was not deployed or failed before. Does nothing otherwise.
 #   With a commit: deploys that commit, even when its check is not green or it failed before.
 # Steps: build the release, copy the database, apply the migrations, switch `current`, restart the API,
-# wait for /health. If the health check fails, `current` goes back to the old release (code only; the
+# wait for /health. When the worker code changed (or its program is missing), the worker is built before
+# anything changes, and installed and restarted after /health passes. If the health check fails, `current` goes back to the old release (code only; the
 # migrations stay) and the commit is recorded as failed. Makes only outgoing calls. Never calls sudo.
 set -euo pipefail
 
@@ -22,6 +23,8 @@ lock="$book/lock"
 deployed_file="$book/deployed"
 failed_file="$book/failed"
 health_url=http://127.0.0.1:8080/health
+worker_bin="$HOME/.local/bin/airepetitor-worker"
+worker_target="$support/worker-target"
 forced=${1:-}
 
 export GIT_TERMINAL_PROMPT=0 CI=true
@@ -111,6 +114,8 @@ if [ -L "$support/current" ]; then
   old=$(basename "$(readlink "$support/current")")
 fi
 switched=0
+worker_note="not checked"
+worker_built=0
 
 say "deploy $commit: $reason"
 say "now running: ${old:-nothing}"
@@ -133,6 +138,38 @@ build_release() {
   (cd "$dir" && run "$mise" exec node pnpm -- pnpm install --frozen-lockfile) || return 1
   (cd "$dir/apps/web" && run "$mise" exec node pnpm -- pnpm exec vite build) || return 1
   touch "$dir/.ready"
+}
+
+# Builds the worker before anything changes, so a failed build stops the deploy. The target folder is shared
+# between releases, so the builds stay incremental. The program is installed later, after /health passes.
+build_worker() {
+  local old_tree="" new_tree installed=no answer dir="$releases/$commit"
+  new_tree=$(mirror_git rev-parse --verify --quiet "$commit:apps/worker" || true)
+  if [ -n "$old" ]; then
+    old_tree=$(mirror_git rev-parse --verify --quiet "$old:apps/worker" || true)
+  fi
+  [ ! -x "$worker_bin" ] || installed=yes
+  answer=$(cli worker-build "$old_tree" "$new_tree" "$installed") || return 1
+  if [ "${answer%% *}" != build ]; then
+    worker_note="not rebuilt (${answer#* })"
+    say "worker: $worker_note"
+    return 0
+  fi
+  say "worker: building (${answer#* })"
+  (cd "$dir" && run "$mise" install rust) || return 1
+  (cd "$dir" && run bash apps/worker/scripts/install-pdfium.sh) || return 1
+  (cd "$dir" && run "$mise" exec rust -- cargo build --release \
+    --manifest-path apps/worker/Cargo.toml --target-dir "$worker_target") || return 1
+  worker_built=1
+  worker_note="built, not installed yet"
+}
+
+# The program is copied beside the old one and moved over it, so it is never half written.
+install_worker() {
+  mkdir -p "$(dirname "$worker_bin")"
+  run install -m 755 "$worker_target/release/airepetitor-worker" "$worker_bin.new" &&
+    mv -f "$worker_bin.new" "$worker_bin" &&
+    run launchctl kickstart -k "gui/$(id -u)/io.airepetitor.worker"
 }
 
 copy_database() {
@@ -180,6 +217,11 @@ deploy_commit() {
     say "the build of the release failed (see above in this log)"
     return 1
   }
+  build_worker || {
+    say "worker: the build failed (see above in this log); nothing is changed"
+    worker_note="build failed, the old program stays"
+    return 1
+  }
   copy_database || {
     say "cannot copy the database; nothing is changed"
     return 1
@@ -204,6 +246,14 @@ deploy_commit() {
     return 1
   }
   say "the health check passed"
+  if [ "$worker_built" = 1 ]; then
+    install_worker || {
+      say "cannot install the new worker program or restart the worker service (is it installed? run: mise run prod:install)"
+      worker_note="built, but installing or restarting it failed"
+      return 1
+    }
+    worker_note="rebuilt, installed and restarted"
+  fi
 }
 
 roll_back() {
@@ -243,6 +293,7 @@ if deploy_commit; then
   fi
   echo "$commit $(date -u +%FT%TZ)" >>"$deployed_file"
   prune_releases
+  say "worker: $worker_note"
   say "ok: deployed $commit (before: ${old:-nothing})"
 else
   summary="the old release was not changed"
@@ -250,6 +301,7 @@ else
     roll_back
   fi
   echo "$commit $(date -u +%FT%TZ)" >>"$failed_file"
+  say "worker: $worker_note"
   say "failed: $commit; $summary. It is not tried again; force it with: mise run prod:deploy $commit"
   exit 1
 fi

@@ -15,6 +15,7 @@ import { checkRunState, decide, parseList, parseRemote, releasesToRemove } from 
 import type { CheckState } from "./deploy.ts";
 import { buildPlist } from "./plist.ts";
 import { buildApiVars, buildProdVars, buildWorkerEnv, parseVars } from "./vars.ts";
+import { decideWorkerBuild } from "./worker.ts";
 
 const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf-8") : "");
 
@@ -145,6 +146,17 @@ switch (command) {
   // Prints the releases to delete, one per line.
   case "prune": {
     for (const name of releasesToRemove(args.slice(2), [arg(0), arg(1)])) console.log(name);
+    break;
+  }
+  // worker-build <old tree or empty> <new tree or empty> <installed: yes|no>
+  // Prints "build <reason>" or "skip <reason>".
+  case "worker-build": {
+    const decision = decideWorkerBuild({
+      oldTree: arg(0),
+      newTree: arg(1),
+      installed: arg(2) === "yes",
+    });
+    console.log(`${decision.build ? "build" : "skip"} ${decision.reason}`);
     break;
   }
   default:
