@@ -42,7 +42,7 @@ import {
   materialChatEvents,
   postMessages,
   textbookChatEvents,
-} from "./chat.ts";
+} from "../scopes/chat/index.ts";
 import { revisionRounds } from "../models/roles.ts";
 import { checkDraft, reviewDigest } from "./review.ts";
 import { remarksFromReport, reviseDraft, saveDigest, writeDraft } from "./tutor.ts";

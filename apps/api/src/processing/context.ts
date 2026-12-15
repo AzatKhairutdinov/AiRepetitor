@@ -8,7 +8,7 @@ import type { Env } from "../env.ts";
 import { languageName } from "../languages.ts";
 import { type ChatMessage, type ChatOptions, type ModelConfig, chat } from "../models/chat.ts";
 import { type Playbook, loadPlaybook } from "../playbook.ts";
-import { recordCall } from "./costs.ts";
+import { recordCall } from "../scopes/economy/index.ts";
 
 export interface SourceInput {
   fileName: string;

@@ -9,7 +9,7 @@ import { zValidator } from "../../../../libs/contract/src/server/api.validator.t
 import type { TeamListCostsContext } from "../../../../libs/contract/src/server/api.context.ts";
 import { TeamListCostsResponse } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { listCosts } from "../processing/costs.ts";
+import { listCosts } from "../scopes/economy/index.ts";
 
 const factory = createFactory();
 export const teamListCostsHandlers = factory.createHandlers(

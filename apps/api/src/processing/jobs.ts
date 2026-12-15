@@ -19,8 +19,11 @@ import type {
 } from "../../../../libs/contract/src/server/api.schemas.ts";
 import { flowTransition, job, material, source, sourceText } from "../db/schema.ts";
 import type { Env } from "../env.ts";
-import { usageCostMicroUsd } from "../models/prices.ts";
-import { type ModelCallRecord, costStatements } from "./costs.ts";
+import {
+  type ModelCallRecord,
+  costStatements,
+  usageCostMicroUsd,
+} from "../scopes/economy/index.ts";
 import { loadPlaybook } from "../playbook.ts";
 import type { Storage } from "../storage.ts";
 import { transitionRow } from "./flowStore.ts";

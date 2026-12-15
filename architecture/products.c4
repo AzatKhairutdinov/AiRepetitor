@@ -66,14 +66,15 @@ model {
     }
     chat = scope 'Чат' {
       description 'Репетитор рассказывает Ученику в Чате Материала, что происходит с Обработкой. Если Репетитор недоступен, пишет готовая реплика.'
-      link ../apps/api/src/processing/chat.ts 'Реплики Чата'
+      link ../apps/api/src/scopes/chat/chat.ts 'Реплики Чата'
       link ../apps/api/src/handlers/materialsListMessages.ts 'Список сообщений'
       link ../content/tutor/chat.md 'Инструкция Репетитора для Чата'
       link ../content/templates/chat.md 'Готовые реплики'
     }
     lifecycle = scope 'Жизненный цикл данных' {
       description 'Оригиналы файлов стираются через 7 дней после успешной Обработки. Ученик может удалить Материал целиком.'
-      link ../apps/api/src/processing/retention.ts 'Срок хранения оригиналов'
+      link ../apps/api/src/scopes/lifecycle/retention.ts 'Срок хранения оригиналов'
+      link ../apps/api/src/scopes/lifecycle/deleteMaterial.ts 'Удаление Материала: данные и файлы'
       link ../apps/api/src/handlers/materialsDeleteMaterial.ts 'Удаление Материала'
       link ../apps/api/wrangler.toml 'Расписание очистки'
       link ../docs/domain/model.md 'Доменная модель'
@@ -100,8 +101,8 @@ model {
     }
     economy = scope 'Экономика' {
       description 'Команда видит, сколько стоит Обработка каждого Материала: все вызовы моделей записаны с ценой.'
-      link ../apps/api/src/processing/costs.ts 'Учёт вызовов моделей'
-      link ../apps/api/src/models/prices.ts 'Цены моделей'
+      link ../apps/api/src/scopes/economy/costs.ts 'Учёт вызовов моделей'
+      link ../apps/api/src/scopes/economy/prices.ts 'Цены моделей'
       link ../apps/api/src/handlers/teamListCosts.ts 'Расходы в API'
       link ../apps/web/src/screens/TeamCosts.tsx 'Страница расходов'
     }

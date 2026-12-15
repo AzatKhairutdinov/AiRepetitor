@@ -1,5 +1,5 @@
 // Prices of every model the Processing calls, in the API or in the worker.
-import type { ModelUsage } from "../../../../libs/contract/src/server/api.schemas.ts";
+import type { ModelUsage } from "../../../../../libs/contract/src/server/api.schemas.ts";
 
 /** Dollars per million tokens. */
 const TOKEN_PRICES: Readonly<Record<string, { input: number; output: number }>> = {
