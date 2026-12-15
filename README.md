@@ -55,27 +55,27 @@ Production runs on the product owner's Mac. It serves the web app and the API to
 
 ### Commands
 
-| Command                              | What it does                                                                                                                    |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `mise run prod:install`              | Sets up folders, secrets, the worker and the services, then runs the first deploy. Safe to run again.                           |
-| `mise run prod:deploy [commit]`      | Deploys the newest green commit of `main`. With a commit, deploys that one, even when its check is red or it failed before.     |
-| `mise run prod:status`               | Shows the services, the running version, health, the last deploy, the newest copy and the address.                              |
-| `mise run prod:uninstall`            | Stops the services and removes their agents. Data, copies, logs and secrets stay.                                               |
-| `mise run prod:team:grant <email>`   | Gives the account with that email the Team role in production.                                                                  |
-| `mise run prod:restore [folder]`     | Without a folder, lists the daily copies. With one, puts that copy back after you type `yes`.                                   |
+| Command                            | What it does                                                                                                                |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `mise run prod:install`            | Sets up folders, secrets, the worker and the services, then runs the first deploy. Safe to run again.                       |
+| `mise run prod:deploy [commit]`    | Deploys the newest green commit of `main`. With a commit, deploys that one, even when its check is red or it failed before. |
+| `mise run prod:status`             | Shows the services, the running version, health, the last deploy, the newest copy and the address.                          |
+| `mise run prod:uninstall`          | Stops the services and removes their agents. Data, copies, logs and secrets stay.                                           |
+| `mise run prod:team:grant <email>` | Gives the account with that email the Team role in production.                                                              |
+| `mise run prod:restore [folder]`   | Without a folder, lists the daily copies. With one, puts that copy back after you type `yes`.                               |
 
 The deploy agent looks at `main` every 5 minutes. It deploys a commit only when its `check` run on GitHub is green and the commit was not tried before. If the new release does not pass the health check, the old release comes back, and the failed commit is not tried again until you force it with `prod:deploy <commit>`. A rollback covers code only: the database migrations stay, and `prod:restore` repairs the data. A restore keeps the data it replaces in `state.before-restore-<time>`; remove that folder yourself. The daily job that removes originals (the cron in `apps/api/wrangler.toml`) stays off in production.
 
 ### Where things live
 
-| What                       | Where                                                                                                      |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Data (databases and files) | `~/Library/Application Support/AiRepetitor/state` (`v3/d1` and `v3/r2`)                                    |
-| Daily copies               | `~/Library/Application Support/AiRepetitor/backups`, one folder per day at 03:15, the 14 newest stay       |
-| Copies before a deploy     | `~/Library/Application Support/AiRepetitor/deploy-copies`                                                  |
-| Releases                   | `~/Library/Application Support/AiRepetitor/releases`; `current` is the running one, `previous` the one before |
+| What                       | Where                                                                                                                           |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Data (databases and files) | `~/Library/Application Support/AiRepetitor/state` (`v3/d1` and `v3/r2`)                                                         |
+| Daily copies               | `~/Library/Application Support/AiRepetitor/backups`, one folder per day at 03:15, the 14 newest stay                            |
+| Copies before a deploy     | `~/Library/Application Support/AiRepetitor/deploy-copies`                                                                       |
+| Releases                   | `~/Library/Application Support/AiRepetitor/releases`; `current` is the running one, `previous` the one before                   |
 | Logs                       | `~/Library/Logs/AiRepetitor`: `api.log`, `mdns.log`, `backup.log`, `deploy.log`, `worker.log`; one file per deploy in `deploy/` |
-| Secrets                    | `~/.config/airepetitor`: `prod.vars` (the master file), `worker.env`; never in the repository               |
+| Secrets                    | `~/.config/airepetitor`: `prod.vars` (the master file), `worker.env`; never in the repository                                   |
 
 Do not delete `prod.vars`: its `BETTER_AUTH_SECRET` signs sessions and file links, and a new one logs everybody out. A deploy never changes it.
 
