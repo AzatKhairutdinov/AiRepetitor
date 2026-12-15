@@ -19,7 +19,8 @@ interface WorkerDecision {
 /** Whether the deploy builds the worker. A tree id names the content of a folder, so equal ids mean no change. */
 export function decideWorkerBuild(input: WorkerInput): WorkerDecision {
   if (!input.installed) return { build: true, reason: "the worker program is not installed" };
-  if (input.newTree === "") return { build: true, reason: "the commit has no worker code to compare" };
+  if (input.newTree === "")
+    return { build: true, reason: "the commit has no worker code to compare" };
   if (input.oldTree === "") {
     return { build: true, reason: "the running release has no worker code to compare" };
   }
