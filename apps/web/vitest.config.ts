@@ -2,6 +2,7 @@ import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
+import { LikeC4VitePlugin } from "likec4/vite-plugin";
 import { defineConfig } from "vitest/config";
 
 /**
@@ -27,10 +28,29 @@ const scheme = (colorScheme: "light" | "dark") => ({
   }),
 });
 
+// The system map (architecture/) the page «Карта системы» draws.
+const workspace = path.resolve(import.meta.dirname, "../../architecture");
+
 export default defineConfig({
   root: import.meta.dirname,
-  plugins: [react(), tailwindcss()],
-  resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
+  plugins: [react(), tailwindcss(), LikeC4VitePlugin({ workspace })],
+  resolve: {
+    alias: { "@": path.resolve(import.meta.dirname, "src") },
+  },
+  // The LikeC4 component and the app must share one React and one copy of the LikeC4 libraries,
+  // or its hooks fail: the same list the `likec4` command pre-bundles.
+  optimizeDeps: {
+    include: [
+      "react",
+      "react-dom",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime",
+      "react-dom/client",
+      "likec4/vite-plugin/internal",
+      "likec4/react",
+      "likec4/model",
+    ],
+  },
   test: {
     include: ["src/**/*.screenshot.tsx"],
     setupFiles: ["src/screenshot/setup.ts"],
