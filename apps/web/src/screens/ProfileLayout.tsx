@@ -1,7 +1,6 @@
 import {
   useProfileMaterialsListMaterials,
   useProfilesGetProfile,
-  useTeamListFlows,
 } from "@airepetitor/contract/react-query";
 import { useCallback, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams } from "react-router";
@@ -30,8 +29,6 @@ export function ProfileLayout() {
   const navigate = useNavigate();
   const [uploading, setUploading] = useState(false);
 
-  // The Team menu item shows only when the Team endpoint lets this account in.
-  const team = useTeamListFlows().data?.status === 200;
   const profileQuery = useProfilesGetProfile(profileId);
   const materialsQuery = useProfileMaterialsListMaterials(profileId);
 
@@ -71,8 +68,6 @@ export function ProfileLayout() {
         <Text as="h1" variant="title">
           {profile.name}
         </Text>
-        <Link to="/">Сменить язык</Link>
-        {team && <Link to="/team/flows">Схемы процессов</Link>}
         <Button type="button" onClick={context.openUpload}>
           Загрузить материал
         </Button>
