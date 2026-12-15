@@ -90,9 +90,7 @@ export function show(
     root!.render(
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={[at]}>
-          <Routes>
-            {inShell ? <Route element={<ShellRoute />}>{inScreen}</Route> : inScreen}
-          </Routes>
+          <Routes>{inShell ? <Route element={<ShellRoute />}>{inScreen}</Route> : inScreen}</Routes>
         </MemoryRouter>
       </QueryClientProvider>,
     ),
