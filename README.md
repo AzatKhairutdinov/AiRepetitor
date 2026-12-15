@@ -37,6 +37,7 @@ mise run worker     # extraction worker; recordings need ffmpeg in PATH
 - `apps/web/` React and Vite; the code check guards its style rules ([ADR 0010](docs/adr/0010-web-base-and-style-rules.md))
 - `tools/workspace-plugin/` Nx generators (`endpoint`, `app-api`, `app-web`)
 - `architecture/` the system map as LikeC4 code: products, scopes, clients, external modules and processes ([ADR 0008](docs/adr/0008-likec4-system-map.md)); the Team page «Карта системы» (`/team/map`) draws it in the web app
+- `.dependency-cruiser.cjs` the layer rules of `apps/api/src` and `apps/web/src`: code sits in `scopes/<scope>` folders named after the scopes of the map, and the code check fails on a deep import, a cycle and the other broken layers ([ADR 0011](docs/adr/0011-scopes-and-layer-control.md)); `mise run architecture:graph` writes a report of the scopes
 
 Work happens on branches and pull requests; see `.claude/rules/git-workflow.md`.
 
