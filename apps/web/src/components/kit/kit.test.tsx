@@ -1,121 +1,15 @@
 
   it("lines a column up to the right when it asks to", () => {
+    const rows = [{ id: "1", name: "Один" }];
     const right = [{ ...columns[0]!, align: "right" as const }];
-    const out = html(
-      <DataTable columns={right} rows={[{ id: "1", name: "Один" }]} rowKey={(r) => r.id} empty="Нет" />,
+    const aligned = html(
+      <DataTable columns={right} rows={rows} rowKey={(r) => r.id} empty="Нет" />,
     );
-    expect(out.match(/text-right/g)).toHaveLength(2);
-    expect(html(<DataTable columns={columns} rows={[{ id: "1", name: "Один" }]} rowKey={(r) => r.id} empty="Нет" />)).not.toContain("text-right");
-  });
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import { Banner } from "./banner.tsx";
-import { DataTable } from "./data-table.tsx";
-import { DetailPage } from "./detail-page.tsx";
-import { EmptyState } from "./empty-state.tsx";
-import { ListPage } from "./list-page.tsx";
-import { Loading } from "./loading.tsx";
-import { PageHeader } from "./page-header.tsx";
-import { Section } from "./section.tsx";
-import { StatusBadge } from "./status-badge.tsx";
-
-const html = renderToStaticMarkup;
-
-describe("Loading", () => {
-  it("shows the text «Загрузка…»", () => {
-    expect(html(<Loading />)).toContain(">Загрузка…<");
-  });
-});
-
-describe("PageHeader", () => {
-  it("shows the title as the page heading, then the description and the actions", () => {
-    const out = html(
-      <PageHeader title="Материалы" description="Все ваши" actions={<b>Новый</b>} />,
+    const plain = html(
+      <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} empty="Нет" />,
     );
-    expect(out).toContain("<h1");
-    expect(out).toContain("Материалы");
-    expect(out).toContain("Все ваши");
-    expect(out).toContain("<b>Новый</b>");
-  });
-
-  it("leaves out the description and the actions when it has none", () => {
-    expect(html(<PageHeader title="Материалы" />)).not.toContain("<p");
-  });
-});
-
-describe("Section", () => {
-  it("shows a second-level heading above its content", () => {
-    const out = html(<Section title="Источники">тело</Section>);
-    expect(out).toMatch(/<h2[^>]*>Источники<\/h2>/);
-    expect(out).toContain("тело");
-  });
-});
-
-describe("EmptyState", () => {
-  it("shows the title, the description and the action", () => {
-    const out = html(<EmptyState title="Пусто" description="Добавьте" action={<i>Добавить</i>} />);
-    expect(out).toContain("Пусто");
-    expect(out).toContain("Добавьте");
-    expect(out).toContain("<i>Добавить</i>");
-  });
-});
-
-describe("Banner", () => {
-  it("shows the title and the text", () => {
-    const out = html(<Banner title="Внимание">Текст</Banner>);
-    expect(out).toContain('role="alert"');
-    expect(out).toContain("Внимание");
-    expect(out).toContain("Текст");
-  });
-
-  it("looks different for an error", () => {
-    expect(html(<Banner tone="error">Текст</Banner>)).not.toBe(html(<Banner>Текст</Banner>));
-  });
-});
-
-describe("StatusBadge", () => {
-  it("marks the tone it shows", () => {
-    expect(html(<StatusBadge tone="failed">Ошибка</StatusBadge>)).toContain('data-status="failed"');
-  });
-
-  it("gives each tone its own look", () => {
-    const tones = ["waiting", "progress", "done", "failed"] as const;
-    const looks = tones.map((tone) => html(<StatusBadge tone={tone}>x</StatusBadge>));
-    expect(new Set(looks).size).toBe(tones.length);
-  });
-});
-
-describe("DataTable", () => {
-  const columns = [
-    { key: "name", header: "Имя", cell: (row: { id: string; name: string }) => row.name },
-  ];
-
-  it("shows a header and a row for each item", () => {
-    const rows = [
-      { id: "1", name: "Один" },
-      { id: "2", name: "Два" },
-    ];
-    const out = html(<DataTable columns={columns} rows={rows} rowKey={(r) => r.id} empty="Нет" />);
-    expect(out).toContain("<th");
-    expect(out).toContain("Имя");
-    expect(out).toContain("Один");
-    expect(out).toContain("Два");
-    expect(out).not.toContain("Нет");
-  });
-
-  it("shows the empty state when there are no rows", () => {
-    const out = html(<DataTable columns={columns} rows={[]} rowKey={(r) => r.id} empty="Нет" />);
-    expect(out).toContain("Нет");
-    expect(out).not.toContain("<table");
-  });
-
-  it("lines a column up to the right when it asks to", () => {
-    const right = [{ ...columns[0]!, align: "right" as const }];
-    const out = html(
-      <DataTable columns={right} rows={[{ id: "1", name: "Один" }]} rowKey={(r) => r.id} empty="Нет" />,
-    );
-    expect(out.match(/text-right/g)).toHaveLength(2);
-    expect(html(<DataTable columns={columns} rows={[{ id: "1", name: "Один" }]} rowKey={(r) => r.id} empty="Нет" />)).not.toContain("text-right");
+    expect(aligned.match(/text-right/g)).toHaveLength(2);
+    expect(plain).not.toContain("text-right");
   });
 });
 

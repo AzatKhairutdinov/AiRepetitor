@@ -11,6 +11,9 @@ type Column<Row> = {
   align?: "left" | "right";
 };
 
+const alignClass = (column: { align?: "left" | "right" }) =>
+  column.align === "right" ? "text-right" : undefined;
+
 function DataTable<Row>({
   columns,
   rows,
@@ -30,7 +33,7 @@ function DataTable<Row>({
       <TableHeader>
         <TableRow>
           {columns.map((column) => (
-            <TableHead key={column.key} className={column.align === "right" ? "text-right" : undefined}>
+            <TableHead key={column.key} className={alignClass(column)}>
               {column.header}
             </TableHead>
           ))}
@@ -40,7 +43,7 @@ function DataTable<Row>({
         {rows.map((row) => (
           <TableRow key={rowKey(row)}>
             {columns.map((column) => (
-              <TableCell key={column.key} className={column.align === "right" ? "text-right" : undefined}>
+              <TableCell key={column.key} className={alignClass(column)}>
                 {column.cell(row)}
               </TableCell>
             ))}
