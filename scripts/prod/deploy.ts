@@ -57,7 +57,8 @@ interface DecideInput {
 /** Whether the newest commit on main goes to production now. */
 export async function decide(input: DecideInput): Promise<Decision> {
   const { head } = input;
-  if (input.deployed.includes(head)) return { deploy: false, reason: `${head} is deployed already` };
+  if (input.deployed.includes(head))
+    return { deploy: false, reason: `${head} is deployed already` };
   if (input.failed.includes(head)) {
     return {
       deploy: false,

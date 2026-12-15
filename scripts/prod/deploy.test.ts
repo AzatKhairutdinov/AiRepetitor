@@ -83,9 +83,12 @@ describe("decide", () => {
     expect((await decide(input("success"))).deploy).toBe(true);
   });
 
-  it.each(["failed", "pending", "none"] as const)("does not deploy when the check is %s", async (state) => {
-    expect((await decide(input(state))).deploy).toBe(false);
-  });
+  it.each(["failed", "pending", "none"] as const)(
+    "does not deploy when the check is %s",
+    async (state) => {
+      expect((await decide(input(state))).deploy).toBe(false);
+    },
+  );
 
   it("does not deploy a commit that is deployed already, and does not ask GitHub", async () => {
     const decision = await decide({
