@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { Field, FieldLabel } from "@/components/ui/field.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Banner } from "@/components/kit/banner.tsx";
-import { ListPage } from "@/components/kit/list-page.tsx";
+import { CentredPage } from "@/components/kit/centred-page.tsx";
 import { authClient } from "../auth.ts";
 
 export function SignIn() {
@@ -23,7 +23,7 @@ export function SignIn() {
   }
 
   return (
-    <ListPage title={mode === "signIn" ? "Вход" : "Регистрация"} className="max-w-sm">
+    <CentredPage title={mode === "signIn" ? "Вход" : "Регистрация"}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <Field>
           <FieldLabel htmlFor="sign-in-email">Почта</FieldLabel>
@@ -46,19 +46,17 @@ export function SignIn() {
             required
           />
         </Field>
-        <Button type="submit" className="self-start">
-          {mode === "signIn" ? "Войти" : "Зарегистрироваться"}
-        </Button>
+        <Button type="submit">{mode === "signIn" ? "Войти" : "Зарегистрироваться"}</Button>
       </form>
       {error && <Banner tone="error">{error}</Banner>}
       <Button
         type="button"
         variant="link"
-        className="self-start"
+        className="self-center"
         onClick={() => setMode(mode === "signIn" ? "signUp" : "signIn")}
       >
         {mode === "signIn" ? "Нет аккаунта? Зарегистрироваться" : "Уже есть аккаунт? Войти"}
       </Button>
-    </ListPage>
+    </CentredPage>
   );
 }

@@ -26,6 +26,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 ## Own parts (`components/kit`)
 
 - `Banner` (`kit/banner.tsx`): A notice above or inside a screen, with an optional title, in an info or an error look.
+- `CentredPage` (`kit/centred-page.tsx`): A screen in the middle of the page: the product name and its line above a card with the content.
 - `DataTable` (`kit/data-table.tsx`): A table of rows from a list of columns; with no rows it shows an empty state instead.
 - `DetailPage` (`kit/detail-page.tsx`): The template of a detail screen: a header with the state of the thing, the sections and an optional side column.
 - `EmptyState` (`kit/empty-state.tsx`): A message for a list or a page with nothing in it, with an optional action that fills it.
