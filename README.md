@@ -57,6 +57,7 @@ Production runs on the product owner's Mac with Docker Compose. It serves the we
 ### First start
 
 1. Install Docker Desktop and [mise](https://mise.jdx.dev). In Docker Desktop, turn on "Start Docker Desktop when you sign in to your computer".
+
 2. Create the secrets file. The file stays outside the repository, and only you can read it:
 
    ```sh
@@ -66,7 +67,9 @@ Production runs on the product owner's Mac with Docker Compose. It serves the we
    ```
 
 3. Fill in `~/.config/airepetitor/prod.env`. Make `BETTER_AUTH_SECRET` and `WORKER_TOKEN` with `openssl rand -hex 32`. Take `DEEPINFRA_API_KEY` from your DeepInfra account. Set `BETTER_AUTH_URL` and `BETTER_AUTH_TRUSTED_ORIGINS` as the section "Адрес" says.
+
 4. Start production with `mise run prod:up`. Docker pulls the images, which takes a few minutes the first time.
+
 5. Check it with `mise run prod:status`. When the app is "healthy", open the address and create the first account.
 
 The images are `ghcr.io/azatkhairutdinov/airepetitor-app` and `ghcr.io/azatkhairutdinov/airepetitor-worker`. They are public, so no login is needed. The tags are `main` (the newest) and `sha-<commit>`. This tag format is an assumption until the operator confirms what the publishing workflow makes.
@@ -110,7 +113,9 @@ docker compose -f deploy/compose.yaml exec -w /app/apps/api app /app/node_module
 Every day at 03:15 the backup service writes `airepetitor-<time>.tar.gz` into `~/Backups/airepetitor` and keeps the 14 newest days. For the seconds of the copy it stops the app.
 
 1. List the copies with `ls ~/Backups/airepetitor`.
+
 2. Stop the app and the worker with `docker compose -f deploy/compose.yaml stop app worker`.
+
 3. Put the copy back. Replace the name in `ARCHIVE`. The command first saves the data it replaces as `before-restore-<time>.tar.gz` in the same folder. Remove that file yourself when you no longer need it.
 
    ```sh
@@ -149,6 +154,7 @@ Do not delete `prod.env`: its `BETTER_AUTH_SECRET` signs sessions and file links
 Do this once, if the Mac still runs the old installation (launchd services and the folder `~/Library/Application Support/AiRepetitor/state`). The move copies the data and leaves the old folder, so you can go back. Choose a time when nobody works in the app.
 
 1. Prepare the secrets as in steps 2 and 3 of the first start. Copy `BETTER_AUTH_SECRET`, `WORKER_TOKEN` and `DEEPINFRA_API_KEY` from `~/.config/airepetitor/prod.vars` into `prod.env`. Use the same `BETTER_AUTH_SECRET`, or all sessions and file links stop working. Do not change `prod.vars`.
+
 2. Stop the old services. A leftover old service would hold port 8080 or run a second worker.
 
    ```sh
@@ -170,6 +176,7 @@ Do this once, if the Mac still runs the old installation (launchd services and t
    ```
 
 4. Set the address as the section "Адрес" says, then run `mise run prod:up`.
+
 5. Check: `mise run prod:status` shows a healthy app, and `curl http://localhost:8080/health` answers. Open `http://repetitor.local:8080` and sign in with an account you had before.
 
 The old folders (`state`, `backups`, `releases` and the logs) stay on disk. Delete them yourself when production has run well for some weeks. The old daily copies are not in the new format. To use one, copy its `v3` folder into the volume the way step 3 does.
