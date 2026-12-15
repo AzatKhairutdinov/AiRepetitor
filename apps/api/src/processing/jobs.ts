@@ -33,6 +33,7 @@ import { type ModelCallRecord, costStatements } from "./costs.ts";
 import { loadPlaybook } from "../playbook.ts";
 import { ASR_PROVIDER_KEY, asrProviderOf } from "../settings.ts";
 import type { Storage } from "../storage.ts";
+import { postMessages } from "./chat.ts";
 import { transitionRow } from "./flowStore.ts";
 import { instanceId } from "./queue.ts";
 
@@ -334,9 +335,17 @@ export async function completeJob(
 
   const ok = body.outcome === "success";
   const wake = () => wakeWorkflow(env, src.materialId, src.id, ok);
+  // The note id comes from the job and attempt, so a repeated report writes it once.
+  const noteFallback = () =>
+    ok && body.speechFallback
+      ? postMessages(env, src.materialId, `speech-fallback:${jobId}:${body.attempt}`, [
+          { kind: "Речь прочитана запасным способом" },
+        ])
+      : Promise.resolve();
 
   // A retry of a complete that was already recorded: only wake the Workflow again.
   if (row.attempts === body.attempt && row.state === (ok ? "extracted" : "failed")) {
+    await noteFallback();
     await wake();
     return "ok";
   }
@@ -389,6 +398,7 @@ export async function completeJob(
       : []),
   ]);
 
+  await noteFallback();
   await wake();
   return "ok";
 }

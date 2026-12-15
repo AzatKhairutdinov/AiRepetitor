@@ -12,6 +12,8 @@ const TOKEN_PRICES: Readonly<Record<string, { input: number; output: number }>> 
 const MINUTE_PRICES: Readonly<Record<string, number>> = {
   "openai/whisper-large-v3-turbo": 0.0002,
   "openai/whisper-large-v3": 0.00045,
+  // The engine runs inside the worker, so a minute costs nothing.
+  tinyasr: 0,
 };
 
 /** Cost of one token-priced call in millionths of a dollar. Unknown models cost 0 and are logged. */

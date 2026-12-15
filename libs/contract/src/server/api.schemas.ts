@@ -97,6 +97,8 @@ export interface CompleteJobRequest {
   method?: string;
   /** Success, audio and video: the audio track was saved through `writeAudio`. */
   audioSaved?: boolean;
+  /** Success, audio and video: the backup speech path read the recording, so the text may hold mistakes; the Learner is told in the Chat. */
+  speechFallback?: boolean;
   /** Failure: a machine-readable code. */
   code?: string;
   /** Failure: the reason in Russian, shown to the Learner. */

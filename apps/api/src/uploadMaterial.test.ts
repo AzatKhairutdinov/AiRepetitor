@@ -721,6 +721,59 @@ describe("Worker protocol", () => {
     }
   });
 
+  it("tells the Learner in the Chat when the backup speech path read a recording, once, and prices it at 0", async () => {
+    const warn = vi.spyOn(console, "warn");
+    const learner = await signUp({ team: true });
+    const materialId = await upload(
+      learner,
+      await profileOf(learner, "sr"),
+      ["a.mp3", "b.mp3"],
+      "",
+    );
+    const NOTE = "Запись расшифрована запасным способом — в тексте возможны неточности.";
+    const report = async (job: Job, extra: Record<string, unknown>) => {
+      const put = await app.request(pathOf(job.writeText.url), putInit(job.writeText.headers), env);
+      expect(put.status).toBeLessThan(300);
+      return workerCall(`/worker/jobs/${job.jobId}/complete`, {
+        attempt: job.attempt,
+        outcome: "success",
+        method: "tinyasr",
+        ...extra,
+      });
+    };
+
+    const first = (await claim())!;
+    const marked = {
+      speechFallback: true,
+      usage: [{ model: "tinyasr", audioMinutes: 2 }],
+    };
+    expect((await report(first, marked)).status).toBe(204);
+    // The worker repeats its report after a lost answer: still one note.
+    expect((await report(first, marked)).status).toBe(204);
+    // A recording read the usual way: no note, and a report with no field is accepted as before.
+    const second = (await claim())!;
+    expect((await report(second, { usage: [{ model: "tinyasr", audioMinutes: 1 }] })).status).toBe(
+      204,
+    );
+    await workflows.settle();
+
+    const chat = await chatOf(learner, materialId);
+    expect(chat.filter((text) => text === NOTE)).toHaveLength(1);
+    expect(chat.filter((text) => text.includes("запасным"))).toHaveLength(1);
+
+    // The Learner never sees the provider name.
+    expect(chat.join("\n")).not.toMatch(/tinyasr/i);
+
+    // The price table knows the model: 0 dollars, and no "unknown model" warning.
+    const { items } = await learner.json<MaterialCostList>("/team/costs");
+    const calls = items.find((m) => m.materialId === materialId)!.calls;
+    const speech = calls.filter((c) => c.model === "tinyasr");
+    expect(speech).toHaveLength(2);
+    for (const c of speech) expect(c.costMicroUsd).toBe(0);
+    expect(warn.mock.calls.filter((args) => args[0] === "No minute price for model")).toEqual([]);
+    warn.mockRestore();
+  });
+
   it("answers 426 to another protocol version", async () => {
     const res = await workerCall("/worker/claim", { kinds: ["document"] }, "1");
     expect(res.status).toBe(426);
