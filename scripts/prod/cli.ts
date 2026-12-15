@@ -160,7 +160,6 @@ switch (command) {
     console.log(`${decision.build ? "build" : "skip"} ${decision.reason}`);
     break;
   }
-
   // team-grant-sql <email>: prints the command text, or refuses with exit code 1
   case "team-grant-sql":
     try {
