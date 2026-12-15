@@ -119,3 +119,16 @@ run = ["rm -rf apps/api/.wrangler/state", "mise run db:migrate"]
 description = "Regenerate Better Auth tables (then run db:generate)"
 dir = "apps/api"
 run = "pnpm dlx auth@1.7.27 generate --config src/auth.cli.ts --output src/db/auth-schema.ts -y"
+
+# --- Production on this Mac (macOS) ------------------------------------------
+[tasks."prod:install"]
+description = "Install production: folders, secrets, worker and the API and name services (macOS)"
+run = "bash scripts/prod/install.sh"
+
+[tasks."prod:status"]
+description = "Show the production services, version, health, last deploy, newest copy and address"
+run = "bash scripts/prod/status.sh"
+
+[tasks."prod:uninstall"]
+description = "Stop the production services and remove their agents; all data stays"
+run = "bash scripts/prod/uninstall.sh"
