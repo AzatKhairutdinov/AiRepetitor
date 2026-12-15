@@ -14,6 +14,7 @@ import { backupNames, backupsToRemove, chooseBackup } from "./backups.ts";
 import { checkRunState, decide, parseList, parseRemote, releasesToRemove } from "./deploy.ts";
 import type { CheckState } from "./deploy.ts";
 import { buildPlist } from "./plist.ts";
+import { reportAccount, teamGrantSql } from "./teamGrant.ts";
 import { buildApiVars, buildProdVars, buildWorkerEnv, parseVars } from "./vars.ts";
 import { decideWorkerBuild } from "./worker.ts";
 
@@ -159,6 +160,24 @@ switch (command) {
     console.log(`${decision.build ? "build" : "skip"} ${decision.reason}`);
     break;
   }
+  // team-grant-sql <email>: prints the command text, or refuses with exit code 1
+  case "team-grant-sql":
+    try {
+      console.log(teamGrantSql(arg(0)));
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(1);
+    }
+    break;
+  // team-grant-report <email> <wrangler json file>: prints the account, or refuses with exit code 1
+  case "team-grant-report":
+    try {
+      console.log(reportAccount(read(arg(1)), arg(0)));
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(1);
+    }
+    break;
   default:
     console.error(`unknown command: ${command ?? ""}`);
     process.exit(2);

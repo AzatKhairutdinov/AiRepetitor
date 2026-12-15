@@ -133,6 +133,10 @@ run = "bash scripts/prod/deploy.sh"
 description = "Show the production services, version, health, last deploy, newest copy and address"
 run = "bash scripts/prod/status.sh"
 
+[tasks."prod:team:grant"]
+description = "Give an account the Team role in production: mise run prod:team:grant <email> (macOS)"
+run = "bash scripts/prod/team-grant.sh"
+
 [tasks."prod:restore"]
 description = "List the daily copies, or put one back: mise run prod:restore [folder]"
 run = "bash scripts/prod/restore.sh"
