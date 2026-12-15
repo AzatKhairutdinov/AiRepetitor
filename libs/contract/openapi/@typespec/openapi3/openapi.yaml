@@ -593,6 +593,59 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotFoundError'
+  /team/settings/asr-provider:
+    get:
+      operationId: TeamSettings_getAsrProvider
+      description: The provider the worker is told to use for audio and video; Whisper when nothing was saved.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsrProviderSetting'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+    put:
+      operationId: TeamSettings_setAsrProvider
+      description: Saves the provider; the worker reads it with the next claimed job, with no restart.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsrProviderSetting'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AsrProviderSetting'
   /worker/claim:
     post:
       operationId: Worker_claimJob
@@ -686,6 +739,20 @@ paths:
               $ref: '#/components/schemas/CompleteJobRequest'
 components:
   schemas:
+    AsrProvider:
+      type: string
+      enum:
+        - whisper
+        - tinyasr
+      description: Which engine turns recordings into text.
+    AsrProviderSetting:
+      type: object
+      required:
+        - provider
+      properties:
+        provider:
+          $ref: '#/components/schemas/AsrProvider'
+      description: The Team's choice of the speech-recognition provider; Whisper until the Team saves another.
     BadRequestError:
       type: object
       required:
@@ -757,6 +824,9 @@ components:
         audioSaved:
           type: boolean
           description: 'Success, audio and video: the audio track was saved through `writeAudio`.'
+        speechFallback:
+          type: boolean
+          description: 'Success, audio and video: the backup speech path read the recording, so the text may hold mistakes; the Learner is told in the Chat.'
         code:
           type: string
           description: 'Failure: a machine-readable code.'
@@ -1743,6 +1813,14 @@ components:
         visionPrompt:
           type: string
           description: "PDF and images only: the vision model instruction from the Processing's Playbook edition."
+        language:
+          allOf:
+            - $ref: '#/components/schemas/LanguageCode'
+          description: 'Audio and video only: the language of the Profile of the Material, to hint the speech model.'
+        asrProvider:
+          allOf:
+            - $ref: '#/components/schemas/AsrProvider'
+          description: 'Audio and video only: the speech-recognition provider the Team chose when the job was claimed.'
       description: One Source to extract, leased to the worker until `leaseExpiresAt`.
     WriteLink:
       type: object

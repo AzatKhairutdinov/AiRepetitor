@@ -107,6 +107,7 @@ model {
   webApp -> react 'рисует экраны'
   workerApp -> deepinfra 'читает фото и расшифровывает речь'
   workerApp -> xberg 'читает документы'
+  workerApp -> tinyasr 'расшифровывает речь офлайн'
   workerApp -> pdfium 'читает PDF и рисует страницы'
   workerApp -> ffmpeg 'берёт звук из записей'
   contractLib -> hono 'описывает маршруты'
@@ -121,6 +122,6 @@ views {
     include contractLib, flowsLib, formatsLib
     include hono, drizzle, xstate, react
     include cloudflare.d1, cloudflare.r2, cloudflare.workflows, cloudflare.cronTrigger
-    include deepinfra, betterAuth, xberg, pdfium, ffmpeg
+    include deepinfra, betterAuth, xberg, tinyasr, pdfium, ffmpeg
   }
 }

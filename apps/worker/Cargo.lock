@@ -56,6 +56,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tiny_http",
+ "tinyasr",
  "tokio",
  "xberg",
 ]
@@ -3503,6 +3504,11 @@ dependencies = [
  "httpdate",
  "log",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
+source = "git+https://github.com/dkaraush/tinyasr?rev=169abbc3984a909935e89b4b538fa70844863233#169abbc3984a909935e89b4b538fa70844863233"
 
 [[package]]
 name = "tinystr"

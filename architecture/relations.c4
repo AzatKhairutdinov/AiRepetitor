@@ -41,6 +41,7 @@ model {
   learnerApp.extraction -> pdfium 'читает PDF'
   learnerApp.extraction -> ffmpeg 'берёт звук из записей'
   learnerApp.extraction -> deepinfra.speechModel 'расшифровывает речь'
+  learnerApp.extraction -> tinyasr 'расшифровывает речь офлайн, если Команда выбрала TinyASR'
   learnerApp.extraction -> deepinfra.visionModel 'читает фото и сканы'
 
   // Конспект, Учебник и Чат

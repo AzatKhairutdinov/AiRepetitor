@@ -10,6 +10,7 @@ import { SignIn } from "./screens/SignIn.tsx";
 import { SourceTextView } from "./screens/SourceTextView.tsx";
 import { TeamCosts } from "./screens/TeamCosts.tsx";
 import { TeamFlows } from "./screens/TeamFlows.tsx";
+import { TeamSettings } from "./screens/TeamSettings.tsx";
 import { TextbookScreen } from "./screens/TextbookScreen.tsx";
 import { ShellRoute } from "./screens/ShellRoute.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
@@ -30,6 +31,7 @@ export function App() {
       <Route element={<ShellRoute />}>
         <Route path="/team/flows" element={<TeamFlows />} />
         <Route path="/team/costs" element={<TeamCosts />} />
+        <Route path="/team/settings" element={<TeamSettings />} />
         <Route
           path="/team/map"
           element={
