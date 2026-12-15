@@ -30,6 +30,8 @@ import { teamGetChecksHandlers } from '../../../../apps/api/src/handlers/teamGet
 import { teamListCostsHandlers } from '../../../../apps/api/src/handlers/teamListCosts';
 import { teamListFlowsHandlers } from '../../../../apps/api/src/handlers/teamListFlows';
 import { teamGetTextbookEditHandlers } from '../../../../apps/api/src/handlers/teamGetTextbookEdit';
+import { teamSettingsGetAsrProviderHandlers } from '../../../../apps/api/src/handlers/teamSettingsGetAsrProvider';
+import { teamSettingsSetAsrProviderHandlers } from '../../../../apps/api/src/handlers/teamSettingsSetAsrProvider';
 import { workerClaimJobHandlers } from '../../../../apps/api/src/handlers/workerClaimJob';
 import { workerCompleteJobHandlers } from '../../../../apps/api/src/handlers/workerCompleteJob';
 
@@ -141,6 +143,18 @@ const app = new Hono()
  */
 
   .get('/team/materials/:materialId/textbook-edit', ...teamGetTextbookEditHandlers)
+
+/**
+ * The provider the worker is told to use for audio and video; Whisper when nothing was saved.
+ */
+
+  .get('/team/settings/asr-provider', ...teamSettingsGetAsrProviderHandlers)
+
+/**
+ * Saves the provider; the worker reads it with the next claimed job, with no restart.
+ */
+
+  .put('/team/settings/asr-provider', ...teamSettingsSetAsrProviderHandlers)
 
 /**
  * Leases the next job; 204 when there is none.

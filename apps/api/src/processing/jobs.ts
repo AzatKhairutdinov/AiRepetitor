@@ -10,18 +10,28 @@ import {
   sourceExtraction,
 } from "@airepetitor/flows";
 import { isMedia } from "@airepetitor/formats";
-import { and, asc, eq, inArray, lt, or } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type {
   CompleteJobRequest,
+  LanguageCode,
   SourceKind,
   WorkerJob,
 } from "../../../../libs/contract/src/server/api.schemas.ts";
-import { flowTransition, job, material, source, sourceText } from "../db/schema.ts";
+import {
+  flowTransition,
+  job,
+  material,
+  profile,
+  setting,
+  source,
+  sourceText,
+} from "../db/schema.ts";
 import type { Env } from "../env.ts";
 import { usageCostMicroUsd } from "../models/prices.ts";
 import { type ModelCallRecord, costStatements } from "./costs.ts";
 import { loadPlaybook } from "../playbook.ts";
+import { ASR_PROVIDER_KEY, asrProviderOf } from "../settings.ts";
 import type { Storage } from "../storage.ts";
 import { transitionRow } from "./flowStore.ts";
 import { instanceId } from "./queue.ts";
@@ -217,15 +227,25 @@ export async function claimJob(
   // A few tries in case another worker takes the same job between select and update,
   // or the oldest job turns out to have used up its leases.
   for (let i = 0; i < 5; i++) {
+    // The Profile language and the Team's speech provider come with the same select: no extra call.
     const [found] = await d
-      .select({ job, source })
+      .select({
+        job,
+        source,
+        language: profile.language,
+        asrProvider: sql<
+          string | null
+        >`(select ${setting.value} from ${setting} where ${setting.key} = ${ASR_PROVIDER_KEY})`,
+      })
       .from(job)
       .innerJoin(source, eq(source.id, job.id))
+      .innerJoin(material, eq(material.id, source.materialId))
+      .innerJoin(profile, eq(profile.id, material.profileId))
       .where(available)
       .orderBy(asc(job.createdAt))
       .limit(1);
     if (!found) return null;
-    const { job: candidate, source: src } = found;
+    const { job: candidate, source: src, language, asrProvider } = found;
 
     const expired = candidate.state === "leased";
     const requeued = expired ? step(candidate, { type: "LEASE_EXPIRED" }).to : persisted(candidate);
@@ -283,6 +303,8 @@ export async function claimJob(
       ...(isMedia(kind)
         ? {
             writeAudio: await storage.writeLink(audioKey(src.materialId, src.id), "audio/ogg", ttl),
+            language: language as LanguageCode,
+            asrProvider: asrProviderOf(asrProvider),
           }
         : {}),
       ...(VISION_KINDS.includes(kind)

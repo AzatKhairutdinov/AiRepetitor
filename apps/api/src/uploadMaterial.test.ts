@@ -477,6 +477,8 @@ async function signUp({ team = false } = {}): Promise<Learner> {
   return { call, json: async (path, init) => (await call(path, init)).json() };
 }
 
+const put = (body: unknown): RequestInit => ({ method: "PUT", body: JSON.stringify(body) });
+
 const post = (body?: unknown): RequestInit => ({
   method: "POST",
   ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -495,11 +497,16 @@ const pathOf = (url: string) => {
 };
 
 /** Creates a Material, PUTs every file and confirms the upload; Processing starts or queues. */
-async function upload(learner: Learner, profileId: string, files: string[]) {
+async function upload(
+  learner: Learner,
+  profileId: string,
+  files: string[],
+  mimeType = "text/plain",
+) {
   const res = await learner.call(
     `/profiles/${profileId}/materials`,
     post({
-      sources: files.map((fileName) => ({ fileName, mimeType: "text/plain", size: BODY_BYTES })),
+      sources: files.map((fileName) => ({ fileName, mimeType, size: BODY_BYTES })),
     }),
   );
   expect(res.status).toBe(201);
@@ -677,6 +684,41 @@ describe("Worker protocol", () => {
     // The select with the Source, and the batch with every write.
     expect(roundTrips() - beforeComplete).toBe(2);
     await workflows.settle();
+  });
+
+  it("adds the Profile language and the speech provider to audio jobs only", async () => {
+    // One Material with two recordings and a document: one Processing for the whole test.
+    const learner = await signUp();
+    const team = await signUp({ team: true });
+    await upload(learner, await profileOf(learner, "sr"), ["a.mp3", "b.mp3", "lesson.txt"], "");
+    const claimKind = async (kind: string) => {
+      const res = await workerCall("/worker/claim", { kinds: [kind] });
+      expect(res.status).toBe(200);
+      return (await res.json()) as Job;
+    };
+    try {
+      // No provider saved: Whisper.
+      const first = await claimKind("audio");
+      expect(first).toMatchObject({ kind: "audio", language: "sr", asrProvider: "whisper" });
+
+      // The next claim sees the change at once, with no restart.
+      const saved = await team.call("/team/settings/asr-provider", put({ provider: "tinyasr" }));
+      expect(saved.status).toBe(200);
+      const second = await claimKind("audio");
+      expect(second).toMatchObject({ language: "sr", asrProvider: "tinyasr" });
+
+      const document = await claimKind("document");
+      expect(document.kind).toBe("document");
+      expect(document).not.toHaveProperty("language");
+      expect(document).not.toHaveProperty("asrProvider");
+
+      for (const job of [first, second, document]) {
+        expect((await complete(job, "success")).status).toBe(204);
+      }
+      await workflows.settle();
+    } finally {
+      await env.DB.prepare("DELETE FROM setting").run();
+    }
   });
 
   it("answers 426 to another protocol version", async () => {
@@ -1385,5 +1427,47 @@ describe("Команда", () => {
     expect((await learner.call("/team/flows")).status).toBe(403);
     expect((await learner.call("/team/checks")).status).toBe(403);
     expect((await learner.call("/team/costs")).status).toBe(403);
+  });
+
+  describe("Провайдер расшифровки речи", () => {
+    const PATH = "/team/settings/asr-provider";
+    let team: Learner;
+    let learner: Learner;
+    beforeAll(async () => {
+      team = await signUp({ team: true });
+      learner = await signUp();
+    });
+    afterEach(async () => {
+      await env.DB.prepare("DELETE FROM setting").run();
+    });
+
+    it("is Whisper on a database with no saved value", async () => {
+      expect(await team.json(PATH)).toEqual({ provider: "whisper" });
+    });
+
+    it("returns the saved provider on the next read", async () => {
+      const saved = await team.call(PATH, put({ provider: "tinyasr" }));
+      expect(saved.status).toBe(200);
+      expect(await saved.json()).toEqual({ provider: "tinyasr" });
+      expect(await team.json(PATH)).toEqual({ provider: "tinyasr" });
+      await team.call(PATH, put({ provider: "whisper" }));
+      expect(await team.json(PATH)).toEqual({ provider: "whisper" });
+    });
+
+    it("refuses a provider it does not know", async () => {
+      expect((await team.call(PATH, put({ provider: "other" }))).status).toBe(400);
+      expect(await team.json(PATH)).toEqual({ provider: "whisper" });
+    });
+
+    it("answers 401 without a session", async () => {
+      expect((await app.request(PATH, {}, env)).status).toBe(401);
+      expect((await app.request(PATH, put({ provider: "tinyasr" }), env)).status).toBe(401);
+    });
+
+    it("answers 403 to a Learner without the role and keeps the value", async () => {
+      expect((await learner.call(PATH)).status).toBe(403);
+      expect((await learner.call(PATH, put({ provider: "tinyasr" }))).status).toBe(403);
+      expect(await team.json(PATH)).toEqual({ provider: "whisper" });
+    });
   });
 });

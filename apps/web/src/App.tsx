@@ -9,6 +9,7 @@ import { SignIn } from "./screens/SignIn.tsx";
 import { SourceTextView } from "./screens/SourceTextView.tsx";
 import { TeamCosts } from "./screens/TeamCosts.tsx";
 import { TeamFlows } from "./screens/TeamFlows.tsx";
+import { TeamSettings } from "./screens/TeamSettings.tsx";
 import { TextbookScreen } from "./screens/TextbookScreen.tsx";
 
 export function App() {
@@ -23,6 +24,7 @@ export function App() {
       <Route path="/languages" element={<ChooseLanguage />} />
       <Route path="/team/flows" element={<TeamFlows />} />
       <Route path="/team/costs" element={<TeamCosts />} />
+      <Route path="/team/settings" element={<TeamSettings />} />
       <Route path="/profiles/:profileId" element={<ProfileLayout />}>
         <Route index element={<ProfileHome />} />
         <Route path="textbook" element={<TextbookScreen />} />
