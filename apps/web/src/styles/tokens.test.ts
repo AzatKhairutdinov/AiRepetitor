@@ -6,6 +6,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 const tokens = read("./tokens.css");
 const code = tokens.replace(/\/\*[\s\S]*?\*\//g, "");
 const teamFlows = read("../screens/TeamFlows.tsx");
+const mapColours = read("../../../../architecture/specification.c4");
 
 /** The `--name: value` pairs of one CSS block. */
 function declarations(block: string): Map<string, string> {
@@ -19,8 +20,8 @@ const dark = declarations(
   /@media screen and \(prefers-color-scheme: dark\) \{\s*:root \{([^}]*)\}/.exec(code)![1],
 );
 
-/** The relative luminance (WCAG) of an `oklch(L C H)` colour, clipped to sRGB. */
-function luminance(color: string): number {
+/** The linear sRGB channels of an `oklch(L C H)` colour, clipped to the sRGB range. */
+function linearRgb(color: string): number[] {
   const match = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(color);
   if (!match) throw new Error(`Not an oklch colour: ${color}`);
   const [lightness, chroma, hue] = match.slice(1).map(Number);
@@ -29,12 +30,28 @@ function luminance(color: string): number {
   const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const [r, g, bl] = [
+  return [
     4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
     -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
     -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
   ].map((c) => Math.min(1, Math.max(0, c)));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+}
+
+/** The relative luminance (WCAG) of an `oklch(L C H)` colour, clipped to sRGB. */
+function luminance(color: string): number {
+  const [r, g, b] = linearRgb(color);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** The `#rrggbb` form of an `oklch(L C H)` colour, for tools that take no oklch. */
+function hex(color: string): string {
+  const channel = (c: number) => {
+    const gamma = c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+    return Math.round(gamma * 255)
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return `#${linearRgb(color).map(channel).join("")}`;
 }
 
 function contrast(a: string, b: string): number {
@@ -90,6 +107,15 @@ describe("light tokens", () => {
     }
     expect(teamFlows).not.toMatch(/#[0-9a-f]{3,6}\b/i);
     expect(teamFlows).not.toContain("style=");
+  });
+});
+
+describe("the system map", () => {
+  it("takes its colours from the light tokens", () => {
+    // Each colour of architecture/specification.c4 names its token in a trailing comment.
+    const colours = [...mapColours.matchAll(/^\s*color [\w-]+ (#[0-9a-f]{6}) \/\/ (--[\w-]+)$/gm)];
+    expect(colours.length).toBeGreaterThan(0);
+    for (const [, value, token] of colours) expect(value, token).toBe(hex(light.get(token)!));
   });
 });
 

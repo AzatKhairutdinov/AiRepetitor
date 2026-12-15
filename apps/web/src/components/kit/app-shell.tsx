@@ -66,6 +66,9 @@ function AppShell({
                     <NavigationMenuLink asChild>
                       <Link to="/team/costs">Цена обработки</Link>
                     </NavigationMenuLink>
+                    <NavigationMenuLink asChild>
+                      <Link to="/team/map">Карта системы</Link>
+                    </NavigationMenuLink>
                   </NavigationMenuContent>
                 </NavigationMenuItem>
               )}
