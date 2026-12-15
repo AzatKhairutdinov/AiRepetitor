@@ -7,7 +7,8 @@
 import type { Context, Env } from 'hono';
 
 import type {
-ClaimJobRequest,
+AsrProviderSetting,
+  ClaimJobRequest,
   CompleteJobRequest,
   CreateMaterialRequest,
   CreateProfileRequest
@@ -90,6 +91,8 @@ export type TeamGetTextbookEditContext<E extends Env = any> = Context<E, '/team/
  }, }, out: { param: {
  materialId: string,
  }, } }>
+export type TeamSettingsGetAsrProviderContext<E extends Env = any> = Context<E, '/team/settings/asr-provider'>
+export type TeamSettingsSetAsrProviderContext<E extends Env = any> = Context<E, '/team/settings/asr-provider', { in: { json: AsrProviderSetting, }, out: { json: AsrProviderSetting, } }>
 export type WorkerClaimJobContext<E extends Env = any> = Context<E, '/worker/claim', { in: { json: ClaimJobRequest, }, out: { json: ClaimJobRequest, } }>
 export type WorkerCompleteJobContext<E extends Env = any> = Context<E, '/worker/jobs/:jobId/complete', { in: { param: {
  jobId: string,

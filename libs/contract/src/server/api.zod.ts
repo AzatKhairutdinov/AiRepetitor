@@ -447,6 +447,20 @@ export const TeamGetTextbookEditResponse = zod.object({
 }).describe('One edit of the Textbook after one Digest. Empty lists: nothing to add.')
 
 
+export const TeamSettingsGetAsrProviderResponse = zod.object({
+  "provider": zod.enum(['whisper', 'tinyasr']).describe('Which engine turns recordings into text.')
+}).describe('The Team\'s choice of the speech-recognition provider; Whisper until the Team saves another.')
+
+
+export const TeamSettingsSetAsrProviderBody = zod.object({
+  "provider": zod.enum(['whisper', 'tinyasr']).describe('Which engine turns recordings into text.')
+}).describe('The Team\'s choice of the speech-recognition provider; Whisper until the Team saves another.')
+
+export const TeamSettingsSetAsrProviderResponse = zod.object({
+  "provider": zod.enum(['whisper', 'tinyasr']).describe('Which engine turns recordings into text.')
+}).describe('The Team\'s choice of the speech-recognition provider; Whisper until the Team saves another.')
+
+
 export const WorkerClaimJobHeader = zod.object({
   "x-worker-protocol": zod.string()
 })
@@ -474,7 +488,9 @@ export const WorkerClaimJobResponse = zod.object({
   "url": zod.string(),
   "headers": zod.record(zod.string(), zod.string()).describe('Headers the PUT must carry.')
 }).describe('A signed link to PUT one object.').optional().describe('Audio and video only: where to PUT the extracted audio track (Opus in Ogg).'),
-  "visionPrompt": zod.string().optional().describe('PDF and images only: the vision model instruction from the Processing\'s Playbook edition.')
+  "visionPrompt": zod.string().optional().describe('PDF and images only: the vision model instruction from the Processing\'s Playbook edition.'),
+  "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.').optional().describe('Audio and video only: the language of the Profile of the Material, to hint the speech model.'),
+  "asrProvider": zod.enum(['whisper', 'tinyasr']).describe('Which engine turns recordings into text.').optional().describe('Audio and video only: the speech-recognition provider the Team chose when the job was claimed.')
 }).describe('One Source to extract, leased to the worker until `leaseExpiresAt`.')
 
 
