@@ -64,15 +64,15 @@ describe("StudyBlock", () => {
     expect(out).toContain('aria-expanded="true"');
     expect(out).toContain("border-group-3");
     expect(out).toContain("тело");
-    expect(out).not.toContain("hidden=");
+    expect(out).toContain('data-state="open"');
   });
 
   it("keeps a folded body in the page and shows it again on paper", () => {
     const out = block(false);
     expect(out).toContain('aria-expanded="false"');
     expect(out).toContain("тело");
-    expect(out).toContain('hidden=""');
-    expect(out).toContain("print:block");
+    expect(out).toContain("data-[state=closed]:hidden");
+    expect(out).toContain("print:block!");
   });
 
   it("writes no inline style", () => {

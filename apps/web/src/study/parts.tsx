@@ -200,8 +200,8 @@ export function StudyBlock({
             {title}
           </CollapsibleTrigger>
         </Text>
-        {/* Kept in the page when folded, so print can show it. */}
-        <CollapsibleContent forceMount className="print:block">
+        {/* Kept in the page when folded, so print can show it. forceMount keeps it mounted but does not hide it: the class does. */}
+        <CollapsibleContent forceMount className="data-[state=closed]:hidden print:block!">
           {children}
         </CollapsibleContent>
       </section>
