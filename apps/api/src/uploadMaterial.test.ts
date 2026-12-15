@@ -187,6 +187,13 @@ class FakeInstance {
     this.onChange();
   }
 
+  /** Steps in flight: an instance that waits for one event may still run another step. */
+  private stepsRunning = 0;
+
+  get busy(): boolean {
+    return this.current === "running" || this.stepsRunning > 0;
+  }
+
   private waiter: {
     type: string;
     resolve: (e: { payload: unknown }) => void;
@@ -197,7 +204,13 @@ class FakeInstance {
   readonly step = {
     do: async (_name: string, a: unknown, b?: unknown) => {
       const fn = (typeof a === "function" ? a : b) as () => Promise<unknown>;
-      return fn();
+      this.stepsRunning += 1;
+      try {
+        return await fn();
+      } finally {
+        this.stepsRunning -= 1;
+        this.onChange();
+      }
     },
     sleep: async (name: string) => {
       this.slept.push(name);
@@ -297,7 +310,7 @@ class FakeWorkflows {
       const all = [...this.instances.values()];
       const broken = all.find((i) => i.state === "errored");
       if (broken) throw broken.error;
-      if (all.some((i) => i.state === "running")) {
+      if (all.some((i) => i.busy)) {
         calm = 0;
         await this.nextChange();
       } else {
