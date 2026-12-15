@@ -1,0 +1,94 @@
+/*
+ * The one place for colours. Change the values here; screens use the names through Tailwind
+ * (`bg-background`, `text-muted-foreground`, …), never a raw colour. Dark values apply only when
+ * the device asks for it, on screen: paper stays light.
+ *
+ * Tailwind here has no base reset (preflight): only the theme and the utilities load.
+ */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* `dark:` follows the device, like the tokens below. There is no `.dark` class and no switch. */
+@custom-variant dark (@media screen and (prefers-color-scheme: dark));
+
+:root {
+  --surface: #ffffff;
+  --card-surface: #ffffff;
+  --ink: #16171c;
+  --mute: #5b5e6b;
+  --line: #e3e4ea;
+  --soft: #f4f5f9;
+  --changed: #c2410c;
+  --on-changed: #ffffff;
+  --focus: #2a6fdb;
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --surface: #16171c;
+    --card-surface: #1d1f26;
+    --ink: #f4f5f9;
+    --mute: #a3a6b4;
+    --line: #34363f;
+    --soft: #262830;
+    --changed: #f68a5c;
+    --on-changed: #16171c;
+    --focus: #689ef3;
+  }
+}
+
+/* The shadcn names, built from the tokens above. They follow the scheme through `var()`. */
+:root {
+  --radius: 0.5rem;
+  --background: var(--surface);
+  --foreground: var(--ink);
+  --card: var(--card-surface);
+  --card-foreground: var(--ink);
+  --popover: var(--card-surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: var(--surface);
+  --secondary: var(--soft);
+  --secondary-foreground: var(--ink);
+  --muted: var(--soft);
+  --muted-foreground: var(--mute);
+  --accent: var(--soft);
+  --accent-foreground: var(--ink);
+  --destructive: var(--changed);
+  --destructive-foreground: var(--on-changed);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--focus);
+}
+
+/* No Tailwind palette: only our colours exist as utilities. */
+@theme {
+  --color-*: initial;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}

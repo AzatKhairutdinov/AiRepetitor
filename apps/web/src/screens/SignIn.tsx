@@ -1,4 +1,9 @@
 import { type FormEvent, useState } from "react";
+import { Button } from "@/components/ui/button.tsx";
+import { Field, FieldLabel } from "@/components/ui/field.tsx";
+import { Input } from "@/components/ui/input.tsx";
+import { Banner } from "@/components/kit/banner.tsx";
+import { CentredPage } from "@/components/kit/centred-page.tsx";
 import { authClient } from "../auth.ts";
 
 export function SignIn() {
@@ -18,29 +23,40 @@ export function SignIn() {
   }
 
   return (
-    <main>
-      <h1>{mode === "signIn" ? "Вход" : "Регистрация"}</h1>
-      <form onSubmit={submit}>
-        <label>
-          Почта{" "}
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        </label>
-        <label>
-          Пароль{" "}
-          <input
+    <CentredPage title={mode === "signIn" ? "Вход" : "Регистрация"}>
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <Field>
+          <FieldLabel htmlFor="sign-in-email">Почта</FieldLabel>
+          <Input
+            id="sign-in-email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="sign-in-password">Пароль</FieldLabel>
+          <Input
+            id="sign-in-password"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             minLength={8}
             required
           />
-        </label>
-        <button type="submit">{mode === "signIn" ? "Войти" : "Зарегистрироваться"}</button>
+        </Field>
+        <Button type="submit">{mode === "signIn" ? "Войти" : "Зарегистрироваться"}</Button>
       </form>
-      {error && <p role="alert">{error}</p>}
-      <button type="button" onClick={() => setMode(mode === "signIn" ? "signUp" : "signIn")}>
+      {error && <Banner tone="error">{error}</Banner>}
+      <Button
+        type="button"
+        variant="link"
+        className="self-center"
+        onClick={() => setMode(mode === "signIn" ? "signUp" : "signIn")}
+      >
         {mode === "signIn" ? "Нет аккаунта? Зарегистрироваться" : "Уже есть аккаунт? Войти"}
-      </button>
-    </main>
+      </Button>
+    </CentredPage>
   );
 }

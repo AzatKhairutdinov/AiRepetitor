@@ -3,53 +3,63 @@
 // описывают сами элементы: products.c4, clients.c4, external.c4, relations.c4, views.c4, engineering.c4.
 
 specification {
+  // Цвета карты: светлые значения токенов из apps/web/src/styles/tokens.css в записи hex.
+  // Тёмную схему LikeC4 считает из них сам. Тест apps/web/src/styles/tokens.test.ts сверяет hex с токеном.
+  color brand #4f39f6 // --brand
+  color group-1 #0066c8 // --group-1
+  color group-3 #00764c // --group-3
+  color group-4 #822cc4 // --group-4
+  color group-6 #8a5f18 // --group-6
+  color group-7 #00717a // --group-7
+  color mute #726a65 // --mute
+
   element product {
     notation 'Продукт'
     style {
       shape rectangle
-      color primary
+      color brand
     }
   }
   element scope {
     notation 'Скоуп'
     style {
       shape rectangle
-      color secondary
+      color group-1
     }
   }
   element core {
     notation 'Общее ядро'
     style {
       shape component
-      color green
+      color group-3
     }
   }
   element client {
     notation 'Клиент'
     style {
       shape person
-      color amber
+      color group-6
     }
   }
   element app {
     notation 'Приложение'
     style {
       shape browser
-      color indigo
+      color group-4
     }
   }
   element lib {
     notation 'Библиотека'
     style {
       shape component
-      color sky
+      color group-7
     }
   }
   element externalModule {
     notation 'Внешний модуль'
     style {
       shape rectangle
-      color muted
+      color mute
     }
   }
 

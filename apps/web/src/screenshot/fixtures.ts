@@ -1,0 +1,310 @@
+// The data of the screenshot tests: fixed, typed from the contract, with English as the language
+// the Learner studies. The same text in every run keeps the saved images from changing.
+import type {
+  Digest,
+  LanguageList,
+  Material,
+  MaterialCostList,
+  MaterialList,
+  MessageList,
+  Profile,
+  ProfileList,
+  SourceText,
+  Textbook,
+  TextbookEntryIds,
+} from "../../../../libs/contract/src/client/api.schemas.ts";
+
+const CREATED = "2026-03-14T09:30:00Z";
+
+export const PROFILE: Profile = {
+  id: "p1",
+  language: "en",
+  name: "Английский",
+  createdAt: "2026-03-01T08:00:00Z",
+};
+
+const SPANISH: Profile = {
+  id: "p2",
+  language: "es",
+  name: "Испанский",
+  createdAt: "2026-03-02T08:00:00Z",
+};
+
+export const PROFILES: ProfileList = { items: [PROFILE, SPANISH] };
+
+export const LANGUAGES: LanguageList = {
+  items: [
+    { code: "en", name: "Английский" },
+    { code: "es", name: "Испанский" },
+    { code: "fr", name: "Французский" },
+    { code: "de", name: "Немецкий" },
+    { code: "it", name: "Итальянский" },
+  ],
+};
+
+export const MATERIAL_ID = "m1";
+
+export const MATERIAL_LIST: MaterialList = {
+  items: [
+    {
+      id: MATERIAL_ID,
+      profileId: PROFILE.id,
+      title: "Past Simple",
+      status: "digestReady",
+      textbookStatus: "done",
+      createdAt: CREATED,
+    },
+    {
+      id: "m2",
+      profileId: PROFILE.id,
+      status: "processing",
+      createdAt: "2026-03-15T18:05:00Z",
+    },
+  ],
+};
+
+export const MATERIAL: Material = {
+  id: MATERIAL_ID,
+  profileId: PROFILE.id,
+  title: "Past Simple",
+  status: "digestReady",
+  textbookStatus: "done",
+  createdAt: CREATED,
+  sources: [
+    {
+      id: "s1",
+      fileName: "lesson-12.pdf",
+      kind: "pdf",
+      mimeType: "application/pdf",
+      size: 1_204_000,
+      status: "extracted",
+    },
+    {
+      id: "s2",
+      fileName: "recording.mp3",
+      kind: "audio",
+      mimeType: "audio/mpeg",
+      size: 8_400_000,
+      durationSeconds: 754,
+      status: "extracted",
+    },
+  ],
+};
+
+export const MESSAGES: MessageList = {
+  items: [
+    {
+      id: "c1",
+      author: "tutor",
+      text: "Конспект готов. Начните с правила «Past Simple»: в нём всё, что было на уроке.",
+      createdAt: "2026-03-14T09:41:00Z",
+    },
+    {
+      id: "c2",
+      author: "learner",
+      text: "Спасибо! А что делать с неправильными глаголами?",
+      createdAt: "2026-03-14T09:43:00Z",
+    },
+  ],
+};
+
+export const DIGEST: Digest = {
+  about:
+    "Урок про прошедшее время: как образуются правильные и неправильные глаголы и как задать вопрос.",
+  map: [
+    { title: "Правильные глаголы", blockId: "b1" },
+    { title: "Неправильные глаголы", blockId: "b2" },
+  ],
+  blocks: [
+    {
+      id: "b1",
+      title: "Правильные глаголы",
+      rules: ["К глаголу добавляют окончание -ed.", "После -e остаётся только -d."],
+      table: {
+        columns: ["Глагол", "Прошедшее время"],
+        rows: [
+          [
+            { segments: [{ text: "walk", changed: false }] },
+            {
+              segments: [
+                { text: "walk", changed: false },
+                { text: "ed", changed: true },
+              ],
+            },
+          ],
+          [
+            { segments: [{ text: "dance", changed: false }] },
+            {
+              segments: [
+                { text: "dance", changed: false },
+                { text: "d", changed: true },
+              ],
+            },
+          ],
+        ],
+      },
+      examples: [
+        { target: "We walked to school.", translation: "Мы шли в школу пешком." },
+        { target: "She danced all night.", translation: "Она танцевала всю ночь." },
+      ],
+    },
+    {
+      id: "b2",
+      title: "Неправильные глаголы",
+      rules: ["У таких глаголов своя форма, её нужно выучить."],
+      examples: [{ target: "He went home.", translation: "Он пошёл домой." }],
+    },
+  ],
+  mistakes: [
+    { wrong: "She goed home.", right: "She went home.", note: "go — неправильный глагол" },
+  ],
+  words: [
+    { word: "walk", translation: "ходить пешком" },
+    { word: "dance", translation: "танцевать", note: "глагол и существительное" },
+  ],
+};
+
+export const TEXTBOOK: Textbook = {
+  sections: [
+    {
+      key: "grammar",
+      title: "Грамматика",
+      topics: [
+        {
+          id: "t1",
+          title: "Прошедшее время",
+          entries: [
+            {
+              id: "e1",
+              title: "Past Simple",
+              rule: ["Правильные глаголы получают окончание -ed."],
+              table: {
+                columns: ["Глагол", "Прошедшее время"],
+                rows: [
+                  [
+                    { segments: [{ text: "walk", changed: false }] },
+                    {
+                      segments: [
+                        { text: "walk", changed: false },
+                        { text: "ed", changed: true },
+                      ],
+                    },
+                  ],
+                ],
+              },
+              examples: [{ target: "We walked to school.", translation: "Мы шли в школу пешком." }],
+              seeAlso: [{ id: "e2", title: "Неправильные глаголы" }],
+              angles: [
+                {
+                  heading: "Из урока 12",
+                  text: "Окончание -ed читается по-разному: [t], [d] или [ɪd].",
+                },
+              ],
+            },
+            {
+              id: "e2",
+              title: "Неправильные глаголы",
+              rule: ["Форму каждого такого глагола учат отдельно."],
+              examples: [{ target: "He went home.", translation: "Он пошёл домой." }],
+              seeAlso: [],
+              angles: [],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      key: "vocabulary",
+      title: "Лексика по темам",
+      topics: [
+        {
+          id: "t2",
+          title: "Путешествия",
+          entries: [
+            {
+              id: "e3",
+              title: "В дороге",
+              rule: ["Слова, которые нужны в поездке."],
+              examples: [
+                { target: "luggage", translation: "багаж" },
+                { target: "ticket", translation: "билет" },
+              ],
+              seeAlso: [],
+              angles: [],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+/** The Entries the Material touched: the card opens these and folds the rest. */
+export const TOUCHED: TextbookEntryIds = { items: ["e1", "e3"] };
+
+export const SOURCE_TEXT: SourceText = {
+  sourceId: "s2",
+  fileName: "recording.mp3",
+  materialId: MATERIAL_ID,
+  profileId: PROFILE.id,
+  markdown: [
+    "[00:00:05] Today we talk about the past simple.",
+    "[00:00:21] Yesterday we walked to school, and she danced all night.",
+    "[00:01:02] Remember: go becomes went, not goed.",
+  ].join("\n\n"),
+};
+
+export const COSTS: MaterialCostList = {
+  items: [
+    {
+      materialId: MATERIAL_ID,
+      title: "Past Simple",
+      createdAt: CREATED,
+      costMicroUsd: 48_200,
+      steps: [
+        {
+          step: "digest",
+          role: "tutor",
+          models: ["model-a"],
+          calls: 2,
+          inputTokens: 18_400,
+          outputTokens: 3_100,
+          reasoningTokens: 900,
+          audioMinutes: 0,
+          costMicroUsd: 41_000,
+        },
+        {
+          step: "transcribe",
+          role: "worker",
+          models: ["model-b"],
+          calls: 1,
+          inputTokens: 600,
+          outputTokens: 2_200,
+          reasoningTokens: 0,
+          audioMinutes: 12.6,
+          costMicroUsd: 7_200,
+        },
+      ],
+      calls: [
+        {
+          step: "digest",
+          role: "tutor",
+          model: "model-a",
+          inputTokens: 9_200,
+          outputTokens: 1_500,
+          reasoningTokens: 400,
+          audioMinutes: 0,
+          costMicroUsd: 20_500,
+          createdAt: "2026-03-14T09:36:10Z",
+        },
+      ],
+    },
+    {
+      materialId: "m2",
+      createdAt: "2026-03-15T18:05:00Z",
+      costMicroUsd: 1_000,
+      steps: [],
+      calls: [],
+    },
+  ],
+};

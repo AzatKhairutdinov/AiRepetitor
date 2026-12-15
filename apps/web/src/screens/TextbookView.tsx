@@ -5,10 +5,16 @@ import type {
   TextbookEntry,
 } from "../../../../libs/contract/src/client/api.schemas.ts";
 import { ScriptToggle, useSerbianScript } from "../serbian/script.tsx";
+import { Text } from "@/components/ui/text.tsx";
+import { cn } from "@/lib/utils.ts";
 import {
+  type Group,
   Examples,
+  Paragraph,
   RuleTable,
+  StudyArticle,
   StudyBlock,
+  StudyHeading,
   StudyMap,
   blockDomId,
   branchColors,
@@ -35,10 +41,13 @@ export function TextbookView({
   textbook,
   serbian,
   opened,
+  compact = false,
 }: {
   textbook: Textbook;
   serbian: boolean;
   opened?: readonly string[];
+  /** A smaller title, for the narrow column beside the Digest. */
+  compact?: boolean;
 }) {
   const entryIds = useMemo(
     () => textbook.sections.flatMap((s) => s.topics.flatMap((t) => t.entries.map((e) => e.id))),
@@ -80,21 +89,25 @@ export function TextbookView({
 
   return (
     <TargetLanguageProvider words={words} cyrillic={serbian && script === "cyrillic"}>
-      <article className="study" aria-label="Учебник">
+      <StudyArticle aria-label="Учебник">
         {serbian && (
-          <div className="study-no-print">
+          <div className="print:hidden">
             <ScriptToggle script={script} onChange={setScript} />
           </div>
         )}
-        <h2>Учебник</h2>
+        <Text as="h2" variant="title" className={cn("my-5", compact && "mt-0 text-[1.2rem]")}>
+          Учебник
+        </Text>
         {textbook.sections.length === 0 ? (
-          <p>Здесь появится всё, что вы прошли, после первого материала.</p>
+          <Paragraph>Здесь появится всё, что вы прошли, после первого материала.</Paragraph>
         ) : (
           <>
-            <h3>Оглавление</h3>
+            <StudyHeading>Оглавление</StudyHeading>
             {textbook.sections.map((section) => (
               <Fragment key={section.key}>
-                <p className="study-toc-section">{section.title}</p>
+                <Text className="mt-3 mb-[0.35rem] font-semibold text-muted-foreground">
+                  {section.title}
+                </Text>
                 <StudyMap
                   items={section.topics.map((t) => ({ title: t.title, blockId: t.id }))}
                   colors={colors}
@@ -107,10 +120,12 @@ export function TextbookView({
 
         {textbook.sections.map((section) => (
           <section key={section.key}>
-            <h3>{section.title}</h3>
+            <StudyHeading>{section.title}</StudyHeading>
             {section.topics.map((topic) => (
-              <section key={topic.id} id={blockDomId(topic.id)} className="study-topic">
-                <h4 style={{ color: colors.get(topic.id) }}>{topic.title}</h4>
+              <section key={topic.id} id={blockDomId(topic.id)} className="scroll-mt-4">
+                <Text as="h4" className={cn("my-[1.33em] font-bold", colors.get(topic.id)?.text)}>
+                  {topic.title}
+                </Text>
                 {topic.entries.map((entry) => (
                   <Entry
                     key={entry.id}
@@ -125,7 +140,7 @@ export function TextbookView({
             ))}
           </section>
         ))}
-      </article>
+      </StudyArticle>
     </TargetLanguageProvider>
   );
 }
@@ -139,7 +154,7 @@ function Entry({
   onSelect,
 }: {
   entry: TextbookEntry;
-  color: string;
+  color: Group;
   open: boolean;
   onToggle: () => void;
   onSelect: (id: string) => void;
@@ -147,18 +162,20 @@ function Entry({
   return (
     <StudyBlock id={entry.id} title={entry.title} color={color} open={open} onToggle={onToggle}>
       {entry.rule.map((p, i) => (
-        <p key={i}>{p}</p>
+        <Paragraph key={i}>{p}</Paragraph>
       ))}
       {entry.table && <RuleTable table={entry.table} />}
       <Examples examples={entry.examples} />
       {entry.angles.map((a, i) => (
-        <div key={i} className="study-angle">
-          <h5>{a.heading}</h5>
-          <p>{a.text}</p>
+        <div key={i}>
+          <Text as="h5" className="mt-[0.6rem] mb-[0.2rem] text-[0.95rem] font-bold">
+            {a.heading}
+          </Text>
+          <Text className="mb-[0.4rem]">{a.text}</Text>
         </div>
       ))}
       {entry.seeAlso.length > 0 && (
-        <p className="study-see-also">
+        <Paragraph className="text-muted-foreground">
           См. также:{" "}
           {entry.seeAlso.map((s, i) => (
             <Fragment key={s.id}>
@@ -174,7 +191,7 @@ function Entry({
               </a>
             </Fragment>
           ))}
-        </p>
+        </Paragraph>
       )}
     </StudyBlock>
   );

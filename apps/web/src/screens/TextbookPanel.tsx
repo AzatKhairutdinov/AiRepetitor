@@ -1,6 +1,16 @@
-import { materialsGetTextbookEntries, profilesGetTextbook } from "@airepetitor/contract/client";
+import {
+  getMaterialsGetTextbookEntriesQueryKey,
+  getProfilesGetTextbookQueryKey,
+  useMaterialsGetTextbookEntries,
+  useProfilesGetTextbook,
+} from "@airepetitor/contract/react-query";
+import { keepPreviousData } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { Textbook } from "../../../../libs/contract/src/client/api.schemas.ts";
+import { Button } from "@/components/ui/button.tsx";
+import { Banner } from "@/components/kit/banner.tsx";
+import { Loading } from "@/components/kit/loading.tsx";
+import { cn } from "@/lib/utils.ts";
 import { TextbookView } from "./TextbookView.tsx";
 
 /**
@@ -20,8 +30,27 @@ export function TextbookPanel({
   /** Changes when the Textbook may have changed for this Material. */
   version: string;
 }) {
-  const [data, setData] = useState<{ textbook: Textbook; touched: string[] } | null>(null);
-  const [failed, setFailed] = useState(false);
+  // The version is part of the keys: a new one reads both again, and the old Textbook stays on
+  // screen until the new one is there.
+  const reread = { placeholderData: keepPreviousData };
+  const tb = useProfilesGetTextbook(profileId, {
+    query: { ...reread, queryKey: [...getProfilesGetTextbookQueryKey(profileId), version] },
+  });
+  const entries = useMaterialsGetTextbookEntries(materialId, {
+    query: {
+      ...reread,
+      queryKey: [...getMaterialsGetTextbookEntriesQueryKey(materialId), version],
+    },
+  });
+  const failed =
+    tb.isError ||
+    entries.isError ||
+    (tb.data !== undefined && tb.data.status !== 200) ||
+    (entries.data !== undefined && entries.data.status !== 200);
+  const data =
+    tb.data?.status === 200 && entries.data?.status === 200
+      ? { textbook: tb.data.data, touched: entries.data.data.items }
+      : null;
   const [shown, setShown] = useState(false);
   const openButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -43,41 +72,34 @@ export function TextbookPanel({
     };
   }, [shown]);
 
-  useEffect(() => {
-    let stopped = false;
-    setFailed(false);
-    Promise.all([profilesGetTextbook(profileId), materialsGetTextbookEntries(materialId)])
-      .then(([tb, entries]) => {
-        if (stopped) return;
-        if (tb.status !== 200 || entries.status !== 200) return setFailed(true);
-        setData({ textbook: tb.data, touched: entries.data.items });
-      })
-      .catch(() => !stopped && setFailed(true));
-    return () => {
-      stopped = true;
-    };
-  }, [profileId, materialId, version]);
-
   return (
     <>
-      <p className="textbook-panel-open study-no-print">
-        <button ref={openButton} type="button" onClick={() => setShown(true)}>
+      {/* On paper the card prints its Digest only, so the Textbook never prints. The phone width
+          also matches an A4 page, hence the important marks. */}
+      <p className="my-4 hidden print:hidden! [@media(max-width:52rem)]:block">
+        <Button ref={openButton} type="button" variant="outline" onClick={() => setShown(true)}>
           Учебник
-        </button>
+        </Button>
       </p>
       <aside
-        className="textbook-panel study-no-print"
+        className={cn(
+          "group min-w-0 flex-[0_1_22rem] self-start sticky top-0 max-h-screen overflow-auto border-l border-border pl-4 print:hidden!",
+          // A phone: the panel is a screen of its own behind a button.
+          shown
+            ? "[@media(max-width:52rem)]:fixed [@media(max-width:52rem)]:inset-0 [@media(max-width:52rem)]:z-20 [@media(max-width:52rem)]:max-h-none [@media(max-width:52rem)]:border-0 [@media(max-width:52rem)]:bg-background [@media(max-width:52rem)]:p-4"
+            : "[@media(max-width:52rem)]:hidden",
+        )}
         data-shown={shown || undefined}
         aria-label="Учебник рядом с конспектом"
         {...(shown ? { role: "dialog", "aria-modal": true } : {})}
       >
-        <p className="textbook-panel-close">
-          <button ref={closeButton} type="button" onClick={() => setShown(false)}>
+        <p className="my-4 hidden [@media(max-width:52rem)]:group-data-[shown]:block">
+          <Button ref={closeButton} type="button" variant="outline" onClick={() => setShown(false)}>
             ← К материалу
-          </button>
+          </Button>
         </p>
-        {failed && <p role="alert">Не удалось открыть Учебник.</p>}
-        {!failed && !data && <p>Загрузка…</p>}
+        {failed && <Banner tone="error">Не удалось открыть Учебник.</Banner>}
+        {!failed && !data && <Loading />}
         {data && (
           <TextbookView
             // Which Entries start open is read once: a new Textbook or new touched ids remount it.
@@ -85,6 +107,7 @@ export function TextbookPanel({
             textbook={data.textbook}
             serbian={serbian}
             opened={data.touched}
+            compact
           />
         )}
       </aside>

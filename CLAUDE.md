@@ -9,6 +9,7 @@ Work arrives as a task of the delivery pipeline. A task carries its decisions; m
 - When a check fails, fix the code. Ask a human before disabling a lint rule or loosening a check.
 - Scaffold with Nx generators: `pnpm nx g @airepetitor/workspace-plugin:<endpoint|app-api|app-web>`.
 - API handlers in `apps/api/src/handlers/` are hand-written; routes, validators and the client are generated.
+- Web screens: build them from the parts in `apps/web/src/components/CATALOG.md`, by the rules in `.claude/rules/web.md`.
 
 ## System map
 
