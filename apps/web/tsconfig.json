@@ -5,5 +5,5 @@
     "lib": ["es2023", "dom", "dom.iterable"],
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "vite.config.ts", "vitest.config.ts"]
 }
