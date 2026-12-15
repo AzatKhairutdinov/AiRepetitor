@@ -724,7 +724,12 @@ describe("Worker protocol", () => {
   it("tells the Learner in the Chat when the backup speech path read a recording, once, and prices it at 0", async () => {
     const warn = vi.spyOn(console, "warn");
     const learner = await signUp({ team: true });
-    const materialId = await upload(learner, await profileOf(learner, "sr"), ["a.mp3", "b.mp3"], "");
+    const materialId = await upload(
+      learner,
+      await profileOf(learner, "sr"),
+      ["a.mp3", "b.mp3"],
+      "",
+    );
     const NOTE = "Запись расшифрована запасным способом — в тексте возможны неточности.";
     const report = async (job: Job, extra: Record<string, unknown>) => {
       const put = await app.request(pathOf(job.writeText.url), putInit(job.writeText.headers), env);
