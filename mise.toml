@@ -122,28 +122,15 @@ description = "Regenerate Better Auth tables (then run db:generate)"
 dir = "apps/api"
 run = "pnpm dlx auth@1.7.27 generate --config src/auth.cli.ts --output src/db/auth-schema.ts -y"
 
-# --- Production on this Mac (macOS) ------------------------------------------
-[tasks."prod:install"]
-description = "Install production: folders, secrets, worker and the API and name services (macOS)"
-run = "bash scripts/prod/install.sh"
-
-[tasks."prod:deploy"]
-description = "Deploy the newest green commit of main, or force a commit: mise run prod:deploy [commit] (macOS)"
-run = "bash scripts/prod/deploy.sh"
+# --- Production with Docker Compose (see deploy/compose.yaml) ---------------
+[tasks."prod:up"]
+description = "Start production: the app, the worker, the updater and the backup service"
+run = "docker compose -f deploy/compose.yaml up -d"
 
 [tasks."prod:status"]
-description = "Show the production services, version, health, last deploy, newest copy and address"
-run = "bash scripts/prod/status.sh"
+description = "Show the production services and the answer of the health check"
+run = ["docker compose -f deploy/compose.yaml ps", "curl -fsS http://localhost:8080/health"]
 
-[tasks."prod:team:grant"]
-description = "Give an account the Team role in production: mise run prod:team:grant <email> (macOS)"
-run = "bash scripts/prod/team-grant.sh"
-
-[tasks."prod:restore"]
-description = "List the daily copies, or put one back: mise run prod:restore [folder]"
-run = "bash scripts/prod/restore.sh"
-raw = true # restore.sh asks for the word yes on stdin
-
-[tasks."prod:uninstall"]
-description = "Stop the production services and remove their agents; all data stays"
-run = "bash scripts/prod/uninstall.sh"
+[tasks."prod:logs"]
+description = "Show the last 100 lines of the production logs and follow new lines"
+run = "docker compose -f deploy/compose.yaml logs -f --tail 100"
