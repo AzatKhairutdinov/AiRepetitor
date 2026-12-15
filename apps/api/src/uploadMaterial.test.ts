@@ -654,6 +654,31 @@ describe("Worker protocol", () => {
     await workflows.settle();
   });
 
+  it("reads the job with its Source in one D1 call when it claims and when it completes", async () => {
+    const learner = await signUp();
+    await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    // The Workflow that wakes on the complete reads D1 inside its own steps: not counted here.
+    const roundTrips = () => d1Calls.get(OUTSIDE_STEPS) ?? 0;
+
+    const beforeClaim = roundTrips();
+    const job = (await claim())!;
+    // The select with the Source, the lease update, and the batch with the Source status and log.
+    expect(roundTrips() - beforeClaim).toBe(3);
+
+    const put = await app.request(pathOf(job.writeText.url), putInit(job.writeText.headers), env);
+    expect(put.status).toBeLessThan(300);
+    const beforeComplete = roundTrips();
+    const res = await workerCall(`/worker/jobs/${job.jobId}/complete`, {
+      attempt: job.attempt,
+      outcome: "success",
+      method: "vision",
+    });
+    expect(res.status).toBe(204);
+    // The select with the Source, and the batch with every write.
+    expect(roundTrips() - beforeComplete).toBe(2);
+    await workflows.settle();
+  });
+
   it("answers 426 to another protocol version", async () => {
     const res = await workerCall("/worker/claim", { kinds: ["document"] }, "1");
     expect(res.status).toBe(426);
