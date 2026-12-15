@@ -11,7 +11,7 @@ if (navigator.language !== "ru-RU" || zone !== "UTC")
 const style = document.createElement("style");
 style.textContent = `
   *, *::before, *::after {
-    font-family: "Onest", sans-serif !important;
+    font-family: "Onest Variable", sans-serif !important;
     animation: none !important;
     transition: none !important;
     caret-color: transparent !important;
@@ -23,5 +23,5 @@ document.head.append(style);
 // Load every face the screens use, for Latin, Latin Extended and Cyrillic text, before the first test.
 const SAMPLE = "AaBb čćšžđ АаБб";
 await Promise.all(
-  ["400", "500", "600", "700"].map((face) => document.fonts.load(`${face} 16px "Onest"`, SAMPLE)),
+  ["400", "500", "600", "700"].map((face) => document.fonts.load(`${face} 16px "Onest Variable"`, SAMPLE)),
 );
