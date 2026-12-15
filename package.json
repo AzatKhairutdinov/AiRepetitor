@@ -19,6 +19,7 @@
     "@typespec/openapi3": "1.19.0",
     "@vitejs/plugin-react": "^6.3.0",
     "@vitest/browser-playwright": "5.1.0",
+    "dependency-cruiser": "^17.0.0",
     "drizzle-kit": "^0.31.11",
     "knip": "6.48.0",
     "likec4": "1.61.1",

@@ -51,4 +51,11 @@ allowBuilds:
 overrides:
   minimatch: 11.0.11
   ws: 8.23.1
+  semver: 7.8.6
   "@esbuild-kit/core-utils>esbuild": 0.25.12
+# dependency-cruiser reads TypeScript with its own compiler and supports only versions below 7;
+# the repository uses 7. Only dependency-cruiser sees this older one (docs/adr/0011-scopes-and-layer-control.md).
+packageExtensions:
+  dependency-cruiser:
+    dependencies:
+      typescript: 5.9.3

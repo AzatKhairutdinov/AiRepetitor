@@ -15,6 +15,10 @@ Work arrives as a task of the delivery pipeline. A task carries its decisions; m
 
 - The system map is LikeC4 code in `architecture/`; `pnpm run architecture:validate` checks it. See `docs/adr/0008-likec4-system-map.md`.
 
+## Layers
+
+- Code sits in scope folders named after the scopes of the system map. The code check (`depcruise`) fails on a deep import into a scope, on common code that uses a scope, on web code that uses the API and on a cycle. `mise run architecture:graph` writes a report of the scopes. See `docs/adr/0011-scopes-and-layer-control.md`.
+
 ## Git workflow
 
 Commit on the task's branch; the pipeline pushes, opens the pull request, runs CI and merges. Never push to `main`. See `.claude/rules/git-workflow.md`.
