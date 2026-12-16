@@ -33,7 +33,7 @@ import { loadPlaybook } from "../playbook/index.ts";
 import { objectStoreFor, type Storage } from "../../shared/storage.ts";
 import { postMessages } from "../chat/index.ts";
 import { transitionRow } from "../observability/index.ts";
-import { instanceId } from "../../shared/instanceId.ts";
+import { processingInstance } from "../../shared/instanceId.ts";
 import { ASR_PROVIDER_KEY, asrProviderOf } from "./settings.ts";
 
 /** Bump on any breaking change of the claim/complete protocol. */
@@ -163,7 +163,7 @@ export async function confirmSourceDone(
 
 /** Wakes the Material's Workflow with one Source's result. */
 async function wakeWorkflow(env: Env, materialId: string, sourceId: string, ok: boolean) {
-  const instance = await env.PROCESSING.get(instanceId(materialId));
+  const instance = await processingInstance(env, materialId);
   await instance.sendEvent({
     type: sourceDoneEventType(sourceId),
     payload: { type: "SOURCE_DONE", sourceId, ok },

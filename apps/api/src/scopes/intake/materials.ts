@@ -34,10 +34,10 @@ import {
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { UPLOAD_INTERRUPTED } from "../../shared/reasons.ts";
-import { instanceId } from "../../shared/instanceId.ts";
+import { processingInstance } from "../../shared/instanceId.ts";
 import { objectStoreFor, s3Settings, type Storage, type UploadCall } from "../../shared/storage.ts";
 import { postMessages } from "../chat/index.ts";
-import { startQueuedMaterials } from "../orchestration/index.ts";
+import { runIsAlive, startQueuedMaterials, startResumedRun } from "../orchestration/index.ts";
 
 /** A write link outlives a slow 1 GB upload. */
 const WRITE_LINK_TTL_SECONDS = 6 * 60 * 60;
@@ -492,12 +492,17 @@ async function retryTextbook(
   // Another press got here first and woke the edit already.
   if (!taken) return currentMaterial(d, row.id);
   try {
-    await (
-      await env.PROCESSING.get(instanceId(row.id))
-    ).sendEvent({
-      type: RETRY_EVENT_TYPE,
-      payload: {},
-    });
+    // A run that a restart killed starts again from the saved flow, which takes this press.
+    if (await runIsAlive(env, row.id)) {
+      await (
+        await processingInstance(env, row.id)
+      ).sendEvent({
+        type: RETRY_EVENT_TYPE,
+        payload: {},
+      });
+    } else {
+      await startResumedRun(env, row.id);
+    }
   } catch (error) {
     // Without the wake nothing would run: show «Не получилось» again, so it can be pressed again.
     // Only this press's own mark goes back: a running edit must keep its place.

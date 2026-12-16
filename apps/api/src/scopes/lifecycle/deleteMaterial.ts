@@ -82,7 +82,8 @@ export async function deleteMaterial(
   ) {
     // Its Workflow waits for «Повторить» or for its Textbook turn, which can no longer come.
     try {
-      await (await env.PROCESSING.get(instanceId(materialId))).terminate();
+      // The row is gone, so the run id comes from the row read before.
+      await (await env.PROCESSING.get(row.processingRunId ?? instanceId(materialId))).terminate();
     } catch (error) {
       console.warn("Could not stop the Workflow of a deleted Material", materialId, error);
     }

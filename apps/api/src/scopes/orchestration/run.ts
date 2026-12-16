@@ -28,6 +28,7 @@ import type { Env } from "../../shared/env.ts";
 import { fixCurrentEdition } from "../playbook/index.ts";
 import { logTransition, saveMaterialFlow } from "../observability/index.ts";
 import { confirmSourceDone, enqueueExtraction, sourcesToRetry } from "../extraction/index.ts";
+import { resumeFlow } from "./recovery.ts";
 import {
   finishTextbookEdit,
   isResumed,
@@ -153,8 +154,16 @@ function profileOf(rows: { profileId: string }[], materialId: string): string {
 /** The durable-step API Processing needs; tests drive the same code with their own. */
 export type ProcessingStep = Pick<WorkflowStep, "do" | "waitForEvent" | "sleep">;
 
-/** One Material's Processing, as the body of its Workflow instance. */
-export async function runProcessing(env: Env, materialId: string, step: ProcessingStep) {
+/**
+ * One Material's Processing, as the body of its Workflow instance. With `resumed` the run goes on
+ * from the Material's saved flow, as the run that an app restart killed would have.
+ */
+export async function runProcessing(
+  env: Env,
+  materialId: string,
+  step: ProcessingStep,
+  resumed = false,
+) {
   /** A step whose result is JSON text: snapshots and events carry machine-specific shapes. */
   const stepJson = async <T>(name: string, run: () => Promise<T>): Promise<T> =>
     JSON.parse(await step.do(name, async () => JSON.stringify((await run()) ?? null))) as T;
@@ -206,6 +215,12 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
         for (let day = 0; !confirmed; day++) {
           const name = `${spec.prefix}${n}-wait-${type}${day === 0 ? "" : `-${day}`}`;
           let received: FlowEvent | null = null;
+          // A run that goes on after a restart looks at D1 first: the result may have come while
+          // no run was there to take its event.
+          if (spec.resume && n === 0 && day === 0 && confirm) {
+            confirmed = await stepJson(`${name}-confirm`, () => confirm(context));
+            continue;
+          }
           try {
             received = (
               await step.waitForEvent<FlowEvent>(name, {
@@ -375,9 +390,11 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
   const mp = (context: unknown) => context as MaterialProcessingContext;
   let final: FlowStep | null = null;
   try {
-    await step.do("fix-playbook-edition", async () => {
-      await fixCurrentEdition(env, materialId);
-    });
+    // The edition is fixed already when the run goes on: its calls keep using that one.
+    if (!resumed)
+      await step.do("fix-playbook-edition", async () => {
+        await fixCurrentEdition(env, materialId);
+      });
     const sourceIds = await stepJson("sources", async () => {
       const rows = await drizzle(env.DB)
         .select({ id: source.id })
@@ -488,10 +505,12 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
     // A step that kept failing or a wait that timed out is an event of the machine: it goes
     // to «Ошибка» (or, once the Digest is shown, ends the Textbook edit) and the loop goes on
     // with fresh step names.
-    let resume: FlowStep | null = null;
+    let resumeFrom: FlowStep | null = resumed
+      ? await stepJson("resume", () => resumeFlow(env, materialId))
+      : null;
     for (let broke = 0; ; broke++) {
       try {
-        final = await runFlow(processing(broke ? `broke${broke}-` : "", resume));
+        final = await runFlow(processing(broke ? `broke${broke}-` : "", resumeFrom));
         break;
       } catch (error) {
         console.error("Processing broke, telling the machine", materialId, error);
@@ -504,7 +523,7 @@ export async function runProcessing(env: Env, materialId: string, step: Processi
           materialChatEvents(moved.from, moved.to, { type: "PROCESSING_BROKE" }),
         );
         if (tell) await step.do(`${name}-notify`, () => tell(`${name}-notify`));
-        resume = moved.to;
+        resumeFrom = moved.to;
       }
     }
   } catch (error) {
