@@ -201,8 +201,8 @@ importers:
   libs/flows:
     dependencies:
       xstate:
-        specifier: ^5.33.4
-        version: 5.33.4
+        specifier: ^5.33.5
+        version: 5.33.5
 
   libs/formats: {}
 
@@ -5262,8 +5262,8 @@ packages:
       utf-8-validate:
         optional: true
 
-  xstate@5.33.4:
-    resolution: {integrity: sha512-eGNMu3BNqU0Z85P+ouYG5OCZqIABU+QsW6vUieFt9p9gOGs3C+BL10Exg7XdRPSXPQKlP6XoYpYf93r9VmW8mQ==}
+  xstate@5.33.5:
+    resolution: {integrity: sha512-i6lL5nZqAUo98TfvOsRETUJS9tlXfcmDuNuyZyNCIR8jIdVorqoMcce5pGyWwA6g2aagtWobCrMsNbd93xgjhg==}
 
   y18n@5.0.8:
     resolution: {integrity: sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA==}
@@ -9961,7 +9961,7 @@ snapshots:
 
   ws@8.23.1: {}
 
-  xstate@5.33.4: {}
+  xstate@5.33.5: {}
 
   y18n@5.0.8: {}
 
