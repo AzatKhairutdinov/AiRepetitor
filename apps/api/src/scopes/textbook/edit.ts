@@ -9,14 +9,13 @@ import type {
   LanguageCode,
   TextbookEdit,
   TextbookSectionKey,
-} from "../../../../libs/contract/src/server/api.schemas.ts";
-import { material, materialDigest, profile, textbookEdit } from "../db/schema.ts";
-import { digestText } from "../digest.ts";
-import type { Env } from "../shared/env.ts";
-import { languageName } from "../scopes/profiles/index.ts";
-import { parseJson } from "../shared/models/chat.ts";
-import { textbookMethodologistModel } from "../shared/models/roles.ts";
-import { type Playbook, loadPlaybook } from "../playbook.ts";
+} from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { material, materialDigest, profile, textbookEdit } from "../../db/schema.ts";
+import type { Env } from "../../shared/env.ts";
+import { languageName } from "../profiles/index.ts";
+import { parseJson } from "../../shared/models/chat.ts";
+import { textbookMethodologistModel } from "../../shared/models/roles.ts";
+import { type Playbook, loadPlaybook } from "../playbook/index.ts";
 import {
   type TextbookView,
   applyEdit,
@@ -32,10 +31,16 @@ import {
   touchedEntries,
   unseenEntries,
   viewStatements,
-} from "../textbook.ts";
-import { ask, fill } from "./context.ts";
-import { METHODOLOGIST_MAX_TOKENS, readReview, saveReport } from "./review.ts";
-import { askStructured } from "./tutor.ts";
+} from "./textbook.ts";
+import {
+  METHODOLOGIST_MAX_TOKENS,
+  ask,
+  askStructured,
+  digestText,
+  fill,
+  readReview,
+  saveReport,
+} from "../digest/index.ts";
 
 /** Finding kinds of the edit review (content/methodologist/textbook.md). */
 const EDIT_KINDS: ReadonlySet<ReviewError["kind"]> = new Set([

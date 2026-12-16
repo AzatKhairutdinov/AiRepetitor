@@ -6,7 +6,7 @@ import { material, profile, source, sourceText } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { ownedMaterial } from "../../materials.ts";
 import { instanceId, takeTextbookTurn } from "../../processing/queue.ts";
-import { forgetMaterialStatements } from "../../textbook.ts";
+import { forgetMaterialStatements } from "../textbook/index.ts";
 
 /** R2 deletes at most this many keys per call. */
 const R2_DELETE_BATCH = 1000;

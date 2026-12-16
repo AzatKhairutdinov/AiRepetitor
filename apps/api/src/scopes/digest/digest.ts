@@ -5,9 +5,9 @@ import type {
   CodeChecks,
   Digest,
   DigestTable,
-} from "../../../libs/contract/src/server/api.schemas.ts";
-import { MaterialsGetDigestResponse as DigestSchema } from "../../../libs/contract/src/server/api.zod.ts";
-import { plainRussianViolations, structured, words } from "./shared/structured.ts";
+} from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { MaterialsGetDigestResponse as DigestSchema } from "../../../../../libs/contract/src/server/api.zod.ts";
+import { plainRussianViolations, structured, words } from "../../shared/structured.ts";
 
 /** The Digest as the Tutor answers it: strict schema, reading the answer, its text fields. */
 export const digestShape = structured<Digest>("digest", DigestSchema);

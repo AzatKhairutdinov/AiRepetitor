@@ -12,7 +12,7 @@ import {
   TeamGetTextbookEditResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { storedEdit } from "../textbook.ts";
+import { storedEdit } from "../scopes/textbook/index.ts";
 
 const factory = createFactory();
 export const teamGetTextbookEditHandlers = factory.createHandlers(

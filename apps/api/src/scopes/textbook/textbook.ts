@@ -11,11 +11,11 @@ import type {
   Textbook,
   TextbookEdit,
   TextbookSectionKey,
-} from "../../../libs/contract/src/server/api.schemas.ts";
+} from "../../../../../libs/contract/src/server/api.schemas.ts";
 import {
   ProfilesGetTextbookResponse,
   TeamGetTextbookEditResponse as TextbookEditSchema,
-} from "../../../libs/contract/src/server/api.zod.ts";
+} from "../../../../../libs/contract/src/server/api.zod.ts";
 import {
   material,
   profile,
@@ -25,12 +25,12 @@ import {
   textbookEntrySource,
   textbookLink,
   textbookTopic,
-} from "./db/schema.ts";
-import { digestText, tableLines } from "./digest.ts";
-import type { Env } from "./shared/env.ts";
-import { type Playbook, loadPlaybook } from "./playbook.ts";
-import { PLAYBOOK_EDITION } from "./playbook.generated.ts";
-import { plainRussianViolations, structured, words } from "./shared/structured.ts";
+} from "../../db/schema.ts";
+import { digestText, tableLines } from "../digest/index.ts";
+import type { Env } from "../../shared/env.ts";
+import { type Playbook, loadPlaybook } from "../playbook/index.ts";
+import { PLAYBOOK_EDITION } from "../../playbook.generated.ts";
+import { plainRussianViolations, structured, words } from "../../shared/structured.ts";
 
 /** Section keys in Textbook order, as TypeSpec lists them. */
 const SECTION_KEYS: readonly TextbookSectionKey[] =

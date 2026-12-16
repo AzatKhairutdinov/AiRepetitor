@@ -2,10 +2,10 @@
 // and every call of that Processing reads the files of its own edition.
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { material, playbookEdition } from "./db/schema.ts";
-import type { Env } from "./shared/env.ts";
-import type { CodeChecks } from "../../../libs/contract/src/server/api.schemas.ts";
-import { PLAYBOOK_CHECKS, PLAYBOOK_EDITION, PLAYBOOK_FILES } from "./playbook.generated.ts";
+import { material, playbookEdition } from "../../db/schema.ts";
+import type { Env } from "../../shared/env.ts";
+import type { CodeChecks } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { PLAYBOOK_CHECKS, PLAYBOOK_EDITION, PLAYBOOK_FILES } from "../../playbook.generated.ts";
 
 export interface Playbook {
   edition: string;

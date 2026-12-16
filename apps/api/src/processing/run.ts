@@ -25,7 +25,7 @@ import { asc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { material, materialFlow, source } from "../db/schema.ts";
 import type { Env } from "../shared/env.ts";
-import { fixCurrentEdition } from "../playbook.ts";
+import { fixCurrentEdition } from "../scopes/playbook/index.ts";
 import { logTransition, saveMaterialFlow } from "./flowStore.ts";
 import { confirmSourceDone, enqueueExtraction, sourcesToRetry } from "./jobs.ts";
 import {
@@ -44,9 +44,15 @@ import {
   textbookChatEvents,
 } from "../scopes/chat/index.ts";
 import { revisionRounds } from "../shared/models/roles.ts";
-import { checkDraft, reviewDigest } from "./review.ts";
-import { remarksFromReport, reviseDraft, saveDigest, writeDraft } from "./tutor.ts";
-import { applyEditStep, checkEditStep, reviewEdit, reviseEdit, writeEdit } from "./textbook.ts";
+import {
+  checkDraft,
+  remarksFromReport,
+  reviewDigest,
+  reviseDraft,
+  saveDigest,
+  writeDraft,
+} from "../scopes/digest/index.ts";
+import { applyEditStep, checkEditStep, reviewEdit, reviseEdit, writeEdit } from "../scopes/textbook/index.ts";
 
 type FlowEvent = { type: string };
 
