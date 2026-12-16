@@ -46,6 +46,7 @@ Keep what you last reported in `~/.cache/new-request/state.json` (requests, task
 
 ## The operator's own part
 
+- The pipeline's own settings are files in `pipeline/` (`.claude/rules/delivery-pipeline.md`); keep them in step with Polymath.
 - CI, infrastructure and the pipeline's workspace settings (`.github/**`, `.devcontainer/**`, `deploy/**`, the agent hub's parallel runs, the workspace check and prepare script) are changed by you, through your own pull request, before the task that needs them. Agents get only their code zone; a task cannot use a change of its own workspace image.
 - Merge your own pull requests and Dependabot's once CI is green. Never push to `main` and never force-push.
 - Ready tools only: no scripts of ours where a ready tool or its configuration does the job. No Claude Code hooks. No scheduled audits until the owner asks for them.
