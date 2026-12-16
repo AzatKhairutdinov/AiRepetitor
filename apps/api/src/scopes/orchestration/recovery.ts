@@ -59,7 +59,8 @@ export async function resumeFlow(env: Env, materialId: string): Promise<FlowStep
   const { value } = saved;
   let to: FlowStep;
   let event: string;
-  if (value === "failed" || value === "textbookFailed") {
+  const retried = value === "failed" || value === "textbookFailed";
+  if (retried) {
     event = "RETRY";
     to = advanceFlow(materialProcessing, saved, {
       type: "RETRY",
@@ -78,7 +79,8 @@ export async function resumeFlow(env: Env, materialId: string): Promise<FlowStep
   } else {
     throw new Error(`Processing of ${materialId} cannot resume from ${value}`);
   }
-  if (to.snapshot.value === value) throw new Error(`Processing of ${materialId} stays in ${value}`);
+  if (retried && to.snapshot.value === value)
+    throw new Error(`Processing of ${materialId} stays in ${value}`);
   await moveFlow(env, materialId, saved, to, event);
   return to;
 }

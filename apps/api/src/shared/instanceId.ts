@@ -19,5 +19,9 @@ export async function processingInstance(env: Env, materialId: string) {
     .select({ runId: material.processingRunId })
     .from(material)
     .where(eq(material.id, materialId));
-  return env.PROCESSING.get(row?.runId ?? instanceId(materialId));
+  return runInstance(env, materialId, row?.runId ?? null);
 }
+
+/** The Material's run when its stored id is known already (a caller that read the row). */
+export const runInstance = (env: Env, materialId: string, runId: string | null) =>
+  env.PROCESSING.get(runId ?? instanceId(materialId));
