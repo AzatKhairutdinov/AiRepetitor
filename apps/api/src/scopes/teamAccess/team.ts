@@ -1,6 +1,6 @@
 import type { Context, Next } from "hono";
-import { createAuth } from "./auth.ts";
-import type { Env } from "./env.ts";
+import { createAuth } from "../auth/index.ts";
+import type { Env } from "../../shared/env.ts";
 
 /** Middleware for /team/*: 401 without a session, 403 without the "team" role. */
 export async function teamOnly(c: Context, next: Next) {

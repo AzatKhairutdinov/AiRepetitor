@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { SourceText } from "../../../libs/contract/src/server/api.schemas.ts";
 import { material, profile, source, sourceText } from "./db/schema.ts";
-import type { Env } from "./env.ts";
+import type { Env } from "./shared/env.ts";
 
 const db = (env: Env) => drizzle(env.DB);
 

@@ -13,7 +13,7 @@ import {
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
 import { retrySource } from "../materials.ts";
-import { currentUserId, unauthorized } from "../session.ts";
+import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 
 const factory = createFactory();
 export const retrySourceHandlers = factory.createHandlers(

@@ -1,4 +1,4 @@
-import type { PasswordHash } from "./env.ts";
+import type { PasswordHash } from "./shared/env.ts";
 
 const PREFIX = "test-sha256$";
 

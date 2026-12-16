@@ -1,10 +1,10 @@
 import routes from "@airepetitor/contract/server";
 import { Hono } from "hono";
-import { createAuth } from "./auth.ts";
-import type { Env } from "./env.ts";
+import { createAuth } from "./scopes/auth/index.ts";
+import type { Env } from "./shared/env.ts";
 import { workerOnly } from "./processing/workerAuth.ts";
 import { localStorageRoutes } from "./storage.ts";
-import { teamOnly } from "./team.ts";
+import { teamOnly } from "./scopes/teamAccess/index.ts";
 
 const app = new Hono<{ Bindings: Env }>();
 

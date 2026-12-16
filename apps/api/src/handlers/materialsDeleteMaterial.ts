@@ -10,7 +10,7 @@ import type { MaterialsDeleteMaterialContext } from "../../../../libs/contract/s
 import { MaterialsDeleteMaterialParams } from "../../../../libs/contract/src/server/api.zod.ts";
 
 import { deleteMaterial } from "../scopes/lifecycle/index.ts";
-import { currentUserId, unauthorized } from "../session.ts";
+import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 
 const factory = createFactory();
 export const materialsDeleteMaterialHandlers = factory.createHandlers(

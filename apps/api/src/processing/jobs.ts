@@ -18,7 +18,7 @@ import type {
   WorkerJob,
 } from "../../../../libs/contract/src/server/api.schemas.ts";
 import { flowTransition, job, material, source, sourceText } from "../db/schema.ts";
-import type { Env } from "../env.ts";
+import type { Env } from "../shared/env.ts";
 import {
   type ModelCallRecord,
   costStatements,

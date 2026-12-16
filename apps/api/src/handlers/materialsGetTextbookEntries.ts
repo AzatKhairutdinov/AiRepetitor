@@ -12,7 +12,7 @@ import {
   MaterialsGetTextbookEntriesResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { currentUserId, unauthorized } from "../session.ts";
+import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 import { materialEntryIds } from "../textbook.ts";
 
 const factory = createFactory();

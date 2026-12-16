@@ -13,7 +13,7 @@ import {
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
 import { createMaterial } from "../materials.ts";
-import { currentUserId, unauthorized } from "../session.ts";
+import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 import { storageFor } from "../storage.ts";
 
 const factory = createFactory();

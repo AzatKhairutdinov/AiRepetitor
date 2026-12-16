@@ -12,10 +12,10 @@ import type {
 } from "../../../../libs/contract/src/server/api.schemas.ts";
 import { material, materialDigest, profile, textbookEdit } from "../db/schema.ts";
 import { digestText } from "../digest.ts";
-import type { Env } from "../env.ts";
-import { languageName } from "../languages.ts";
-import { parseJson } from "../models/chat.ts";
-import { textbookMethodologistModel } from "../models/roles.ts";
+import type { Env } from "../shared/env.ts";
+import { languageName } from "../scopes/profiles/index.ts";
+import { parseJson } from "../shared/models/chat.ts";
+import { textbookMethodologistModel } from "../shared/models/roles.ts";
 import { type Playbook, loadPlaybook } from "../playbook.ts";
 import {
   type TextbookView,

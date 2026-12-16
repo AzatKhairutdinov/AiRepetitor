@@ -23,7 +23,7 @@ import type {
   TextbookStatus,
 } from "../../../libs/contract/src/server/api.schemas.ts";
 import { material, materialDigest, materialFlow, message, profile, source } from "./db/schema.ts";
-import type { Env } from "./env.ts";
+import type { Env } from "./shared/env.ts";
 import { instanceId, startQueuedMaterials } from "./processing/queue.ts";
 import type { Storage } from "./storage.ts";
 
