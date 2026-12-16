@@ -11,7 +11,7 @@ The pipeline's agents work and run `mise run check` in a container built from `.
 - Chromium headless shell of the pinned Playwright version and the fonts `fontconfig`, `fonts-liberation`, `fonts-noto-core` come from `scripts/install-screenshot-browser.sh`, run by the image build. The browser lives in `/opt/playwright` (`PLAYWRIGHT_BROWSERS_PATH`, also in `/etc/profile.d/mise.sh`), readable by every user.
 - `.devcontainer/devcontainer.json` names the build file and the repository root as the build context. The build needs the root because the image copies `mise.toml`.
 
-The operator builds the image from the repository root and rebuilds it after each change of `mise.toml`. The workspace's prepare script reduces to `pnpm install --frozen-lockfile`.
+The operator builds the image from the repository root and rebuilds it after each change of `mise.toml`. The tasks live in `.config/mise/conf.d/tasks.toml`, which the image does not copy, so a change of a task needs no new image. The workspace's prepare script reduces to `pnpm install --frozen-lockfile`.
 
 **Why:** the pipeline's generic image has no C compiler, no `libatomic1` and no root, so `mise run check` could not run there.
 

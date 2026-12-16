@@ -22,19 +22,20 @@ Agents run the quick check before they finish. The rules say so (`CLAUDE.md`, `.
 
 Which projects start their heavy checks for a changed file. Run in the workspace with `pnpm nx show projects --affected --withTarget=check --files=<file>`:
 
-| Changed file                 | Projects that start                 |
-| ---------------------------- | ----------------------------------- |
-| `apps/worker/Cargo.toml`     | `worker`                            |
-| `apps/web/src/main.tsx`      | `web`, `tooling`                    |
-| `apps/api/src/index.ts`      | `api`, `tooling`                    |
-| `specs/main.tsp`             | `contract`                          |
-| `GLOSSARY.md`                | `contract`                          |
-| `libs/contract/src/index.ts` | `contract`, `api`, `web`, `tooling` |
-| `libs/flows/src/index.ts`    | `api`, `web`, `tooling`             |
-| `libs/formats/src/index.ts`  | `api`, `web`, `tooling`             |
-| `architecture/products.c4`   | `architecture`, `web`, `tooling`    |
-| `mise.toml`                  | all six projects                    |
-| `README.md`, `docs/**`       | none; the cheap linters cover them  |
+| Changed file                     | Projects that start                 |
+| -------------------------------- | ----------------------------------- |
+| `apps/worker/Cargo.toml`         | `worker`                            |
+| `apps/web/src/main.tsx`          | `web`, `tooling`                    |
+| `apps/api/src/index.ts`          | `api`, `tooling`                    |
+| `specs/main.tsp`                 | `contract`                          |
+| `GLOSSARY.md`                    | `contract`                          |
+| `libs/contract/src/index.ts`     | `contract`, `api`, `web`, `tooling` |
+| `libs/flows/src/index.ts`        | `api`, `web`, `tooling`             |
+| `libs/formats/src/index.ts`      | `api`, `web`, `tooling`             |
+| `architecture/products.c4`       | `architecture`, `web`, `tooling`    |
+| `mise.toml`                      | all six projects                    |
+| `.config/mise/conf.d/tasks.toml` | all six projects                    |
+| `README.md`, `docs/**`           | none; the cheap linters cover them  |
 
 Each project starts only its own checks and those of the projects that depend on it. A change to `specs/main.tsp` starts only `contract`: its check fails while the generated code is stale. After `mise run generate`, the files of `libs/contract` change, and `api`, `web` and `tooling` start too.
 

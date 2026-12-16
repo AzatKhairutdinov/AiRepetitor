@@ -20,7 +20,7 @@
     "checks": [
       {
         "name": "check",
-        "command": "mise run check",
+        "command": "mise run check:affected \"${POLYMATH_BASE_SHA:-origin/${POLYMATH_BASE_REF:-main}}\"",
         "timeoutMinutes": 60
       }
     ],
