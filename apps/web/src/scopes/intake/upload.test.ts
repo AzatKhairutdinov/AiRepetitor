@@ -50,7 +50,7 @@ describe("upload session", () => {
     const sender = fakeSender();
     const outcome = await createUploadSession(api, async () => sender).start(FILES, "Урок");
     expect(outcome).toEqual({ kind: "done", materialId: "m1" });
-    expect(api.createMaterial).toHaveBeenCalledWith([FILES[0]!.source], "Урок");
+    expect(api.createMaterial).toHaveBeenCalledWith([FILES[0]!.source], "Урок", []);
     expect(sender.send).toHaveBeenCalledWith(
       [{ id: "file-0", file: FILES[0]!.file }],
       UPLOADS,
@@ -99,6 +99,18 @@ describe("upload session", () => {
     expect(await session.retry()).toEqual({ kind: "done", materialId: "m1" });
     expect(sender.send).toHaveBeenCalledTimes(1);
     expect(sender.retry).not.toHaveBeenCalled();
+  });
+
+  it("sends the skipped files with the reason of each when it makes the Material", async () => {
+    const api = fakeApi();
+    const skipped = [{ fileName: "архив.zip", reason: "Этот формат пока не поддерживается" }];
+    const outcome = await createUploadSession(api, async () => fakeSender()).start(
+      FILES,
+      undefined,
+      skipped,
+    );
+    expect(outcome).toEqual({ kind: "done", materialId: "m1" });
+    expect(api.createMaterial).toHaveBeenCalledWith([FILES[0]!.source], undefined, skipped);
   });
 
   it("shows the reason of the API when it explains a failure", async () => {

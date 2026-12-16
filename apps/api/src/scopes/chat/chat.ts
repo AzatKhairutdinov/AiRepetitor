@@ -37,7 +37,9 @@ export type ChatEvent =
   /** The worker read a recording by the backup speech path: the text may hold mistakes. */
   | { kind: "Речь прочитана запасным способом" }
   /** Processing broke outside the machine; «Повторить» cannot pick it up, so it is not offered. */
-  | { kind: "Сбой обработки"; reason: string };
+  | { kind: "Сбой обработки"; reason: string }
+  /** The upload window left a file out; the Learner is told which and why. */
+  | { kind: "Пропущен файл"; fileName: string; reason: string };
 
 type SourceFacts = { fileName: string; errorReason: string | null };
 
@@ -47,7 +49,10 @@ type Event = { type: string; sourceId?: string; ok?: boolean; touched?: string[]
 const MODEL_WAIT_MS = 60_000;
 
 /** Events whose Playbook line goes to the Learner as it is: the warning keeps its exact words. */
-const FIXED_WORDING: readonly ChatEvent["kind"][] = ["Речь прочитана запасным способом"];
+const FIXED_WORDING: readonly ChatEvent["kind"][] = [
+  "Речь прочитана запасным способом",
+  "Пропущен файл",
+];
 
 /**
  * The Chat events of one «Обработка материала» transition, in order. Pure. One transition may
@@ -131,6 +136,12 @@ function factsOf(event: ChatEvent, rows: SourceFacts[]): Record<string, string> 
     case "Ошибка материала":
     case "Сбой обработки":
       return { reason: event.reason };
+    case "Пропущен файл":
+      // The window shows the reason as a sentence; in the line it follows a colon.
+      return {
+        file: event.fileName,
+        reason: event.reason.charAt(0).toLowerCase() + event.reason.slice(1),
+      };
   }
 }
 

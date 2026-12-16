@@ -906,6 +906,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/NewSource'
+        skipped:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkippedFile'
+          description: Files the window left out; the Chat says so, one line per file.
     CreateProfileRequest:
       type: object
       required:
@@ -1435,6 +1440,18 @@ components:
           additionalProperties:
             type: string
       description: 'A signed call to the storage: the browser sends its request to the url with these headers.'
+    SkippedFile:
+      type: object
+      required:
+        - fileName
+        - reason
+      properties:
+        fileName:
+          type: string
+        reason:
+          type: string
+          description: The reason as the window showed it, for example «Этот формат пока не поддерживается».
+      description: A file the upload window did not send, with the reason the Learner saw.
     Source:
       type: object
       required:

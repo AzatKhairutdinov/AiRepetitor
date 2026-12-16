@@ -114,10 +114,14 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
   const sendable = picked.filter((p) => !p.problem);
 
   const api: UploadApi = {
-    async createMaterial(sources, name) {
+    async createMaterial(sources, name, skipped) {
       const created = await createMaterial.mutateAsync({
         profileId,
-        data: { ...(name ? { title: name } : {}), sources },
+        data: {
+          ...(name ? { title: name } : {}),
+          sources,
+          ...(skipped.length > 0 ? { skipped } : {}),
+        },
       });
       if (created.status !== 201) throw new ApiReason(created.data.message);
       const { material, uploads } = created.data;
@@ -156,7 +160,11 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
           ...(durationSeconds === undefined ? {} : { durationSeconds }),
         },
       }));
-      outcome = await session.current.start(files, title.trim() || undefined);
+      // A file with a problem is left out, and the Chat tells the Learner which and why.
+      const skipped = picked.flatMap((p) =>
+        p.problem ? [{ fileName: p.file.name, reason: p.problem }] : [],
+      );
+      outcome = await session.current.start(files, title.trim() || undefined, skipped);
     }
     if (outcome.kind === "done") onUploaded(outcome.materialId);
     else if (outcome.kind === "failed") setPhase({ kind: "failed", reason: outcome.reason });

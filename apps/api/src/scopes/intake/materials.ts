@@ -35,6 +35,7 @@ import {
 import type { Env } from "../../shared/env.ts";
 import { instanceId } from "../../shared/instanceId.ts";
 import { objectStoreFor, s3Settings, type Storage, type UploadCall } from "../../shared/storage.ts";
+import { postMessages } from "../chat/index.ts";
 import { startQueuedMaterials } from "../orchestration/index.ts";
 
 /** A write link outlives a slow 1 GB upload. */
@@ -205,6 +206,17 @@ export async function createMaterial(
     d.insert(material).values({ id: materialId, profileId, title, status: "uploading" }),
     ...rows.map((row) => d.insert(source).values(row)),
   ]);
+  // The files the window left out: one fixed line each, so the Learner sees what was not taken.
+  await postMessages(
+    env,
+    materialId,
+    "skipped",
+    (request.skipped ?? []).map(({ fileName, reason }) => ({
+      kind: "Пропущен файл",
+      fileName,
+      reason,
+    })),
+  );
 
   const multipart = s3Settings(env) !== null;
   const uploads = await Promise.all(
