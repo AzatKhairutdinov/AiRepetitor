@@ -27,6 +27,10 @@ Work arrives as a task of the delivery pipeline. A task carries its decisions; m
 
 Commit on the task's branch; the pipeline pushes, opens the pull request, runs CI and merges. Never push to `main`. See `.claude/rules/git-workflow.md`.
 
+## Delivery pipeline
+
+- The pipeline's workspace and agent hub settings are files in `pipeline/`; how to apply them and what a new install needs is in `.claude/rules/delivery-pipeline.md`.
+
 ## Environments and production
 
 - Production runs on the owner's Mac; a merge into `main` reaches it through published images and Watchtower. Read `.claude/rules/production.md` before anything that touches production, and `.claude/rules/environments.md` for which command touches which environment.
