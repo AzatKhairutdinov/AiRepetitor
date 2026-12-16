@@ -21,14 +21,16 @@ mise run worker     # extraction worker; recordings need ffmpeg in PATH
 
 ## Everyday commands
 
-| Command                | What it does                                              |
-| ---------------------- | --------------------------------------------------------- |
-| `mise run check`       | Every gate CI runs (lint, types, tests, builds, security) |
-| `mise run fix`         | Apply autofixes                                           |
-| `mise run generate`    | Regenerate `libs/contract` from `specs/*.tsp`             |
-| `mise run db:generate` | New SQL migration from `apps/api/src/db/schema.ts`        |
-| `mise run db:reset`    | Wipe and re-create the local database                     |
-| `mise run security`    | Scan the lockfile for known vulnerabilities               |
+| Command                         | What it does                                                          |
+| ------------------------------- | --------------------------------------------------------------------- |
+| `mise run check`                | Every gate CI runs (lint, types, tests, builds, security)             |
+| `mise run check:affected`       | Quick check for agents: cheap linters, heavy checks of touched parts  |
+| `mise run check:links-external` | Test links to outside sites (needs the network; manual, not in check) |
+| `mise run fix`                  | Apply autofixes                                                       |
+| `mise run generate`             | Regenerate `libs/contract` from `specs/*.tsp`                         |
+| `mise run db:generate`          | New SQL migration from `apps/api/src/db/schema.ts`                    |
+| `mise run db:reset`             | Wipe and re-create the local database                                 |
+| `mise run security`             | Scan the lockfile for known vulnerabilities                           |
 
 ## Layout
 
@@ -50,7 +52,7 @@ Work happens on branches and pull requests; see `.claude/rules/git-workflow.md`.
 
 Work on AiRepetitor arrives as requests through the Polymath pipeline: the operator files a request with the `/new-request` command, and agents write the code and tests, review them and merge.
 
-The pipeline's agents work in a dedicated workspace image, built from `.devcontainer/workspace.Dockerfile`, and run the full `mise run check` in it; `docs/adr/0007-workspace-image.md` explains why the image exists.
+The pipeline's agents work in a dedicated workspace image, built from `.devcontainer/workspace.Dockerfile`, and run the quick `mise run check:affected` in it before they finish; `docs/adr/0007-workspace-image.md` explains why the image exists. CI and the merge run the full `mise run check` ([ADR 0016](docs/adr/0016-quick-check.md)).
 
 The full `mise run check` scans the git history for secrets (Betterleaks). Keep secrets only in `.dev.vars` or in Wrangler secrets, never in tracked files.
 

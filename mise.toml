@@ -56,13 +56,51 @@ run = [
   # Each screen in a light and a dark colour scheme against its saved image (apps/web/vitest.config.ts).
   "pnpm exec vitest run --config apps/web/vitest.config.ts",
   "bash scripts/gen-check.sh",
-  "lychee --config lychee.toml --no-progress '**/*.md'",
+  # Offline: links between files and to headings in the repository. Outside sites: check:links-external.
+  "lychee --config lychee.toml --offline --include-fragments --no-progress '**/*.md'",
   "cargo fmt --manifest-path apps/worker/Cargo.toml --check",
   "cargo clippy --manifest-path apps/worker/Cargo.toml --all-targets --locked -- -D warnings",
   # The worker tests render a scanned PDF with pdfium (pinned build, checksum-verified).
   "bash apps/worker/scripts/install-pdfium.sh",
   "cargo test --manifest-path apps/worker/Cargo.toml --locked",
 ]
+
+# Quick check for agents: the cheap linters always, the heavy checks only for the parts the change
+# touched (Nx `check` targets; unchanged results come from the Nx cache). The full `check` stays the
+# gate in CI and before the merge. Base: the argument, else where the branch left origin/main.
+[tasks."check:affected"]
+description = "Quick check: cheap linters, then heavy checks for the touched parts only"
+usage = 'arg "[base]" help="The commit or branch to compare with. Default: where the branch left origin/main"'
+run = """
+set -euo pipefail
+if [ -n "${usage_base:-}" ]; then
+  base=$(git rev-parse --verify --quiet "${usage_base}^{commit}") || {
+    echo "check:affected: the base '${usage_base}' is not a commit of this repository" >&2
+    exit 1
+  }
+else
+  base=$(git merge-base HEAD origin/main 2>/dev/null) || {
+    echo "check:affected: cannot find where this branch left origin/main; pass a base: mise run check:affected <base>" >&2
+    exit 1
+  }
+fi
+echo "check:affected: base $(git log --oneline -1 "$base")"
+rumdl check .
+typos
+actionlint
+git ls-files -z '*.sh' | xargs -0 shellcheck
+agnix --strict .
+betterleaks git . --no-banner
+pnpm exec oxlint --no-error-on-unmatched-pattern .
+pnpm exec oxfmt --check .
+lychee --config lychee.toml --offline --include-fragments --no-progress '**/*.md'
+pnpm nx affected -t check --base="$base"
+"""
+
+# Manual: links to outside sites need the network. Not part of `check` and not scheduled.
+[tasks."check:links-external"]
+description = "Test links to outside sites (needs the network)"
+run = "lychee --config lychee.toml --no-progress '**/*.md'"
 
 # The full check in the workspace image, as CI and the pipeline agents run it (ADR 0013).
 # It checks the working tree, uncommitted changes included. Docker volumes cover the folders that
