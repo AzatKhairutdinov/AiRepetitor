@@ -4,6 +4,8 @@ paths: ["apps/web/**"]
 
 # Web screens are built from the parts catalog
 
+A screen lives in a scope folder, `apps/web/src/scopes/<scope>`, named after a scope of `architecture/products.c4`. It never goes in `shared/` or `app/` (see `CLAUDE.md`, section Layers).
+
 The web app has a base: tokens in `apps/web/src/styles/tokens.css`, basic parts in `apps/web/src/components/ui` (shadcn, edited by us), own parts in `apps/web/src/components/kit`. `apps/web/src/components/CATALOG.md` lists every part with one line. Read it before you write markup.
 
 ## Choose a part in this order

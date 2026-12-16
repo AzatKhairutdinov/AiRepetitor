@@ -7,7 +7,7 @@ Work arrives as a task of the delivery pipeline. A task carries its decisions; m
 - One check command: `mise run check`. Fix with `mise run fix`. Regenerate contract code with `mise run generate`.
 - `libs/contract/**` is generated from `specs/*.tsp`; never hand-edit. See `.claude/rules/`.
 - When a check fails, fix the code. Ask a human before disabling a lint rule or loosening a check.
-- Scaffold with Nx generators: `pnpm nx g @airepetitor/workspace-plugin:<endpoint|app-api|app-web>`.
+- Scaffold with Nx generators: `pnpm nx g @airepetitor/workspace-plugin:<endpoint|app-api|app-web>`. The `endpoint` generator needs `--scope=<scope>`, an existing scope folder of `apps/api/src/scopes`.
 - API handlers in `apps/api/src/handlers/` are hand-written; routes, validators and the client are generated.
 - Web screens: build them from the parts in `apps/web/src/components/CATALOG.md`, by the rules in `.claude/rules/web.md`.
 
@@ -17,6 +17,10 @@ Work arrives as a task of the delivery pipeline. A task carries its decisions; m
 
 ## Layers
 
+- New logic goes in a scope folder: `apps/api/src/scopes/<scope>` for the API and `apps/web/src/scopes/<scope>` for web screens. The folder name is a scope id of `architecture/products.c4`. Code that no scope owns goes in `shared/`; the web shell goes in `apps/web/src/app/`.
+- Other code imports a scope only through its `index.ts`. Export from `index.ts` only what callers use.
+- Keep API handlers thin: read the session, validate, call one function of a scope through its `index.ts`, map the result to a response. The logic lives in the scope.
+- Put a new web screen in a web scope folder, with its routes in the scope's `routes.tsx`, exported from `index.ts` and added to the route table in `apps/web/src/main.tsx`. Do not put a screen in `shared/` or `app/`.
 - Code sits in scope folders named after the scopes of the system map. The code check (`depcruise`) fails on a deep import into a scope, on common code that uses a scope, on web code that uses the API and on a cycle. `mise run architecture:graph` writes a report of the scopes. See `docs/adr/0011-scopes-and-layer-control.md`.
 
 ## Git workflow
