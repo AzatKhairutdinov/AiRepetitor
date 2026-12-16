@@ -12,7 +12,7 @@ const noop = () => undefined;
 /** The window in the state a screenshot shows: the callbacks do nothing. */
 function Window({
   ...state
-}: Pick<Parameters<typeof UploadWindow>[0], "picked" | "phase" | "capture">) {
+}: Pick<Parameters<typeof UploadWindow>[0], "picked" | "phase" | "capture" | "notice">) {
   return (
     <UploadWindow
       {...state}
@@ -22,6 +22,7 @@ function Window({
       onPick={noop}
       onVoiceStart={noop}
       onVoiceStop={noop}
+      onPaste={noop}
       onTitle={noop}
       onRemove={noop}
       onReplace={noop}
@@ -99,4 +100,22 @@ it("shows the reason and one «Повторить» when the microphone is refus
     { seed: () => undefined },
   );
   await matchScreen("upload-dialog-microphone", page.getByRole("dialog"));
+});
+
+it("shows a pasted text as a file of the list", async () => {
+  show(
+    <Window
+      picked={[file("Урок 5.pdf", 0), file("Вставленный текст.txt", 0)]}
+      phase={{ kind: "idle" }}
+    />,
+    { seed: () => undefined },
+  );
+  await matchScreen("upload-dialog-pasted-text", page.getByRole("dialog"));
+});
+
+it("tells that links are not loaded yet when the Learner pastes only a link", async () => {
+  show(<Window picked={[]} phase={{ kind: "idle" }} notice={REASONS.link} />, {
+    seed: () => undefined,
+  });
+  await matchScreen("upload-dialog-link", page.getByRole("dialog"));
 });

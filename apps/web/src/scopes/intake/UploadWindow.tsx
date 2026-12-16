@@ -1,5 +1,5 @@
 import { ACCEPT } from "@airepetitor/formats";
-import { type DragEvent, type Ref, useId, useRef } from "react";
+import { type ClipboardEvent, type DragEvent, type Ref, useId, useRef } from "react";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import {
@@ -46,12 +46,16 @@ interface Props {
   cancelling: boolean;
   /** Why the Material could not be deleted on «Отмена». */
   cancelError: string | null;
+  /** Tells the Learner why a paste added nothing. */
+  notice?: string | null;
   pickerRef?: Ref<HTMLInputElement>;
   /** Set on a phone or a tablet; without it the window shows no camera and no voice control. */
   capture?: Capture;
   onPick: (files: ArrayLike<File> | null) => void;
   onVoiceStart: () => void;
   onVoiceStop: () => void;
+  /** Ctrl+V or Cmd+V anywhere in the window. */
+  onPaste: (e: ClipboardEvent<HTMLElement>) => void;
   onTitle: (title: string) => void;
   onRemove: (id: string) => void;
   /** The Learner swaps a file that failed the check for another one. */
@@ -91,6 +95,7 @@ export function UploadWindow(props: Props) {
         className="print:hidden"
         onDragOver={(e) => e.preventDefault()}
         onDrop={onDrop}
+        onPaste={props.onPaste}
       >
         <DialogHeader>
           <DialogTitle>Загрузить материал</DialogTitle>
@@ -198,6 +203,11 @@ export function UploadWindow(props: Props) {
         {phase.kind === "failed" && (
           <Banner tone="error" className="box-border">
             {phase.reason}
+          </Banner>
+        )}
+        {props.notice && (
+          <Banner tone="info" className="box-border">
+            {props.notice}
           </Banner>
         )}
         {cancelError && (
