@@ -25,8 +25,7 @@ jobs:
         with:
           context: .
           file: .devcontainer/workspace.Dockerfile
-          tags: airepetitor-workspace:ci
-          load: true
+          # Only warms the builder's cache for `devcontainer up` below; nothing is loaded or pushed.
           cache-from: type=gha,scope=workspace
           cache-to: type=gha,scope=workspace,mode=max
           secrets: github_token=${{ secrets.GITHUB_TOKEN }}
@@ -38,14 +37,17 @@ jobs:
             apps/worker/target
           key: check-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/worker/Cargo.lock', 'mise.toml') }}
           restore-keys: check-${{ runner.os }}-
-      - name: mise run check (in the workspace image)
+      # The image is built above with the token and the cache; `devcontainer up` builds it again
+      # from devcontainer.json on the same builder, so every layer comes from that build.
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: npm:@devcontainers/cli
+      - name: mise run check (in the workspace devcontainer, ADR 0013)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PNPM_STORE_DIR: ${{ runner.temp }}/pnpm-store
         run: |
-          docker run --rm --shm-size=2g \
-            -v "$PWD:/work" -w /work \
-            -v "$RUNNER_TEMP/pnpm-store:/pnpm-store" \
-            -e GITHUB_TOKEN -e REQUIRE_FFMPEG=1 -e CI=true \
-            -e npm_config_store_dir=/pnpm-store \
-            airepetitor-workspace:ci \
-            bash -lc 'git config --global --add safe.directory /work && pnpm install --frozen-lockfile && mise run check'
+          mkdir -p "$PNPM_STORE_DIR"
+          devcontainer up --workspace-folder .
+          devcontainer exec --workspace-folder . --remote-env "GITHUB_TOKEN=$GITHUB_TOKEN" --remote-env CI=true \
+            bash -lc 'pnpm install --frozen-lockfile && mise run check'
