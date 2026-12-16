@@ -7,7 +7,7 @@ import {
   advanceFlow,
   materialProcessing,
 } from "@airepetitor/flows";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
   CreateMaterialRequest,
@@ -19,8 +19,9 @@ import type {
   MessageList,
   Source,
   SourceKind,
+  SignUploadRequest,
+  SignedUpload,
   SourceStatus,
-  StartedUpload,
   TextbookStatus,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import {
@@ -33,18 +34,15 @@ import {
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { instanceId } from "../../shared/instanceId.ts";
-import {
-  type ObjectStore,
-  objectStoreFor,
-  s3Settings,
-  type Storage,
-} from "../../shared/storage.ts";
+import { objectStoreFor, s3Settings, type Storage, type UploadCall } from "../../shared/storage.ts";
 import { startQueuedMaterials } from "../orchestration/index.ts";
 
 /** A write link outlives a slow 1 GB upload. */
 const WRITE_LINK_TTL_SECONDS = 6 * 60 * 60;
-/** Every part of an upload in parts but the last has this many bytes. */
-const PART_SIZE = 8 * 1024 * 1024;
+/** A signed call of an upload in parts is used at once, so it expires soon. */
+const SIGN_TTL_SECONDS = 60 * 60;
+/** S3 numbers the parts of an upload from 1 to 10 000. */
+const MAX_PART_NUMBER = 10_000;
 
 type MaterialRow = typeof material.$inferSelect;
 type SourceRow = typeof source.$inferSelect;
@@ -208,34 +206,46 @@ export async function createMaterial(
     ...rows.map((row) => d.insert(source).values(row)),
   ]);
 
+  const multipart = s3Settings(env) !== null;
   const uploads = await Promise.all(
     rows.map(async (row) => ({
       sourceId: row.id,
       ...(await storage.writeLink(row.originalKey, row.mimeType, WRITE_LINK_TTL_SECONDS)),
+      multipart,
     })),
   );
   const [created] = await d.select().from(material).where(eq(material.id, materialId));
   return { ok: true, created: { material: await withSources(d, created!), uploads } };
 }
 
-export type StartUploadResult =
-  | { ok: true; started: StartedUpload }
+export type SignUploadResult =
+  | { ok: true; signed: SignedUpload }
   | { ok: false; error: "notFound" }
   | { ok: false; error: "badRequest"; message: string };
 
-const partCount = (size: number) => Math.max(1, Math.ceil(size / PART_SIZE));
+/** The call to sign, from the request; null when an upload id or a part number it needs is missing. */
+function uploadCall(request: SignUploadRequest, contentType: string): UploadCall | null {
+  const { operation, uploadId, partNumber } = request;
+  if (operation === "create") return { operation, contentType };
+  if (!uploadId) return null;
+  if (operation !== "uploadPart") return { operation, uploadId };
+  const valid = partNumber !== undefined && partNumber >= 1 && partNumber <= MAX_PART_NUMBER;
+  return valid ? { operation, uploadId, partNumber } : null;
+}
 
 /**
- * Starts the upload in parts of one file, or resumes it, and gives links for the parts the S3
- * server does not have yet. Without S3 settings the file is one part and the local link takes it.
+ * Signs one call of the upload in parts of one file for the plugin of the upload window. The link is
+ * for the file of this source of the Learner's Material only, and it expires soon. The plugin makes
+ * the call to the S3 server itself, so the API never sees the bytes.
  */
-export async function startUpload(
+export async function signUpload(
   env: Env,
   storage: Storage,
   userId: string,
   materialId: string,
   sourceId: string,
-): Promise<StartUploadResult> {
+  request: SignUploadRequest,
+): Promise<SignUploadResult> {
   const d = db(env);
   const row = await ownedMaterial(d, userId, materialId);
   if (!row) return { ok: false, error: "notFound" };
@@ -247,72 +257,12 @@ export async function startUpload(
   if (row.status !== "uploading") {
     return { ok: false, error: "badRequest", message: "Материал уже загружен" };
   }
-
   if (!s3Settings(env)) {
-    const link = await storage.writeLink(file.originalKey, file.mimeType, WRITE_LINK_TTL_SECONDS);
-    return {
-      ok: true,
-      started: {
-        sourceId,
-        partSize: file.size,
-        headers: link.headers,
-        parts: [{ partNumber: 1, url: link.url }],
-      },
-    };
+    return { ok: false, error: "badRequest", message: "Хранилище не принимает файл по частям" };
   }
-
-  const store = objectStoreFor(env);
-  const uploadId = file.uploadId ?? (await beginUpload(d, store, file));
-  const have = new Set(
-    (await store.listParts(file.originalKey, uploadId)).map((p) => p.partNumber),
-  );
-  const missing = Array.from({ length: partCount(file.size) }, (_, i) => i + 1).filter(
-    (n) => !have.has(n),
-  );
-  const parts = await Promise.all(
-    missing.map(async (partNumber) => ({
-      partNumber,
-      url: await storage.partLink(file.originalKey, uploadId, partNumber, WRITE_LINK_TTL_SECONDS),
-    })),
-  );
-  return { ok: true, started: { sourceId, partSize: PART_SIZE, headers: {}, parts } };
-}
-
-/** Creates the upload at the S3 server and saves its id; when a second call saved one first, that one stays. */
-async function beginUpload(d: DrizzleD1Database, store: ObjectStore, file: SourceRow) {
-  const created = await store.createMultipart(file.originalKey, file.mimeType);
-  const saved = await d
-    .update(source)
-    .set({ uploadId: created })
-    .where(and(eq(source.id, file.id), isNull(source.uploadId)))
-    .returning({ id: source.id });
-  if (saved.length === 1) return created;
-  await store.abortMultipart(file.originalKey, created);
-  const [current] = await d
-    .select({ uploadId: source.uploadId })
-    .from(source)
-    .where(eq(source.id, file.id));
-  return current!.uploadId!;
-}
-
-/**
- * The size of the file in storage, or null when it is not there or its parts are not all there.
- * A file sent in parts is joined first; the parts are checked before, because joined parts cannot
- * be added to.
- */
-async function storedSize(store: ObjectStore, file: SourceRow): Promise<number | null> {
-  let object = await store.head(file.originalKey);
-  if (file.uploadId && object?.size !== file.size) {
-    const listed = await store.listParts(file.originalKey, file.uploadId);
-    const whole =
-      listed.length === partCount(file.size) &&
-      listed.every((p, i) => p.partNumber === i + 1) &&
-      listed.reduce((sum, p) => sum + p.size, 0) === file.size;
-    if (!whole) return null;
-    await store.completeMultipart(file.originalKey, file.uploadId, listed);
-    object = await store.head(file.originalKey);
-  }
-  return object ? object.size : null;
+  const call = uploadCall(request, file.mimeType);
+  if (!call) return { ok: false, error: "badRequest", message: "Не хватает данных для загрузки" };
+  return { ok: true, signed: await storage.signUpload(file.originalKey, call, SIGN_TTL_SECONDS) };
 }
 
 export type ConfirmResult =
@@ -320,10 +270,7 @@ export type ConfirmResult =
   | { ok: false; error: "notFound" }
   | { ok: false; error: "badRequest"; message: string };
 
-/**
- * Marks the Material uploaded once every original is in storage with the declared size. A file sent
- * in parts is joined first.
- */
+/** Marks the Material uploaded once every original is in storage with the declared size. */
 export async function confirmUpload(
   env: Env,
   userId: string,
@@ -337,7 +284,7 @@ export async function confirmUpload(
   const sources = await d.select().from(source).where(eq(source.materialId, materialId));
   const store = objectStoreFor(env);
   for (const s of sources) {
-    if ((await storedSize(store, s)) !== s.size) {
+    if ((await store.head(s.originalKey))?.size !== s.size) {
       return {
         ok: false,
         error: "badRequest",

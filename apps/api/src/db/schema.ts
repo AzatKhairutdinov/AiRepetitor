@@ -78,8 +78,6 @@ export const source = sqliteTable("source", {
   errorReason: text("error_reason"),
   /** R2 key of the original file. */
   originalKey: text("original_key").notNull(),
-  /** Id of the upload in parts at the S3 server; null for a file PUT in one piece. */
-  uploadId: text("upload_id"),
   /** Set when the expiry removed the original; the Source can no longer be extracted again. */
   originalDeletedAt: integer("original_deleted_at", { mode: "timestamp_ms" }),
 });

@@ -131,20 +131,21 @@ export const MaterialsRetryMaterialResponse = zod.object({
 })
 
 
-export const MaterialsStartUploadParams = zod.object({
+export const MaterialsSignUploadParams = zod.object({
   "materialId": zod.string(),
   "sourceId": zod.string()
 })
 
-export const MaterialsStartUploadResponse = zod.object({
-  "sourceId": zod.string(),
-  "partSize": zod.int().describe('Bytes in each part but the last.'),
-  "headers": zod.record(zod.string(), zod.string()).describe('Headers every PUT of a part must carry.'),
-  "parts": zod.array(zod.object({
-  "partNumber": zod.int(),
-  "url": zod.string()
-}).describe('One part of an upload in parts: the browser PUTs bytes `(partNumber - 1) * partSize` on to the link.')).describe('The missing parts only, in order.')
-}).describe('The parts of one file the browser still has to PUT. Where the server has no S3 settings the file\nis one part, as large as the file.')
+export const MaterialsSignUploadBody = zod.object({
+  "operation": zod.enum(['create', 'listParts', 'uploadPart', 'complete', 'abort']).describe('The call of an upload in parts that the browser asks the API to sign.'),
+  "uploadId": zod.string().optional().describe('Every operation but «create».'),
+  "partNumber": zod.int().optional().describe('The operation «uploadPart» only, from 1.')
+})
+
+export const MaterialsSignUploadResponse = zod.object({
+  "url": zod.string(),
+  "headers": zod.record(zod.string(), zod.string())
+}).describe('A signed call to the storage: the browser sends its request to the url with these headers.')
 
 
 export const MaterialsGetTextbookEntriesParams = zod.object({
@@ -268,7 +269,8 @@ export const ProfileMaterialsCreateMaterialResponse = zod.object({
   "uploads": zod.array(zod.object({
   "sourceId": zod.string(),
   "url": zod.string(),
-  "headers": zod.record(zod.string(), zod.string()).describe('Headers the PUT must carry.')
+  "headers": zod.record(zod.string(), zod.string()).describe('Headers the PUT must carry.'),
+  "multipart": zod.boolean().describe('True when the storage takes a file in parts: the browser sends a big file through the signed\ncalls of «signUpload». False when one PUT to the link is the only way (the local storage).')
 }).describe('Where the browser PUTs one file.'))
 })
 

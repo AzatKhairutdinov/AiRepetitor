@@ -1,5 +1,5 @@
 // One-off move of the files of Materials from the R2 emulation of `wrangler dev --local` (the folder
-// `v3/r2` of the data volume) to Garage, the S3-compatible file storage (ADR 0013). Run it once, with
+// `v3/r2` of the data volume) to Garage, the S3-compatible file storage (ADR 0014). Run it once, with
 // the app and the worker stopped (README, «Where things live»). It reads the old folder and never
 // changes or deletes it. It is safe to run again: a file that is in Garage with the right size is skipped.
 //

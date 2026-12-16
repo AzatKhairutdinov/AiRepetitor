@@ -26,8 +26,9 @@ import type {
   NotFoundError,
   Profile,
   ProfileList,
+  SignUploadRequest,
+  SignedUpload,
   SourceText,
-  StartedUpload,
   Textbook,
   TextbookEdit,
   TextbookEntryIds,
@@ -431,66 +432,66 @@ export const materialsRetryMaterial = async (materialId: string, options?: Reque
 
 
 
-export type materialsStartUploadResponse200 = {
-  data: StartedUpload
+export type materialsSignUploadResponse200 = {
+  data: SignedUpload
   status: 200
 }
 
-export type materialsStartUploadResponse400 = {
+export type materialsSignUploadResponse400 = {
   data: BadRequestError
   status: 400
 }
 
-export type materialsStartUploadResponse401 = {
+export type materialsSignUploadResponse401 = {
   data: UnauthorizedError
   status: 401
 }
 
-export type materialsStartUploadResponse404 = {
+export type materialsSignUploadResponse404 = {
   data: NotFoundError
   status: 404
 }
 
-export type materialsStartUploadResponseSuccess = (materialsStartUploadResponse200) & {
+export type materialsSignUploadResponseSuccess = (materialsSignUploadResponse200) & {
   headers: Headers;
 };
-export type materialsStartUploadResponseError = (materialsStartUploadResponse400 | materialsStartUploadResponse401 | materialsStartUploadResponse404) & {
+export type materialsSignUploadResponseError = (materialsSignUploadResponse400 | materialsSignUploadResponse401 | materialsSignUploadResponse404) & {
   headers: Headers;
 };
 
-export type materialsStartUploadResponse = (materialsStartUploadResponseSuccess | materialsStartUploadResponseError)
+export type materialsSignUploadResponse = (materialsSignUploadResponseSuccess | materialsSignUploadResponseError)
 
-export const getMaterialsStartUploadUrl = (materialId: string,
+export const getMaterialsSignUploadUrl = (materialId: string,
     sourceId: string,) => {
 
 
 
 
-  return `/materials/${materialId}/sources/${sourceId}/upload`
+  return `/materials/${materialId}/sources/${sourceId}/sign`
 }
 
 /**
- * Starts the upload in parts of one file of the Material, or resumes it: the server asks the S3
- * storage which parts it has and returns links for the missing parts only. 400 when the Material
- * is not «uploading».
+ * Signs one call of the upload in parts of one file of the Material, for the plugin of the upload
+ * window: it creates, lists, sends and completes the parts at the storage itself. The link is for
+ * the file of this source only and expires. 400 when the Material is not «uploading» or the
+ * storage takes no parts.
  */
-export const materialsStartUpload = async (materialId: string,
-    sourceId: string, options?: RequestInit): Promise<materialsStartUploadResponse> => {
+export const materialsSignUpload = async (materialId: string,
+    sourceId: string,
+    signUploadRequest: SignUploadRequest, options?: RequestInit): Promise<materialsSignUploadResponse> => {
 
-  const res = await fetch(getMaterialsStartUploadUrl(materialId,sourceId),
+  const res = await fetch(getMaterialsSignUploadUrl(materialId,sourceId),
   {
     ...options,
-    method: 'POST'
-
-
+    ...jsonRequestOptions('POST', signUploadRequest, options?.headers)
   }
 )
 
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: materialsStartUploadResponse['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as materialsStartUploadResponse
+  const data: materialsSignUploadResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as materialsSignUploadResponse
 }
 
 
@@ -589,7 +590,7 @@ export const getMaterialsConfirmUploadUrl = (materialId: string,) => {
 }
 
 /**
- * Called after every PUT finished: joins the files sent in parts and checks the files are in storage.
+ * Called after every PUT finished: checks the files are in storage.
  */
 export const materialsConfirmUpload = async (materialId: string, options?: RequestInit): Promise<materialsConfirmUploadResponse> => {
 

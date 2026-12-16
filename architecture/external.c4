@@ -33,7 +33,7 @@ model {
     link ../apps/api/src/shared/storage.ts 'Хранилище файлов'
     link ../deploy/compose.yaml 'Garage в Docker Compose'
     link ../deploy/garage.toml 'Настройка Garage'
-    link ../docs/adr/0013-garage-file-storage.md 'ADR 0013: Garage'
+    link ../docs/adr/0014-garage-file-storage.md 'ADR 0014: Garage'
     link ../docs/adr/0003-processing-worker.md 'ADR 0003: Worker'
   }
 

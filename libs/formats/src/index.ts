@@ -75,11 +75,17 @@ function extensionOf(fileName: string): string {
   return dot < 0 ? "" : fileName.slice(dot + 1).toLowerCase();
 }
 
-/** The Source kind for a file, or null when the format is not accepted. */
+/**
+ * The Source kind for a file, or null when the format is not accepted.
+ * The extension `webm` holds video or audio: a MIME type that starts with `audio/` makes it audio
+ * (a voice recording of the browser), any other makes it video.
+ */
 export function kindOf(fileName: string, mimeType: string): SourceKind | null {
-  const kind = KIND_BY_EXTENSION[extensionOf(fileName)];
-  if (!kind) return null;
+  const extension = extensionOf(fileName);
   const mime = mimeType.toLowerCase();
+  if (extension === "webm" && mime.startsWith("audio/")) return "audio";
+  const kind = KIND_BY_EXTENSION[extension];
+  if (!kind) return null;
   if (mime === "") return kind;
   return MIME_PREFIXES_BY_KIND[kind].some((p) => mime.startsWith(p)) ? kind : null;
 }

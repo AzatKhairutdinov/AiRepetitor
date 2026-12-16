@@ -12,14 +12,7 @@ interface WriteLink {
   headers: Record<string, string>;
 }
 
-/** A part of an upload in parts, as the server lists it. */
-interface UploadedPart {
-  partNumber: number;
-  etag: string;
-  size: number;
-}
-
-/** Reads, checks and deletes of files, and the calls of an upload in parts. */
+/** Reads, checks and deletes of files. */
 export interface ObjectStore {
   /** The size of the file, or null when there is none. */
   head(key: string): Promise<{ size: number } | null>;
@@ -27,25 +20,22 @@ export interface ObjectStore {
   readText(key: string): Promise<string | null>;
   /** Deletes the files; a file that is not there is no error. */
   delete(keys: string[]): Promise<void>;
-  /** Starts an upload in parts and returns its id. Needs S3 settings. */
-  createMultipart(key: string, contentType: string): Promise<string>;
-  /** The parts the server has for the upload, by part number. Needs S3 settings. */
-  listParts(key: string, uploadId: string): Promise<UploadedPart[]>;
-  /** Joins the parts into the file. Needs S3 settings. */
-  completeMultipart(
-    key: string,
-    uploadId: string,
-    parts: Pick<UploadedPart, "partNumber" | "etag">[],
-  ): Promise<void>;
-  /** Drops the upload and its parts. Needs S3 settings. */
-  abortMultipart(key: string, uploadId: string): Promise<void>;
 }
+
+/**
+ * A call of an upload in parts that the browser makes itself: the plugin of the upload window creates,
+ * lists, sends and completes the parts at the S3 server, and the API only signs each call.
+ */
+export type UploadCall =
+  | { operation: "create"; contentType: string }
+  | { operation: "listParts" | "complete" | "abort"; uploadId: string }
+  | { operation: "uploadPart"; uploadId: string; partNumber: number };
 
 export interface Storage extends ObjectStore {
   writeLink(key: string, contentType: string, ttlSeconds: number): Promise<WriteLink>;
   readLink(key: string, ttlSeconds: number): Promise<string>;
-  /** A link for the PUT of one part of an upload in parts. Needs S3 settings. */
-  partLink(key: string, uploadId: string, partNumber: number, ttlSeconds: number): Promise<string>;
+  /** The signed request of one call of an upload in parts, for the file at `key` only. Needs S3 settings. */
+  signUpload(key: string, call: UploadCall, ttlSeconds: number): Promise<WriteLink>;
 }
 
 /** Who opens the links: the browser uses the public address of the S3 server, the worker the internal one. */
@@ -112,20 +102,10 @@ const unescapeXml = (text: string) =>
     .replaceAll("&apos;", "'")
     .replaceAll("&amp;", "&");
 
-const escapeXml = (text: string) =>
-  text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-
-/** The inner text of every `<name>` element of a small XML answer. */
-const xmlBlocks = (xml: string, name: string) =>
-  [...xml.matchAll(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`, "g"))].map((m) => m[1]!);
-
+/** The text of the first `<name>` element of a small XML answer. */
 const xmlText = (xml: string, name: string) => {
-  const [block] = xmlBlocks(xml, name);
-  return block === undefined ? undefined : unescapeXml(block);
+  const found = new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(xml);
+  return found ? unescapeXml(found[1]!) : undefined;
 };
 
 const encodeKey = (key: string) => key.split("/").map(encodeURIComponent).join("/");
@@ -151,7 +131,7 @@ function s3Storage(s: S3Settings, linkBase: string): Storage {
     throw new Error(`S3 ${what} failed: ${res.status}${code ? ` ${code}` : ""}`);
   };
   const signedLink = async (
-    method: "GET" | "PUT",
+    method: "GET" | "PUT" | "POST" | "DELETE",
     key: string,
     ttl: number,
     query: Record<string, string>,
@@ -195,81 +175,38 @@ function s3Storage(s: S3Settings, linkBase: string): Storage {
       }
     },
 
-    async createMultipart(key, contentType) {
-      const res = await call(
-        key,
-        { method: "POST", headers: { "content-type": contentType } },
-        { uploads: "" },
-      );
-      if (!res.ok) return fail("create of an upload in parts", res);
-      const uploadId = xmlText(await res.text(), "UploadId");
-      if (!uploadId) throw new Error("S3 create of an upload in parts gave no upload id");
-      return uploadId;
-    },
-    async listParts(key, uploadId) {
-      const parts: UploadedPart[] = [];
-      let marker = "0";
-      for (;;) {
-        const res = await call(key, { method: "GET" }, { uploadId, "part-number-marker": marker });
-        if (!res.ok) return fail("list of parts", res);
-        const xml = await res.text();
-        for (const block of xmlBlocks(xml, "Part")) {
-          parts.push({
-            partNumber: Number(xmlText(block, "PartNumber")),
-            etag: xmlText(block, "ETag") ?? "",
-            size: Number(xmlText(block, "Size")),
-          });
-        }
-        const next = xmlText(xml, "NextPartNumberMarker");
-        if (xmlText(xml, "IsTruncated") !== "true" || !next) return parts;
-        marker = next;
-      }
-    },
-    async completeMultipart(key, uploadId, parts) {
-      const body =
-        "<CompleteMultipartUpload>" +
-        parts
-          .map(
-            (p) =>
-              `<Part><PartNumber>${p.partNumber}</PartNumber><ETag>${escapeXml(p.etag)}</ETag></Part>`,
-          )
-          .join("") +
-        "</CompleteMultipartUpload>";
-      const res = await call(
-        key,
-        { method: "POST", headers: { "content-type": "application/xml" }, body },
-        { uploadId },
-      );
-      if (!res.ok) return fail("complete of an upload in parts", res);
-      // S3 can answer 200 and still carry an error in the body.
-      const answer = await res.text();
-      if (/<Error>/.test(answer)) {
-        throw new Error(
-          `S3 complete of an upload in parts failed: ${xmlText(answer, "Code") ?? ""}`,
-        );
-      }
-    },
-    async abortMultipart(key, uploadId) {
-      const res = await call(key, { method: "DELETE" }, { uploadId });
-      if (!res.ok && res.status !== 404) await fail("abort of an upload in parts", res);
-      await res.body?.cancel();
-    },
-
     async writeLink(key, contentType, ttl) {
       const headers = { "content-type": contentType };
       return { url: await signedLink("PUT", key, ttl, {}, headers), headers };
     },
     readLink: (key, ttl) => signedLink("GET", key, ttl, {}),
-    partLink: (key, uploadId, partNumber, ttl) =>
-      signedLink("PUT", key, ttl, { uploadId, partNumber: String(partNumber) }),
+    async signUpload(key, request, ttl) {
+      // The headers are signed with the link; the browser must send them as they are.
+      const sign = async (
+        method: "GET" | "PUT" | "POST" | "DELETE",
+        query: Record<string, string>,
+        headers: Record<string, string> = {},
+      ) => ({ url: await signedLink(method, key, ttl, query, headers), headers });
+      switch (request.operation) {
+        case "create":
+          return sign("POST", { uploads: "" }, { "content-type": request.contentType });
+        case "listParts":
+          return sign("GET", { uploadId: request.uploadId });
+        case "uploadPart":
+          return sign("PUT", {
+            uploadId: request.uploadId,
+            partNumber: String(request.partNumber),
+          });
+        case "complete":
+          return sign("POST", { uploadId: request.uploadId });
+        case "abort":
+          return sign("DELETE", { uploadId: request.uploadId });
+      }
+    },
   };
 }
 
 // --- The R2 binding ------------------------------------------------------------------------------
-
-const needsS3 = async (): Promise<never> => {
-  throw new Error("An upload in parts needs S3 settings");
-};
 
 /** Reads, checks and deletes through the R2 binding. It reads `env.FILES` on each call, so a test can swap it. */
 function bindingStore(env: Env): ObjectStore {
@@ -286,10 +223,6 @@ function bindingStore(env: Env): ObjectStore {
       for (let i = 0; i < keys.length; i += R2_DELETE_BATCH)
         await env.FILES.delete(keys.slice(i, i + R2_DELETE_BATCH));
     },
-    createMultipart: needsS3,
-    listParts: needsS3,
-    completeMultipart: needsS3,
-    abortMultipart: needsS3,
   };
 }
 
@@ -327,7 +260,9 @@ function localSignedStorage(env: Env, origin: string): Storage {
       return { url: await link("PUT", key, ttl), headers: { "content-type": contentType } };
     },
     readLink: (key, ttl) => link("GET", key, ttl),
-    partLink: needsS3,
+    signUpload: async () => {
+      throw new Error("An upload in parts needs S3 settings");
+    },
   };
 }
 

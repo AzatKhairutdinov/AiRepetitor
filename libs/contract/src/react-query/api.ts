@@ -47,8 +47,9 @@ import type {
   NotFoundError,
   Profile,
   ProfileList,
+  SignUploadRequest,
+  SignedUpload,
   SourceText,
-  StartedUpload,
   Textbook,
   TextbookEdit,
   TextbookEntryIds,
@@ -955,79 +956,81 @@ export const useMaterialsRetryMaterial = <TError = UnauthorizedError | NotFoundE
       return useMutation(getMaterialsRetryMaterialMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }
 
-export type materialsStartUploadResponse200 = {
-  data: StartedUpload
+export type materialsSignUploadResponse200 = {
+  data: SignedUpload
   status: 200
 }
 
-export type materialsStartUploadResponse400 = {
+export type materialsSignUploadResponse400 = {
   data: BadRequestError
   status: 400
 }
 
-export type materialsStartUploadResponse401 = {
+export type materialsSignUploadResponse401 = {
   data: UnauthorizedError
   status: 401
 }
 
-export type materialsStartUploadResponse404 = {
+export type materialsSignUploadResponse404 = {
   data: NotFoundError
   status: 404
 }
 
-export type materialsStartUploadResponseSuccess = (materialsStartUploadResponse200) & {
+export type materialsSignUploadResponseSuccess = (materialsSignUploadResponse200) & {
   headers: Headers;
 };
-export type materialsStartUploadResponseError = (materialsStartUploadResponse400 | materialsStartUploadResponse401 | materialsStartUploadResponse404) & {
+export type materialsSignUploadResponseError = (materialsSignUploadResponse400 | materialsSignUploadResponse401 | materialsSignUploadResponse404) & {
   headers: Headers;
 };
 
-export type materialsStartUploadResponse = (materialsStartUploadResponseSuccess | materialsStartUploadResponseError)
+export type materialsSignUploadResponse = (materialsSignUploadResponseSuccess | materialsSignUploadResponseError)
 
-export const getMaterialsStartUploadUrl = (materialId: string,
+export const getMaterialsSignUploadUrl = (materialId: string,
     sourceId: string,) => {
 
 
 
 
-  return `/materials/${materialId}/sources/${sourceId}/upload`
+  return `/materials/${materialId}/sources/${sourceId}/sign`
 }
 
 /**
- * Starts the upload in parts of one file of the Material, or resumes it: the server asks the S3
- * storage which parts it has and returns links for the missing parts only. 400 when the Material
- * is not «uploading».
+ * Signs one call of the upload in parts of one file of the Material, for the plugin of the upload
+ * window: it creates, lists, sends and completes the parts at the storage itself. The link is for
+ * the file of this source only and expires. 400 when the Material is not «uploading» or the
+ * storage takes no parts.
  */
-export const materialsStartUpload = async (materialId: string,
-    sourceId: string, options?: RequestInit): Promise<materialsStartUploadResponse> => {
+export const materialsSignUpload = async (materialId: string,
+    sourceId: string,
+    signUploadRequest: SignUploadRequest, options?: RequestInit): Promise<materialsSignUploadResponse> => {
 
-  const res = await fetch(getMaterialsStartUploadUrl(materialId,sourceId),
+  const res = await fetch(getMaterialsSignUploadUrl(materialId,sourceId),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(signUploadRequest)
   }
 )
 
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: materialsStartUploadResponse['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as materialsStartUploadResponse
+  const data: materialsSignUploadResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as materialsSignUploadResponse
 }
 
 
 
 
 
-export const getMaterialsStartUploadMutationKey = () => ['materialsStartUpload'] as const;
+export const getMaterialsSignUploadMutationKey = () => ['materialsSignUpload'] as const;
 
-export const getMaterialsStartUploadMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof materialsStartUpload>>, TError,MaterialsStartUploadMutationVariables, TContext>, fetch?: RequestInit}
-): UseMutationOptions<Awaited<ReturnType<typeof materialsStartUpload>>, TError,MaterialsStartUploadMutationVariables, TContext> => {
+export const getMaterialsSignUploadMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof materialsSignUpload>>, TError,MaterialsSignUploadMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof materialsSignUpload>>, TError,MaterialsSignUploadMutationVariables, TContext> => {
 
-const mutationKey = getMaterialsStartUploadMutationKey();
+const mutationKey = getMaterialsSignUploadMutationKey();
 const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -1037,10 +1040,10 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof materialsStartUpload>>, MaterialsStartUploadMutationVariables> = (props) => {
-          const {materialId,sourceId} = props ?? {};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof materialsSignUpload>>, MaterialsSignUploadMutationVariables> = (props) => {
+          const {materialId,sourceId,data} = props ?? {};
 
-          return  materialsStartUpload(materialId,sourceId,fetchOptions)
+          return  materialsSignUpload(materialId,sourceId,data,fetchOptions)
         }
 
 
@@ -1050,25 +1053,26 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type MaterialsStartUploadMutationResult = NonNullable<Awaited<ReturnType<typeof materialsStartUpload>>>
-
-    export type MaterialsStartUploadMutationError = BadRequestError | UnauthorizedError | NotFoundError
-    export type MaterialsStartUploadMutationVariables = {materialId: string;sourceId: string}
+    export type MaterialsSignUploadMutationResult = NonNullable<Awaited<ReturnType<typeof materialsSignUpload>>>
+    export type MaterialsSignUploadMutationBody = SignUploadRequest
+    export type MaterialsSignUploadMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type MaterialsSignUploadMutationVariables = {materialId: string;sourceId: string;data: SignUploadRequest}
 
     /**
- * Starts the upload in parts of one file of the Material, or resumes it: the server asks the S3
- * storage which parts it has and returns links for the missing parts only. 400 when the Material
- * is not «uploading».
+ * Signs one call of the upload in parts of one file of the Material, for the plugin of the upload
+ * window: it creates, lists, sends and completes the parts at the storage itself. The link is for
+ * the file of this source only and expires. 400 when the Material is not «uploading» or the
+ * storage takes no parts.
  */
-export const useMaterialsStartUpload = <TError = BadRequestError | UnauthorizedError | NotFoundError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof materialsStartUpload>>, TError,MaterialsStartUploadMutationVariables, TContext>, fetch?: RequestInit}
+export const useMaterialsSignUpload = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof materialsSignUpload>>, TError,MaterialsSignUploadMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof materialsStartUpload>>,
+        Awaited<ReturnType<typeof materialsSignUpload>>,
         TError,
-        MaterialsStartUploadMutationVariables,
+        MaterialsSignUploadMutationVariables,
         TContext
       > => {
-      return useMutation(getMaterialsStartUploadMutationOptions(options), queryClient);
+      return useMutation(getMaterialsSignUploadMutationOptions(options), queryClient);
     }
 
 export type materialsGetTextbookEntriesResponse200 = {
@@ -1254,7 +1258,7 @@ export const getMaterialsConfirmUploadUrl = (materialId: string,) => {
 }
 
 /**
- * Called after every PUT finished: joins the files sent in parts and checks the files are in storage.
+ * Called after every PUT finished: checks the files are in storage.
  */
 export const materialsConfirmUpload = async (materialId: string, options?: RequestInit): Promise<materialsConfirmUploadResponse> => {
 
@@ -1317,7 +1321,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type MaterialsConfirmUploadMutationError = BadRequestError | UnauthorizedError | NotFoundError
     export type MaterialsConfirmUploadMutationVariables = {materialId: string}
 
-    /** Called after every PUT finished: joins the files sent in parts and checks the files are in storage. */
+    /** Called after every PUT finished: checks the files are in storage. */
 export const useMaterialsConfirmUpload = <TError = BadRequestError | UnauthorizedError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof materialsConfirmUpload>>, TError,MaterialsConfirmUploadMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<

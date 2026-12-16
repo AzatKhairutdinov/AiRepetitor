@@ -85,7 +85,7 @@ The images are `ghcr.io/azatkhairutdinov/airepetitor-app` and `ghcr.io/azatkhair
 ### Commands
 
 - `mise run prod:up` starts production, or applies a changed `prod.env` or compose file. It is safe to run again.
-- `mise run prod:status` shows the services and the answer of the health check.
+- `mise run prod:status` shows the services and the answer of the health check at `https://repetitor.local/health`.
 - `mise run prod:logs` shows the last 100 lines of every service and follows new lines.
 - `docker compose -f deploy/compose.yaml logs -f app` follows the log of one service (`app`, `worker`, `garage`, `garage-init`, `watchtower` or `backup`).
 - `docker compose -f deploy/compose.yaml down` stops production. The data stays in the volume.
@@ -149,7 +149,7 @@ The copy holds the databases and the uploaded files, not the state of running wo
 ### Where things live
 
 - **Databases:** the Docker volume `airepetitor-data`, with `v3/d1` inside.
-- **Files of Materials:** Garage, the S3-compatible file storage ([ADR 0013](docs/adr/0013-garage-file-storage.md)), in the Docker volume `airepetitor-s3`. The browser reaches it through `https://repetitor.local/s3`; no other port is open, and a request without a valid signature gets 403. Check it with `curl -s -o /dev/null -w '%{http_code}\n' https://repetitor.local/s3/airepetitor-files/x`, which prints 403.
+- **Files of Materials:** Garage, the S3-compatible file storage ([ADR 0014](docs/adr/0014-garage-file-storage.md)), in the Docker volume `airepetitor-s3`. The browser reaches it through `https://repetitor.local/s3`; no other port is open, and a request without a valid signature gets 403. Check it with `curl -s -o /dev/null -w '%{http_code}\n' https://repetitor.local/s3/airepetitor-files/x`, which prints 403.
 - **Files stored before Garage:** the folder `v3/r2` of the volume `airepetitor-data`. The app keeps using it until `S3_ENDPOINT` and `S3_PUBLIC_ENDPOINT` are set in `prod.env` (`http://garage:3900` and `https://repetitor.local/s3`). Move those files into Garage first, as "Moving the old files to Garage" below says: after the switch the app reads and writes only Garage.
 - **HTTPS authority and certificates:** the Docker volume `airepetitor-caddy-data`.
 - **Daily copies:** `~/Backups/airepetitor`. To use another folder, set `BACKUP_DIR` when you run `mise run prod:up`.
