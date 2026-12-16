@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Digest } from "../../../../libs/contract/src/client/api.schemas.ts";
-import { ScriptToggle, useSerbianScript } from "../serbian/script.tsx";
+import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import {
   Examples,
@@ -14,8 +14,8 @@ import {
   Words,
   blockDomId,
   branchColors,
-} from "../study/parts.tsx";
-import { TargetLanguageProvider } from "../study/target.tsx";
+} from "@/shared/study/parts.tsx";
+import { TargetLanguageProvider } from "@/shared/study/target.tsx";
 
 /**
  * The Digest of a Material, «Карта материала»: the map leads to the blocks, blocks fold,

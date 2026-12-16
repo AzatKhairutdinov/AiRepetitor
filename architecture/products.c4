@@ -10,22 +10,22 @@ model {
     auth = scope 'Вход и аккаунт' {
       description 'Ученик создаёт аккаунт и входит в него. Команда получает свою роль.'
       link ../apps/api/src/auth.ts 'Вход на стороне API'
-      link ../apps/web/src/screens/SignIn.tsx 'Экран входа'
+      link ../apps/web/src/scopes/auth/SignIn.tsx 'Экран входа'
       link ../docs/adr/0002-better-auth.md 'ADR 0002: Better Auth'
     }
     profiles = scope 'Профили языков' {
       description 'Ученик изучает несколько языков. У каждого языка свой Профиль: в нём лежат Материалы и Учебник.'
       link ../apps/api/src/profiles.ts 'Профили в API'
       link ../apps/api/src/languages.ts 'Список языков'
-      link ../apps/web/src/screens/ChooseProfile.tsx 'Выбор Профиля'
+      link ../apps/web/src/scopes/profiles/ChooseProfile.tsx 'Выбор Профиля'
       link ../GLOSSARY.md 'Глоссарий: Профиль'
     }
     intake = scope 'Приём Материала' {
       description 'Ученик загружает файлы и ссылки. Система сохраняет исходники и ставит Материал в очередь на Обработку.'
       link ../apps/api/src/materials.ts 'Материалы в API'
       link ../apps/api/src/storage.ts 'Хранилище файлов'
-      link ../apps/web/src/upload.ts 'Загрузка в браузере'
-      link ../apps/web/src/screens/UploadDialog.tsx 'Окно загрузки'
+      link ../apps/web/src/scopes/intake/upload.ts 'Загрузка в браузере'
+      link ../apps/web/src/scopes/intake/UploadDialog.tsx 'Окно загрузки'
       link ../docs/domain/model.md 'Доменная модель'
     }
     extraction = scope 'Извлечение текста' {

@@ -3,8 +3,8 @@ import {
   getProfilesListProfilesQueryKey,
 } from "@airepetitor/contract/react-query";
 import { it } from "vitest";
-import { LANGUAGES, PROFILES } from "../screenshot/fixtures.ts";
-import { matchScreen, show } from "../screenshot/harness.tsx";
+import { LANGUAGES, PROFILES } from "../../screenshot/fixtures.ts";
+import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { ChooseLanguage } from "./ChooseLanguage.tsx";
 
 it("shows the languages the Learner does not study yet", async () => {

@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
-import { useProfile } from "./ProfileLayout.tsx";
+import { useProfile } from "@/shared/profile.ts";
 
 /** Empty Profile: a single «Загрузить материал» button. Otherwise a hint to pick a Material. */
 export function ProfileHome() {

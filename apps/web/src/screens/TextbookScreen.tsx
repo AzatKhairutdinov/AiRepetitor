@@ -1,7 +1,7 @@
 import { useProfilesGetTextbook } from "@airepetitor/contract/react-query";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
-import { useProfile } from "./ProfileLayout.tsx";
+import { useProfile } from "@/shared/profile.ts";
 import { TextbookView } from "./TextbookView.tsx";
 
 /** The «Учебник» tab of the Profile: every Entry open. */

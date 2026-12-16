@@ -17,7 +17,7 @@ import {
 import { Field, FieldError, FieldLabel } from "@/components/ui/field.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Progress } from "@/components/ui/progress.tsx";
-import { mediaDuration, putFile } from "../upload.ts";
+import { mediaDuration, putFile } from "./upload.ts";
 
 interface Picked {
   file: File;

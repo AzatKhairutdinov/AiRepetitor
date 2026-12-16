@@ -3,7 +3,7 @@ import type {
   MaterialSummary,
   SourceStatus,
   TextbookStatus,
-} from "../../../libs/contract/src/client/api.schemas.ts";
+} from "../../../../libs/contract/src/client/api.schemas.ts";
 
 export const MATERIAL_STATUS: Record<MaterialStatus, string> = {
   uploading: "загружается",

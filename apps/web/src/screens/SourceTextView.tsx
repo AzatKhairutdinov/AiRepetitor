@@ -7,8 +7,8 @@ import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
-import { ScriptToggle, rehypeCyrillic, useSerbianScript } from "../serbian/script.tsx";
-import { useProfile } from "./ProfileLayout.tsx";
+import { ScriptToggle, rehypeCyrillic, useSerbianScript } from "@/shared/serbian/script.tsx";
+import { useProfile } from "@/shared/profile.ts";
 
 /** A transcript line starts with its time: `[00:12:34] …`. */
 const TIMED_LINE = /^\[(\d{2}:\d{2}:\d{2})\]/;

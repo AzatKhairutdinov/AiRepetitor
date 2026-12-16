@@ -14,8 +14,8 @@ import {
   PROFILE,
   TEXTBOOK,
   TOUCHED,
-} from "../screenshot/fixtures.ts";
-import { matchScreen, show } from "../screenshot/harness.tsx";
+} from "../../screenshot/fixtures.ts";
+import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { MaterialCard } from "./MaterialCard.tsx";
 
 it("shows a Material with its Digest, Chat, Textbook and Sources", async () => {

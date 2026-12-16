@@ -12,7 +12,7 @@
             "tables": ["GROUPS"],
             "allowArbitrary": {
               "screens/DigestView.tsx": ["print:mb-[0.4em]", "print:text-[15pt]"],
-              "screens/MaterialCard.tsx": ["flex-[1_1_20rem]"],
+              "scopes/intake/MaterialCard.tsx": ["flex-[1_1_20rem]"],
               "screens/SourceTextView.tsx": [
                 "bg-[color:Mark]",
                 "max-w-[48rem]",

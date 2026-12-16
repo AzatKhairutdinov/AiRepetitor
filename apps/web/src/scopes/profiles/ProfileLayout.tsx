@@ -3,25 +3,15 @@ import {
   useProfilesGetProfile,
 } from "@airepetitor/contract/react-query";
 import { useCallback, useState } from "react";
-import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams } from "react-router";
-import type { MaterialSummary, Profile } from "../../../../libs/contract/src/client/api.schemas.ts";
+import { Link, NavLink, Outlet, useNavigate, useParams } from "react-router";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { Section } from "@/components/kit/section.tsx";
-import { materialTitle } from "../labels.ts";
-import { UploadDialog } from "./UploadDialog.tsx";
-
-interface ProfileContext {
-  profile: Profile;
-  materials: MaterialSummary[];
-  openUpload: () => void;
-  /** Re-reads the menu lists, e.g. when a Material finished Processing. */
-  reload: () => void;
-}
-
-export const useProfile = () => useOutletContext<ProfileContext>();
+import { materialTitle } from "@/shared/labels.ts";
+import type { ProfileContext } from "@/shared/profile.ts";
+import { UploadDialog } from "../intake/index.ts";
 
 /** Profile menu on the left (Учебник, Материалы), the screen in the middle. */
 export function ProfileLayout() {

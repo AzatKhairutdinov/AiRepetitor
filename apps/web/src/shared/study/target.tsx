@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { DigestWord } from "../../../../libs/contract/src/client/api.schemas.ts";
+import type { DigestWord } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { latinToCyrillic } from "../serbian/transliterate.ts";
 import { type WordIndex, indexWords, splitByEntries } from "./match.ts";
 

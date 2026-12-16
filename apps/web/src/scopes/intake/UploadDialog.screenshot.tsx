@@ -1,7 +1,7 @@
 import { it } from "vitest";
 import { page } from "vitest/browser";
-import { PROFILE } from "../screenshot/fixtures.ts";
-import { matchScreen, show } from "../screenshot/harness.tsx";
+import { PROFILE } from "../../screenshot/fixtures.ts";
+import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { UploadDialog } from "./UploadDialog.tsx";
 
 it("shows the empty upload window", async () => {
