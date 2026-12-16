@@ -8,7 +8,12 @@
       "$default": { "$source": "argv", "index": 0 }
     },
     "route": { "type": "string", "description": "HTTP path, e.g. /lessons" },
+    "scope": {
+      "type": "string",
+      "description": "Scope folder of apps/api/src/scopes that owns the logic, e.g. chat",
+      "x-prompt": "Which scope folder of apps/api/src/scopes owns the logic of this endpoint?"
+    },
     "method": { "type": "string", "enum": ["get", "post", "put", "delete"], "default": "get" }
   },
-  "required": ["name", "route"]
+  "required": ["name", "route", "scope"]
 }
