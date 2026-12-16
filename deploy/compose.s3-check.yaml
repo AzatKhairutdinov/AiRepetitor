@@ -1,0 +1,92 @@
+# A throwaway stack for the real-stack check of file links (ADR 0014): the real Caddy and the real
+# Garage, with the real Caddyfile, garage.toml and garage-init.sh, and a Node container that runs
+# scripts/s3-stack-check.ts in the same network. No port is published and no volume is kept.
+#   mise run check:s3-stack       (it removes the stack at the end; needs Docker)
+# The keys come from the environment: the mise task makes new ones for each run, so none is in the repository.
+name: airepetitor-s3-check
+
+# The same Garage version as deploy/compose.yaml; deploy/s3-stack-check.test.ts compares them.
+x-garage-image: &garage-image dxflrs/garage:v1.0.1
+
+x-keys: &keys
+  GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?made by mise run check:s3-stack}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?made by mise run check:s3-stack}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?made by mise run check:s3-stack}
+  S3_REGION: garage
+  S3_BUCKET: airepetitor-files
+
+services:
+  garage:
+    image: *garage-image
+    # Garage reads only GARAGE_RPC_SECRET; every service gets the same variables, as with prod.env.
+    environment: *keys
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - s3:/var/lib/garage
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  garage-init:
+    build:
+      context: .
+      dockerfile: garage-init.Dockerfile
+      args:
+        GARAGE_IMAGE: *garage-image
+    image: airepetitor-s3-check-garage-init:local
+    restart: "no"
+    environment: *keys
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - ./garage-init.sh:/garage-init.sh:ro
+      - s3:/var/lib/garage:ro
+    command: ["sh", "/garage-init.sh"]
+    depends_on:
+      garage:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    networks:
+      default:
+        # The address of the Caddyfile, so the checker sends the Host header of production.
+        aliases:
+          - repetitor.local
+    # The Caddyfile also proxies the app, which this stack does not have; Caddy looks it up only
+    # when a request needs it.
+
+  check:
+    image: node:26-bookworm-slim
+    working_dir: /repo
+    volumes:
+      # The repository, read-only. It needs `pnpm install` first: the storage service of the API
+      # imports aws4fetch and hono.
+      - ..:/repo:ro
+      # The local authority of Caddy, to trust its certificate.
+      - caddy-data:/caddy-data:ro
+    environment:
+      <<: *keys
+      S3_ENDPOINT: http://garage:3900
+      S3_PUBLIC_ENDPOINT: https://repetitor.local/s3
+    command:
+      - sh
+      - -c
+      - |
+        root=/caddy-data/caddy/pki/authorities/local/root.crt
+        until [ -f "$$root" ]; do sleep 1; done
+        NODE_EXTRA_CA_CERTS="$$root" exec node scripts/s3-stack-check.ts
+    depends_on:
+      garage-init:
+        condition: service_completed_successfully
+      caddy:
+        condition: service_started
+
+volumes:
+  s3:
+  caddy-data:
