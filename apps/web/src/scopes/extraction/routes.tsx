@@ -1,6 +1,14 @@
+import { lazy } from "react";
 import type { RouteObject } from "react-router";
-import { SourceTextView } from "./SourceTextView.tsx";
-import { TeamSettings } from "./TeamSettings.tsx";
+
+// The screens load when opened, not in the first load; the shell shows «Загрузка…» meanwhile.
+// The source text view brings the Markdown library with it.
+const SourceTextView = lazy(() =>
+  import("./SourceTextView.tsx").then((m) => ({ default: m.SourceTextView })),
+);
+const TeamSettings = lazy(() =>
+  import("./TeamSettings.tsx").then((m) => ({ default: m.TeamSettings })),
+);
 
 /** The screens of extraction, drawn inside the Profile menu. */
 export const extractionRoutes: RouteObject[] = [
