@@ -150,13 +150,42 @@ The copy holds the databases and the uploaded files, not the state of running wo
 
 - **Databases:** the Docker volume `airepetitor-data`, with `v3/d1` inside.
 - **Files of Materials:** Garage, the S3-compatible file storage ([ADR 0013](docs/adr/0013-garage-file-storage.md)), in the Docker volume `airepetitor-s3`. The browser reaches it through `https://repetitor.local/s3`; no other port is open, and a request without a valid signature gets 403. Check it with `curl -s -o /dev/null -w '%{http_code}\n' https://repetitor.local/s3/airepetitor-files/x`, which prints 403.
-- **Files stored before Garage:** the folder `v3/r2` of the volume `airepetitor-data`. The app keeps using it until `S3_ENDPOINT` and `S3_PUBLIC_ENDPOINT` are set in `prod.env` (`http://garage:3900` and `https://repetitor.local/s3`). Move those files into Garage first: after the switch the app reads and writes only Garage.
+- **Files stored before Garage:** the folder `v3/r2` of the volume `airepetitor-data`. The app keeps using it until `S3_ENDPOINT` and `S3_PUBLIC_ENDPOINT` are set in `prod.env` (`http://garage:3900` and `https://repetitor.local/s3`). Move those files into Garage first, as "Moving the old files to Garage" below says: after the switch the app reads and writes only Garage.
 - **HTTPS authority and certificates:** the Docker volume `airepetitor-caddy-data`.
 - **Daily copies:** `~/Backups/airepetitor`. To use another folder, set `BACKUP_DIR` when you run `mise run prod:up`.
 - **Secrets:** `~/.config/airepetitor/prod.env`. Never put it in the repository.
 - **Logs:** inside Docker. Read them with `mise run prod:logs`.
 
 Do not delete `prod.env`: its `BETTER_AUTH_SECRET` signs sessions and file links, and a new one logs everybody out. Do not run `docker volume rm airepetitor-data` or `docker volume rm airepetitor-s3`: they delete the data and the files. Do not remove the volume `airepetitor-caddy-data` either: every device would have to trust a new authority.
+
+### Moving the old files to Garage
+
+Do this once, to keep the Materials that were uploaded before Garage. The script `apps/api/scripts/move-r2-files-to-garage.ts` copies every file of the folder `v3/r2` into Garage and checks the size of each copy. It prints one line per file. It never changes or deletes the old folder, and it is safe to run again: it skips a file that is already in Garage with the right size.
+
+1. Open each Material in the app and check that it opens. Write down what you see, for example the title and that the audio plays.
+
+2. Check that Garage is "healthy" and that `garage-init` exited with code 0 (`mise run prod:status`). Then pull the newest app image, which holds the script, and stop the app and the worker:
+
+   ```sh
+   docker compose -f deploy/compose.yaml pull app
+   docker compose -f deploy/compose.yaml stop app worker
+   ```
+
+3. Run the script. It uses the data volume and the S3 key of `prod.env`. While `S3_ENDPOINT` is empty it uses `http://garage:3900`:
+
+   ```sh
+   docker compose -f deploy/compose.yaml run --rm --no-deps --workdir /app/apps/api --entrypoint node app scripts/move-r2-files-to-garage.ts
+   ```
+
+   The last line must say `0 failed`. If a file failed, read its reason, fix it and run the command again.
+
+4. In `~/.config/airepetitor/prod.env`, set `S3_ENDPOINT=http://garage:3900` and `S3_PUBLIC_ENDPOINT=https://repetitor.local/s3`.
+
+5. Start production with `mise run prod:up`, then check `mise run prod:status`.
+
+6. Open the same Materials again and compare them with your notes from step 1.
+
+Keep the old folder `v3/r2` until you are sure that both Materials work. Nothing deletes it.
 
 ### What the Mac needs
 
