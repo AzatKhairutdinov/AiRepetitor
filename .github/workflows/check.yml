@@ -21,6 +21,13 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # secret scan reads full history
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        # Docker Hub refuses anonymous pulls from the shared runner IPs (rate limit), so BuildKit
+        # itself and the Docker Hub images of the build come from Google's Docker Hub mirror.
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
