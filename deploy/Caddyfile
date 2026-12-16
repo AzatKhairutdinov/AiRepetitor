@@ -1,0 +1,12 @@
+# HTTPS in front of the app (ADR 0012). Caddy issues the certificate from its own local CA and
+# renews it by itself; plain http:// is redirected to https://. Trust the CA once on each device
+# (README, «HTTPS»). The CA lives in the caddy-data volume, which the backup service copies.
+{
+	# Caddy runs in a container: it cannot reach the trust store of the Mac or of the phones.
+	skip_install_trust
+}
+
+repetitor.local {
+	tls internal
+	reverse_proxy app:8080
+}

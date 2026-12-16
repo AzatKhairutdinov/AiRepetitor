@@ -20,7 +20,7 @@ The first production is one Mac that belongs to the product owner. Docker Compos
 
 **Where the name comes from:** the name `repetitor.local` now comes from the Mac's own computer name. The owner sets it once with `sudo scutil --set LocalHostName repetitor`, and macOS announces it with Bonjour. The old name service (`dns-sd` in a script) is gone.
 
-**What stays out:** Cloudflare, HTTPS and an outside domain. Also out: a runner, an automatic login (FileVault does not allow it) and sudo calls inside our code. The two sudo commands (the computer name and `pmset`) are written in the README for the owner to run.
+**What stays out:** Cloudflare and an outside domain. HTTPS came later with a local authority ([ADR 0012](0012-https-with-caddy-local-ca.md)). Also out: a runner, an automatic login (FileVault does not allow it) and sudo calls inside our code. The two sudo commands (the computer name and `pmset`) are written in the README for the owner to run.
 
 **Consequences:**
 
@@ -30,4 +30,4 @@ The first production is one Mac that belongs to the product owner. Docker Compos
 - A migration must still work with the old code. The app applies migrations when it starts, and a rollback to an old image keeps them.
 - The allowed sign-in addresses are not rebuilt when the Mac's network number changes. The owner edits `BETTER_AUTH_TRUSTED_ORIGINS` in `prod.env` by hand. The address with the name `repetitor.local` is not affected.
 - The backup stops the app for the seconds of the copy, once a day at night.
-- Sign-in over plain HTTP is safe only on a network the owner trusts. Moving to an outside address needs HTTPS first; Better Auth ([ADR 0002](0002-better-auth.md)) trusts only the origins in its settings.
+- Sign-in over plain HTTP was safe only on a network the owner trusts; [ADR 0012](0012-https-with-caddy-local-ca.md) moved it to HTTPS. Moving to an outside address needs HTTPS first; Better Auth ([ADR 0002](0002-better-auth.md)) trusts only the origins in its settings.
