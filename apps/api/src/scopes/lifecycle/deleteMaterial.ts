@@ -1,16 +1,14 @@
-// A Learner deletes a whole Material: its rows in D1 first, then its files in R2.
+// A Learner deletes a whole Material: its rows in D1 first, then its files in file storage.
 import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { MaterialStatus } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { material, profile, source, sourceText } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { instanceId } from "../../shared/instanceId.ts";
+import { objectStoreFor } from "../../shared/storage.ts";
 import { ownedMaterial } from "../intake/index.ts";
 import { takeTextbookTurn } from "../orchestration/index.ts";
 import { forgetMaterialStatements } from "../textbook/index.ts";
-
-/** R2 deletes at most this many keys per call. */
-const R2_DELETE_BATCH = 1000;
 
 /**
  * A Material can be deleted once Processing ended. Not while uploading either: the browser may
@@ -90,8 +88,7 @@ export async function deleteMaterial(
     }
   }
   try {
-    for (let i = 0; i < keys.length; i += R2_DELETE_BATCH)
-      await env.FILES.delete(keys.slice(i, i + R2_DELETE_BATCH));
+    await objectStoreFor(env).delete(keys);
   } catch (error) {
     console.error("Could not delete the files of a deleted Material", materialId, error);
   }
