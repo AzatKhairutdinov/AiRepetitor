@@ -15,7 +15,7 @@ mise run dev        # API on :8787, web on :5173 (creates .dev.vars and local D1
 mise run worker     # extraction worker; recordings need ffmpeg in PATH
 ```
 
-- **Speech:** the worker reads recordings with Whisper, or with offline TinyASR when the Team chooses it in the Team Console; install the TinyASR models once with `apps/worker/scripts/install-tinyasr-models.sh`.
+- **Speech:** the worker reads recordings with Whisper, or with offline TinyASR when the Team chooses it in the Team Console; install the TinyASR models once with `apps/worker/scripts/install-tinyasr-models.sh` (in production the `tinyasr-init` service does it).
 - **No ffmpeg on this machine** (Homebrew fails on Intel Macs): `mise run worker:docker` runs the same worker in Docker with ffmpeg and pandoc from Debian.
 - **Open it to the local Wi-Fi:** `mise run dev:lan` in place of `mise run dev` serves `http://repetitor.local:5173` to phones and laptops on the same network (macOS Bonjour; the name is announced while it runs). While it runs, it sets `BETTER_AUTH_URL` to that name, so upload links work from a phone, and puts `http://localhost:5173` back when it stops.
 
@@ -60,7 +60,7 @@ The full `mise run check` scans the git history for secrets (Betterleaks). Keep 
 
 ## Продакшн
 
-Production runs on the product owner's Mac with Docker Compose. It serves the web app and the API together, with no Cloudflare account and no domain. The reasons are in `docs/adr/0009-production-on-the-owners-mac.md`. The compose file is `deploy/compose.yaml`. It starts six services: HTTPS in front (Caddy), the app (web and API), the worker, the file storage (Garage), the updater (Watchtower) and the backup service. A seventh, `garage-init`, runs once and stops.
+Production runs on the product owner's Mac with Docker Compose. It serves the web app and the API together, with no Cloudflare account and no domain. The reasons are in `docs/adr/0009-production-on-the-owners-mac.md`. The compose file is `deploy/compose.yaml`. It starts six services: HTTPS in front (Caddy), the app (web and API), the worker, the file storage (Garage), the updater (Watchtower) and the backup service. Two more, `garage-init` and `tinyasr-init`, run once and stop. `tinyasr-init` fills the volume `airepetitor-tinyasr` with the TinyASR models and checks their checksums. The worker starts after it succeeds and reads the models from the volume.
 
 **Address:** `https://repetitor.local` on the same Wi-Fi. See "Адрес" and "HTTPS" below.
 
@@ -80,7 +80,7 @@ Production runs on the product owner's Mac with Docker Compose. It serves the we
 
 4. Start production with `mise run prod:up`. Docker pulls the images, which takes a few minutes the first time.
 
-5. Check it with `mise run prod:status`. When the app is "healthy", open the address and create the first account. Garage must be "healthy" too, and `garage-init` must have exited with code 0. On the first start Docker builds the small image of `garage-init`.
+5. Check it with `mise run prod:status`. When the app is "healthy", open the address and create the first account. Garage must be "healthy" too, and `garage-init` and `tinyasr-init` must have exited with code 0. On the first start Docker builds the small images of both, and `tinyasr-init` downloads the models, so the worker starts a little later.
 
 The images are `ghcr.io/azatkhairutdinov/airepetitor-app` and `ghcr.io/azatkhairutdinov/airepetitor-worker`. They are public, so no login is needed. The tags are `main` (the newest) and `sha-<commit>`. `.github/workflows/publish.yml` builds and pushes both after the `check` of a `main` commit is green.
 
@@ -89,7 +89,7 @@ The images are `ghcr.io/azatkhairutdinov/airepetitor-app` and `ghcr.io/azatkhair
 - `mise run prod:up` starts production, or applies a changed `prod.env` or compose file. It is safe to run again.
 - `mise run prod:status` shows the services and the answer of the health check at `https://repetitor.local/health`.
 - `mise run prod:logs` shows the last 100 lines of every service and follows new lines.
-- `docker compose -f deploy/compose.yaml logs -f app` follows the log of one service (`app`, `worker`, `garage`, `garage-init`, `watchtower` or `backup`).
+- `docker compose -f deploy/compose.yaml logs -f app` follows the log of one service (`app`, `worker`, `garage`, `garage-init`, `tinyasr-init`, `watchtower` or `backup`).
 - `docker compose -f deploy/compose.yaml down` stops production. The data stays in the volume.
 
 ### Automatic update

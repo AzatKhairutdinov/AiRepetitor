@@ -31,9 +31,15 @@ services:
     env_file: ${HOME}/.config/airepetitor/prod.env
     environment:
       API_URL: http://app:8080
+      # The TinyASR models come from the volume that tinyasr-init fills, not from the image (ADR 0010).
+      TINYASR_MODELS: /var/lib/airepetitor/tinyasr
+    volumes:
+      - tinyasr:/var/lib/airepetitor/tinyasr:ro
     depends_on:
       app:
         condition: service_healthy
+      tinyasr-init:
+        condition: service_completed_successfully
     labels:
       com.centurylinklabs.watchtower.enable: "true"
 
@@ -97,6 +103,23 @@ services:
       garage:
         condition: service_healthy
 
+  tinyasr-init:
+    # Runs once before the worker: downloads the TinyASR models into the volume and checks the SHA-256
+    # sum of each file. When the models of the pinned release are there already, it downloads nothing.
+    # The models are GPL-3.0-or-later, so they stay out of the worker image (ADR 0010). Run it again with:
+    #   docker compose -f deploy/compose.yaml run --rm tinyasr-init
+    build:
+      context: .
+      dockerfile: tinyasr-init.Dockerfile
+    image: airepetitor-tinyasr-init:local
+    restart: "no"
+    environment:
+      TINYASR_MODELS: /var/lib/airepetitor/tinyasr
+    volumes:
+      - ../apps/worker/scripts/install-tinyasr-models.sh:/install-tinyasr-models.sh:ro
+      - tinyasr:/var/lib/airepetitor/tinyasr
+    command: ["bash", "/install-tinyasr-models.sh"]
+
   watchtower:
     image: nickfedor/watchtower:1.14.1
     restart: unless-stopped
@@ -131,6 +154,9 @@ volumes:
   s3:
     # The files of the Materials. A fixed name, so the restore command can name the volume.
     name: airepetitor-s3
+  tinyasr:
+    # The TinyASR models. Not in the backup: tinyasr-init downloads them again when the volume is empty.
+    name: airepetitor-tinyasr
   caddy-data:
     name: airepetitor-caddy-data
   caddy-config:
