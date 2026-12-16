@@ -244,7 +244,9 @@ function s3Storage(s: S3Settings, linkBase: string): Storage {
       // S3 can answer 200 and still carry an error in the body.
       const answer = await res.text();
       if (/<Error>/.test(answer)) {
-        throw new Error(`S3 complete of an upload in parts failed: ${xmlText(answer, "Code") ?? ""}`);
+        throw new Error(
+          `S3 complete of an upload in parts failed: ${xmlText(answer, "Code") ?? ""}`,
+        );
       }
     },
     async abortMultipart(key, uploadId) {

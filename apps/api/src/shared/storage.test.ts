@@ -51,7 +51,10 @@ class FakeS3 {
           : new Response(null, { headers: { "content-length": String(text.length) } });
       }
       case "GET": {
-        if (uploadId) return parts ? this.list(url, parts) : xml(`<Error><Code>NoSuchUpload</Code></Error>`, 404);
+        if (uploadId)
+          return parts
+            ? this.list(url, parts)
+            : xml(`<Error><Code>NoSuchUpload</Code></Error>`, 404);
         const text = this.objects.get(key);
         return text === undefined
           ? xml(`<Error><Code>NoSuchKey</Code></Error>`, 404)
@@ -66,7 +69,9 @@ class FakeS3 {
       case "POST": {
         if (url.searchParams.has("uploads")) {
           this.uploads.set("up&1", new Map());
-          return xml(`<InitiateMultipartUploadResult><UploadId>up&amp;1</UploadId></InitiateMultipartUploadResult>`);
+          return xml(
+            `<InitiateMultipartUploadResult><UploadId>up&amp;1</UploadId></InitiateMultipartUploadResult>`,
+          );
         }
         const body = await request.text();
         const wanted = [...body.matchAll(/<PartNumber>(\d+)<\/PartNumber><ETag>(.*?)<\/ETag>/g)];
@@ -77,7 +82,9 @@ class FakeS3 {
         if (!parts || !known) return xml(`<Error><Code>InvalidPart</Code></Error>`);
         this.objects.set(key, text);
         this.uploads.delete(uploadId!);
-        return xml(`<CompleteMultipartUploadResult><ETag>"done"</ETag></CompleteMultipartUploadResult>`);
+        return xml(
+          `<CompleteMultipartUploadResult><ETag>"done"</ETag></CompleteMultipartUploadResult>`,
+        );
       }
       default:
         return new Response(null, { status: 405 });
@@ -123,7 +130,9 @@ describe("s3Settings", () => {
   });
 
   it("takes the generic names, and the public endpoint defaults to the endpoint", () => {
-    expect(s3Settings(s3Env({ S3_PUBLIC_ENDPOINT: undefined, S3_ENDPOINT: `${INTERNAL}/` }))).toEqual({
+    expect(
+      s3Settings(s3Env({ S3_PUBLIC_ENDPOINT: undefined, S3_ENDPOINT: `${INTERNAL}/` })),
+    ).toEqual({
       endpoint: INTERNAL,
       publicEndpoint: INTERNAL,
       region: "garage",
@@ -153,7 +162,11 @@ describe("s3Settings", () => {
 
   it("lets a generic name win over the old one", () => {
     const env = s3Env({ R2_ACCOUNT_ID: "acc", R2_ACCESS_KEY_ID: "r2-id", R2_BUCKET: "r2-bucket" });
-    expect(s3Settings(env)).toMatchObject({ endpoint: INTERNAL, accessKeyId: "key-id", bucket: "files" });
+    expect(s3Settings(env)).toMatchObject({
+      endpoint: INTERNAL,
+      accessKeyId: "key-id",
+      bucket: "files",
+    });
   });
 });
 
@@ -237,7 +250,9 @@ describe("files on the S3 server", () => {
     s3.failWith = [403];
     await expect(objectStoreFor(s3Env()).head("k")).rejects.toThrow("S3 head failed: 403");
     s3.failWith = [403];
-    await expect(objectStoreFor(s3Env()).delete(["k"])).rejects.toThrow("S3 delete failed: 403 Busy");
+    await expect(objectStoreFor(s3Env()).delete(["k"])).rejects.toThrow(
+      "S3 delete failed: 403 Busy",
+    );
   });
 
   it("tries again after a transient answer", async () => {
@@ -301,8 +316,7 @@ function fakeBucket() {
   const deletes: string[][] = [];
   const bucket = {
     head: async (key: string) => (objects.has(key) ? { size: objects.get(key)!.length } : null),
-    get: async (key: string) =>
-      objects.has(key) ? { text: async () => objects.get(key)! } : null,
+    get: async (key: string) => (objects.has(key) ? { text: async () => objects.get(key)! } : null),
     delete: async (keys: string[]) => {
       deletes.push(keys);
       for (const key of keys) objects.delete(key);
