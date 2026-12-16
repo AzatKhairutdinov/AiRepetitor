@@ -13,7 +13,7 @@ interface WriteLink {
 }
 
 /** A part of an upload in parts, as the server lists it. */
-export interface UploadedPart {
+interface UploadedPart {
   partNumber: number;
   etag: string;
   size: number;
