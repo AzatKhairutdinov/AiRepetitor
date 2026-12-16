@@ -38,7 +38,7 @@ for entry in "${models[@]}"; do
   sha="${entry%% *}"
   name="${entry##* }"
   echo "downloading $name…"
-  curl -fsSL -o "$tmp/$name" \
+  curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o "$tmp/$name" \
     "https://raw.githubusercontent.com/dkaraush/tinyasr/$commit/models/$name"
   if ! echo "$sha  $tmp/$name" | shasum -a 256 -c - >/dev/null; then
     echo "the SHA-256 sum of $name does not match; nothing more is installed" >&2
