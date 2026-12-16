@@ -122,7 +122,9 @@ describe("upload session", () => {
     it("deletes the Material that is still being made when the Learner cancels", async () => {
       let finish!: (made: { id: string; links: typeof LINKS }) => void;
       const api = fakeApi({
-        createMaterial: vi.fn(() => new Promise((resolve) => (finish = resolve))),
+        createMaterial: vi.fn(
+          () => new Promise<{ id: string; links: typeof LINKS }>((resolve) => (finish = resolve)),
+        ),
       });
       const sender = fakeSender();
       const session = createUploadSession(api, async () => sender);
