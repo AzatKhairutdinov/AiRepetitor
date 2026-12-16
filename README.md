@@ -160,32 +160,44 @@ Do not delete `prod.env`: its `BETTER_AUTH_SECRET` signs sessions and file links
 
 ### Moving the old files to Garage
 
-Do this once, to keep the Materials that were uploaded before Garage. The script `apps/api/scripts/move-r2-files-to-garage.ts` copies every file of the folder `v3/r2` into Garage and checks the size of each copy. It prints one line per file. It never changes or deletes the old folder, and it is safe to run again: it skips a file that is already in Garage with the right size.
+Do this once, to keep the Materials that were uploaded before Garage. It uses ready tools only: `wrangler` reads each file out of the old folder `v3/r2`, and the official `amazon/aws-cli` image puts it into Garage. Nothing changes or deletes the old folder. On the owner's Mac this was done on 2026-12-16 (12 files).
 
-1. Open each Material in the app and check that it opens. Write down what you see, for example the title and that the audio plays.
+1. Check that Garage is "healthy" and that `garage-init` exited with code 0 (`mise run prod:status`). Make a copy (`docker compose -f deploy/compose.yaml exec -T backup backup`) and stop the app and the worker (`docker compose -f deploy/compose.yaml stop app worker`).
 
-2. Check that Garage is "healthy" and that `garage-init` exited with code 0 (`mise run prod:status`). Then pull the newest app image, which holds the script, and stop the app and the worker:
-
-   ```sh
-   docker compose -f deploy/compose.yaml pull app
-   docker compose -f deploy/compose.yaml stop app worker
-   ```
-
-3. Run the script. It uses the data volume and the S3 key of `prod.env`. While `S3_ENDPOINT` is empty it uses `http://garage:3900`:
+2. List the keys of the files from the database with `wrangler`, turn them into lines with `jq`, and read each file into a scratch folder `$DIR` (any empty folder, mode 777):
 
    ```sh
-   docker compose -f deploy/compose.yaml run --rm --no-deps --workdir /app/apps/api --entrypoint node app scripts/move-r2-files-to-garage.ts
+   IMG=$(docker inspect -f '{{.Config.Image}}' airepetitor-app-1)
+   docker run --rm --entrypoint sh -v airepetitor-data:/data "$IMG" -c 'cd /app/apps/api && /app/node_modules/.bin/wrangler d1 execute DB --local --persist-to /data --config wrangler.prod.toml --json --command "select original_key k, mime_type m from source union all select text_key, null from source_text where text_key is not null union all select audio_key, null from source_text where audio_key is not null"' > "$DIR/keys.json"
+   jq -r '.[0].results[] | [.k, (.m // "")] | @tsv' "$DIR/keys.json" > "$DIR/keys.tsv"
+   docker run --rm --entrypoint sh -v airepetitor-data:/data -v "$DIR":/out "$IMG" -c '
+     cd /app/apps/api
+     while IFS="$(printf "\t")" read -r k m; do
+       mkdir -p "/out/files/$(dirname "$k")"
+       /app/node_modules/.bin/wrangler r2 object get "airepetitor-files/$k" --local --persist-to /data --config wrangler.prod.toml --file "/out/files/$k" >/dev/null || echo "missing $k"
+     done < /out/keys.tsv'
    ```
 
-   The last line must say `0 failed`. If a file failed, read its reason, fix it and run the command again.
+   A `missing` key belongs to an upload that never finished; it has no file. Delete its empty file from `$DIR/files`.
 
-4. In `~/.config/airepetitor/prod.env`, set `S3_ENDPOINT=http://garage:3900` and `S3_PUBLIC_ENDPOINT=https://repetitor.local/s3`.
+3. Put the files into Garage with the key of `prod.env`. Garage 1.0 refuses the checksums newer `aws-cli` sends by default, so ask for them only when required:
 
-5. Start production with `mise run prod:up`, then check `mise run prod:status`.
+   ```sh
+   docker run --rm --network airepetitor_default --env-file ~/.config/airepetitor/prod.env \
+     -e AWS_REQUEST_CHECKSUM_CALCULATION=when_required -e AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
+     -v "$DIR":/in:ro --entrypoint bash amazon/aws-cli:2.32.0 -c '
+       export AWS_ACCESS_KEY_ID="$S3_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$S3_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION="$S3_REGION"
+       while IFS="$(printf "	")" read -r k m; do [ -s "/in/files/$k" ] || continue
+         aws s3 cp "/in/files/$k" "s3://$S3_BUCKET/$k" --endpoint-url http://garage:3900 ${m:+--content-type "$m"} --only-show-errors
+       done < /in/keys.tsv
+       aws s3 ls "s3://$S3_BUCKET/" --recursive --endpoint-url http://garage:3900 --summarize | tail -2'
+   ```
 
-6. Open the same Materials again and compare them with your notes from step 1.
+   Compare the total size with the size of `$DIR/files`.
 
-Keep the old folder `v3/r2` until you are sure that both Materials work. Nothing deletes it.
+4. In `~/.config/airepetitor/prod.env`, set `S3_ENDPOINT=http://garage:3900` and `S3_PUBLIC_ENDPOINT=https://repetitor.local/s3`. Start production with `mise run prod:up`, then check `mise run prod:status`, and open the Materials.
+
+Keep the old folder `v3/r2` until you are sure that the Materials work. Nothing deletes it.
 
 ### What the Mac needs
 
