@@ -8,6 +8,7 @@ The worker ([ADR 0003](0003-processing-worker.md)) reads recordings with Whisper
 - The engine is a Cargo dependency of `apps/worker`, pinned to one commit of the engine repository. The speech code sits behind one port (`apps/worker/src/asr.rs`) with two adapters: Whisper there and TinyASR in `apps/worker/src/offline.rs`.
 - The job carries the provider and the Profile language. TinyASR reads in that language, since the Profile has one. Serbian is read in Latin, the script of the stored texts.
 - The models are not in the repository. `apps/worker/scripts/install-tinyasr-models.sh` downloads the models of the pinned commit and checks the SHA-256 sum of each file.
+- In production the models reach the worker through a volume, not through the image. `deploy/compose.yaml` has the volume `airepetitor-tinyasr` and the one-shot service `tinyasr-init`. The service runs the same install script into the volume. The script checks the SHA-256 sums and downloads nothing when the models of the pinned commit are there already. The worker mounts the volume read-only and reads it through `TINYASR_MODELS`. The worker waits for `tinyasr-init` to finish successfully, so the first start needs the network. The volume is not in the backup, because the service fills it again. The worker Dockerfile does not change.
 - The cost of TinyASR is zero, and the API records it as zero.
 
 **Fallback rule:** when TinyASR cannot read a chunk, Whisper reads it, and the Learner still gets a text ([`fallbacks.md`](../../.claude/rules/fallbacks.md)). TinyASR cannot read a chunk when its models are not installed, the Profile language has no model, or the engine fails. A failure that may pass is tried again, up to 2 more times, before Whisper reads. A failure that cannot pass goes to Whisper at once. If Whisper fails too, the error names both engines, and the Learner can press «Повторить». When Whisper read a chunk that the Team gave to TinyASR, the Chat says «Запись расшифрована запасным способом — в тексте возможны неточности.» The job record shows which engine read the text.
@@ -23,5 +24,6 @@ The worker ([ADR 0003](0003-processing-worker.md)) reads recordings with Whisper
 - A Team that never switches pays nothing and sees no change.
 - The worker needs the models on disk to use TinyASR. Without them, every recording goes to Whisper, and the worker log says so at start.
 - The worker build takes longer, because the engine is compiled with it.
+- Operator step after the merge that brings this route: pull, run `mise run prod:up`, and wait until `tinyasr-init` has exited with code 0 (`mise run prod:status`). A new release of the models (a new commit in the script) needs the same step.
 - A new Docker image or release of the worker is a distribution. Check this ADR first.
 - The measurement of both engines on real recordings is a separate report. Advise the switch only when single-language speech is no worse than with Whisper.

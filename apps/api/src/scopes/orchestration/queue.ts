@@ -6,12 +6,14 @@ import { drizzle } from "drizzle-orm/d1";
 import { RETRY_EVENT_TYPE, TEXTBOOK_TURN_EVENT_TYPE } from "@airepetitor/flows";
 import { material, materialFlow, profile } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
-import { instanceId } from "../../shared/instanceId.ts";
+import { processingInstance } from "../../shared/instanceId.ts";
+import { runIsAlive, startFirstRun, startResumedRun } from "./runs.ts";
 
 /**
  * Starts the Processing of every queued Material of the Profile: a new Workflow, or, for a
- * Material back from «Повторить», a wake of the one waiting in «Ошибка». A Material that could not
- * be started stays queued for the next upload or finish in the Profile.
+ * Material back from «Повторить», a wake of the one waiting in «Ошибка», or a new run from the
+ * saved flow when that one is gone (an app restart killed it). A Material that could not be
+ * started stays queued for the next upload or finish in the Profile.
  */
 export async function startQueuedMaterials(env: Env, profileId: string): Promise<void> {
   const d = drizzle(env.DB);
@@ -33,11 +35,13 @@ export async function startQueuedMaterials(env: Env, profileId: string): Promise
         .select({ materialId: materialFlow.materialId })
         .from(materialFlow)
         .where(eq(materialFlow.materialId, id));
-      if (flow) {
-        const instance = await env.PROCESSING.get(instanceId(id));
+      if (!flow) {
+        await startFirstRun(env, id);
+      } else if (await runIsAlive(env, id)) {
+        const instance = await processingInstance(env, id);
         await instance.sendEvent({ type: RETRY_EVENT_TYPE, payload: {} });
       } else {
-        await env.PROCESSING.create({ id: instanceId(id), params: { materialId: id } });
+        await startResumedRun(env, id);
       }
     } catch (error) {
       await d.update(material).set({ status: "queued" }).where(eq(material.id, id));
@@ -109,7 +113,7 @@ export async function takeTextbookTurn(env: Env, profileId: string): Promise<voi
   if (taken.meta.changes !== 1) return; // A Textbook edit is running.
 
   try {
-    const instance = await env.PROCESSING.get(instanceId(next.id));
+    const instance = await processingInstance(env, next.id);
     await instance.sendEvent({ type: TEXTBOOK_TURN_EVENT_TYPE, payload: {} });
   } catch (error) {
     // Free the Profile, so the next finish or the waiting Material's daily look tries again.

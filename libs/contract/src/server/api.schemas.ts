@@ -119,9 +119,20 @@ export interface NewSource {
   durationSeconds?: number;
 }
 
+/**
+ * A file the upload window did not send, with the reason the Learner saw.
+ */
+export interface SkippedFile {
+  fileName: string;
+  /** The reason as the window showed it, for example «Этот формат пока не поддерживается». */
+  reason: string;
+}
+
 export interface CreateMaterialRequest {
   title?: string;
   sources: NewSource[];
+  /** Files the window left out; the Chat says so, one line per file. */
+  skipped?: SkippedFile[];
 }
 
 /**

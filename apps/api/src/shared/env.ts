@@ -4,13 +4,20 @@ export interface PasswordHash {
   verify: (data: { hash: string; password: string }) => Promise<boolean>;
 }
 
+/** What a run of Processing gets: the Material, and whether it goes on from the saved result. */
+export interface ProcessingParams {
+  materialId: string;
+  /** Set when an earlier run died: the new run goes on from the Material's saved flow. */
+  resume?: true;
+}
+
 export interface Env {
   DB: D1Database;
   FILES: R2Bucket;
   /** The built web app. Bound only in wrangler.prod.toml; dev has no web build to serve. */
   ASSETS?: Fetcher;
   /** Processing of one Material (Cloudflare Workflow, class MaterialProcessing). */
-  PROCESSING: Workflow<{ materialId: string }>;
+  PROCESSING: Workflow<ProcessingParams>;
   /** Key of the OpenAI-compatible model provider. */
   DEEPINFRA_API_KEY?: string;
   /** Tutor model: OpenAI-compatible base URL and model id. */

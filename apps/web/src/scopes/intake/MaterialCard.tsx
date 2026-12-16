@@ -25,6 +25,7 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { MATERIAL_STATUS, SOURCE_STATUS, TEXTBOOK_STATUS, materialTitle } from "@/shared/labels.ts";
 import { DigestView } from "../digest/index.ts";
+import { UPLOAD_INTERRUPTED } from "./reasons.ts";
 import { TextbookPanel } from "../textbook/index.ts";
 
 const POLL_MS = 5000;
@@ -78,6 +79,8 @@ export function MaterialCard() {
   const retrySource = useRetrySource();
   const deleteMaterial = useMaterialsDeleteMaterial();
 
+  // An upload that stopped halfway has no file to retry: the Learner deletes the Material.
+  const interrupted = material?.errorReason === UPLOAD_INTERRUPTED;
   const final = material ? FINAL_STATUSES.has(material.status) : false;
   // The menu lists show the Material's name and status: read them once Processing ended.
   useEffect(() => {
@@ -151,7 +154,7 @@ export function MaterialCard() {
             </Button>
           )}
           {material.errorReason && <Banner tone="error">{material.errorReason}</Banner>}
-          {material.status === "failed" && (
+          {material.status === "failed" && !interrupted && (
             <Button
               type="button"
               onClick={() =>
@@ -220,7 +223,7 @@ export function MaterialCard() {
             <li key={s.id} className="mb-2">
               {s.fileName} — {SOURCE_STATUS[s.status]}
               {s.errorReason && <Banner tone="error">{s.errorReason}</Banner>}
-              {s.status === "failed" && material.status === "failed" && (
+              {s.status === "failed" && material.status === "failed" && !interrupted && (
                 <Button
                   type="button"
                   size="sm"
