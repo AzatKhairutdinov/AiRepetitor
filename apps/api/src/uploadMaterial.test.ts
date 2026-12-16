@@ -10,6 +10,7 @@ import type {
   CreatedMaterial,
   Material,
   MaterialCostList,
+  MaterialList,
   WorkerJob,
 } from "../../../libs/contract/src/server/api.schemas.ts";
 import { cheapPasswordHash } from "./auth.testing.ts";
@@ -1329,7 +1330,9 @@ describe("Удаление и хранение", () => {
     expect(res.status).toBe(201);
     const materialId = ((await res.json()) as CreatedMaterial).material.id;
     const listed = async () =>
-      ((await learner.json(`/profiles/${profileId}/materials`)) as { id: string; status: string }[])
+      (
+        (await learner.json(`/profiles/${profileId}/materials`)) as MaterialList
+      ).items
         .filter((m) => m.id === materialId)
         .map((m) => m.status);
 
