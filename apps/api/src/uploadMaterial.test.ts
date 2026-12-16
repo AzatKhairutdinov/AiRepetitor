@@ -14,12 +14,13 @@ import type {
   WorkerJob,
 } from "../../../libs/contract/src/server/api.schemas.ts";
 import { cheapPasswordHash } from "./auth.testing.ts";
-import type { Env } from "./shared/env.ts";
+import type { Env, ProcessingParams } from "./shared/env.ts";
 import { FakeS3 } from "./shared/fakeS3.testing.ts";
 import app from "./index.ts";
 import {
   type ProcessingStep,
   finishTextbookEdit,
+  recoverProcessing,
   runProcessing,
   takeTextbookTurn,
 } from "./scopes/orchestration/index.ts";
@@ -256,16 +257,27 @@ class FakeInstance {
     this.state = "terminated";
     this.waiter?.reject(new Error("terminated"));
   }
+
+  /** What the Workflows binding reports of a run. */
+  async status() {
+    return { status: this.current === "done" ? "complete" : this.current };
+  }
+
+  /** An app restart: the run is gone with no error, and its waits never end. */
+  kill() {
+    this.waiter = null;
+    this.state = "terminated";
+  }
 }
 
 class FakeWorkflows {
   readonly instances = new Map<string, FakeInstance>();
 
-  async create({ id, params }: { id: string; params: { materialId: string } }) {
+  async create({ id, params }: { id: string; params: ProcessingParams }) {
     const instance = new FakeInstance(() => this.changed());
     this.instances.set(id, instance);
     this.changed();
-    runProcessing(env, params.materialId, instance.step).then(
+    runProcessing(env, params.materialId, instance.step, params.resume === true).then(
       () => {
         if (instance.state !== "terminated") instance.state = "done";
       },
@@ -1390,6 +1402,128 @@ describe("Удаление и хранение", () => {
     );
     expect((await app.request(pathOf(job.readUrl), {}, env)).status).toBe(404);
     expect((await learner.call(`/sources/${material.sources[0].id}/text`)).status).toBe(200);
+  });
+});
+
+describe("Перезапуск приложения", () => {
+  /** The id of the run the Material stores. */
+  const runOf = async (materialId: string) =>
+    (await plainDb
+      .prepare("SELECT processing_run_id AS id FROM material WHERE id = ?")
+      .bind(materialId)
+      .first<{ id: string | null }>())!.id;
+  const runsOf = (materialId: string) =>
+    [...workflows.instances.keys()].filter((id) => id.startsWith(`material-${materialId}`));
+
+  it("starts a new run for a dead one, and the Learner sees no line about it", async () => {
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    const first = `material-${materialId}`;
+    expect(await runOf(materialId)).toBe(first);
+    const chatBefore = await chatOf(learner, materialId);
+    (await workflows.get(first)).kill();
+
+    await recoverProcessing(env);
+    await workflows.settle();
+
+    const second = await runOf(materialId);
+    expect(second).not.toBe(first);
+    expect(runsOf(materialId)).toEqual([first, second]);
+    // No wait of 10 minutes: the new run slept for nothing.
+    expect((await workflows.get(second!)).slept).toEqual([]);
+    expect(await chatOf(learner, materialId)).toEqual(chatBefore);
+
+    // The job the dead run queued is still there: the new run waits for its result.
+    await work();
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    expect((await chatOf(learner, materialId)).filter((t) => t.includes("Сбой"))).toEqual([]);
+  });
+
+  it("takes a Source that was read while no run was there", async () => {
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    (await workflows.get(`material-${materialId}`)).kill();
+    await work();
+    expect((await materialOf(learner, materialId)).status).toBe("processing");
+
+    await recoverProcessing(env);
+    await workflows.settle();
+
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+  });
+
+  it("goes on in the Digest from the saved result", async () => {
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    const first = await workflows.get(`material-${materialId}`);
+    first.kill();
+    const sourceId = (await materialOf(learner, materialId)).sources[0].id as string;
+    await work();
+    // The flow had taken the Source already and was writing the Digest.
+    const snapshot = {
+      value: "digest",
+      status: "active",
+      context: {
+        awaiting: [],
+        extracted: [sourceId],
+        failed: [],
+        revisionRounds: 1,
+        failure: null,
+        failedAt: null,
+        textbook: null,
+        autoRetries: 0,
+      },
+    };
+    await plainDb
+      .prepare("UPDATE material_flow SET snapshot = ? WHERE material_id = ?")
+      .bind(JSON.stringify(snapshot), materialId)
+      .run();
+
+    await recoverProcessing(env);
+    await workflows.settle();
+
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    const saved = await plainDb
+      .prepare("SELECT snapshot FROM material_flow WHERE material_id = ?")
+      .bind(materialId)
+      .first<{ snapshot: string }>();
+    expect(JSON.parse(saved!.snapshot)).toMatchObject({ value: "done" });
+  });
+
+  it("leaves a run that works as it is", async () => {
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    const runs = runsOf(materialId);
+
+    await recoverProcessing(env);
+    await workflows.settle();
+
+    expect(runsOf(materialId)).toEqual(runs);
+    expect(await runOf(materialId)).toBe(runs[0]);
+  });
+
+  it("fails the Material with the reason of the restart when the new run cannot start, then «Повторить» starts it", async () => {
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    (await workflows.get(`material-${materialId}`)).kill();
+    const create = vi.spyOn(workflows, "create").mockRejectedValueOnce(new Error("no Workflows"));
+    try {
+      await recoverProcessing(env);
+    } finally {
+      create.mockRestore();
+    }
+
+    expect(await materialOf(learner, materialId)).toMatchObject({
+      status: "failed",
+      errorReason: "Обработка прервалась из-за перезапуска",
+    });
+    expect((await chatOf(learner, materialId)).at(-1)).toBe("Реплика: Ошибка материала");
+
+    const retried = await learner.call(`/materials/${materialId}/retry`, post());
+    expect(retried.status).toBe(200);
+    await workflows.settle();
+    await work();
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
   });
 });
 

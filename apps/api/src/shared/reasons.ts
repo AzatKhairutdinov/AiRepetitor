@@ -13,3 +13,6 @@ export const UPLOAD_INTERRUPTED = "Загрузка прервалась. Уда
 
 /** A wait that timed out or a step that kept failing, where the machine could not take it. */
 export const PROCESSING_BROKE = FAILURE_REASON.processingBroke;
+
+/** The app restarted and the Processing could not be started again; «Повторить» starts it. */
+export const RESTART_INTERRUPTED = "Обработка прервалась из-за перезапуска";

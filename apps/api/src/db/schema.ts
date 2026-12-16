@@ -53,6 +53,12 @@ export const material = sqliteTable("material", {
   textbookQueuedAt: integer("textbook_queued_at", { mode: "timestamp_ms" }),
   /** Playbook edition fixed when Processing started; every call of this Processing uses it. */
   playbookEdition: text("playbook_edition"),
+  /**
+   * Id of the Workflow run of this Material's Processing. A restart kills the run; the new one
+   * has a new id, since a Workflow id cannot be used twice. Null for a Material from before this
+   * column: its run has the id of `instanceId`.
+   */
+  processingRunId: text("processing_run_id"),
   /** Sum of model calls during Processing (each one is a model_call row), in millionths of a dollar. */
   costMicroUsd: integer("cost_micro_usd").default(0).notNull(),
   /** When Processing ended successfully (digestReady); originals expire 7 days later. */

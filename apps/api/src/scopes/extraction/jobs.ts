@@ -33,7 +33,7 @@ import { loadPlaybook } from "../playbook/index.ts";
 import { objectStoreFor, type Storage } from "../../shared/storage.ts";
 import { postMessages } from "../chat/index.ts";
 import { transitionRow } from "../observability/index.ts";
-import { instanceId } from "../../shared/instanceId.ts";
+import { processingInstance, runInstance } from "../../shared/instanceId.ts";
 import { ASR_PROVIDER_KEY, asrProviderOf } from "./settings.ts";
 
 /** Bump on any breaking change of the claim/complete protocol. */
@@ -162,8 +162,18 @@ export async function confirmSourceDone(
 }
 
 /** Wakes the Material's Workflow with one Source's result. */
-async function wakeWorkflow(env: Env, materialId: string, sourceId: string, ok: boolean) {
-  const instance = await env.PROCESSING.get(instanceId(materialId));
+async function wakeWorkflow(
+  env: Env,
+  materialId: string,
+  sourceId: string,
+  ok: boolean,
+  /** The Material's stored run id when the caller read it; undefined: look it up. */
+  runId?: string | null,
+) {
+  const instance =
+    runId === undefined
+      ? await processingInstance(env, materialId)
+      : await runInstance(env, materialId, runId);
   await instance.sendEvent({
     type: sourceDoneEventType(sourceId),
     payload: { type: "SOURCE_DONE", sourceId, ok },
@@ -325,15 +335,16 @@ export async function completeJob(
 ): Promise<CompleteResult> {
   const d = drizzle(env.DB);
   const [found] = await d
-    .select({ job, source })
+    .select({ job, source, runId: material.processingRunId })
     .from(job)
     .innerJoin(source, eq(source.id, job.id))
+    .innerJoin(material, eq(material.id, source.materialId))
     .where(eq(job.id, jobId));
   if (!found) return "notFound";
-  const { job: row, source: src } = found;
+  const { job: row, source: src, runId } = found;
 
   const ok = body.outcome === "success";
-  const wake = () => wakeWorkflow(env, src.materialId, src.id, ok);
+  const wake = () => wakeWorkflow(env, src.materialId, src.id, ok, runId);
   // The note id comes from the job and attempt, so a repeated report writes it once.
   const noteFallback = () =>
     ok && body.speechFallback

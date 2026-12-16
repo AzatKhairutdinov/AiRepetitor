@@ -3,10 +3,31 @@ import { Hono } from "hono";
 import { createAuth } from "./scopes/auth/index.ts";
 import type { Env } from "./shared/env.ts";
 import { workerOnly } from "./scopes/extraction/index.ts";
+import { recoverProcessing } from "./scopes/orchestration/index.ts";
 import { localStorageRoutes } from "./shared/storage.ts";
 import { teamOnly } from "./scopes/teamAccess/index.ts";
 
 const app = new Hono<{ Bindings: Env }>();
+
+// A restart kills the Workflow runs that were working. The first request after the start looks
+// once for their Materials and starts their Processing again from the saved result. Workers have
+// no start hook; an app that serves a page has started. A look that failed is made again.
+let recovery: Promise<void> | null = null;
+app.use(async (c, next) => {
+  if (c.env?.PROCESSING && !recovery) {
+    const started = recoverProcessing(c.env).catch((error) => {
+      console.error("Could not look for Processing to resume after the start", error);
+      recovery = null;
+    });
+    recovery = started;
+    try {
+      c.executionCtx.waitUntil(started);
+    } catch {
+      // Without an execution context (Node tests) the promise runs on its own.
+    }
+  }
+  await next();
+});
 
 // Paths that only the API answers. Page routes share other prefixes (/profiles/…, /team/…).
 const API_ONLY = /^\/(api|health|storage|worker)(\/|$)/;
