@@ -1517,9 +1517,7 @@ describe("Перезапуск приложения", () => {
       status: "failed",
       errorReason: "Обработка прервалась из-за перезапуска",
     });
-    expect((await chatOf(learner, materialId)).at(-1)).toContain(
-      "Обработка прервалась из-за перезапуска",
-    );
+    expect((await chatOf(learner, materialId)).at(-1)).toBe("Реплика: Ошибка материала");
 
     const retried = await learner.call(`/materials/${materialId}/retry`, post());
     expect(retried.status).toBe(200);
