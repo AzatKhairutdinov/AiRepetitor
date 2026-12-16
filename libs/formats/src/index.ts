@@ -18,6 +18,9 @@ const KIND_BY_EXTENSION: Readonly<Record<string, SourceKind>> = {
   pptx: "document",
   mp3: "audio",
   m4a: "audio",
+  aac: "audio",
+  opus: "audio",
+  amr: "audio",
   wav: "audio",
   ogg: "audio",
   mp4: "video",
@@ -26,7 +29,10 @@ const KIND_BY_EXTENSION: Readonly<Record<string, SourceKind>> = {
   mkv: "video",
 };
 
-/** MIME types browsers report for the accepted extensions; an empty MIME is allowed (browsers often omit it). */
+/** MIME types browsers report when they know nothing about the file; the extension alone decides then. */
+const GENERIC_MIMES: readonly string[] = ["application/octet-stream", "binary/octet-stream"];
+
+/** MIME types browsers report for the accepted extensions; an empty or generic MIME is allowed (browsers often omit it). */
 const MIME_PREFIXES_BY_KIND: Readonly<Record<SourceKind, readonly string[]>> = {
   pdf: ["application/pdf"],
   image: ["image/"],
@@ -41,7 +47,8 @@ const MIME_PREFIXES_BY_KIND: Readonly<Record<SourceKind, readonly string[]>> = {
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "application/octet-stream",
   ],
-  audio: ["audio/", "application/ogg", "video/ogg"],
+  // Some browsers and phones report `video/mp4` or `video/3gpp` for an m4a, aac or amr voice note.
+  audio: ["audio/", "application/ogg", "video/ogg", "video/mp4", "video/3gpp"],
   video: ["video/", "application/octet-stream"],
 };
 
@@ -57,6 +64,7 @@ export const ACCEPT = Object.keys(KIND_BY_EXTENSION)
   .join(",");
 
 export const UNSUPPORTED_FORMAT = "Этот формат пока не поддерживается";
+export const EMPTY_FILE = "Файл пустой";
 export const TOO_LARGE = "Файл больше 1 ГБ";
 export const TOO_LONG = "Запись длиннее 2 часов";
 
@@ -86,16 +94,17 @@ export function kindOf(fileName: string, mimeType: string): SourceKind | null {
   if (extension === "webm" && mime.startsWith("audio/")) return "audio";
   const kind = KIND_BY_EXTENSION[extension];
   if (!kind) return null;
-  if (mime === "") return kind;
+  if (mime === "" || GENERIC_MIMES.includes(mime)) return kind;
   return MIME_PREFIXES_BY_KIND[kind].some((p) => mime.startsWith(p)) ? kind : null;
 }
 
 export const isMedia = (kind: SourceKind) => kind === "audio" || kind === "video";
 
-/** Checks format, size and (for media with known duration) length. */
+/** Checks format, that the file is not empty, size and (for media with known duration) length. */
 export function checkFile(file: FileFacts): Verdict {
   const kind = kindOf(file.fileName, file.mimeType);
   if (!kind) return { ok: false, reason: UNSUPPORTED_FORMAT };
+  if (file.size <= 0) return { ok: false, reason: EMPTY_FILE };
   if (file.size > MAX_FILE_BYTES) return { ok: false, reason: TOO_LARGE };
   if (
     isMedia(kind) &&
