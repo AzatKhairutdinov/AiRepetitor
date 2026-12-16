@@ -628,6 +628,36 @@ describe("Загрузка", () => {
     expect(tooLarge.status).toBe(400);
   });
 
+  it("says in the Chat which files the window skipped, one fixed line each, and none when it skipped nothing", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    const create = async (skipped?: { fileName: string; reason: string }[]) => {
+      const res = await learner.call(
+        `/profiles/${profileId}/materials`,
+        post({
+          sources: [{ fileName: "lesson.txt", mimeType: "text/plain", size: BODY_BYTES }],
+          ...(skipped ? { skipped } : {}),
+        }),
+      );
+      expect(res.status).toBe(201);
+      return ((await res.json()) as CreatedMaterial).material.id;
+    };
+
+    const withSkipped = await create([
+      { fileName: "архив.zip", reason: "Этот формат пока не поддерживается" },
+      { fileName: "big.mp4", reason: "Файл больше 1 ГБ" },
+    ]);
+    expect(await chatOf(learner, withSkipped)).toEqual([
+      "Пропущен файл архив.zip: этот формат пока не поддерживается",
+      "Пропущен файл big.mp4: файл больше 1 ГБ",
+    ]);
+    // The line is fixed: no model call wrote it.
+    expect(models.calls).toEqual([]);
+    expect(await chatOf(learner, await create())).toEqual([]);
+    expect(await chatOf(learner, await create([]))).toEqual([]);
+    expect(models.calls).toEqual([]);
+  });
+
   it("gives the browser upload links on the BETTER_AUTH_URL address, not on the request address", async () => {
     const learner = await reusedLearner();
     const profileId = await profileOf(learner);

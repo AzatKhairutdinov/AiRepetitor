@@ -243,7 +243,11 @@ export const ProfileMaterialsCreateMaterialBody = zod.object({
   "mimeType": zod.string(),
   "size": zod.int(),
   "durationSeconds": zod.number().optional().describe('Seconds, when the browser could read it from the media metadata.')
-}))
+})),
+  "skipped": zod.array(zod.object({
+  "fileName": zod.string(),
+  "reason": zod.string().describe('The reason as the window showed it, for example «Этот формат пока не поддерживается».')
+}).describe('A file the upload window did not send, with the reason the Learner saw.')).optional().describe('Files the window left out; the Chat says so, one line per file.')
 })
 
 export const ProfileMaterialsCreateMaterialResponse = zod.object({

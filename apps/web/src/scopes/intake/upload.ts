@@ -1,6 +1,7 @@
 import { isMedia, kindOf } from "@airepetitor/formats";
 import type {
   NewSource,
+  SkippedFile,
   SignUploadRequest,
   SignedUpload,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
@@ -167,7 +168,8 @@ export async function loadSender(
 export interface UploadApi {
   createMaterial(
     sources: NewSource[],
-    title?: string,
+    title: string | undefined,
+    skipped: SkippedFile[],
   ): Promise<{ id: string; uploads: UploadTarget[] }>;
   /** Signs one call of an upload in parts; a refusal throws. */
   signUpload(materialId: string, sourceId: string, call: SignUploadRequest): Promise<SignedUpload>;
@@ -189,7 +191,7 @@ export type Outcome =
  * the files and deletes the Material, if one was made, so no half-made Material stays in the list.
  */
 export function createUploadSession(api: UploadApi, loadSender: () => Promise<Sender>) {
-  let batch: { files: Outgoing[]; title?: string } | undefined;
+  let batch: { files: Outgoing[]; title?: string; skipped: SkippedFile[] } | undefined;
   let material: { id: string; uploads: UploadTarget[] } | undefined;
   let creating: Promise<unknown> | undefined;
   let sender: Sender | undefined;
@@ -208,6 +210,7 @@ export function createUploadSession(api: UploadApi, loadSender: () => Promise<Se
           .createMaterial(
             batch.files.map((f) => f.source),
             batch.title,
+            batch.skipped,
           )
           .then((made) => (material = made));
         await creating;
@@ -246,8 +249,8 @@ export function createUploadSession(api: UploadApi, loadSender: () => Promise<Se
   }
 
   return {
-    start(files: Outgoing[], title?: string) {
-      batch = { files, ...(title ? { title } : {}) };
+    start(files: Outgoing[], title?: string, skipped: SkippedFile[] = []) {
+      batch = { files, skipped, ...(title ? { title } : {}) };
       return go();
     },
     retry: go,

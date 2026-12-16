@@ -211,9 +211,20 @@ model NewSource {
   durationSeconds?: float64;
 }
 
+/** A file the upload window did not send, with the reason the Learner saw. */
+model SkippedFile {
+  fileName: string;
+
+  /** The reason as the window showed it, for example «Этот формат пока не поддерживается». */
+  reason: string;
+}
+
 model CreateMaterialRequest {
   title?: string;
   sources: NewSource[];
+
+  /** Files the window left out; the Chat says so, one line per file. */
+  skipped?: SkippedFile[];
 }
 
 /** A signed link to PUT one object. */
