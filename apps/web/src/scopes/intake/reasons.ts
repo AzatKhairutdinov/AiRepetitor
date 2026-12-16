@@ -12,3 +12,6 @@ export const REASONS = {
     "Не удалось записать голос: микрофон не отвечает или запись не поддерживается. Нажмите «Повторить».",
   link: "Ссылки пока нельзя загрузить. Загрузите файл или вставьте текст.",
 } as const;
+
+/** The reason the API gives a Material whose upload stopped halfway; no file is left to retry. */
+export const UPLOAD_INTERRUPTED = "Загрузка прервалась. Удалите материал и загрузите файл снова.";

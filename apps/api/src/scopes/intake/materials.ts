@@ -7,7 +7,7 @@ import {
   advanceFlow,
   materialProcessing,
 } from "@airepetitor/flows";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
   CreateMaterialRequest,
@@ -33,6 +33,7 @@ import {
   source,
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
+import { UPLOAD_INTERRUPTED } from "../../shared/reasons.ts";
 import { instanceId } from "../../shared/instanceId.ts";
 import { objectStoreFor, s3Settings, type Storage, type UploadCall } from "../../shared/storage.ts";
 import { postMessages } from "../chat/index.ts";
@@ -42,6 +43,8 @@ import { startQueuedMaterials } from "../orchestration/index.ts";
 const WRITE_LINK_TTL_SECONDS = 6 * 60 * 60;
 /** A signed call of an upload in parts is used at once, so it expires soon. */
 const SIGN_TTL_SECONDS = 60 * 60;
+/** An upload that is not confirmed this long after creation counts as interrupted. */
+const UPLOAD_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 /** S3 numbers the parts of an upload from 1 to 10 000. */
 const MAX_PART_NUMBER = 10_000;
 
@@ -101,9 +104,46 @@ async function withSources(d: DrizzleD1Database, row: MaterialRow): Promise<Mate
   };
 }
 
+/**
+ * Fails the Materials of the Profile, or the one Material, that were still uploading when the
+ * time ran out: the browser closed or the network broke, and no timer runs in production, so the
+ * reads do it. Only a Material still «загружается» changes, so a confirm that came first wins.
+ */
+async function failStaleUploads(
+  d: DrizzleD1Database,
+  scope: { profileId: string } | { materialId: string },
+) {
+  const stale = [
+    eq(material.status, "uploading"),
+    lt(material.createdAt, new Date(Date.now() - UPLOAD_TIMEOUT_MS)),
+    "materialId" in scope
+      ? eq(material.id, scope.materialId)
+      : eq(material.profileId, scope.profileId),
+  ];
+  const failed = await d
+    .update(material)
+    .set({ status: "failed", errorReason: UPLOAD_INTERRUPTED })
+    .where(and(...stale))
+    .returning({ id: material.id });
+  if (failed.length === 0) return;
+  await d
+    .update(source)
+    .set({ status: "failed" })
+    .where(
+      and(
+        inArray(
+          source.materialId,
+          failed.map((f) => f.id),
+        ),
+        eq(source.status, "uploading"),
+      ),
+    );
+}
+
 export async function listMaterials(env: Env, userId: string, profileId: string) {
   const d = db(env);
   if (!(await ownsProfile(d, userId, profileId))) return null;
+  await failStaleUploads(d, { profileId });
   const rows = await d
     .select()
     .from(material)
@@ -114,6 +154,8 @@ export async function listMaterials(env: Env, userId: string, profileId: string)
 
 export async function getMaterial(env: Env, userId: string, materialId: string) {
   const d = db(env);
+  if (!(await ownedMaterial(d, userId, materialId))) return null;
+  await failStaleUploads(d, { materialId });
   const row = await ownedMaterial(d, userId, materialId);
   return row ? withSources(d, row) : null;
 }
