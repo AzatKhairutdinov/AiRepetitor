@@ -620,6 +620,20 @@ describe("Загрузка", () => {
     expect(tooLarge.status).toBe(400);
   });
 
+  it("gives the browser upload links on the BETTER_AUTH_URL address, not on the request address", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    // Behind Caddy the API sees the internal address of the app, not the one of the browser.
+    const res = await learner.call(
+      `http://app:8080/profiles/${profileId}/materials`,
+      post({ sources: [{ fileName: "lesson.txt", mimeType: "text/plain", size: BODY_BYTES }] }),
+    );
+    expect(res.status).toBe(201);
+    const created = (await res.json()) as CreatedMaterial;
+    expect(created.uploads).toHaveLength(1);
+    for (const u of created.uploads) expect(u.url.startsWith(`${ORIGIN}/storage/`)).toBe(true);
+  });
+
   it("hides another Learner's Profile and Material", async () => {
     const owner = await signUp();
     const profileId = await profileOf(owner);
@@ -666,6 +680,30 @@ describe("Worker protocol", () => {
       range: `bytes ${bytes.length - 4}-${bytes.length - 1}/${bytes.length}`,
       body: bytes.slice(-4),
     });
+    expect((await complete(job, "success")).status).toBe(204);
+    await workflows.settle();
+  });
+
+  it("gives the worker links on the address of its request, not on BETTER_AUTH_URL", async () => {
+    const learner = await reusedLearner();
+    await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    const res = await app.request(
+      "http://app:8080/worker/claim",
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${env.WORKER_TOKEN}`,
+          "x-worker-protocol": WORKER_PROTOCOL,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ kinds: ["pdf", "image", "document", "audio", "video"] }),
+      },
+      env,
+    );
+    expect(res.status).toBe(200);
+    const job = (await res.json()) as Job;
+    expect(job.readUrl.startsWith("http://app:8080/storage/")).toBe(true);
+    expect(job.writeText.url.startsWith("http://app:8080/storage/")).toBe(true);
     expect((await complete(job, "success")).status).toBe(204);
     await workflows.settle();
   });
