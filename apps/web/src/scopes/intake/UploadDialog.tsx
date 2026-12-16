@@ -6,6 +6,7 @@ import {
 import { checkFile } from "@airepetitor/formats";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { REASONS } from "./reasons.ts";
+import { detectCapture } from "./recorder.ts";
 import {
   ApiReason,
   type Outcome,
@@ -16,7 +17,8 @@ import {
   loadSender,
   mediaDuration,
 } from "./upload.ts";
-import { type Phase, type Picked, UploadWindow } from "./UploadWindow.tsx";
+import { useVoiceRecorder } from "./useVoiceRecorder.ts";
+import { type Capture, type Phase, type Picked, UploadWindow } from "./UploadWindow.tsx";
 
 interface Props {
   profileId: string;
@@ -53,10 +55,10 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
     load().catch(() => undefined);
   }, [load]);
 
-  async function add(files: FileList | null) {
+  async function add(files: ArrayLike<File> | null) {
     if (!files) return;
     const next = await Promise.all(
-      [...files].map(async (file): Promise<Picked> => {
+      Array.from(files).map(async (file): Promise<Picked> => {
         const durationSeconds = await mediaDuration(file);
         const verdict = checkFile({
           fileName: file.name,
@@ -75,6 +77,13 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
     );
     setPicked((current) => [...current, ...next]);
   }
+
+  // A voice recording joins the list like a file the Learner picked.
+  const voice = useVoiceRecorder((file) => void add([file]));
+  const [support] = useState(detectCapture);
+  const capture: Capture | undefined = support.photo
+    ? { voice: support.voice ? voice.state : null }
+    : undefined;
 
   const remove = (id: string) => setPicked((current) => current.filter((p) => p.id !== id));
   // The Learner swaps a file that failed the check for another one.
@@ -152,7 +161,10 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
       cancelling={cancelling}
       cancelError={cancelError}
       pickerRef={picker}
+      {...(capture ? { capture } : {})}
       onPick={(files) => void add(files)}
+      onVoiceStart={() => void voice.start()}
+      onVoiceStop={() => void voice.stop()}
       onTitle={setTitle}
       onRemove={remove}
       onReplace={replace}
