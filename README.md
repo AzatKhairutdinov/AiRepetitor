@@ -85,7 +85,7 @@ The images are `ghcr.io/azatkhairutdinov/airepetitor-app` and `ghcr.io/azatkhair
 ### Commands
 
 - `mise run prod:up` starts production, or applies a changed `prod.env` or compose file. It is safe to run again.
-- `mise run prod:status` shows the services and the answer of the health check.
+- `mise run prod:status` shows the services and the answer of the health check at `https://repetitor.local/health`.
 - `mise run prod:logs` shows the last 100 lines of every service and follows new lines.
 - `docker compose -f deploy/compose.yaml logs -f app` follows the log of one service (`app`, `worker`, `watchtower` or `backup`).
 - `docker compose -f deploy/compose.yaml down` stops production. The data stays in the volume.

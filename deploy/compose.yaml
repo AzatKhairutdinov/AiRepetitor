@@ -12,9 +12,8 @@ services:
     image: ghcr.io/azatkhairutdinov/airepetitor-app:${APP_TAG:-main}
     restart: unless-stopped
     env_file: ${HOME}/.config/airepetitor/prod.env
-    ports:
-      # Only this Mac reaches the app directly (health checks, prod:status); devices use HTTPS.
-      - "127.0.0.1:8080:8080"
+    # No published port: everything, the Mac included, goes through HTTPS (Caddy). Docker checks
+    # the health inside the container; the worker and Caddy reach the app on the compose network.
     volumes:
       - data:/data
     labels:
