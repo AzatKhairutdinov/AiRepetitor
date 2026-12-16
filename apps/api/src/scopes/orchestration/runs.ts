@@ -10,16 +10,23 @@ import { instanceId, newRunId, processingInstance } from "../../shared/instanceI
 const ENDED = new Set(["errored", "terminated", "complete", "unknown"]);
 
 /**
- * Whether the Material's run can still receive events. A run that cannot be found counts as
- * ended: after a restart the Workflow engine may not know it any more.
+ * What the engine says of the Material's run. A run that cannot be found is "unknown": after a
+ * restart the Workflow engine may not know it any more.
  */
-export async function runIsAlive(env: Env, materialId: string): Promise<boolean> {
+export async function runStatus(env: Env, materialId: string): Promise<string> {
   try {
-    const { status } = await (await processingInstance(env, materialId)).status();
-    return !ENDED.has(status);
+    return (await (await processingInstance(env, materialId)).status()).status;
   } catch {
-    return false;
+    return "unknown";
   }
+}
+
+/** Whether the engine's status says the run will never go on by itself. */
+export const runStatusEnded = (status: string) => ENDED.has(status);
+
+/** Whether the Material's run can still receive events, by the engine's word alone. */
+export async function runIsAlive(env: Env, materialId: string): Promise<boolean> {
+  return !runStatusEnded(await runStatus(env, materialId));
 }
 
 /** Stops the Material's run, if the engine still holds it. Never throws: it may be gone already. */

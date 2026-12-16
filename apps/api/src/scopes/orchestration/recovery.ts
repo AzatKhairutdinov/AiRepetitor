@@ -9,21 +9,55 @@ import {
   advanceFlow,
   materialProcessing,
 } from "@airepetitor/flows";
-import { eq, or } from "drizzle-orm";
+import { eq, max, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { material, materialFlow } from "../../db/schema.ts";
+import { checkReport, material, materialFlow, modelCall } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { RESTART_INTERRUPTED } from "../../shared/reasons.ts";
 import { postMessages } from "../chat/index.ts";
 import { saveMaterialFlow } from "../observability/index.ts";
 import { sourcesToRetry } from "../extraction/index.ts";
 import { finishTextbookEdit } from "./queue.ts";
-import { endRun, runIsAlive, startResumedRun } from "./runs.ts";
+import { endRun, runStatus, runStatusEnded, startResumedRun } from "./runs.ts";
 
 type Saved = PersistedFlow<MaterialProcessingContext>;
 
 /** States whose run a restart kills: a step or a pause is going on. */
 const WORKING = new Set(["extracting", "digest", "retrying", "textbook", "textbookRetrying"]);
+
+/**
+ * States whose run is also judged by progress, since the engine may call a run alive that nobody
+ * drives. Extraction and the Textbook wait for days with no marker: the engine's status stays
+ * their only signal.
+ */
+const STALL_CHECKED = new Set(["digest", "retrying"]);
+
+/** A run in a checked state with no progress for this long is ended, whatever the engine says. */
+const STALL_MINUTES = 30;
+
+/** A request starts a new look at most this often. */
+const LOOK_EVERY_MS = 5 * 60 * 1000;
+
+/**
+ * Minutes since the Material's last progress: the newest of the last change of its flow, its last
+ * model call and its last check report. The Digest is a child flow, so only the last two show
+ * its work.
+ */
+async function idleMinutes(env: Env, materialId: string, flowAt: Date, now: number) {
+  const d = drizzle(env.DB);
+  const [[call], [report]] = await Promise.all([
+    d
+      .select({ at: max(modelCall.createdAt) })
+      .from(modelCall)
+      .where(eq(modelCall.materialId, materialId)),
+    d
+      .select({ at: max(checkReport.createdAt) })
+      .from(checkReport)
+      .where(eq(checkReport.materialId, materialId)),
+  ]);
+  const last = Math.max(flowAt.getTime(), call?.at?.getTime() ?? 0, report?.at?.getTime() ?? 0);
+  return Math.floor((now - last) / 60_000);
+}
 
 /** The Processing snapshot saved for the Material, or null: none, or one of an older machine. */
 async function savedFlow(env: Env, materialId: string): Promise<Saved | null> {
@@ -134,7 +168,8 @@ async function failAfterRestart(env: Env, materialId: string): Promise<void> {
 
 /**
  * Looks once for Materials whose Processing was working when the app stopped. Each one that has
- * no live run gets its dead run ended and a new run that goes on from the saved flow, silently.
+ * no live run (a run in the Digest or an automatic retry also counts as dead after 30 minutes
+ * with no progress, whatever the engine says) gets its dead run ended and a new run that goes on from the saved flow, silently.
  * A Material whose new run cannot start fails with the reason of the restart. A run that works
  * is left as it is. One Material's trouble does not stop the others.
  */
@@ -144,6 +179,7 @@ export async function recoverProcessing(env: Env): Promise<void> {
       id: material.id,
       snapshot: materialFlow.snapshot,
       version: materialFlow.machineVersion,
+      flowAt: materialFlow.updatedAt,
     })
     .from(material)
     .innerJoin(materialFlow, eq(materialFlow.materialId, material.id))
@@ -151,9 +187,21 @@ export async function recoverProcessing(env: Env): Promise<void> {
     .where(or(eq(material.status, "processing"), eq(material.textbookStatus, "pending")));
   for (const row of rows) {
     if (row.version !== MATERIAL_PROCESSING_VERSION) continue;
-    if (!WORKING.has((JSON.parse(row.snapshot) as Saved).value)) continue;
+    const { value } = JSON.parse(row.snapshot) as Saved;
+    if (!WORKING.has(value)) continue;
     try {
-      if (await runIsAlive(env, row.id)) continue;
+      const status = await runStatus(env, row.id);
+      if (!runStatusEnded(status)) {
+        // The engine calls the run alive. In a checked state, a run with no progress is dead too.
+        if (!STALL_CHECKED.has(value)) continue;
+        const idle = await idleMinutes(env, row.id, row.flowAt, Date.now());
+        if (idle < STALL_MINUTES) continue;
+        console.warn("Ending a run that looks alive but made no progress", {
+          materialId: row.id,
+          status,
+          idleMinutes: idle,
+        });
+      }
       await endRun(env, row.id);
       try {
         await startResumedRun(env, row.id);
@@ -165,4 +213,30 @@ export async function recoverProcessing(env: Env): Promise<void> {
       console.error("Could not recover Processing after a restart", row.id, error);
     }
   }
+}
+
+let lastLook: number | null = null;
+let looking: Promise<void> | null = null;
+
+/**
+ * The look that the first request after a start begins, and later a request every 5 minutes at
+ * most: a run that stopped just before a restart looks recent at the first look. Workers have no
+ * timer or start hook. Returns the look that began, or null when none did. A look that failed is
+ * made again by the next request.
+ */
+export function lookForProcessingToResume(env: Env, now = Date.now()): Promise<void> | null {
+  if (looking) return null;
+  // A clock that went back counts as a new time.
+  if (lastLook !== null && now >= lastLook && now - lastLook < LOOK_EVERY_MS) return null;
+  lastLook = now;
+  const started: Promise<void> = recoverProcessing(env)
+    .catch((error) => {
+      console.error("Could not look for Processing to resume", error);
+      lastLook = null;
+    })
+    .finally(() => {
+      looking = null;
+    });
+  looking = started;
+  return started;
 }
