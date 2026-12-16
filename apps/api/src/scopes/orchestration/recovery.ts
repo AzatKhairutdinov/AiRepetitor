@@ -93,9 +93,9 @@ async function failAfterRestart(env: Env, materialId: string): Promise<void> {
   let digestShown = false;
   if (saved && WORKING.has(saved.value)) {
     // Break the step with no retry left, so the machine goes to «Ошибка».
-    const working =
+    const working: Saved =
       saved.value === "retrying" || saved.value === "textbookRetrying"
-        ? advanceFlow(materialProcessing, saved, { type: "AUTO_RETRY" }).snapshot
+        ? advanceFlow(materialProcessing, saved, { type: "AUTO_RETRY" }).snapshot as Saved
         : saved;
     const exhausted = {
       ...working,
