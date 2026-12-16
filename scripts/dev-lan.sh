@@ -16,15 +16,25 @@ if [ -z "$ip" ]; then
 fi
 
 bash scripts/dev-setup.sh >/dev/null
-# Sign-in from the LAN name needs it as a trusted origin.
-grep -v '^BETTER_AUTH_TRUSTED_ORIGINS=' "$vars" > "$vars.tmp" || true
-echo "BETTER_AUTH_TRUSTED_ORIGINS=$origin" >> "$vars.tmp"
-mv "$vars.tmp" "$vars"
-chmod 600 "$vars"
+# Upload links are built from BETTER_AUTH_URL, so a phone needs the Wi-Fi name there.
+# Sign-in on the Mac still comes from localhost, which stays a trusted origin.
+set_var() {
+  grep -v "^$1=" "$vars" > "$vars.tmp" || true
+  echo "$1=$2" >> "$vars.tmp"
+  mv "$vars.tmp" "$vars"
+  chmod 600 "$vars"
+}
+set_var BETTER_AUTH_URL "$origin"
+set_var BETTER_AUTH_TRUSTED_ORIGINS "http://localhost:5173"
 
 dns-sd -P "AiRepetitor" _http._tcp local 5173 "$host" "$ip" >/dev/null &
 announcer=$!
-trap 'kill $announcer 2>/dev/null || true' EXIT
+# A later plain `mise run dev` must not give upload links to a name that is not announced.
+cleanup() {
+  kill "$announcer" 2>/dev/null || true
+  set_var BETTER_AUTH_URL "http://localhost:5173"
+}
+trap cleanup EXIT
 
 echo "open $origin on any device in this network (or http://$ip:5173)"
 DEV_LAN=1 pnpm nx run-many -t dev --parallel=2

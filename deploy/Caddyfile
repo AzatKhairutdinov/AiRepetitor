@@ -21,8 +21,5 @@ repetitor.local {
 		reverse_proxy garage:3900
 	}
 
-	# Behind Caddy the app sees its requests as http, so the upload and file links it builds start
-	# with http://. The browser blocks them on an https page; this header makes it ask for https.
-	header Content-Security-Policy "upgrade-insecure-requests"
 	reverse_proxy app:8080
 }

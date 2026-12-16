@@ -17,7 +17,7 @@ mise run worker     # extraction worker; recordings need ffmpeg in PATH
 
 - **Speech:** the worker reads recordings with Whisper, or with offline TinyASR when the Team chooses it in the Team Console; install the TinyASR models once with `apps/worker/scripts/install-tinyasr-models.sh`.
 - **No ffmpeg on this machine** (Homebrew fails on Intel Macs): `mise run worker:docker` runs the same worker in Docker with ffmpeg and pandoc from Debian.
-- **Open it to the local Wi-Fi:** `mise run dev:lan` in place of `mise run dev` serves `http://repetitor.local:5173` to phones and laptops on the same network (macOS Bonjour; the name is announced while it runs).
+- **Open it to the local Wi-Fi:** `mise run dev:lan` in place of `mise run dev` serves `http://repetitor.local:5173` to phones and laptops on the same network (macOS Bonjour; the name is announced while it runs). While it runs, it sets `BETTER_AUTH_URL` to that name, so upload links work from a phone, and puts `http://localhost:5173` back when it stops.
 
 ## Everyday commands
 
