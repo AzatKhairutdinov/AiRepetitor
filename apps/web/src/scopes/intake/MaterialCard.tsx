@@ -24,8 +24,8 @@ import type {
   MaterialStatus,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { MATERIAL_STATUS, SOURCE_STATUS, TEXTBOOK_STATUS, materialTitle } from "@/shared/labels.ts";
-import { DigestView } from "../../screens/DigestView.tsx";
-import { TextbookPanel } from "../../screens/TextbookPanel.tsx";
+import { DigestView } from "../digest/index.ts";
+import { TextbookPanel } from "../textbook/index.ts";
 
 const POLL_MS = 5000;
 const FINAL_STATUSES = new Set<MaterialStatus>(["digestReady", "failed"]);

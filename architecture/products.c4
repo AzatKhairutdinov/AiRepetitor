@@ -51,7 +51,7 @@ model {
       link ../libs/flows/src/materialDigest.ts 'Машина Конспекта'
       link ../apps/api/src/processing/tutor.ts 'Работа Репетитора'
       link ../apps/api/src/processing/review.ts 'Проверка Методиста'
-      link ../apps/web/src/screens/DigestView.tsx 'Экран Конспекта'
+      link ../apps/web/src/scopes/digest/DigestView.tsx 'Экран Конспекта'
       link ../content/templates/digest.md 'Шаблон Конспекта'
       link ../docs/adr/0006-digest-per-material-and-textbook.md 'ADR 0006: Конспект и Учебник'
     }
@@ -60,7 +60,7 @@ model {
       link ../apps/api/src/textbook.ts 'Учебник в API'
       link ../apps/api/src/processing/textbook.ts 'Правка Учебника'
       link ../libs/flows/src/textbookEdit.ts 'Машина правки Учебника'
-      link ../apps/web/src/screens/TextbookScreen.tsx 'Экран Учебника'
+      link ../apps/web/src/scopes/textbook/TextbookScreen.tsx 'Экран Учебника'
       link ../content/templates/textbook.md 'Шаблон Учебника'
       link ../docs/research/textbook-structure.md 'Исследование: устройство Учебника'
     }
@@ -95,7 +95,8 @@ model {
       description 'Команда видит схемы процессов Обработки и то, как Материалы проходят по их шагам.'
       link ../apps/api/src/processing/flowStore.ts 'Журнал переходов'
       link ../apps/api/src/handlers/teamListFlows.ts 'Схемы процессов в API'
-      link ../apps/web/src/screens/TeamFlows.tsx 'Страница схем'
+      link ../apps/web/src/scopes/observability/TeamFlows.tsx 'Страница схем'
+      link ../apps/web/src/scopes/observability/TeamMap.tsx 'Страница «Карта системы»'
       link ../libs/flows/src/registry.ts 'Реестр машин'
       link ../.claude/rules/flows.md 'Правила процессов'
     }
@@ -104,7 +105,7 @@ model {
       link ../apps/api/src/scopes/economy/costs.ts 'Учёт вызовов моделей'
       link ../apps/api/src/scopes/economy/prices.ts 'Цены моделей'
       link ../apps/api/src/handlers/teamListCosts.ts 'Расходы в API'
-      link ../apps/web/src/screens/TeamCosts.tsx 'Страница расходов'
+      link ../apps/web/src/scopes/economy/TeamCosts.tsx 'Страница расходов'
     }
     playbook = scope 'Методичка' {
       description 'Файлы, по которым работают Репетитор и Методист. Команда меняет их через pull request, а система хранит каждую Редакцию.'

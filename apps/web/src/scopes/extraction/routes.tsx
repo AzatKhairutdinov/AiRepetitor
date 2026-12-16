@@ -1,0 +1,7 @@
+import type { RouteObject } from "react-router";
+import { SourceTextView } from "./SourceTextView.tsx";
+
+/** The screens of extraction, drawn inside the Profile menu. */
+export const extractionRoutes: RouteObject[] = [
+  { path: "sources/:sourceId", element: <SourceTextView /> },
+];

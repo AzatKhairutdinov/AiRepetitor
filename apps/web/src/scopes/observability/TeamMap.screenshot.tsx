@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { page } from "vitest/browser";
-import { matchScreen, show } from "../screenshot/harness.tsx";
+import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { TeamMap } from "./TeamMap.tsx";
 
 /** LikeC4 draws inside a shadow root: wait until the canvas holds its nodes and lines. */

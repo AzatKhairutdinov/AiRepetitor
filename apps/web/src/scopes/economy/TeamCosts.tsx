@@ -4,7 +4,7 @@ import type {
   MaterialCost,
   ModelRole,
   ModelStep,
-} from "../../../../libs/contract/src/client/api.schemas.ts";
+} from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { DataTable } from "@/components/kit/data-table.tsx";

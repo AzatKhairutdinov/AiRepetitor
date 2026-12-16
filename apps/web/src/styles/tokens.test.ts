@@ -5,7 +5,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 
 const tokens = read("./tokens.css");
 const code = tokens.replace(/\/\*[\s\S]*?\*\//g, "");
-const teamFlows = read("../screens/TeamFlows.tsx");
+const teamFlows = read("../scopes/observability/TeamFlows.tsx");
 const mapColours = read("../../../../architecture/specification.c4");
 
 /** The `--name: value` pairs of one CSS block. */
