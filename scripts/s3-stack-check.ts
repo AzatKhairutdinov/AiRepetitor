@@ -45,8 +45,13 @@ async function okText(what: string, res: Response) {
   return text;
 }
 
+/** Read the text of an answer only when the answer failed: a good answer keeps its body for the bytes. */
+async function assertOk(what: string, res: Response) {
+  if (!res.ok) throw new Error(`${what}: ${res.status} ${(await res.text()).slice(0, 300)}`);
+}
+
 async function bytesOf(what: string, res: Response) {
-  assert(res.ok, `${what}: ${res.status} ${(await res.text()).slice(0, 300)}`);
+  await assertOk(what, res);
   return Buffer.from(await res.arrayBuffer());
 }
 
@@ -160,7 +165,7 @@ async function main() {
     await uploadPart(key, uploadId, 1, parts[1]!);
     const abort = await browser.signUpload(key, { operation: "abort", uploadId }, TTL);
     const res = await fetch(abort.url, { method: "DELETE" });
-    assert(res.ok, `abort: ${res.status} ${(await res.text()).slice(0, 300)}`);
+    await assertOk("abort", res);
     assert((await objects.head(key)) === null, "abort: a file exists");
   });
 
