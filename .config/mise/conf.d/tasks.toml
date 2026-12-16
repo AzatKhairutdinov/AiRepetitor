@@ -76,7 +76,9 @@ betterleaks git . --no-banner
 pnpm exec oxlint --no-error-on-unmatched-pattern .
 pnpm exec oxfmt --check .
 lychee --config lychee.toml --offline --include-fragments --no-progress '**/*.md'
-pnpm nx affected -t check --base="$base"
+# One project at a time: the agent workspace has 2 CPUs, and the screenshot tests of the system map
+# time out when they share them with a Rust build or the API tests.
+pnpm nx affected -t check --base="$base" --parallel=1
 """
 
 # Manual: links to outside sites need the network. Not part of `check` and not scheduled.
