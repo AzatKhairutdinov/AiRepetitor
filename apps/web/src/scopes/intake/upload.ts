@@ -51,7 +51,7 @@ export type SendPart = (
   onProgress: (loaded: number) => void,
 ) => Promise<void>;
 
-export const sendPart: SendPart = (url, headers, body, onProgress) =>
+const sendPart: SendPart = (url, headers, body, onProgress) =>
   new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
