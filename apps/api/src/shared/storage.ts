@@ -137,14 +137,20 @@ function s3Storage(s: S3Settings, linkBase: string): Storage {
     query: Record<string, string>,
     headers: Record<string, string> = {},
   ) => {
+    // A proxy in front of the server may remove a path prefix of `linkBase` (Caddy removes "/s3",
+    // ADR 0014), so the server sees the path without it. The signature covers the path the server
+    // sees: sign for the address without the prefix, then add the prefix to the link.
+    const { origin, pathname } = new URL(linkBase);
+    const prefix = pathname.replace(/\/+$/, "");
     const signed = await client.sign(
-      new Request(address(linkBase, key, { ...query, "X-Amz-Expires": String(ttl) }), {
+      new Request(address(origin, key, { ...query, "X-Amz-Expires": String(ttl) }), {
         method,
         headers,
       }),
       { aws: { signQuery: true, allHeaders: Object.keys(headers).length > 0 } },
     );
-    return signed.url.toString();
+    const link = signed.url.toString();
+    return `${origin}${prefix}${link.slice(origin.length)}`;
   };
 
   return {

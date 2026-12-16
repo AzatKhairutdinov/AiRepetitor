@@ -1,3 +1,4 @@
+import { AwsClient } from "aws4fetch";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "./env.ts";
 import { FakeS3 } from "./fakeS3.testing.ts";
@@ -89,6 +90,40 @@ describe("links of the S3 storage", () => {
     const read = new URL(await storage.readLink("texts/m/s", ttl));
     expect(read.origin + read.pathname).toBe("https://repetitor.local/s3/files/texts/m/s");
     expect(read.searchParams.get("X-Amz-Expires")).toBe(String(ttl));
+  });
+
+  it("signs the browser's link for the path without the proxy prefix", async () => {
+    // Caddy removes "/s3" before Garage sees the request, so Garage checks the signature of "/files/...".
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
+      const storage = storageFor(s3Env(), "");
+      const link = new URL(await storage.readLink("texts/m/s", ttl));
+      expect(link.pathname).toBe("/s3/files/texts/m/s");
+
+      const client = new AwsClient({
+        service: "s3",
+        region: "garage",
+        accessKeyId: "key-id",
+        secretAccessKey: "key-secret",
+      });
+      const seen = await client.sign(
+        new Request(`https://repetitor.local/files/texts/m/s?X-Amz-Expires=${ttl}`),
+        { aws: { signQuery: true } },
+      );
+      expect(link.searchParams.get("X-Amz-Signature")).toBe(
+        new URL(seen.url).searchParams.get("X-Amz-Signature"),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the signed path when the public address has no prefix", async () => {
+    const storage = storageFor(s3Env({ S3_PUBLIC_ENDPOINT: "https://files.example.com/" }), "");
+    const read = new URL(await storage.readLink("a b/c", ttl));
+    expect(read.origin).toBe("https://files.example.com");
+    expect(read.pathname).toBe("/files/a%20b/c");
   });
 
   it("signs the worker's links for the internal address", async () => {
