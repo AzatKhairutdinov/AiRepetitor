@@ -23,11 +23,11 @@ import {
 import type { WorkflowStep } from "cloudflare:workers";
 import { asc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { material, materialFlow, source } from "../db/schema.ts";
-import type { Env } from "../shared/env.ts";
-import { fixCurrentEdition } from "../scopes/playbook/index.ts";
-import { logTransition, saveMaterialFlow } from "./flowStore.ts";
-import { confirmSourceDone, enqueueExtraction, sourcesToRetry } from "./jobs.ts";
+import { material, materialFlow, source } from "../../db/schema.ts";
+import type { Env } from "../../shared/env.ts";
+import { fixCurrentEdition } from "../playbook/index.ts";
+import { logTransition, saveMaterialFlow } from "../observability/index.ts";
+import { confirmSourceDone, enqueueExtraction, sourcesToRetry } from "../extraction/index.ts";
 import {
   finishTextbookEdit,
   isResumed,
@@ -35,15 +35,15 @@ import {
   textbookResumed,
   textbookTurnOf,
 } from "./queue.ts";
-import { FAILURE_REASON, PROCESSING_BROKE } from "./reasons.ts";
+import { FAILURE_REASON, PROCESSING_BROKE } from "../../shared/reasons.ts";
 import {
   chatPoster,
   digestChatEvents,
   materialChatEvents,
   postMessages,
   textbookChatEvents,
-} from "../scopes/chat/index.ts";
-import { revisionRounds } from "../shared/models/roles.ts";
+} from "../chat/index.ts";
+import { revisionRounds } from "../../shared/models/roles.ts";
 import {
   checkDraft,
   remarksFromReport,
@@ -51,14 +51,14 @@ import {
   reviseDraft,
   saveDigest,
   writeDraft,
-} from "../scopes/digest/index.ts";
+} from "../digest/index.ts";
 import {
   applyEditStep,
   checkEditStep,
   reviewEdit,
   reviseEdit,
   writeEdit,
-} from "../scopes/textbook/index.ts";
+} from "../textbook/index.ts";
 
 type FlowEvent = { type: string };
 

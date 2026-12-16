@@ -16,7 +16,7 @@ import { tutorModel } from "../../shared/models/roles.ts";
 import { type Playbook, loadPlaybook } from "../playbook/index.ts";
 import { PLAYBOOK_EDITION } from "../../playbook.generated.ts";
 import { ask, fill } from "../digest/index.ts";
-import { FAILURE_REASON, PROCESSING_BROKE } from "../../processing/reasons.ts";
+import { FAILURE_REASON, PROCESSING_BROKE } from "../../shared/reasons.ts";
 
 /** Something the Learner hears about, keyed by its section in `content/templates/chat.md`. */
 export type ChatEvent =

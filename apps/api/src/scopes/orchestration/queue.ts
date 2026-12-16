@@ -4,10 +4,9 @@
 import { and, asc, eq, exists, inArray, isNull, notInArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { RETRY_EVENT_TYPE, TEXTBOOK_TURN_EVENT_TYPE } from "@airepetitor/flows";
-import { material, materialFlow, profile } from "../db/schema.ts";
-import type { Env } from "../shared/env.ts";
-
-export const instanceId = (materialId: string) => `material-${materialId}`;
+import { material, materialFlow, profile } from "../../db/schema.ts";
+import type { Env } from "../../shared/env.ts";
+import { instanceId } from "../../shared/instanceId.ts";
 
 /**
  * Starts the Processing of every queued Material of the Profile: a new Workflow, or, for a

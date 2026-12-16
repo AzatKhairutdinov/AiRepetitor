@@ -12,9 +12,9 @@ import {
   ProfileMaterialsCreateMaterialBody,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { createMaterial } from "../materials.ts";
+import { createMaterial } from "../scopes/intake/index.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
-import { storageFor } from "../storage.ts";
+import { storageFor } from "../shared/storage.ts";
 
 const factory = createFactory();
 export const profileMaterialsCreateMaterialHandlers = factory.createHandlers(

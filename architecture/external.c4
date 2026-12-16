@@ -16,13 +16,13 @@ model {
     r2 = externalModule 'Cloudflare R2' {
       #vendor
       description 'Хранилище файлов. В нём оригиналы исходников, звук из записей и тексты исходников.'
-      link ../apps/api/src/storage.ts 'Хранилище файлов'
+      link ../apps/api/src/shared/storage.ts 'Хранилище файлов'
       link ../docs/adr/0003-processing-worker.md 'ADR 0003: Worker'
     }
     workflows = externalModule 'Cloudflare Workflows' {
       #vendor
       description 'Надёжно выполняет шаги Обработки. Если шаг упал, его повторяют.'
-      link ../apps/api/src/processing/workflow.ts 'Workflow'
+      link ../apps/api/src/scopes/orchestration/workflow.ts 'Workflow'
       link ../docs/adr/0004-xstate-and-workflows.md 'ADR 0004: XState и Workflows'
     }
     cronTrigger = externalModule 'Cloudflare Cron' {

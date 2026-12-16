@@ -9,7 +9,7 @@ model {
     link ../apps/api/src/index.ts 'Сервер и маршруты'
     link ../apps/api/src/worker.ts 'Вход Workers: запросы и расписание'
     link ../apps/api/src/handlers 'Обработчики запросов'
-    link ../apps/api/src/processing 'Обработка Материала'
+    link ../apps/api/src/scopes 'Папки скоупов: код по скоупам карты'
     link ../apps/api/wrangler.toml 'Привязки Cloudflare'
     link ../docs/adr/0001-stack.md 'ADR 0001: стек'
   }

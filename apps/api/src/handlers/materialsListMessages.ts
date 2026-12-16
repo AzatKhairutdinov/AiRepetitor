@@ -12,7 +12,7 @@ import {
   MaterialsListMessagesResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { listMessages } from "../materials.ts";
+import { listMessages } from "../scopes/intake/index.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 
 const factory = createFactory();

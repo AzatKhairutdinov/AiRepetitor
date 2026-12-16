@@ -4,7 +4,7 @@ import type { Env } from "./shared/env.ts";
 import app from "./index.ts";
 import { purgeOriginals } from "./scopes/lifecycle/index.ts";
 
-export { MaterialProcessing } from "./processing/workflow.ts";
+export { MaterialProcessing } from "./scopes/orchestration/workflow.ts";
 
 export default {
   fetch: app.fetch,

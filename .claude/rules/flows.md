@@ -1,10 +1,10 @@
 ---
-paths: ["libs/flows/**", "apps/api/src/processing/**"]
+paths: ["libs/flows/**", "apps/api/src/scopes/orchestration/**"]
 ---
 
 # Flows: the machine decides, the Workflow executes
 
-Processing is XState v5 machines in `libs/flows` run by one generic loop in `apps/api/src/processing/run.ts` inside a Cloudflare Workflow (ADR 0004). D1 is the source of truth for state; the Workflow only gives durability.
+Processing is XState v5 machines in `libs/flows` run by one generic loop in `apps/api/src/scopes/orchestration/run.ts` inside a Cloudflare Workflow (ADR 0004). D1 is the source of truth for state; the Workflow only gives durability.
 
 ## Machine (`libs/flows`)
 

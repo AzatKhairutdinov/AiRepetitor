@@ -1,7 +1,7 @@
 import { type FlowMachine, type Owner, type PersistedFlow, stateMeta } from "@airepetitor/flows";
 import { drizzle } from "drizzle-orm/d1";
-import { flowTransition, materialFlow } from "../db/schema.ts";
-import type { Env } from "../shared/env.ts";
+import { flowTransition, materialFlow } from "../../db/schema.ts";
+import type { Env } from "../../shared/env.ts";
 
 interface Transition {
   machine: FlowMachine;

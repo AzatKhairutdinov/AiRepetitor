@@ -3,7 +3,7 @@
 // signed with an HMAC and an expiry, which reads and writes through the R2 binding.
 import { AwsClient } from "aws4fetch";
 import { Hono } from "hono";
-import type { Env } from "./shared/env.ts";
+import type { Env } from "./env.ts";
 
 interface WriteLink {
   url: string;

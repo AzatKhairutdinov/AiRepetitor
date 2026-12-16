@@ -16,18 +16,14 @@ import type {
   CompleteJobRequest,
   SourceKind,
   WorkerJob,
-} from "../../../../libs/contract/src/server/api.schemas.ts";
-import { flowTransition, job, material, source, sourceText } from "../db/schema.ts";
-import type { Env } from "../shared/env.ts";
-import {
-  type ModelCallRecord,
-  costStatements,
-  usageCostMicroUsd,
-} from "../scopes/economy/index.ts";
-import { loadPlaybook } from "../scopes/playbook/index.ts";
-import type { Storage } from "../storage.ts";
-import { transitionRow } from "./flowStore.ts";
-import { instanceId } from "./queue.ts";
+} from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { flowTransition, job, material, source, sourceText } from "../../db/schema.ts";
+import type { Env } from "../../shared/env.ts";
+import { type ModelCallRecord, costStatements, usageCostMicroUsd } from "../economy/index.ts";
+import { loadPlaybook } from "../playbook/index.ts";
+import type { Storage } from "../../shared/storage.ts";
+import { transitionRow } from "../observability/index.ts";
+import { instanceId } from "../../shared/instanceId.ts";
 
 /** Bump on any breaking change of the claim/complete protocol. */
 export const WORKER_PROTOCOL = "4";

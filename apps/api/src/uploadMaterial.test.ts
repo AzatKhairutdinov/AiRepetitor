@@ -14,8 +14,12 @@ import type {
 import { cheapPasswordHash } from "./auth.testing.ts";
 import type { Env } from "./shared/env.ts";
 import app from "./index.ts";
-import { finishTextbookEdit, takeTextbookTurn } from "./processing/queue.ts";
-import { type ProcessingStep, runProcessing } from "./processing/run.ts";
+import {
+  type ProcessingStep,
+  finishTextbookEdit,
+  runProcessing,
+  takeTextbookTurn,
+} from "./scopes/orchestration/index.ts";
 import { purgeOriginals } from "./scopes/lifecycle/index.ts";
 
 const randomValue = () => `${crypto.randomUUID()}${crypto.randomUUID()}`;

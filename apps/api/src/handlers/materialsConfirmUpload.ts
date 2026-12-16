@@ -12,7 +12,7 @@ import {
   MaterialsConfirmUploadResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { confirmUpload } from "../materials.ts";
+import { confirmUpload } from "../scopes/intake/index.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 
 const factory = createFactory();
