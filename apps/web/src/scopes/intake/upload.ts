@@ -25,8 +25,11 @@ export function mediaDuration(file: File): Promise<number | undefined> {
 
 /** A part PUT or a start call the server answered with a failure status. */
 class UploadHttpError extends Error {
-  constructor(readonly status: number) {
+  readonly status: number;
+
+  constructor(status: number) {
     super(`HTTP ${status}`);
+    this.status = status;
   }
 }
 
