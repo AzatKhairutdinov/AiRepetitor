@@ -1,0 +1,18 @@
+{
+  "name": "worker",
+  "targets": {
+    "check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": [
+          "cargo fmt --manifest-path apps/worker/Cargo.toml --check",
+          "cargo clippy --manifest-path apps/worker/Cargo.toml --all-targets --locked -- -D warnings",
+          "bash apps/worker/scripts/install-pdfium.sh",
+          "cargo test --manifest-path apps/worker/Cargo.toml --locked"
+        ],
+        "parallel": false,
+        "cwd": "{workspaceRoot}"
+      }
+    }
+  }
+}

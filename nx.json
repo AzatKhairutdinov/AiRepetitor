@@ -1,7 +1,26 @@
 {
   "$schema": "./node_modules/nx/schemas/nx-schema.json",
-  "namedInputs": { "default": ["{projectRoot}/**/*"] },
+  "namedInputs": {
+    "default": ["{projectRoot}/**/*"],
+    "toolchain": [
+      "{workspaceRoot}/mise.toml",
+      "{workspaceRoot}/pnpm-lock.yaml",
+      "{workspaceRoot}/package.json",
+      "{workspaceRoot}/tsconfig.base.json",
+      "{workspaceRoot}/tsconfig.json",
+      "{workspaceRoot}/vitest.config.ts"
+    ],
+    "generated": [
+      "{workspaceRoot}/specs/**/*",
+      "{workspaceRoot}/content/**/*",
+      "{workspaceRoot}/GLOSSARY.md",
+      "{workspaceRoot}/scripts/gen-*",
+      "{workspaceRoot}/apps/api/src/playbook.generated.ts",
+      "{workspaceRoot}/apps/web/src/components/**/*"
+    ]
+  },
   "targetDefaults": {
-    "generate": { "cache": true }
+    "generate": { "cache": true },
+    "check": { "cache": true, "inputs": ["default", "^default", "toolchain"] }
   }
 }
