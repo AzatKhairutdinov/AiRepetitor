@@ -23,7 +23,8 @@ export const profileMaterialsCreateMaterialHandlers = factory.createHandlers(
   async (c: ProfileMaterialsCreateMaterialContext) => {
     const userId = await currentUserId(c);
     if (!userId) return unauthorized(c);
-    const storage = storageFor(c.env, new URL(c.req.url).origin);
+    // The browser uploads to the public address: behind Caddy the request URL is the internal http one.
+    const storage = storageFor(c.env, new URL(c.env.BETTER_AUTH_URL).origin);
     const result = await createMaterial(
       c.env,
       storage,
