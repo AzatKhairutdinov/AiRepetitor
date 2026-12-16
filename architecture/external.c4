@@ -74,6 +74,15 @@ model {
     link ../apps/api/src/scopes/auth/auth.ts 'Настройка входа'
     link ../docs/adr/0002-better-auth.md 'ADR 0002: Better Auth'
   }
+  tinyasr = externalModule 'TinyASR' {
+    #engine
+    description 'Офлайн-движок речи, второй поставщик после Whisper. Работает внутри Worker. Код и модели под GPL-3.0-or-later: Worker нельзя отдавать другим.'
+    link ../apps/worker/src/offline.rs 'Расшифровка речи движком TinyASR'
+    link ../apps/worker/src/asr.rs 'Расшифровка речи: Whisper и запасной путь'
+    link ../apps/worker/scripts/install-tinyasr-models.sh 'Установка моделей TinyASR'
+    link ../docs/adr/0010-tinyasr-second-speech-provider.md 'ADR 0010: TinyASR'
+    link ../docs/research/code-switching-asr.md 'Исследование: речь на двух языках'
+  }
   xberg = externalModule 'xberg' {
     #engine
     description 'Библиотека, которая достаёт текст из документов и таблиц. Работает внутри Worker.'

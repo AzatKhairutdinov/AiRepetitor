@@ -574,6 +574,12 @@ model WorkerJob {
 
   /** PDF and images only: the vision model instruction from the Processing's Playbook edition. */
   visionPrompt?: string;
+
+  /** Audio and video only: the language of the Profile of the Material, to hint the speech model. */
+  language?: LanguageCode;
+
+  /** Audio and video only: the speech-recognition provider the Team chose when the job was claimed. */
+  asrProvider?: AsrProvider;
 }
 
 model ClaimJobRequest {
@@ -609,6 +615,9 @@ model CompleteJobRequest {
 
   /** Success, audio and video: the audio track was saved through `writeAudio`. */
   audioSaved?: boolean;
+
+  /** Success, audio and video: the backup speech path read the recording, so the text may hold mistakes; the Learner is told in the Chat. */
+  speechFallback?: boolean;
 
   /** Failure: a machine-readable code. */
   code?: string;
@@ -781,3 +790,27 @@ model MaterialCostList {
 @route("/team/costs")
 @get
 op teamListCosts(): MaterialCostList | UnauthorizedError | ForbiddenError;
+
+/** Which engine turns recordings into text. */
+union AsrProvider {
+  "whisper",
+  "tinyasr",
+}
+
+/** The Team's choice of the speech-recognition provider; Whisper until the Team saves another. */
+model AsrProviderSetting {
+  provider: AsrProvider;
+}
+
+@route("/team/settings")
+interface TeamSettings {
+  /** The provider the worker is told to use for audio and video; Whisper when nothing was saved. */
+  @route("/asr-provider")
+  @get
+  getAsrProvider(): AsrProviderSetting | UnauthorizedError | ForbiddenError;
+
+  /** Saves the provider; the worker reads it with the next claimed job, with no restart. */
+  @route("/asr-provider")
+  @put
+  setAsrProvider(@body body: AsrProviderSetting): AsrProviderSetting | UnauthorizedError | ForbiddenError;
+}

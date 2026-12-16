@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.0.0
  */
 import type {
+  AsrProviderSetting,
   BadRequestError,
   ClaimJobRequest,
   CodeChecks,
@@ -1190,6 +1191,116 @@ export const teamGetTextbookEdit = async (materialId: string, options?: RequestI
 
   const data: teamGetTextbookEditResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as teamGetTextbookEditResponse
+}
+
+
+
+export type teamSettingsGetAsrProviderResponse200 = {
+  data: AsrProviderSetting
+  status: 200
+}
+
+export type teamSettingsGetAsrProviderResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type teamSettingsGetAsrProviderResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamSettingsGetAsrProviderResponseSuccess = (teamSettingsGetAsrProviderResponse200) & {
+  headers: Headers;
+};
+export type teamSettingsGetAsrProviderResponseError = (teamSettingsGetAsrProviderResponse401 | teamSettingsGetAsrProviderResponse403) & {
+  headers: Headers;
+};
+
+export type teamSettingsGetAsrProviderResponse = (teamSettingsGetAsrProviderResponseSuccess | teamSettingsGetAsrProviderResponseError)
+
+export const getTeamSettingsGetAsrProviderUrl = () => {
+
+
+
+
+  return `/team/settings/asr-provider`
+}
+
+/**
+ * The provider the worker is told to use for audio and video; Whisper when nothing was saved.
+ */
+export const teamSettingsGetAsrProvider = async ( options?: RequestInit): Promise<teamSettingsGetAsrProviderResponse> => {
+
+  const res = await fetch(getTeamSettingsGetAsrProviderUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: teamSettingsGetAsrProviderResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamSettingsGetAsrProviderResponse
+}
+
+
+
+export type teamSettingsSetAsrProviderResponse200 = {
+  data: AsrProviderSetting
+  status: 200
+}
+
+export type teamSettingsSetAsrProviderResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type teamSettingsSetAsrProviderResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamSettingsSetAsrProviderResponseSuccess = (teamSettingsSetAsrProviderResponse200) & {
+  headers: Headers;
+};
+export type teamSettingsSetAsrProviderResponseError = (teamSettingsSetAsrProviderResponse401 | teamSettingsSetAsrProviderResponse403) & {
+  headers: Headers;
+};
+
+export type teamSettingsSetAsrProviderResponse = (teamSettingsSetAsrProviderResponseSuccess | teamSettingsSetAsrProviderResponseError)
+
+export const getTeamSettingsSetAsrProviderUrl = () => {
+
+
+
+
+  return `/team/settings/asr-provider`
+}
+
+/**
+ * Saves the provider; the worker reads it with the next claimed job, with no restart.
+ */
+export const teamSettingsSetAsrProvider = async (asrProviderSetting: AsrProviderSetting, options?: RequestInit): Promise<teamSettingsSetAsrProviderResponse> => {
+
+  const res = await fetch(getTeamSettingsSetAsrProviderUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(asrProviderSetting)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: teamSettingsSetAsrProviderResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamSettingsSetAsrProviderResponse
 }
 
 

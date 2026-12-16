@@ -128,6 +128,35 @@ pub async fn split(audio: &Path, dir: &Path) -> Result<Vec<Chunk>, String> {
         .collect()
 }
 
+/// A chunk as mono 16 kHz samples in [-1, 1], the input of the offline speech engine.
+pub async fn decode_pcm(chunk: &Path) -> Result<Vec<f32>, String> {
+    let out = Command::new("ffmpeg")
+        .args(["-nostdin", "-v", "error"])
+        .arg("-i")
+        .arg(chunk)
+        .args(["-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1"])
+        .output()
+        .await
+        .map_err(|e| format!("cannot run ffmpeg: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "ffmpeg: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(samples(&out.stdout))
+}
+
+/// Little-endian `f32` values; a stray trailing byte is dropped.
+fn samples(bytes: &[u8]) -> Vec<f32> {
+    bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
+        .collect()
+}
+
 async fn run_ffmpeg(cmd: &mut Command) -> Result<(), String> {
     let out = cmd
         .output()
@@ -153,4 +182,19 @@ pub fn timestamp(seconds: f64) -> String {
         total % 3600 / 60,
         total % 60
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn samples_are_read_as_little_endian_floats() {
+        let mut bytes = Vec::new();
+        for value in [0.5_f32, -1.0] {
+            bytes.extend(value.to_le_bytes());
+        }
+        bytes.push(7);
+        assert_eq!(samples(&bytes), vec![0.5, -1.0]);
+    }
 }

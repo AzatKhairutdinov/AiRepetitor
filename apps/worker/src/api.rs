@@ -29,6 +29,10 @@ pub struct Job {
     pub vision_prompt: Option<String>,
     /// Audio and video: where to PUT the extracted audio track (Opus in Ogg).
     pub write_audio: Option<WriteLink>,
+    /// Audio and video: the ISO 639-1 code of the Profile language, for the speech engine.
+    pub language: Option<String>,
+    /// Audio and video: "whisper" or "tinyasr", the engine the Team chose; no value means Whisper.
+    pub asr_provider: Option<String>,
 }
 
 /// What one model spent on a job; the API prices it and adds it to the Processing cost.
@@ -78,6 +82,9 @@ pub enum Outcome {
         method: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         audio_saved: Option<bool>,
+        /// Audio and video: the backup engine read at least one chunk, so the text may hold mistakes.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        speech_fallback: Option<bool>,
     },
     #[serde(rename = "failure")]
     Failure { code: String, reason: String },

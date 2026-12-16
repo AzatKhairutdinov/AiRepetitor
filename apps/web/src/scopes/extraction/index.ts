@@ -1,1 +1,1 @@
-export { extractionRoutes } from "./routes.tsx";
+export { extractionRoutes, extractionTeamRoutes } from "./routes.tsx";

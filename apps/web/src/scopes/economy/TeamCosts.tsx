@@ -135,7 +135,8 @@ export function TeamCosts() {
       description={
         <>
           Последние материалы всех учеников. Материалы, обработанные до учёта по вызовам, показывают
-          только общую сумму. <Link to="/team/flows">Схемы процессов</Link>
+          только общую сумму. <Link to="/team/flows">Схемы процессов</Link> ·{" "}
+          <Link to="/team/settings">Настройки</Link>
         </>
       }
     >

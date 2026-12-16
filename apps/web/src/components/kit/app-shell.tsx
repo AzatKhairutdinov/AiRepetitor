@@ -69,6 +69,9 @@ function AppShell({
                     <NavigationMenuLink asChild>
                       <Link to="/team/map">Карта системы</Link>
                     </NavigationMenuLink>
+                    <NavigationMenuLink asChild>
+                      <Link to="/team/settings">Настройки</Link>
+                    </NavigationMenuLink>
                   </NavigationMenuContent>
                 </NavigationMenuItem>
               )}

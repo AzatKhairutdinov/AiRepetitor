@@ -26,6 +26,9 @@ reqwest = { version = "0.13", default-features = false, features = [
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
+# Offline speech recognition (GPL-3.0-or-later; the worker binary is not distributed). The commit must match
+# scripts/install-tinyasr-models.sh, which downloads the models of that commit.
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "169abbc3984a909935e89b4b538fa70844863233" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "process", "fs"] }
 xberg = { version = "1.5.4", default-features = false, features = [
   "tokio-runtime",
@@ -41,3 +44,7 @@ unsafe_code = "forbid"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# The engine decodes with SIMD kernels: unoptimised, a test recording takes minutes.
+[profile.dev.package.tinyasr]
+opt-level = 3
