@@ -59,8 +59,11 @@ export function detectCapture(): { photo: boolean; voice: boolean } {
 
 /** A failure to record, with the reason to show the Learner. */
 export class RecordingFailure extends Error {
-  constructor(readonly reason: string) {
+  readonly reason: string;
+
+  constructor(reason: string) {
     super(reason);
+    this.reason = reason;
   }
 }
 

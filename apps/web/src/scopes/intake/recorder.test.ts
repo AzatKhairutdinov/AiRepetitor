@@ -66,7 +66,7 @@ describe("captureSupport", () => {
 
 /** A MediaRecorder that gives one chunk when it stops. */
 class FakeRecorder {
-  static isTypeSupported = (mime: string) => mime === "audio/webm;codecs=opus";
+  static isTypeSupported = (mime: string): boolean => mime === "audio/webm;codecs=opus";
   state: "inactive" | "recording" = "inactive";
   ondataavailable: ((e: { data: Blob }) => void) | null = null;
   onstop: (() => void) | null = null;
