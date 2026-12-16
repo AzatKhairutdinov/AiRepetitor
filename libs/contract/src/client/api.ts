@@ -27,6 +27,7 @@ import type {
   Profile,
   ProfileList,
   SourceText,
+  StartedUpload,
   Textbook,
   TextbookEdit,
   TextbookEntryIds,
@@ -430,6 +431,70 @@ export const materialsRetryMaterial = async (materialId: string, options?: Reque
 
 
 
+export type materialsStartUploadResponse200 = {
+  data: StartedUpload
+  status: 200
+}
+
+export type materialsStartUploadResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type materialsStartUploadResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type materialsStartUploadResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type materialsStartUploadResponseSuccess = (materialsStartUploadResponse200) & {
+  headers: Headers;
+};
+export type materialsStartUploadResponseError = (materialsStartUploadResponse400 | materialsStartUploadResponse401 | materialsStartUploadResponse404) & {
+  headers: Headers;
+};
+
+export type materialsStartUploadResponse = (materialsStartUploadResponseSuccess | materialsStartUploadResponseError)
+
+export const getMaterialsStartUploadUrl = (materialId: string,
+    sourceId: string,) => {
+
+
+
+
+  return `/materials/${materialId}/sources/${sourceId}/upload`
+}
+
+/**
+ * Starts the upload in parts of one file of the Material, or resumes it: the server asks the S3
+ * storage which parts it has and returns links for the missing parts only. 400 when the Material
+ * is not «uploading».
+ */
+export const materialsStartUpload = async (materialId: string,
+    sourceId: string, options?: RequestInit): Promise<materialsStartUploadResponse> => {
+
+  const res = await fetch(getMaterialsStartUploadUrl(materialId,sourceId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: materialsStartUploadResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as materialsStartUploadResponse
+}
+
+
+
 export type materialsGetTextbookEntriesResponse200 = {
   data: TextbookEntryIds
   status: 200
@@ -524,7 +589,7 @@ export const getMaterialsConfirmUploadUrl = (materialId: string,) => {
 }
 
 /**
- * Called after every PUT finished: checks the files are in storage.
+ * Called after every PUT finished: joins the files sent in parts and checks the files are in storage.
  */
 export const materialsConfirmUpload = async (materialId: string, options?: RequestInit): Promise<materialsConfirmUploadResponse> => {
 

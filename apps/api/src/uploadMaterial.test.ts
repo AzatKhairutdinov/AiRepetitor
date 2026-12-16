@@ -8,11 +8,14 @@ import { setImmediate } from "node:timers";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   CreatedMaterial,
+  Material,
   MaterialCostList,
+  StartedUpload,
   WorkerJob,
 } from "../../../libs/contract/src/server/api.schemas.ts";
 import { cheapPasswordHash } from "./auth.testing.ts";
 import type { Env } from "./shared/env.ts";
+import { FakeS3 } from "./shared/fakeS3.testing.ts";
 import app from "./index.ts";
 import {
   type ProcessingStep,
@@ -135,9 +138,15 @@ const models = {
   },
 };
 
+/** The S3 server that the tests of the upload in parts reach; `withS3` sets the Env to it. */
+const S3_ENDPOINT = "http://garage:3900";
+const S3_PUBLIC_ENDPOINT = "https://repetitor.local/s3";
+let fakeS3 = new FakeS3();
+
 const realFetch = globalThis.fetch;
 async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = input instanceof Request ? input.url : String(input);
+  if (url.startsWith(S3_ENDPOINT)) return fakeS3.handle(new Request(input, init));
   if (!url.startsWith(MODELS)) return realFetch(input, init);
   const body = JSON.parse(String(init?.body)) as {
     model: string;
@@ -638,6 +647,193 @@ describe("Загрузка", () => {
     expect((await stranger.call(`/materials/${materialId}`, { method: "DELETE" })).status).toBe(
       404,
     );
+  });
+});
+
+describe("Загрузка по частям", () => {
+  const PART = 8 * 1024 * 1024;
+  const startPath = (materialId: string, sourceId: string) =>
+    `/materials/${materialId}/sources/${sourceId}/upload`;
+
+  /** Runs `run` with S3 settings in the Env and an empty S3 server. */
+  async function withS3(run: () => Promise<void>) {
+    const before = env;
+    fakeS3 = new FakeS3();
+    env = {
+      ...env,
+      S3_ENDPOINT,
+      S3_PUBLIC_ENDPOINT,
+      S3_REGION: "garage",
+      S3_BUCKET: "files",
+      S3_ACCESS_KEY_ID: "key-id",
+      S3_SECRET_ACCESS_KEY: "key-secret",
+    };
+    try {
+      await run();
+    } finally {
+      env = before;
+    }
+  }
+
+  /** A Material with one file of this size; the upload is started, not sent. */
+  async function register(learner: Learner, size: number) {
+    const profileId = await profileOf(learner);
+    const res = await learner.call(
+      `/profiles/${profileId}/materials`,
+      post({ sources: [{ fileName: "lesson.txt", mimeType: "text/plain", size }] }),
+    );
+    expect(res.status).toBe(201);
+    const created = (await res.json()) as CreatedMaterial;
+    return { materialId: created.material.id, sourceId: created.material.sources[0]!.id };
+  }
+
+  const start = async (learner: Learner, materialId: string, sourceId: string) =>
+    learner.call(startPath(materialId, sourceId), post());
+
+  const uploadIdOf = async (sourceId: string) =>
+    (
+      await plainDb
+        .prepare("SELECT upload_id FROM source WHERE id = ?")
+        .bind(sourceId)
+        .first<{ upload_id: string | null }>()
+    )?.upload_id;
+
+  const confirm = (learner: Learner, materialId: string) =>
+    learner.call(`/materials/${materialId}/uploaded`, post());
+
+  it("gives one part the size of the file, and the local link takes it, when no S3 server is set", async () => {
+    const learner = await reusedLearner();
+    const { materialId, sourceId } = await register(learner, BODY_BYTES);
+    const res = await start(learner, materialId, sourceId);
+    expect(res.status).toBe(200);
+    const started = (await res.json()) as StartedUpload;
+    expect(started).toMatchObject({ sourceId, partSize: BODY_BYTES, headers: expect.any(Object) });
+    expect(started.parts).toHaveLength(1);
+    expect(started.parts[0]!.partNumber).toBe(1);
+    expect(await uploadIdOf(sourceId)).toBeNull();
+
+    const put = await app.request(pathOf(started.parts[0]!.url), putInit(started.headers), env);
+    expect(put.status).toBeLessThan(300);
+    expect((await confirm(learner, materialId)).status).toBe(200);
+    await workflows.settle();
+  });
+
+  it("refuses to start an upload of a Material that is uploaded already", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["lesson.txt"]);
+    const material = (await learner.json(`/materials/${materialId}`)) as Material;
+    const res = await start(learner, materialId, material.sources[0]!.id);
+    expect(res.status).toBe(400);
+  });
+
+  it("starts an upload with signed links for all parts of a new file", async () => {
+    await withS3(async () => {
+      const learner = await reusedLearner();
+      const { materialId, sourceId } = await register(learner, 2 * PART + 5);
+      const res = await start(learner, materialId, sourceId);
+      expect(res.status).toBe(200);
+      const started = (await res.json()) as StartedUpload;
+      expect(started.partSize).toBe(PART);
+      expect(started.headers).toEqual({});
+      expect(started.parts.map((p) => p.partNumber)).toEqual([1, 2, 3]);
+      const link = new URL(started.parts[1]!.url);
+      expect(link.origin + link.pathname).toMatch(
+        new RegExp(`^${S3_PUBLIC_ENDPOINT}/files/originals/${materialId}/${sourceId}$`),
+      );
+      expect(link.searchParams.get("partNumber")).toBe("2");
+      expect(link.searchParams.get("uploadId")).toBe(await uploadIdOf(sourceId));
+      expect(fakeS3.uploads.size).toBe(1);
+    });
+  });
+
+  it("resumes: gives links for the missing parts only and starts no second upload", async () => {
+    await withS3(async () => {
+      const learner = await reusedLearner();
+      const { materialId, sourceId } = await register(learner, 2 * PART + 5);
+      const first = (await (await start(learner, materialId, sourceId)).json()) as StartedUpload;
+      const uploadId = new URL(first.parts[0]!.url).searchParams.get("uploadId")!;
+      fakeS3.addPart(uploadId, 1, "a");
+      fakeS3.addPart(uploadId, 3, "b");
+
+      const again = (await (await start(learner, materialId, sourceId)).json()) as StartedUpload;
+      expect(again.parts.map((p) => p.partNumber)).toEqual([2]);
+      expect(new URL(again.parts[0]!.url).searchParams.get("uploadId")).toBe(uploadId);
+      expect(fakeS3.started).toBe(1);
+
+      fakeS3.addPart(uploadId, 2, "c");
+      const done = (await (await start(learner, materialId, sourceId)).json()) as StartedUpload;
+      expect(done.parts).toEqual([]);
+    });
+  });
+
+  it("hides the Material and its file from another Learner", async () => {
+    await withS3(async () => {
+      const owner = await signUp();
+      const { materialId, sourceId } = await register(owner, PART);
+      const stranger = await signUp();
+      expect((await start(stranger, materialId, sourceId)).status).toBe(404);
+      expect((await start(owner, materialId, crypto.randomUUID())).status).toBe(404);
+      expect(await uploadIdOf(sourceId)).toBeNull();
+      expect(fakeS3.started).toBe(0);
+    });
+  });
+
+  it("joins the parts on confirm, checks the size and starts Processing", async () => {
+    await withS3(async () => {
+      const learner = await reusedLearner();
+      const { materialId, sourceId } = await register(learner, PART + 5);
+      const started = (await (await start(learner, materialId, sourceId)).json()) as StartedUpload;
+      const uploadId = new URL(started.parts[0]!.url).searchParams.get("uploadId")!;
+      fakeS3.addPart(uploadId, 1, "a".repeat(PART));
+      fakeS3.addPart(uploadId, 2, "hello");
+
+      const res = await confirm(learner, materialId);
+      expect(res.status).toBe(200);
+      expect(fakeS3.objects.get(`originals/${materialId}/${sourceId}`)).toBe(
+        "a".repeat(PART) + "hello",
+      );
+      expect(((await res.json()) as Material).status).not.toBe("uploading");
+      await workflows.settle();
+    });
+  });
+
+  it("keeps the upload for a resume when a part is missing or the size is wrong", async () => {
+    await withS3(async () => {
+      const learner = await reusedLearner();
+      const { materialId, sourceId } = await register(learner, PART + 5);
+      const started = (await (await start(learner, materialId, sourceId)).json()) as StartedUpload;
+      const uploadId = new URL(started.parts[0]!.url).searchParams.get("uploadId")!;
+      const key = `originals/${materialId}/${sourceId}`;
+
+      fakeS3.addPart(uploadId, 1, "a".repeat(PART));
+      const missing = await confirm(learner, materialId);
+      expect(missing.status).toBe(400);
+      expect(((await missing.json()) as { message: string }).message).toContain("lesson.txt");
+
+      fakeS3.addPart(uploadId, 2, "hell");
+      expect((await confirm(learner, materialId)).status).toBe(400);
+      expect(fakeS3.objects.has(key)).toBe(false);
+      expect(fakeS3.uploads.has(uploadId)).toBe(true);
+
+      fakeS3.addPart(uploadId, 2, "hello");
+      expect((await confirm(learner, materialId)).status).toBe(200);
+      await workflows.settle();
+    });
+  });
+
+  it("keeps the old size check for a file without an upload id", async () => {
+    await withS3(async () => {
+      const learner = await reusedLearner();
+      const { materialId, sourceId } = await register(learner, 5);
+      expect((await confirm(learner, materialId)).status).toBe(400);
+      fakeS3.objects.set(`originals/${materialId}/${sourceId}`, "hell");
+      expect((await confirm(learner, materialId)).status).toBe(400);
+      fakeS3.objects.set(`originals/${materialId}/${sourceId}`, "hello");
+      expect((await confirm(learner, materialId)).status).toBe(200);
+      expect(fakeS3.requests.some((r) => r.url.includes("uploadId"))).toBe(false);
+      await workflows.settle();
+    });
   });
 });
 

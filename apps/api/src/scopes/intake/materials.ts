@@ -7,7 +7,7 @@ import {
   advanceFlow,
   materialProcessing,
 } from "@airepetitor/flows";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
   CreateMaterialRequest,
@@ -20,6 +20,7 @@ import type {
   Source,
   SourceKind,
   SourceStatus,
+  StartedUpload,
   TextbookStatus,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import {
@@ -32,11 +33,18 @@ import {
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { instanceId } from "../../shared/instanceId.ts";
-import { objectStoreFor, type Storage } from "../../shared/storage.ts";
+import {
+  type ObjectStore,
+  objectStoreFor,
+  s3Settings,
+  type Storage,
+} from "../../shared/storage.ts";
 import { startQueuedMaterials } from "../orchestration/index.ts";
 
 /** A write link outlives a slow 1 GB upload. */
 const WRITE_LINK_TTL_SECONDS = 6 * 60 * 60;
+/** Every part of an upload in parts but the last has this many bytes. */
+const PART_SIZE = 8 * 1024 * 1024;
 
 type MaterialRow = typeof material.$inferSelect;
 type SourceRow = typeof source.$inferSelect;
@@ -210,12 +218,112 @@ export async function createMaterial(
   return { ok: true, created: { material: await withSources(d, created!), uploads } };
 }
 
+export type StartUploadResult =
+  | { ok: true; started: StartedUpload }
+  | { ok: false; error: "notFound" }
+  | { ok: false; error: "badRequest"; message: string };
+
+const partCount = (size: number) => Math.max(1, Math.ceil(size / PART_SIZE));
+
+/**
+ * Starts the upload in parts of one file, or resumes it, and gives links for the parts the S3
+ * server does not have yet. Without S3 settings the file is one part and the local link takes it.
+ */
+export async function startUpload(
+  env: Env,
+  storage: Storage,
+  userId: string,
+  materialId: string,
+  sourceId: string,
+): Promise<StartUploadResult> {
+  const d = db(env);
+  const row = await ownedMaterial(d, userId, materialId);
+  if (!row) return { ok: false, error: "notFound" };
+  const [file] = await d
+    .select()
+    .from(source)
+    .where(and(eq(source.id, sourceId), eq(source.materialId, materialId)));
+  if (!file) return { ok: false, error: "notFound" };
+  if (row.status !== "uploading") {
+    return { ok: false, error: "badRequest", message: "Материал уже загружен" };
+  }
+
+  if (!s3Settings(env)) {
+    const link = await storage.writeLink(file.originalKey, file.mimeType, WRITE_LINK_TTL_SECONDS);
+    return {
+      ok: true,
+      started: {
+        sourceId,
+        partSize: file.size,
+        headers: link.headers,
+        parts: [{ partNumber: 1, url: link.url }],
+      },
+    };
+  }
+
+  const store = objectStoreFor(env);
+  const uploadId = file.uploadId ?? (await beginUpload(d, store, file));
+  const have = new Set(
+    (await store.listParts(file.originalKey, uploadId)).map((p) => p.partNumber),
+  );
+  const missing = Array.from({ length: partCount(file.size) }, (_, i) => i + 1).filter(
+    (n) => !have.has(n),
+  );
+  const parts = await Promise.all(
+    missing.map(async (partNumber) => ({
+      partNumber,
+      url: await storage.partLink(file.originalKey, uploadId, partNumber, WRITE_LINK_TTL_SECONDS),
+    })),
+  );
+  return { ok: true, started: { sourceId, partSize: PART_SIZE, headers: {}, parts } };
+}
+
+/** Creates the upload at the S3 server and saves its id; when a second call saved one first, that one stays. */
+async function beginUpload(d: DrizzleD1Database, store: ObjectStore, file: SourceRow) {
+  const created = await store.createMultipart(file.originalKey, file.mimeType);
+  const saved = await d
+    .update(source)
+    .set({ uploadId: created })
+    .where(and(eq(source.id, file.id), isNull(source.uploadId)))
+    .returning({ id: source.id });
+  if (saved.length === 1) return created;
+  await store.abortMultipart(file.originalKey, created);
+  const [current] = await d
+    .select({ uploadId: source.uploadId })
+    .from(source)
+    .where(eq(source.id, file.id));
+  return current!.uploadId!;
+}
+
+/**
+ * The size of the file in storage, or null when it is not there or its parts are not all there.
+ * A file sent in parts is joined first; the parts are checked before, because joined parts cannot
+ * be added to.
+ */
+async function storedSize(store: ObjectStore, file: SourceRow): Promise<number | null> {
+  let object = await store.head(file.originalKey);
+  if (file.uploadId && object?.size !== file.size) {
+    const listed = await store.listParts(file.originalKey, file.uploadId);
+    const whole =
+      listed.length === partCount(file.size) &&
+      listed.every((p, i) => p.partNumber === i + 1) &&
+      listed.reduce((sum, p) => sum + p.size, 0) === file.size;
+    if (!whole) return null;
+    await store.completeMultipart(file.originalKey, file.uploadId, listed);
+    object = await store.head(file.originalKey);
+  }
+  return object ? object.size : null;
+}
+
 export type ConfirmResult =
   | { ok: true; material: Material }
   | { ok: false; error: "notFound" }
   | { ok: false; error: "badRequest"; message: string };
 
-/** Marks the Material uploaded once every original is in storage with the declared size. */
+/**
+ * Marks the Material uploaded once every original is in storage with the declared size. A file sent
+ * in parts is joined first.
+ */
 export async function confirmUpload(
   env: Env,
   userId: string,
@@ -229,8 +337,7 @@ export async function confirmUpload(
   const sources = await d.select().from(source).where(eq(source.materialId, materialId));
   const store = objectStoreFor(env);
   for (const s of sources) {
-    const object = await store.head(s.originalKey);
-    if (!object || object.size !== s.size) {
+    if ((await storedSize(store, s)) !== s.size) {
       return {
         ok: false,
         error: "badRequest",

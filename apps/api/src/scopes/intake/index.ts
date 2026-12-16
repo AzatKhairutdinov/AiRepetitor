@@ -8,4 +8,5 @@ export {
   ownedMaterial,
   retryMaterial,
   retrySource,
+  startUpload,
 } from "./materials.ts";

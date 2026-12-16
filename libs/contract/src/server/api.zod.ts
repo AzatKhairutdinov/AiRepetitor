@@ -131,6 +131,22 @@ export const MaterialsRetryMaterialResponse = zod.object({
 })
 
 
+export const MaterialsStartUploadParams = zod.object({
+  "materialId": zod.string(),
+  "sourceId": zod.string()
+})
+
+export const MaterialsStartUploadResponse = zod.object({
+  "sourceId": zod.string(),
+  "partSize": zod.int().describe('Bytes in each part but the last.'),
+  "headers": zod.record(zod.string(), zod.string()).describe('Headers every PUT of a part must carry.'),
+  "parts": zod.array(zod.object({
+  "partNumber": zod.int(),
+  "url": zod.string()
+}).describe('One part of an upload in parts: the browser PUTs bytes `(partNumber - 1) * partSize` on to the link.')).describe('The missing parts only, in order.')
+}).describe('The parts of one file the browser still has to PUT. Where the server has no S3 settings the file\nis one part, as large as the file.')
+
+
 export const MaterialsGetTextbookEntriesParams = zod.object({
   "materialId": zod.string()
 })

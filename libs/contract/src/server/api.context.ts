@@ -41,6 +41,13 @@ export type MaterialsRetryMaterialContext<E extends Env = any> = Context<E, '/ma
  }, }, out: { param: {
  materialId: string,
  }, } }>
+export type MaterialsStartUploadContext<E extends Env = any> = Context<E, '/materials/:materialId/sources/:sourceId/upload', { in: { param: {
+ materialId: string,
+    sourceId: string,
+ }, }, out: { param: {
+ materialId: string,
+    sourceId: string,
+ }, } }>
 export type MaterialsGetTextbookEntriesContext<E extends Env = any> = Context<E, '/materials/:materialId/textbook-entries', { in: { param: {
  materialId: string,
  }, }, out: { param: {
