@@ -6,27 +6,36 @@
  */
 import { createFactory } from "hono/factory";
 import { zValidator } from "../../../../libs/contract/src/server/api.validator.ts";
-import type { MaterialsStartUploadContext } from "../../../../libs/contract/src/server/api.context.ts";
+import type { MaterialsSignUploadContext } from "../../../../libs/contract/src/server/api.context.ts";
 import {
-  MaterialsStartUploadParams,
-  MaterialsStartUploadResponse,
+  MaterialsSignUploadBody,
+  MaterialsSignUploadParams,
+  MaterialsSignUploadResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { startUpload } from "../scopes/intake/index.ts";
+import { signUpload } from "../scopes/intake/index.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 import { storageFor } from "../shared/storage.ts";
 
 const factory = createFactory();
-export const materialsStartUploadHandlers = factory.createHandlers(
-  zValidator("param", MaterialsStartUploadParams),
-  zValidator("response", MaterialsStartUploadResponse),
-  async (c: MaterialsStartUploadContext) => {
+export const materialsSignUploadHandlers = factory.createHandlers(
+  zValidator("param", MaterialsSignUploadParams),
+  zValidator("json", MaterialsSignUploadBody),
+  zValidator("response", MaterialsSignUploadResponse),
+  async (c: MaterialsSignUploadContext) => {
     const userId = await currentUserId(c);
     if (!userId) return unauthorized(c);
     const { materialId, sourceId } = c.req.valid("param");
     const storage = storageFor(c.env, new URL(c.req.url).origin);
-    const result = await startUpload(c.env, storage, userId, materialId, sourceId);
-    if (result.ok) return c.json(result.started, 200);
+    const result = await signUpload(
+      c.env,
+      storage,
+      userId,
+      materialId,
+      sourceId,
+      c.req.valid("json"),
+    );
+    if (result.ok) return c.json(result.signed, 200);
     if (result.error === "notFound") return c.json({ message: "Материал не найден" }, 404);
     return c.json({ message: result.message }, 400);
   },

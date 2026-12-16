@@ -11,7 +11,8 @@ AsrProviderSetting,
   ClaimJobRequest,
   CompleteJobRequest,
   CreateMaterialRequest,
-  CreateProfileRequest
+  CreateProfileRequest,
+  SignUploadRequest
 } from './api.schemas.ts';
 
 export type HealthContext<E extends Env = any> = Context<E, '/health'>
@@ -41,13 +42,13 @@ export type MaterialsRetryMaterialContext<E extends Env = any> = Context<E, '/ma
  }, }, out: { param: {
  materialId: string,
  }, } }>
-export type MaterialsStartUploadContext<E extends Env = any> = Context<E, '/materials/:materialId/sources/:sourceId/upload', { in: { param: {
+export type MaterialsSignUploadContext<E extends Env = any> = Context<E, '/materials/:materialId/sources/:sourceId/sign', { in: { param: {
  materialId: string,
     sourceId: string,
- }, }, out: { param: {
+ },json: SignUploadRequest, }, out: { param: {
  materialId: string,
     sourceId: string,
- }, } }>
+ },json: SignUploadRequest, } }>
 export type MaterialsGetTextbookEntriesContext<E extends Env = any> = Context<E, '/materials/:materialId/textbook-entries', { in: { param: {
  materialId: string,
  }, }, out: { param: {

@@ -185,13 +185,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ConflictError'
-  /materials/{materialId}/sources/{sourceId}/upload:
+  /materials/{materialId}/sources/{sourceId}/sign:
     post:
-      operationId: Materials_startUpload
+      operationId: Materials_signUpload
       description: |-
-        Starts the upload in parts of one file of the Material, or resumes it: the server asks the S3
-        storage which parts it has and returns links for the missing parts only. 400 when the Material
-        is not «uploading».
+        Signs one call of the upload in parts of one file of the Material, for the plugin of the upload
+        window: it creates, lists, sends and completes the parts at the storage itself. The link is for
+        the file of this source only and expires. 400 when the Material is not «uploading» or the
+        storage takes no parts.
       parameters:
         - name: materialId
           in: path
@@ -209,7 +210,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/StartedUpload'
+                $ref: '#/components/schemas/SignedUpload'
         '400':
           description: The server could not understand the request due to invalid syntax.
           content:
@@ -228,6 +229,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotFoundError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignUploadRequest'
   /materials/{materialId}/textbook-entries:
     get:
       operationId: Materials_getTextbookEntries
@@ -262,7 +269,7 @@ paths:
   /materials/{materialId}/uploaded:
     post:
       operationId: Materials_confirmUpload
-      description: 'Called after every PUT finished: joins the files sent in parts and checks the files are in storage.'
+      description: 'Called after every PUT finished: checks the files are in storage.'
       parameters:
         - name: materialId
           in: path
@@ -1401,6 +1408,33 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Profile'
+    SignUploadRequest:
+      type: object
+      required:
+        - operation
+      properties:
+        operation:
+          $ref: '#/components/schemas/UploadOperation'
+        uploadId:
+          type: string
+          description: Every operation but «create».
+        partNumber:
+          type: integer
+          format: int32
+          description: The operation «uploadPart» only, from 1.
+    SignedUpload:
+      type: object
+      required:
+        - url
+        - headers
+      properties:
+        url:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+      description: 'A signed call to the storage: the browser sends its request to the url with these headers.'
     Source:
       type: object
       required:
@@ -1474,6 +1508,7 @@ components:
         - sourceId
         - url
         - headers
+        - multipart
       properties:
         sourceId:
           type: string
@@ -1484,34 +1519,12 @@ components:
           additionalProperties:
             type: string
           description: Headers the PUT must carry.
+        multipart:
+          type: boolean
+          description: |-
+            True when the storage takes a file in parts: the browser sends a big file through the signed
+            calls of «signUpload». False when one PUT to the link is the only way (the local storage).
       description: Where the browser PUTs one file.
-    StartedUpload:
-      type: object
-      required:
-        - sourceId
-        - partSize
-        - headers
-        - parts
-      properties:
-        sourceId:
-          type: string
-        partSize:
-          type: integer
-          format: int64
-          description: Bytes in each part but the last.
-        headers:
-          type: object
-          additionalProperties:
-            type: string
-          description: Headers every PUT of a part must carry.
-        parts:
-          type: array
-          items:
-            $ref: '#/components/schemas/UploadPart'
-          description: The missing parts only, in order.
-      description: |-
-        The parts of one file the browser still has to PUT. Where the server has no S3 settings the file
-        is one part, as large as the file.
     StepCost:
       type: object
       required:
@@ -1832,18 +1845,15 @@ components:
       properties:
         message:
           type: string
-    UploadPart:
-      type: object
-      required:
-        - partNumber
-        - url
-      properties:
-        partNumber:
-          type: integer
-          format: int32
-        url:
-          type: string
-      description: 'One part of an upload in parts: the browser PUTs bytes `(partNumber - 1) * partSize` on to the link.'
+    UploadOperation:
+      type: string
+      enum:
+        - create
+        - listParts
+        - uploadPart
+        - complete
+        - abort
+      description: The call of an upload in parts that the browser asks the API to sign.
     WorkerJob:
       type: object
       required:

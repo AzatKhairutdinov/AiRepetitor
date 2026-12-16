@@ -9,7 +9,7 @@
 repetitor.local {
 	tls internal
 
-	# The file storage (Garage, ADR 0013). The browser sends the files here, so it needs no second
+	# The file storage (Garage, ADR 0014). The browser sends the files here, so it needs no second
 	# address and no CORS. handle_path removes the "/s3" prefix before Garage sees the request.
 	# Caddy keeps the Host header, which is part of the signature. A request without a valid
 	# signature gets 403 from Garage.
@@ -17,5 +17,8 @@ repetitor.local {
 		reverse_proxy garage:3900
 	}
 
+	# Behind Caddy the app sees its requests as http, so the upload and file links it builds start
+	# with http://. The browser blocks them on an https page; this header makes it ask for https.
+	header Content-Security-Policy "upgrade-insecure-requests"
 	reverse_proxy app:8080
 }

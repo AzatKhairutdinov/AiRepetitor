@@ -1,4 +1,4 @@
-# Garage, the S3-compatible file storage (ADR 0013). One node, one copy of each file: the backup
+# Garage, the S3-compatible file storage (ADR 0014). One node, one copy of each file: the backup
 # service is the second copy. The RPC secret is not here: Garage reads GARAGE_RPC_SECRET from
 # ~/.config/airepetitor/prod.env. There is no [admin] section, so the admin API is off.
 metadata_dir = "/var/lib/garage/meta"

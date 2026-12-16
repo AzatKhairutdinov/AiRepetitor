@@ -15,9 +15,8 @@ services:
     image: ghcr.io/azatkhairutdinov/airepetitor-app:${APP_TAG:-main}
     restart: unless-stopped
     env_file: ${HOME}/.config/airepetitor/prod.env
-    ports:
-      # Only this Mac reaches the app directly (health checks, prod:status); devices use HTTPS.
-      - "127.0.0.1:8080:8080"
+    # No published port: everything, the Mac included, goes through HTTPS (Caddy). Docker checks
+    # the health inside the container; the worker and Caddy reach the app on the compose network.
     volumes:
       - data:/data
     labels:
@@ -55,7 +54,7 @@ services:
         condition: service_healthy
 
   garage:
-    # The file storage, an S3-compatible server (ADR 0013). It has no published port: the app and
+    # The file storage, an S3-compatible server (ADR 0014). It has no published port: the app and
     # the worker reach it inside Docker, and the browser reaches it only through Caddy at /s3.
     # No updater label: a new Garage version is a change of this file, made by hand.
     image: *garage-image

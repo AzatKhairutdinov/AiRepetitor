@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "./env.ts";
 import { FakeS3 } from "./fakeS3.testing.ts";
-import { objectStoreFor, s3Settings, storageFor } from "./storage.ts";
+import { type UploadCall, objectStoreFor, s3Settings, storageFor } from "./storage.ts";
 
 const INTERNAL = "http://garage:3900";
 const PUBLIC = "https://repetitor.local/s3";
@@ -108,12 +108,55 @@ describe("links of the S3 storage", () => {
     );
   });
 
-  it("signs a link for one part of an upload in parts", async () => {
-    const url = new URL(await storageFor(s3Env(), "").partLink("originals/m/s", "up&1", 3, ttl));
-    expect(url.origin + url.pathname).toBe("https://repetitor.local/s3/files/originals/m/s");
-    expect(url.searchParams.get("uploadId")).toBe("up&1");
-    expect(url.searchParams.get("partNumber")).toBe("3");
-    expect(url.searchParams.get("X-Amz-Expires")).toBe(String(ttl));
+  it("signs each call of an upload in parts for the file at its key only", async () => {
+    const storage = storageFor(s3Env(), "");
+    const key = "originals/m/s";
+    const signed = async (call: UploadCall) => {
+      const { url, headers } = await storage.signUpload(key, call, ttl);
+      const link = new URL(url);
+      expect(link.origin + link.pathname).toBe("https://repetitor.local/s3/files/originals/m/s");
+      expect(link.searchParams.get("X-Amz-Expires")).toBe(String(ttl));
+      expect(link.searchParams.get("X-Amz-Signature")).toBeTruthy();
+      return { link, headers };
+    };
+
+    const create = await signed({ operation: "create", contentType: "video/mp4" });
+    expect(create.link.searchParams.has("uploads")).toBe(true);
+    expect(create.headers).toEqual({ "content-type": "video/mp4" });
+    expect(create.link.searchParams.get("X-Amz-SignedHeaders")).toContain("content-type");
+
+    const list = await signed({ operation: "listParts", uploadId: "up&1" });
+    expect(list.link.searchParams.get("uploadId")).toBe("up&1");
+    expect(list.headers).toEqual({});
+
+    const part = await signed({ operation: "uploadPart", uploadId: "up&1", partNumber: 3 });
+    expect(part.link.searchParams.get("uploadId")).toBe("up&1");
+    expect(part.link.searchParams.get("partNumber")).toBe("3");
+
+    const complete = await signed({ operation: "complete", uploadId: "up&1" });
+    expect(complete.link.searchParams.get("uploadId")).toBe("up&1");
+    expect(complete.link.searchParams.has("partNumber")).toBe(false);
+
+    const abort = await signed({ operation: "abort", uploadId: "up&1" });
+    expect(abort.link.searchParams.get("uploadId")).toBe("up&1");
+  });
+
+  it("signs a different request for each operation", async () => {
+    const storage = storageFor(s3Env(), "");
+    const signatures = await Promise.all(
+      (
+        [
+          { operation: "listParts", uploadId: "u" },
+          { operation: "complete", uploadId: "u" },
+          { operation: "abort", uploadId: "u" },
+          { operation: "uploadPart", uploadId: "u", partNumber: 1 },
+          { operation: "uploadPart", uploadId: "u", partNumber: 2 },
+        ] satisfies UploadCall[]
+      ).map(async (call) =>
+        new URL((await storage.signUpload("k", call, ttl)).url).searchParams.get("X-Amz-Signature"),
+      ),
+    );
+    expect(new Set(signatures).size).toBe(signatures.length);
   });
 
   it("falls back to the internal address when there is no public one", async () => {
@@ -165,53 +208,6 @@ describe("files on the S3 server", () => {
   });
 });
 
-describe("an upload in parts on the S3 server", () => {
-  it("starts, lists, finishes and cancels an upload", async () => {
-    const store = objectStoreFor(s3Env());
-    const uploadId = await store.createMultipart("originals/m/s", "video/mp4");
-    expect(uploadId).toBe("up&1");
-    expect(s3.requests[0]!.method).toBe("POST");
-    expect(new URL(s3.requests[0]!.url).searchParams.has("uploads")).toBe(true);
-    expect(s3.requests[0]!.headers.get("content-type")).toBe("video/mp4");
-
-    s3.addPart(uploadId, 1, "aaa");
-    s3.addPart(uploadId, 2, "bb");
-    const parts = await store.listParts("originals/m/s", uploadId);
-    expect(parts).toEqual([
-      { partNumber: 1, etag: '"etag-1"', size: 3 },
-      { partNumber: 2, etag: '"etag-2"', size: 2 },
-    ]);
-
-    await store.completeMultipart("originals/m/s", uploadId, parts);
-    expect(await store.head("originals/m/s")).toEqual({ size: 5 });
-  });
-
-  it("lists every page of parts", async () => {
-    s3.pageSize = 2;
-    const store = objectStoreFor(s3Env());
-    const uploadId = await store.createMultipart("k", "text/plain");
-    for (let n = 1; n <= 5; n++) s3.addPart(uploadId, n, "x");
-    const parts = await store.listParts("k", uploadId);
-    expect(parts.map((p) => p.partNumber)).toEqual([1, 2, 3, 4, 5]);
-  });
-
-  it("fails when the server answers 200 with an error to the finish", async () => {
-    const store = objectStoreFor(s3Env());
-    const uploadId = await store.createMultipart("k", "text/plain");
-    await expect(
-      store.completeMultipart("k", uploadId, [{ partNumber: 1, etag: '"missing"' }]),
-    ).rejects.toThrow("S3 complete of an upload in parts failed: InvalidPart");
-  });
-
-  it("cancels an upload, and a second cancel is no error", async () => {
-    const store = objectStoreFor(s3Env());
-    const uploadId = await store.createMultipart("k", "text/plain");
-    await store.abortMultipart("k", uploadId);
-    expect(s3.uploads.size).toBe(0);
-    await store.abortMultipart("k", uploadId);
-  });
-});
-
 /** The R2 binding: only the calls the store makes. */
 function fakeBucket() {
   const objects = new Map<string, string>();
@@ -257,7 +253,9 @@ describe("without S3 settings", () => {
   });
 
   it("needs S3 settings for an upload in parts", async () => {
-    const store = objectStoreFor({ BETTER_AUTH_SECRET: "secret" } as Env);
-    await expect(store.createMultipart("k", "text/plain")).rejects.toThrow("needs S3 settings");
+    const storage = storageFor({ BETTER_AUTH_SECRET: "secret" } as Env, "http://app:8080");
+    await expect(
+      storage.signUpload("k", { operation: "complete", uploadId: "u" }, 60),
+    ).rejects.toThrow("needs S3 settings");
   });
 });

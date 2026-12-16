@@ -228,29 +228,37 @@ model WriteLink {
 model SourceUpload {
   sourceId: string;
   ...WriteLink;
+
+  /**
+   * True when the storage takes a file in parts: the browser sends a big file through the signed
+   * calls of «signUpload». False when one PUT to the link is the only way (the local storage).
+   */
+  multipart: boolean;
 }
 
-/** One part of an upload in parts: the browser PUTs bytes `(partNumber - 1) * partSize` on to the link. */
-model UploadPart {
-  partNumber: int32;
+/** The call of an upload in parts that the browser asks the API to sign. */
+union UploadOperation {
+  "create",
+  "listParts",
+  "uploadPart",
+  "complete",
+  "abort",
+}
+
+model SignUploadRequest {
+  operation: UploadOperation;
+
+  /** Every operation but «create». */
+  uploadId?: string;
+
+  /** The operation «uploadPart» only, from 1. */
+  partNumber?: int32;
+}
+
+/** A signed call to the storage: the browser sends its request to the url with these headers. */
+model SignedUpload {
   url: string;
-}
-
-/**
- * The parts of one file the browser still has to PUT. Where the server has no S3 settings the file
- * is one part, as large as the file.
- */
-model StartedUpload {
-  sourceId: string;
-
-  /** Bytes in each part but the last. */
-  partSize: int64;
-
-  /** Headers every PUT of a part must carry. */
   headers: Record<string>;
-
-  /** The missing parts only, in order. */
-  parts: UploadPart[];
 }
 
 model CreatedMaterial {
@@ -288,19 +296,20 @@ interface Materials {
     | UnauthorizedError
     | NotFoundError;
 
-  /** Called after every PUT finished: joins the files sent in parts and checks the files are in storage. */
+  /** Called after every PUT finished: checks the files are in storage. */
   @route("/uploaded")
   @post
   confirmUpload(@path materialId: string): Material | BadRequestError | UnauthorizedError | NotFoundError;
 
   /**
-   * Starts the upload in parts of one file of the Material, or resumes it: the server asks the S3
-   * storage which parts it has and returns links for the missing parts only. 400 when the Material
-   * is not «uploading».
+   * Signs one call of the upload in parts of one file of the Material, for the plugin of the upload
+   * window: it creates, lists, sends and completes the parts at the storage itself. The link is for
+   * the file of this source only and expires. 400 when the Material is not «uploading» or the
+   * storage takes no parts.
    */
-  @route("/sources/{sourceId}/upload")
+  @route("/sources/{sourceId}/sign")
   @post
-  startUpload(@path materialId: string, @path sourceId: string): StartedUpload | BadRequestError | UnauthorizedError | NotFoundError;
+  signUpload(@path materialId: string, @path sourceId: string, @body body: SignUploadRequest): SignedUpload | BadRequestError | UnauthorizedError | NotFoundError;
 
   /**
    * «Повторить» for a Material in «ошибка»: its Processing goes on from
