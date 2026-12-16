@@ -12,6 +12,20 @@
         "cwd": "{workspaceRoot}"
       },
       "cache": false
+    },
+    "check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": [
+          "bash scripts/gen-check.sh"
+        ],
+        "cwd": "{workspaceRoot}"
+      },
+      "inputs": [
+        "default",
+        "generated",
+        "toolchain"
+      ]
     }
   }
 }

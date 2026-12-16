@@ -1,0 +1,27 @@
+{
+  "name": "tooling",
+  "implicitDependencies": [
+    "architecture",
+    "api",
+    "web",
+    "contract",
+    "@airepetitor/flows",
+    "@airepetitor/formats",
+    "workspace-plugin"
+  ],
+  "targets": {
+    "check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": [
+          "pnpm exec tsc -b",
+          "pnpm exec depcruise --config .dependency-cruiser.cjs apps/api/src apps/web/src",
+          "pnpm exec knip",
+          "pnpm exec vitest run --passWithNoTests libs/ scripts/ tools/ deploy/ architecture/"
+        ],
+        "parallel": false,
+        "cwd": "{workspaceRoot}"
+      }
+    }
+  }
+}
