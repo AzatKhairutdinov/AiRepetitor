@@ -1,0 +1,17 @@
+# Garage, the S3-compatible file storage (ADR 0013). One node, one copy of each file: the backup
+# service is the second copy. The RPC secret is not here: Garage reads GARAGE_RPC_SECRET from
+# ~/.config/airepetitor/prod.env. There is no [admin] section, so the admin API is off.
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+# SQLite survives a power loss better than LMDB, and a copy opens on another processor type.
+db_engine = "sqlite"
+replication_factor = 1
+
+rpc_bind_addr = "0.0.0.0:3901"
+# The garage program in the one-time step reaches the node by this name.
+rpc_public_addr = "garage:3901"
+
+[s3_api]
+# The region the API signs with: S3_REGION in prod.env.
+s3_region = "garage"
+api_bind_addr = "0.0.0.0:3900"

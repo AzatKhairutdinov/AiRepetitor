@@ -27,7 +27,7 @@ views {
     title 'Внешние модули'
     description 'Вендоры и движки, на которых стоит система, и скоупы, которые их используют.'
     include cloudflare, cloudflare.*, deepinfra, deepinfra.*, github, github.*
-    include betterAuth, xberg, tinyasr, pdfium, ffmpeg
+    include s3Storage, betterAuth, xberg, tinyasr, pdfium, ffmpeg
     include learnerApp.*, teamConsole.*, devPlatform.*
   }
 }
