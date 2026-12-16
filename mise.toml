@@ -164,7 +164,7 @@ run = "docker compose -f deploy/compose.yaml up -d"
 
 [tasks."prod:status"]
 description = "Show the production services and the answer of the health check"
-run = ["docker compose -f deploy/compose.yaml ps", "curl -fsS http://localhost:8080/health"]
+run = ["docker compose -f deploy/compose.yaml ps", "curl -fsS https://repetitor.local/health"]
 
 [tasks."prod:logs"]
 description = "Show the last 100 lines of the production logs and follow new lines"
