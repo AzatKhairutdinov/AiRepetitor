@@ -10,6 +10,7 @@ import type {
   CreatedMaterial,
   Material,
   MaterialCostList,
+  MaterialList,
   WorkerJob,
 } from "../../../libs/contract/src/server/api.schemas.ts";
 import { cheapPasswordHash } from "./auth.testing.ts";
@@ -1317,6 +1318,60 @@ describe("Удаление и хранение", () => {
     expect((await learner.call(`/materials/${materialId}`)).status).toBe(404);
     expect((await learner.call(`/materials/${materialId}/digest`)).status).toBe(404);
     expect((await learner.call(`/sources/${material.sources[0].id}/text`)).status).toBe(404);
+  });
+
+  it("fails an upload still unfinished after 2 hours when the Material is read, then deletes it", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    const res = await learner.call(
+      `/profiles/${profileId}/materials`,
+      post({ sources: [{ fileName: "lesson.txt", mimeType: "text/plain", size: BODY_BYTES }] }),
+    );
+    expect(res.status).toBe(201);
+    const materialId = ((await res.json()) as CreatedMaterial).material.id;
+    const listed = async () =>
+      ((await learner.json(`/profiles/${profileId}/materials`)) as MaterialList).items
+        .filter((m) => m.id === materialId)
+        .map((m) => m.status);
+
+    // Created and read at once, then 1 h 59 min later: still uploading.
+    const created = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(created + (2 * 60 - 1) * 60 * 1000);
+    expect((await materialOf(learner, materialId)).status).toBe("uploading");
+    expect(await listed()).toEqual(["uploading"]);
+    expect((await learner.call(`/materials/${materialId}`, { method: "DELETE" })).status).toBe(409);
+
+    // 2 h 01 min later the list read fails it.
+    vi.setSystemTime(created + (2 * 60 + 1) * 60 * 1000);
+    expect(await listed()).toEqual(["failed"]);
+    const material = await materialOf(learner, materialId);
+    expect(material).toMatchObject({
+      status: "failed",
+      errorReason: "Загрузка прервалась. Удалите материал и загрузите файл снова.",
+    });
+    expect(material.sources[0].status).toBe("failed");
+    // There is no file to retry, so «Повторить» is refused.
+    expect((await learner.call(`/materials/${materialId}/retry`, post())).status).toBe(409);
+
+    expect((await learner.call(`/materials/${materialId}`, { method: "DELETE" })).status).toBe(204);
+    expect((await learner.call(`/materials/${materialId}`)).status).toBe(404);
+  });
+
+  it("fails a stale upload when the one Material is read, and leaves a confirmed one alone", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    const confirmedId = await upload(learner, profileId, ["a.txt"]);
+    const res = await learner.call(
+      `/profiles/${profileId}/materials`,
+      post({ sources: [{ fileName: "b.txt", mimeType: "text/plain", size: BODY_BYTES }] }),
+    );
+    const staleId = ((await res.json()) as CreatedMaterial).material.id;
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 3 * 60 * 60 * 1000);
+    expect((await materialOf(learner, staleId)).status).toBe("failed");
+    expect((await materialOf(learner, confirmedId)).status).not.toBe("failed");
   });
 
   it("deletes originals 7 days after a successful Processing and keeps the Source text", async () => {

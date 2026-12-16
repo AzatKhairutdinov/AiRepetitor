@@ -8,5 +8,8 @@ export const FAILURE_REASON: Record<MaterialFailure, string> = {
   processingBroke: "Не удалось обработать материал",
 };
 
+/** An upload that stopped halfway: no file is left to retry, so the Learner deletes and starts again. */
+export const UPLOAD_INTERRUPTED = "Загрузка прервалась. Удалите материал и загрузите файл снова.";
+
 /** A wait that timed out or a step that kept failing, where the machine could not take it. */
 export const PROCESSING_BROKE = FAILURE_REASON.processingBroke;
