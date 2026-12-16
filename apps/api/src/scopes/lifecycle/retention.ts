@@ -2,8 +2,8 @@
 // Source texts and audio stay as long as the Material.
 import { and, eq, inArray, isNull, lt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { material, source } from "../db/schema.ts";
-import type { Env } from "../env.ts";
+import { material, source } from "../../db/schema.ts";
+import type { Env } from "../../env.ts";
 
 const KEEP_ORIGINALS_MS = 7 * 24 * 60 * 60 * 1000;
 /** Sources per run; a daily run catches up on the rest, and R2 deletes up to 1000 keys per call. */

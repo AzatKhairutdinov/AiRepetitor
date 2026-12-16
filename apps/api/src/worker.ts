@@ -2,7 +2,7 @@
 // index.ts so tests can import the app under Node without `cloudflare:workers`.
 import type { Env } from "./env.ts";
 import app from "./index.ts";
-import { purgeOriginals } from "./processing/retention.ts";
+import { purgeOriginals } from "./scopes/lifecycle/index.ts";
 
 export { MaterialProcessing } from "./processing/workflow.ts";
 

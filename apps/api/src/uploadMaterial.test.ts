@@ -16,7 +16,7 @@ import type { Env } from "./env.ts";
 import app from "./index.ts";
 import { finishTextbookEdit, takeTextbookTurn } from "./processing/queue.ts";
 import { type ProcessingStep, runProcessing } from "./processing/run.ts";
-import { purgeOriginals } from "./processing/retention.ts";
+import { purgeOriginals } from "./scopes/lifecycle/index.ts";
 
 const randomValue = () => `${crypto.randomUUID()}${crypto.randomUUID()}`;
 const ORIGIN = "http://localhost";
