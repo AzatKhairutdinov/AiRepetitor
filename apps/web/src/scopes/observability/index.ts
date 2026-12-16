@@ -1,1 +1,1 @@
-export { observabilityRoutes } from "./routes.tsx";
+export { observabilityRoutes, preloadTeamMap } from "./routes.tsx";

@@ -1,6 +1,7 @@
+import { type ReactElement, type ReactNode, isValidElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AppShell } from "./app-shell.tsx";
 import { Banner } from "./banner.tsx";
 import { CentredPage } from "./centred-page.tsx";
@@ -10,6 +11,7 @@ import { EmptyState } from "./empty-state.tsx";
 import { ListPage } from "./list-page.tsx";
 import { Loading } from "./loading.tsx";
 import { PageHeader } from "./page-header.tsx";
+import { NavigationMenuTrigger } from "../ui/navigation-menu.tsx";
 import { Section } from "./section.tsx";
 import { StatusBadge } from "./status-badge.tsx";
 
@@ -204,5 +206,30 @@ describe("AppShell", () => {
 
   it("leaves out «Команда» when the account may not open the Team screens", () => {
     expect(shell({ profileId: "p1", children: "экран" })).not.toContain("Команда");
+  });
+
+  // AppShell holds no state, so the test calls it and reads the elements it returns.
+  const elements = (node: ReactNode, found: ReactElement<Record<string, unknown>>[] = []) => {
+    if (Array.isArray(node)) node.forEach((child) => elements(child, found));
+    else if (isValidElement<Record<string, unknown>>(node)) {
+      found.push(node);
+      elements(node.props.children as ReactNode, found);
+    }
+    return found;
+  };
+  const handlers = (match: (e: ReactElement<Record<string, unknown>>) => boolean, onTeamIntent: () => void) => {
+    const tree = elements(AppShell({ team: true, onTeamIntent, children: "экран" }));
+    return tree.find(match)?.props as { onPointerEnter: () => void; onFocus: () => void };
+  };
+
+  it.each([
+    ["the Team menu", "/team", (e: ReactElement) => e.type === NavigationMenuTrigger],
+    ["the link «Карта системы»", "/team/map", (e: ReactElement) => (e.props as { to?: string }).to === "/team/map"],
+  ])("reports the pointer and the focus on %s, so its page can load early", (_name, to, match) => {
+    const onTeamIntent = vi.fn();
+    const props = handlers(match, onTeamIntent);
+    props.onPointerEnter();
+    props.onFocus();
+    expect(onTeamIntent.mock.calls).toEqual([[to], [to]]);
   });
 });
