@@ -17,7 +17,7 @@ import {
 import { Field, FieldError, FieldLabel } from "@/components/ui/field.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Progress } from "@/components/ui/progress.tsx";
-import { mediaDuration, putFile } from "./upload.ts";
+import { mediaDuration, startParts, uploadFile } from "./upload.ts";
 
 interface Picked {
   file: File;
@@ -88,11 +88,14 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
       const { material, uploads } = created.data;
       await Promise.all(
         uploads.map((upload, i) =>
-          putFile(upload.url, upload.headers, picked[i]!.file, (fraction) =>
-            setPicked((current) =>
-              current.map((p, j) => (j === i ? { ...p, progress: fraction } : p)),
-            ),
-          ),
+          uploadFile({
+            file: picked[i]!.file,
+            start: () => startParts(material.id, upload.sourceId),
+            onProgress: (fraction) =>
+              setPicked((current) =>
+                current.map((p, j) => (j === i ? { ...p, progress: fraction } : p)),
+              ),
+          }),
         ),
       );
       const confirmed = await confirmUpload.mutateAsync({ materialId: material.id });
