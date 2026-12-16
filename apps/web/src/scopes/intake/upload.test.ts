@@ -8,7 +8,14 @@ import {
   createUploadSession,
 } from "./upload.ts";
 
-const LINKS = [{ url: "https://storage/a", headers: { "Content-Type": "application/pdf" } }];
+const UPLOADS = [
+  {
+    sourceId: "s1",
+    url: "https://storage/a",
+    headers: { "Content-Type": "application/pdf" },
+    multipart: true,
+  },
+];
 const FILES: Outgoing[] = [
   {
     id: "file-0",
@@ -29,7 +36,8 @@ function fakeSender(failures: string[][] = []): Sender {
 
 function fakeApi(over: Partial<UploadApi> = {}): UploadApi {
   return {
-    createMaterial: vi.fn(async () => ({ id: "m1", links: LINKS })),
+    createMaterial: vi.fn(async () => ({ id: "m1", uploads: UPLOADS })),
+    signUpload: vi.fn(async () => ({ url: "https://storage/signed", headers: {} })),
     confirm: vi.fn(async () => undefined),
     deleteMaterial: vi.fn(async () => undefined),
     ...over,
@@ -37,14 +45,31 @@ function fakeApi(over: Partial<UploadApi> = {}): UploadApi {
 }
 
 describe("upload session", () => {
-  it("makes the Material, sends the files to its links, then confirms", async () => {
+  it("makes the Material, sends the files to its uploads, then confirms", async () => {
     const api = fakeApi();
     const sender = fakeSender();
     const outcome = await createUploadSession(api, async () => sender).start(FILES, "Урок");
     expect(outcome).toEqual({ kind: "done", materialId: "m1" });
     expect(api.createMaterial).toHaveBeenCalledWith([FILES[0]!.source], "Урок");
-    expect(sender.send).toHaveBeenCalledWith([{ id: "file-0", file: FILES[0]!.file }], LINKS);
+    expect(sender.send).toHaveBeenCalledWith(
+      [{ id: "file-0", file: FILES[0]!.file }],
+      UPLOADS,
+      expect.any(Function),
+    );
     expect(api.confirm).toHaveBeenCalledWith("m1");
+  });
+
+  it("gives the sender a signer that asks the API for a source of the Material it made", async () => {
+    const api = fakeApi();
+    const sender = fakeSender();
+    await createUploadSession(api, async () => sender).start(FILES);
+
+    const sign = vi.mocked(sender.send).mock.calls[0]![2];
+    await sign("s1", { operation: "listParts", uploadId: "u1" });
+    expect(api.signUpload).toHaveBeenCalledWith("m1", "s1", {
+      operation: "listParts",
+      uploadId: "u1",
+    });
   });
 
   it("retries the files on the Material that exists and makes no second one", async () => {
@@ -90,7 +115,7 @@ describe("upload session", () => {
     const createMaterial = vi
       .fn<UploadApi["createMaterial"]>()
       .mockRejectedValueOnce(new Error("network"))
-      .mockResolvedValue({ id: "m1", links: LINKS });
+      .mockResolvedValue({ id: "m1", uploads: UPLOADS });
     const session = createUploadSession(fakeApi({ createMaterial }), async () => fakeSender());
     expect(await session.start(FILES)).toEqual({ kind: "failed", reason: REASONS.start });
     expect(await session.retry()).toEqual({ kind: "done", materialId: "m1" });
@@ -120,10 +145,11 @@ describe("upload session", () => {
     });
 
     it("deletes the Material that is still being made when the Learner cancels", async () => {
-      let finish!: (made: { id: string; links: typeof LINKS }) => void;
+      let finish!: (made: { id: string; uploads: typeof UPLOADS }) => void;
       const api = fakeApi({
         createMaterial: vi.fn(
-          () => new Promise<{ id: string; links: typeof LINKS }>((resolve) => (finish = resolve)),
+          () =>
+            new Promise<{ id: string; uploads: typeof UPLOADS }>((resolve) => (finish = resolve)),
         ),
       });
       const sender = fakeSender();
@@ -131,7 +157,7 @@ describe("upload session", () => {
       const running = session.start(FILES);
 
       const cancelling = session.cancel();
-      finish({ id: "m1", links: LINKS });
+      finish({ id: "m1", uploads: UPLOADS });
       await cancelling;
 
       expect(await running).toEqual({ kind: "cancelled" });

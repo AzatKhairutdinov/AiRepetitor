@@ -59,6 +59,40 @@ describe("app-entrypoint.sh", () => {
     expect(statSync(file).mode & 0o777).toBe(0o600);
   });
 
+  it("passes the S3 settings of the file storage and keeps the Garage secret out", () => {
+    const folders = setup();
+    const result = run(
+      {
+        ...secrets,
+        S3_ENDPOINT: "http://garage:3900",
+        S3_PUBLIC_ENDPOINT: "https://repetitor.local/s3",
+        S3_REGION: "garage",
+        S3_BUCKET: "airepetitor-files",
+        S3_ACCESS_KEY_ID: "GKabc",
+        S3_SECRET_ACCESS_KEY: "s3-secret",
+        GARAGE_RPC_SECRET: "rpc-secret",
+      },
+      folders,
+    );
+    expect(result.status).toBe(0);
+    const vars = readFileSync(join(folders.api, ".dev.vars"), "utf8");
+    expect(vars).toContain("S3_ENDPOINT=http://garage:3900\n");
+    expect(vars).toContain("S3_PUBLIC_ENDPOINT=https://repetitor.local/s3\n");
+    expect(vars).toContain("S3_REGION=garage\n");
+    expect(vars).toContain("S3_BUCKET=airepetitor-files\n");
+    expect(vars).toContain("S3_ACCESS_KEY_ID=GKabc\n");
+    expect(vars).toContain("S3_SECRET_ACCESS_KEY=s3-secret\n");
+    expect(vars).not.toContain("GARAGE_RPC_SECRET");
+  });
+
+  it("starts as before when the S3 settings are empty", () => {
+    const folders = setup();
+    const result = run({ ...secrets, S3_ENDPOINT: "", S3_ACCESS_KEY_ID: "" }, folders);
+    expect(result.status).toBe(0);
+    expect(readFileSync(join(folders.api, ".dev.vars"), "utf8")).not.toContain("S3_");
+    expect(readFileSync(folders.calls, "utf8").trim().split("\n")).toHaveLength(2);
+  });
+
   it("updates the database before it serves, both in the data folder", () => {
     const folders = setup();
     const result = run(secrets, folders);

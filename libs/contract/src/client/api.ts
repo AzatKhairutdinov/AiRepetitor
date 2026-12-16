@@ -26,6 +26,8 @@ import type {
   NotFoundError,
   Profile,
   ProfileList,
+  SignUploadRequest,
+  SignedUpload,
   SourceText,
   Textbook,
   TextbookEdit,
@@ -426,6 +428,70 @@ export const materialsRetryMaterial = async (materialId: string, options?: Reque
 
   const data: materialsRetryMaterialResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as materialsRetryMaterialResponse
+}
+
+
+
+export type materialsSignUploadResponse200 = {
+  data: SignedUpload
+  status: 200
+}
+
+export type materialsSignUploadResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type materialsSignUploadResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type materialsSignUploadResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type materialsSignUploadResponseSuccess = (materialsSignUploadResponse200) & {
+  headers: Headers;
+};
+export type materialsSignUploadResponseError = (materialsSignUploadResponse400 | materialsSignUploadResponse401 | materialsSignUploadResponse404) & {
+  headers: Headers;
+};
+
+export type materialsSignUploadResponse = (materialsSignUploadResponseSuccess | materialsSignUploadResponseError)
+
+export const getMaterialsSignUploadUrl = (materialId: string,
+    sourceId: string,) => {
+
+
+
+
+  return `/materials/${materialId}/sources/${sourceId}/sign`
+}
+
+/**
+ * Signs one call of the upload in parts of one file of the Material, for the plugin of the upload
+ * window: it creates, lists, sends and completes the parts at the storage itself. The link is for
+ * the file of this source only and expires. 400 when the Material is not «uploading» or the
+ * storage takes no parts.
+ */
+export const materialsSignUpload = async (materialId: string,
+    sourceId: string,
+    signUploadRequest: SignUploadRequest, options?: RequestInit): Promise<materialsSignUploadResponse> => {
+
+  const res = await fetch(getMaterialsSignUploadUrl(materialId,sourceId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', signUploadRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: materialsSignUploadResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as materialsSignUploadResponse
 }
 
 

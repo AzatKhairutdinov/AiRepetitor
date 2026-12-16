@@ -1,4 +1,4 @@
-# Production on one machine: HTTPS in front, the app, the worker, an updater and a backup service.
+# Production on one machine: HTTPS in front, the app, the worker, the file storage (Garage), an updater and a backup service.
 #   docker compose -f deploy/compose.yaml up -d      (or: mise run prod:up)
 # The secrets come from ~/.config/airepetitor/prod.env, outside the repository.
 # Copy deploy/prod.env.example there, fill it in and set mode 600 before the first start.
@@ -6,6 +6,9 @@
 # Pin an older image to roll back: APP_TAG=sha-<commit> WORKER_TAG=sha-<commit> mise run prod:up
 # The updater only follows the tag that is set: a pinned tag keeps its image.
 name: airepetitor
+
+# One place for the Garage version, used by the server and by its one-time step.
+x-garage-image: &garage-image dxflrs/garage:v1.0.1
 
 services:
   app:
@@ -50,6 +53,50 @@ services:
       app:
         condition: service_healthy
 
+  garage:
+    # The file storage, an S3-compatible server (ADR 0014). It has no published port: the app and
+    # the worker reach it inside Docker, and the browser reaches it only through Caddy at /s3.
+    # No updater label: a new Garage version is a change of this file, made by hand.
+    image: *garage-image
+    restart: unless-stopped
+    # Garage reads only GARAGE_RPC_SECRET; the file holds the other secrets too, as for every service.
+    env_file: ${HOME}/.config/airepetitor/prod.env
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - s3:/var/lib/garage
+    healthcheck:
+      # The image has no shell and no curl: the garage program asks the node itself.
+      test: ["CMD", "/garage", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    labels:
+      # The backup service stops this service during the copy, so the copy is consistent.
+      docker-volume-backup.stop-during-backup: "true"
+
+  garage-init:
+    # Runs once after Garage is healthy: makes the layout, the bucket and the key of prod.env.
+    # Every step checks first, so it is safe to run again:
+    #   docker compose -f deploy/compose.yaml run --rm garage-init
+    build:
+      context: .
+      dockerfile: garage-init.Dockerfile
+      args:
+        GARAGE_IMAGE: *garage-image
+    image: airepetitor-garage-init:local
+    restart: "no"
+    env_file: ${HOME}/.config/airepetitor/prod.env
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - ./garage-init.sh:/garage-init.sh:ro
+      # The garage program reads the key of the node here; it changes nothing.
+      - s3:/var/lib/garage:ro
+    command: ["sh", "/garage-init.sh"]
+    depends_on:
+      garage:
+        condition: service_healthy
+
   watchtower:
     image: nickfedor/watchtower:1.14.1
     restart: unless-stopped
@@ -72,6 +119,8 @@ services:
       - data:/backup/data:ro
       # The local CA: without it every device has to trust a new certificate after a restore.
       - caddy-data:/backup/caddy-data:ro
+      # The files of the Materials (Garage). Garage is stopped during the copy.
+      - s3:/backup/s3:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ${BACKUP_DIR:-${HOME}/Backups/airepetitor}:/archive
 
@@ -79,6 +128,9 @@ volumes:
   data:
     # A fixed name, so the move and restore commands can name the volume.
     name: airepetitor-data
+  s3:
+    # The files of the Materials. A fixed name, so the restore command can name the volume.
+    name: airepetitor-s3
   caddy-data:
     name: airepetitor-caddy-data
   caddy-config:

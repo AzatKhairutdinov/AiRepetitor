@@ -19,6 +19,8 @@ import type {
   MessageList,
   Source,
   SourceKind,
+  SignUploadRequest,
+  SignedUpload,
   SourceStatus,
   TextbookStatus,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
@@ -32,11 +34,15 @@ import {
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { instanceId } from "../../shared/instanceId.ts";
-import type { Storage } from "../../shared/storage.ts";
+import { objectStoreFor, s3Settings, type Storage, type UploadCall } from "../../shared/storage.ts";
 import { startQueuedMaterials } from "../orchestration/index.ts";
 
 /** A write link outlives a slow 1 GB upload. */
 const WRITE_LINK_TTL_SECONDS = 6 * 60 * 60;
+/** A signed call of an upload in parts is used at once, so it expires soon. */
+const SIGN_TTL_SECONDS = 60 * 60;
+/** S3 numbers the parts of an upload from 1 to 10 000. */
+const MAX_PART_NUMBER = 10_000;
 
 type MaterialRow = typeof material.$inferSelect;
 type SourceRow = typeof source.$inferSelect;
@@ -200,14 +206,63 @@ export async function createMaterial(
     ...rows.map((row) => d.insert(source).values(row)),
   ]);
 
+  const multipart = s3Settings(env) !== null;
   const uploads = await Promise.all(
     rows.map(async (row) => ({
       sourceId: row.id,
       ...(await storage.writeLink(row.originalKey, row.mimeType, WRITE_LINK_TTL_SECONDS)),
+      multipart,
     })),
   );
   const [created] = await d.select().from(material).where(eq(material.id, materialId));
   return { ok: true, created: { material: await withSources(d, created!), uploads } };
+}
+
+export type SignUploadResult =
+  | { ok: true; signed: SignedUpload }
+  | { ok: false; error: "notFound" }
+  | { ok: false; error: "badRequest"; message: string };
+
+/** The call to sign, from the request; null when an upload id or a part number it needs is missing. */
+function uploadCall(request: SignUploadRequest, contentType: string): UploadCall | null {
+  const { operation, uploadId, partNumber } = request;
+  if (operation === "create") return { operation, contentType };
+  if (!uploadId) return null;
+  if (operation !== "uploadPart") return { operation, uploadId };
+  const valid = partNumber !== undefined && partNumber >= 1 && partNumber <= MAX_PART_NUMBER;
+  return valid ? { operation, uploadId, partNumber } : null;
+}
+
+/**
+ * Signs one call of the upload in parts of one file for the plugin of the upload window. The link is
+ * for the file of this source of the Learner's Material only, and it expires soon. The plugin makes
+ * the call to the S3 server itself, so the API never sees the bytes.
+ */
+export async function signUpload(
+  env: Env,
+  storage: Storage,
+  userId: string,
+  materialId: string,
+  sourceId: string,
+  request: SignUploadRequest,
+): Promise<SignUploadResult> {
+  const d = db(env);
+  const row = await ownedMaterial(d, userId, materialId);
+  if (!row) return { ok: false, error: "notFound" };
+  const [file] = await d
+    .select()
+    .from(source)
+    .where(and(eq(source.id, sourceId), eq(source.materialId, materialId)));
+  if (!file) return { ok: false, error: "notFound" };
+  if (row.status !== "uploading") {
+    return { ok: false, error: "badRequest", message: "Материал уже загружен" };
+  }
+  if (!s3Settings(env)) {
+    return { ok: false, error: "badRequest", message: "Хранилище не принимает файл по частям" };
+  }
+  const call = uploadCall(request, file.mimeType);
+  if (!call) return { ok: false, error: "badRequest", message: "Не хватает данных для загрузки" };
+  return { ok: true, signed: await storage.signUpload(file.originalKey, call, SIGN_TTL_SECONDS) };
 }
 
 export type ConfirmResult =
@@ -227,9 +282,9 @@ export async function confirmUpload(
   if (row.status !== "uploading") return { ok: true, material: await withSources(d, row) };
 
   const sources = await d.select().from(source).where(eq(source.materialId, materialId));
+  const store = objectStoreFor(env);
   for (const s of sources) {
-    const object = await env.FILES.head(s.originalKey);
-    if (!object || object.size !== s.size) {
+    if ((await store.head(s.originalKey))?.size !== s.size) {
       return {
         ok: false,
         error: "badRequest",

@@ -3,7 +3,7 @@
 model {
   cloudflare = externalModule 'Cloudflare' {
     #vendor
-    description 'Облако, где работает API. Даёт базу, файлы, Workflows и расписание.'
+    description 'Облако, где работает API. Даёт базу, Workflows и расписание.'
     link ../apps/api/wrangler.toml 'Настройки Cloudflare'
     link ../docs/adr/0001-stack.md 'ADR 0001: стек'
 
@@ -12,12 +12,6 @@ model {
       description 'База данных. В ней аккаунты, Профили, Материалы, снимки Обработки и расходы.'
       link ../apps/api/src/db/schema.ts 'Схема базы данных'
       link ../apps/api/migrations/0000_heavy_kulan_gath.sql 'Первая миграция'
-    }
-    r2 = externalModule 'Cloudflare R2' {
-      #vendor
-      description 'Хранилище файлов. В нём оригиналы исходников, звук из записей и тексты исходников.'
-      link ../apps/api/src/shared/storage.ts 'Хранилище файлов'
-      link ../docs/adr/0003-processing-worker.md 'ADR 0003: Worker'
     }
     workflows = externalModule 'Cloudflare Workflows' {
       #vendor
@@ -31,6 +25,16 @@ model {
       link ../apps/api/wrangler.toml 'Расписание'
       link ../apps/api/src/worker.ts 'Вход по расписанию'
     }
+  }
+
+  s3Storage = externalModule 'S3-совместимое хранилище' {
+    #engine
+    description 'Хранилище файлов. В нём оригиналы исходников, звук из записей и тексты исходников. В проде это Garage в Docker Compose за Caddy по пути /s3. В разработке и тестах файлы лежат в привязке Cloudflare R2; на R2 или AWS S3 можно перейти позже, поменяв только настройки.'
+    link ../apps/api/src/shared/storage.ts 'Хранилище файлов'
+    link ../deploy/compose.yaml 'Garage в Docker Compose'
+    link ../deploy/garage.toml 'Настройка Garage'
+    link ../docs/adr/0014-garage-file-storage.md 'ADR 0014: Garage'
+    link ../docs/adr/0003-processing-worker.md 'ADR 0003: Worker'
   }
 
   deepinfra = externalModule 'DeepInfra' {
