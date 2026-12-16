@@ -1,7 +1,19 @@
 {
+  // The one check environment (ADR 0013): the pipeline agents build workspace.Dockerfile,
+  // CI and `mise run check:container` start it from this file with the Dev Containers CLI.
   "name": "airepetitor workspace",
   "build": {
     "dockerfile": "workspace.Dockerfile",
     "context": ".."
-  }
+  },
+  // Chromium of the screenshot tests needs more shared memory than Docker's 64 MB.
+  "runArgs": ["--shm-size=2g"],
+  // The pnpm store stays on the host between runs: CI caches it, the Mac keeps it in ~/.cache.
+  "mounts": ["source=${localEnv:PNPM_STORE_DIR},target=/pnpm-store,type=bind"],
+  "containerEnv": {
+    "npm_config_store_dir": "/pnpm-store",
+    // The recording tests fail instead of skipping when ffmpeg is missing.
+    "REQUIRE_FFMPEG": "1"
+  },
+  "postCreateCommand": "git config --global --add safe.directory ${containerWorkspaceFolder}"
 }
