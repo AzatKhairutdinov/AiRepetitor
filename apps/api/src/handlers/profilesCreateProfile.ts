@@ -9,8 +9,8 @@ import { zValidator } from "../../../../libs/contract/src/server/api.validator.t
 import type { ProfilesCreateProfileContext } from "../../../../libs/contract/src/server/api.context.ts";
 import { ProfilesCreateProfileBody } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { createProfile } from "../profiles.ts";
-import { currentUserId, unauthorized } from "../session.ts";
+import { createProfile } from "../scopes/profiles/index.ts";
+import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 
 const factory = createFactory();
 export const profilesCreateProfileHandlers = factory.createHandlers(

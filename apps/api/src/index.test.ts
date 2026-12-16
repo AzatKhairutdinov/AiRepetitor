@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { Env } from "./env.ts";
+import type { Env } from "./shared/env.ts";
 import app from "./index.ts";
 
 describe("GET /health", () => {

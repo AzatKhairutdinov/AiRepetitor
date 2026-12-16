@@ -24,7 +24,7 @@ import type { WorkflowStep } from "cloudflare:workers";
 import { asc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { material, materialFlow, source } from "../db/schema.ts";
-import type { Env } from "../env.ts";
+import type { Env } from "../shared/env.ts";
 import { fixCurrentEdition } from "../playbook.ts";
 import { logTransition, saveMaterialFlow } from "./flowStore.ts";
 import { confirmSourceDone, enqueueExtraction, sourcesToRetry } from "./jobs.ts";
@@ -43,7 +43,7 @@ import {
   postMessages,
   textbookChatEvents,
 } from "../scopes/chat/index.ts";
-import { revisionRounds } from "../models/roles.ts";
+import { revisionRounds } from "../shared/models/roles.ts";
 import { checkDraft, reviewDigest } from "./review.ts";
 import { remarksFromReport, reviseDraft, saveDigest, writeDraft } from "./tutor.ts";
 import { applyEditStep, checkEditStep, reviewEdit, reviseEdit, writeEdit } from "./textbook.ts";

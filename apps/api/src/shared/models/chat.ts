@@ -1,6 +1,5 @@
 // One OpenAI-compatible Chat Completions client for every model. Only the common minimum:
 // messages, temperature, max_tokens, response_format json_object or a strict json_schema.
-import { costMicroUsd } from "../scopes/economy/index.ts";
 
 export interface ModelConfig {
   baseUrl: string;
@@ -19,8 +18,6 @@ export interface ChatResult {
   outputTokens: number;
   /** Part of outputTokens spent reasoning, when the provider reports it. */
   reasoningTokens: number;
-  /** Cost of this call in millionths of a dollar. */
-  costMicroUsd: number;
 }
 
 /** The provider did not answer after all retries. */
@@ -100,7 +97,6 @@ export async function chat(
       inputTokens,
       outputTokens,
       reasoningTokens: body.usage?.completion_tokens_details?.reasoning_tokens ?? 0,
-      costMicroUsd: costMicroUsd(config.model, inputTokens, outputTokens),
     };
   }
   throw new ModelUnavailable(`${config.model}: ${lastError}`);

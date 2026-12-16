@@ -27,10 +27,10 @@ import {
   textbookTopic,
 } from "./db/schema.ts";
 import { digestText, tableLines } from "./digest.ts";
-import type { Env } from "./env.ts";
+import type { Env } from "./shared/env.ts";
 import { type Playbook, loadPlaybook } from "./playbook.ts";
 import { PLAYBOOK_EDITION } from "./playbook.generated.ts";
-import { plainRussianViolations, structured, words } from "./structured.ts";
+import { plainRussianViolations, structured, words } from "./shared/structured.ts";
 
 /** Section keys in Textbook order, as TypeSpec lists them. */
 const SECTION_KEYS: readonly TextbookSectionKey[] =

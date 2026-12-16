@@ -1,6 +1,6 @@
 // Wrangler entry: the HTTP app, the daily Cron Trigger and the Workflow classes. Kept apart from
 // index.ts so tests can import the app under Node without `cloudflare:workers`.
-import type { Env } from "./env.ts";
+import type { Env } from "./shared/env.ts";
 import app from "./index.ts";
 import { purgeOriginals } from "./scopes/lifecycle/index.ts";
 

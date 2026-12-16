@@ -1,4 +1,7 @@
-import type { Language, LanguageCode } from "../../../libs/contract/src/server/api.schemas.ts";
+import type {
+  Language,
+  LanguageCode,
+} from "../../../../../libs/contract/src/server/api.schemas.ts";
 
 /** Languages a Learner can study, with Russian names (also the Profile names). */
 export const LANGUAGES: readonly Language[] = [

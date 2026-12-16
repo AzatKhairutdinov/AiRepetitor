@@ -13,7 +13,7 @@ import {
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
 import { getSourceText } from "../sourceTexts.ts";
-import { currentUserId, unauthorized } from "../session.ts";
+import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 
 const factory = createFactory();
 export const getSourceTextHandlers = factory.createHandlers(

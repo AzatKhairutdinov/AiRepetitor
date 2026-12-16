@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { createAuth } from "./auth.ts";
-import type { Env } from "./env.ts";
+import type { Env } from "../../shared/env.ts";
 
 /** The signed-in Learner's user id, or null when there is no valid session. */
 export async function currentUserId(c: Context): Promise<string | null> {

@@ -1,8 +1,8 @@
 import { and, asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import type { LanguageCode, Profile } from "../../../libs/contract/src/server/api.schemas.ts";
-import { profile } from "./db/schema.ts";
-import type { Env } from "./env.ts";
+import type { LanguageCode, Profile } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { profile } from "../../db/schema.ts";
+import type { Env } from "../../shared/env.ts";
 import { languageName } from "./languages.ts";
 
 type Row = typeof profile.$inferSelect;

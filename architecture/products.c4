@@ -9,14 +9,14 @@ model {
 
     auth = scope 'Вход и аккаунт' {
       description 'Ученик создаёт аккаунт и входит в него. Команда получает свою роль.'
-      link ../apps/api/src/auth.ts 'Вход на стороне API'
+      link ../apps/api/src/scopes/auth/auth.ts 'Вход на стороне API'
       link ../apps/web/src/scopes/auth/SignIn.tsx 'Экран входа'
       link ../docs/adr/0002-better-auth.md 'ADR 0002: Better Auth'
     }
     profiles = scope 'Профили языков' {
       description 'Ученик изучает несколько языков. У каждого языка свой Профиль: в нём лежат Материалы и Учебник.'
-      link ../apps/api/src/profiles.ts 'Профили в API'
-      link ../apps/api/src/languages.ts 'Список языков'
+      link ../apps/api/src/scopes/profiles/profiles.ts 'Профили в API'
+      link ../apps/api/src/scopes/profiles/languages.ts 'Список языков'
       link ../apps/web/src/scopes/profiles/ChooseProfile.tsx 'Выбор Профиля'
       link ../GLOSSARY.md 'Глоссарий: Профиль'
     }
@@ -118,8 +118,8 @@ model {
     }
     teamAccess = scope 'Доступ Команды' {
       description 'Только Команда открывает служебные страницы. Роль выдаёт один человек из Команды командой в терминале.'
-      link ../apps/api/src/team.ts 'Защита страниц Команды'
-      link ../apps/api/src/permissions.ts 'Роли'
+      link ../apps/api/src/scopes/teamAccess/team.ts 'Защита страниц Команды'
+      link ../apps/api/src/scopes/auth/permissions.ts 'Роли'
       link ../scripts/team-grant.sh 'Выдача роли'
       link ../docs/adr/0002-better-auth.md 'ADR 0002: Better Auth'
     }

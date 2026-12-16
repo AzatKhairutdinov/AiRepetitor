@@ -2,8 +2,8 @@ import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth";
 import { admin } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/d1";
-import * as schema from "./db/auth-schema.ts";
-import type { Env } from "./env.ts";
+import * as schema from "../../db/auth-schema.ts";
+import type { Env } from "../../shared/env.ts";
 import { ac, roles } from "./permissions.ts";
 
 // Built per request: Workers bindings (DB, secrets) only exist inside a request.

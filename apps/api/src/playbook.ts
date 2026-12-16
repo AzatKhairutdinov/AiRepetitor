@@ -3,7 +3,7 @@
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { material, playbookEdition } from "./db/schema.ts";
-import type { Env } from "./env.ts";
+import type { Env } from "./shared/env.ts";
 import type { CodeChecks } from "../../../libs/contract/src/server/api.schemas.ts";
 import { PLAYBOOK_CHECKS, PLAYBOOK_EDITION, PLAYBOOK_FILES } from "./playbook.generated.ts";
 

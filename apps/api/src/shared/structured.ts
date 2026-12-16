@@ -2,7 +2,7 @@
 // send, reading the answer, and walking its text fields for the plain-Russian Code Checks. The
 // shapes come from TypeSpec via the generated zod schemas; nothing here restates them.
 import { z } from "zod";
-import type { CodeChecks } from "../../../libs/contract/src/server/api.schemas.ts";
+import type { CodeChecks } from "../../../../libs/contract/src/server/api.schemas.ts";
 
 /** TypeSpec `TargetText` reaches the generated zod schema only as this description prefix. */
 const TARGET_TEXT = "TargetText:";
