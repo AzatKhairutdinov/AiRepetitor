@@ -18,7 +18,6 @@ model {
     description 'Веб-приложение Ученика и Команды. Работает в браузере и ходит в API по запросам из контракта.'
     link ../apps/web/src/main.tsx 'Вход в приложение и таблица маршрутов'
     link ../apps/web/src/app/App.tsx 'Оболочка: проверка сессии'
-    link ../apps/web/src/screens 'Экраны'
     link ../apps/web/src/scopes 'Экраны по скоупам'
     link ../apps/web/vite.config.ts 'Сборка и прокси к API'
     link ../docs/adr/0001-stack.md 'ADR 0001: стек'

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Digest } from "../../../../libs/contract/src/client/api.schemas.ts";
+import type { Digest } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import {

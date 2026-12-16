@@ -3,8 +3,8 @@ import {
   getProfilesGetTextbookQueryKey,
 } from "@airepetitor/contract/react-query";
 import { it } from "vitest";
-import { MATERIAL_ID, PROFILE, TEXTBOOK, TOUCHED } from "../screenshot/fixtures.ts";
-import { matchScreen, show } from "../screenshot/harness.tsx";
+import { MATERIAL_ID, PROFILE, TEXTBOOK, TOUCHED } from "../../screenshot/fixtures.ts";
+import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { TextbookPanel } from "./TextbookPanel.tsx";
 
 const VERSION = "done";

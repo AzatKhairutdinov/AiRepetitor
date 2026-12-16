@@ -1,7 +1,7 @@
 import { getProfilesGetTextbookQueryKey } from "@airepetitor/contract/react-query";
 import { it } from "vitest";
-import { PROFILE, TEXTBOOK } from "../screenshot/fixtures.ts";
-import { matchScreen, show } from "../screenshot/harness.tsx";
+import { PROFILE, TEXTBOOK } from "../../screenshot/fixtures.ts";
+import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { TextbookScreen } from "./TextbookScreen.tsx";
 
 it("shows the Textbook of the Profile with every Entry open", async () => {

@@ -1,7 +1,7 @@
 import { getGetSourceTextQueryKey } from "@airepetitor/contract/react-query";
 import { it } from "vitest";
-import { PROFILE, SOURCE_TEXT } from "../screenshot/fixtures.ts";
-import { matchScreen, show } from "../screenshot/harness.tsx";
+import { PROFILE, SOURCE_TEXT } from "../../screenshot/fixtures.ts";
+import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { SourceTextView } from "./SourceTextView.tsx";
 
 it("shows the text of a recording with the line at the linked moment marked", async () => {

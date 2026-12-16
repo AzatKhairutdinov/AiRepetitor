@@ -6,7 +6,7 @@ import {
 } from "@airepetitor/contract/react-query";
 import { keepPreviousData } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import type { Textbook } from "../../../../libs/contract/src/client/api.schemas.ts";
+import type { Textbook } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Loading } from "@/components/kit/loading.tsx";

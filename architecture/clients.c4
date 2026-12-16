@@ -8,7 +8,7 @@ model {
   }
   team = client 'Команда' {
     description 'Люди, которые делают продукт. Открывают служебные страницы и правят Методичку.'
-    link ../apps/web/src/screens/TeamFlows.tsx 'Служебная страница'
+    link ../apps/web/src/scopes/observability/TeamFlows.tsx 'Служебная страница'
     link ../GLOSSARY.md 'Глоссарий: Команда'
   }
   worker = client 'Worker' {

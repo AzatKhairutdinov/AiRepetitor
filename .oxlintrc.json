@@ -11,16 +11,16 @@
           {
             "tables": ["GROUPS"],
             "allowArbitrary": {
-              "screens/DigestView.tsx": ["print:mb-[0.4em]", "print:text-[15pt]"],
+              "scopes/digest/DigestView.tsx": ["print:mb-[0.4em]", "print:text-[15pt]"],
               "scopes/intake/MaterialCard.tsx": ["flex-[1_1_20rem]"],
-              "screens/SourceTextView.tsx": [
+              "scopes/extraction/SourceTextView.tsx": [
                 "bg-[color:Mark]",
                 "max-w-[48rem]",
                 "text-[color:MarkText]"
               ],
-              "screens/TextbookPanel.tsx": ["flex-[0_1_22rem]"],
-              "screens/TextbookScreen.tsx": ["flex-[1_1_20rem]"],
-              "screens/TextbookView.tsx": [
+              "scopes/textbook/TextbookPanel.tsx": ["flex-[0_1_22rem]"],
+              "scopes/textbook/TextbookScreen.tsx": ["flex-[1_1_20rem]"],
+              "scopes/textbook/TextbookView.tsx": [
                 "mb-[0.2rem]",
                 "mb-[0.35rem]",
                 "mb-[0.4rem]",

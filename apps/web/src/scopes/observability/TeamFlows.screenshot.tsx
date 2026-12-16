@@ -1,7 +1,7 @@
 import { getTeamListFlowsQueryKey } from "@airepetitor/contract/react-query";
 import { FLOWS, flowGraph } from "@airepetitor/flows";
 import { expect, it } from "vitest";
-import { matchScreen, show } from "../screenshot/harness.tsx";
+import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { TeamFlows } from "./TeamFlows.tsx";
 
 // Two diagrams are enough to show the page; every diagram adds a tall picture to the repository.

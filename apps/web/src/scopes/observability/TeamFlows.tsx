@@ -4,7 +4,7 @@ import { type Edge, MarkerType, type Node, ReactFlow } from "@xyflow/react";
 import ELK from "elkjs/lib/elk.bundled.js";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import type { FlowSummary } from "../../../../libs/contract/src/client/api.schemas.ts";
+import type { FlowSummary } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
