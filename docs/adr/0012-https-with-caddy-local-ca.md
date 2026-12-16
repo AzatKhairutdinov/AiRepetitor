@@ -10,7 +10,7 @@ Production on the owner's Mac ([ADR 0009](0009-production-on-the-owners-mac.md))
 
 **Where the authority lives:** in the Docker volume `airepetitor-caddy-data`. The backup service copies it with the data, so a restored Mac keeps the root every device already trusts. Caddy runs in a container and cannot write to the trust store of the Mac (`skip_install_trust`), so the owner installs the root by hand, as the README says.
 
-**Better Auth:** `BETTER_AUTH_URL` and `BETTER_AUTH_TRUSTED_ORIGINS` in `prod.env` become `https://repetitor.local`. With an `https` address Better Auth marks its cookies `Secure` ([ADR 0002](0002-better-auth.md)).
+**Better Auth:** `BETTER_AUTH_URL` becomes `https://repetitor.local`. `BETTER_AUTH_TRUSTED_ORIGINS` lists `https://repetitor.local` and `http://repetitor.local`: behind Caddy, `wrangler dev` rewrites the request to its own `http` scheme, so the sign-in sees an `http` origin. This opens nothing, because Caddy serves no page over `http`; it redirects every `http` request to `https`. With an `https` address Better Auth marks its cookies `Secure` ([ADR 0002](0002-better-auth.md)).
 
 **Consequences:**
 
