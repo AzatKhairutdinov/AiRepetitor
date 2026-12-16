@@ -4,8 +4,9 @@ import { drizzle } from "drizzle-orm/d1";
 import type { MaterialStatus } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { material, profile, source, sourceText } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
-import { ownedMaterial } from "../../materials.ts";
-import { instanceId, takeTextbookTurn } from "../../processing/queue.ts";
+import { instanceId } from "../../shared/instanceId.ts";
+import { ownedMaterial } from "../intake/index.ts";
+import { takeTextbookTurn } from "../orchestration/index.ts";
 import { forgetMaterialStatements } from "../textbook/index.ts";
 
 /** R2 deletes at most this many keys per call. */

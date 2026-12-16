@@ -12,8 +12,8 @@ import {
   WorkerClaimJobResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { claimJob } from "../processing/jobs.ts";
-import { storageFor } from "../storage.ts";
+import { claimJob } from "../scopes/extraction/index.ts";
+import { storageFor } from "../shared/storage.ts";
 
 const factory = createFactory();
 export const workerClaimJobHandlers = factory.createHandlers(

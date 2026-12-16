@@ -12,7 +12,7 @@ import {
   RetrySourceResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { retrySource } from "../materials.ts";
+import { retrySource } from "../scopes/intake/index.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 
 const factory = createFactory();

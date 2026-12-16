@@ -19,8 +19,8 @@ model {
   }
   workflow = client 'Workflow' {
     description 'Выполняет Обработку одного Материала по шагам. Каждый шаг можно повторить без вреда.'
-    link ../apps/api/src/processing/workflow.ts 'Workflow'
-    link ../apps/api/src/processing/run.ts 'Исполнитель шагов'
+    link ../apps/api/src/scopes/orchestration/workflow.ts 'Workflow'
+    link ../apps/api/src/scopes/orchestration/run.ts 'Исполнитель шагов'
     link ../docs/adr/0004-xstate-and-workflows.md 'ADR 0004: XState и Workflows'
   }
   cron = client 'Cron' {

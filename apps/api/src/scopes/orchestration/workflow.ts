@@ -1,7 +1,7 @@
 // The Workflow is a thin executor: it asks a pure machine what to do next and runs each action
 // as its own durable step (ADR 0004). The loop itself is in run.ts, so tests can run it in Node.
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
-import type { Env } from "../shared/env.ts";
+import type { Env } from "../../shared/env.ts";
 import { runProcessing } from "./run.ts";
 
 interface Params {

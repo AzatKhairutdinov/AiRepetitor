@@ -22,8 +22,8 @@ model {
     }
     intake = scope 'Приём Материала' {
       description 'Ученик загружает файлы и ссылки. Система сохраняет исходники и ставит Материал в очередь на Обработку.'
-      link ../apps/api/src/materials.ts 'Материалы в API'
-      link ../apps/api/src/storage.ts 'Хранилище файлов'
+      link ../apps/api/src/scopes/intake/materials.ts 'Материалы в API'
+      link ../apps/api/src/shared/storage.ts 'Хранилище файлов'
       link ../apps/web/src/scopes/intake/upload.ts 'Загрузка в браузере'
       link ../apps/web/src/scopes/intake/UploadDialog.tsx 'Окно загрузки'
       link ../docs/domain/model.md 'Доменная модель'
@@ -31,7 +31,7 @@ model {
     extraction = scope 'Извлечение текста' {
       description 'Worker достаёт текст из документов, PDF, фото, записей и видео. Если текст не разобрать, Ученик может повторить.'
       link ../apps/worker/src 'Код Worker'
-      link ../apps/api/src/processing/jobs.ts 'Задания для Worker'
+      link ../apps/api/src/scopes/extraction/jobs.ts 'Задания для Worker'
       link ../libs/flows/src/sourceExtraction.ts 'Машина извлечения'
       link ../docs/adr/0003-processing-worker.md 'ADR 0003: Worker'
       link ../docs/research/media-extraction.md 'Исследование: извлечение из медиа'
@@ -39,9 +39,9 @@ model {
     orchestration = scope 'Оркестрация Обработки' {
       description 'Ведёт Материал от загрузки до Учебника. Машина решает, что делать дальше, а Workflow выполняет шаги.'
       link ../libs/flows/src/materialProcessing.ts 'Машина Обработки'
-      link ../apps/api/src/processing/run.ts 'Исполнитель шагов'
-      link ../apps/api/src/processing/workflow.ts 'Workflow'
-      link ../apps/api/src/processing/queue.ts 'Очередь Профиля'
+      link ../apps/api/src/scopes/orchestration/run.ts 'Исполнитель шагов'
+      link ../apps/api/src/scopes/orchestration/workflow.ts 'Workflow'
+      link ../apps/api/src/scopes/orchestration/queue.ts 'Очередь Профиля'
       link ../docs/adr/0004-xstate-and-workflows.md 'ADR 0004: XState и Workflows'
       link ../docs/research/workflow-engine.md 'Исследование: движок процессов'
     }
@@ -93,7 +93,7 @@ model {
 
     observability = scope 'Наблюдаемость процессов' {
       description 'Команда видит схемы процессов Обработки и то, как Материалы проходят по их шагам.'
-      link ../apps/api/src/processing/flowStore.ts 'Журнал переходов'
+      link ../apps/api/src/scopes/observability/flowStore.ts 'Журнал переходов'
       link ../apps/api/src/handlers/teamListFlows.ts 'Схемы процессов в API'
       link ../apps/web/src/scopes/observability/TeamFlows.tsx 'Страница схем'
       link ../apps/web/src/scopes/observability/TeamMap.tsx 'Страница «Карта системы»'

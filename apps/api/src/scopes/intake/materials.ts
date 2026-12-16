@@ -21,11 +21,19 @@ import type {
   SourceKind,
   SourceStatus,
   TextbookStatus,
-} from "../../../libs/contract/src/server/api.schemas.ts";
-import { material, materialDigest, materialFlow, message, profile, source } from "./db/schema.ts";
-import type { Env } from "./shared/env.ts";
-import { instanceId, startQueuedMaterials } from "./processing/queue.ts";
-import type { Storage } from "./storage.ts";
+} from "../../../../../libs/contract/src/server/api.schemas.ts";
+import {
+  material,
+  materialDigest,
+  materialFlow,
+  message,
+  profile,
+  source,
+} from "../../db/schema.ts";
+import type { Env } from "../../shared/env.ts";
+import { instanceId } from "../../shared/instanceId.ts";
+import type { Storage } from "../../shared/storage.ts";
+import { startQueuedMaterials } from "../orchestration/index.ts";
 
 /** A write link outlives a slow 1 GB upload. */
 const WRITE_LINK_TTL_SECONDS = 6 * 60 * 60;

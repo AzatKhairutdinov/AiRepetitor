@@ -1,6 +1,6 @@
 import type { Context, Next } from "hono";
-import type { Env } from "../shared/env.ts";
-import { sameText } from "../storage.ts";
+import type { Env } from "../../shared/env.ts";
+import { sameText } from "../../shared/storage.ts";
 import { WORKER_PROTOCOL } from "./jobs.ts";
 
 /**
