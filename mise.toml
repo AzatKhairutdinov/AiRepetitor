@@ -103,25 +103,25 @@ description = "Test links to outside sites (needs the network)"
 run = "lychee --config lychee.toml --no-progress '**/*.md'"
 
 # The full check in the workspace image, as CI and the pipeline agents run it (ADR 0013).
-# Checks a commit, not the working tree: commit first. Default: HEAD.
+# It checks the working tree, uncommitted changes included. Docker volumes cover the folders that
+# hold platform builds, so the Mac's node_modules, Rust target and Nx cache never enter Linux.
 [tasks."check:container"]
 description = "Everything CI runs, inside the workspace image"
-usage = 'arg "[ref]" default="HEAD" help="The commit or branch to check"'
-run = """
-set -euo pipefail
-sha=$(git rev-parse --verify "${usage_ref}^{commit}")
-cache="${XDG_CACHE_HOME:-$HOME/.cache}/airepetitor"
-dir="$cache/check"
-export PNPM_STORE_DIR="$cache/pnpm-store"
-mkdir -p "$PNPM_STORE_DIR"
-[ -d "$dir/.git" ] || git clone --quiet --no-checkout "$PWD" "$dir"
-git -C "$dir" fetch --quiet "$PWD" "$sha"
-git -C "$dir" checkout --quiet --force --detach "$sha"
-git -C "$dir" clean -fdq
-echo "check:container: $(git -C "$dir" log --oneline -1)"
-devcontainer up --workspace-folder "$dir" >/dev/null
-devcontainer exec --workspace-folder "$dir" --remote-env CI=true bash -lc 'pnpm install --frozen-lockfile && mise run check'
-"""
+env = { PNPM_STORE_DIR = "{{env.HOME}}/.cache/airepetitor/pnpm-store" }
+run = [
+  "mkdir -p \"$PNPM_STORE_DIR\"",
+  """devcontainer up --workspace-folder . \
+  --mount type=volume,source=airepetitor-check-node-modules,target=/workspace/node_modules \
+  --mount type=volume,source=airepetitor-check-api-node-modules,target=/workspace/apps/api/node_modules \
+  --mount type=volume,source=airepetitor-check-web-node-modules,target=/workspace/apps/web/node_modules \
+  --mount type=volume,source=airepetitor-check-contract-node-modules,target=/workspace/libs/contract/node_modules \
+  --mount type=volume,source=airepetitor-check-flows-node-modules,target=/workspace/libs/flows/node_modules \
+  --mount type=volume,source=airepetitor-check-formats-node-modules,target=/workspace/libs/formats/node_modules \
+  --mount type=volume,source=airepetitor-check-plugin-node-modules,target=/workspace/tools/workspace-plugin/node_modules \
+  --mount type=volume,source=airepetitor-check-worker-target,target=/workspace/apps/worker/target \
+  --mount type=volume,source=airepetitor-check-nx,target=/workspace/.nx""",
+  "devcontainer exec --workspace-folder . --remote-env CI=true bash -lc 'pnpm install --frozen-lockfile && mise run check'",
+]
 
 [tasks.fix]
 description = "Apply autofixes"
@@ -202,7 +202,7 @@ run = "docker compose -f deploy/compose.yaml up -d"
 
 [tasks."prod:status"]
 description = "Show the production services and the answer of the health check"
-run = ["docker compose -f deploy/compose.yaml ps", "curl -fsS http://localhost:8080/health"]
+run = ["docker compose -f deploy/compose.yaml ps", "curl -fsS https://repetitor.local/health"]
 
 [tasks."prod:logs"]
 description = "Show the last 100 lines of the production logs and follow new lines"

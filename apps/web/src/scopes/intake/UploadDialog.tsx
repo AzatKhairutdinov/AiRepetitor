@@ -1,6 +1,7 @@
 import {
   useMaterialsConfirmUpload,
   useMaterialsDeleteMaterial,
+  useMaterialsSignUpload,
   useProfileMaterialsCreateMaterial,
 } from "@airepetitor/contract/react-query";
 import { checkFile } from "@airepetitor/formats";
@@ -42,6 +43,7 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
   const createMaterial = useProfileMaterialsCreateMaterial();
   const confirmUpload = useMaterialsConfirmUpload();
   const deleteMaterial = useMaterialsDeleteMaterial();
+  const signUpload = useMaterialsSignUpload();
 
   // Uppy loads when the window opens, not with the main code; a failed load is tried again on the next call.
   const load = useCallback(() => {
@@ -119,10 +121,12 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
       });
       if (created.status !== 201) throw new ApiReason(created.data.message);
       const { material, uploads } = created.data;
-      return {
-        id: material.id,
-        links: uploads.map(({ url, headers }) => ({ url, headers })),
-      };
+      return { id: material.id, uploads };
+    },
+    async signUpload(materialId, sourceId, call) {
+      const signed = await signUpload.mutateAsync({ materialId, sourceId, data: call });
+      if (signed.status !== 200) throw new ApiReason(signed.data.message);
+      return signed.data;
     },
     async confirm(materialId) {
       const confirmed = await confirmUpload.mutateAsync({ materialId });

@@ -20,7 +20,7 @@ export const workerClaimJobHandlers = factory.createHandlers(
   zValidator("response", WorkerClaimJobResponse),
   zValidator("json", WorkerClaimJobBody),
   async (c: WorkerClaimJobContext) => {
-    const storage = storageFor(c.env, new URL(c.req.url).origin);
+    const storage = storageFor(c.env, new URL(c.req.url).origin, "worker");
     const found = await claimJob(c.env, storage, c.req.valid("json").kinds);
     if (!found) return c.body(null, 204);
     return c.json(found, 200);
