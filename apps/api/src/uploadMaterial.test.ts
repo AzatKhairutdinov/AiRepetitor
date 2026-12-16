@@ -20,6 +20,7 @@ import app from "./index.ts";
 import {
   type ProcessingStep,
   finishTextbookEdit,
+  lookForProcessingToResume,
   recoverProcessing,
   runProcessing,
   takeTextbookTurn,
@@ -1524,6 +1525,150 @@ describe("Перезапуск приложения", () => {
     await workflows.settle();
     await work();
     expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+  });
+
+  describe("a run that the engine calls alive", () => {
+    /**
+     * A Material in the Digest whose run the engine reports as "running" while nobody drives it,
+     * its flow last changed `idleMinutes` ago.
+     */
+    async function zombie(state: string, idleMinutes: number) {
+      const learner = await reusedLearner();
+      const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+      const first = await workflows.get(`material-${materialId}`);
+      first.kill();
+      const sourceId = (await materialOf(learner, materialId)).sources[0].id as string;
+      await work();
+      const snapshot = {
+        value: state,
+        status: "active",
+        context: {
+          awaiting: state === "extracting" ? [sourceId] : [],
+          extracted: state === "extracting" ? [] : [sourceId],
+          failed: [],
+          revisionRounds: 1,
+          failure: null,
+          failedAt: null,
+          textbook: null,
+          autoRetries: 0,
+        },
+      };
+      await plainDb
+        .prepare("UPDATE material_flow SET snapshot = ?, updated_at = ? WHERE material_id = ?")
+        .bind(JSON.stringify(snapshot), Date.now() - idleMinutes * 60_000, materialId)
+        .run();
+      // Earlier steps of the test may have left progress marks: this run shows none.
+      await plainDb.prepare("DELETE FROM model_call WHERE material_id = ?").bind(materialId).run();
+      await plainDb
+        .prepare("DELETE FROM check_report WHERE material_id = ?")
+        .bind(materialId)
+        .run();
+      vi.spyOn(first, "status").mockResolvedValue({ status: "running" });
+      return { learner, materialId, first };
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it("is ended and replaced after 30 minutes with no progress, with a warning", async () => {
+      const { learner, materialId } = await zombie("digest", 31);
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      await recoverProcessing(env);
+      await workflows.settle();
+
+      expect(warn).toHaveBeenCalledWith(
+        "Ending a run that looks alive but made no progress",
+        expect.objectContaining({ materialId, status: "running", idleMinutes: 31 }),
+      );
+      expect(await runOf(materialId)).not.toBe(`material-${materialId}`);
+      expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    });
+
+    it("also goes on from an automatic retry", async () => {
+      const { learner, materialId } = await zombie("retrying", 45);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      await recoverProcessing(env);
+      await workflows.settle();
+
+      expect(await runOf(materialId)).not.toBe(`material-${materialId}`);
+      expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    });
+
+    it("is left as it is before 30 minutes", async () => {
+      const { materialId } = await zombie("digest", 20);
+      const runs = runsOf(materialId);
+
+      await recoverProcessing(env);
+
+      expect(runsOf(materialId)).toEqual(runs);
+      expect(await runOf(materialId)).toBe(runs[0]);
+    });
+
+    it("is left as it is when a model call or a check report is newer than 30 minutes", async () => {
+      const { materialId } = await zombie("digest", 90);
+      await plainDb
+        .prepare(
+          "INSERT INTO model_call (id, material_id, role, step, model, created_at) VALUES (?, ?, 'worker', 'digest', 'm', ?)",
+        )
+        .bind(crypto.randomUUID(), materialId, Date.now() - 5 * 60_000)
+        .run();
+      const runs = runsOf(materialId);
+
+      await recoverProcessing(env);
+      expect(runsOf(materialId)).toEqual(runs);
+
+      await plainDb.prepare("DELETE FROM model_call WHERE material_id = ?").bind(materialId).run();
+      await plainDb
+        .prepare(
+          "INSERT INTO check_report (id, material_id, kind, round, passed, findings, created_at) VALUES (?, ?, 'codeChecks', 0, 1, '[]', ?)",
+        )
+        .bind(crypto.randomUUID(), materialId, Date.now() - 5 * 60_000)
+        .run();
+      await recoverProcessing(env);
+      expect(runsOf(materialId)).toEqual(runs);
+    });
+
+    it("is judged by the engine's status alone while the Sources are read", async () => {
+      const { materialId } = await zombie("extracting", 600);
+      const runs = runsOf(materialId);
+
+      await recoverProcessing(env);
+
+      expect(runsOf(materialId)).toEqual(runs);
+    });
+
+    it("fails the Material with the reason of the restart when the new run cannot start", async () => {
+      const { learner, materialId } = await zombie("digest", 40);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      vi.spyOn(workflows, "create").mockRejectedValueOnce(new Error("no Workflows"));
+
+      await recoverProcessing(env);
+
+      expect(await materialOf(learner, materialId)).toMatchObject({
+        status: "failed",
+        errorReason: "Обработка прервалась из-за перезапуска",
+      });
+    });
+
+    it("is found by a request, at most once every 5 minutes", async () => {
+      const { learner, materialId } = await zombie("digest", 20);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      // 11 minutes later the run has idled for 31 minutes.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(Date.now() + 11 * 60_000);
+      const now = Date.now();
+
+      const first = lookForProcessingToResume(env, now);
+      expect(first).not.toBeNull();
+      await first;
+      await workflows.settle();
+      expect(await runOf(materialId)).not.toBe(`material-${materialId}`);
+      expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+
+      expect(lookForProcessingToResume(env, now + 2 * 60_000)).toBeNull();
+      await lookForProcessingToResume(env, now + 6 * 60_000);
+    });
   });
 });
 
