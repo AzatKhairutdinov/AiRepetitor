@@ -15,6 +15,9 @@ repetitor.local {
 
 	# The file storage (Garage, ADR 0014). The browser sends the files here, so it needs no second
 	# address and no CORS. handle_path removes the "/s3" prefix before Garage sees the request.
+	# The prefix must go: the API signs each link for the path without "/s3" (the path Garage
+	# sees) and adds "/s3" to the link afterwards. With the prefix kept, Garage would check the
+	# signature against another path and answer 403 "Invalid signature".
 	# Caddy keeps the Host header, which is part of the signature. A request without a valid
 	# signature gets 403 from Garage.
 	handle_path /s3/* {
