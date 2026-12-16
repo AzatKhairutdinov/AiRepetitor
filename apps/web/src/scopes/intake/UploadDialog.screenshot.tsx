@@ -79,7 +79,11 @@ it("shows one reason and «Повторить» when the files could not be sent
 
 it("shows «Снять фото» and «Записать голос» on a phone", async () => {
   show(
-    <Window picked={[file("Доска.jpg", 0)]} phase={{ kind: "idle" }} capture={{ voice: { kind: "idle" } }} />,
+    <Window
+      picked={[file("Доска.jpg", 0)]}
+      phase={{ kind: "idle" }}
+      capture={{ voice: { kind: "idle" } }}
+    />,
     { seed: () => undefined },
   );
   await matchScreen("upload-dialog-phone", page.getByRole("dialog"));

@@ -114,9 +114,7 @@ export async function startRecording(): Promise<Recording> {
             reject(new RecordingFailure(REASONS.recording));
             return;
           }
-          resolve(
-            new File(chunks, recordingName(new Date(), type.extension), { type: type.file }),
-          );
+          resolve(new File(chunks, recordingName(new Date(), type.extension), { type: type.file }));
         };
         // A recorder that stopped by itself after an error fires no more events.
         if (recorder.state === "inactive") {

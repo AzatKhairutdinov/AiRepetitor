@@ -18,7 +18,11 @@ describe("pickRecordingType", () => {
 
   it("takes WebM with Opus when MP4 is not supported", () => {
     const type = pickRecordingType((mime) => mime === "audio/webm;codecs=opus");
-    expect(type).toMatchObject({ recorder: "audio/webm;codecs=opus", file: "audio/webm", extension: "webm" });
+    expect(type).toMatchObject({
+      recorder: "audio/webm;codecs=opus",
+      file: "audio/webm",
+      extension: "webm",
+    });
   });
 
   it("gives nothing when the browser supports none", () => {
@@ -46,11 +50,17 @@ describe("captureSupport", () => {
   });
 
   it("offers neither on a device without a coarse pointer", () => {
-    expect(captureSupport({ ...phone, coarsePointer: false })).toEqual({ photo: false, voice: false });
+    expect(captureSupport({ ...phone, coarsePointer: false })).toEqual({
+      photo: false,
+      voice: false,
+    });
   });
 
   it("offers neither when the browser has no media devices", () => {
-    expect(captureSupport({ ...phone, hasMediaDevices: false })).toEqual({ photo: false, voice: false });
+    expect(captureSupport({ ...phone, hasMediaDevices: false })).toEqual({
+      photo: false,
+      voice: false,
+    });
   });
 });
 
@@ -108,9 +118,12 @@ describe("startRecording", () => {
 
   it("fails when the browser supports no recording format", async () => {
     stubDevice(async () => ({ getTracks: () => [] }));
-    vi.stubGlobal("MediaRecorder", class extends FakeRecorder {
-      static override isTypeSupported = () => false;
-    });
+    vi.stubGlobal(
+      "MediaRecorder",
+      class extends FakeRecorder {
+        static override isTypeSupported = () => false;
+      },
+    );
     await expect(startRecording()).rejects.toMatchObject({ reason: REASONS.recording });
   });
 });
