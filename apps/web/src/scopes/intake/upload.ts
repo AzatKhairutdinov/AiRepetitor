@@ -32,7 +32,7 @@ export interface Outgoing {
 }
 
 /** The signed link the API gave for one source. */
-export interface UploadLink {
+interface UploadLink {
   url: string;
   headers: Record<string, string>;
 }
