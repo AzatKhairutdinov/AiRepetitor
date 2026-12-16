@@ -16,38 +16,38 @@ The owner asked for a faster front end: the first screen waited for one 2.4 MB f
 
 **Method.** The same method for both. Before is the build of commit `3481950`, after is the finished work (`a29db7c`). Each build was made with `vite build` and served as production serves it: `wrangler dev --local` with the settings of `wrangler.prod.toml`, the same Worker and the same `ASSETS` binding. A small proxy answered the session, the profile list and the Team flows list with fixed data and passed everything else through, so the files, headers and gzip are the real ones. Headless Chromium (Playwright) opened each page in a fresh context (cold cache), then opened it again in the same context (warm cache). Seven runs each (five for the opens from the Team menu); the tables give the median. "Laptop" has no throttling. "Phone" is the DevTools 4x CPU slowdown with 50 Mbit/s and 10 ms. «Open» of `/` is the time from the navigation until the text «Выберите язык» shows. «Open» of the map is the time until the first map card is drawn. Sizes are the bytes of the files from the build; gzip is level 6.
 
-| Measure | Before | After |
-| --- | --- | --- |
-| Main file `index-*.js`, raw | 2,428,197 B | 126,648 B (plus `core-*.js` 290,861 B) |
-| Main file, gzip | 753,739 B | 42,010 B (plus `core` 89,917 B) |
-| JS the home page loads, gzip | 753,739 B | 131,927 B |
-| Transferred to open `/`, cold | 797 KB | 176 KB (laptop), 209 KB (phone) |
-| Map chunk `TeamMap-*.js`, raw / gzip | 2,757,618 / 764,643 B | 2,757,948 / 764,706 B |
-| `Cache-Control` of a hashed file | `max-age=0, must-revalidate` | `max-age=31536000, immutable` |
-| `Cache-Control` of the page | `max-age=0, must-revalidate` | `max-age=0, must-revalidate` |
-| `Content-Encoding` of both | `gzip` | `gzip` |
-| Open `/`, cold, laptop | 753 ms | 542 ms |
-| Open `/`, warm, laptop | 715 ms | 272 ms |
-| Open `/`, cold, phone | 2,614 ms | 1,016 ms |
-| Open `/`, warm, phone | 2,550 ms | 1,192 ms |
-| Open `/team/map`, cold, laptop | 1,605 ms | 1,636 ms |
-| Open `/team/map`, warm, laptop | 1,544 ms | 1,119 ms |
-| Open `/team/map`, cold, phone | 6,481 ms | 4,876 ms |
-| Open `/team/map`, warm, phone | 6,083 ms | 4,623 ms |
-| Open the map from the Team menu, pointer on the link, laptop / phone | 949 / 3,603 ms | 493 / 2,538 ms |
+| Measure                                                              | Before                       | After                                  |
+| -------------------------------------------------------------------- | ---------------------------- | -------------------------------------- |
+| Main file `index-*.js`, raw                                          | 2,428,197 B                  | 126,648 B (plus `core-*.js` 290,861 B) |
+| Main file, gzip                                                      | 753,739 B                    | 42,010 B (plus `core` 89,917 B)        |
+| JS the home page loads, gzip                                         | 753,739 B                    | 131,927 B                              |
+| Transferred to open `/`, cold                                        | 797 KB                       | 176 KB (laptop), 209 KB (phone)        |
+| Map chunk `TeamMap-*.js`, raw / gzip                                 | 2,757,618 / 764,643 B        | 2,757,948 / 764,706 B                  |
+| `Cache-Control` of a hashed file                                     | `max-age=0, must-revalidate` | `max-age=31536000, immutable`          |
+| `Cache-Control` of the page                                          | `max-age=0, must-revalidate` | `max-age=0, must-revalidate`           |
+| `Content-Encoding` of both                                           | `gzip`                       | `gzip`                                 |
+| Open `/`, cold, laptop                                               | 753 ms                       | 542 ms                                 |
+| Open `/`, warm, laptop                                               | 715 ms                       | 272 ms                                 |
+| Open `/`, cold, phone                                                | 2,614 ms                     | 1,016 ms                               |
+| Open `/`, warm, phone                                                | 2,550 ms                     | 1,192 ms                               |
+| Open `/team/map`, cold, laptop                                       | 1,605 ms                     | 1,636 ms                               |
+| Open `/team/map`, warm, laptop                                       | 1,544 ms                     | 1,119 ms                               |
+| Open `/team/map`, cold, phone                                        | 6,481 ms                     | 4,876 ms                               |
+| Open `/team/map`, warm, phone                                        | 6,083 ms                     | 4,623 ms                               |
+| Open the map from the Team menu, pointer on the link, laptop / phone | 949 / 3,603 ms               | 493 / 2,538 ms                         |
 
 On a warm cache, opening `/` asks for 7 answers before (every build file is asked again, about 2 KB in all) and 3 after (the page and two data calls); no build file is asked.
 
 Profile of `/team/map`, phone (4x CPU slowdown), median of seven runs:
 
-| Measure | Before | After |
-| --- | --- | --- |
-| Long tasks while the map opens | 10 | 8 |
-| Blocking time while the map opens (sum over 50 ms) | 5,718 ms | 4,487 ms |
-| Frames per second while panning and zooming (4.7 s) | 51.2 | 51.4 |
-| 95th percentile frame time while panning | 33.3 ms | 16.8 ms |
-| Longest frame while panning | 117 ms | 133 ms |
-| Long tasks while panning | 9 (780 ms) | 9 (822 ms) |
+| Measure                                             | Before     | After      |
+| --------------------------------------------------- | ---------- | ---------- |
+| Long tasks while the map opens                      | 10         | 8          |
+| Blocking time while the map opens (sum over 50 ms)  | 5,718 ms   | 4,487 ms   |
+| Frames per second while panning and zooming (4.7 s) | 51.2       | 51.4       |
+| 95th percentile frame time while panning            | 33.3 ms    | 16.8 ms    |
+| Longest frame while panning                         | 117 ms     | 133 ms     |
+| Long tasks while panning                            | 9 (780 ms) | 9 (822 ms) |
 
 With the pointer resting a further 1 s on the link before the click, the open from the Team menu takes 911 → 490 ms on a laptop and 3,703 → 2,981 ms on a phone. That run is noisy: one of the five runs after took 5.5 s.
 
