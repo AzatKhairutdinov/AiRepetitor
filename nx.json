@@ -4,6 +4,7 @@
     "default": ["{projectRoot}/**/*"],
     "toolchain": [
       "{workspaceRoot}/mise.toml",
+      "{workspaceRoot}/.config/mise/conf.d/tasks.toml",
       "{workspaceRoot}/pnpm-lock.yaml",
       "{workspaceRoot}/package.json",
       "{workspaceRoot}/tsconfig.base.json",

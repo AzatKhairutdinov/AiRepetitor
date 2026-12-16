@@ -4,7 +4,7 @@ The delivery pipeline is a self-hosted Polymath. Its settings for this repositor
 
 ## Files
 
-- `pipeline/workspace.json`: the agents' workspace of the client `app`. It holds the size (`medium`, 2 CPUs and 8 GB per job), the image (`.devcontainer/workspace.Dockerfile`, ADR 0007), the environment (`REQUIRE_FFMPEG=1`) and the prepare script. The prepare script installs pnpm packages and warms the worker's Rust build, so jobs start compiled. It also holds the check the agent must pass before it hands in a task: `mise run check` today.
+- `pipeline/workspace.json`: the agents' workspace of the client `app`. It holds the size (`medium`, 2 CPUs and 8 GB per job), the image (`.devcontainer/workspace.Dockerfile`, ADR 0007), the environment (`REQUIRE_FFMPEG=1`) and the prepare script. The prepare script installs pnpm packages and warms the worker's Rust build, so jobs start compiled. It also holds the check the agent must pass before it hands in a task: the quick check `mise run check:affected` against `POLYMATH_BASE_SHA`, the point where the task left its request branch, which the hub passes to every check (ADR 0016).
 - `pipeline/agent-hub.json`: the agent hub: `maxParallelRuns` (jobs at once; 2 since the owner's Mac ran out of memory at 3), the agent timeout (60 minutes), the build timeouts and the orchestrator limits.
 
 ## Apply
@@ -25,6 +25,6 @@ These steps of the first setup are not in files; repeat them on a new install.
 
 ## Rules that follow from the settings
 
-- The workspace image copies `mise.toml`. A change of `mise.toml` or of the Dockerfile makes every job build a new base image and prepare again, about 20 minutes each. Bundle such changes into one operator pull request.
+- The workspace image copies `mise.toml` (tool versions only; the tasks live in `.config/mise/conf.d/tasks.toml`, which it does not copy). A change of `mise.toml` or of the Dockerfile makes every job build a new base image and prepare again, about 20 minutes each. Bundle such changes into one operator pull request.
 - A task cannot use a change of its own workspace image: the image is built from the job's start commit. Change the image in an earlier pull request.
 - The agent may not run test runners outside its check, so it cannot make generated files such as screenshot references. The operator makes them in the workspace image (`mise run check:container`).
