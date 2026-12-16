@@ -3,7 +3,7 @@
 model {
   learner = client 'Ученик' {
     description 'Человек, который загружает Материалы и учится по Конспектам и Учебнику. Работает в веб-приложении.'
-    link ../apps/web/src/App.tsx 'Веб-приложение'
+    link ../apps/web/src/app/App.tsx 'Веб-приложение'
     link ../GLOSSARY.md 'Глоссарий: Ученик'
   }
   team = client 'Команда' {

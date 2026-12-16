@@ -3,7 +3,7 @@ import {
   useProfilesCreateProfile,
   useProfilesListProfiles,
 } from "@airepetitor/contract/react-query";
-import type { LanguageCode } from "../../../../libs/contract/src/client/api.schemas.ts";
+import type { LanguageCode } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/button.tsx";

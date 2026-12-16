@@ -5,7 +5,7 @@ import type {
   DigestMistake,
   DigestTable,
   DigestWord,
-} from "../../../../libs/contract/src/client/api.schemas.ts";
+} from "../../../../../libs/contract/src/client/api.schemas.ts";
 import {
   Collapsible,
   CollapsibleContent,

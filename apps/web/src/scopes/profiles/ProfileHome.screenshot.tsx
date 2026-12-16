@@ -1,6 +1,6 @@
 import { it } from "vitest";
-import { PROFILE } from "../screenshot/fixtures.ts";
-import { matchScreen, show } from "../screenshot/harness.tsx";
+import { PROFILE } from "../../screenshot/fixtures.ts";
+import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { ProfileHome } from "./ProfileHome.tsx";
 
 it("shows the upload button in an empty Profile", async () => {

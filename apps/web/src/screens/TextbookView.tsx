@@ -4,7 +4,7 @@ import type {
   Textbook,
   TextbookEntry,
 } from "../../../../libs/contract/src/client/api.schemas.ts";
-import { ScriptToggle, useSerbianScript } from "../serbian/script.tsx";
+import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
 import {
@@ -18,8 +18,8 @@ import {
   StudyMap,
   blockDomId,
   branchColors,
-} from "../study/parts.tsx";
-import { TargetLanguageProvider } from "../study/target.tsx";
+} from "@/shared/study/parts.tsx";
+import { TargetLanguageProvider } from "@/shared/study/target.tsx";
 
 /**
  * Words with hints: the Entries of «Лексика по темам», each example a word or phrase with its

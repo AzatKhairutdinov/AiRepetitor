@@ -18,11 +18,14 @@ import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
-import { useProfile } from "./ProfileLayout.tsx";
-import type { Material, MaterialStatus } from "../../../../libs/contract/src/client/api.schemas.ts";
-import { MATERIAL_STATUS, SOURCE_STATUS, TEXTBOOK_STATUS, materialTitle } from "../labels.ts";
-import { DigestView } from "./DigestView.tsx";
-import { TextbookPanel } from "./TextbookPanel.tsx";
+import { useProfile } from "@/shared/profile.ts";
+import type {
+  Material,
+  MaterialStatus,
+} from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { MATERIAL_STATUS, SOURCE_STATUS, TEXTBOOK_STATUS, materialTitle } from "@/shared/labels.ts";
+import { DigestView } from "../../screens/DigestView.tsx";
+import { TextbookPanel } from "../../screens/TextbookPanel.tsx";
 
 const POLL_MS = 5000;
 const FINAL_STATUSES = new Set<MaterialStatus>(["digestReady", "failed"]);

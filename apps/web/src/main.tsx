@@ -1,21 +1,51 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { StrictMode } from "react";
+import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter } from "react-router";
-import { App } from "./App.tsx";
+import type { RouteObject } from "react-router";
+import { App } from "./app/App.tsx";
+import { Providers } from "./app/Providers.tsx";
+import { ShellRoute } from "./app/ShellRoute.tsx";
+import { Loading } from "@/components/kit/loading.tsx";
+import { SignIn, useSession } from "./scopes/auth/index.ts";
+import { intakeRoutes } from "./scopes/intake/index.ts";
+import { profileRoute, profileStartRoutes } from "./scopes/profiles/index.ts";
+import { SourceTextView } from "./screens/SourceTextView.tsx";
+import { TeamCosts } from "./screens/TeamCosts.tsx";
+import { TeamFlows } from "./screens/TeamFlows.tsx";
+import { TextbookScreen } from "./screens/TextbookScreen.tsx";
 import "./styles/tokens.css";
 
-// A failed call shows its message at once, and the page reads again only on a visit or a change.
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
-});
+// The map brings the LikeC4 component, which is large: only the Team page «Карта системы» loads it.
+const TeamMap = lazy(() => import("./screens/TeamMap.tsx").then((m) => ({ default: m.TeamMap })));
+
+// The route table: each scope gives its routes through its index.ts, and the shell draws them.
+const routes: RouteObject[] = [
+  ...profileStartRoutes,
+  {
+    element: <ShellRoute />,
+    children: [
+      { path: "/team/flows", element: <TeamFlows /> },
+      { path: "/team/costs", element: <TeamCosts /> },
+      {
+        path: "/team/map",
+        element: (
+          <Suspense fallback={<Loading />}>
+            <TeamMap />
+          </Suspense>
+        ),
+      },
+      profileRoute([
+        { path: "textbook", element: <TextbookScreen /> },
+        ...intakeRoutes,
+        { path: "sources/:sourceId", element: <SourceTextView /> },
+      ]),
+    ],
+  },
+];
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </QueryClientProvider>
+    <Providers>
+      <App routes={routes} useSession={useSession} signIn={<SignIn />} />
+    </Providers>
   </StrictMode>,
 );

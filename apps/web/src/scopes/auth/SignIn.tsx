@@ -4,7 +4,7 @@ import { Field, FieldLabel } from "@/components/ui/field.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Banner } from "@/components/kit/banner.tsx";
 import { CentredPage } from "@/components/kit/centred-page.tsx";
-import { authClient } from "../auth.ts";
+import { authClient } from "./auth.ts";
 
 export function SignIn() {
   const [mode, setMode] = useState<"signIn" | "signUp">("signIn");
