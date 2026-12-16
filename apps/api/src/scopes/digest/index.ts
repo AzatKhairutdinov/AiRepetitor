@@ -1,13 +1,5 @@
-export { digestShape, digestText, runCodeChecks, tableLines } from "./digest.ts";
-export {
-  type MaterialInput,
-  type SourceInput,
-  ask,
-  digestRules,
-  fill,
-  loadInput,
-  sourcesBlock,
-} from "./context.ts";
+export { digestText, tableLines } from "./digest.ts";
+export { ask, fill } from "./context.ts";
 export {
   METHODOLOGIST_MAX_TOKENS,
   checkDraft,
