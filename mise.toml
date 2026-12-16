@@ -17,6 +17,8 @@ rust = { version = "1.100.0", components = "rustfmt,clippy" }
 ], asset_pattern = "agnix-x86_64-unknown-linux-gnu.tar.gz" }
 betterleaks = "1.10.1"
 osv-scanner = "2.7.1"
+# Starts the check environment of .devcontainer/devcontainer.json (ADR 0013).
+"npm:@devcontainers/cli" = "0.92.0"
 
 [tasks.setup]
 description = "Install dependencies"
@@ -61,6 +63,27 @@ run = [
   "bash apps/worker/scripts/install-pdfium.sh",
   "cargo test --manifest-path apps/worker/Cargo.toml --locked",
 ]
+
+# The full check in the workspace image, as CI and the pipeline agents run it (ADR 0013).
+# Checks a commit, not the working tree: commit first. Default: HEAD.
+[tasks."check:container"]
+description = "Everything CI runs, inside the workspace image"
+usage = 'arg "[ref]" default="HEAD" help="The commit or branch to check"'
+run = """
+set -euo pipefail
+sha=$(git rev-parse --verify "${usage_ref}^{commit}")
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/airepetitor"
+dir="$cache/check"
+export PNPM_STORE_DIR="$cache/pnpm-store"
+mkdir -p "$PNPM_STORE_DIR"
+[ -d "$dir/.git" ] || git clone --quiet --no-checkout "$PWD" "$dir"
+git -C "$dir" fetch --quiet "$PWD" "$sha"
+git -C "$dir" checkout --quiet --force --detach "$sha"
+git -C "$dir" clean -fdq
+echo "check:container: $(git -C "$dir" log --oneline -1)"
+devcontainer up --workspace-folder "$dir" >/dev/null
+devcontainer exec --workspace-folder "$dir" --remote-env CI=true bash -lc 'pnpm install --frozen-lockfile && mise run check'
+"""
 
 [tasks.fix]
 description = "Apply autofixes"
