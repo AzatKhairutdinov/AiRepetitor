@@ -35,10 +35,23 @@ export interface Env {
    * a variable, so a deployment cannot set it. Without it, the real slow hash runs.
    */
   TEST_PASSWORD_HASH?: PasswordHash;
-  /** R2 S3 API credentials. When all are set, links point at R2 directly; otherwise at the local storage route. */
+  /**
+   * An S3-compatible file server (Garage, R2, AWS S3). When the endpoint and both keys are set,
+   * links and file reads, checks and deletes go to it; otherwise to the R2 binding and the local
+   * storage route.
+   */
+  S3_ENDPOINT?: string;
+  /** Where the browser reaches the server; defaults to S3_ENDPOINT, which the API and the worker use. */
+  S3_PUBLIC_ENDPOINT?: string;
+  /** Signing region; defaults to "auto", which R2 takes. */
+  S3_REGION?: string;
+  /** Bucket; defaults to the bucket bound as FILES in wrangler.toml. */
+  S3_BUCKET?: string;
+  S3_ACCESS_KEY_ID?: string;
+  S3_SECRET_ACCESS_KEY?: string;
+  /** The older names of the S3 settings for R2. Each one fills the S3 setting that is not set. */
   R2_ACCOUNT_ID?: string;
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;
-  /** Bucket for the S3 API links; defaults to the bucket bound as FILES in wrangler.toml. */
   R2_BUCKET?: string;
 }

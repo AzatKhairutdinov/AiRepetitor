@@ -32,7 +32,7 @@ import {
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { instanceId } from "../../shared/instanceId.ts";
-import type { Storage } from "../../shared/storage.ts";
+import { objectStoreFor, type Storage } from "../../shared/storage.ts";
 import { startQueuedMaterials } from "../orchestration/index.ts";
 
 /** A write link outlives a slow 1 GB upload. */
@@ -227,8 +227,9 @@ export async function confirmUpload(
   if (row.status !== "uploading") return { ok: true, material: await withSources(d, row) };
 
   const sources = await d.select().from(source).where(eq(source.materialId, materialId));
+  const store = objectStoreFor(env);
   for (const s of sources) {
-    const object = await env.FILES.head(s.originalKey);
+    const object = await store.head(s.originalKey);
     if (!object || object.size !== s.size) {
       return {
         ok: false,

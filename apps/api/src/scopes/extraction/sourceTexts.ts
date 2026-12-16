@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/d1";
 import type { SourceText } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { material, profile, source, sourceText } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
+import { objectStoreFor } from "../../shared/storage.ts";
 
 const db = (env: Env) => drizzle(env.DB);
 
@@ -26,8 +27,8 @@ export async function getSourceText(
     .innerJoin(profile, eq(profile.id, material.profileId))
     .where(and(eq(source.id, sourceId), eq(profile.userId, userId)));
   if (!row) return null;
-  const object = await env.FILES.get(row.textKey);
-  if (!object) return null;
+  const markdown = await objectStoreFor(env).readText(row.textKey);
+  if (markdown === null) return null;
   const { textKey: _key, ...rest } = row;
-  return { ...rest, markdown: await object.text() };
+  return { ...rest, markdown };
 }
