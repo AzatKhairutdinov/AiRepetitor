@@ -164,7 +164,7 @@ Do not delete `prod.env`: its `BETTER_AUTH_SECRET` signs sessions and file links
 Learners open `https://repetitor.local`. The name comes from the Mac's own computer name, and macOS announces it with Bonjour. No script of ours does it.
 
 1. Set the name once with `sudo scutil --set LocalHostName repetitor`. Check it with `scutil --get LocalHostName`. If another device on the network already uses `repetitor`, macOS adds a number to the name. Then rename one of them.
-2. In `~/.config/airepetitor/prod.env`, set `BETTER_AUTH_URL=https://repetitor.local` and `BETTER_AUTH_TRUSTED_ORIGINS=https://repetitor.local`.
+2. In `~/.config/airepetitor/prod.env`, set `BETTER_AUTH_URL=https://repetitor.local` and `BETTER_AUTH_TRUSTED_ORIGINS=https://repetitor.local,http://repetitor.local`. The second address is needed because `wrangler dev` behind Caddy hands the sign-in an `http` origin; no page is served over `http`, Caddy redirects it.
 3. Run `mise run prod:up` to apply the change.
 
 The certificate names only `repetitor.local`, so an address with the network number gives a certificate warning. A device must find the name with Bonjour; iPhones, iPads, Macs and recent Windows and Android do.
