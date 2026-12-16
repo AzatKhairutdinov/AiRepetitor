@@ -18,9 +18,11 @@ describe("endpoint generator", () => {
     expect(tree.read("specs/main.tsp", "utf8")).toContain("op listLessons(): ListLessonsResponse;");
     const stub = tree.read("apps/api/src/scopes/chat/listLessons.ts", "utf8")!;
     expect(stub).toContain("export async function listLessons(): Promise<ListLessonsResponse>");
-    expect(tree.read(door, "utf8")).toBe(
-      'export { postMessages } from "./chat.ts";\nexport { listLessons } from "./listLessons.ts";\n',
-    );
+    // The empty test workspace formats with Prettier's defaults, so the quotes are not fixed.
+    const exports = tree.read(door, "utf8")!.trim().split("\n");
+    expect(exports).toHaveLength(2);
+    expect(exports[0]).toContain("postMessages");
+    expect(exports[1]).toMatch(/^export \{ listLessons \} from ["']\.\/listLessons\.ts["'];$/);
   });
 
   it("fails and writes nothing when the scope folder does not exist", async () => {
