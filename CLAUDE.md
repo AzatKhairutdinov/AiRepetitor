@@ -27,6 +27,10 @@ Work arrives as a task of the delivery pipeline. A task carries its decisions; m
 
 Commit on the task's branch; the pipeline pushes, opens the pull request, runs CI and merges. Never push to `main`. See `.claude/rules/git-workflow.md`.
 
+## Environments and production
+
+- Production runs on the owner's Mac; a merge into `main` reaches it through published images and Watchtower. Read `.claude/rules/production.md` before anything that touches production, and `.claude/rules/environments.md` for which command touches which environment.
+
 ## Security
 
 - `mise run check` scans git history for secrets (Betterleaks). Keep secrets in `.dev.vars` or Wrangler secrets, never in tracked files.
