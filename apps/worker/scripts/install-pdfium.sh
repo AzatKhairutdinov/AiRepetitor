@@ -23,7 +23,8 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 echo "downloading pdfium $release ($asset)…"
-curl -fsSL -o "$tmp/pdfium.tgz" \
+# Retries cover a passing 5xx of GitHub releases (a 504 failed CI on 2026-12-16).
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o "$tmp/pdfium.tgz" \
   "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F$release/pdfium-$asset.tgz"
 echo "$sha  $tmp/pdfium.tgz" | shasum -a 256 -c - >/dev/null
 tar -xzf "$tmp/pdfium.tgz" -C "$tmp" "lib/$lib"
