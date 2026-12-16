@@ -217,14 +217,21 @@ describe("AppShell", () => {
     }
     return found;
   };
-  const handlers = (match: (e: ReactElement<Record<string, unknown>>) => boolean, onTeamIntent: () => void) => {
+  const handlers = (
+    match: (e: ReactElement<Record<string, unknown>>) => boolean,
+    onTeamIntent: () => void,
+  ) => {
     const tree = elements(AppShell({ team: true, onTeamIntent, children: "экран" }));
     return tree.find(match)?.props as { onPointerEnter: () => void; onFocus: () => void };
   };
 
   it.each([
     ["the Team menu", "/team", (e: ReactElement) => e.type === NavigationMenuTrigger],
-    ["the link «Карта системы»", "/team/map", (e: ReactElement) => (e.props as { to?: string }).to === "/team/map"],
+    [
+      "the link «Карта системы»",
+      "/team/map",
+      (e: ReactElement) => (e.props as { to?: string }).to === "/team/map",
+    ],
   ])("reports the pointer and the focus on %s, so its page can load early", (_name, to, match) => {
     const onTeamIntent = vi.fn();
     const props = handlers(match, onTeamIntent);

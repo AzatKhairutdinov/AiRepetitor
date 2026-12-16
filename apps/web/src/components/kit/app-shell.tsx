@@ -68,16 +68,24 @@ function AppShell({
                   <NavigationMenuTrigger {...intent("/team")}>Команда</NavigationMenuTrigger>
                   <NavigationMenuContent>
                     <NavigationMenuLink asChild>
-                      <Link to="/team/flows" {...intent("/team/flows")}>Схемы процессов</Link>
+                      <Link to="/team/flows" {...intent("/team/flows")}>
+                        Схемы процессов
+                      </Link>
                     </NavigationMenuLink>
                     <NavigationMenuLink asChild>
-                      <Link to="/team/costs" {...intent("/team/costs")}>Цена обработки</Link>
+                      <Link to="/team/costs" {...intent("/team/costs")}>
+                        Цена обработки
+                      </Link>
                     </NavigationMenuLink>
                     <NavigationMenuLink asChild>
-                      <Link to="/team/map" {...intent("/team/map")}>Карта системы</Link>
+                      <Link to="/team/map" {...intent("/team/map")}>
+                        Карта системы
+                      </Link>
                     </NavigationMenuLink>
                     <NavigationMenuLink asChild>
-                      <Link to="/team/settings" {...intent("/team/settings")}>Настройки</Link>
+                      <Link to="/team/settings" {...intent("/team/settings")}>
+                        Настройки
+                      </Link>
                     </NavigationMenuLink>
                   </NavigationMenuContent>
                 </NavigationMenuItem>
