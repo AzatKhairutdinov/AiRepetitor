@@ -81,6 +81,29 @@ lychee --config lychee.toml --offline --include-fragments --no-progress '**/*.md
 pnpm nx affected -t check --base="$base" --parallel=1
 """
 
+# Needs Docker, which the workspace image has not, so `check` cannot run it; the operator's CI job does.
+# The real Caddy and the real Garage in a throwaway network, and the storage service of the API that
+# signs links for them (ADR 0014). Run `mise run setup` first. The stack is always removed at the end.
+[tasks."check:s3-stack"]
+description = "Check file links against the real proxy and the real file store (needs Docker)"
+run = """
+set -eu
+# New keys for each run, so no key is in the repository. Garage wants GK and 24 hex digits, and 64 hex digits.
+GARAGE_RPC_SECRET=$(openssl rand -hex 32)
+S3_ACCESS_KEY_ID="GK$(openssl rand -hex 12)"
+S3_SECRET_ACCESS_KEY=$(openssl rand -hex 32)
+export GARAGE_RPC_SECRET S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY
+compose="docker compose -f deploy/compose.s3-check.yaml"
+trap '$compose down --volumes --remove-orphans' EXIT
+$compose build garage-init
+status=0
+$compose run --rm -T check || status=$?
+if [ "$status" -ne 0 ]; then
+  $compose logs --no-color --tail 50 garage caddy || true
+fi
+exit "$status"
+"""
+
 # Manual: links to outside sites need the network. Not part of `check` and not scheduled.
 [tasks."check:links-external"]
 description = "Test links to outside sites (needs the network)"
