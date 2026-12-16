@@ -4,7 +4,7 @@ Work arrives as a task of the delivery pipeline. A task carries its decisions; m
 
 ## Quality gates and generated code
 
-- One check command: `mise run check`. Fix with `mise run fix`. `mise run check:container` runs it in the workspace image, as CI and the agents do (ADR 0013). Regenerate contract code with `mise run generate`.
+- Agents run the quick check `mise run check:affected [base]` before they finish (ADR 0016). CI and the merge run the full `mise run check`. `mise run check:links-external` tests links to outside sites and is manual. Fix with `mise run fix`. `mise run check:container` runs the full check in the workspace image, as CI does (ADR 0013). Regenerate contract code with `mise run generate`.
 - `libs/contract/**` is generated from `specs/*.tsp`; never hand-edit. See `.claude/rules/`.
 - When a check fails, fix the code. Ask a human before disabling a lint rule or loosening a check.
 - Scaffold with Nx generators: `pnpm nx g @airepetitor/workspace-plugin:<endpoint|app-api|app-web>`. The `endpoint` generator needs `--scope=<scope>`, an existing scope folder of `apps/api/src/scopes`.
@@ -26,6 +26,10 @@ Work arrives as a task of the delivery pipeline. A task carries its decisions; m
 ## Git workflow
 
 Commit on the task's branch; the pipeline pushes, opens the pull request, runs CI and merges. Never push to `main`. See `.claude/rules/git-workflow.md`.
+
+## Delivery pipeline
+
+- The pipeline's workspace and agent hub settings are files in `pipeline/`; how to apply them and what a new install needs is in `.claude/rules/delivery-pipeline.md`.
 
 ## Environments and production
 

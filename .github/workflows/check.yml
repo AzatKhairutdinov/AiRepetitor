@@ -43,12 +43,23 @@ jobs:
         with:
           # The npm backend needs the Node of mise.toml.
           install_args: node npm:@devcontainers/cli
-      - name: mise run check (in the workspace devcontainer, ADR 0013)
+      # The Nx cache of the quick check (ADR 0016): a new key for every commit, so each run saves what
+      # it computed, and the newest earlier cache to start from.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .nx/cache
+          key: nx-${{ runner.os }}-${{ github.sha }}
+          restore-keys: nx-${{ runner.os }}-
+      # A pull request into a request branch (a task of the pipeline) gets the quick check of what it
+      # touched; a pull request into main and a push to main get the full check (ADR 0016).
+      - name: mise run check or check:affected (in the workspace devcontainer, ADR 0013)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PNPM_STORE_DIR: ${{ runner.temp }}/pnpm-store
+          CHECK: ${{ github.event_name == 'pull_request' && github.base_ref != 'main' && format('check:affected {0}', github.event.pull_request.base.sha) || 'check' }}
         run: |
           mkdir -p "$PNPM_STORE_DIR"
+          echo "running: mise run $CHECK"
           devcontainer up --workspace-folder .
           devcontainer exec --workspace-folder . --remote-env "GITHUB_TOKEN=$GITHUB_TOKEN" --remote-env CI=true \
-            bash -lc 'pnpm install --frozen-lockfile && mise run check'
+            bash -lc "pnpm install --frozen-lockfile && mise run $CHECK"

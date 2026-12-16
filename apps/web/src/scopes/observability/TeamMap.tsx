@@ -1,12 +1,14 @@
 import { useTeamListFlows } from "@airepetitor/contract/react-query";
 import { type LikeC4ViewId, ReactLikeC4 } from "likec4:react";
 import type { DiagramApi } from "likec4/react";
-import { useRef, useState } from "react";
+import { type ComponentProps, useCallback, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { ListPage } from "@/components/kit/list-page.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
+
+type MapProps = ComponentProps<typeof ReactLikeC4>;
 
 /** The engineering view is the only view of «Инженерия»; every other view of the model is «Бизнес». */
 const ENGINEERING_VIEW = "engineering";
@@ -24,6 +26,22 @@ export function TeamMap() {
   const [viewId, setViewId] = useState<string>(BUSINESS_VIEW);
   // The cards open from a click on the canvas, through the diagram's own interface.
   const diagram = useRef<DiagramApi | null>(null);
+  // The callbacks keep their identity between renders, so a switch of the section does not make the
+  // diagram take them for new ones.
+  const onNavigateTo = useCallback<NonNullable<MapProps["onNavigateTo"]>>(
+    (id) => setViewId(id),
+    [],
+  );
+  const onInitialized = useCallback<NonNullable<MapProps["onInitialized"]>>((init) => {
+    diagram.current = init.diagram;
+  }, []);
+  const onNodeClick = useCallback<NonNullable<MapProps["onNodeClick"]>>((node) => {
+    if (node.modelRef) diagram.current?.openElementDetails(node.modelRef);
+  }, []);
+  const onEdgeClick = useCallback<NonNullable<MapProps["onEdgeClick"]>>(
+    (edge) => diagram.current?.openRelationshipDetails(edge.id),
+    [],
+  );
 
   if (isError || (res && res.status !== 200))
     return (
@@ -64,14 +82,10 @@ export function TeamMap() {
       <div className="h-160 overflow-hidden rounded-lg border border-border">
         <ReactLikeC4
           viewId={viewId as LikeC4ViewId}
-          onNavigateTo={(id) => setViewId(id)}
-          onInitialized={(init) => {
-            diagram.current = init.diagram;
-          }}
-          onNodeClick={(node) => {
-            if (node.modelRef) diagram.current?.openElementDetails(node.modelRef);
-          }}
-          onEdgeClick={(edge) => diagram.current?.openRelationshipDetails(edge.id)}
+          onNavigateTo={onNavigateTo}
+          onInitialized={onInitialized}
+          onNodeClick={onNodeClick}
+          onEdgeClick={onEdgeClick}
           enableElementDetails
           enableRelationshipDetails
           enableRelationshipBrowser

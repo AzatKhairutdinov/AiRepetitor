@@ -21,14 +21,16 @@ mise run worker     # extraction worker; recordings need ffmpeg in PATH
 
 ## Everyday commands
 
-| Command                | What it does                                              |
-| ---------------------- | --------------------------------------------------------- |
-| `mise run check`       | Every gate CI runs (lint, types, tests, builds, security) |
-| `mise run fix`         | Apply autofixes                                           |
-| `mise run generate`    | Regenerate `libs/contract` from `specs/*.tsp`             |
-| `mise run db:generate` | New SQL migration from `apps/api/src/db/schema.ts`        |
-| `mise run db:reset`    | Wipe and re-create the local database                     |
-| `mise run security`    | Scan the lockfile for known vulnerabilities               |
+| Command                         | What it does                                                          |
+| ------------------------------- | --------------------------------------------------------------------- |
+| `mise run check`                | Every gate CI runs (lint, types, tests, builds, security)             |
+| `mise run check:affected`       | Quick check for agents: cheap linters, heavy checks of touched parts  |
+| `mise run check:links-external` | Test links to outside sites (needs the network; manual, not in check) |
+| `mise run fix`                  | Apply autofixes                                                       |
+| `mise run generate`             | Regenerate `libs/contract` from `specs/*.tsp`                         |
+| `mise run db:generate`          | New SQL migration from `apps/api/src/db/schema.ts`                    |
+| `mise run db:reset`             | Wipe and re-create the local database                                 |
+| `mise run security`             | Scan the lockfile for known vulnerabilities                           |
 
 ## Layout
 
@@ -50,7 +52,7 @@ Work happens on branches and pull requests; see `.claude/rules/git-workflow.md`.
 
 Work on AiRepetitor arrives as requests through the Polymath pipeline: the operator files a request with the `/new-request` command, and agents write the code and tests, review them and merge.
 
-The pipeline's agents work in a dedicated workspace image, built from `.devcontainer/workspace.Dockerfile`, and run the full `mise run check` in it; `docs/adr/0007-workspace-image.md` explains why the image exists.
+The pipeline's agents work in a dedicated workspace image, built from `.devcontainer/workspace.Dockerfile`, and run the quick `mise run check:affected` in it before they finish; `docs/adr/0007-workspace-image.md` explains why the image exists. CI and the merge run the full `mise run check` ([ADR 0016](docs/adr/0016-quick-check.md)).
 
 The full `mise run check` scans the git history for secrets (Betterleaks). Keep secrets only in `.dev.vars` or in Wrangler secrets, never in tracked files.
 
@@ -58,7 +60,7 @@ The full `mise run check` scans the git history for secrets (Betterleaks). Keep 
 
 ## Продакшн
 
-Production runs on the product owner's Mac with Docker Compose. It serves the web app and the API together, with no Cloudflare account and no domain. The reasons are in `docs/adr/0009-production-on-the-owners-mac.md`. The compose file is `deploy/compose.yaml`. It starts five services: HTTPS in front (Caddy), the app (web and API), the worker, the updater (Watchtower) and the backup service.
+Production runs on the product owner's Mac with Docker Compose. It serves the web app and the API together, with no Cloudflare account and no domain. The reasons are in `docs/adr/0009-production-on-the-owners-mac.md`. The compose file is `deploy/compose.yaml`. It starts six services: HTTPS in front (Caddy), the app (web and API), the worker, the file storage (Garage), the updater (Watchtower) and the backup service. A seventh, `garage-init`, runs once and stops.
 
 **Address:** `https://repetitor.local` on the same Wi-Fi. See "Адрес" and "HTTPS" below.
 
@@ -74,11 +76,11 @@ Production runs on the product owner's Mac with Docker Compose. It serves the we
    chmod 600 ~/.config/airepetitor/prod.env
    ```
 
-3. Fill in `~/.config/airepetitor/prod.env`. Make `BETTER_AUTH_SECRET` and `WORKER_TOKEN` with `openssl rand -hex 32`. Take `DEEPINFRA_API_KEY` from your DeepInfra account. Set `BETTER_AUTH_URL` and `BETTER_AUTH_TRUSTED_ORIGINS` as the section "Адрес" says.
+3. Fill in `~/.config/airepetitor/prod.env`. Make `BETTER_AUTH_SECRET` and `WORKER_TOKEN` with `openssl rand -hex 32`. Take `DEEPINFRA_API_KEY` from your DeepInfra account. Set `BETTER_AUTH_URL` and `BETTER_AUTH_TRUSTED_ORIGINS` as the section "Адрес" says. For the file storage, make three more secrets: `GARAGE_RPC_SECRET` and `S3_SECRET_ACCESS_KEY` with `openssl rand -hex 32`, and `S3_ACCESS_KEY_ID` with `echo "GK$(openssl rand -hex 12)"`. Leave `S3_ENDPOINT` and `S3_PUBLIC_ENDPOINT` empty for now (see "Where things live").
 
 4. Start production with `mise run prod:up`. Docker pulls the images, which takes a few minutes the first time.
 
-5. Check it with `mise run prod:status`. When the app is "healthy", open the address and create the first account.
+5. Check it with `mise run prod:status`. When the app is "healthy", open the address and create the first account. Garage must be "healthy" too, and `garage-init` must have exited with code 0. On the first start Docker builds the small image of `garage-init`.
 
 The images are `ghcr.io/azatkhairutdinov/airepetitor-app` and `ghcr.io/azatkhairutdinov/airepetitor-worker`. They are public, so no login is needed. The tags are `main` (the newest) and `sha-<commit>`. `.github/workflows/publish.yml` builds and pushes both after the `check` of a `main` commit is green.
 
@@ -87,7 +89,7 @@ The images are `ghcr.io/azatkhairutdinov/airepetitor-app` and `ghcr.io/azatkhair
 - `mise run prod:up` starts production, or applies a changed `prod.env` or compose file. It is safe to run again.
 - `mise run prod:status` shows the services and the answer of the health check at `https://repetitor.local/health`.
 - `mise run prod:logs` shows the last 100 lines of every service and follows new lines.
-- `docker compose -f deploy/compose.yaml logs -f app` follows the log of one service (`app`, `worker`, `watchtower` or `backup`).
+- `docker compose -f deploy/compose.yaml logs -f app` follows the log of one service (`app`, `worker`, `garage`, `garage-init`, `watchtower` or `backup`).
 - `docker compose -f deploy/compose.yaml down` stops production. The data stays in the volume.
 
 ### Automatic update
@@ -118,39 +120,86 @@ docker compose -f deploy/compose.yaml exec -w /app/apps/api app /app/node_module
 
 ### Restore of a copy
 
-Every day at 03:15 the backup service writes `airepetitor-<time>.tar.gz` into `~/Backups/airepetitor` and keeps the 14 newest days. For the seconds of the copy it stops the app.
+Every day at 03:15 the backup service writes `airepetitor-<time>.tar.gz` into `~/Backups/airepetitor` and keeps the 14 newest days. For the seconds of the copy it stops the app and Garage.
 
 1. List the copies with `ls ~/Backups/airepetitor`.
 
-2. Stop the app and the worker with `docker compose -f deploy/compose.yaml stop app worker`.
+2. Stop the app, the worker and Garage with `docker compose -f deploy/compose.yaml stop app worker garage`.
 
 3. Put the copy back. Replace the name in `ARCHIVE`. The command first saves the data it replaces as `before-restore-<time>.tar.gz` in the same folder. Remove that file yourself when you no longer need it.
 
    ```sh
    docker run --rm -e ARCHIVE=airepetitor-<time>.tar.gz \
-     -v airepetitor-data:/data -v ~/Backups/airepetitor:/archive \
+     -v airepetitor-data:/data -v airepetitor-s3:/s3 -v ~/Backups/airepetitor:/archive \
      --entrypoint sh offen/docker-volume-backup:v2.43.0 -c '
        set -e
-       tar -czf "/archive/before-restore-$(date +%Y-%m-%dT%H-%M-%S).tar.gz" -C /data .
+       tar -czf "/archive/before-restore-$(date +%Y-%m-%dT%H-%M-%S).tar.gz" -C / data s3
        mkdir /tmp/copy && tar -xzf "/archive/$ARCHIVE" -C /tmp/copy
        find /data -mindepth 1 -delete
        cp -a /tmp/copy/backup/data/. /data/
-       chown -R 10001:10001 /data'
+       chown -R 10001:10001 /data
+       if [ -d /tmp/copy/backup/s3 ]; then
+         find /s3 -mindepth 1 -delete
+         cp -a /tmp/copy/backup/s3/. /s3/
+       fi'
    ```
 
 4. Start production with `mise run prod:up`, then check `mise run prod:status`.
 
-The copy holds the databases and the uploaded files, not the state of running workflows. It also holds the HTTPS authority in `backup/caddy-data`. The command above leaves the authority alone. Restore it only if the volume `airepetitor-caddy-data` is lost; otherwise every device must trust a new one.
+The copy holds the databases and the uploaded files, not the state of running workflows. The command above puts back the volume `airepetitor-data` (`backup/data`) and the volume `airepetitor-s3` (`backup/s3`, the files in Garage). A copy made before Garage has no `backup/s3`, and the command then leaves `airepetitor-s3` as it is. It also holds the HTTPS authority in `backup/caddy-data`. The command above leaves the authority alone. Restore it only if the volume `airepetitor-caddy-data` is lost; otherwise every device must trust a new one.
 
 ### Where things live
 
-- **Data (databases and files):** the Docker volume `airepetitor-data`, with `v3/d1` and `v3/r2` inside.
+- **Databases:** the Docker volume `airepetitor-data`, with `v3/d1` inside.
+- **Files of Materials:** Garage, the S3-compatible file storage ([ADR 0014](docs/adr/0014-garage-file-storage.md)), in the Docker volume `airepetitor-s3`. The browser reaches it through `https://repetitor.local/s3`; no other port is open, and a request without a valid signature gets 403. Check it with `curl -s -o /dev/null -w '%{http_code}\n' https://repetitor.local/s3/airepetitor-files/x`, which prints 403.
+- **Files stored before Garage:** the folder `v3/r2` of the volume `airepetitor-data`. The app keeps using it until `S3_ENDPOINT` and `S3_PUBLIC_ENDPOINT` are set in `prod.env` (`http://garage:3900` and `https://repetitor.local/s3`). Move those files into Garage first, as "Moving the old files to Garage" below says: after the switch the app reads and writes only Garage.
 - **HTTPS authority and certificates:** the Docker volume `airepetitor-caddy-data`.
 - **Daily copies:** `~/Backups/airepetitor`. To use another folder, set `BACKUP_DIR` when you run `mise run prod:up`.
 - **Secrets:** `~/.config/airepetitor/prod.env`. Never put it in the repository.
 - **Logs:** inside Docker. Read them with `mise run prod:logs`.
 
-Do not delete `prod.env`: its `BETTER_AUTH_SECRET` signs sessions and file links, and a new one logs everybody out. Do not run `docker volume rm airepetitor-data`: it deletes the data. Do not remove the volume `airepetitor-caddy-data` either: every device would have to trust a new authority.
+Do not delete `prod.env`: its `BETTER_AUTH_SECRET` signs sessions and file links, and a new one logs everybody out. Do not run `docker volume rm airepetitor-data` or `docker volume rm airepetitor-s3`: they delete the data and the files. Do not remove the volume `airepetitor-caddy-data` either: every device would have to trust a new authority.
+
+### Moving the old files to Garage
+
+Do this once, to keep the Materials that were uploaded before Garage. It uses ready tools only: `wrangler` reads each file out of the old folder `v3/r2`, and the official `amazon/aws-cli` image puts it into Garage. Nothing changes or deletes the old folder. On the owner's Mac this was done on 2026-12-16 (12 files).
+
+1. Check that Garage is "healthy" and that `garage-init` exited with code 0 (`mise run prod:status`). Make a copy (`docker compose -f deploy/compose.yaml exec -T backup backup`) and stop the app and the worker (`docker compose -f deploy/compose.yaml stop app worker`).
+
+2. List the keys of the files from the database with `wrangler`, turn them into lines with `jq`, and read each file into a scratch folder `$DIR` (any empty folder, mode 777):
+
+   ```sh
+   IMG=$(docker inspect -f '{{.Config.Image}}' airepetitor-app-1)
+   docker run --rm --entrypoint sh -v airepetitor-data:/data "$IMG" -c 'cd /app/apps/api && /app/node_modules/.bin/wrangler d1 execute DB --local --persist-to /data --config wrangler.prod.toml --json --command "select original_key k, mime_type m from source union all select text_key, null from source_text where text_key is not null union all select audio_key, null from source_text where audio_key is not null"' > "$DIR/keys.json"
+   jq -r '.[0].results[] | [.k, (.m // "")] | @tsv' "$DIR/keys.json" > "$DIR/keys.tsv"
+   docker run --rm --entrypoint sh -v airepetitor-data:/data -v "$DIR":/out "$IMG" -c '
+     cd /app/apps/api
+     while IFS="$(printf "\t")" read -r k m; do
+       mkdir -p "/out/files/$(dirname "$k")"
+       /app/node_modules/.bin/wrangler r2 object get "airepetitor-files/$k" --local --persist-to /data --config wrangler.prod.toml --file "/out/files/$k" >/dev/null || echo "missing $k"
+     done < /out/keys.tsv'
+   ```
+
+   A `missing` key belongs to an upload that never finished; it has no file. Delete its empty file from `$DIR/files`.
+
+3. Put the files into Garage with the key of `prod.env`. Garage 1.0 refuses the checksums newer `aws-cli` sends by default, so ask for them only when required:
+
+   ```sh
+   docker run --rm --network airepetitor_default --env-file ~/.config/airepetitor/prod.env \
+     -e AWS_REQUEST_CHECKSUM_CALCULATION=when_required -e AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
+     -v "$DIR":/in:ro --entrypoint bash amazon/aws-cli:2.32.0 -c '
+       export AWS_ACCESS_KEY_ID="$S3_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$S3_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION="$S3_REGION"
+       while IFS="$(printf "	")" read -r k m; do [ -s "/in/files/$k" ] || continue
+         aws s3 cp "/in/files/$k" "s3://$S3_BUCKET/$k" --endpoint-url http://garage:3900 ${m:+--content-type "$m"} --only-show-errors
+       done < /in/keys.tsv
+       aws s3 ls "s3://$S3_BUCKET/" --recursive --endpoint-url http://garage:3900 --summarize | tail -2'
+   ```
+
+   Compare the total size with the size of `$DIR/files`.
+
+4. In `~/.config/airepetitor/prod.env`, set `S3_ENDPOINT=http://garage:3900` and `S3_PUBLIC_ENDPOINT=https://repetitor.local/s3`. Start production with `mise run prod:up`, then check `mise run prod:status`, and open the Materials.
+
+Keep the old folder `v3/r2` until you are sure that the Materials work. Nothing deletes it.
 
 ### What the Mac needs
 

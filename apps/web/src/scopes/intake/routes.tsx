@@ -1,5 +1,10 @@
+import { lazy } from "react";
 import type { RouteObject } from "react-router";
-import { MaterialCard } from "./MaterialCard.tsx";
+
+// The card loads when opened, not in the first load; the Profile menu shows «Загрузка…» meanwhile.
+const MaterialCard = lazy(() =>
+  import("./MaterialCard.tsx").then((m) => ({ default: m.MaterialCard })),
+);
 
 /** The screens of intake, drawn inside the Profile menu. */
 export const intakeRoutes: RouteObject[] = [

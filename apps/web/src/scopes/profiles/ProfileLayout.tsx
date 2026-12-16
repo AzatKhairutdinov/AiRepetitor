@@ -2,7 +2,7 @@ import {
   useProfileMaterialsListMaterials,
   useProfilesGetProfile,
 } from "@airepetitor/contract/react-query";
-import { useCallback, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useParams } from "react-router";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
@@ -76,7 +76,9 @@ export function ProfileLayout() {
           )}
         </Section>
       </nav>
-      <Outlet context={context} />
+      <Suspense fallback={<Loading />}>
+        <Outlet context={context} />
+      </Suspense>
       {uploading && (
         <UploadDialog
           profileId={profile.id}

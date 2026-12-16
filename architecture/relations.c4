@@ -28,7 +28,7 @@ model {
   teamConsole.teamAccess -> betterAuth 'проверяет роль Команды'
 
   // Приём и Обработка
-  learnerApp.intake -> cloudflare.r2 'выдаёт ссылки для записи файлов'
+  learnerApp.intake -> s3Storage 'выдаёт ссылки для записи файлов'
   learnerApp.intake -> learnerApp.orchestration 'ставит Материал в очередь'
   learnerApp.orchestration -> learnerApp.extraction 'ждёт текст исходников'
   learnerApp.orchestration -> learnerApp.digest 'просит написать Конспект'
@@ -36,7 +36,7 @@ model {
   learnerApp.orchestration -> learnerApp.chat 'просит сообщить Ученику'
 
   // Извлечение текста
-  learnerApp.extraction -> cloudflare.r2 'читает оригиналы, пишет тексты'
+  learnerApp.extraction -> s3Storage 'читает оригиналы, пишет тексты'
   learnerApp.extraction -> xberg 'читает документы'
   learnerApp.extraction -> pdfium 'читает PDF'
   learnerApp.extraction -> ffmpeg 'берёт звук из записей'
@@ -55,7 +55,7 @@ model {
   learnerApp.chat -> teamConsole.playbook 'берёт инструкции и готовые реплики'
 
   // Жизненный цикл данных
-  learnerApp.lifecycle -> cloudflare.r2 'стирает оригиналы'
+  learnerApp.lifecycle -> s3Storage 'стирает оригиналы'
 
   // Консоль Команды
   teamConsole.observability -> sharedCore 'читает машины и журнал переходов'

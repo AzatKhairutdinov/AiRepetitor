@@ -131,6 +131,23 @@ export const MaterialsRetryMaterialResponse = zod.object({
 })
 
 
+export const MaterialsSignUploadParams = zod.object({
+  "materialId": zod.string(),
+  "sourceId": zod.string()
+})
+
+export const MaterialsSignUploadBody = zod.object({
+  "operation": zod.enum(['create', 'listParts', 'uploadPart', 'complete', 'abort']).describe('The call of an upload in parts that the browser asks the API to sign.'),
+  "uploadId": zod.string().optional().describe('Every operation but «create».'),
+  "partNumber": zod.int().optional().describe('The operation «uploadPart» only, from 1.')
+})
+
+export const MaterialsSignUploadResponse = zod.object({
+  "url": zod.string(),
+  "headers": zod.record(zod.string(), zod.string())
+}).describe('A signed call to the storage: the browser sends its request to the url with these headers.')
+
+
 export const MaterialsGetTextbookEntriesParams = zod.object({
   "materialId": zod.string()
 })
@@ -252,7 +269,8 @@ export const ProfileMaterialsCreateMaterialResponse = zod.object({
   "uploads": zod.array(zod.object({
   "sourceId": zod.string(),
   "url": zod.string(),
-  "headers": zod.record(zod.string(), zod.string()).describe('Headers the PUT must carry.')
+  "headers": zod.record(zod.string(), zod.string()).describe('Headers the PUT must carry.'),
+  "multipart": zod.boolean().describe('True when the storage takes a file in parts: the browser sends a big file through the signed\ncalls of «signUpload». False when one PUT to the link is the only way (the local storage).')
 }).describe('Where the browser PUTs one file.'))
 })
 

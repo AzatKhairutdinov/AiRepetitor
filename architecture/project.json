@@ -1,0 +1,12 @@
+{
+  "name": "architecture",
+  "targets": {
+    "check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": ["pnpm run architecture:validate"],
+        "cwd": "{workspaceRoot}"
+      }
+    }
+  }
+}

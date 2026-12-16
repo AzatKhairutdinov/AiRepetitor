@@ -5,6 +5,18 @@
     "build": {
       "command": "wrangler deploy --dry-run --outdir dist",
       "options": { "cwd": "apps/api" }
+    },
+    "check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": [
+          "pnpm exec tsc -p apps/api",
+          "cd apps/api && pnpm exec wrangler deploy --dry-run --outdir dist",
+          "pnpm exec vitest run --passWithNoTests apps/api/"
+        ],
+        "parallel": false,
+        "cwd": "{workspaceRoot}"
+      }
     }
   }
 }

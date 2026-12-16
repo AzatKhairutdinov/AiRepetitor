@@ -1,0 +1,5 @@
+# Cloudflare Workers static assets read this file from the build. Vite writes every file with a
+# hash in its name to /assets, so a new release gets new names and an old copy can stay for a year.
+# The page (index.html) has no rule here: it keeps the default, so a new release shows at once.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

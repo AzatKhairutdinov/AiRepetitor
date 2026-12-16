@@ -96,7 +96,7 @@ model {
 
   // Приложения и библиотеки обращаются к внешним модулям.
   apiApp -> cloudflare.d1 'читает и пишет данные'
-  apiApp -> cloudflare.r2 'хранит файлы'
+  apiApp -> s3Storage 'хранит файлы'
   apiApp -> cloudflare.workflows 'запускает шаги Обработки'
   cloudflare.cronTrigger -> apiApp 'раз в сутки запускает очистку'
   apiApp -> deepinfra 'вызывает модели Репетитора и Методиста'
@@ -121,7 +121,7 @@ views {
     include apiApp, webApp, workerApp
     include contractLib, flowsLib, formatsLib
     include hono, drizzle, xstate, react
-    include cloudflare.d1, cloudflare.r2, cloudflare.workflows, cloudflare.cronTrigger
+    include cloudflare.d1, s3Storage, cloudflare.workflows, cloudflare.cronTrigger
     include deepinfra, betterAuth, xberg, tinyasr, pdfium, ffmpeg
   }
 }

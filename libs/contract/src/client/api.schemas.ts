@@ -233,6 +233,11 @@ export interface SourceUpload {
   url: string;
   /** Headers the PUT must carry. */
   headers: SourceUploadHeaders;
+  /**
+     * True when the storage takes a file in parts: the browser sends a big file through the signed
+     * calls of «signUpload». False when one PUT to the link is the only way (the local storage).
+     */
+  multipart: boolean;
 }
 
 export interface CreatedMaterial {
@@ -491,6 +496,38 @@ export interface Profile {
 
 export interface ProfileList {
   items: Profile[];
+}
+
+/**
+ * The call of an upload in parts that the browser asks the API to sign.
+ */
+export type UploadOperation = typeof UploadOperation[keyof typeof UploadOperation];
+
+
+export const UploadOperation = {
+  create: 'create',
+  listParts: 'listParts',
+  uploadPart: 'uploadPart',
+  complete: 'complete',
+  abort: 'abort',
+} as const;
+
+export interface SignUploadRequest {
+  operation: UploadOperation;
+  /** Every operation but «create». */
+  uploadId?: string;
+  /** The operation «uploadPart» only, from 1. */
+  partNumber?: number;
+}
+
+export type SignedUploadHeaders = {[key: string]: string};
+
+/**
+ * A signed call to the storage: the browser sends its request to the url with these headers.
+ */
+export interface SignedUpload {
+  url: string;
+  headers: SignedUploadHeaders;
 }
 
 export interface SourceText {

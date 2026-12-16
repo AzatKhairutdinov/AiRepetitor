@@ -11,13 +11,13 @@ views {
     description 'От загрузки файлов до Конспекта и Учебника. Машины хранят состояния шагов, вид показывает только путь.'
 
     learner -> learnerApp.intake 'загружает файлы и подтверждает загрузку'
-    learnerApp.intake -> cloudflare.r2 'проверяет, что оригиналы записаны'
+    learnerApp.intake -> s3Storage 'проверяет, что оригиналы записаны'
     learnerApp.intake -> learnerApp.orchestration 'ставит Материал в очередь'
     workflow -> learnerApp.orchestration 'начинает Обработку Материала'
     learnerApp.orchestration -> learnerApp.chat 'сообщает, что Материал принят'
     learnerApp.orchestration -> learnerApp.extraction 'ждёт текст каждого исходника'
     worker -> learnerApp.extraction 'берёт задание и сдаёт текст'
-    learnerApp.extraction -> cloudflare.r2 'пишет тексты исходников'
+    learnerApp.extraction -> s3Storage 'пишет тексты исходников'
     learnerApp.orchestration -> learnerApp.digest 'просит написать Конспект'
     learnerApp.digest -> deepinfra.tutorModel 'Репетитор пишет Конспект'
     learnerApp.digest -> deepinfra.methodologistModel 'Методист проверяет Конспект'
@@ -45,9 +45,9 @@ views {
 
     cron -> cloudflare.cronTrigger 'запускается каждый день в 03:17'
     cron -> learnerApp.lifecycle 'раз в сутки стирает оригиналы'
-    learnerApp.lifecycle -> cloudflare.r2 'стирает оригиналы старше 7 дней'
+    learnerApp.lifecycle -> s3Storage 'стирает оригиналы старше 7 дней'
     learner -> learnerApp.lifecycle 'удаляет Материал'
-    learnerApp.lifecycle -> cloudflare.r2 'стирает оригиналы и тексты'
+    learnerApp.lifecycle -> s3Storage 'стирает оригиналы и тексты'
     learnerApp.lifecycle -> learnerApp.orchestration 'останавливает Обработку Материала'
     learnerApp.lifecycle -> sharedCore 'убирает Материал из базы и Учебника'
   }
