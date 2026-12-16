@@ -47,18 +47,18 @@ model {
     }
     digest = scope 'Конспект' {
       description 'Репетитор пишет один Конспект на один Материал. Методист проверяет его до того, как Ученик его увидит.'
-      link ../apps/api/src/digest.ts 'Конспект в API'
+      link ../apps/api/src/scopes/digest/digest.ts 'Конспект в API'
       link ../libs/flows/src/materialDigest.ts 'Машина Конспекта'
-      link ../apps/api/src/processing/tutor.ts 'Работа Репетитора'
-      link ../apps/api/src/processing/review.ts 'Проверка Методиста'
+      link ../apps/api/src/scopes/digest/tutor.ts 'Работа Репетитора'
+      link ../apps/api/src/scopes/digest/review.ts 'Проверка Методиста'
       link ../apps/web/src/scopes/digest/DigestView.tsx 'Экран Конспекта'
       link ../content/templates/digest.md 'Шаблон Конспекта'
       link ../docs/adr/0006-digest-per-material-and-textbook.md 'ADR 0006: Конспект и Учебник'
     }
     textbook = scope 'Учебник' {
       description 'После каждого нового Материала Репетитор дополняет Учебник Профиля. Материалы одного Профиля попадают в Учебник по очереди.'
-      link ../apps/api/src/textbook.ts 'Учебник в API'
-      link ../apps/api/src/processing/textbook.ts 'Правка Учебника'
+      link ../apps/api/src/scopes/textbook/textbook.ts 'Учебник в API'
+      link ../apps/api/src/scopes/textbook/edit.ts 'Правка Учебника'
       link ../libs/flows/src/textbookEdit.ts 'Машина правки Учебника'
       link ../apps/web/src/scopes/textbook/TextbookScreen.tsx 'Экран Учебника'
       link ../content/templates/textbook.md 'Шаблон Учебника'
@@ -112,7 +112,7 @@ model {
       link ../content/README.md 'Состав Методички'
       link ../content/plain-russian.md 'Правила простого русского'
       link ../content/checks.yaml 'Проверки кодом'
-      link ../apps/api/src/playbook.ts 'Редакции Методички'
+      link ../apps/api/src/scopes/playbook/playbook.ts 'Редакции Методички'
       link ../scripts/gen-playbook.ts 'Встраивание Методички'
       link ../docs/adr/0005-playbook-in-repo.md 'ADR 0005: Методичка в репозитории'
     }

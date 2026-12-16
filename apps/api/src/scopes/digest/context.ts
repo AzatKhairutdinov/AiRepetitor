@@ -2,18 +2,21 @@
 // the Profile's language and the Playbook edition fixed at the start.
 import { asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import type { LanguageCode, ModelStep } from "../../../../libs/contract/src/server/api.schemas.ts";
-import { material, profile, source, sourceText } from "../db/schema.ts";
-import type { Env } from "../shared/env.ts";
-import { languageName } from "../scopes/profiles/index.ts";
+import type {
+  LanguageCode,
+  ModelStep,
+} from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { material, profile, source, sourceText } from "../../db/schema.ts";
+import type { Env } from "../../shared/env.ts";
+import { languageName } from "../profiles/index.ts";
 import {
   type ChatMessage,
   type ChatOptions,
   type ModelConfig,
   chat,
-} from "../shared/models/chat.ts";
-import { type Playbook, loadPlaybook } from "../playbook.ts";
-import { costMicroUsd, recordCall } from "../scopes/economy/index.ts";
+} from "../../shared/models/chat.ts";
+import { type Playbook, loadPlaybook } from "../playbook/index.ts";
+import { costMicroUsd, recordCall } from "../economy/index.ts";
 
 export interface SourceInput {
   fileName: string;

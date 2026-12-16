@@ -13,9 +13,9 @@ import { material, materialDigest, message, profile, source } from "../../db/sch
 import type { Env } from "../../shared/env.ts";
 import { languageName } from "../profiles/index.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
-import { type Playbook, loadPlaybook } from "../../playbook.ts";
+import { type Playbook, loadPlaybook } from "../playbook/index.ts";
 import { PLAYBOOK_EDITION } from "../../playbook.generated.ts";
-import { ask, fill } from "../../processing/context.ts";
+import { ask, fill } from "../digest/index.ts";
 import { FAILURE_REASON, PROCESSING_BROKE } from "../../processing/reasons.ts";
 
 /** Something the Learner hears about, keyed by its section in `content/templates/chat.md`. */

@@ -24,7 +24,7 @@ import {
   costStatements,
   usageCostMicroUsd,
 } from "../scopes/economy/index.ts";
-import { loadPlaybook } from "../playbook.ts";
+import { loadPlaybook } from "../scopes/playbook/index.ts";
 import type { Storage } from "../storage.ts";
 import { transitionRow } from "./flowStore.ts";
 import { instanceId } from "./queue.ts";
