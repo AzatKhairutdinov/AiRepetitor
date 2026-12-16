@@ -17,6 +17,8 @@ rust = { version = "1.100.0", components = "rustfmt,clippy" }
 ], asset_pattern = "agnix-x86_64-unknown-linux-gnu.tar.gz" }
 betterleaks = "1.10.1"
 osv-scanner = "2.7.1"
+# Starts the check environment of .devcontainer/devcontainer.json (ADR 0013).
+"npm:@devcontainers/cli" = "0.92.0"
 
 [tasks.setup]
 description = "Install dependencies"
@@ -60,6 +62,27 @@ run = [
   # The worker tests render a scanned PDF with pdfium (pinned build, checksum-verified).
   "bash apps/worker/scripts/install-pdfium.sh",
   "cargo test --manifest-path apps/worker/Cargo.toml --locked",
+]
+
+# The full check in the workspace image, as CI and the pipeline agents run it (ADR 0013).
+# It checks the working tree, uncommitted changes included. Docker volumes cover the folders that
+# hold platform builds, so the Mac's node_modules, Rust target and Nx cache never enter Linux.
+[tasks."check:container"]
+description = "Everything CI runs, inside the workspace image"
+env = { PNPM_STORE_DIR = "{{env.HOME}}/.cache/airepetitor/pnpm-store" }
+run = [
+  "mkdir -p \"$PNPM_STORE_DIR\"",
+  """devcontainer up --workspace-folder . \
+  --mount type=volume,source=airepetitor-check-node-modules,target=/workspace/node_modules \
+  --mount type=volume,source=airepetitor-check-api-node-modules,target=/workspace/apps/api/node_modules \
+  --mount type=volume,source=airepetitor-check-web-node-modules,target=/workspace/apps/web/node_modules \
+  --mount type=volume,source=airepetitor-check-contract-node-modules,target=/workspace/libs/contract/node_modules \
+  --mount type=volume,source=airepetitor-check-flows-node-modules,target=/workspace/libs/flows/node_modules \
+  --mount type=volume,source=airepetitor-check-formats-node-modules,target=/workspace/libs/formats/node_modules \
+  --mount type=volume,source=airepetitor-check-plugin-node-modules,target=/workspace/tools/workspace-plugin/node_modules \
+  --mount type=volume,source=airepetitor-check-worker-target,target=/workspace/apps/worker/target \
+  --mount type=volume,source=airepetitor-check-nx,target=/workspace/.nx""",
+  "devcontainer exec --workspace-folder . --remote-env CI=true bash -lc 'pnpm install --frozen-lockfile && mise run check'",
 ]
 
 [tasks.fix]
@@ -141,7 +164,7 @@ run = "docker compose -f deploy/compose.yaml up -d"
 
 [tasks."prod:status"]
 description = "Show the production services and the answer of the health check"
-run = ["docker compose -f deploy/compose.yaml ps", "curl -fsS http://localhost:8080/health"]
+run = ["docker compose -f deploy/compose.yaml ps", "curl -fsS https://repetitor.local/health"]
 
 [tasks."prod:logs"]
 description = "Show the last 100 lines of the production logs and follow new lines"

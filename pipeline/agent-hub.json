@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "maxParallelRuns": 2,
+  "pollMinutes": 5,
+  "agentTimeoutMinutes": 60,
+  "baseBuildTimeoutMinutes": 60,
+  "serviceBuildTimeoutMinutes": 30,
+  "pauseMinMinutes": 1,
+  "pauseMaxMinutes": 30,
+  "requestsPerPoll": 5,
+  "jobReturns": 3,
+  "lostLeases": 3,
+  "orchestrator": {
+    "maxParallelRuns": 20,
+    "agentTimeoutMinutes": 20,
+    "checkTimeoutMinutes": 10,
+    "supervisorPollSeconds": 15,
+    "stagePollSeconds": 30,
+    "runPollSeconds": 5
+  }
+}

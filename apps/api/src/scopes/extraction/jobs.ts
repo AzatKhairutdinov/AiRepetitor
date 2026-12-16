@@ -30,7 +30,7 @@ import {
 import type { Env } from "../../shared/env.ts";
 import { type ModelCallRecord, costStatements, usageCostMicroUsd } from "../economy/index.ts";
 import { loadPlaybook } from "../playbook/index.ts";
-import type { Storage } from "../../shared/storage.ts";
+import { objectStoreFor, type Storage } from "../../shared/storage.ts";
 import { postMessages } from "../chat/index.ts";
 import { transitionRow } from "../observability/index.ts";
 import { instanceId } from "../../shared/instanceId.ts";
@@ -352,7 +352,7 @@ export async function completeJob(
 
   if (ok && !body.method) return { badRequest: "method is required on success" };
   if (!ok && !body.reason) return { badRequest: "reason is required on failure" };
-  if (ok && !(await env.FILES.head(textKey(src.materialId, src.id)))) {
+  if (ok && !(await objectStoreFor(env).head(textKey(src.materialId, src.id)))) {
     return { badRequest: "Source text was not uploaded" };
   }
 

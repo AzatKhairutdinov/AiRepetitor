@@ -1,31 +1,26 @@
 import {
   useMaterialsConfirmUpload,
+  useMaterialsDeleteMaterial,
+  useMaterialsSignUpload,
   useProfileMaterialsCreateMaterial,
 } from "@airepetitor/contract/react-query";
-import { ACCEPT, checkFile } from "@airepetitor/formats";
-import { type DragEvent, useId, useState } from "react";
-import { Banner } from "@/components/kit/banner.tsx";
-import { Button } from "@/components/ui/button.tsx";
+import { checkFile } from "@airepetitor/formats";
+import { type ClipboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { clipboardOf, readPaste } from "./paste.ts";
+import { REASONS } from "./reasons.ts";
+import { detectCapture } from "./recorder.ts";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog.tsx";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field.tsx";
-import { Input } from "@/components/ui/input.tsx";
-import { Progress } from "@/components/ui/progress.tsx";
-import { mediaDuration, putFile } from "./upload.ts";
-
-interface Picked {
-  file: File;
-  durationSeconds?: number;
-  /** Why the file cannot be sent, shown right in the window. */
-  problem?: string;
-  progress: number;
-}
+  ApiReason,
+  type Outcome,
+  type Outgoing,
+  type Sender,
+  type UploadApi,
+  createUploadSession,
+  loadSender,
+  mediaDuration,
+} from "./upload.ts";
+import { useVoiceRecorder } from "./useVoiceRecorder.ts";
+import { type Capture, type Phase, type Picked, UploadWindow } from "./UploadWindow.tsx";
 
 interface Props {
   profileId: string;
@@ -33,20 +28,42 @@ interface Props {
   onUploaded: (materialId: string) => void;
 }
 
-/** Drop files, optionally name the Material, send it to the Tutor. */
+/** Pick or drop files, optionally name the Material, send it to the Tutor with progress, retry and cancel. */
 export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
   const [picked, setPicked] = useState<Picked[]>([]);
   const [title, setTitle] = useState("");
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const titleId = useId();
+  const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const nextId = useRef(0);
+  const session = useRef<ReturnType<typeof createUploadSession>>(undefined);
+  const sender = useRef<Promise<Sender>>(undefined);
   const createMaterial = useProfileMaterialsCreateMaterial();
   const confirmUpload = useMaterialsConfirmUpload();
+  const deleteMaterial = useMaterialsDeleteMaterial();
+  const signUpload = useMaterialsSignUpload();
 
-  async function add(files: FileList | null) {
+  // Uppy loads when the window opens, not with the main code; a failed load is tried again on the next call.
+  const load = useCallback(() => {
+    sender.current ??= loadSender((id, fraction) =>
+      setPicked((current) => current.map((p) => (p.id === id ? { ...p, progress: fraction } : p))),
+    ).catch((e: unknown) => {
+      sender.current = undefined;
+      throw e;
+    });
+    return sender.current;
+  }, []);
+  useEffect(() => {
+    load().catch(() => undefined);
+  }, [load]);
+
+  async function add(files: ArrayLike<File> | null) {
     if (!files) return;
+    setNotice(null);
     const next = await Promise.all(
-      [...files].map(async (file): Promise<Picked> => {
+      Array.from(files).map(async (file): Promise<Picked> => {
         const durationSeconds = await mediaDuration(file);
         const verdict = checkFile({
           fileName: file.name,
@@ -55,6 +72,7 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
           durationSeconds,
         });
         return {
+          id: `file-${nextId.current++}`,
           file,
           ...(durationSeconds === undefined ? {} : { durationSeconds }),
           ...(verdict.ok ? {} : { problem: verdict.reason }),
@@ -65,130 +83,120 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
     setPicked((current) => [...current, ...next]);
   }
 
-  const remove = (index: number) => setPicked((current) => current.filter((_, i) => i !== index));
-  const ready = picked.length > 0 && picked.every((p) => !p.problem);
+  // A voice recording joins the list like a file the Learner picked.
+  const voice = useVoiceRecorder((file) => void add([file]));
+  const [support] = useState(detectCapture);
+  const capture: Capture | undefined = support.photo
+    ? { voice: support.voice ? voice.state : null }
+    : undefined;
 
-  async function send() {
-    setSending(true);
-    setError(null);
-    try {
-      const created = await createMaterial.mutateAsync({
-        profileId,
-        data: {
-          ...(title.trim() ? { title: title.trim() } : {}),
-          sources: picked.map((p) => ({
-            fileName: p.file.name,
-            mimeType: p.file.type,
-            size: p.file.size,
-            ...(p.durationSeconds === undefined ? {} : { durationSeconds: p.durationSeconds }),
-          })),
-        },
-      });
-      if (created.status !== 201) throw new Error(created.data.message);
-      const { material, uploads } = created.data;
-      await Promise.all(
-        uploads.map((upload, i) =>
-          putFile(upload.url, upload.headers, picked[i]!.file, (fraction) =>
-            setPicked((current) =>
-              current.map((p, j) => (j === i ? { ...p, progress: fraction } : p)),
-            ),
-          ),
-        ),
-      );
-      const confirmed = await confirmUpload.mutateAsync({ materialId: material.id });
-      if (confirmed.status !== 200) throw new Error(confirmed.data.message);
-      onUploaded(material.id);
-    } catch (e) {
-      setError(
-        e instanceof Error && e.message !== "network" ? e.message : "Не удалось загрузить файлы",
-      );
-      setSending(false);
-    }
+  // A file is always taken. Text is taken outside the text fields; in "Название" it stays a normal paste.
+  function paste(e: ClipboardEvent<HTMLElement>) {
+    if (phase.kind !== "idle") return;
+    const target = e.target as HTMLElement;
+    const pasted = readPaste(clipboardOf(e.clipboardData), {
+      inField: target.matches("input, textarea") || target.isContentEditable,
+      taken: new Set(picked.map((p) => p.file.name)),
+      now: new Date(),
+    });
+    if (pasted.kind === "none") return;
+    e.preventDefault();
+    if (pasted.kind === "link") setNotice(REASONS.link);
+    else void add(pasted.files);
   }
 
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault();
-    if (!sending) void add(e.dataTransfer.files);
+  const remove = (id: string) => setPicked((current) => current.filter((p) => p.id !== id));
+  // The Learner swaps a file that failed the check for another one.
+  const replace = (id: string) => {
+    remove(id);
+    picker.current?.click();
+  };
+  const sendable = picked.filter((p) => !p.problem);
+
+  const api: UploadApi = {
+    async createMaterial(sources, name) {
+      const created = await createMaterial.mutateAsync({
+        profileId,
+        data: { ...(name ? { title: name } : {}), sources },
+      });
+      if (created.status !== 201) throw new ApiReason(created.data.message);
+      const { material, uploads } = created.data;
+      return { id: material.id, uploads };
+    },
+    async signUpload(materialId, sourceId, call) {
+      const signed = await signUpload.mutateAsync({ materialId, sourceId, data: call });
+      if (signed.status !== 200) throw new ApiReason(signed.data.message);
+      return signed.data;
+    },
+    async confirm(materialId) {
+      const confirmed = await confirmUpload.mutateAsync({ materialId });
+      if (confirmed.status !== 200) throw new ApiReason(confirmed.data.message);
+    },
+    async deleteMaterial(materialId) {
+      const deleted = await deleteMaterial.mutateAsync({ materialId });
+      // A Material that is gone already is as good as deleted.
+      if (deleted.status !== 204 && deleted.status !== 404) throw new Error(deleted.data.message);
+    },
   };
 
+  async function run(step: "start" | "retry") {
+    setPhase({ kind: "sending" });
+    let outcome: Outcome;
+    if (step === "retry") {
+      outcome = await session.current!.retry();
+    } else {
+      session.current = createUploadSession(api, load);
+      const files = sendable.map(({ id, file, durationSeconds }): Outgoing => ({
+        id,
+        file,
+        source: {
+          fileName: file.name,
+          mimeType: file.type,
+          size: file.size,
+          ...(durationSeconds === undefined ? {} : { durationSeconds }),
+        },
+      }));
+      outcome = await session.current.start(files, title.trim() || undefined);
+    }
+    if (outcome.kind === "done") onUploaded(outcome.materialId);
+    else if (outcome.kind === "failed") setPhase({ kind: "failed", reason: outcome.reason });
+  }
+
+  async function cancel() {
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      await session.current?.cancel();
+    } catch {
+      setCancelError(REASONS.cancel);
+      setCancelling(false);
+      return;
+    }
+    onClose();
+  }
+
   return (
-    <Dialog
-      open
-      // Escape or the cross closes it, but not while the files are on their way.
-      onOpenChange={(open) => {
-        if (!open && !sending) onClose();
-      }}
-    >
-      <DialogContent
-        closeLabel="Закрыть"
-        className="print:hidden"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={onDrop}
-      >
-        <DialogHeader>
-          <DialogTitle>Загрузить материал</DialogTitle>
-          <DialogDescription>
-            Перетащите сюда файлы урока: PDF, фото, документы, аудио или видео.
-          </DialogDescription>
-        </DialogHeader>
-        <Input
-          type="file"
-          multiple
-          accept={ACCEPT}
-          disabled={sending}
-          onChange={(e) => {
-            void add(e.target.files);
-            e.target.value = "";
-          }}
-        />
-        <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          {picked.map((p, i) => (
-            <li key={`${p.file.name}-${i}`} className="flex flex-wrap items-center gap-2">
-              <span>{p.file.name}</span>
-              {p.problem ? (
-                <FieldError>— {p.problem}</FieldError>
-              ) : (
-                sending && (
-                  <Progress
-                    value={p.progress * 100}
-                    aria-label={`Загрузка ${p.file.name}`}
-                    className="w-32"
-                  />
-                )
-              )}
-              {!sending && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => remove(i)}
-                  aria-label={`Убрать ${p.file.name}`}
-                >
-                  ×
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-        <Field>
-          <FieldLabel htmlFor={titleId}>Название (необязательно)</FieldLabel>
-          <Input
-            id={titleId}
-            value={title}
-            disabled={sending}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </Field>
-        {error && <Banner tone="error">{error}</Banner>}
-        <DialogFooter>
-          <Button type="button" disabled={!ready || sending} onClick={() => void send()}>
-            Отправить репетитору
-          </Button>
-          <Button type="button" variant="outline" disabled={sending} onClick={onClose}>
-            Отмена
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <UploadWindow
+      picked={picked}
+      title={title}
+      phase={phase}
+      cancelling={cancelling}
+      cancelError={cancelError}
+      notice={notice}
+      pickerRef={picker}
+      {...(capture ? { capture } : {})}
+      onPick={(files) => void add(files)}
+      onVoiceStart={() => void voice.start()}
+      onVoiceStop={() => void voice.stop()}
+      onPaste={paste}
+      onTitle={setTitle}
+      onRemove={remove}
+      onReplace={replace}
+      onSend={() => void run("start")}
+      onRetry={() => void run("retry")}
+      onCancel={() => void cancel()}
+      // After a failure the Material exists, so closing the window cancels it.
+      onDismiss={() => (phase.kind === "failed" ? void cancel() : onClose())}
+    />
   );
 }

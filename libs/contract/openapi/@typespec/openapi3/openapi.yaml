@@ -185,6 +185,56 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ConflictError'
+  /materials/{materialId}/sources/{sourceId}/sign:
+    post:
+      operationId: Materials_signUpload
+      description: |-
+        Signs one call of the upload in parts of one file of the Material, for the plugin of the upload
+        window: it creates, lists, sends and completes the parts at the storage itself. The link is for
+        the file of this source only and expires. 400 when the Material is not «uploading» or the
+        storage takes no parts.
+      parameters:
+        - name: materialId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: sourceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedUpload'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignUploadRequest'
   /materials/{materialId}/textbook-entries:
     get:
       operationId: Materials_getTextbookEntries
@@ -1358,6 +1408,33 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Profile'
+    SignUploadRequest:
+      type: object
+      required:
+        - operation
+      properties:
+        operation:
+          $ref: '#/components/schemas/UploadOperation'
+        uploadId:
+          type: string
+          description: Every operation but «create».
+        partNumber:
+          type: integer
+          format: int32
+          description: The operation «uploadPart» only, from 1.
+    SignedUpload:
+      type: object
+      required:
+        - url
+        - headers
+      properties:
+        url:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+      description: 'A signed call to the storage: the browser sends its request to the url with these headers.'
     Source:
       type: object
       required:
@@ -1431,6 +1508,7 @@ components:
         - sourceId
         - url
         - headers
+        - multipart
       properties:
         sourceId:
           type: string
@@ -1441,6 +1519,11 @@ components:
           additionalProperties:
             type: string
           description: Headers the PUT must carry.
+        multipart:
+          type: boolean
+          description: |-
+            True when the storage takes a file in parts: the browser sends a big file through the signed
+            calls of «signUpload». False when one PUT to the link is the only way (the local storage).
       description: Where the browser PUTs one file.
     StepCost:
       type: object
@@ -1762,6 +1845,15 @@ components:
       properties:
         message:
           type: string
+    UploadOperation:
+      type: string
+      enum:
+        - create
+        - listParts
+        - uploadPart
+        - complete
+        - abort
+      description: The call of an upload in parts that the browser asks the API to sign.
     WorkerJob:
       type: object
       required:

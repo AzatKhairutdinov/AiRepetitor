@@ -8,6 +8,7 @@ import type {
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { material, profile, source, sourceText } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
+import { objectStoreFor } from "../../shared/storage.ts";
 import { languageName } from "../profiles/index.ts";
 import {
   type ChatMessage,
@@ -51,10 +52,11 @@ export async function loadInput(env: Env, materialId: string): Promise<MaterialI
   if (!row.material.playbookEdition)
     throw new Error(`Material ${materialId} has no Playbook edition`);
 
+  const store = objectStoreFor(env);
   const sources = await Promise.all(
     texts.map(async (t) => ({
       fileName: t.fileName,
-      text: (await (await env.FILES.get(t.textKey))?.text()) ?? "",
+      text: (await store.readText(t.textKey)) ?? "",
     })),
   );
   return {

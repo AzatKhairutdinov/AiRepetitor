@@ -16,6 +16,7 @@ import { materialsDeleteMaterialHandlers } from '../../../../apps/api/src/handle
 import { materialsGetDigestHandlers } from '../../../../apps/api/src/handlers/materialsGetDigest';
 import { materialsListMessagesHandlers } from '../../../../apps/api/src/handlers/materialsListMessages';
 import { materialsRetryMaterialHandlers } from '../../../../apps/api/src/handlers/materialsRetryMaterial';
+import { materialsSignUploadHandlers } from '../../../../apps/api/src/handlers/materialsSignUpload';
 import { materialsGetTextbookEntriesHandlers } from '../../../../apps/api/src/handlers/materialsGetTextbookEntries';
 import { materialsConfirmUploadHandlers } from '../../../../apps/api/src/handlers/materialsConfirmUpload';
 import { profilesListProfilesHandlers } from '../../../../apps/api/src/handlers/profilesListProfiles';
@@ -74,6 +75,15 @@ const app = new Hono()
  */
 
   .post('/materials/:materialId/retry', ...materialsRetryMaterialHandlers)
+
+/**
+ * Signs one call of the upload in parts of one file of the Material, for the plugin of the upload
+ * window: it creates, lists, sends and completes the parts at the storage itself. The link is for
+ * the file of this source only and expires. 400 when the Material is not «uploading» or the
+ * storage takes no parts.
+ */
+
+  .post('/materials/:materialId/sources/:sourceId/sign', ...materialsSignUploadHandlers)
 
 /**
  * Ids of the Textbook Entries this Material put something into (its rule or an Angle), so the
