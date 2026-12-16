@@ -7,7 +7,7 @@
       "entry": [".dependency-cruiser.resolve.cjs"]
     },
     "apps/api": {
-      "entry": ["src/auth.cli.ts", "src/**/*.test.ts", "scripts/*.ts"]
+      "entry": ["src/auth.cli.ts", "src/**/*.test.ts"]
     },
     "apps/web": {
       "entry": ["src/components/ui/**/*.tsx", "src/**/*.test.{ts,tsx}", "src/**/*.screenshot.tsx"]

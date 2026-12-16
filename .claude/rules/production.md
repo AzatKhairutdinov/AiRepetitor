@@ -9,7 +9,7 @@ Production runs on the product owner's Mac with Docker Compose (`deploy/compose.
 3. Watchtower on the Mac polls the `main` tag every 5 minutes and restarts the app and the worker with the new image. The app applies the D1 migrations when it starts.
 4. Rollback: `APP_TAG=sha-<commit> WORKER_TAG=sha-<commit> mise run prod:up`. It does not undo migrations; only a restore from a copy does.
 
-Watchtower swaps images only. A change of `deploy/compose.yaml` (a new service, port or volume) or a new variable in `prod.env` is an operator step after the merge: make a copy, edit `prod.env`, run `mise run prod:up` from a fresh `main`, check `mise run prod:status`. Name this step in the pull request that needs it.
+Watchtower swaps images only. After a change of `deploy/Caddyfile` run `docker compose -f deploy/compose.yaml restart caddy`: git replaces the file, so the bind mount keeps the old one and `caddy reload` fails. A change of `deploy/compose.yaml` (a new service, port or volume) or a new variable in `prod.env` is an operator step after the merge: make a copy, edit `prod.env`, run `mise run prod:up` from a fresh `main`, check `mise run prod:status`. Name this step in the pull request that needs it.
 
 ## Where things live
 
