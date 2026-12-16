@@ -58,9 +58,9 @@ The full `mise run check` scans the git history for secrets (Betterleaks). Keep 
 
 ## Продакшн
 
-Production runs on the product owner's Mac with Docker Compose. It serves the web app and the API together, with no Cloudflare account, no domain and no HTTPS. The reasons are in `docs/adr/0009-production-on-the-owners-mac.md`. The compose file is `deploy/compose.yaml`. It starts four services: the app (web and API), the worker, the updater (Watchtower) and the backup service.
+Production runs on the product owner's Mac with Docker Compose. It serves the web app and the API together, with no Cloudflare account and no domain. The reasons are in `docs/adr/0009-production-on-the-owners-mac.md`. The compose file is `deploy/compose.yaml`. It starts five services: HTTPS in front (Caddy), the app (web and API), the worker, the updater (Watchtower) and the backup service.
 
-**Address:** `http://repetitor.local:8080` on the same Wi-Fi. See "Адрес" below.
+**Address:** `https://repetitor.local` on the same Wi-Fi. See "Адрес" and "HTTPS" below.
 
 ### First start
 
@@ -132,23 +132,25 @@ Every day at 03:15 the backup service writes `airepetitor-<time>.tar.gz` into `~
      --entrypoint sh offen/docker-volume-backup:v2.43.0 -c '
        set -e
        tar -czf "/archive/before-restore-$(date +%Y-%m-%dT%H-%M-%S).tar.gz" -C /data .
+       mkdir /tmp/copy && tar -xzf "/archive/$ARCHIVE" -C /tmp/copy
        find /data -mindepth 1 -delete
-       tar -xzf "/archive/$ARCHIVE" -C /data --strip-components=2
+       cp -a /tmp/copy/backup/data/. /data/
        chown -R 10001:10001 /data'
    ```
 
 4. Start production with `mise run prod:up`, then check `mise run prod:status`.
 
-The copy holds the databases and the uploaded files, not the state of running workflows.
+The copy holds the databases and the uploaded files, not the state of running workflows. It also holds the HTTPS authority in `backup/caddy-data`. The command above leaves the authority alone. Restore it only if the volume `airepetitor-caddy-data` is lost; otherwise every device must trust a new one.
 
 ### Where things live
 
 - **Data (databases and files):** the Docker volume `airepetitor-data`, with `v3/d1` and `v3/r2` inside.
+- **HTTPS authority and certificates:** the Docker volume `airepetitor-caddy-data`.
 - **Daily copies:** `~/Backups/airepetitor`. To use another folder, set `BACKUP_DIR` when you run `mise run prod:up`.
 - **Secrets:** `~/.config/airepetitor/prod.env`. Never put it in the repository.
 - **Logs:** inside Docker. Read them with `mise run prod:logs`.
 
-Do not delete `prod.env`: its `BETTER_AUTH_SECRET` signs sessions and file links, and a new one logs everybody out. Do not run `docker volume rm airepetitor-data`: it deletes the data.
+Do not delete `prod.env`: its `BETTER_AUTH_SECRET` signs sessions and file links, and a new one logs everybody out. Do not run `docker volume rm airepetitor-data`: it deletes the data. Do not remove the volume `airepetitor-caddy-data` either: every device would have to trust a new authority.
 
 ### What the Mac needs
 
@@ -157,45 +159,32 @@ Do not delete `prod.env`: its `BETTER_AUTH_SECRET` signs sessions and file links
 - **Stay awake.** A sleeping Mac answers nobody. On power, run `sudo pmset -c sleep 0` yourself.
 - **The same network.** The Learners' devices must be on the Mac's Wi-Fi.
 
-## Переезд со старой установки
-
-Do this once, if the Mac still runs the old installation (launchd services and the folder `~/Library/Application Support/AiRepetitor/state`). The move copies the data and leaves the old folder, so you can go back. Choose a time when nobody works in the app.
-
-1. Prepare the secrets as in steps 2 and 3 of the first start. Copy `BETTER_AUTH_SECRET`, `WORKER_TOKEN` and `DEEPINFRA_API_KEY` from `~/.config/airepetitor/prod.vars` into `prod.env`. Use the same `BETTER_AUTH_SECRET`, or all sessions and file links stop working. Do not change `prod.vars`.
-
-2. Stop the old services. A leftover old service would hold port 8080 or run a second worker.
-
-   ```sh
-   for label in io.airepetitor.prod.api io.airepetitor.prod.mdns io.airepetitor.prod.deploy io.airepetitor.prod.backup io.airepetitor.worker; do
-     launchctl bootout "gui/$(id -u)/$label"
-     rm -f "$HOME/Library/LaunchAgents/$label.plist"
-   done
-   ```
-
-3. Make the volume and copy the data into it. The command also gives the files to the app user.
-
-   ```sh
-   docker volume create airepetitor-data
-   docker run --rm \
-     -v airepetitor-data:/data \
-     -v "$HOME/Library/Application Support/AiRepetitor/state":/old:ro \
-     --entrypoint sh offen/docker-volume-backup:v2.43.0 \
-     -c 'cp -a /old/. /data/ && chown -R 10001:10001 /data'
-   ```
-
-4. Set the address as the section "Адрес" says, then run `mise run prod:up`.
-
-5. Check: `mise run prod:status` shows a healthy app, and `curl http://localhost:8080/health` answers. Open `http://repetitor.local:8080` and sign in with an account you had before.
-
-The old folders (`state`, `backups`, `releases` and the logs) stay on disk. Delete them yourself when production has run well for some weeks. The old daily copies are not in the new format. To use one, copy its `v3` folder into the volume the way step 3 does.
-
 ## Адрес
 
-Learners keep opening `http://repetitor.local:8080`. The name now comes from the Mac's own computer name, and macOS announces it with Bonjour. No script of ours does it.
+Learners open `https://repetitor.local`. The name comes from the Mac's own computer name, and macOS announces it with Bonjour. No script of ours does it.
 
 1. Set the name once with `sudo scutil --set LocalHostName repetitor`. Check it with `scutil --get LocalHostName`. If another device on the network already uses `repetitor`, macOS adds a number to the name. Then rename one of them.
-2. In `~/.config/airepetitor/prod.env`, set `BETTER_AUTH_URL=http://repetitor.local:8080`.
-3. Set `BETTER_AUTH_TRUSTED_ORIGINS` to start with `http://repetitor.local:8080`. If a device cannot find the name, add the Mac's network number after it, for example `http://repetitor.local:8080,http://192.168.1.20:8080`. Find the number with `ipconfig getifaddr en0`.
-4. Run `mise run prod:up` to apply the change.
+2. In `~/.config/airepetitor/prod.env`, set `BETTER_AUTH_URL=https://repetitor.local` and `BETTER_AUTH_TRUSTED_ORIGINS=https://repetitor.local,http://repetitor.local`. The second address is needed because `wrangler dev` behind Caddy hands the sign-in an `http` origin; no page is served over `http`, Caddy redirects it.
+3. Run `mise run prod:up` to apply the change.
 
-Nothing rebuilds the network number. When it changes, edit `BETTER_AUTH_TRUSTED_ORIGINS` and run `mise run prod:up` again. A fixed address for the Mac in your router avoids this. The address with the name keeps working in both cases.
+The certificate names only `repetitor.local`, so an address with the network number gives a certificate warning. A device must find the name with Bonjour; iPhones, iPads, Macs and recent Windows and Android do.
+
+## HTTPS
+
+Caddy (`deploy/Caddyfile`) answers on ports 443 and 80 and sends plain `http://` to `https://`. It makes the certificate from its own local authority and renews it by itself. The reasons are in `docs/adr/0012-https-with-caddy-local-ca.md`.
+
+Each device trusts the authority once. Until then the browser warns that the connection is not private.
+
+1. Copy the authority's certificate out of the container:
+
+   ```sh
+   docker compose -f deploy/compose.yaml cp caddy:/data/caddy/pki/authorities/local/root.crt ~/Desktop/repetitor-ca.crt
+   ```
+
+2. **On the Mac:** run `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/Desktop/repetitor-ca.crt`. Firefox keeps its own list: import the file there in Settings → Privacy & Security → Certificates.
+
+3. **On an iPhone or iPad:** send the file with AirDrop and install the profile in Settings → Profile Downloaded. Then turn the authority on in Settings → General → About → Certificate Trust Settings.
+
+4. **On Android:** copy the file to the phone and install it in Settings → Security → Encryption & credentials → Install a certificate → CA certificate.
+
+The authority is valid for 10 years and lives in the volume `airepetitor-caddy-data`, which the daily copy includes.
