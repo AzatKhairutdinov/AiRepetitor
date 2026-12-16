@@ -8,16 +8,19 @@ import { SignIn, useSession } from "./scopes/auth/index.ts";
 import { economyRoutes } from "./scopes/economy/index.ts";
 import { extractionRoutes, extractionTeamRoutes } from "./scopes/extraction/index.ts";
 import { intakeRoutes } from "./scopes/intake/index.ts";
-import { observabilityRoutes } from "./scopes/observability/index.ts";
+import { observabilityRoutes, preloadTeamMap } from "./scopes/observability/index.ts";
 import { profileRoute, profileStartRoutes } from "./scopes/profiles/index.ts";
 import { textbookRoutes } from "./scopes/textbook/index.ts";
 import "./styles/tokens.css";
+
+// The Team menu and the link «Карта системы» start loading the map before its page opens.
+const teamPreloads = { "/team": preloadTeamMap, "/team/map": preloadTeamMap };
 
 // The route table: each scope gives its routes through its index.ts, and the shell draws them.
 const routes: RouteObject[] = [
   ...profileStartRoutes,
   {
-    element: <ShellRoute />,
+    element: <ShellRoute preloads={teamPreloads} />,
     children: [
       ...observabilityRoutes,
       ...economyRoutes,

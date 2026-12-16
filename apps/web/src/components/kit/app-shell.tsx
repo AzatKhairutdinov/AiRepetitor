@@ -19,6 +19,7 @@ const widthClass = "mx-auto w-full max-w-5xl px-6 print:max-w-none print:p-0";
 function AppShell({
   profileId,
   team = false,
+  onTeamIntent,
   className,
   children,
   ...props
@@ -27,7 +28,13 @@ function AppShell({
   profileId?: string;
   /** Whether the account may open the Team screens; "Команда" shows only then. */
   team?: boolean;
+  /** Called with a Team address when the person points at or focuses the Team menu or one of its links ("/team" is the menu), so the screen can load its code early. */
+  onTeamIntent?: (to: string) => void;
 }) {
+  const intent = (to: string) => ({
+    onPointerEnter: () => onTeamIntent?.(to),
+    onFocus: () => onTeamIntent?.(to),
+  });
   return (
     <div data-slot="app-shell" className={cn("flex min-h-svh flex-col", className)} {...props}>
       <header className="border-b border-border bg-background print:hidden">
@@ -58,19 +65,27 @@ function AppShell({
               </NavigationMenuItem>
               {team && (
                 <NavigationMenuItem>
-                  <NavigationMenuTrigger>Команда</NavigationMenuTrigger>
+                  <NavigationMenuTrigger {...intent("/team")}>Команда</NavigationMenuTrigger>
                   <NavigationMenuContent>
                     <NavigationMenuLink asChild>
-                      <Link to="/team/flows">Схемы процессов</Link>
+                      <Link to="/team/flows" {...intent("/team/flows")}>
+                        Схемы процессов
+                      </Link>
                     </NavigationMenuLink>
                     <NavigationMenuLink asChild>
-                      <Link to="/team/costs">Цена обработки</Link>
+                      <Link to="/team/costs" {...intent("/team/costs")}>
+                        Цена обработки
+                      </Link>
                     </NavigationMenuLink>
                     <NavigationMenuLink asChild>
-                      <Link to="/team/map">Карта системы</Link>
+                      <Link to="/team/map" {...intent("/team/map")}>
+                        Карта системы
+                      </Link>
                     </NavigationMenuLink>
                     <NavigationMenuLink asChild>
-                      <Link to="/team/settings">Настройки</Link>
+                      <Link to="/team/settings" {...intent("/team/settings")}>
+                        Настройки
+                      </Link>
                     </NavigationMenuLink>
                   </NavigationMenuContent>
                 </NavigationMenuItem>

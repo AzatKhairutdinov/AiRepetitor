@@ -33,6 +33,28 @@ export default defineConfig({
       "likec4/model",
     ],
   },
+  // Production build. Each option here moved a measured number (before → after):
+  // - target: Safari 17.5 and Chrome 123 draw light-dark(), so the CSS drops its fallback for it:
+  //   47933 → 46540 bytes of CSS. The JS stays the same size at any target, the code is already modern.
+  // - core chunk: React, the router and the query library get their own file, whose name changes only
+  //   when one of them is upgraded. A release of the app then fetches the 42 kB app chunk and not the
+  //   113 kB one that held these libraries. First load, gzip: 160.9 → 159.6 kB.
+  // There is no sourcemap option: Vite ships no source maps by default, and a test keeps it so.
+  build: {
+    target: ["chrome123", "edge123", "firefox120", "safari17.5"],
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "core",
+              test: /node_modules[\\/](?:react|react-dom|scheduler|react-router|@tanstack[\\/]react-query|@tanstack[\\/]query-core)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: {
     // `mise run dev:lan` opens the dev server to the local network under a .local name.
     host: process.env.DEV_LAN ? "0.0.0.0" : undefined,

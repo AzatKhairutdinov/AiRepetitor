@@ -8,6 +8,10 @@
 
 repetitor.local {
 	tls internal
+	# No `encode` here. The app already gzips its answers (workerd). Caddy `encode zstd gzip` would
+	# also need `header_up -Accept-Encoding`, or Caddy passes the gzip through. Measured on the build
+	# of 2026-12-16: the main file `index-*.js` is 112937 bytes with gzip 6 and 116746 with zstd;
+	# all text files together are 1536187 and 1545908 bytes. Not smaller, so production keeps its gzip.
 
 	# The file storage (Garage, ADR 0014). The browser sends the files here, so it needs no second
 	# address and no CORS. handle_path removes the "/s3" prefix before Garage sees the request.
