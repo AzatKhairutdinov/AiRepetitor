@@ -4,7 +4,8 @@ import {
   useProfileMaterialsCreateMaterial,
 } from "@airepetitor/contract/react-query";
 import { checkFile } from "@airepetitor/formats";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ClipboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { clipboardOf, readPaste } from "./paste.ts";
 import { REASONS } from "./reasons.ts";
 import { detectCapture } from "./recorder.ts";
 import {
@@ -33,6 +34,7 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const nextId = useRef(0);
   const session = useRef<ReturnType<typeof createUploadSession>>(undefined);
@@ -57,6 +59,7 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
 
   async function add(files: ArrayLike<File> | null) {
     if (!files) return;
+    setNotice(null);
     const next = await Promise.all(
       Array.from(files).map(async (file): Promise<Picked> => {
         const durationSeconds = await mediaDuration(file);
@@ -84,6 +87,21 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
   const capture: Capture | undefined = support.photo
     ? { voice: support.voice ? voice.state : null }
     : undefined;
+
+  // A file is always taken. Text is taken outside the text fields; in "Название" it stays a normal paste.
+  function paste(e: ClipboardEvent<HTMLElement>) {
+    if (phase.kind !== "idle") return;
+    const target = e.target as HTMLElement;
+    const pasted = readPaste(clipboardOf(e.clipboardData), {
+      inField: target.matches("input, textarea") || target.isContentEditable,
+      taken: new Set(picked.map((p) => p.file.name)),
+      now: new Date(),
+    });
+    if (pasted.kind === "none") return;
+    e.preventDefault();
+    if (pasted.kind === "link") setNotice(REASONS.link);
+    else void add(pasted.files);
+  }
 
   const remove = (id: string) => setPicked((current) => current.filter((p) => p.id !== id));
   // The Learner swaps a file that failed the check for another one.
@@ -160,11 +178,13 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
       phase={phase}
       cancelling={cancelling}
       cancelError={cancelError}
+      notice={notice}
       pickerRef={picker}
       {...(capture ? { capture } : {})}
       onPick={(files) => void add(files)}
       onVoiceStart={() => void voice.start()}
       onVoiceStop={() => void voice.stop()}
+      onPaste={paste}
       onTitle={setTitle}
       onRemove={remove}
       onReplace={replace}

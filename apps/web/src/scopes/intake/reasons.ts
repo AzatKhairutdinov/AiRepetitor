@@ -1,4 +1,4 @@
-/** What the upload window tells the Learner when a step fails. Each text comes with one button: «Повторить». */
+/** What the upload window tells the Learner. A failed step comes with one button: «Повторить». */
 export const REASONS = {
   start: "Не удалось начать загрузку: нет связи с сервером. Нажмите «Повторить».",
   library: "Не удалось открыть загрузку: не пришёл нужный код страницы. Нажмите «Повторить».",
@@ -10,4 +10,5 @@ export const REASONS = {
     "Не удалось записать голос: нет доступа к микрофону. Разрешите доступ в настройках браузера и нажмите «Повторить».",
   recording:
     "Не удалось записать голос: микрофон не отвечает или запись не поддерживается. Нажмите «Повторить».",
+  link: "Ссылки пока нельзя загрузить. Загрузите файл или вставьте текст.",
 } as const;
