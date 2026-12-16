@@ -1,0 +1,151 @@
+// The Tutor's steps in Processing. Each returns the event for its machine; a model that does
+// not answer after the retries, or keeps answering outside the schema, becomes MODEL_FAILED.
+import type { MaterialDigestEvent, ReviewError } from "@airepetitor/flows";
+import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/d1";
+import type { Digest, ModelStep } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { material, materialDigest } from "../../db/schema.ts";
+import { digestShape } from "./digest.ts";
+import type { Env } from "../../shared/env.ts";
+import type { ChatMessage } from "../../shared/models/chat.ts";
+import type { Structured } from "../../shared/structured.ts";
+import { tutorModel } from "../../shared/models/roles.ts";
+import { type MaterialInput, ask, digestRules, fill, loadInput, sourcesBlock } from "./context.ts";
+
+/**
+ * Room for a 1200-word Digest (or a Textbook edit) in JSON plus the model's reasoning. On «Урок 1»
+ * a Digest took 10.8k tokens, and revisions of it ran past 12k and came back cut off.
+ */
+const TUTOR_MAX_TOKENS = 32_000;
+
+/** Tries after an answer outside the schema, each with what was wrong; then the step fails. */
+const SCHEMA_RETRIES = 2;
+
+/**
+ * Asks the Tutor for an answer in a contract shape, in strict schema mode. An empty, cut or wrong
+ * answer is read as far as it goes; if it still does not fit, the Tutor gets the schema errors and
+ * tries again. `what` names the shape for the Tutor, e.g. «Конспекта».
+ */
+export async function askStructured<T>(
+  env: Env,
+  materialId: string,
+  step: ModelStep,
+  shape: Structured<T>,
+  what: string,
+  system: string,
+  user: string,
+): Promise<T> {
+  const messages: ChatMessage[] = [
+    { role: "system", content: system },
+    { role: "user", content: user },
+  ];
+  for (let attempt = 0; ; attempt++) {
+    const answer = await ask(env, tutorModel(env), materialId, step, messages, {
+      json: shape.responseFormat(),
+      maxTokens: TUTOR_MAX_TOKENS,
+    });
+    const read = shape.read(answer);
+    if (read.ok) return read.value;
+    if (attempt >= SCHEMA_RETRIES)
+      throw new Error(`Answer outside the ${what} schema: ${read.errors.join("; ")}`);
+    messages.push(
+      { role: "assistant", content: answer },
+      {
+        role: "user",
+        content: `Ответ не по схеме ${what}:\n${read.errors.map((e) => `- ${e}`).join("\n")}\n\nПришлите исправленный JSON целиком.`,
+      },
+    );
+  }
+}
+
+/** Asks the Tutor for a Digest by one of its instructions. */
+const askDigest = (
+  env: Env,
+  input: MaterialInput,
+  step: ModelStep,
+  instruction: string,
+  user: string,
+): Promise<Digest> =>
+  askStructured(
+    env,
+    input.materialId,
+    step,
+    digestShape,
+    "Конспекта",
+    `${fill(input.playbook.file(instruction), input.language)}\n\n${digestRules(input.playbook)}`,
+    user,
+  );
+
+/** «Черновик Конспекта»: the whole Material from every Source text that was read. */
+export async function writeDraft(env: Env, materialId: string): Promise<MaterialDigestEvent> {
+  const input = await loadInput(env, materialId);
+  try {
+    const digest = await askDigest(
+      env,
+      input,
+      "digest",
+      "content/tutor/digest.md",
+      sourcesBlock(input.sources),
+    );
+    return { type: "DRAFTED", digest };
+  } catch (error) {
+    console.error("Tutor could not write the digest", materialId, error);
+    return { type: "MODEL_FAILED" };
+  }
+}
+
+/** A revision of the draft: by Code Check violations or by the Methodologist's report. */
+export async function reviseDraft(
+  env: Env,
+  materialId: string,
+  draft: Digest,
+  remarks: string[],
+): Promise<MaterialDigestEvent> {
+  const input = await loadInput(env, materialId);
+  try {
+    const digest = await askDigest(
+      env,
+      input,
+      "revise",
+      "content/tutor/revise.md",
+      [
+        `Замечания:\n${remarks.map((r, i) => `${i + 1}. ${r}`).join("\n")}`,
+        `Конспект:\n\n${JSON.stringify(draft, null, 2)}`,
+        sourcesBlock(input.sources),
+      ].join("\n\n"),
+    );
+    return { type: "DRAFTED", digest };
+  } catch (error) {
+    console.error("Tutor could not revise the digest", materialId, error);
+    return { type: "MODEL_FAILED" };
+  }
+}
+
+export const remarksFromReport = (errors: ReviewError[]) =>
+  errors.map((e) => `[${e.kind}] «${e.quote}» — ${e.fix}`);
+
+/** Stores the draft as the Material's Digest; a new Processing of the Material replaces it. */
+export async function saveDigest(
+  env: Env,
+  materialId: string,
+  draft: Digest,
+): Promise<MaterialDigestEvent> {
+  const d = drizzle(env.DB);
+  const [m] = await d
+    .select({ edition: material.playbookEdition })
+    .from(material)
+    .where(eq(material.id, materialId));
+  // Every Artifact remembers its Playbook edition (ADR 0005); Processing fixed it at the start.
+  if (!m?.edition) throw new Error(`Material ${materialId} has no Playbook edition`);
+  const row = {
+    materialId,
+    digest: JSON.stringify(draft),
+    playbookEdition: m.edition,
+    createdAt: new Date(),
+  };
+  await d
+    .insert(materialDigest)
+    .values(row)
+    .onConflictDoUpdate({ target: materialDigest.materialId, set: row });
+  return { type: "SAVED" };
+}

@@ -12,8 +12,8 @@ import {
   MaterialsGetTextbookEntriesResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { currentUserId, unauthorized } from "../session.ts";
-import { materialEntryIds } from "../textbook.ts";
+import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
+import { materialEntryIds } from "../scopes/textbook/index.ts";
 
 const factory = createFactory();
 export const materialsGetTextbookEntriesHandlers = factory.createHandlers(

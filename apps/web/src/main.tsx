@@ -1,21 +1,36 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter } from "react-router";
-import { App } from "./App.tsx";
+import type { RouteObject } from "react-router";
+import { App } from "./app/App.tsx";
+import { Providers } from "./app/Providers.tsx";
+import { ShellRoute } from "./app/ShellRoute.tsx";
+import { SignIn, useSession } from "./scopes/auth/index.ts";
+import { economyRoutes } from "./scopes/economy/index.ts";
+import { extractionRoutes, extractionTeamRoutes } from "./scopes/extraction/index.ts";
+import { intakeRoutes } from "./scopes/intake/index.ts";
+import { observabilityRoutes } from "./scopes/observability/index.ts";
+import { profileRoute, profileStartRoutes } from "./scopes/profiles/index.ts";
+import { textbookRoutes } from "./scopes/textbook/index.ts";
 import "./styles/tokens.css";
 
-// A failed call shows its message at once, and the page reads again only on a visit or a change.
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
-});
+// The route table: each scope gives its routes through its index.ts, and the shell draws them.
+const routes: RouteObject[] = [
+  ...profileStartRoutes,
+  {
+    element: <ShellRoute />,
+    children: [
+      ...observabilityRoutes,
+      ...economyRoutes,
+      ...extractionTeamRoutes,
+      profileRoute([...textbookRoutes, ...intakeRoutes, ...extractionRoutes]),
+    ],
+  },
+];
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </QueryClientProvider>
+    <Providers>
+      <App routes={routes} useSession={useSession} signIn={<SignIn />} />
+    </Providers>
   </StrictMode>,
 );

@@ -12,11 +12,15 @@ import type {
   WorkerJob,
 } from "../../../libs/contract/src/server/api.schemas.ts";
 import { cheapPasswordHash } from "./auth.testing.ts";
-import type { Env } from "./env.ts";
+import type { Env } from "./shared/env.ts";
 import app from "./index.ts";
-import { finishTextbookEdit, takeTextbookTurn } from "./processing/queue.ts";
-import { type ProcessingStep, runProcessing } from "./processing/run.ts";
-import { purgeOriginals } from "./processing/retention.ts";
+import {
+  type ProcessingStep,
+  finishTextbookEdit,
+  runProcessing,
+  takeTextbookTurn,
+} from "./scopes/orchestration/index.ts";
+import { purgeOriginals } from "./scopes/lifecycle/index.ts";
 
 const randomValue = () => `${crypto.randomUUID()}${crypto.randomUUID()}`;
 const ORIGIN = "http://localhost";

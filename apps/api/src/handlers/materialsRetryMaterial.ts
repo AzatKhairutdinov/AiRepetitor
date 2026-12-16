@@ -12,8 +12,8 @@ import {
   MaterialsRetryMaterialResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { retryMaterial } from "../materials.ts";
-import { currentUserId, unauthorized } from "../session.ts";
+import { retryMaterial } from "../scopes/intake/index.ts";
+import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 
 const factory = createFactory();
 export const materialsRetryMaterialHandlers = factory.createHandlers(

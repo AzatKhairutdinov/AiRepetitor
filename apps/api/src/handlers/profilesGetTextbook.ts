@@ -12,8 +12,8 @@ import {
   ProfilesGetTextbookResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { currentUserId, unauthorized } from "../session.ts";
-import { getTextbook } from "../textbook.ts";
+import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
+import { getTextbook } from "../scopes/textbook/index.ts";
 
 const factory = createFactory();
 export const profilesGetTextbookHandlers = factory.createHandlers(

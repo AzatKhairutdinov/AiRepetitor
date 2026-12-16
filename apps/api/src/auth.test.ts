@@ -1,7 +1,7 @@
 import { env as workerEnv } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { cheapPasswordHash, isCheapHash } from "./auth.testing.ts";
-import type { Env } from "./env.ts";
+import type { Env } from "./shared/env.ts";
 import app from "./index.ts";
 
 // Generated per run so no secret-looking literals live in the repo.

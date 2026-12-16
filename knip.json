@@ -3,6 +3,9 @@
   "ignore": ["libs/contract/**"],
   "ignoreDependencies": ["@typespec/http", "@typespec/openapi3", "@airepetitor/workspace-plugin"],
   "workspaces": {
+    ".": {
+      "entry": [".dependency-cruiser.resolve.cjs"]
+    },
     "apps/api": {
       "entry": ["src/auth.cli.ts", "src/**/*.test.ts"]
     },

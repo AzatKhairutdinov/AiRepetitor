@@ -9,7 +9,7 @@ import { zValidator } from "../../../../libs/contract/src/server/api.validator.t
 import type { ListLanguagesContext } from "../../../../libs/contract/src/server/api.context.ts";
 import { ListLanguagesResponse } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { LANGUAGES } from "../languages.ts";
+import { LANGUAGES } from "../scopes/profiles/index.ts";
 
 const factory = createFactory();
 export const listLanguagesHandlers = factory.createHandlers(

@@ -12,8 +12,8 @@ import {
   ProfileMaterialsListMaterialsResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { listMaterials } from "../materials.ts";
-import { currentUserId, unauthorized } from "../session.ts";
+import { listMaterials } from "../scopes/intake/index.ts";
+import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 
 const factory = createFactory();
 export const profileMaterialsListMaterialsHandlers = factory.createHandlers(

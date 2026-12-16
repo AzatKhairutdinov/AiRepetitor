@@ -3,12 +3,12 @@
 model {
   learner = client 'Ученик' {
     description 'Человек, который загружает Материалы и учится по Конспектам и Учебнику. Работает в веб-приложении.'
-    link ../apps/web/src/App.tsx 'Веб-приложение'
+    link ../apps/web/src/app/App.tsx 'Веб-приложение'
     link ../GLOSSARY.md 'Глоссарий: Ученик'
   }
   team = client 'Команда' {
     description 'Люди, которые делают продукт. Открывают служебные страницы и правят Методичку.'
-    link ../apps/web/src/screens/TeamFlows.tsx 'Служебная страница'
+    link ../apps/web/src/scopes/observability/TeamFlows.tsx 'Служебная страница'
     link ../GLOSSARY.md 'Глоссарий: Команда'
   }
   worker = client 'Worker' {
@@ -19,8 +19,8 @@ model {
   }
   workflow = client 'Workflow' {
     description 'Выполняет Обработку одного Материала по шагам. Каждый шаг можно повторить без вреда.'
-    link ../apps/api/src/processing/workflow.ts 'Workflow'
-    link ../apps/api/src/processing/run.ts 'Исполнитель шагов'
+    link ../apps/api/src/scopes/orchestration/workflow.ts 'Workflow'
+    link ../apps/api/src/scopes/orchestration/run.ts 'Исполнитель шагов'
     link ../docs/adr/0004-xstate-and-workflows.md 'ADR 0004: XState и Workflows'
   }
   cron = client 'Cron' {

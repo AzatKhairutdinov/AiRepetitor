@@ -1,6 +1,6 @@
 // Only used by `mise run db:auth-schema` so the Better Auth CLI can read the config shape.
-import { createAuth } from "./auth.ts";
-import type { Env } from "./env.ts";
+import { createAuth } from "./scopes/auth/index.ts";
+import type { Env } from "./shared/env.ts";
 
 export const auth = createAuth({
   DB: {} as D1Database,

@@ -9,8 +9,8 @@ import { zValidator } from "../../../../libs/contract/src/server/api.validator.t
 import type { MaterialsDeleteMaterialContext } from "../../../../libs/contract/src/server/api.context.ts";
 import { MaterialsDeleteMaterialParams } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { deleteMaterial } from "../materials.ts";
-import { currentUserId, unauthorized } from "../session.ts";
+import { deleteMaterial } from "../scopes/lifecycle/index.ts";
+import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 
 const factory = createFactory();
 export const materialsDeleteMaterialHandlers = factory.createHandlers(

@@ -35,9 +35,16 @@ mise run worker     # extraction worker; recordings need ffmpeg in PATH
 - `specs/` TypeSpec, the source of every API type
 - `libs/contract/` generated routes, validators and client (never hand-edit)
 - `apps/api/` Hono on Cloudflare Workers, Better Auth, Drizzle on D1
+  - `src/scopes/<scope>/` the logic, one folder for each scope of the system map; other code imports a scope only through its `index.ts`
+  - `src/handlers/` thin hand-written handlers, flat because Orval writes the stubs there; each one calls a scope
+  - `src/shared/` code that no scope owns; it imports nothing from a scope
 - `apps/web/` React and Vite; the code check guards its style rules ([ADR 0010](docs/adr/0010-web-base-and-style-rules.md))
-- `tools/workspace-plugin/` Nx generators (`endpoint`, `app-api`, `app-web`)
+  - `src/scopes/<scope>/` the screens of one scope, its `routes.tsx` and its `index.ts`
+  - `src/shared/` code that no scope owns; `src/components/`, `src/lib/` and `src/styles/` are common code too
+  - `src/app/` the shell: providers, the layout and the sign-in gate; `src/main.tsx` builds the route table from the scopes
+- `tools/workspace-plugin/` Nx generators (`endpoint`, `app-api`, `app-web`); `endpoint` takes the scope that owns the new logic
 - `architecture/` the system map as LikeC4 code: products, scopes, clients, external modules and processes ([ADR 0008](docs/adr/0008-likec4-system-map.md)); the Team page «Карта системы» (`/team/map`) draws it in the web app
+- `.dependency-cruiser.cjs` the layer rules of `apps/api/src` and `apps/web/src`: code sits in `scopes/<scope>` folders named after the scopes of the map, and the code check fails on a deep import, a cycle and the other broken layers ([ADR 0011](docs/adr/0011-scopes-and-layer-control.md)); `mise run architecture:graph` writes a report of the scopes
 
 Work happens on branches and pull requests; see `.claude/rules/git-workflow.md`.
 

@@ -12,7 +12,7 @@ import {
   WorkerCompleteJobBody,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { completeJob } from "../processing/jobs.ts";
+import { completeJob } from "../scopes/extraction/index.ts";
 
 const factory = createFactory();
 export const workerCompleteJobHandlers = factory.createHandlers(

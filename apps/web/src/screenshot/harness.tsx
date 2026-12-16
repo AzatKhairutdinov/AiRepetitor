@@ -7,7 +7,7 @@ import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { page } from "vitest/browser";
 import type { MaterialSummary, Profile } from "../../../../libs/contract/src/client/api.schemas.ts";
-import { ShellRoute } from "../screens/ShellRoute.tsx";
+import { ShellRoute } from "../app/ShellRoute.tsx";
 
 /** What the screen shows in the screenshot: the Profile menu's data, when the screen sits in it. */
 interface ProfileMenu {

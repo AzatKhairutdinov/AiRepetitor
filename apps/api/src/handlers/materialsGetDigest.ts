@@ -12,8 +12,8 @@ import {
   MaterialsGetDigestResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { getDigest } from "../materials.ts";
-import { currentUserId, unauthorized } from "../session.ts";
+import { getDigest } from "../scopes/intake/index.ts";
+import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 
 const factory = createFactory();
 export const materialsGetDigestHandlers = factory.createHandlers(

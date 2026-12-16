@@ -34,6 +34,8 @@ run = [
   "betterleaks git . --no-banner",
   "pnpm exec oxlint --no-error-on-unmatched-pattern .",
   "pnpm exec oxfmt --check .",
+  # Layer control: scope doors, common code, web against api, cycles (docs/adr/0011-scopes-and-layer-control.md).
+  "pnpm exec depcruise --config .dependency-cruiser.cjs apps/api/src apps/web/src",
 ]
 
 # Tier 2/3: full set, runs in CI
@@ -71,6 +73,13 @@ run = [
   "node scripts/gen-playbook.ts",
   "pnpm exec oxfmt apps/api/src/playbook.generated.ts",
   "node scripts/gen-web-catalog.ts",
+]
+
+[tasks."architecture:graph"]
+description = "Write the dependency graph of the scope folders to .reports/archi.dot (not part of check)"
+run = [
+  "mkdir -p .reports",
+  "pnpm exec depcruise --config .dependency-cruiser.cjs --output-type archi --output-to .reports/archi.dot apps/api/src apps/web/src",
 ]
 
 # Slow, network-bound: known-vulnerability scan of the lockfile (runs on a schedule and on lockfile changes)

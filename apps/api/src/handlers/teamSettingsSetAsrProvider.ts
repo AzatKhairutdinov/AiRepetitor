@@ -12,7 +12,7 @@ import {
   TeamSettingsSetAsrProviderResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { setAsrProvider } from "../settings.ts";
+import { setAsrProvider } from "../scopes/extraction/index.ts";
 
 const factory = createFactory();
 export const teamSettingsSetAsrProviderHandlers = factory.createHandlers(

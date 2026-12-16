@@ -1,0 +1,61 @@
+import {
+  useListLanguages,
+  useProfilesCreateProfile,
+  useProfilesListProfiles,
+} from "@airepetitor/contract/react-query";
+import type { LanguageCode } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { useState } from "react";
+import { useNavigate } from "react-router";
+import { Button } from "@/components/ui/button.tsx";
+import { Banner } from "@/components/kit/banner.tsx";
+import { CentredPage } from "@/components/kit/centred-page.tsx";
+import { Loading } from "@/components/kit/loading.tsx";
+
+/** Creates a Profile for a language the Learner does not study yet. */
+export function ChooseLanguage() {
+  const navigate = useNavigate();
+  const langs = useListLanguages();
+  const profiles = useProfilesListProfiles();
+  const createProfile = useProfilesCreateProfile();
+  const [error, setError] = useState<string | null>(null);
+
+  async function choose(code: LanguageCode) {
+    setError(null);
+    const res = await createProfile.mutateAsync({ data: { language: code } });
+    if (res.status === 201) void navigate(`/profiles/${res.data.id}`);
+    else setError(res.data.message);
+  }
+
+  if (langs.isError || profiles.isError)
+    return (
+      <CentredPage>
+        <Banner tone="error">Не удалось загрузить список языков. Обновите страницу.</Banner>
+      </CentredPage>
+    );
+  if (!langs.data || !profiles.data)
+    return (
+      <CentredPage>
+        <Loading />
+      </CentredPage>
+    );
+
+  const taken = new Set(
+    profiles.data.status === 200 ? profiles.data.data.items.map((p) => p.language) : [],
+  );
+  const languages = langs.data.data.items.filter((l) => !taken.has(l.code));
+
+  return (
+    <CentredPage title="Какой язык вы изучаете?">
+      <ul className="m-0 flex list-none flex-col items-start gap-2 p-0">
+        {languages.map((l) => (
+          <li key={l.code}>
+            <Button type="button" variant="outline" onClick={() => void choose(l.code)}>
+              {l.name}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {error && <Banner tone="error">{error}</Banner>}
+    </CentredPage>
+  );
+}

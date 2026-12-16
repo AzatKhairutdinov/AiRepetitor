@@ -12,8 +12,8 @@ import {
   ProfilesGetProfileResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { findProfile } from "../profiles.ts";
-import { currentUserId, unauthorized } from "../session.ts";
+import { findProfile } from "../scopes/profiles/index.ts";
+import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 
 const factory = createFactory();
 export const profilesGetProfileHandlers = factory.createHandlers(

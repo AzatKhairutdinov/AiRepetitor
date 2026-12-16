@@ -9,7 +9,7 @@ import { zValidator } from "../../../../libs/contract/src/server/api.validator.t
 import type { TeamSettingsGetAsrProviderContext } from "../../../../libs/contract/src/server/api.context.ts";
 import { TeamSettingsGetAsrProviderResponse } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { getAsrProvider } from "../settings.ts";
+import { getAsrProvider } from "../scopes/extraction/index.ts";
 
 const factory = createFactory();
 export const teamSettingsGetAsrProviderHandlers = factory.createHandlers(
