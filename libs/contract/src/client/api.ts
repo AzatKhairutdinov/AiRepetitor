@@ -56,6 +56,12 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
   return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
 };
 
+const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
+
 export type healthResponse200 = {
   data: Health
   status: 200
@@ -624,9 +630,7 @@ export const profilesCreateProfile = async (createProfileRequest: CreateProfileR
   const res = await fetch(getProfilesCreateProfileUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(createProfileRequest)
+    ...jsonRequestOptions('POST', createProfileRequest, options?.headers)
   }
 )
 
@@ -789,9 +793,7 @@ export const profileMaterialsCreateMaterial = async (profileId: string,
   const res = await fetch(getProfileMaterialsCreateMaterialUrl(profileId),
   {
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(createMaterialRequest)
+    ...jsonRequestOptions('POST', createMaterialRequest, options?.headers)
   }
 )
 
@@ -1290,9 +1292,7 @@ export const teamSettingsSetAsrProvider = async (asrProviderSetting: AsrProvider
   const res = await fetch(getTeamSettingsSetAsrProviderUrl(),
   {
     ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(asrProviderSetting)
+    ...jsonRequestOptions('PUT', asrProviderSetting, options?.headers)
   }
 )
 
@@ -1350,9 +1350,7 @@ export const workerClaimJob = async (claimJobRequest: ClaimJobRequest, options?:
   const res = await fetch(getWorkerClaimJobUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(claimJobRequest)
+    ...jsonRequestOptions('POST', claimJobRequest, options?.headers)
   }
 )
 
@@ -1421,9 +1419,7 @@ export const workerCompleteJob = async (jobId: string,
   const res = await fetch(getWorkerCompleteJobUrl(jobId),
   {
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(completeJobRequest)
+    ...jsonRequestOptions('POST', completeJobRequest, options?.headers)
   }
 )
 
