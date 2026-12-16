@@ -10,7 +10,9 @@ import { type Picked, UploadWindow } from "./UploadWindow.tsx";
 const noop = () => undefined;
 
 /** The window in the state a screenshot shows: the callbacks do nothing. */
-function Window({ ...state }: Pick<Parameters<typeof UploadWindow>[0], "picked" | "phase">) {
+function Window({
+  ...state
+}: Pick<Parameters<typeof UploadWindow>[0], "picked" | "phase" | "capture">) {
   return (
     <UploadWindow
       {...state}
@@ -18,6 +20,8 @@ function Window({ ...state }: Pick<Parameters<typeof UploadWindow>[0], "picked" 
       cancelling={false}
       cancelError={null}
       onPick={noop}
+      onVoiceStart={noop}
+      onVoiceStop={noop}
       onTitle={noop}
       onRemove={noop}
       onReplace={noop}
@@ -71,4 +75,28 @@ it("shows one reason and «Повторить» when the files could not be sent
     { seed: () => undefined },
   );
   await matchScreen("upload-dialog-error", page.getByRole("dialog"));
+});
+
+it("shows «Снять фото» and «Записать голос» on a phone", async () => {
+  show(
+    <Window
+      picked={[file("Доска.jpg", 0)]}
+      phase={{ kind: "idle" }}
+      capture={{ voice: { kind: "idle" } }}
+    />,
+    { seed: () => undefined },
+  );
+  await matchScreen("upload-dialog-phone", page.getByRole("dialog"));
+});
+
+it("shows the reason and one «Повторить» when the microphone is refused", async () => {
+  show(
+    <Window
+      picked={[]}
+      phase={{ kind: "idle" }}
+      capture={{ voice: { kind: "failed", reason: REASONS.microphone } }}
+    />,
+    { seed: () => undefined },
+  );
+  await matchScreen("upload-dialog-microphone", page.getByRole("dialog"));
 });
