@@ -4,7 +4,7 @@ Work arrives as a task of the delivery pipeline. A task carries its decisions; m
 
 ## Quality gates and generated code
 
-- One check command: `mise run check`. Fix with `mise run fix`. `mise run check:container [ref]` runs it in the workspace image, as CI and the agents do (ADR 0013). Regenerate contract code with `mise run generate`.
+- One check command: `mise run check`. Fix with `mise run fix`. `mise run check:container` runs it in the workspace image, as CI and the agents do (ADR 0013). Regenerate contract code with `mise run generate`.
 - `libs/contract/**` is generated from `specs/*.tsp`; never hand-edit. See `.claude/rules/`.
 - When a check fails, fix the code. Ask a human before disabling a lint rule or loosening a check.
 - Scaffold with Nx generators: `pnpm nx g @airepetitor/workspace-plugin:<endpoint|app-api|app-web>`. The `endpoint` generator needs `--scope=<scope>`, an existing scope folder of `apps/api/src/scopes`.
