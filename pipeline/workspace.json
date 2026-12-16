@@ -1,0 +1,29 @@
+{
+  "client": "app",
+  "workspace": {
+    "size": "medium",
+    "base": {
+      "dockerfile": ".devcontainer/workspace.Dockerfile",
+      "context": ".",
+      "target": null
+    },
+    "environment": [
+      {
+        "name": "REQUIRE_FFMPEG",
+        "secret": false,
+        "value": "1"
+      }
+    ],
+    "files": [],
+    "prepareScript": "set -e\npnpm install --frozen-lockfile\n# Warm the worker's Rust build with the same commands `mise run check` runs, so every workspace\n# starts from compiled dependencies (the prepared image keeps the tree, target/ included).\ncargo build --locked --all-targets --manifest-path apps/worker/Cargo.toml\ncargo clippy --locked --all-targets --manifest-path apps/worker/Cargo.toml -- -D warnings\n",
+    "prepareTimeoutMinutes": 60,
+    "checks": [
+      {
+        "name": "check",
+        "command": "mise run check",
+        "timeoutMinutes": 60
+      }
+    ],
+    "selectedServices": []
+  }
+}
