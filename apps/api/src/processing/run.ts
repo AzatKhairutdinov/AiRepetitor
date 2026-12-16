@@ -52,7 +52,13 @@ import {
   saveDigest,
   writeDraft,
 } from "../scopes/digest/index.ts";
-import { applyEditStep, checkEditStep, reviewEdit, reviseEdit, writeEdit } from "../scopes/textbook/index.ts";
+import {
+  applyEditStep,
+  checkEditStep,
+  reviewEdit,
+  reviseEdit,
+  writeEdit,
+} from "../scopes/textbook/index.ts";
 
 type FlowEvent = { type: string };
 
