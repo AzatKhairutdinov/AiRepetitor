@@ -16,6 +16,7 @@ import { materialsDeleteMaterialHandlers } from '../../../../apps/api/src/handle
 import { materialsGetDigestHandlers } from '../../../../apps/api/src/handlers/materialsGetDigest';
 import { materialsListMessagesHandlers } from '../../../../apps/api/src/handlers/materialsListMessages';
 import { materialsRetryMaterialHandlers } from '../../../../apps/api/src/handlers/materialsRetryMaterial';
+import { materialsStartUploadHandlers } from '../../../../apps/api/src/handlers/materialsStartUpload';
 import { materialsGetTextbookEntriesHandlers } from '../../../../apps/api/src/handlers/materialsGetTextbookEntries';
 import { materialsConfirmUploadHandlers } from '../../../../apps/api/src/handlers/materialsConfirmUpload';
 import { profilesListProfilesHandlers } from '../../../../apps/api/src/handlers/profilesListProfiles';
@@ -76,6 +77,14 @@ const app = new Hono()
   .post('/materials/:materialId/retry', ...materialsRetryMaterialHandlers)
 
 /**
+ * Starts the upload in parts of one file of the Material, or resumes it: the server asks the S3
+ * storage which parts it has and returns links for the missing parts only. 400 when the Material
+ * is not «uploading».
+ */
+
+  .post('/materials/:materialId/sources/:sourceId/upload', ...materialsStartUploadHandlers)
+
+/**
  * Ids of the Textbook Entries this Material put something into (its rule or an Angle), so the
  * card can open them in the Textbook beside the Digest. Not which Materials an Entry came from.
  */
@@ -83,7 +92,7 @@ const app = new Hono()
   .get('/materials/:materialId/textbook-entries', ...materialsGetTextbookEntriesHandlers)
 
 /**
- * Called after every PUT finished: checks the files are in storage.
+ * Called after every PUT finished: joins the files sent in parts and checks the files are in storage.
  */
 
   .post('/materials/:materialId/uploaded', ...materialsConfirmUploadHandlers)

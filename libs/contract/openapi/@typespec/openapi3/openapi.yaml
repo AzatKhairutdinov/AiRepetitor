@@ -185,6 +185,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ConflictError'
+  /materials/{materialId}/sources/{sourceId}/upload:
+    post:
+      operationId: Materials_startUpload
+      description: |-
+        Starts the upload in parts of one file of the Material, or resumes it: the server asks the S3
+        storage which parts it has and returns links for the missing parts only. 400 when the Material
+        is not «uploading».
+      parameters:
+        - name: materialId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: sourceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartedUpload'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
   /materials/{materialId}/textbook-entries:
     get:
       operationId: Materials_getTextbookEntries
@@ -219,7 +262,7 @@ paths:
   /materials/{materialId}/uploaded:
     post:
       operationId: Materials_confirmUpload
-      description: 'Called after every PUT finished: checks the files are in storage.'
+      description: 'Called after every PUT finished: joins the files sent in parts and checks the files are in storage.'
       parameters:
         - name: materialId
           in: path
@@ -1442,6 +1485,33 @@ components:
             type: string
           description: Headers the PUT must carry.
       description: Where the browser PUTs one file.
+    StartedUpload:
+      type: object
+      required:
+        - sourceId
+        - partSize
+        - headers
+        - parts
+      properties:
+        sourceId:
+          type: string
+        partSize:
+          type: integer
+          format: int64
+          description: Bytes in each part but the last.
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+          description: Headers every PUT of a part must carry.
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/UploadPart'
+          description: The missing parts only, in order.
+      description: |-
+        The parts of one file the browser still has to PUT. Where the server has no S3 settings the file
+        is one part, as large as the file.
     StepCost:
       type: object
       required:
@@ -1762,6 +1832,18 @@ components:
       properties:
         message:
           type: string
+    UploadPart:
+      type: object
+      required:
+        - partNumber
+        - url
+      properties:
+        partNumber:
+          type: integer
+          format: int32
+        url:
+          type: string
+      description: 'One part of an upload in parts: the browser PUTs bytes `(partNumber - 1) * partSize` on to the link.'
     WorkerJob:
       type: object
       required:

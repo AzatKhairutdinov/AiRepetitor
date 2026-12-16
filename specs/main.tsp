@@ -230,6 +230,29 @@ model SourceUpload {
   ...WriteLink;
 }
 
+/** One part of an upload in parts: the browser PUTs bytes `(partNumber - 1) * partSize` on to the link. */
+model UploadPart {
+  partNumber: int32;
+  url: string;
+}
+
+/**
+ * The parts of one file the browser still has to PUT. Where the server has no S3 settings the file
+ * is one part, as large as the file.
+ */
+model StartedUpload {
+  sourceId: string;
+
+  /** Bytes in each part but the last. */
+  partSize: int64;
+
+  /** Headers every PUT of a part must carry. */
+  headers: Record<string>;
+
+  /** The missing parts only, in order. */
+  parts: UploadPart[];
+}
+
 model CreatedMaterial {
   material: Material;
   uploads: SourceUpload[];
@@ -265,10 +288,19 @@ interface Materials {
     | UnauthorizedError
     | NotFoundError;
 
-  /** Called after every PUT finished: checks the files are in storage. */
+  /** Called after every PUT finished: joins the files sent in parts and checks the files are in storage. */
   @route("/uploaded")
   @post
   confirmUpload(@path materialId: string): Material | BadRequestError | UnauthorizedError | NotFoundError;
+
+  /**
+   * Starts the upload in parts of one file of the Material, or resumes it: the server asks the S3
+   * storage which parts it has and returns links for the missing parts only. 400 when the Material
+   * is not «uploading».
+   */
+  @route("/sources/{sourceId}/upload")
+  @post
+  startUpload(@path materialId: string, @path sourceId: string): StartedUpload | BadRequestError | UnauthorizedError | NotFoundError;
 
   /**
    * «Повторить» for a Material in «ошибка»: its Processing goes on from

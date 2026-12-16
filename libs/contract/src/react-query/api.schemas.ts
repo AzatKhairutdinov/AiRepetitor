@@ -502,6 +502,33 @@ export interface SourceText {
 }
 
 /**
+ * Headers every PUT of a part must carry.
+ */
+export type StartedUploadHeaders = {[key: string]: string};
+
+/**
+ * One part of an upload in parts: the browser PUTs bytes `(partNumber - 1) * partSize` on to the link.
+ */
+export interface UploadPart {
+  partNumber: number;
+  url: string;
+}
+
+/**
+ * The parts of one file the browser still has to PUT. Where the server has no S3 settings the file
+ * is one part, as large as the file.
+ */
+export interface StartedUpload {
+  sourceId: string;
+  /** Bytes in each part but the last. */
+  partSize: number;
+  /** Headers every PUT of a part must carry. */
+  headers: StartedUploadHeaders;
+  /** The missing parts only, in order. */
+  parts: UploadPart[];
+}
+
+/**
  * Section keys; their names are in the Playbook (content/templates/textbook.md).
  */
 export type TextbookSectionKey = typeof TextbookSectionKey[keyof typeof TextbookSectionKey];
