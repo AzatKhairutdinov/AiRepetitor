@@ -52,7 +52,7 @@ function strings(value: unknown): string[] {
  * The texts a quote of this kind is searched in, as the check does it: a quote of «пропуск» in each
  * Source text alone, any other quote in the text of the work.
  */
-export function searchedTexts(c: MethodologistCase, kind: string): ProofText[] {
+function searchedTexts(c: MethodologistCase, kind: string): ProofText[] {
   if (kind === "пропуск") return c.type === "digest" ? c.sources.map((s) => proofText(s.text)) : [];
   return [proofText(strings(c.type === "digest" ? c.digest : c.edit).join("\n"))];
 }
