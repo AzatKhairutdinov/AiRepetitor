@@ -2,6 +2,7 @@
 // precision, false alarms, price and time, builds the Pareto frontier of quality and price, and picks one
 // recommendation for each limit. Pure: no model call, no file, no network.
 import type { MethodologistCase } from "./case.ts";
+import type { Claim, ClaimGroup } from "./claims.ts";
 
 /** What the report shows for a price that no table knows. Never 0. */
 export const PRICE_UNKNOWN = "price unknown";
@@ -26,11 +27,26 @@ export interface Call {
   costMicroUsd: number | null;
 }
 
-/** What a variant returned for one case: its final findings, and every call it took to get them. */
+/** A claim that a decision model was asked about, with the probability that the text confirms it. */
+export interface CheckedClaim {
+  id: string;
+  kind: Claim["kind"];
+  group: ClaimGroup;
+  quote: string;
+  text: string;
+  probability: number;
+}
+
+/**
+ * What a variant returned for one case: its final findings, and every call it took to get them. A
+ * decision model also stores every claim it checked, so that a later step can move the threshold
+ * with no second call. Such a case may hold no call: a work with no claim has nothing to ask.
+ */
 export interface CaseResult {
   caseId: string;
   findings: Finding[];
   calls: Call[];
+  grounding?: CheckedClaim[];
 }
 
 /** All results of one variant, one for each case of the set. */
@@ -147,7 +163,8 @@ function resultsByCase(cases: Case[], run: VariantRun): Map<string, CaseResult> 
       throw new Error(`${run.name}: result for the unknown case ${result.caseId}`);
     if (results.has(result.caseId))
       throw new Error(`${run.name}: two results for the case ${result.caseId}`);
-    if (result.calls.length === 0) throw new Error(`${run.name}: ${result.caseId} has no call`);
+    if (result.calls.length === 0 && !result.grounding)
+      throw new Error(`${run.name}: ${result.caseId} has no call`);
     results.set(result.caseId, result);
   }
   const missing = cases.filter((c) => !results.has(c.id)).map((c) => c.id);
@@ -155,30 +172,43 @@ function resultsByCase(cases: Case[], run: VariantRun): Map<string, CaseResult> 
   return results;
 }
 
-export function computeMetrics(cases: Case[], run: VariantRun): VariantMetrics {
+/**
+ * Recall, precision, false alarms, price and time of a run. With `kinds` only errors and findings of
+ * those kinds count, and a Material is clean when it has no expected error of those kinds. Price and
+ * time always count every call: the variant makes them whatever the kinds.
+ */
+export function computeMetrics(
+  cases: Case[],
+  run: VariantRun,
+  kinds?: readonly string[],
+): VariantMetrics {
   const results = resultsByCase(cases, run);
   const counts = new Map<string, Omit<KindScore, "kind" | "recall" | "precision">>();
+  const counted = (kind: string) => !kinds || kinds.includes(kind);
   const count = (kind: string) => {
     let c = counts.get(kind);
     if (!c) counts.set(kind, (c = { expected: 0, expectedFound: 0, found: 0, foundRight: 0 }));
     return c;
   };
+  for (const kind of kinds ?? []) count(kind);
   let cleanCases = 0;
   let falseAlarms = 0;
   const prices: (number | null)[] = [];
   for (const c of cases) {
     const result = results.get(c.id)!;
-    for (const expected of c.expected) {
+    const expectedHere = c.expected.filter((e) => counted(e.kind));
+    const foundHere = result.findings.filter((f) => counted(f.kind));
+    for (const expected of expectedHere) {
       count(expected.kind).expected++;
-      if (result.findings.some((f) => isMatch(f, expected))) count(expected.kind).expectedFound++;
+      if (foundHere.some((f) => isMatch(f, expected))) count(expected.kind).expectedFound++;
     }
-    for (const finding of result.findings) {
+    for (const finding of foundHere) {
       count(finding.kind).found++;
-      if (c.expected.some((e) => isMatch(finding, e))) count(finding.kind).foundRight++;
+      if (expectedHere.some((e) => isMatch(finding, e))) count(finding.kind).foundRight++;
     }
-    if (c.clean) {
+    if (kinds ? expectedHere.length === 0 : c.clean) {
       cleanCases++;
-      if (result.findings.length > 0) falseAlarms++;
+      if (foundHere.length > 0) falseAlarms++;
     }
     // One call without a price makes the price of the whole case unknown.
     prices.push(

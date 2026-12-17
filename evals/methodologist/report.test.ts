@@ -6,6 +6,7 @@ import { loadCases, loadChains } from "./case.ts";
 import { PRICE_UNKNOWN, type VariantRun, analyze, computeMetrics } from "./metrics.ts";
 import {
   formatComparison,
+  formatDecisionModel,
   formatPairwise,
   formatReport,
   formatStopRules,
@@ -17,6 +18,7 @@ import {
   metricsAtThreshold,
   pairwiseMetrics,
 } from "./scoring.ts";
+import { DECISION_KINDS, decisionResult } from "./threshold.ts";
 
 const cases = loadCases();
 const recorded = (name: string) =>
@@ -76,6 +78,66 @@ describe("formatComparison", () => {
   it("gives the answer for each limit", () => {
     expect(text).toContain("Limit A (price and time at most 1.0× today): tuned");
     expect(text).toContain("Limit B (price and time at most 2.0× today): ");
+  });
+});
+
+describe("formatDecisionModel", () => {
+  const model = (name: string) =>
+    formatDecisionModel(decisionResult(cases, recorded("today"), recorded(name), DECISION_KINDS));
+  const jev = model("jev");
+
+  it("names the variant and the kinds it covers", () => {
+    expect(jev.split("\n")[0]).toBe("jev over the kinds it covers: факт, добавлено");
+  });
+
+  it("says that the group «example» is out of the numbers, and that today has the same kinds", () => {
+    expect(jev).toContain("Findings of the group «example» are not counted.");
+    expect(jev).toContain("Today is counted over the same kinds.");
+  });
+
+  it("shows recall, precision and false alarms of today, at 0.50 and at the tuned threshold", () => {
+    expect(jev).toMatch(/^variant\s+threshold\s+recall\s+precision\s+false alarms$/m);
+    expect(jev).toMatch(/^today\s+–\s+86%\s+100%\s+0%$/m);
+    expect(jev).toMatch(/^jev\s+0\.50\s+43%\s+100%\s+0%$/m);
+    expect(jev).toMatch(/^jev \(tuned\)\s+0\.25\s+43%\s+100%\s+0%$/m);
+  });
+
+  it("shows price and time as multiples of today over the whole set", () => {
+    // 126 to 1800 millionths of a dollar for a Material against 3000 of today; 1.0 s against 2.0 s.
+    expect(jev).toMatch(
+      /^Price for a Material: \$0\.0001 \(0\.05× today\); time: 1\.0 s \(0\.50× today\)$/m,
+    );
+    expect(model("clef-2")).toMatch(/\(0\.27× today\); time: 0\.7 s \(0\.36× today\)/);
+  });
+
+  it("says that the tuned threshold is optimistic, with the number of Materials and claims", () => {
+    expect(jev).toContain("The tuned threshold is optimistic");
+    expect(jev).toContain(`on the same ${cases.length} Materials`);
+    expect(jev).toMatch(/accuracy 100% over \d+ claims/);
+  });
+
+  it("shows «price unknown» and no multiple when the price of a call is unknown", () => {
+    const run = recorded("jev");
+    const unknown = {
+      ...run,
+      results: run.results.map((r) => ({
+        ...r,
+        calls: r.calls.map((call) => ({ ...call, costMicroUsd: null })),
+      })),
+    };
+    const text = formatDecisionModel(
+      decisionResult(cases, recorded("today"), unknown, DECISION_KINDS),
+    );
+    expect(text).toContain(`Price for a Material: ${PRICE_UNKNOWN} (– today)`);
+    expect(text).not.toContain("$0.0000");
+  });
+
+  it("is a block of its own: the table of the variants side by side has no row for it", () => {
+    const analysis = analyze(cases, recorded("today"), [recorded("tuned")]);
+    const table = formatComparison(analysis);
+    expect(table).not.toMatch(/^jev\s/m);
+    expect(analysis.frontier).not.toContain("jev");
+    expect(jev).not.toMatch(/frontier|Limit [AB]/);
   });
 });
 

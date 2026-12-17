@@ -2,10 +2,14 @@
 import { describe, expect, it } from "vitest";
 import { type MethodologistCase, loadCases } from "./case.ts";
 import { extractClaims } from "./claims.ts";
+import type { CheckedClaim, VariantRun } from "./metrics.ts";
 import {
-  type CheckedClaim,
+  DECISION_KINDS,
+  DEFAULT_THRESHOLD,
   type GroundedCase,
   THRESHOLD_GRID,
+  decisionResult,
+  findingKind,
   findingsAtThreshold,
   tuneThreshold,
 } from "./threshold.ts";
@@ -124,5 +128,80 @@ describe("findingsAtThreshold", () => {
     expect(findingsAtThreshold(g.case, g.grounding, 0.5)).toEqual([
       { kind: "факт", quote: WRONG_DIGEST },
     ]);
+  });
+});
+
+describe("the kinds of a decision model", () => {
+  it("are the kinds of the findings of both case types", () => {
+    for (const c of cases) expect(DECISION_KINDS).toContain(findingKind(c));
+  });
+});
+
+describe("the result of a decision model", () => {
+  // Every case: today's run with no finding, and a run of the model with the stored claims.
+  const today: VariantRun = {
+    name: "today",
+    results: cases.map((c) => ({
+      caseId: c.id,
+      findings: [],
+      calls: [{ inputTokens: 1000, outputTokens: 0, ms: 1000, costMicroUsd: 1000 }],
+    })),
+  };
+  const model = (probability: (text: string) => number): VariantRun => ({
+    name: "model",
+    results: cases.map((c) => {
+      const grounding = grounded(c, probability).grounding;
+      return {
+        caseId: c.id,
+        findings: findingsAtThreshold(c, grounding, DEFAULT_THRESHOLD),
+        calls:
+          grounding.length === 0
+            ? []
+            : [{ inputTokens: 500, outputTokens: 0, ms: 250, costMicroUsd: 100 }],
+        grounding,
+      };
+    }),
+  });
+  const wrong = (text: string) => text === WRONG_DIGEST || text === WRONG_EDIT;
+  const result = (run: VariantRun) => decisionResult(cases, today, run, DECISION_KINDS);
+
+  it("counts the claims at 0.5 and at the tuned threshold, over the covered kinds", () => {
+    // The wrong claims get 0.4: found at 0.5, and the tuned threshold is the lowest that finds them.
+    const r = result(model((text) => (wrong(text) ? 0.4 : 0.95)));
+    expect(r.tuning.best.threshold).toBe(0.45);
+    expect(r.atDefault.perKind.map((k) => k.kind)).toEqual(["добавлено", "факт"]);
+    expect(r.atDefault.precision).toBe(1);
+    expect(r.tuned).toEqual(r.atDefault);
+    expect(r.today.recall).toBe(0);
+    expect(r.todayAll.perKind.length).toBeGreaterThan(2);
+  });
+
+  it("moves the threshold with no second call: the same calls give the metrics of both", () => {
+    // A wrong claim at 0.7 is missed at 0.5; the tuning finds it at 0.75.
+    const r = result(model((text) => (wrong(text) ? 0.7 : 0.95)));
+    expect(r.atDefault.recall).toBe(0);
+    expect(r.tuning.best.threshold).toBe(0.75);
+    expect(r.tuned.recall).toBeGreaterThan(0);
+    expect(r.tuned.priceMicroUsdPerMaterial).toBe(r.atDefault.priceMicroUsdPerMaterial);
+    expect(r.tuned.msPerMaterial).toBe(r.atDefault.msPerMaterial);
+  });
+
+  it("counts a claim of the group «example» in no number", () => {
+    const exampleText = extractClaims(digest).find((claim) => claim.group === "example")!.text;
+    const low = result(model((text) => (text === exampleText ? 0.01 : 0.95)));
+    expect(low.atDefault.falseAlarmRate).toBe(0);
+    expect(low.atDefault.perKind.every((k) => k.found === 0)).toBe(true);
+    expect(low.tuning.claims).toBe(
+      cases.flatMap((c) => extractClaims(c)).filter((claim) => claim.group === "main").length,
+    );
+  });
+
+  it("fails and names the case when a run has no stored claims", () => {
+    const run = model(() => 0.9);
+    const bare = {
+      ...run,
+      results: run.results.map((r) => ({ caseId: r.caseId, findings: r.findings, calls: r.calls })),
+    };
+    expect(() => result(bare)).toThrow(/model: no stored claims for digest-/);
   });
 });

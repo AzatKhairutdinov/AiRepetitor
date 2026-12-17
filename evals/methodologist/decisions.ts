@@ -5,9 +5,9 @@
 // stop a paid run. Nothing here puts a key, a token or an account id in an error.
 import type { MethodologistCase } from "./case.ts";
 import { extractClaims, referenceText } from "./claims.ts";
-import type { Call, CaseResult } from "./metrics.ts";
+import type { Call, CaseResult, CheckedClaim } from "./metrics.ts";
 import { priceMicroUsd } from "./prices.ts";
-import { type CheckedClaim, findingsAtThreshold } from "./threshold.ts";
+import { findingsAtThreshold } from "./threshold.ts";
 
 /** The pinned Jev: a moving alias changes the numbers with no change of config. */
 export const JEV_MODEL = "jev-1.13.0";

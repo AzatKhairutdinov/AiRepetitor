@@ -10,6 +10,7 @@ import {
   type StoredChains,
   applyStopRule,
 } from "./scoring.ts";
+import { DEFAULT_THRESHOLD, type DecisionResult } from "./threshold.ts";
 
 const NONE = "–";
 const percent = (rate: number | null) => (rate === null ? NONE : `${(rate * 100).toFixed(0)}%`);
@@ -116,6 +117,38 @@ export function formatComparison(analysis: Analysis): string {
     ...recommendations.map(
       (r) => `Limit ${r.limit} (price and time at most ${r.times.toFixed(1)}× today): ${r.answer}`,
     ),
+  ].join("\n");
+}
+
+/**
+ * The block of a decision model, after the table of the variants side by side. It counts the covered
+ * kinds only, with `today` over the same kinds, and leaves the group `example` out of every number.
+ * Price and time are for a Material, all calls counted, as multiples of `today`.
+ */
+export function formatDecisionModel(result: DecisionResult): string {
+  const { name, today, todayAll, atDefault, tuned, tuning } = result;
+  const row = (label: string, threshold: string, m: VariantMetrics) => [
+    label,
+    threshold,
+    percent(m.recall),
+    percent(m.precision),
+    percent(m.falseAlarmRate),
+  ];
+  return [
+    `${name} over the kinds it covers: ${result.covers.join(", ")}`,
+    "Findings of the group «example» are not counted. Today is counted over the same kinds.",
+    "",
+    ...table(
+      ["variant", "threshold", "recall", "precision", "false alarms"],
+      [
+        row(today.name, NONE, today),
+        row(name, DEFAULT_THRESHOLD.toFixed(2), atDefault),
+        row(`${name} (tuned)`, tuning.best.threshold.toFixed(2), tuned),
+      ],
+    ),
+    "",
+    `Price for a Material: ${formatPrice(tuned.priceMicroUsdPerMaterial)} (${times(tuned.priceMicroUsdPerMaterial, todayAll.priceMicroUsdPerMaterial)} today); time: ${seconds(tuned.msPerMaterial)} (${times(tuned.msPerMaterial, todayAll.msPerMaterial)} today)`,
+    `The tuned threshold is optimistic: it is tuned and measured on the same ${result.materials} Materials (accuracy ${percent(tuning.best.accuracy)} over ${tuning.claims} claims). New Materials will do worse. The result at ${DEFAULT_THRESHOLD.toFixed(2)} has no such flaw.`,
   ].join("\n");
 }
 
