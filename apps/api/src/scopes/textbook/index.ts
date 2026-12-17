@@ -10,6 +10,7 @@ export {
 } from "./edit.ts";
 export {
   buildView,
+  checkEdit,
   forgetMaterialStatements,
   getTextbook,
   materialEntryIds,

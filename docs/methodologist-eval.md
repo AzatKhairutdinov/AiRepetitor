@@ -2,7 +2,9 @@
 
 This report is for the owner. It says which change to the Methodologist gives better quality, and what the change costs in price and time. The owner reads it and chooses between two limits.
 
-**Status: the paid run was done on 2026-12-17** with `mise run eval:methodologist` on the 26 Materials. It cost about $3.60. Every number below comes from that run. The pairwise «before / after the revision» comparison has no result: one of its model calls hung for 20 minutes, because a model call has no timeout, and the operator stopped the run after every other block was printed.
+**Status: the instructions, the Code Check and the counting changed after the run below. The numbers are not up to date until the operator runs the paid eval again and fills the tables.** What changed since the run: the instructions for «шаблон» and «пропуск» in the Digest are narrower; the Code Check of a Textbook edit finds a repeated Topic or Entry by word stems; and the eval counts each repeat that the Code Check finds as a found «дубль» (see «How a finding is counted»). The recall of «дубль» was 0% in the run, because the code did not stop the two duplicates yet; with the change the two duplicates count as found, so the recall of «дубль» and of all kinds is higher by about 2 of 19 errors.
+
+**The paid run was done on 2026-12-17** with `mise run eval:methodologist` on the 26 Materials. It cost about $3.60. Every number below comes from that run. The pairwise «before / after the revision» comparison has no result: one of its model calls hung for 20 minutes, because a model call has no timeout, and the operator stopped the run after every other block was printed.
 
 ## What was measured
 
@@ -22,6 +24,7 @@ This report is for the owner. It says which change to the Methodologist gives be
 ## How a finding is counted
 
 - **A match.** A finding matches an expected error when the error kind is the same and the two quotes overlap. Quotes overlap when they share a run of words that is at least half of the shorter quote. Case and punctuation do not count.
+- **A repeat found by code.** The Code Check of a Textbook edit stops a repeated Topic or Entry before the Methodologist runs. For each repeat it finds, the eval adds one finding of the kind «дубль» to the result of every variant. Its quote is the title of the new Topic or Entry. If the model reports the same repeat too, it counts once. This adds no model call and no price.
 - **Recall** of a kind: the share of the expected errors of this kind that a finding matched.
 - **Precision** of a kind: the share of the findings of this kind that match an expected error.
 - **Quality** is one number for the frontier: the mean over the error kinds of the F1 of the kind's recall and precision. A finding of a kind that nobody expected lowers it.
@@ -81,7 +84,7 @@ A variant is on the frontier when no other variant is at least as good in qualit
 
 - **The Methodologist reports too many errors that are not there.** Today it finds 79% of the real errors, but only 29% of its findings are real, and it reports an error in 75% of the clean Materials. Each false finding sends a good draft into a revision round.
 - **«шаблон» is the worst kind.** Today it reported 14 «шаблон» findings, and none of them was real. «пропуск» is next: 10 findings, 3 real. Both point at the instructions of the Methodologist in the Playbook, not at the model, so a change of the Playbook can lower them at no extra price.
-- **«дубль» is never found.** No variant found the two duplicates of the set. A duplicate Entry or Topic can be found by a Code Check, without a model.
+- **«дубль» is never found.** No variant found the two duplicates of the set. A duplicate Entry or Topic can be found by a Code Check, without a model. Since then the Code Check of a Textbook edit finds both by word stems, before the Methodologist runs; these numbers come from before that change.
 - **`vote-2` is the best variant.** Its quality is 0.584 against 0.407 today (+43%). Its precision is 39% against 29%, and its false alarms on clean Materials fall from 75% to 50%; with only the errors of weight 2 or more, from 71% to 36%. It costs 1.66× today's price ($0.0215 against $0.0129 for one review) and 1.37× the time.
 - **`qwen3.6-27b` is a cheaper step up.** Quality 0.526 at 1.30× the price, false alarms 50%.
 - **`deepseek-flash` is cheap and poor.** It costs a tenth of today and answers in 2 s, but only 13% of its findings are real and it reports an error in 88% of the clean Materials.
@@ -111,6 +114,7 @@ If two variants tie on quality, the cheaper one wins. If no variant beats the ba
 2. Confirm the model id and the price of `qwen3.6-27b` in the DeepInfra catalog. Then set `confirmed` to `true` in `evals/methodologist/variants.ts`. Without this, the variant stays out of the run.
 3. Run `mise run eval:methodologist`. It is manual and paid; `mise run check` and CI never run it. [ADR 0018](adr/0018-promptfoo-for-the-methodologist-eval.md) explains why.
 4. Copy the numbers from the printed output into the tables above when you run it again. The output has one block for each variant, then the block «Variants side by side», then two lines, «Limit A» and «Limit B». Those two lines are the recommendations. The module `evals/methodologist/metrics.ts` computes them.
+   The run also saves every finding of every Material in `.reports/methodologist-findings.json`: its kind, its quote, and `matchesReference`, which says whether it matches the reference answer. In a clean Material no finding matches. A «дубль» finding of the Code Check is in this file too. The next run overwrites the file. Use it to see which «шаблон» and «пропуск» findings were wrong.
 5. Change the status line at the top of this report.
 
 The recommendation logic is tested without a key, on recorded answers, in `evals/methodologist/metrics.test.ts`.

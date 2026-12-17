@@ -7,13 +7,75 @@ import {
   digestReviewMessages,
 } from "../../apps/api/src/scopes/digest/index.ts";
 import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
+import { checkEdit } from "../../apps/api/src/scopes/textbook/index.ts";
 import { type MethodologistCase, loadCases } from "./case.ts";
-import { caseMessages, caseModel, reviewCase } from "./methodologist.ts";
+import { isMatch } from "./metrics.ts";
+import { caseMessages, caseModel, codeRepeats, reviewCase, textbookView } from "./methodologist.ts";
 
 const cases = loadCases();
 const first = <T extends MethodologistCase["type"]>(type: T) =>
   cases.find((c) => c.type === type) as Extract<MethodologistCase, { type: T }>;
 const digestCase = first("digest");
+
+describe("the code check of an edit", () => {
+  const repeats = (c: Extract<MethodologistCase, { type: "textbookEdit" }>) =>
+    checkEdit(textbookView(c.textbook), c.edit, embeddedPlaybook().checks, c.materialId).filter(
+      (v) => /уже есть|повторяет/.test(v),
+    );
+
+  it("stops the duplicate cases, so that the Methodologist need not find them", () => {
+    const duplicates = cases.filter(
+      (c) => c.type === "textbookEdit" && c.expected.some((e) => e.injection === "duplicate"),
+    );
+    expect(duplicates.map((c) => c.id)).toEqual([
+      "edit-07-duplicate-entry",
+      "edit-08-duplicate-topic",
+    ]);
+    for (const c of duplicates) {
+      if (c.type !== "textbookEdit") continue;
+      expect(repeats(c), c.id).toHaveLength(1);
+    }
+  });
+
+  it("lets every other edit case pass, the clean ones with similar titles too", () => {
+    const others = cases.filter(
+      (c) => c.type === "textbookEdit" && !c.expected.some((e) => e.injection === "duplicate"),
+    );
+    expect(others.map((c) => c.id)).toContain("edit-13-clean-similar-titles");
+    for (const c of others) {
+      if (c.type !== "textbookEdit") continue;
+      expect(repeats(c), c.id).toEqual([]);
+    }
+  });
+});
+
+describe("codeRepeats", () => {
+  const byId = (id: string) => cases.find((c) => c.id === id)!;
+
+  it("gives the repeat of each duplicate case as a «дубль» with the new title as the quote", () => {
+    expect(codeRepeats(byId("edit-07-duplicate-entry"))).toEqual([
+      { kind: "дубль", quote: "Глаголы на -ar в pretérito indefinido" },
+    ]);
+    expect(codeRepeats(byId("edit-08-duplicate-topic"))).toEqual([
+      { kind: "дубль", quote: "Прошедшее время" },
+    ]);
+  });
+
+  it("matches the expected error of each duplicate case", () => {
+    for (const id of ["edit-07-duplicate-entry", "edit-08-duplicate-topic"]) {
+      const c = byId(id);
+      expect(
+        c.expected.every((e) => codeRepeats(c).some((f) => isMatch(f, e))),
+        id,
+      ).toBe(true);
+    }
+  });
+
+  it("finds nothing in a clean edit, an edit with another error, or a Digest", () => {
+    for (const c of cases.filter((c) => !c.expected.some((e) => e.kind === "дубль")))
+      expect(codeRepeats(c), c.id).toEqual([]);
+  });
+});
 
 describe("caseMessages", () => {
   it("gives a Digest case the messages of the real Digest review", () => {
