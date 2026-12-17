@@ -23,9 +23,11 @@ import {
 const recorded = <T>(name: string) =>
   JSON.parse(readFileSync(path.join(import.meta.dirname, "recorded", `${name}.json`), "utf8")) as T;
 
-const cases = loadCases();
 const chains = loadChains();
 const today = recorded<VariantRun>("today");
+// The recorded answers are a snapshot of the reference set when they were made; a case added later
+// has no recorded answer, so the offline checks use the cases of the snapshot.
+const cases = loadCases().filter((c) => today.results.some((r) => r.caseId === c.id));
 const stored = recorded<StoredChains>("chains");
 const pairwise = recorded<{ results: PairwiseResult[] }>("pairwise").results;
 const rule = (name: string) => STOP_RULES.find((r) => r.name === name)!;

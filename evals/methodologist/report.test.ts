@@ -19,11 +19,14 @@ import {
   pairwiseMetrics,
 } from "./scoring.ts";
 
-const cases = loadCases();
 const recorded = (name: string) =>
   JSON.parse(
     readFileSync(path.join(import.meta.dirname, "recorded", `${name}.json`), "utf8"),
   ) as VariantRun;
+// The recorded answers are a snapshot of the reference set when they were made; a case added later
+// has no recorded answer, so the offline checks use the cases of the snapshot.
+const snapshot = new Set(recorded("today").results.map((r) => r.caseId));
+const cases = loadCases().filter((c) => snapshot.has(c.id));
 
 describe("formatReport", () => {
   const today = recorded("today");

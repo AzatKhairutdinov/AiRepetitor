@@ -17,7 +17,6 @@ import {
   quotesOverlap,
 } from "./metrics.ts";
 
-const cases = loadCases();
 const recorded = (name: string) =>
   JSON.parse(
     readFileSync(path.join(import.meta.dirname, "recorded", `${name}.json`), "utf8"),
@@ -27,6 +26,9 @@ const recorded = (name: string) =>
 // double: two calls, finds more again. cheap: a cheap model that skips the Textbook edits.
 // unpriced: finds all, the model has no price. big: finds all, four times today's price.
 const today = recorded("today");
+// The recorded answers are a snapshot of the reference set when they were made; a case added later
+// has no recorded answer, so the offline checks use the cases of the snapshot.
+const cases = loadCases().filter((c) => today.results.some((r) => r.caseId === c.id));
 const [tuned, double, cheap, unpriced, big] = ["tuned", "double", "cheap", "unpriced", "big"].map(
   recorded,
 ) as [VariantRun, VariantRun, VariantRun, VariantRun, VariantRun];
