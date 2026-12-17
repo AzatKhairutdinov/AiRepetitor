@@ -1,6 +1,6 @@
 {
   "enabled": true,
-  "maxParallelRuns": 2,
+  "maxParallelRuns": 3,
   "pollMinutes": 5,
   "agentTimeoutMinutes": 60,
   "baseBuildTimeoutMinutes": 60,

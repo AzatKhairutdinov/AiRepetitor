@@ -5,7 +5,7 @@ The delivery pipeline is a self-hosted Polymath. Its settings for this repositor
 ## Files
 
 - `pipeline/workspace.json`: the agents' workspace of the client `app`. It holds the size (`medium`, 2 CPUs and 8 GB per job), the image (`.devcontainer/workspace.Dockerfile`, ADR 0007), the environment (`REQUIRE_FFMPEG=1`) and the prepare script. The prepare script installs pnpm packages and warms the worker's Rust build, so jobs start compiled. It also holds the check the agent must pass before it hands in a task: the quick check `mise run check:affected` against `POLYMATH_BASE_SHA`, the point where the task left its request branch, which the hub passes to every check (ADR 0016).
-- `pipeline/agent-hub.json`: the agent hub: `maxParallelRuns` (jobs at once; 2 since the owner's Mac ran out of memory at 3), the agent timeout (60 minutes), the build timeouts and the orchestrator limits.
+- `pipeline/agent-hub.json`: the agent hub: `maxParallelRuns` (jobs at once: 3; it was 2 for a while after Docker ran low on memory, and went back to 3 on 2026-12-17 with about 4 GB free), the agent timeout (60 minutes), the build timeouts and the orchestrator limits.
 
 ## Apply
 
