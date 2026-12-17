@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Digest, TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { readReview } from "../digest/index.ts";
+import { digestText, proveReview, readReview } from "../digest/index.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { EDIT_KINDS, type EditReviewInput, editReviewMessages } from "./index.ts";
-import { buildView, sectionTitles } from "./textbook.ts";
+import { buildView, editText, sectionTitles } from "./textbook.ts";
 
 const digest: Digest = { about: "Про времена.", map: [], blocks: [], mistakes: [], words: [] };
 const edit: TextbookEdit = {
@@ -71,5 +71,26 @@ describe("readReview with the edit kinds", () => {
       EDIT_KINDS,
     );
     expect(review.errors).toEqual([{ kind: "дубль", quote: "a", fix: "b" }]);
+  });
+});
+
+describe("proveReview with an edit", () => {
+  const view = buildView({ topics: [], entries: [], angles: [], links: [], sources: [] });
+  const earlier: Digest = { ...digest, about: "Прежний конспект про вопросы." };
+  const found = { kind: "факт" as const, quote: "Про времена", fix: "x" };
+
+  it("searches the source quote in the Конспект and in the earlier Конспект", () => {
+    const text = "Про времена и про вопросы.";
+    const sources = [digest, earlier].map(digestText);
+    const subject = { text, sources };
+    const inDigest = { ...found, sourceQuote: "О чём материал Про времена" };
+    const inEarlier = { ...found, sourceQuote: "Прежний конспект про вопросы" };
+    const nowhere = { ...found, sourceQuote: "Конспект про падежи" };
+    expect(proveReview({ errors: [inDigest, inEarlier, nowhere] }, subject)).toEqual({
+      passed: false,
+      errors: [inDigest, inEarlier],
+      dropped: [{ ...nowhere, reason: "source quote not found" }],
+    });
+    expect(editText(view, sectionTitles(playbook), edit)).not.toContain(nowhere.sourceQuote);
   });
 });

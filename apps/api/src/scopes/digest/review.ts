@@ -17,6 +17,7 @@ import { parseJson } from "../../shared/models/chat.ts";
 import { methodologistModel } from "../../shared/models/roles.ts";
 import type { ChatMessage } from "../../shared/models/chat.ts";
 import type { Playbook } from "../playbook/index.ts";
+import { type DroppedError, type ProofSubject, proveFindings } from "./proof.ts";
 import { type SourceInput, ask, digestRules, fill, loadInput, sourcesBlock } from "./context.ts";
 
 /**
@@ -39,9 +40,30 @@ export function readReview(
   if (typeof a?.passed !== "boolean") throw new Error("passed is not a boolean");
   const errors = (Array.isArray(a.errors) ? a.errors : [])
     .filter((e) => kinds.has(e?.kind))
-    .map((e) => ({ kind: e.kind, quote: String(e.quote ?? ""), fix: String(e.fix ?? "") }));
+    .map((e): ReviewError => {
+      const error: ReviewError = {
+        kind: e.kind,
+        quote: String(e.quote ?? ""),
+        fix: String(e.fix ?? ""),
+      };
+      if (typeof e.sourceQuote === "string") error.sourceQuote = e.sourceQuote;
+      if (e.absent === true) error.absent = true;
+      return error;
+    });
   // Findings decide: «passed: false» without a usable finding gives the Tutor nothing to fix.
   return { passed: errors.length === 0, errors };
+}
+
+/**
+ * The review without the findings whose quotes are not found (proof.ts). The review passes when no
+ * finding is left; the dropped ones go to the Check Report, not to the version.
+ */
+export function proveReview(
+  review: { errors: ReviewError[] },
+  subject: ProofSubject,
+): { passed: boolean; errors: ReviewError[]; dropped: DroppedError[] } {
+  const { kept, dropped } = proveFindings(review.errors, subject);
+  return { passed: kept.length === 0, errors: kept, dropped };
 }
 
 /** Stores a Check Report; with a reviewed version, the version goes in the same D1 batch. */
@@ -138,7 +160,10 @@ export async function reviewDigest(
       }),
       { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS },
     );
-    const review = readReview(parseJson(answer), DIGEST_KINDS);
+    const review = proveReview(readReview(parseJson(answer), DIGEST_KINDS), {
+      text: digestText(draft),
+      sources: input.sources.map((s) => s.text),
+    });
     const score = errorScore(review.errors, violations.length, input.playbook.weights.digest);
     await saveReport(
       env,
@@ -147,7 +172,11 @@ export async function reviewDigest(
         kind: "methodologist",
         round,
         passed: review.passed,
-        findings: { errors: review.errors, codeViolations: violations },
+        findings: {
+          errors: review.errors,
+          dropped: review.dropped,
+          codeViolations: violations,
+        },
       },
       {
         materialId,
@@ -161,7 +190,7 @@ export async function reviewDigest(
         accepted: review.passed,
       },
     );
-    return { type: "REVIEWED", ...review, score };
+    return { type: "REVIEWED", passed: review.passed, errors: review.errors, score };
   } catch (error) {
     console.error("Methodologist could not review the digest", materialId, error);
     return { type: "MODEL_FAILED" };

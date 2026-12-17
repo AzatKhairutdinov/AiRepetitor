@@ -10,11 +10,17 @@ export const EDIT_KINDS = [
   "простой русский",
 ] as const;
 
-/** One Methodologist finding. The kinds «добавлено», «слиты ракурсы» and «дубль» are about a Textbook edit. */
+/**
+ * One Methodologist finding. The kinds «добавлено», «слиты ракурсы» and «дубль» are about a Textbook edit.
+ * `quote` is a quote of the checked text. The rest of the proof is `sourceQuote` (a quote of the
+ * source, for «факт» and «пропуск») and `absent` (the item is not in the Конспект, for «добавлено»).
+ */
 export interface ReviewError {
   kind: (typeof DIGEST_KINDS | typeof EDIT_KINDS)[number];
   quote: string;
   fix: string;
+  sourceQuote?: string;
+  absent?: boolean;
 }
 
 /** The weight of a Code Check violation that is left in a version, beside the kinds of findings. */

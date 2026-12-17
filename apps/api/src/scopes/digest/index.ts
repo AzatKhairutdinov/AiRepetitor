@@ -6,6 +6,7 @@ export {
   METHODOLOGIST_MAX_TOKENS,
   checkDraft,
   digestReviewMessages,
+  proveReview,
   readReview,
   reviewDigest,
   saveReport,
