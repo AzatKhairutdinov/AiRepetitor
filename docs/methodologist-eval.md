@@ -2,11 +2,30 @@
 
 This report is for the owner. It says which change to the Methodologist gives better quality, and what the change costs in price and time. The owner reads it and chooses between two limits.
 
-**Status: two paid runs, both on 2026-12-17.** The section «Second run» right below holds the current numbers: the narrower instructions for «шаблон» and «пропуск», the Code Check of repeats, 29 Materials, and the decision models Jev and Clef 2. The tables after it, from «What was measured» on, are the first run (26 Materials, the instructions before the change); they stay for comparison.
+**Status: three paid runs, all on 2026-12-17.** «Third run» right below holds the current numbers: Qwen3.6-27B with the quote check. «Second run» is the narrower instructions on Qwen3.5-397B with the decision models. The tables after it, from «What was measured» on, are the first run; they stay for comparison.
 
 **From 2026-12-17 the base model of `today` is `Qwen/Qwen3.6-27B`. The numbers in this report were measured with `Qwen/Qwen3.5-397B-A17B`.**
 
 **The eval now selects findings by quotes, as production does.** Each review drops the findings whose quotes are not found in the Digest, the Source texts or the edit text, and every variant is measured after this selection. A «пропуск» finding is counted by its source quote. The numbers below are of the old selection, so they are not comparable with the next run until the operator makes a new paid run. The findings file `.reports/methodologist-findings.json` lists, for each case, the dropped findings with their reasons next to the kept ones. The decision models (Jev, Clef 2) do not use remarks and stay as they were.
+
+## Third run
+
+Run late on 2026-12-17 after two changes reached `main`: the Methodologist runs on `Qwen/Qwen3.6-27B`, and a remark needs a quote that the code finds in the text (and, for «факт» and «пропуск», in the Sources); the code drops the rest before the revision round. 29 Materials. `vote-3` has no result: one of its answers had no `passed`.
+
+| Variant          | Recall | Precision | Quality | False alarms on clean Materials | Price (× today) | Time (× today) | On the frontier |
+| ---------------- | ------ | --------- | ------- | ------------------------------- | --------------- | -------------- | --------------- |
+| `today`          | 79%    | 52%       | 0.662   | 18%                             | 1.00× ($0.0163) | 1.00× (97.0 s) | yes             |
+| `deepseek-flash` | 74%    | 32%       | 0.539   | 73%                             | 0.08×           | 0.02×          | yes             |
+| `vote-2`         | 68%    | 68%       | 0.560   | 9%                              | 2.18×           | 1.57×          | no              |
+| `verify`         | 63%    | 75%       | 0.617   | 9%                              | 1.37×           | 0.97×          | no              |
+
+- **Both limits: keep today's Methodologist.** No variant beats it in quality inside 2× its price.
+- **Against the first run** (Qwen3.5-397B, no quote check): recall 79% as before, precision 52% against 29%, false alarms on clean Materials 18% against 75%. Price $0.0163 against $0.0129 (+26%), time 97 s against 62 s.
+- **With only the errors of weight 2 or more:** recall 92%, precision 57%.
+- **«шаблон»** still has no real finding (3 findings, 0 real); every other kind has a precision of 40% or more.
+- **`vote-2` and `verify`** raise precision to 68–75% and cut false alarms to 9%, but they miss more errors (recall 63–68%), so their quality is lower.
+- **Jev and Clef 2** give the same result as in the second run: they find 29% of the «факт» and «добавлено» errors, against 100% for today's Methodologist.
+- **Stop rules:** «two rounds, stop when stuck» ends each chain at the best version the chain has; one round, as today, leaves an error in two of the three chains. **Pairwise «before / after»:** today's model picked the better version in 5 of 6 pairs.
 
 ## Second run
 
