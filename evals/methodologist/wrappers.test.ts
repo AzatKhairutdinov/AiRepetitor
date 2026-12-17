@@ -80,6 +80,17 @@ describe("voting", () => {
     expect(result.calls).toHaveLength(6);
   });
 
+  it("lists the findings that the quote check dropped in every run", async () => {
+    const dropped = { kind: "шаблон", quote: "x", reason: "text quote not found" };
+    const review: Review = async (c) => ({
+      caseId: c.id,
+      findings: [],
+      dropped: [dropped],
+      calls: [call()],
+    });
+    expect((await voting(review, 2)(digestCase)).dropped).toEqual([dropped, dropped]);
+  });
+
   it("keeps a call without a price as it is", async () => {
     const review: Review = async (c) => ({ caseId: c.id, findings: [], calls: [call(null)] });
     expect((await voting(review, 2)(digestCase)).calls.map((x) => x.costMicroUsd)).toEqual([
@@ -101,6 +112,16 @@ describe("verification", () => {
     expect(checked).toEqual([perú, form]);
     expect(result.findings).toEqual([form]);
     expect(result.calls.map((x) => x.costMicroUsd)).toEqual([500, 100, 100]);
+  });
+
+  it("keeps the findings that the quote check dropped", async () => {
+    const dropped = { kind: "факт", quote: "x", reason: "no quote given" };
+    const withDropped: Review = async (c) => ({ ...(await base(c)), dropped: [dropped] });
+    const result = await verification(withDropped, async () => ({
+      confirmed: true,
+      call: call(100),
+    }))(digestCase);
+    expect(result.dropped).toEqual([dropped]);
   });
 
   it("makes no check for a review with no finding", async () => {

@@ -41,6 +41,7 @@ export function voting(review: Review, runs: 2 | 3): Review {
     return {
       caseId: c.id,
       findings: voteFindings(results.map((r) => r.findings)),
+      dropped: results.flatMap((r) => r.dropped ?? []),
       calls: results.flatMap((r) => r.calls),
     };
   };
@@ -60,6 +61,7 @@ export function verification(review: Review, verify: Verify): Review {
     return {
       caseId: c.id,
       findings: first.findings.filter((_, i) => checks[i]!.confirmed),
+      dropped: first.dropped ?? [],
       calls: [...first.calls, ...checks.map((check) => check.call)],
     };
   };

@@ -255,6 +255,18 @@ describe("findingsFile", () => {
     }
   });
 
+  it("lists the dropped findings of each case next to the kept ones, with their reasons", () => {
+    const dropped = [
+      { kind: "факт", quote: "Yo comió", sourceQuote: "ayer comí", reason: "text quote not found" },
+    ];
+    const [first, ...rest] = today.results;
+    const withDropped = { ...today, results: [{ ...first!, dropped }, ...rest] };
+    const [v] = findingsFile(cases, [withDropped]).variants;
+    expect(v?.cases[0]?.dropped).toEqual(dropped);
+    expect(v?.cases[0]?.findings).toEqual(variant?.cases[0]?.findings);
+    for (const c of v!.cases.slice(1)) expect(c.dropped).toEqual([]);
+  });
+
   it("throws for a result of an unknown case", () => {
     const stray = { name: "x", results: [{ caseId: "nope", findings: [], calls: [] }] };
     expect(() => findingsFile(cases, [stray])).toThrow(/unknown case nope/);

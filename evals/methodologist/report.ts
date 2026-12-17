@@ -1,7 +1,14 @@
 // The text the eval prints: recall and precision for each error kind, the false alarm rate, and the
 // price and time of each Material.
 import type { ChainCase } from "./case.ts";
-import type { Analysis, Case, Finding, VariantMetrics, VariantRun } from "./metrics.ts";
+import type {
+  Analysis,
+  Case,
+  DroppedFinding,
+  Finding,
+  VariantMetrics,
+  VariantRun,
+} from "./metrics.ts";
 import { formatPrice, isMatch } from "./metrics.ts";
 import {
   ERROR_WEIGHTS,
@@ -253,14 +260,21 @@ interface SavedFinding extends Finding {
 export interface SavedFindings {
   variants: {
     name: string;
-    cases: { caseId: string; clean: boolean; findings: SavedFinding[] }[];
+    cases: {
+      caseId: string;
+      clean: boolean;
+      findings: SavedFinding[];
+      /** The findings the quote check removed, each with its reason. */
+      dropped: DroppedFinding[];
+    }[];
   }[];
 }
 
 /**
  * The findings of every case of every variant, for the operator to read after a paid run. A finding
  * matches the reference as the metrics count it, so a clean case has no match. The file holds no
- * price, no model call and no key.
+ * price, no model call and no key. The findings that the quote check dropped are listed next to the
+ * kept ones, with their reasons.
  */
 export function findingsFile(cases: Case[], runs: VariantRun[]): SavedFindings {
   const byId = new Map(cases.map((c) => [c.id, c]));
@@ -279,6 +293,7 @@ export function findingsFile(cases: Case[], runs: VariantRun[]): SavedFindings {
             quote: f.quote,
             matchesReference: reference.expected.some((e) => isMatch(f, e)),
           })),
+          dropped: result.dropped ?? [],
         };
       }),
     })),

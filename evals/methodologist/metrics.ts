@@ -18,6 +18,13 @@ export interface Finding {
   quote: string;
 }
 
+/** A finding that the quote check dropped, with the reason the Check Report gives. */
+export interface DroppedFinding extends Finding {
+  /** The quote of the source texts, as the model gave it; «факт» and «пропуск» carry one. */
+  sourceQuote?: string;
+  reason: string;
+}
+
 /** One model call. A variant with several calls (a check, a vote) stores each of them. */
 export interface Call {
   inputTokens: number;
@@ -41,10 +48,12 @@ export interface CheckedClaim {
  * What a variant returned for one case: its final findings, and every call it took to get them. A
  * decision model also stores every claim it checked, so that a later step can move the threshold
  * with no second call. Such a case may hold no call: a work with no claim has nothing to ask.
+ * `dropped` lists the findings that the quote check of the Methodologist removed before `findings`.
  */
 export interface CaseResult {
   caseId: string;
   findings: Finding[];
+  dropped?: DroppedFinding[];
   calls: Call[];
   grounding?: CheckedClaim[];
 }

@@ -18,6 +18,8 @@ import {
   DIGEST_KINDS,
   METHODOLOGIST_MAX_TOKENS,
   digestReviewMessages,
+  digestText,
+  proveReview,
   readReview,
 } from "../../apps/api/src/scopes/digest/index.ts";
 import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
@@ -26,6 +28,7 @@ import {
   buildView,
   checkEdit,
   editReviewMessages,
+  editText,
   sectionTitles,
 } from "../../apps/api/src/scopes/textbook/index.ts";
 import type { MethodologistCase, TextbookTopicData } from "./case.ts";
@@ -173,6 +176,19 @@ export async function timedCall(
   };
 }
 
+/**
+ * What the quote check searches, as the real review gives it: a Digest case holds the Digest and the
+ * Source texts, an edit case the edit text and the Digest (with the earlier one) it is checked against.
+ */
+export function proofSubject(c: MethodologistCase) {
+  if (c.type === "digest")
+    return { text: digestText(c.digest), sources: c.sources.map((s) => s.text) };
+  return {
+    text: editText(textbookView(c.textbook), sectionTitles(embeddedPlaybook()), c.edit),
+    sources: [c.digest, ...(c.previousDigest ? [c.previousDigest] : [])].map(digestText),
+  };
+}
+
 /** One review of one case: its findings, and the tokens, the time and the price of the call. */
 export async function reviewCase(
   c: MethodologistCase,
@@ -186,10 +202,23 @@ export async function reviewCase(
     reviewOptions(settings.temperature),
     callModel,
   );
-  const review = readReview(parseJson(text), c.type === "digest" ? DIGEST_KINDS : EDIT_KINDS);
+  const review = proveReview(
+    readReview(parseJson(text), c.type === "digest" ? DIGEST_KINDS : EDIT_KINDS),
+    proofSubject(c),
+  );
   return {
     caseId: c.id,
-    findings: review.errors.map(({ kind, quote }) => ({ kind, quote })),
+    // The reference cases place a «пропуск» in the Source texts, so its source quote locates it.
+    findings: review.errors.map(({ kind, quote, sourceQuote }) => ({
+      kind,
+      quote: kind === "пропуск" ? (sourceQuote ?? quote) : quote,
+    })),
+    dropped: review.dropped.map(({ kind, quote, sourceQuote, reason }) => ({
+      kind,
+      quote,
+      ...(sourceQuote === undefined ? {} : { sourceQuote }),
+      reason,
+    })),
     calls: [call],
   };
 }

@@ -6,6 +6,8 @@ This report is for the owner. It says which change to the Methodologist gives be
 
 **From 2026-12-17 the base model of `today` is `Qwen/Qwen3.6-27B`. The numbers in this report were measured with `Qwen/Qwen3.5-397B-A17B`.**
 
+**The eval now selects findings by quotes, as production does.** Each review drops the findings whose quotes are not found in the Digest, the Source texts or the edit text, and every variant is measured after this selection. A «пропуск» finding is counted by its source quote. The numbers below are of the old selection, so they are not comparable with the next run until the operator makes a new paid run. The findings file `.reports/methodologist-findings.json` lists, for each case, the dropped findings with their reasons next to the kept ones. The decision models (Jev, Clef 2) do not use remarks and stay as they were.
+
 ## Second run
 
 Run on the evening of 2026-12-17 with `mise run eval:methodologist`, 29 Materials (14 + 3 for the Digest, 12 + 1 for Textbook edits; the three new ones are clean). The DeepInfra balance ran out near the end: `vote-3`, `verify` and the stop rules and pairwise comparison on the chains have no result (HTTP 402). In the first run `vote-3` and `verify` were off the frontier.
