@@ -3,9 +3,9 @@
 
 const KEY_NAME = "DEEPINFRA_API_KEY";
 /** The names of the settings of the Jev and Clef 2 variants, in the file of local settings. */
-export const TYPESAFE_KEY_NAME = "TYPESAFE_API_KEY";
-export const CLOUDFLARE_ACCOUNT_ID_NAME = "CLOUDFLARE_ACCOUNT_ID";
-export const CLOUDFLARE_TOKEN_NAME = "CLOUDFLARE_API_TOKEN";
+const TYPESAFE_KEY_NAME = "TYPESAFE_API_KEY";
+const CLOUDFLARE_ACCOUNT_ID_NAME = "CLOUDFLARE_ACCOUNT_ID";
+const CLOUDFLARE_TOKEN_NAME = "CLOUDFLARE_API_TOKEN";
 /** The file of local settings of the API, from the repository root. */
 export const SETTINGS_FILE = "apps/api/.dev.vars";
 
