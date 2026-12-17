@@ -213,7 +213,11 @@ describe("reviewCase", () => {
     );
     expect(result.findings).toEqual([{ kind: "шаблон", quote: "Ayer comí paella." }]);
     expect(result.dropped).toEqual([
-      { kind: "шаблон", quote: "Mañana viajamos a Perú con amigos", reason: "text quote not found" },
+      {
+        kind: "шаблон",
+        quote: "Mañana viajamos a Perú con amigos",
+        reason: "text quote not found",
+      },
       { kind: "факт", quote: "Ayer comí paella.", reason: "no quote given" },
       {
         kind: "факт",
