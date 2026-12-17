@@ -1206,8 +1206,8 @@ describe("Обработка", () => {
 
   it("saves the first version when the revision made it worse", async () => {
     const fact = (quote: string) => ({ kind: "факт", quote, fix: "Уберите." });
-    models.queued.digest = [digest("Первая версия.")];
-    models.queued.revise = [digest("Вторая версия.")];
+    models.queued.digest = [digest("Прошедшее время для законченных действий, первый заход.")];
+    models.queued.revise = [digest("Прошедшее время для законченных действий, второй заход.")];
     models.queued.reviewDigest = [
       JSON.stringify({ passed: false, errors: [fact("-é")] }),
       JSON.stringify({ passed: false, errors: [fact("-é"), fact("ayer")] }),
@@ -1218,12 +1218,14 @@ describe("Обработка", () => {
 
     expect((await materialOf(learner, materialId)).status).toBe("digestReady");
     expect(models.calls.filter((r) => r === "reviewDigest")).toHaveLength(2);
-    expect((await learner.json(`/materials/${materialId}/digest`)).about).toBe("Первая версия.");
+    expect((await learner.json(`/materials/${materialId}/digest`)).about).toBe(
+      "Прошедшее время для законченных действий, первый заход.",
+    );
   });
 
   it("saves the last version when it ties or beats the first one", async () => {
-    models.queued.digest = [digest("Первая версия.")];
-    models.queued.revise = [digest("Вторая версия.")];
+    models.queued.digest = [digest("Прошедшее время для законченных действий, первый заход.")];
+    models.queued.revise = [digest("Прошедшее время для законченных действий, второй заход.")];
     models.queued.reviewDigest = [
       JSON.stringify({ passed: false, errors: [{ kind: "факт", quote: "-é", fix: "Уберите." }] }),
       JSON.stringify({ passed: false, errors: [{ kind: "факт", quote: "ayer", fix: "Уберите." }] }),
@@ -1232,7 +1234,9 @@ describe("Обработка", () => {
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     await work();
 
-    expect((await learner.json(`/materials/${materialId}/digest`)).about).toBe("Вторая версия.");
+    expect((await learner.json(`/materials/${materialId}/digest`)).about).toBe(
+      "Прошедшее время для законченных действий, второй заход.",
+    );
   });
 
   it("goes on with the Sources that were read when some fail", async () => {
