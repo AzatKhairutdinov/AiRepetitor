@@ -81,7 +81,7 @@ A variant is on the frontier when no other variant is at least as good in qualit
 
 - **The Methodologist reports too many errors that are not there.** Today it finds 79% of the real errors, but only 29% of its findings are real, and it reports an error in 75% of the clean Materials. Each false finding sends a good draft into a revision round.
 - **«шаблон» is the worst kind.** Today it reported 14 «шаблон» findings, and none of them was real. «пропуск» is next: 10 findings, 3 real. Both point at the instructions of the Methodologist in the Playbook, not at the model, so a change of the Playbook can lower them at no extra price.
-- **«дубль» is never found.** No variant found the two duplicates of the set. A duplicate Entry or Topic can be found by a Code Check, without a model.
+- **«дубль» is never found.** No variant found the two duplicates of the set. A duplicate Entry or Topic can be found by a Code Check, without a model. Since then the Code Check of a Textbook edit finds both by word stems, before the Methodologist runs; these numbers come from before that change.
 - **`vote-2` is the best variant.** Its quality is 0.584 against 0.407 today (+43%). Its precision is 39% against 29%, and its false alarms on clean Materials fall from 75% to 50%; with only the errors of weight 2 or more, from 71% to 36%. It costs 1.66× today's price ($0.0215 against $0.0129 for one review) and 1.37× the time.
 - **`qwen3.6-27b` is a cheaper step up.** Quality 0.526 at 1.30× the price, false alarms 50%.
 - **`deepseek-flash` is cheap and poor.** It costs a tenth of today and answers in 2 s, but only 13% of its findings are real and it reports an error in 88% of the clean Materials.

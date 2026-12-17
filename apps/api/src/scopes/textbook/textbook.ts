@@ -254,6 +254,46 @@ const norm = (s: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
+/** Words that only join other words in a title: Russian, Spanish, English, German and French. */
+const FUNCTION_WORDS = new Set(
+  `в во на и а но с со о об по для от из к у за не или как что при до под над без
+   de del el la los las un una y o en con para por a al lo se que
+   the an of in on and or to for with at by
+   der die das den dem eine und mit von zu im
+   le les des du et ou au aux`.split(/\s+/),
+);
+
+/**
+ * The stems of a title: function words dropped, words of up to four letters whole (so that «ar»,
+ * «er» and «ir» stay apart), longer words cut to four letters so that forms of one word meet.
+ */
+const titleStems = (s: string) =>
+  new Set(
+    norm(s)
+      .split(" ")
+      .filter((w) => w && !FUNCTION_WORDS.has(w))
+      .map((w) => w.slice(0, 4)),
+  );
+
+/** The share of the stems two titles have in common, from 0 to 1. */
+function stemShare(a: string, b: string): number {
+  const x = titleStems(a);
+  const y = titleStems(b);
+  const common = [...x].filter((w) => y.has(w)).length;
+  const all = x.size + y.size - common;
+  return all === 0 ? 0 : common / all;
+}
+
+/** A new Entry repeats another when this share of the stems of their titles is common. Start target. */
+const ENTRY_REPEAT_SHARE = 0.75;
+
+/** Two Topics of one Section repeat each other when their titles have the same set of stems. */
+const repeatsTopic = (a: string, b: string) => norm(a) === norm(b) || stemShare(a, b) === 1;
+
+/** Two Entries repeat each other when their titles have the same words or enough common stems. */
+const repeatsEntry = (a: string, b: string) =>
+  norm(a) === norm(b) || stemShare(a, b) >= ENTRY_REPEAT_SHARE;
+
 /** Words long enough to tell a subject apart, cut to a stem so that forms of one word meet. */
 const stems = (s: string) =>
   new Set(
@@ -438,16 +478,26 @@ export function checkEdit(
     if (!edit.createEntries.some((e) => e.topic === t.ref))
       v.push(`В новой Теме ${quote(t.title)} нет ни одного Пункта.`);
 
-  // (2) No second Topic or Entry with a known title.
+  // (2) No second Topic or Entry with a known title, or one that has the same stems.
   for (const t of edit.createTopics) {
-    const same = view.topics.find(
-      (x) => x.section === t.section && norm(x.title) === norm(t.title),
-    );
+    const same = view.topics.find((x) => x.section === t.section && repeatsTopic(x.title, t.title));
     if (same) v.push(`Тема ${quote(t.title)} уже есть (${same.key}): дополните её.`);
   }
   for (const e of edit.createEntries) {
-    const same = [...view.entryById.values()].find((x) => norm(x.title) === norm(e.title));
+    const same = [...view.entryById.values()].find((x) => repeatsEntry(x.title, e.title));
     if (same) v.push(`Пункт ${quote(e.title)} уже есть (${same.key}): обновите его.`);
+  }
+  for (const [i, t] of edit.createTopics.entries()) {
+    const first = edit.createTopics
+      .slice(0, i)
+      .find((x) => x.section === t.section && repeatsTopic(x.title, t.title));
+    if (first)
+      v.push(`Тема ${quote(t.title)} повторяет новую Тему ${quote(first.title)}: оставьте одну.`);
+  }
+  for (const [i, e] of edit.createEntries.entries()) {
+    const first = edit.createEntries.slice(0, i).find((x) => repeatsEntry(x.title, e.title));
+    if (first)
+      v.push(`Пункт ${quote(e.title)} повторяет новый Пункт ${quote(first.title)}: оставьте один.`);
   }
 
   // (3) One or two examples per Entry.

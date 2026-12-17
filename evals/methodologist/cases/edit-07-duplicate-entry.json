@@ -1,5 +1,5 @@
 {
-  "summary": "A new Entry repeats the Entry «Pretérito indefinido: -ar» under another title.",
+  "summary": "A new Entry repeats the Entry «Pretérito indefinido: -ar» under another title. The code check catches it by word stems, before the Methodologist runs.",
   "type": "textbookEdit",
   "language": "Испанский",
   "violations": [],

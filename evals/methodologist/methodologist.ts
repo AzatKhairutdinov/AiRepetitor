@@ -38,7 +38,7 @@ const CHAT_OPTIONS = { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS } as cons
 export type CallModel = typeof chat;
 
 /** The Textbook of a case as the rows `buildView` reads, so that its short ids (T1, E1…) are the real ones. */
-function textbookView(textbook: TextbookTopicData[]) {
+export function textbookView(textbook: TextbookTopicData[]) {
   const topics: Parameters<typeof buildView>[0]["topics"] = [];
   const entries: Parameters<typeof buildView>[0]["entries"] = [];
   const angles: Parameters<typeof buildView>[0]["angles"] = [];
