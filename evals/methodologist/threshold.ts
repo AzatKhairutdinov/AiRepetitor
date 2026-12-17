@@ -27,6 +27,8 @@ export const DECISION_KINDS: readonly string[] = ["факт", "добавлен�
 export const findingKind = (c: Pick<MethodologistCase, "type">): string =>
   c.type === "digest" ? "факт" : "добавлено";
 
+const sum = (numbers: number[]) => numbers.reduce((total, n) => total + n, 0);
+
 /** The claims of a case that the findings of a threshold may come from. */
 export type Groups = "main" | "all";
 
@@ -100,20 +102,56 @@ function groundedCases(cases: MethodologistCase[], run: VariantRun): GroundedCas
   });
 }
 
-/** The same run with the findings of the main group at another threshold. The calls stay as they were. */
+/** The same run with the findings of the groups at another threshold. The calls stay as they were. */
 function runAtThreshold(
   cases: MethodologistCase[],
   run: VariantRun,
   threshold: number,
+  groups: Groups = "main",
 ): VariantRun {
   const byId = new Map(cases.map((c) => [c.id, c]));
   return {
     ...run,
     results: run.results.map((r) => ({
       ...r,
-      findings: findingsAtThreshold(byId.get(r.caseId)!, r.grounding ?? [], threshold),
+      findings: findingsAtThreshold(byId.get(r.caseId)!, r.grounding ?? [], threshold, groups),
     })),
   };
+}
+
+/** The injection of the errors that the group `example` is for: a made-up example. */
+const PLANTED_EXAMPLE = "invented-example";
+
+/** What the check of the made-up examples finds and costs, at the threshold tuned on the main group. */
+export interface ExamplesCheck {
+  /** The expected errors planted as a made-up example, and if a claim of the group `example` finds each. */
+  planted: { caseId: string; quote: string; found: boolean }[];
+  /** The claims of the group `example`, and how many of them are below the threshold. */
+  claims: number;
+  below: number;
+  /** Claims of the group `example` below the threshold that match no expected error: false alarms. */
+  falseClaims: number;
+  /** The Materials with no expected error of the covered kinds, and how many of them get a finding. */
+  cleanMaterials: number;
+  flaggedMain: number;
+  flaggedWithExamples: number;
+}
+
+/** An expected error and where it sits. */
+export interface RemainingError {
+  caseId: string;
+  kind: string;
+  quote: string;
+}
+
+/** The errors that the variant leaves to the Methodologist. */
+export interface Remaining {
+  /** Every expected error of the set. */
+  expected: number;
+  /** The kinds the variant does not cover, in the order of the set, each with its expected errors. */
+  uncovered: { kind: string; errors: RemainingError[] }[];
+  /** Expected errors of a covered kind that no checked claim of that kind overlaps. */
+  unreached: RemainingError[];
 }
 
 /** What the report shows of a decision model: the model and `today` over the covered kinds, at two thresholds. */
@@ -129,11 +167,86 @@ export interface DecisionResult {
   atDefault: VariantMetrics;
   tuned: VariantMetrics;
   tuning: Tuning;
+  /** The metrics at the tuned threshold when the findings of the group `example` count too. */
+  withExamples: VariantMetrics;
+  examples: ExamplesCheck;
+  remaining: Remaining;
+}
+
+/** The stored claims of each case of a run, in a lookup by case. */
+function claimsOf(run: VariantRun): (c: MethodologistCase) => CheckedClaim[] {
+  const results = new Map(run.results.map((r) => [r.caseId, r.grounding ?? []]));
+  return (c) => results.get(c.id) ?? [];
+}
+
+function examplesCheck(
+  cases: MethodologistCase[],
+  run: VariantRun,
+  covers: readonly string[],
+  threshold: number,
+): ExamplesCheck {
+  const claims = claimsOf(run);
+  const examplesOf = (c: MethodologistCase) => claims(c).filter((g) => g.group === "example");
+  const below = (g: CheckedClaim) => g.probability < threshold;
+  const clean = cases.filter((c) => !c.expected.some((e) => covers.includes(e.kind)));
+  const flagged = (c: MethodologistCase, groups: Groups) =>
+    findingsAtThreshold(c, claims(c), threshold, groups).length > 0;
+  return {
+    planted: cases.flatMap((c) =>
+      c.expected
+        .filter((e) => e.injection === PLANTED_EXAMPLE && e.kind === findingKind(c))
+        .map((e) => ({
+          caseId: c.id,
+          quote: e.quote,
+          found: examplesOf(c).some((g) => below(g) && quotesOverlap(g.quote, e.quote)),
+        })),
+    ),
+    claims: sum(cases.map((c) => examplesOf(c).length)),
+    below: sum(cases.map((c) => examplesOf(c).filter(below).length)),
+    falseClaims: sum(
+      cases.map((c) => examplesOf(c).filter((g) => below(g) && !isWrong(c, g)).length),
+    ),
+    cleanMaterials: clean.length,
+    flaggedMain: clean.filter((c) => flagged(c, "main")).length,
+    flaggedWithExamples: clean.filter((c) => flagged(c, "all")).length,
+  };
+}
+
+/**
+ * What stays with the Methodologist: the expected errors of the kinds the variant does not cover, and
+ * those of a covered kind that no checked claim overlaps. A claim reaches an error only when it has the
+ * kind of the variant's findings, as in the metrics: an expected «факт» of an edit stays too.
+ */
+function remainingErrors(
+  cases: MethodologistCase[],
+  run: VariantRun,
+  covers: readonly string[],
+): Remaining {
+  const claims = claimsOf(run);
+  const uncovered = new Map<string, RemainingError[]>();
+  const unreached: RemainingError[] = [];
+  let expected = 0;
+  for (const c of cases)
+    for (const e of c.expected) {
+      expected++;
+      const error = { caseId: c.id, kind: e.kind, quote: e.quote };
+      if (!covers.includes(e.kind))
+        uncovered.set(e.kind, [...(uncovered.get(e.kind) ?? []), error]);
+      else if (e.kind !== findingKind(c) || !claims(c).some((g) => quotesOverlap(g.quote, e.quote)))
+        unreached.push(error);
+    }
+  return {
+    expected,
+    uncovered: [...uncovered].map(([kind, errors]) => ({ kind, errors })),
+    unreached,
+  };
 }
 
 /**
  * The metrics of a decision model over the kinds it covers, at the threshold 0.5 and at the tuned one.
- * The findings of the group `example` are in no number. The run needs the stored claims of every case.
+ * The findings of the group `example` are in no number of those two. One more set of numbers counts
+ * them, at the tuned threshold, which the main group alone sets. The run needs the stored claims of
+ * every case.
  */
 export function decisionResult(
   cases: MethodologistCase[],
@@ -151,5 +264,12 @@ export function decisionResult(
     atDefault: computeMetrics(cases, runAtThreshold(cases, run, DEFAULT_THRESHOLD), covers),
     tuned: computeMetrics(cases, runAtThreshold(cases, run, tuning.best.threshold), covers),
     tuning,
+    withExamples: computeMetrics(
+      cases,
+      runAtThreshold(cases, run, tuning.best.threshold, "all"),
+      covers,
+    ),
+    examples: examplesCheck(cases, run, covers, tuning.best.threshold),
+    remaining: remainingErrors(cases, run, covers),
   };
 }
