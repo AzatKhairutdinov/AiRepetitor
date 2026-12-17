@@ -1279,7 +1279,13 @@ describe("Обработка", () => {
         "SELECT run, content, errors, violations, score FROM processing_version WHERE material_id = ? AND round = 0 AND flow = 'digest'",
       )
         .bind(materialId)
-        .first<{ run: string; content: string; errors: string; violations: string; score: number }>();
+        .first<{
+          run: string;
+          content: string;
+          errors: string;
+          violations: string;
+          score: number;
+        }>();
 
       await saveReport(
         env,

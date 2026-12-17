@@ -38,7 +38,6 @@ import {
   askStructured,
   digestText,
   fill,
-  markChosenStatement,
   readReview,
   saveReport,
   versionId,
