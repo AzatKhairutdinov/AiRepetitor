@@ -164,7 +164,7 @@ describe("reviewCase", () => {
     expect(result.calls[0]).toMatchObject({
       inputTokens: 4000,
       outputTokens: 1500,
-      costMicroUsd: 6300,
+      costMicroUsd: 6080,
     });
     expect(result.calls[0]!.ms).toBeGreaterThanOrEqual(0);
   });

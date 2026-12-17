@@ -145,7 +145,7 @@ describe("a variant review", () => {
   it("makes one call for the base review of today and of a model variant", async () => {
     const today = await run("today");
     expect(today.result.calls).toHaveLength(1);
-    expect(today.asked).toEqual([{ model: "Qwen/Qwen3.5-397B-A17B", temperature: undefined }]);
+    expect(today.asked).toEqual([{ model: "Qwen/Qwen3.6-27B", temperature: undefined }]);
     expect(today.result.findings).toEqual([{ kind: "факт", quote: "viajamos a Perú" }]);
     const flash = await run("deepseek-flash");
     expect(flash.asked.map((a) => a.model)).toEqual(["deepseek-ai/DeepSeek-V4.1-Flash"]);
@@ -171,6 +171,6 @@ describe("a variant review", () => {
     expect(result.calls).toHaveLength(2);
     expect(result.findings).toHaveLength(1);
     // Both calls are on today's model, so the price is the sum of two.
-    expect(result.calls.map((c) => c.costMicroUsd)).toEqual([1050, 1050]);
+    expect(result.calls.map((c) => c.costMicroUsd)).toEqual([960, 960]);
   });
 });
