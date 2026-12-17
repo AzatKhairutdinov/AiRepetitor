@@ -5,6 +5,8 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { Digest, ModelStep } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { material, materialDigest } from "../../db/schema.ts";
+import { flowRunId } from "../../shared/instanceId.ts";
+import { markChosenStatement, versionId } from "./versions.ts";
 import { digestShape } from "./digest.ts";
 import type { Env } from "../../shared/env.ts";
 import type { ChatMessage } from "../../shared/models/chat.ts";
@@ -126,17 +128,19 @@ export const remarksFromReport = (errors: ReviewError[]) =>
 
 /**
  * Stores the best version as the Material's Digest; a new Processing of the Material replaces it.
- * The event says which round the saved version is from and which round was the last.
+ * The event says which round the saved version is from and which round was the last. The version
+ * is marked as chosen in the same batch.
  */
 export async function saveDigest(
   env: Env,
   materialId: string,
   best: { round: number; draft: Digest },
   lastRound: number,
+  flowKey: string,
 ): Promise<MaterialDigestEvent> {
   const d = drizzle(env.DB);
   const [m] = await d
-    .select({ edition: material.playbookEdition })
+    .select({ edition: material.playbookEdition, runId: material.processingRunId })
     .from(material)
     .where(eq(material.id, materialId));
   // Every Artifact remembers its Playbook edition (ADR 0005); Processing fixed it at the start.
@@ -147,9 +151,15 @@ export async function saveDigest(
     playbookEdition: m.edition,
     createdAt: new Date(),
   };
-  await d
-    .insert(materialDigest)
-    .values(row)
-    .onConflictDoUpdate({ target: materialDigest.materialId, set: row });
+  await d.batch([
+    d
+      .insert(materialDigest)
+      .values(row)
+      .onConflictDoUpdate({ target: materialDigest.materialId, set: row }),
+    markChosenStatement(
+      d,
+      versionId(flowRunId(materialId, m.runId, flowKey), "digest", best.round),
+    ),
+  ]);
   return { type: "SAVED", pickedRound: best.round, lastRound };
 }

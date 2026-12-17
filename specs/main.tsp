@@ -816,6 +816,35 @@ model MaterialCost {
 
   /** Every recorded call, oldest first. */
   calls: ModelCall[];
+
+  /**
+   * The versions the Methodologist reviewed in the latest Processing of each flow, the Digest
+   * first, by round. Empty for a Material processed before versions were stored.
+   */
+  versions: ProcessingVersion[];
+}
+
+/** The flow whose draft a version is. */
+union ProcessingFlow {
+  "digest",
+  "textbook",
+}
+
+/** One version of a Processing: the draft, or the draft after a round of revision. */
+model ProcessingVersion {
+  flow: ProcessingFlow;
+
+  /** The revision round; 0 is the first draft. */
+  round: int32;
+
+  /** The weighted error score; the lower the better. */
+  score: int32;
+
+  /** The Methodologist found no error in it. */
+  accepted: boolean;
+
+  /** It is the version that was saved or applied. */
+  chosen: boolean;
 }
 
 /** One recorded model call. */

@@ -268,9 +268,11 @@ export async function runProcessing(
       if (!b) throw new Error("materialDigest has no reviewed draft");
       return b;
     };
+    // The run of this flow for its versions: the Material's run and the key of this action.
+    const flowKey = `${key}-digest`;
     return runFlow({
       machine: materialDigest,
-      prefix: `${key}-digest-`,
+      prefix: `${flowKey}-`,
       input: { revisionRounds: rounds },
       actions: {
         writeDraft: { step: () => writeDraft(env, materialId) },
@@ -279,12 +281,13 @@ export async function runProcessing(
           step: (c) => reviseDraft(env, materialId, draft(c), ctx(c).violations),
         },
         reviewDigest: {
-          step: (c) => reviewDigest(env, materialId, draft(c), ctx(c).rounds, ctx(c).violations),
+          step: (c) =>
+            reviewDigest(env, materialId, draft(c), ctx(c).rounds, ctx(c).violations, flowKey),
         },
         reviseByReport: {
           step: (c) => reviseDraft(env, materialId, draft(c), remarksFromReport(ctx(c).errors)),
         },
-        saveDigest: { step: (c) => saveDigest(env, materialId, best(c), ctx(c).rounds) },
+        saveDigest: { step: (c) => saveDigest(env, materialId, best(c), ctx(c).rounds, flowKey) },
       },
       notify: (_, to, event) => chatPoster(env, materialId, digestChatEvents(to, event)),
       save: (from, to, eventType) =>
@@ -313,7 +316,7 @@ export async function runProcessing(
     const best = (context: unknown) => {
       const b = ctx(context).best;
       if (!b) throw new Error("textbookEdit has no accepted edit");
-      return b.edit;
+      return b;
     };
     return runFlow({
       machine: textbookEdit,
@@ -326,7 +329,8 @@ export async function runProcessing(
           step: (c) => reviseEdit(env, materialId, edit(c), ctx(c).violations, ctx(c).extraEntries),
         },
         reviewEdit: {
-          step: (c) => reviewEdit(env, materialId, edit(c), ctx(c).rounds, ctx(c).violations),
+          step: (c) =>
+            reviewEdit(env, materialId, edit(c), ctx(c).rounds, ctx(c).violations, runId),
         },
         reviseByReport: {
           step: (c) =>

@@ -1170,6 +1170,7 @@ components:
         - costMicroUsd
         - steps
         - calls
+        - versions
       properties:
         materialId:
           type: string
@@ -1193,6 +1194,13 @@ components:
           items:
             $ref: '#/components/schemas/ModelCall'
           description: Every recorded call, oldest first.
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProcessingVersion'
+          description: |-
+            The versions the Methodologist reviewed in the latest Processing of each flow, the Digest
+            first, by round. Empty for a Material processed before versions were stored.
     MaterialCostList:
       type: object
       required:
@@ -1385,6 +1393,38 @@ components:
       properties:
         message:
           type: string
+    ProcessingFlow:
+      type: string
+      enum:
+        - digest
+        - textbook
+      description: The flow whose draft a version is.
+    ProcessingVersion:
+      type: object
+      required:
+        - flow
+        - round
+        - score
+        - accepted
+        - chosen
+      properties:
+        flow:
+          $ref: '#/components/schemas/ProcessingFlow'
+        round:
+          type: integer
+          format: int32
+          description: The revision round; 0 is the first draft.
+        score:
+          type: integer
+          format: int32
+          description: The weighted error score; the lower the better.
+        accepted:
+          type: boolean
+          description: The Methodologist found no error in it.
+        chosen:
+          type: boolean
+          description: It is the version that was saved or applied.
+      description: 'One version of a Processing: the draft, or the draft after a round of revision.'
     Profile:
       type: object
       required:
