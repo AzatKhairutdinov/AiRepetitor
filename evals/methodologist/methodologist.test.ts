@@ -10,7 +10,13 @@ import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
 import { checkEdit } from "../../apps/api/src/scopes/textbook/index.ts";
 import { type MethodologistCase, loadCases } from "./case.ts";
 import { isMatch } from "./metrics.ts";
-import { caseMessages, caseModel, codeRepeats, reviewCase, textbookView } from "./methodologist.ts";
+import {
+  caseMessages,
+  caseModel,
+  codeRepeats,
+  reviewCase,
+  textbookView,
+} from "./methodologist.ts";
 
 const cases = loadCases();
 const first = <T extends MethodologistCase["type"]>(type: T) =>
