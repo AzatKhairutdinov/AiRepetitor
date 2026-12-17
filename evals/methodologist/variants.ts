@@ -61,9 +61,9 @@ export const VARIANTS: readonly Variant[] = [
     name: "qwen3.6-27b",
     description: "Qwen3.6-27B, one call",
     model: "Qwen/Qwen3.6-27B",
-    confirmed: false,
+    confirmed: true,
     source:
-      "docs/research/model-selection.md names Qwen3.6-27B on DeepInfra at $0.32 / $3.20; the catalog id is not checked",
+      "DeepInfra catalog (models/list), checked 2026-12-17: Qwen/Qwen3.6-27B at $0.32 / $3.20",
     review: base("Qwen/Qwen3.6-27B"),
   },
   {
