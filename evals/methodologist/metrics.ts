@@ -98,9 +98,9 @@ const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [
 /** Length of the longest run of words that both lists share. */
 function longestCommonRun(a: string[], b: string[]): number {
   let best = 0;
-  let previous = new Array<number>(b.length + 1).fill(0);
+  let previous = Array.from({ length: b.length + 1 }, () => 0);
   for (const wordA of a) {
-    const row = new Array<number>(b.length + 1).fill(0);
+    const row = Array.from({ length: b.length + 1 }, () => 0);
     for (const [j, wordB] of b.entries()) {
       if (wordA === wordB) {
         row[j + 1] = previous[j]! + 1;
