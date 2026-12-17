@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { loadCases, loadChains } from "./case.ts";
 import { PRICE_UNKNOWN, type VariantRun, analyze, computeMetrics } from "./metrics.ts";
 import {
+  findingsFile,
   formatComparison,
   formatPairwise,
   formatReport,
@@ -108,5 +109,41 @@ describe("formatStopRules and formatPairwise", () => {
     expect(formatPairwise("pairwise", pairwiseMetrics(chains, results))).toBe(
       "Pairwise comparison (pairwise): 5 of 6 pairs right (83%); a chain costs $0.0080 and 6.0 s",
     );
+  });
+});
+
+describe("findingsFile", () => {
+  const today = recorded("today");
+  const saved = findingsFile(cases, [today]);
+  const [variant] = saved.variants;
+
+  it("lists every case of the run with the kind and the quote of each finding", () => {
+    expect(variant?.name).toBe("today");
+    expect(variant?.cases.map((c) => c.caseId)).toEqual(today.results.map((r) => r.caseId));
+    for (const [i, result] of today.results.entries())
+      expect(variant?.cases[i]?.findings.map(({ kind, quote }) => ({ kind, quote }))).toEqual(
+        result.findings,
+      );
+  });
+
+  it("counts a finding as a match as the metrics do", () => {
+    const matches = variant!.cases.flatMap((c) => c.findings).filter((f) => f.matchesReference);
+    const metrics = computeMetrics(cases, today);
+    expect(matches.length).toBe(metrics.perKind.reduce((total, k) => total + k.foundRight, 0));
+  });
+
+  it("matches no finding in a clean case", () => {
+    const clean = new Set(cases.filter((c) => c.clean).map((c) => c.id));
+    const inClean = variant!.cases.filter((c) => clean.has(c.caseId));
+    expect(inClean.length).toBeGreaterThan(0);
+    for (const c of inClean) {
+      expect(c.clean).toBe(true);
+      expect(c.findings.every((f) => !f.matchesReference)).toBe(true);
+    }
+  });
+
+  it("throws for a result of an unknown case", () => {
+    const stray = { name: "x", results: [{ caseId: "nope", findings: [], calls: [] }] };
+    expect(() => findingsFile(cases, [stray])).toThrow(/unknown case nope/);
   });
 });
