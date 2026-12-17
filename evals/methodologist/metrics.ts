@@ -9,7 +9,7 @@ export const PRICE_UNKNOWN = "price unknown";
 export const KEEP_TODAYS = "keep today's Methodologist";
 
 /** The baseline is the run of the current Methodologist on the same set. */
-type Case = Pick<MethodologistCase, "id" | "clean" | "expected">;
+export type Case = Pick<MethodologistCase, "id" | "clean" | "expected">;
 
 /** One error the Methodologist reported: the kind the prompt names and the quote that locates it. */
 export interface Finding {
@@ -18,7 +18,7 @@ export interface Finding {
 }
 
 /** One model call. A variant with several calls (a check, a vote) stores each of them. */
-interface Call {
+export interface Call {
   inputTokens: number;
   outputTokens: number;
   ms: number;
@@ -80,7 +80,7 @@ interface Recommendation {
   answer: string;
 }
 
-interface Analysis {
+export interface Analysis {
   baseline: VariantMetrics;
   variants: VariantMetrics[];
   /** Baseline and variants on the frontier of quality and price, cheapest first. */

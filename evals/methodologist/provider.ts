@@ -8,32 +8,34 @@ import type { CaseResult, VariantRun } from "./metrics.ts";
 
 /** The prompt of every test; the provider takes the case from the variable of the same name. */
 export const PROMPT = "{{caseId}}";
-const PROVIDER_ID = "methodologist-today";
+const PROVIDER_PREFIX = "methodologist";
 
 export function methodologistProvider(
   cases: MethodologistCase[],
   apiKey: string,
   review: typeof reviewCase = reviewCase,
+  name = "today",
 ): ApiProvider {
   const byId = new Map(cases.map((c) => [c.id, c]));
   return {
-    id: () => PROVIDER_ID,
+    id: () => `${PROVIDER_PREFIX}-${name}`,
     async callApi(_prompt, context) {
       const caseId: unknown = context?.vars.caseId;
       const c = typeof caseId === "string" ? byId.get(caseId) : undefined;
       if (!c) return { error: `unknown case ${String(caseId)}` };
       try {
         const result = await review(c, apiKey);
-        const [call] = result.calls;
+        // A variant with several calls (a vote, a check) counts all of them.
+        const prompt = result.calls.reduce((n, call) => n + call.inputTokens, 0);
+        const completion = result.calls.reduce((n, call) => n + call.outputTokens, 0);
+        const prices = result.calls.map((call) => call.costMicroUsd);
         return {
           output: JSON.stringify(result),
-          tokenUsage: {
-            prompt: call?.inputTokens,
-            completion: call?.outputTokens,
-            total: (call?.inputTokens ?? 0) + (call?.outputTokens ?? 0),
-          },
-          // Dollars, as promptfoo wants them; left out when the model has no price.
-          ...(call?.costMicroUsd == null ? {} : { cost: call.costMicroUsd / 1_000_000 }),
+          tokenUsage: { prompt, completion, total: prompt + completion },
+          // Dollars, as promptfoo wants them; left out when one call has no price.
+          ...(prices.includes(null)
+            ? {}
+            : { cost: (prices as number[]).reduce((n, p) => n + p, 0) / 1_000_000 }),
         };
       } catch (error) {
         return { error: error instanceof Error ? error.message : String(error) };
