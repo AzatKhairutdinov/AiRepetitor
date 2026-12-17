@@ -298,7 +298,11 @@ export const COSTS: MaterialCostList = {
           createdAt: "2026-03-14T09:36:10Z",
         },
       ],
-      versions: [],
+      versions: [
+        { flow: "digest", round: 0, score: 9, accepted: false, chosen: false },
+        { flow: "digest", round: 1, score: 3, accepted: false, chosen: true },
+        { flow: "digest", round: 2, score: 5, accepted: false, chosen: false },
+      ],
     },
     {
       materialId: "m2",
