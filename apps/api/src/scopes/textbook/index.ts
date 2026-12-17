@@ -8,4 +8,11 @@ export {
   reviseEdit,
   writeEdit,
 } from "./edit.ts";
-export { forgetMaterialStatements, getTextbook, materialEntryIds, storedEdit } from "./textbook.ts";
+export {
+  buildView,
+  forgetMaterialStatements,
+  getTextbook,
+  materialEntryIds,
+  sectionTitles,
+  storedEdit,
+} from "./textbook.ts";
