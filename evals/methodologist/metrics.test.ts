@@ -67,8 +67,8 @@ describe("metrics of the baseline", () => {
 
   it("gives recall and precision for each error kind", () => {
     expect(m.perKind.map((k) => k.kind)).toEqual([
-      "дубль",
       "добавлено",
+      "дубль",
       "пропуск",
       "простой русский",
       "слиты ракурсы",

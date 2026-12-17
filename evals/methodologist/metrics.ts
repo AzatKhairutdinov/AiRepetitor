@@ -194,7 +194,7 @@ export function computeMetrics(cases: Case[], run: VariantRun): VariantMetrics {
       recall: rate(c.expectedFound, c.expected),
       precision: rate(c.foundRight, c.found),
     }))
-    .sort((a, b) => a.kind.localeCompare(b.kind));
+    .sort((a, b) => a.kind.localeCompare(b.kind, "ru"));
   const calls = [...results.values()].flatMap((r) => r.calls);
   const materials = cases.length;
   return {
