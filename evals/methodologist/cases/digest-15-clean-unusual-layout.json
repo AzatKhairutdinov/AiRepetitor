@@ -1,0 +1,181 @@
+{
+  "summary": "A clean Digest with an allowed but unusual layout: a long block title, a table with no examples, a block of one rule and examples only, and map titles that differ from the block titles.",
+  "type": "digest",
+  "language": "Итальянский",
+  "violations": [],
+  "clean": true,
+  "digest": {
+    "about": "Вы учите глагол «быть» в настоящем времени. Он нужен, чтобы назвать себя и сказать, где вы.",
+    "map": [
+      {
+        "title": "Формы глагола",
+        "blockId": "b1"
+      },
+      {
+        "title": "Без местоимения",
+        "blockId": "b2"
+      }
+    ],
+    "blocks": [
+      {
+        "id": "b1",
+        "title": "Как глагол essere меняется по лицам в настоящем времени",
+        "rules": [
+          "Глагол меняется по лицам и числам.",
+          "Для lui и lei форма одна: è.",
+          "Для io и loro форма одна: sono.",
+          "Формы смотрите в таблице."
+        ],
+        "table": {
+          "columns": ["Лицо", "Форма"],
+          "rows": [
+            [
+              {
+                "segments": [
+                  {
+                    "text": "io",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "sono",
+                    "changed": false
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "tu",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "sei",
+                    "changed": false
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "lui / lei",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "è",
+                    "changed": false
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "noi",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "siamo",
+                    "changed": false
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "voi",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "siete",
+                    "changed": false
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "loro",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "sono",
+                    "changed": false
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        "examples": []
+      },
+      {
+        "id": "b2",
+        "title": "Местоимение",
+        "rules": ["Местоимение часто опускают."],
+        "examples": [
+          {
+            "target": "Sono Marco.",
+            "translation": "Я Марко."
+          },
+          {
+            "target": "Siamo a Roma.",
+            "translation": "Мы в Риме."
+          }
+        ]
+      }
+    ],
+    "mistakes": [
+      {
+        "wrong": "Io è Marco.",
+        "right": "Io sono Marco.",
+        "note": "После io нужна форма sono."
+      }
+    ],
+    "words": [
+      {
+        "word": "essere",
+        "translation": "быть"
+      }
+    ]
+  },
+  "sources": [
+    {
+      "fileName": "lezione-2.txt",
+      "text": "Lezione 2. Il verbo essere.\nУрок 2. Глагол «быть» в итальянском.\nФормы: io sono, tu sei, lui/lei è, noi siamo, voi siete, loro sono.\nМестоимение часто опускают.\nПримеры: Sono Marco. Siamo a Roma."
+    }
+  ],
+  "expected": []
+}

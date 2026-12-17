@@ -1,8 +1,8 @@
 // The text the eval prints: recall and precision for each error kind, the false alarm rate, and the
 // price and time of each Material.
 import type { ChainCase } from "./case.ts";
-import type { Analysis, VariantMetrics, VariantRun } from "./metrics.ts";
-import { formatPrice } from "./metrics.ts";
+import type { Analysis, Case, Finding, VariantMetrics, VariantRun } from "./metrics.ts";
+import { formatPrice, isMatch } from "./metrics.ts";
 import {
   ERROR_WEIGHTS,
   type PairwiseMetrics,
@@ -240,4 +240,47 @@ export function formatStopRules(
 /** How often the comparison of the version before and after says what the known errors say. */
 export function formatPairwise(name: string, metrics: PairwiseMetrics): string {
   return `Pairwise comparison (${name}): ${metrics.agreed} of ${metrics.pairs} pairs right (${percent(metrics.agreement)}); a chain costs ${formatPrice(metrics.priceMicroUsdPerChain)} and ${seconds(metrics.msPerChain)}`;
+}
+
+/** Where the eval saves the findings of each case. `.reports/` is ignored by git. */
+export const FINDINGS_FILE = ".reports/methodologist-findings.json";
+
+/** One finding in the findings file: what the Methodologist said, and whether the reference expects it. */
+interface SavedFinding extends Finding {
+  matchesReference: boolean;
+}
+
+export interface SavedFindings {
+  variants: {
+    name: string;
+    cases: { caseId: string; clean: boolean; findings: SavedFinding[] }[];
+  }[];
+}
+
+/**
+ * The findings of every case of every variant, for the operator to read after a paid run. A finding
+ * matches the reference as the metrics count it, so a clean case has no match. The file holds no
+ * price, no model call and no key.
+ */
+export function findingsFile(cases: Case[], runs: VariantRun[]): SavedFindings {
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  return {
+    variants: runs.map((run) => ({
+      name: run.name,
+      cases: run.results.map((result) => {
+        const reference = byId.get(result.caseId);
+        if (!reference)
+          throw new Error(`${run.name}: result for the unknown case ${result.caseId}`);
+        return {
+          caseId: result.caseId,
+          clean: reference.clean,
+          findings: result.findings.map((f) => ({
+            kind: f.kind,
+            quote: f.quote,
+            matchesReference: reference.expected.some((e) => isMatch(f, e)),
+          })),
+        };
+      }),
+    })),
+  };
 }

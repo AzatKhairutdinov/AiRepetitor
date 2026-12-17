@@ -1,5 +1,5 @@
 {
-  "summary": "A new Topic «Прошедшее время» repeats the Topic «Прошедшие времена».",
+  "summary": "A new Topic «Прошедшее время» repeats the Topic «Прошедшие времена». The code check catches it by word stems, before the Methodologist runs.",
   "type": "textbookEdit",
   "language": "Испанский",
   "violations": [],

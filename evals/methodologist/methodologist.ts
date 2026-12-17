@@ -24,11 +24,12 @@ import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
 import {
   EDIT_KINDS,
   buildView,
+  checkEdit,
   editReviewMessages,
   sectionTitles,
 } from "../../apps/api/src/scopes/textbook/index.ts";
 import type { MethodologistCase, TextbookTopicData } from "./case.ts";
-import type { Call, CaseResult } from "./metrics.ts";
+import type { Call, CaseResult, Finding } from "./metrics.ts";
 import { priceMicroUsd } from "./prices.ts";
 
 /** Same options as `reviewDigest` and `reviewEdit`: an answer in JSON, with room to reason. */
@@ -38,7 +39,7 @@ const CHAT_OPTIONS = { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS } as cons
 export type CallModel = typeof chat;
 
 /** The Textbook of a case as the rows `buildView` reads, so that its short ids (T1, E1…) are the real ones. */
-function textbookView(textbook: TextbookTopicData[]) {
+export function textbookView(textbook: TextbookTopicData[]) {
   const topics: Parameters<typeof buildView>[0]["topics"] = [];
   const entries: Parameters<typeof buildView>[0]["entries"] = [];
   const angles: Parameters<typeof buildView>[0]["angles"] = [];
@@ -101,6 +102,31 @@ export function caseMessages(c: MethodologistCase): ChatMessage[] {
     titles: sectionTitles(playbook),
     edit: c.edit,
     violations: c.violations,
+  });
+}
+
+/** A violation of the code check of an edit that says a new Topic or Entry repeats one that exists. */
+const REPEAT_VIOLATION = /^(?:Тема|Пункт) «(.+?)» (?:уже есть|повторяет) /;
+
+/** The error kind of a repeat, as the Methodologist of the Textbook names it. */
+const REPEAT_KIND = "дубль";
+
+/**
+ * The repeats that the code check of the real pipeline finds in the case. The pipeline stops the edit
+ * there, before the Methodologist runs, so the eval counts each one as a found «дубль»: its quote is
+ * the title of the new Topic or Entry. A Digest case has no such check.
+ */
+export function codeRepeats(c: MethodologistCase): Finding[] {
+  if (c.type !== "textbookEdit") return [];
+  const violations = checkEdit(
+    textbookView(c.textbook),
+    c.edit,
+    embeddedPlaybook().checks,
+    c.materialId,
+  );
+  return violations.flatMap((violation) => {
+    const title = REPEAT_VIOLATION.exec(violation)?.[1];
+    return title ? [{ kind: REPEAT_KIND, quote: title }] : [];
   });
 }
 
