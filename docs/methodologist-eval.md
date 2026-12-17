@@ -10,14 +10,14 @@ This report is for the owner. It says which change to the Methodologist gives be
 - **The baseline.** The Methodologist that runs today, with one call for each Material. Its model is `Qwen/Qwen3.5-397B-A17B`. Every other variant is compared with it.
 - **The variants.** Each one is a setting of the eval. The pipeline does not know them. [ADR 0019](adr/0019-variants-of-the-methodologist-eval.md) describes them.
 
-| Variant          | What it is                                                                 |
-| ---------------- | -------------------------------------------------------------------------- |
-| `today`          | The baseline: the current Methodologist, one call.                         |
-| `deepseek-flash` | `deepseek-ai/DeepSeek-V4.1-Flash`, one call.                               |
+| Variant          | What it is                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `today`          | The baseline: the current Methodologist, one call.                                                                                                |
+| `deepseek-flash` | `deepseek-ai/DeepSeek-V4.1-Flash`, one call.                                                                                                      |
 | `qwen3.6-27b`    | `Qwen/Qwen3.6-27B`, one call. Its model id is not confirmed, so the command skips it until the operator confirms the id in the DeepInfra catalog. |
-| `vote-2`         | Two runs of today's Methodologist. A finding stays when both runs report it. |
-| `vote-3`         | Three runs of today's Methodologist. A finding stays when two runs report it. |
-| `verify`         | Today's Methodologist, then one more call to check each finding alone.      |
+| `vote-2`         | Two runs of today's Methodologist. A finding stays when both runs report it.                                                                      |
+| `vote-3`         | Three runs of today's Methodologist. A finding stays when two runs report it.                                                                     |
+| `verify`         | Today's Methodologist, then one more call to check each finding alone.                                                                            |
 
 ## How a finding is counted
 
@@ -31,25 +31,25 @@ This report is for the owner. It says which change to the Methodologist gives be
 
 The cells say «operator fills» until the paid run is done.
 
-| Variant          | факт | пропуск | добавлено | дубль | слиты ракурсы | шаблон | простой русский | All kinds |
-| ---------------- | ---- | ------- | --------- | ----- | ------------- | ------ | --------------- | --------- |
-| `today`          | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills |
-| `deepseek-flash` | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills |
-| `qwen3.6-27b`    | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills |
-| `vote-2`         | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills |
-| `vote-3`         | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills |
-| `verify`         | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills |
+| Variant          | факт           | пропуск        | добавлено      | дубль          | слиты ракурсы  | шаблон         | простой русский | All kinds      |
+| ---------------- | -------------- | -------------- | -------------- | -------------- | -------------- | -------------- | --------------- | -------------- |
+| `today`          | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills  | operator fills |
+| `deepseek-flash` | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills  | operator fills |
+| `qwen3.6-27b`    | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills  | operator fills |
+| `vote-2`         | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills  | operator fills |
+| `vote-3`         | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills  | operator fills |
+| `verify`         | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills  | operator fills |
 
 ## Precision for each error kind
 
-| Variant          | факт | пропуск | добавлено | дубль | слиты ракурсы | шаблон | простой русский | All kinds |
-| ---------------- | ---- | ------- | --------- | ----- | ------------- | ------ | --------------- | --------- |
-| `today`          | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills |
-| `deepseek-flash` | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills |
-| `qwen3.6-27b`    | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills |
-| `vote-2`         | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills |
-| `vote-3`         | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills |
-| `verify`         | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills |
+| Variant          | факт           | пропуск        | добавлено      | дубль          | слиты ракурсы  | шаблон         | простой русский | All kinds      |
+| ---------------- | -------------- | -------------- | -------------- | -------------- | -------------- | -------------- | --------------- | -------------- |
+| `today`          | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills  | operator fills |
+| `deepseek-flash` | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills  | operator fills |
+| `qwen3.6-27b`    | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills  | operator fills |
+| `vote-2`         | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills  | operator fills |
+| `vote-3`         | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills  | operator fills |
+| `verify`         | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills | operator fills  | operator fills |
 
 ## Price and time for each Material
 
@@ -90,8 +90,8 @@ For each limit, the recommendation is the variant with the best quality among th
 
 If two variants tie on quality, the cheaper one wins. If no variant beats the baseline inside the limit, the answer is «keep today's Methodologist».
 
-| Limit | Price and time | Recommendation |
-| ----- | -------------- | -------------- |
+| Limit                 | Price and time            | Recommendation                    |
+| --------------------- | ------------------------- | --------------------------------- |
 | A: no more than today | At most 1.0× the baseline | operator fills after the paid run |
 | B: up to twice today  | At most 2.0× the baseline | operator fills after the paid run |
 
