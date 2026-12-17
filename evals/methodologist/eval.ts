@@ -5,12 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { evaluate } from "promptfoo";
-import {
-  type MethodologistCase,
-  chainVersionCase,
-  loadCases,
-  loadChains,
-} from "./case.ts";
+import { type MethodologistCase, chainVersionCase, loadCases, loadChains } from "./case.ts";
 import { caseModel } from "./methodologist.ts";
 import { type VariantRun, analyze, computeMetrics } from "./metrics.ts";
 import { PROMPT, collectRun, methodologistProvider } from "./provider.ts";
@@ -101,7 +96,9 @@ console.log(
 
 // The chains of hand-made versions: today's Methodologist reviews each version, and the stop rules
 // read what it stored.
-const versions = chains.flatMap((chain) => chain.versions.map((_, round) => chainVersionCase(chain, round)));
+const versions = chains.flatMap((chain) =>
+  chain.versions.map((_, round) => chainVersionCase(chain, round)),
+);
 const reviewed = await runVariant(today, versions, `${today.name}-chains`);
 if (reviewed.failed.length > 0) reportFailed(`${today.name} on the chains`, reviewed.failed);
 else {

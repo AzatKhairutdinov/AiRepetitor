@@ -65,7 +65,10 @@ export function metricsAtThreshold(
     const expected = important(c.expected, threshold, weights);
     return { ...c, expected, clean: expected.length === 0 };
   });
-  const results = run.results.map((r) => ({ ...r, findings: important(r.findings, threshold, weights) }));
+  const results = run.results.map((r) => ({
+    ...r,
+    findings: important(r.findings, threshold, weights),
+  }));
   return computeMetrics(kept, { ...run, results });
 }
 
@@ -188,7 +191,9 @@ export function applyStopRule(
     const report = stored.chains.find((s) => s.caseId === chain.id);
     if (!report) throw new Error(`${stored.name}: no reports for the chain ${chain.id}`);
     if (report.rounds.length !== chain.versions.length)
-      throw new Error(`${stored.name}: ${chain.id} has ${report.rounds.length} reports for ${chain.versions.length} versions`);
+      throw new Error(
+        `${stored.name}: ${chain.id} has ${report.rounds.length} reports for ${chain.versions.length} versions`,
+      );
     const stop = stopRound(report.rounds, rule, threshold, weights);
     return {
       caseId: chain.id,

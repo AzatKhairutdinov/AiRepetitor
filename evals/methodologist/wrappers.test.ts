@@ -114,7 +114,9 @@ describe("verification", () => {
 
 describe("verifyClaim", () => {
   it("asks about one claim, with the inputs of the real review, and reads the answer", async () => {
-    const { callModel, asked } = standIn('```json\n{"confirmed": true, "reason": "нет в тексте"}\n```');
+    const { callModel, asked } = standIn(
+      '```json\n{"confirmed": true, "reason": "нет в тексте"}\n```',
+    );
     const result = await verifyClaim("key-1", "vendor/model", callModel)(digestCase, perú);
     expect(result.confirmed).toBe(true);
     expect(result.call).toMatchObject({ inputTokens: 300, outputTokens: 40 });
@@ -160,9 +162,16 @@ describe("comparePair", () => {
   });
 
   it("says «same» for a model that likes the first place and for one that finds no difference", async () => {
-    expect((await comparePair(chain, 0, 1, "k", undefined, answers("first", "first").callModel)).verdict).toBe("same");
-    expect((await comparePair(chain, 0, 1, "k", undefined, answers("same", "same").callModel)).verdict).toBe("same");
-    expect((await comparePair(chain, 0, 1, "k", undefined, answers("second", "second").callModel)).verdict).toBe("same");
+    expect(
+      (await comparePair(chain, 0, 1, "k", undefined, answers("first", "first").callModel)).verdict,
+    ).toBe("same");
+    expect(
+      (await comparePair(chain, 0, 1, "k", undefined, answers("same", "same").callModel)).verdict,
+    ).toBe("same");
+    expect(
+      (await comparePair(chain, 0, 1, "k", undefined, answers("second", "second").callModel))
+        .verdict,
+    ).toBe("same");
   });
 
   it("fails on a verdict that is none of the three", async () => {

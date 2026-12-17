@@ -147,8 +147,10 @@ export async function comparePair(
   const calls = [forward.call, backward.call];
   // `forward` reads (before, after) and `backward` reads (after, before).
   if (forward.better === "same" && backward.better === "same") return { verdict: "same", calls };
-  if (forward.better === "second" && backward.better === "first") return { verdict: "after", calls };
-  if (forward.better === "first" && backward.better === "second") return { verdict: "before", calls };
+  if (forward.better === "second" && backward.better === "first")
+    return { verdict: "after", calls };
+  if (forward.better === "first" && backward.better === "second")
+    return { verdict: "before", calls };
   return { verdict: "same", calls };
 }
 
@@ -162,7 +164,14 @@ export async function comparePairs(
   const pairs: PairwiseResult["pairs"] = [];
   const calls: Call[] = [];
   for (let from = 0; from + 1 < chain.versions.length; from++) {
-    const { verdict, calls: pairCalls } = await comparePair(chain, from, from + 1, apiKey, model, callModel);
+    const { verdict, calls: pairCalls } = await comparePair(
+      chain,
+      from,
+      from + 1,
+      apiKey,
+      model,
+      callModel,
+    );
     pairs.push({ from, to: from + 1, verdict });
     calls.push(...pairCalls);
   }

@@ -98,7 +98,18 @@ export function formatComparison(analysis: Analysis): string {
     "Variants side by side (price and time are for a Material, all calls counted)",
     "",
     ...table(
-      ["variant", "recall", "precision", "quality", "false alarms", "price", "× price", "time", "× time", "frontier"],
+      [
+        "variant",
+        "recall",
+        "precision",
+        "quality",
+        "false alarms",
+        "price",
+        "× price",
+        "time",
+        "× time",
+        "frontier",
+      ],
       rows,
     ),
     "",
@@ -111,13 +122,20 @@ export function formatComparison(analysis: Analysis): string {
 /** The metrics of the variants when only the important errors count. */
 export function formatThreshold(metrics: VariantMetrics[], threshold: number): string {
   return [
-    `Only errors with a weight of ${threshold} or more count (weights: ${Object.entries(ERROR_WEIGHTS)
+    `Only errors with a weight of ${threshold} or more count (weights: ${Object.entries(
+      ERROR_WEIGHTS,
+    )
       .map(([kind, weight]) => `${kind} ${weight}`)
       .join(", ")})`,
     "",
     ...table(
       ["variant", "recall", "precision", "false alarms"],
-      metrics.map((m) => [m.name, percent(m.recall), percent(m.precision), percent(m.falseAlarmRate)]),
+      metrics.map((m) => [
+        m.name,
+        percent(m.recall),
+        percent(m.precision),
+        percent(m.falseAlarmRate),
+      ]),
     ),
   ].join("\n");
 }

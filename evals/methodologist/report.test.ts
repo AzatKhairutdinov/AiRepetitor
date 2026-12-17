@@ -11,7 +11,12 @@ import {
   formatStopRules,
   formatThreshold,
 } from "./report.ts";
-import { type PairwiseResult, type StoredChains, metricsAtThreshold, pairwiseMetrics } from "./scoring.ts";
+import {
+  type PairwiseResult,
+  type StoredChains,
+  metricsAtThreshold,
+  pairwiseMetrics,
+} from "./scoring.ts";
 
 const cases = loadCases();
 const recorded = (name: string) =>

@@ -77,10 +77,16 @@ describe("a variant review", () => {
   });
 
   it("counts all the calls of a vote, at a temperature above the real one", async () => {
-    for (const [name, runs] of [["vote-2", 2], ["vote-3", 3]] as const) {
+    for (const [name, runs] of [
+      ["vote-2", 2],
+      ["vote-3", 3],
+    ] as const) {
       const { result, asked } = await run(name);
       expect(result.calls, name).toHaveLength(runs);
-      expect(asked.every((a) => a.temperature === 0.7), name).toBe(true);
+      expect(
+        asked.every((a) => a.temperature === 0.7),
+        name,
+      ).toBe(true);
       expect(result.findings, name).toEqual([{ kind: "факт", quote: "viajamos a Perú" }]);
     }
   });

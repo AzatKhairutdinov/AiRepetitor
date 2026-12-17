@@ -27,7 +27,8 @@ export interface Variant {
 
 /** The base call of the Methodologist, on a model and at a temperature. */
 const base =
-  (model: string | null, temperature?: number) => (apiKey: string, callModel?: CallModel) =>
+  (model: string | null, temperature?: number) =>
+  (apiKey: string, callModel?: CallModel) =>
   (c: Parameters<Review>[0]) =>
     reviewCase(c, apiKey, callModel, {
       ...(model ? { model } : {}),

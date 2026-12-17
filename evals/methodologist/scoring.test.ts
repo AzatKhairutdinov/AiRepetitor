@@ -77,7 +77,10 @@ describe("weights and the importance threshold", () => {
     // Without weights the recall is 15 of 19. The run misses two «пропуск» (2 each), a «факт» (3) and a «простой русский» (1).
     expect(recall).toBeCloseTo(29 / 37, 10);
     expect(precision).toBeCloseTo(29 / 31, 10);
-    expect(weightedRates([], { name: "x", results: [] })).toEqual({ recall: null, precision: null });
+    expect(weightedRates([], { name: "x", results: [] })).toEqual({
+      recall: null,
+      precision: null,
+    });
   });
 });
 
@@ -90,7 +93,10 @@ describe("stop rules", () => {
   });
 
   it("ends the chain at the round limit, clean or not", () => {
-    expect(stopRound(reports, rule("today: one round"))).toEqual({ round: 1, reason: "round limit" });
+    expect(stopRound(reports, rule("today: one round"))).toEqual({
+      round: 1,
+      reason: "round limit",
+    });
     expect(stopRound([[], [], []], rule("always two rounds"))).toEqual({
       round: 2,
       reason: "round limit",
@@ -104,10 +110,12 @@ describe("stop rules", () => {
       reason: "no progress",
     });
     // A lighter error is progress: «факт» (3) to «дубль» (2).
-    expect(stopRound([[f("факт")], [f("дубль")], []], rule("two rounds, stop when stuck"))).toEqual({
-      round: 2,
-      reason: "clean",
-    });
+    expect(stopRound([[f("факт")], [f("дубль")], []], rule("two rounds, stop when stuck"))).toEqual(
+      {
+        round: 2,
+        reason: "clean",
+      },
+    );
   });
 
   it("ends the chain with its last report when the chain is shorter than the rule", () => {
@@ -172,13 +180,19 @@ describe("stop rules over the stored chains", () => {
       "no reports for the chain",
     );
     const short = { name: "x", chains: chains.map((c) => ({ caseId: c.id, rounds: [[]] })) };
-    expect(() => applyStopRule(chains, short, rule("two rounds"))).toThrow("1 reports for 3 versions");
+    expect(() => applyStopRule(chains, short, rule("two rounds"))).toThrow(
+      "1 reports for 3 versions",
+    );
   });
 });
 
 describe("pairwise comparison of the version before and after", () => {
   it("takes the version with less important error as the better one", () => {
-    const [one, two, three] = chains as [(typeof chains)[0], (typeof chains)[0], (typeof chains)[0]];
+    const [one, two, three] = chains as [
+      (typeof chains)[0],
+      (typeof chains)[0],
+      (typeof chains)[0],
+    ];
     expect(truthOfPair(one, 0, 1)).toBe("after");
     expect(truthOfPair(two, 1, 2)).toBe("before");
     expect(truthOfPair(three, 0, 1)).toBe("same");
