@@ -43,6 +43,7 @@ import {
   askStructured,
   digestText,
   fill,
+  proveReview,
   readReview,
   saveReport,
   versionId,
@@ -272,7 +273,10 @@ export async function reviewEdit(
       editReviewMessages({ ...input, edit, violations }),
       { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS },
     );
-    const review = readReview(parseJson(answer), EDIT_KINDS);
+    const review = proveReview(readReview(parseJson(answer), EDIT_KINDS), {
+      text: editText(input.view, input.titles, edit),
+      sources: [input.digest, ...(input.previous ? [input.previous] : [])].map(digestText),
+    });
     const score = errorScore(review.errors, violations.length, input.playbook.weights.textbook);
     await saveReport(
       env,
@@ -281,7 +285,11 @@ export async function reviewEdit(
         kind: "textbookMethodologist",
         round,
         passed: review.passed,
-        findings: { errors: review.errors, codeViolations: violations },
+        findings: {
+          errors: review.errors,
+          dropped: review.dropped,
+          codeViolations: violations,
+        },
       },
       {
         materialId,
@@ -295,7 +303,7 @@ export async function reviewEdit(
         accepted: review.passed,
       },
     );
-    return { type: "REVIEWED", ...review, score };
+    return { type: "REVIEWED", passed: review.passed, errors: review.errors, score };
   } catch (error) {
     console.error("Methodologist could not review the Textbook edit", materialId, error);
     return { type: "MODEL_FAILED" };

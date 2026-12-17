@@ -124,7 +124,10 @@ export async function reviseDraft(
 }
 
 export const remarksFromReport = (errors: ReviewError[]) =>
-  errors.map((e) => `[${e.kind}] «${e.quote}» — ${e.fix}`);
+  errors.map(
+    (e) =>
+      `[${e.kind}] «${e.quote}»${e.sourceQuote ? ` (исходник: «${e.sourceQuote}»)` : ""} — ${e.fix}`,
+  );
 
 /**
  * Stores the best version as the Material's Digest; a new Processing of the Material replaces it.
