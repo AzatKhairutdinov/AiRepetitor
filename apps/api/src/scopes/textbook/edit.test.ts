@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Digest, TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { readReview } from "../digest/index.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
-import { EDIT_KINDS, editReviewMessages } from "./index.ts";
+import { EDIT_KINDS, type EditReviewInput, editReviewMessages } from "./index.ts";
 import { buildView, sectionTitles } from "./textbook.ts";
 
 const digest: Digest = { about: "Про времена.", map: [], blocks: [], mistakes: [], words: [] };
@@ -16,18 +16,20 @@ const edit: TextbookEdit = {
 };
 const playbook = embeddedPlaybook();
 
+const reviewInput = (violations: string[], previous: Digest | null): EditReviewInput => ({
+  materialId: "m1",
+  playbook,
+  language: "английский",
+  digest,
+  previous,
+  view: buildView({ topics: [], entries: [], angles: [], links: [], sources: [] }),
+  titles: sectionTitles(playbook),
+  edit,
+  violations,
+});
+
 const messages = (violations: string[], previous: Digest | null = null) =>
-  editReviewMessages({
-    materialId: "m1",
-    playbook,
-    language: "английский",
-    digest,
-    previous,
-    view: buildView({ topics: [], entries: [], angles: [], links: [], sources: [] }),
-    titles: sectionTitles(playbook),
-    edit,
-    violations,
-  });
+  editReviewMessages(reviewInput(violations, previous));
 
 describe("editReviewMessages", () => {
   it("gives the Methodologist's rules, the Digest and the edit", () => {

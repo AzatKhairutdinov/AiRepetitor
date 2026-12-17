@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vitest";
 import type { Digest } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
-import { DIGEST_KINDS, digestReviewMessages, readReview } from "./index.ts";
+import { DIGEST_KINDS, type DigestReviewInput, digestReviewMessages, readReview } from "./index.ts";
 
 const digest: Digest = { about: "Про времена.", map: [], blocks: [], mistakes: [], words: [] };
 const sources = [{ fileName: "lesson.txt", text: "  Present Simple.  " }];
 const playbook = embeddedPlaybook();
 
-const messages = (violations: string[]) =>
-  digestReviewMessages({ playbook, language: "английский", draft: digest, violations, sources });
+const reviewInput = (violations: string[]): DigestReviewInput => ({
+  playbook,
+  language: "английский",
+  draft: digest,
+  violations,
+  sources,
+});
+
+const messages = (violations: string[]) => digestReviewMessages(reviewInput(violations));
 
 describe("digestReviewMessages", () => {
   it("gives the Methodologist's rules, the Digest and the Source texts", () => {
