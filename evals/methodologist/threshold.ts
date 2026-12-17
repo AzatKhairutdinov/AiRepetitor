@@ -56,7 +56,7 @@ const isWrong = (c: MethodologistCase, claim: CheckedClaim): boolean =>
   c.expected.some((e) => e.kind === findingKind(c) && quotesOverlap(claim.quote, e.quote));
 
 /** One try of the tuning: the share of the claims of the main group that the threshold judges right. */
-export interface ThresholdScore {
+interface ThresholdScore {
   threshold: number;
   accuracy: number;
 }
@@ -123,7 +123,7 @@ function runAtThreshold(
 const PLANTED_EXAMPLE = "invented-example";
 
 /** What the check of the made-up examples finds and costs, at the threshold tuned on the main group. */
-export interface ExamplesCheck {
+interface ExamplesCheck {
   /** The expected errors planted as a made-up example, and if a claim of the group `example` finds each. */
   planted: { caseId: string; quote: string; found: boolean }[];
   /** The claims of the group `example`, and how many of them are below the threshold. */
@@ -138,7 +138,7 @@ export interface ExamplesCheck {
 }
 
 /** An expected error and where it sits. */
-export interface RemainingError {
+interface RemainingError {
   caseId: string;
   kind: string;
   quote: string;
