@@ -4,9 +4,10 @@
 // a parameter, so a test runs it on recorded answers. Every call has a time limit: a hung call must not
 // stop a paid run. Nothing here puts a key, a token or an account id in an error.
 import type { MethodologistCase } from "./case.ts";
-import { type Claim, type ClaimGroup, extractClaims, referenceText } from "./claims.ts";
+import { extractClaims, referenceText } from "./claims.ts";
 import type { Call, CaseResult } from "./metrics.ts";
 import { priceMicroUsd } from "./prices.ts";
+import { type CheckedClaim, findingsAtThreshold } from "./threshold.ts";
 
 /** The pinned Jev: a moving alias changes the numbers with no change of config. */
 export const JEV_MODEL = "jev-1.13.0";
@@ -242,16 +243,6 @@ export function askClef(
   return askInChunks(service, state, questions, fetchFn, timeoutMs);
 }
 
-/** A claim that was asked, with the probability that the text confirms it. */
-interface CheckedClaim {
-  id: string;
-  kind: Claim["kind"];
-  group: ClaimGroup;
-  quote: string;
-  text: string;
-  probability: number;
-}
-
 /** The result of a review of a decision model: the usual one, and every claim it checked. */
 type GroundedResult = CaseResult & { grounding: CheckedClaim[] };
 
@@ -271,7 +262,6 @@ export function groundingReview(ask: Ask, threshold: number) {
             referenceText(c),
             claims.map((claim) => ({ id: claim.id, text: claim.text })),
           );
-    const kind = c.type === "digest" ? "факт" : "добавлено";
     const grounding = claims.map((claim): CheckedClaim => {
       const probability = probabilities.get(claim.id);
       if (probability === undefined) throw new Error(`${c.id}: no answer for claim ${claim.id}`);
@@ -286,9 +276,7 @@ export function groundingReview(ask: Ask, threshold: number) {
     });
     return {
       caseId: c.id,
-      findings: grounding
-        .filter((g) => g.group === "main" && g.probability < threshold)
-        .map((g) => ({ kind, quote: g.quote })),
+      findings: findingsAtThreshold(c, grounding, threshold),
       calls,
       grounding,
     };
