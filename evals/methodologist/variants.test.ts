@@ -47,10 +47,11 @@ describe("the config", () => {
     );
   });
 
-  it("marks a model id that no source confirms «not confirmed», and only that", () => {
-    expect(status(named("qwen3.6-27b"))).toBe(NOT_CONFIRMED);
+  it("marks a model id that no source confirms «not confirmed»; every id of the config is confirmed", () => {
+    // The operator confirmed qwen3.6-27b in the DeepInfra catalog on 2026-12-17.
+    expect(status({ ...named("qwen3.6-27b"), confirmed: false })).toBe(NOT_CONFIRMED);
     expect(NOT_CONFIRMED).toBe("not confirmed");
-    expect(VARIANTS.filter((v) => status(v) !== null).map((v) => v.name)).toEqual(["qwen3.6-27b"]);
+    expect(VARIANTS.filter((v) => status(v) !== null).map((v) => v.name)).toEqual([]);
     for (const v of VARIANTS) expect(v.source.trim(), v.name).not.toBe("");
   });
 

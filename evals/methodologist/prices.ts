@@ -11,7 +11,7 @@ type TokenPrice = { input: number; output: number };
  * «price unknown»; a made-up price would be worse. DeepSeek-V4.1-Flash is not here: the API prices it.
  */
 const CANDIDATE_PRICES: Readonly<Record<string, TokenPrice>> = {
-  // docs/research/model-selection.md, «Qwen3.6-27B (DeepInfra)»: $0.32 in, $3.20 out. The id is not confirmed.
+  // DeepInfra catalog (models/list), checked 2026-12-17: $0.32 in, $3.20 out.
   "Qwen/Qwen3.6-27B": { input: 0.32, output: 3.2 },
 };
 
