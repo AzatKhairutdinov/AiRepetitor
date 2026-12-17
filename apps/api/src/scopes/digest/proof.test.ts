@@ -73,8 +73,14 @@ describe("proveFindings", () => {
   });
 
   it("accepts a small damage of a quote of four words or more", () => {
-    // 1 of 7 words is wrong: 6/7 = 0.857.
-    expect(reasons([error({ sourceQuote: "In the past we use do not and" })])).toEqual([]);
+    // 1 of 10 words is wrong: 9/10 = 0.9.
+    expect(
+      reasons([error({ sourceQuote: "In the past we use did not and the base noun" })]),
+    ).toEqual([]);
+    // 1 of 7 words is wrong: 6/7 = 0.857, less than the threshold.
+    expect(reasons([error({ sourceQuote: "In the past we use do not and" })])).toEqual([
+      "source quote not found",
+    ]);
     // 2 of 7 words are wrong: 5/7 = 0.714.
     expect(reasons([error({ sourceQuote: "In the past we need do not" })])).toEqual([
       "source quote not found",
