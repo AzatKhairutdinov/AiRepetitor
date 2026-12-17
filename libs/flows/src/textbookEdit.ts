@@ -102,7 +102,8 @@ export const textbookEdit = setup({
         accepted: true,
       };
       const kept = context.best ? [{ ...context.best, accepted: true }, version] : [version];
-      return { best: pickBest(kept, { acceptedOnly: true }) };
+      const picked = pickBest(kept, { acceptedOnly: true });
+      return { best: picked && { round: picked.round, score: picked.score, edit: picked.edit } };
     }),
     countCodeFix: assign(({ context }) => ({ codeFixes: context.codeFixes + 1 })),
     startRound: assign(({ context, event }) =>
