@@ -434,6 +434,32 @@ export interface ModelCall {
   createdAt: string;
 }
 
+/**
+ * The flow whose draft a version is.
+ */
+export type ProcessingFlow = typeof ProcessingFlow[keyof typeof ProcessingFlow];
+
+
+export const ProcessingFlow = {
+  digest: 'digest',
+  textbook: 'textbook',
+} as const;
+
+/**
+ * One version of a Processing: the draft, or the draft after a round of revision.
+ */
+export interface ProcessingVersion {
+  flow: ProcessingFlow;
+  /** The revision round; 0 is the first draft. */
+  round: number;
+  /** The weighted error score; the lower the better. */
+  score: number;
+  /** The Methodologist found no error in it. */
+  accepted: boolean;
+  /** It is the version that was saved or applied. */
+  chosen: boolean;
+}
+
 export interface MaterialCost {
   materialId: string;
   title?: string;
@@ -446,6 +472,11 @@ export interface MaterialCost {
   steps: StepCost[];
   /** Every recorded call, oldest first. */
   calls: ModelCall[];
+  /**
+     * The versions the Methodologist reviewed in the latest Processing of each flow, the Digest
+     * first, by round. Empty for a Material processed before versions were stored.
+     */
+  versions: ProcessingVersion[];
 }
 
 export interface MaterialCostList {

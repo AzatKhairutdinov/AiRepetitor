@@ -394,7 +394,14 @@ export const TeamListCostsResponse = zod.object({
   "audioMinutes": zod.number(),
   "costMicroUsd": zod.int().describe('Millionths of a dollar.'),
   "createdAt": zod.iso.datetime({"offset":true})
-}).describe('One recorded model call.')).describe('Every recorded call, oldest first.')
+}).describe('One recorded model call.')).describe('Every recorded call, oldest first.'),
+  "versions": zod.array(zod.object({
+  "flow": zod.enum(['digest', 'textbook']).describe('The flow whose draft a version is.'),
+  "round": zod.int().describe('The revision round; 0 is the first draft.'),
+  "score": zod.int().describe('The weighted error score; the lower the better.'),
+  "accepted": zod.boolean().describe('The Methodologist found no error in it.'),
+  "chosen": zod.boolean().describe('It is the version that was saved or applied.')
+}).describe('One version of a Processing: the draft, or the draft after a round of revision.')).describe('The versions the Methodologist reviewed in the latest Processing of each flow, the Digest\nfirst, by round. Empty for a Material processed before versions were stored.')
 }))
 })
 

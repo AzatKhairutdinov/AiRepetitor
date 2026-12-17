@@ -26,7 +26,7 @@ import {
   textbookLink,
   textbookTopic,
 } from "../../db/schema.ts";
-import { digestText, tableLines } from "../digest/index.ts";
+import { digestText, markChosenStatement, tableLines } from "../digest/index.ts";
 import type { Env } from "../../shared/env.ts";
 import { type Playbook, loadPlaybook } from "../playbook/index.ts";
 import { PLAYBOOK_EDITION } from "../../playbook.generated.ts";
@@ -564,6 +564,8 @@ export async function applyEdit(
     materialId: string;
     edition: string;
     applyKey: string;
+    /** The row id of the version this edit is; it is marked as chosen in the same batch. */
+    chosenVersion: string;
     digest: Digest;
   },
 ): Promise<string[]> {
@@ -689,6 +691,7 @@ export async function applyEdit(
       .insert(textbookEdit)
       .values({ materialId: ctx.materialId, ...row })
       .onConflictDoUpdate({ target: textbookEdit.materialId, set: row }),
+    markChosenStatement(d, ctx.chosenVersion),
     ...statements,
   ]);
   return touched;

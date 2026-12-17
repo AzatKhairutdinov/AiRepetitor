@@ -8,18 +8,36 @@ import {
   type FlowStep,
   MAX_ATTEMPTS,
   MAX_CODE_FIXES,
+  type MaterialDigestContext,
   type MaterialProcessingContext,
+  type TextbookEditContext,
   type PersistedFlow,
   advanceFlow,
+  errorScore,
   flowGraph,
   isFinal,
   materialProcessing,
+  parseWeights,
+  pickBest,
   sourceExtraction,
   startFlow,
   materialDigest,
   stopsHere,
   textbookEdit,
 } from "./index.ts";
+
+/** Weights in the shape of content/weights.yaml (the file itself is tested in scripts/). */
+const PLAYBOOK_WEIGHTS = {
+  digest: { факт: 5, пропуск: 5, шаблон: 2, "простой русский": 1, codeViolation: 1 },
+  textbook: {
+    добавлено: 5,
+    "слиты ракурсы": 3,
+    дубль: 2,
+    факт: 5,
+    "простой русский": 1,
+    codeViolation: 1,
+  },
+};
 
 const draft = { about: "О прошедшем времени.", map: [], blocks: [], mistakes: [], words: [] };
 const emptyEdit = {
@@ -81,7 +99,7 @@ const SIMULATION: Record<
       { type: "CHECKED", violations: ["Нет раздела «Примеры»."] },
       { type: "REVIEWED", passed: true, errors: [] },
       { type: "REVIEWED", passed: false, errors: [factError] },
-      { type: "SAVED" },
+      { type: "SAVED", pickedRound: 0, lastRound: 1 },
       { type: "MODEL_FAILED" },
     ] as EventObject[],
   },
@@ -327,6 +345,95 @@ describe("«Извлечение исходника»: fallback paths", () => {
   });
 });
 
+describe("Error weights", () => {
+  it("accepts a table where every error kind of each flow has a non-negative whole number", () => {
+    expect(parseWeights(PLAYBOOK_WEIGHTS)).toEqual(PLAYBOOK_WEIGHTS);
+    expect(
+      parseWeights({
+        digest: { ...PLAYBOOK_WEIGHTS.digest, шаблон: 0 },
+        textbook: PLAYBOOK_WEIGHTS.textbook,
+      }).digest["шаблон"],
+    ).toBe(0);
+  });
+
+  it("refuses a table without a kind, with a negative or a fractional weight", () => {
+    const withoutFact = { ...PLAYBOOK_WEIGHTS.digest, факт: undefined };
+    expect(() => parseWeights({ ...PLAYBOOK_WEIGHTS, digest: withoutFact })).toThrow("факт");
+    const negative = { ...PLAYBOOK_WEIGHTS.textbook, дубль: -1 };
+    expect(() => parseWeights({ ...PLAYBOOK_WEIGHTS, textbook: negative })).toThrow("дубль");
+    const half = { ...PLAYBOOK_WEIGHTS.textbook, дубль: 1.5 };
+    expect(() => parseWeights({ ...PLAYBOOK_WEIGHTS, textbook: half })).toThrow("дубль");
+    expect(() => parseWeights({ digest: PLAYBOOK_WEIGHTS.digest })).toThrow("textbook");
+  });
+
+  it("weighs a wrong fact and a gap above a template or style error", () => {
+    const w = PLAYBOOK_WEIGHTS.digest;
+    expect(w["факт"]).toBeGreaterThan(w["шаблон"]!);
+    expect(w["пропуск"]).toBeGreaterThan(w["шаблон"]!);
+    expect(w["шаблон"]).toBeGreaterThan(w["простой русский"]!);
+  });
+
+  it("adds the weight of each error and of each Code Check violation left", () => {
+    const w = { факт: 5, шаблон: 2, codeViolation: 1 };
+    expect(errorScore([], 0, w)).toBe(0);
+    expect(errorScore([{ kind: "факт" }, { kind: "шаблон" }, { kind: "факт" }], 2, w)).toBe(14);
+  });
+
+  it("throws on a kind that has no weight", () => {
+    expect(() => errorScore([{ kind: "дубль" }], 0, { codeViolation: 1 })).toThrow("дубль");
+  });
+});
+
+describe("Picking the best version", () => {
+  it("takes the lowest score, and on a tie the later round", () => {
+    expect(
+      pickBest([
+        { round: 0, score: 3 },
+        { round: 1, score: 5 },
+      ]),
+    ).toMatchObject({ round: 0 });
+    expect(
+      pickBest([
+        { round: 0, score: 3 },
+        { round: 1, score: 3 },
+      ]),
+    ).toMatchObject({ round: 1 });
+    expect(
+      pickBest([
+        { round: 1, score: 3 },
+        { round: 0, score: 3 },
+      ]),
+    ).toMatchObject({ round: 1 });
+    expect(pickBest([])).toBeNull();
+  });
+
+  it("takes an accepted version over a later one that is not accepted and scores lower", () => {
+    const versions = [
+      { round: 0, score: 4, accepted: true },
+      { round: 1, score: 1, accepted: false },
+    ];
+    expect(pickBest(versions, { acceptedOnly: true })).toMatchObject({ round: 0 });
+    expect(pickBest(versions)).toMatchObject({ round: 1 });
+  });
+
+  it("takes the accepted version with the lowest score, not the later one with a higher score", () => {
+    const versions = [
+      { round: 0, score: 2, accepted: true },
+      { round: 1, score: 6, accepted: true },
+    ];
+    expect(pickBest(versions, { acceptedOnly: true })).toMatchObject({ round: 0 });
+  });
+
+  it("finds none when no version is accepted", () => {
+    expect(pickBest([{ round: 0, score: 0, accepted: false }], { acceptedOnly: true })).toBeNull();
+  });
+
+  it("counts a version without a score as the worst, and does not throw", () => {
+    expect(pickBest([{ round: 0, score: 9 }, { round: 1 }])).toMatchObject({ round: 0 });
+    expect(pickBest([{ round: 0 }, { round: 1, score: null }])).toMatchObject({ round: 1 });
+  });
+});
+
 describe("«Конспект»: fallback paths", () => {
   const start = () => startFlow(materialDigest, { revisionRounds: 1 });
   const drafted = { type: "DRAFTED", digest: draft };
@@ -348,7 +455,70 @@ describe("«Конспект»: fallback paths", () => {
     expect(revising.snapshot.value).toBe("revising");
     const saving = run(materialDigest, revising, [drafted, clean, wrong]);
     expect(saving.snapshot.value).toBe("saving");
-    expect(run(materialDigest, saving, [{ type: "SAVED" }]).snapshot.value).toBe("saved");
+    expect(
+      run(materialDigest, saving, [{ type: "SAVED", pickedRound: 1, lastRound: 1 }]).snapshot.value,
+    ).toBe("saved");
+  });
+
+  describe("picks the version with the lowest score", () => {
+    const clean = { type: "CHECKED", violations: [] };
+    const review = (score?: number) => ({
+      type: "REVIEWED",
+      passed: false,
+      errors: [factError],
+      score,
+    });
+    const drafted = (about: string) => ({ type: "DRAFTED", digest: { ...draft, about } });
+    const best = (step: FlowStep) => (step.snapshot.context as MaterialDigestContext).best;
+
+    it("keeps the first version when the last one is worse", () => {
+      const saving = run(materialDigest, start(), [
+        drafted("первая"),
+        clean,
+        review(5),
+        drafted("вторая"),
+        clean,
+        review(10),
+      ]);
+      expect(saving.snapshot.value).toBe("saving");
+      expect(best(saving)).toMatchObject({ round: 0, score: 5, draft: { about: "первая" } });
+    });
+
+    it("keeps the later version on a tie, and the better later one", () => {
+      const run2 = (second: number) =>
+        run(materialDigest, start(), [
+          drafted("первая"),
+          clean,
+          review(5),
+          drafted("вторая"),
+          clean,
+          review(second),
+        ]);
+      expect(best(run2(5))).toMatchObject({ round: 1, draft: { about: "вторая" } });
+      expect(best(run2(2))).toMatchObject({ round: 1, score: 2 });
+    });
+
+    it("goes on without an error when a stored review event has no score", () => {
+      const saving = run(materialDigest, start(), [
+        drafted("первая"),
+        clean,
+        review(),
+        drafted("вторая"),
+        clean,
+        review(),
+      ]);
+      expect(saving.snapshot.value).toBe("saving");
+      expect(best(saving)).toMatchObject({ round: 1, score: null, draft: { about: "вторая" } });
+    });
+
+    it("keeps a version that passed review", () => {
+      const saving = run(materialDigest, start(), [
+        drafted("первая"),
+        clean,
+        { type: "REVIEWED", passed: true, errors: [], score: 0 },
+      ]);
+      expect(best(saving)).toMatchObject({ round: 0, score: 0 });
+    });
   });
 
   it("fails when the model is unavailable", () => {
@@ -402,6 +572,45 @@ describe("«Правка Учебника»: fallback paths", () => {
     ]);
     expect(step.snapshot.value).toBe("rejected");
     expect(isFinal(step.snapshot)).toBe(true);
+  });
+
+  it("applies the accepted edit when an earlier one with a lower score was not accepted", () => {
+    const scored = (passed: boolean, score: number) => ({
+      type: "REVIEWED",
+      passed,
+      errors: passed ? [] : [factError],
+      score,
+    });
+    const other = {
+      ...emptyEdit,
+      upsertAngles: [{ entry: "E1", heading: "Иначе", text: "Иначе." }],
+    };
+    const saving = run(textbookEdit, start(), [
+      drafted,
+      clean,
+      scored(false, 0),
+      { type: "DRAFTED", edit: other },
+      clean,
+      scored(true, 3),
+    ]);
+    expect(saving.snapshot.value).toBe("saving");
+    expect((saving.snapshot.context as TextbookEditContext).best).toEqual({
+      round: 1,
+      score: 3,
+      edit: other,
+    });
+  });
+
+  it("has no best edit when none is accepted", () => {
+    const step = run(textbookEdit, start(), [
+      drafted,
+      clean,
+      notAccepted,
+      drafted,
+      clean,
+      notAccepted,
+    ]);
+    expect((step.snapshot.context as TextbookEditContext).best).toBeNull();
   });
 
   it("applies an accepted edit", () => {

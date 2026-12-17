@@ -23,6 +23,8 @@ export type ChatEvent =
   | { kind: "Материал принят" }
   | { kind: "Исходник прочитан" | "Исходник не прочитан"; sourceId: string }
   | { kind: "Конспект готов" }
+  /** The saved Digest is an earlier version: it has fewer errors than the last one. */
+  | { kind: "Взята лучшая версия" }
   /** Titles of the Entries the Textbook edit touched. */
   | { kind: "Учебник дополнен"; entries: string[] }
   | { kind: "Ошибка материала"; reason: string }
@@ -43,7 +45,14 @@ export type ChatEvent =
 
 type SourceFacts = { fileName: string; errorReason: string | null };
 
-type Event = { type: string; sourceId?: string; ok?: boolean; touched?: string[] };
+type Event = {
+  type: string;
+  sourceId?: string;
+  ok?: boolean;
+  touched?: string[];
+  pickedRound?: number;
+  lastRound?: number;
+};
 
 /** Longest wait for the Tutor's model; then the fallback line is written. */
 const MODEL_WAIT_MS = 60_000;
@@ -52,6 +61,7 @@ const MODEL_WAIT_MS = 60_000;
 const FIXED_WORDING: readonly ChatEvent["kind"][] = [
   "Речь прочитана запасным способом",
   "Пропущен файл",
+  "Взята лучшая версия",
 ];
 
 /**
@@ -83,11 +93,16 @@ export function materialChatEvents(from: FlowStep | null, to: FlowStep, event: E
   return events;
 }
 
-/** The Chat event of one «Конспект» transition: the Digest is saved. Pure. */
+/**
+ * The Chat events of one «Конспект» transition: the Digest is saved, and when the saved version is
+ * not the last one, the Learner hears that it was picked on purpose. Pure.
+ */
 export function digestChatEvents(to: FlowStep, event: Event): ChatEvent[] {
-  return event.type === "SAVED" && to.snapshot.value === "saved"
-    ? [{ kind: "Конспект готов" }]
-    : [];
+  if (event.type !== "SAVED" || to.snapshot.value !== "saved") return [];
+  const earlier = event.pickedRound !== undefined && event.pickedRound !== event.lastRound;
+  return earlier
+    ? [{ kind: "Конспект готов" }, { kind: "Взята лучшая версия" }]
+    : [{ kind: "Конспект готов" }];
 }
 
 /** The Chat event of one «Правка Учебника» transition: the edit is applied and not empty. Pure. */
@@ -129,6 +144,7 @@ function factsOf(event: ChatEvent, rows: SourceFacts[]): Record<string, string> 
     case "Учебник не дополнен":
     case "Речь прочитана запасным способом":
     case "Конспект готов":
+    case "Взята лучшая версия":
     case "Сбой, нужен Повторить":
       return {};
     case "Учебник дополнен":

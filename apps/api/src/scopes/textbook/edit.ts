@@ -1,7 +1,12 @@
 // Steps of «Правка Учебника». The Tutor and the Methodologist read only the new Digest, the outline
 // of the Textbook and the touched Entries: never the Source texts. Each step returns the event for
 // the machine; a model that does not answer becomes MODEL_FAILED.
-import type { ReviewError, TextbookEditEvent } from "@airepetitor/flows";
+import {
+  EDIT_KINDS as EDIT_KIND_LIST,
+  type ReviewError,
+  type TextbookEditEvent,
+  errorScore,
+} from "@airepetitor/flows";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type {
@@ -40,22 +45,20 @@ import {
   fill,
   readReview,
   saveReport,
+  versionId,
 } from "../digest/index.ts";
+import { flowRunId } from "../../shared/instanceId.ts";
 
-/** Finding kinds of the edit review (content/methodologist/textbook.md). */
-export const EDIT_KINDS: ReadonlySet<ReviewError["kind"]> = new Set([
-  "добавлено",
-  "слиты ракурсы",
-  "дубль",
-  "факт",
-  "простой русский",
-]);
+/** Finding kinds of the edit review, as the review and the measurements read them. */
+export const EDIT_KINDS: ReadonlySet<ReviewError["kind"]> = new Set(EDIT_KIND_LIST);
 
 interface EditInput {
   materialId: string;
   profileId: string;
   edition: string;
   language: string;
+  /** The Material's Workflow run, which tells one Processing's versions from another's. */
+  runId: string | null;
   playbook: Playbook;
   digest: Digest;
   /** The Digest whose edit is in the Textbook now, when the Material is processed again. */
@@ -99,6 +102,7 @@ async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
     profileId: row.material.profileId,
     edition,
     language: languageName(row.language as LanguageCode),
+    runId: row.material.processingRunId,
     playbook,
     digest: JSON.parse(stored.digest) as Digest,
     previous: edited?.digest ? (JSON.parse(edited.digest) as Digest) : null,
@@ -246,13 +250,17 @@ export function editReviewMessages(input: EditReviewInput): ChatMessage[] {
   ];
 }
 
-/** The Methodologist compares the edit with the Digest, which is already checked. */
+/**
+ * The Methodologist compares the edit with the Digest, which is already checked. `flowKey` names
+ * this run of the Textbook flow; the reviewed edit is stored as a version of it.
+ */
 export async function reviewEdit(
   env: Env,
   materialId: string,
   edit: TextbookEdit,
   round: number,
   violations: string[],
+  flowKey: string,
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
   try {
@@ -265,28 +273,51 @@ export async function reviewEdit(
       { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS },
     );
     const review = readReview(parseJson(answer), EDIT_KINDS);
-    await saveReport(env, {
-      materialId,
-      kind: "textbookMethodologist",
-      round,
-      passed: review.passed,
-      findings: { errors: review.errors, codeViolations: violations },
-    });
-    return { type: "REVIEWED", ...review };
+    const score = errorScore(review.errors, violations.length, input.playbook.weights.textbook);
+    await saveReport(
+      env,
+      {
+        materialId,
+        kind: "textbookMethodologist",
+        round,
+        passed: review.passed,
+        findings: { errors: review.errors, codeViolations: violations },
+      },
+      {
+        materialId,
+        run: flowRunId(materialId, input.runId, flowKey),
+        flow: "textbook",
+        round,
+        content: edit,
+        errors: review.errors,
+        violations,
+        score,
+        accepted: review.passed,
+      },
+    );
+    return { type: "REVIEWED", ...review, score };
   } catch (error) {
     console.error("Methodologist could not review the Textbook edit", materialId, error);
     return { type: "MODEL_FAILED" };
   }
 }
 
-/** Applies the accepted edit at once; the event names the Entries it touched, for the Chat. */
+/**
+ * Applies the best accepted edit; the event names the Entries it touched, for the Chat. The
+ * edit's version is marked as chosen in the batch of the edit. `flowKey` is the one of its review.
+ */
 export async function applyEditStep(
   env: Env,
   materialId: string,
-  edit: TextbookEdit,
-  applyKey: string,
+  best: { round: number; edit: TextbookEdit },
+  flowKey: string,
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
-  const touched = await applyEdit(env, input.view, edit, { ...input, applyKey });
+  const run = flowRunId(materialId, input.runId, flowKey);
+  const touched = await applyEdit(env, input.view, best.edit, {
+    ...input,
+    applyKey: flowKey,
+    chosenVersion: versionId(run, "textbook", best.round),
+  });
   return { type: "SAVED", touched };
 }

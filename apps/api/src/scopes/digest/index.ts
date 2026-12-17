@@ -10,4 +10,5 @@ export {
   reviewDigest,
   saveReport,
 } from "./review.ts";
+export { markChosenStatement, versionId } from "./versions.ts";
 export { askStructured, remarksFromReport, reviseDraft, saveDigest, writeDraft } from "./tutor.ts";

@@ -2,15 +2,23 @@
 // and every call of that Processing reads the files of its own edition.
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import type { PlaybookWeights } from "@airepetitor/flows";
 import { material, playbookEdition } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import type { CodeChecks } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { PLAYBOOK_CHECKS, PLAYBOOK_EDITION, PLAYBOOK_FILES } from "../../playbook.generated.ts";
+import {
+  PLAYBOOK_CHECKS,
+  PLAYBOOK_EDITION,
+  PLAYBOOK_FILES,
+  PLAYBOOK_WEIGHTS,
+} from "../../playbook.generated.ts";
 
 export interface Playbook {
   edition: string;
   file(path: string): string;
   checks: CodeChecks;
+  /** Weights of the errors that score a version (content/weights.yaml). */
+  weights: PlaybookWeights;
 }
 
 /** Stores the current edition (once) and fixes it on the Material, in one D1 call. */
@@ -41,6 +49,8 @@ function makePlaybook(
   return {
     edition,
     checks,
+    // Weights are not stored with an edition: an older edition is scored by today's weights.
+    weights: PLAYBOOK_WEIGHTS,
     file(path) {
       const text = files[path];
       if (text === undefined) throw new Error(`Playbook ${edition} has no ${path}`);

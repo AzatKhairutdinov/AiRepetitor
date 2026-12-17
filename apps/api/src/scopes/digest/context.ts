@@ -28,6 +28,8 @@ export interface MaterialInput {
   materialId: string;
   profileId: string;
   language: string;
+  /** The Material's Workflow run, which tells one Processing's versions from another's. */
+  runId: string | null;
   playbook: Playbook;
   sources: SourceInput[];
 }
@@ -63,6 +65,7 @@ export async function loadInput(env: Env, materialId: string): Promise<MaterialI
     materialId,
     profileId: row.material.profileId,
     language: languageName(row.language as LanguageCode),
+    runId: row.material.processingRunId,
     playbook: await loadPlaybook(env, row.material.playbookEdition),
     sources,
   };

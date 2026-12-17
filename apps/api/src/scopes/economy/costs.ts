@@ -6,8 +6,9 @@ import type {
   MaterialCost,
   ModelRole,
   ModelStep,
+  ProcessingVersion,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { material, modelCall } from "../../db/schema.ts";
+import { material, modelCall, processingVersion } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 
 /** Who calls the model in each step. */
@@ -79,6 +80,47 @@ export async function recordCall(env: Env, materialId: string, call: ModelCallRe
 /** How many of the latest Materials the Team sees; their ids are bound parameters, and D1 takes 100. */
 const LATEST_MATERIALS = 50;
 
+/**
+ * The versions of the latest run of each flow, per Material: the run whose newest version is the
+ * newest. Rows come without their content; they are in the order of their rounds.
+ */
+function latestVersions(
+  rows: readonly {
+    materialId: string;
+    run: string;
+    flow: ProcessingVersion["flow"];
+    round: number;
+    score: number;
+    accepted: boolean;
+    chosen: boolean;
+    createdAt: Date;
+  }[],
+): Map<string, ProcessingVersion[]> {
+  const newest = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) {
+    const key = `${r.materialId}:${r.flow}`;
+    const seen = newest.get(key);
+    if (!seen || r.createdAt >= seen.createdAt) newest.set(key, r);
+  }
+  const byMaterial = new Map<string, ProcessingVersion[]>();
+  for (const r of rows) {
+    if (newest.get(`${r.materialId}:${r.flow}`)?.run !== r.run) continue;
+    const list = byMaterial.get(r.materialId) ?? [];
+    list.push({
+      flow: r.flow,
+      round: r.round,
+      score: r.score,
+      accepted: r.accepted,
+      chosen: r.chosen,
+    });
+    byMaterial.set(r.materialId, list);
+  }
+  // The Digest comes first, then each flow's rounds in order.
+  for (const list of byMaterial.values())
+    list.sort((a, b) => (a.flow === b.flow ? a.round - b.round : a.flow === "digest" ? -1 : 1));
+  return byMaterial;
+}
+
 /** The latest Materials of every Learner, newest first, with their calls summed by step. */
 export async function listCosts(env: Env): Promise<MaterialCost[]> {
   const d = drizzle(env.DB);
@@ -125,6 +167,26 @@ export async function listCosts(env: Env): Promise<MaterialCost[]> {
       ),
     )
     .orderBy(asc(modelCall.createdAt));
+  const versions = latestVersions(
+    await d
+      .select({
+        materialId: processingVersion.materialId,
+        run: processingVersion.run,
+        flow: processingVersion.flow,
+        round: processingVersion.round,
+        score: processingVersion.score,
+        accepted: processingVersion.accepted,
+        chosen: processingVersion.chosen,
+        createdAt: processingVersion.createdAt,
+      })
+      .from(processingVersion)
+      .where(
+        inArray(
+          processingVersion.materialId,
+          materials.map((m) => m.id),
+        ),
+      ),
+  );
   return materials.map((m) => ({
     materialId: m.id,
     ...(m.title ? { title: m.title } : {}),
@@ -156,5 +218,6 @@ export async function listCosts(env: Env): Promise<MaterialCost[]> {
         costMicroUsd: c.costMicroUsd,
         createdAt: c.createdAt.toISOString(),
       })),
+    versions: versions.get(m.id) ?? [],
   }));
 }
