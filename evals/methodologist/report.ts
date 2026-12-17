@@ -1,7 +1,15 @@
 // The text the eval prints: recall and precision for each error kind, the false alarm rate, and the
 // price and time of each Material.
-import type { VariantMetrics, VariantRun } from "./metrics.ts";
+import type { ChainCase } from "./case.ts";
+import type { Analysis, VariantMetrics, VariantRun } from "./metrics.ts";
 import { formatPrice } from "./metrics.ts";
+import {
+  ERROR_WEIGHTS,
+  type PairwiseMetrics,
+  STOP_RULES,
+  type StoredChains,
+  applyStopRule,
+} from "./scoring.ts";
 
 const NONE = "–";
 const percent = (rate: number | null) => (rate === null ? NONE : `${(rate * 100).toFixed(0)}%`);
@@ -66,4 +74,99 @@ export function formatReport(run: VariantRun, metrics: VariantMetrics, model: st
     `Mean for a Material: ${formatPrice(metrics.priceMicroUsdPerMaterial)}, ${seconds(metrics.msPerMaterial)}, ${Math.round(metrics.tokensPerMaterial)} tokens`,
   );
   return lines.join("\n");
+}
+
+const times = (value: number | null, base: number | null) =>
+  value === null || base === null || base === 0 ? NONE : `${(value / base).toFixed(2)}×`;
+
+/** The variants side by side, price and time as a multiple of the baseline, and the answer for each limit. */
+export function formatComparison(analysis: Analysis): string {
+  const { baseline, variants, frontier, recommendations } = analysis;
+  const rows = [baseline, ...variants].map((m) => [
+    m.name,
+    percent(m.recall),
+    percent(m.precision),
+    m.quality.toFixed(3),
+    percent(m.falseAlarmRate),
+    formatPrice(m.priceMicroUsdPerMaterial),
+    times(m.priceMicroUsdPerMaterial, baseline.priceMicroUsdPerMaterial),
+    seconds(m.msPerMaterial),
+    times(m.msPerMaterial, baseline.msPerMaterial),
+    frontier.includes(m.name) ? "yes" : "no",
+  ]);
+  return [
+    "Variants side by side (price and time are for a Material, all calls counted)",
+    "",
+    ...table(
+      [
+        "variant",
+        "recall",
+        "precision",
+        "quality",
+        "false alarms",
+        "price",
+        "× price",
+        "time",
+        "× time",
+        "frontier",
+      ],
+      rows,
+    ),
+    "",
+    ...recommendations.map(
+      (r) => `Limit ${r.limit} (price and time at most ${r.times.toFixed(1)}× today): ${r.answer}`,
+    ),
+  ].join("\n");
+}
+
+/** The metrics of the variants when only the important errors count. */
+export function formatThreshold(metrics: VariantMetrics[], threshold: number): string {
+  return [
+    `Only errors with a weight of ${threshold} or more count (weights: ${Object.entries(
+      ERROR_WEIGHTS,
+    )
+      .map(([kind, weight]) => `${kind} ${weight}`)
+      .join(", ")})`,
+    "",
+    ...table(
+      ["variant", "recall", "precision", "false alarms"],
+      metrics.map((m) => [
+        m.name,
+        percent(m.recall),
+        percent(m.precision),
+        percent(m.falseAlarmRate),
+      ]),
+    ),
+  ].join("\n");
+}
+
+/** The round where each stop rule ends each chain of versions, and what the known errors leave there. */
+export function formatStopRules(
+  chains: ChainCase[],
+  stored: StoredChains,
+  threshold: number,
+): string {
+  const outcomes = STOP_RULES.map((rule) => ({
+    rule,
+    ends: applyStopRule(chains, stored, rule, threshold),
+  }));
+  return [
+    `Stop rules over the chains of versions of «${stored.name}» (round: reason; the weight of the errors left)`,
+    "",
+    ...table(
+      ["stop rule", ...chains.map((c) => c.id)],
+      [
+        ...outcomes.map(({ rule, ends }) => [
+          rule.name,
+          ...ends.map((o) => `${o.round}: ${o.reason}; ${o.leftover}`),
+        ]),
+        ["best round", ...outcomes[0]!.ends.map((o) => String(o.idealRound))],
+      ],
+    ),
+  ].join("\n");
+}
+
+/** How often the comparison of the version before and after says what the known errors say. */
+export function formatPairwise(name: string, metrics: PairwiseMetrics): string {
+  return `Pairwise comparison (${name}): ${metrics.agreed} of ${metrics.pairs} pairs right (${percent(metrics.agreement)}); a chain costs ${formatPrice(metrics.priceMicroUsdPerChain)} and ${seconds(metrics.msPerChain)}`;
 }

@@ -33,6 +33,37 @@ describe("methodologistProvider", () => {
     expect(await unpriced.callApi("", context(cases[0]!.id))).not.toHaveProperty("cost");
   });
 
+  it("counts the tokens and the price of every call of a variant with several calls", async () => {
+    const several = methodologistProvider(cases, "k", async (c) => ({
+      ...result(c.id),
+      calls: [
+        { inputTokens: 10, outputTokens: 5, ms: 20, costMicroUsd: 7 },
+        { inputTokens: 30, outputTokens: 15, ms: 40, costMicroUsd: 13 },
+      ],
+    }));
+    const response = await several.callApi("", context(cases[0]!.id));
+    expect(response.tokenUsage).toEqual({ prompt: 40, completion: 20, total: 60 });
+    expect(response.cost).toBeCloseTo(0.00002);
+  });
+
+  it("leaves the cost out when one of several calls has no price", async () => {
+    const partly = methodologistProvider(cases, "k", async (c) => ({
+      ...result(c.id),
+      calls: [
+        { inputTokens: 1, outputTokens: 1, ms: 1, costMicroUsd: 7 },
+        { inputTokens: 1, outputTokens: 1, ms: 1, costMicroUsd: null },
+      ],
+    }));
+    expect(await partly.callApi("", context(cases[0]!.id))).not.toHaveProperty("cost");
+  });
+
+  it("is named after its variant", () => {
+    expect(provider.id()).toBe("methodologist-today");
+    expect(methodologistProvider(cases, "k", async (c) => result(c.id), "vote-2").id()).toBe(
+      "methodologist-vote-2",
+    );
+  });
+
   it("answers an error for an unknown case and for a failed review", async () => {
     expect(await provider.callApi("", context("nope"))).toEqual({ error: "unknown case nope" });
     const failing = methodologistProvider(cases, "k", async () => {

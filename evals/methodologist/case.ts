@@ -148,3 +148,57 @@ export function contextTexts(c: MethodologistCase): string[] {
     ? strings(c.sources)
     : strings([c.digest, c.previousDigest, c.textbook]);
 }
+
+/** One version of a Digest in a chain, with the errors that are known to be in it. */
+interface ChainVersion {
+  /** «draft», «after round 1»: where in the chain the version stands. */
+  label: string;
+  digest: Digest;
+  expected: ExpectedError[];
+}
+
+/**
+ * A small chain of hand-made versions of one Digest: the draft, the version after round 1 and the
+ * version after round 2. It tests the stop rules over stored reports, with no call to the Tutor.
+ * One JSON file per chain in `cases/chains/`.
+ */
+export interface ChainCase {
+  /** The file name without `.json`. */
+  id: string;
+  summary: string;
+  language: string;
+  violations: string[];
+  sources: SourceText[];
+  /** The draft first, then one version for each round. */
+  versions: ChainVersion[];
+}
+
+const chainsDir = path.join(casesDir, "chains");
+
+/** Every chain, in the order of their file names. Well-formedness is the test's job. */
+export function loadChains(dir: string = chainsDir): ChainCase[] {
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(".json"))
+    .sort()
+    .map((f) => ({
+      ...(JSON.parse(readFileSync(path.join(dir, f), "utf8")) as Omit<ChainCase, "id">),
+      id: f.slice(0, -".json".length),
+    }));
+}
+
+/** One version of a chain as a Digest case, so that the Methodologist reviews it like any other. */
+export function chainVersionCase(chain: ChainCase, round: number): MethodologistCase {
+  const version = chain.versions[round];
+  if (!version) throw new Error(`${chain.id}: no version for round ${round}`);
+  return {
+    id: `${chain.id}#${round}`,
+    summary: `${chain.summary} (${version.label})`,
+    type: "digest",
+    language: chain.language,
+    violations: chain.violations,
+    clean: version.expected.length === 0,
+    expected: version.expected,
+    digest: version.digest,
+    sources: chain.sources,
+  };
+}
