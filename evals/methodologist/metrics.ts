@@ -18,7 +18,7 @@ export interface Finding {
 }
 
 /** One model call. A variant with several calls (a check, a vote) stores each of them. */
-export interface Call {
+interface Call {
   inputTokens: number;
   outputTokens: number;
   ms: number;

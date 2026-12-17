@@ -7,8 +7,7 @@
       "entry": [
         ".dependency-cruiser.resolve.cjs",
         "scripts/s3-stack-check.ts",
-        "evals/**/*.test.ts",
-        "evals/methodologist/eval.ts"
+        "evals/**/*.test.ts"
       ]
     },
     "apps/api": {
