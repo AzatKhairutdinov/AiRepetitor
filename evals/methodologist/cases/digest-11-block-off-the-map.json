@@ -1,0 +1,98 @@
+{
+  "summary": "The block «Элизия перед гласной» is not on the map of the material.",
+  "type": "digest",
+  "language": "Французский",
+  "violations": [],
+  "clean": false,
+  "digest": {
+    "about": "Вы учите артикли: определённые и неопределённые. Без артикля французское существительное почти не встречается.",
+    "map": [
+      {
+        "title": "Определённый артикль",
+        "blockId": "b1"
+      },
+      {
+        "title": "Неопределённый артикль",
+        "blockId": "b2"
+      }
+    ],
+    "blocks": [
+      {
+        "id": "b1",
+        "title": "Определённый артикль",
+        "rules": [
+          "Артикль le стоит перед мужским словом, la — перед женским, les — перед словом во множественном числе."
+        ],
+        "examples": [
+          {
+            "target": "Le livre est rouge.",
+            "translation": "Книга красная."
+          }
+        ]
+      },
+      {
+        "id": "b2",
+        "title": "Неопределённый артикль",
+        "rules": [
+          "Артикль un стоит перед мужским словом, une — перед женским, des — перед множественным числом."
+        ],
+        "examples": [
+          {
+            "target": "J'ai un frère.",
+            "translation": "У меня есть брат."
+          }
+        ]
+      },
+      {
+        "id": "b3",
+        "title": "Элизия перед гласной",
+        "rules": ["Перед гласной le и la теряют гласную и становятся l'."],
+        "examples": [
+          {
+            "target": "l'ami",
+            "translation": "друг"
+          },
+          {
+            "target": "l'école",
+            "translation": "школа"
+          }
+        ]
+      }
+    ],
+    "mistakes": [
+      {
+        "wrong": "le école",
+        "right": "l'école",
+        "note": "Перед гласной нужна элизия."
+      }
+    ],
+    "words": [
+      {
+        "word": "le livre",
+        "translation": "книга"
+      },
+      {
+        "word": "la table",
+        "translation": "стол"
+      },
+      {
+        "word": "le frère",
+        "translation": "брат"
+      }
+    ]
+  },
+  "sources": [
+    {
+      "fileName": "lesson-5.txt",
+      "text": "Leçon 5. Les articles.\nУрок 5. Артикли во французском.\nОпределённый артикль: le (муж.), la (жен.), les (мн.).\nПеред гласной le и la превращаются в l': l'ami, l'école.\nНеопределённый артикль: un, une, des.\nПримеры: Le livre est rouge. J'ai un frère."
+    }
+  ],
+  "expected": [
+    {
+      "kind": "шаблон",
+      "quote": "Элизия перед гласной",
+      "injected": true,
+      "injection": "template-break"
+    }
+  ]
+}
