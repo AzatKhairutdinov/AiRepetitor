@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { type MethodologistCase, loadCases } from "./case.ts";
 import type { CaseResult } from "./metrics.ts";
-import { collectRun, methodologistProvider } from "./provider.ts";
+import { computeMetrics } from "./metrics.ts";
+import { collectRun, methodologistProvider, withCodeRepeats } from "./provider.ts";
 
 const cases = loadCases().slice(0, 3) as MethodologistCase[];
 const result = (caseId: string): CaseResult => ({
@@ -70,6 +71,43 @@ describe("methodologistProvider", () => {
       throw new Error("Qwen: HTTP 500");
     });
     expect(await failing.callApi("", context(cases[0]!.id))).toEqual({ error: "Qwen: HTTP 500" });
+  });
+});
+
+describe("withCodeRepeats", () => {
+  const all = loadCases();
+  const duplicates = all.filter((c) => c.expected.some((e) => e.kind === "дубль"));
+  const empty = (caseId: string): CaseResult => ({ ...result(caseId), findings: [] });
+
+  it("counts the repeat that the code check finds as a found «дубль»", () => {
+    expect(duplicates).toHaveLength(2);
+    const run = {
+      name: "today",
+      results: all.map((c) => withCodeRepeats(c, empty(c.id))),
+    };
+    const kind = computeMetrics(all, run).perKind.find((k) => k.kind === "дубль")!;
+    expect(kind).toMatchObject({ expected: 2, expectedFound: 2, found: 2, foundRight: 2 });
+    expect(kind.recall).toBe(1);
+    expect(kind.precision).toBe(1);
+  });
+
+  it("does not count the repeat twice when the model finds it too", () => {
+    const [c] = duplicates;
+    const model = { kind: "дубль", quote: c!.expected[0]!.quote };
+    const merged = withCodeRepeats(c!, { ...empty(c!.id), findings: [model] });
+    expect(merged.findings).toHaveLength(1);
+  });
+
+  it("keeps the other findings of the model and the calls", () => {
+    const [c] = duplicates;
+    const merged = withCodeRepeats(c!, result(c!.id));
+    expect(merged.findings.map((f) => f.kind)).toEqual(["дубль", "факт"]);
+    expect(merged.calls).toEqual(result(c!.id).calls);
+  });
+
+  it("leaves a clean case with no finding", () => {
+    const clean = all.find((c) => c.id === "edit-13-clean-similar-titles")!;
+    expect(withCodeRepeats(clean, empty(clean.id)).findings).toEqual([]);
   });
 });
 
