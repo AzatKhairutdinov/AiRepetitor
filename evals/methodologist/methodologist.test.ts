@@ -255,12 +255,13 @@ describe("reviewCase", () => {
       "k",
       answer(
         review([
-          { kind: "шаблон", quote: title, fix: "a" },
-          { kind: "шаблон", quote: "Mañana viajamos a Perú con amigos", fix: "b" },
+          // «простой русский» is a kind of the edit review and needs no Source quote.
+          { kind: "простой русский", quote: title, fix: "a" },
+          { kind: "простой русский", quote: "Mañana viajamos a Perú con amigos", fix: "b" },
         ]),
       ),
     );
-    expect(result.findings).toEqual([{ kind: "шаблон", quote: title }]);
+    expect(result.findings).toEqual([{ kind: "простой русский", quote: title }]);
     expect(result.dropped?.map((d) => d.reason)).toEqual(["text quote not found"]);
   });
 });
