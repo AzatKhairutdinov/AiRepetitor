@@ -45,10 +45,10 @@ describe("the config", () => {
     expect(new Set(VARIANTS.map((v) => v.name)).size).toBe(VARIANTS.length);
   });
 
-  it("holds today's Methodologist, DeepSeek-V4.1-Flash and one more candidate model", () => {
+  it("holds today's Methodologist and DeepSeek-V4.1-Flash, and no separate Qwen3.6-27B", () => {
     expect(named("today").model).toBeNull();
     expect(named("deepseek-flash").model).toBe("deepseek-ai/DeepSeek-V4.1-Flash");
-    expect(VARIANTS.filter((v) => v.model !== null && !isDecisionModel(v))).toHaveLength(2);
+    expect(VARIANTS.filter((v) => v.model !== null && !isDecisionModel(v))).toHaveLength(1);
   });
 
   it("holds the decision models «jev» and «clef-2», pinned, after the other variants", () => {
@@ -80,8 +80,9 @@ describe("the config", () => {
   });
 
   it("marks a model id that no source confirms «not confirmed»; every id of the config is confirmed", () => {
-    // The operator confirmed qwen3.6-27b in the DeepInfra catalog on 2026-12-17.
-    expect(status({ ...named("qwen3.6-27b"), confirmed: false }, ALL_SETTINGS)).toBe(NOT_CONFIRMED);
+    expect(status({ ...named("deepseek-flash"), confirmed: false }, ALL_SETTINGS)).toBe(
+      NOT_CONFIRMED,
+    );
     expect(NOT_CONFIRMED).toBe("not confirmed");
     expect(VARIANTS.filter((v) => status(v, ALL_SETTINGS) !== null).map((v) => v.name)).toEqual([]);
   });
@@ -144,7 +145,7 @@ describe("a variant review", () => {
   it("makes one call for the base review of today and of a model variant", async () => {
     const today = await run("today");
     expect(today.result.calls).toHaveLength(1);
-    expect(today.asked).toEqual([{ model: "Qwen/Qwen3.5-397B-A17B", temperature: undefined }]);
+    expect(today.asked).toEqual([{ model: "Qwen/Qwen3.6-27B", temperature: undefined }]);
     expect(today.result.findings).toEqual([{ kind: "факт", quote: "viajamos a Perú" }]);
     const flash = await run("deepseek-flash");
     expect(flash.asked.map((a) => a.model)).toEqual(["deepseek-ai/DeepSeek-V4.1-Flash"]);
@@ -170,6 +171,6 @@ describe("a variant review", () => {
     expect(result.calls).toHaveLength(2);
     expect(result.findings).toHaveLength(1);
     // Both calls are on today's model, so the price is the sum of two.
-    expect(result.calls.map((c) => c.costMicroUsd)).toEqual([1050, 1050]);
+    expect(result.calls.map((c) => c.costMicroUsd)).toEqual([960, 960]);
   });
 });

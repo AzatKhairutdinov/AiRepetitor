@@ -5,6 +5,7 @@ import type { ModelUsage } from "../../../../../libs/contract/src/server/api.sch
 const TOKEN_PRICES: Readonly<Record<string, { input: number; output: number }>> = {
   "deepseek-ai/DeepSeek-V4.1-Flash": { input: 0.2, output: 0.6 },
   "Qwen/Qwen3.5-397B-A17B": { input: 0.45, output: 3.0 },
+  "Qwen/Qwen3.6-27B": { input: 0.32, output: 3.2 },
   "Qwen/Qwen3-VL-30B-A3B-Instruct": { input: 0.15, output: 0.6 },
 };
 

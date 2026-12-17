@@ -32,11 +32,11 @@ const cases = loadCases().filter((c) => snapshot.has(c.id));
 
 describe("formatReport", () => {
   const today = recorded("today");
-  const text = formatReport(today, computeMetrics(cases, today), "Qwen/Qwen3.5-397B-A17B");
+  const text = formatReport(today, computeMetrics(cases, today), "Qwen/Qwen3.6-27B");
 
   it("names the variant, the model and the number of Materials", () => {
     expect(text.split("\n")[0]).toBe(
-      `Methodologist eval: today (Qwen/Qwen3.5-397B-A17B), ${cases.length} Materials`,
+      `Methodologist eval: today (Qwen/Qwen3.6-27B), ${cases.length} Materials`,
     );
   });
 

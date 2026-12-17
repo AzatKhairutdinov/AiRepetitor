@@ -5,8 +5,8 @@ import { priceMicroUsd } from "./prices.ts";
 
 describe("priceMicroUsd", () => {
   it("prices the model that runs today by the prices of the API", () => {
-    // $0.45 per million tokens in, $3.00 out.
-    expect(priceMicroUsd("Qwen/Qwen3.5-397B-A17B", 4000, 1500)).toBe(6300);
+    // $0.32 per million tokens in, $3.20 out.
+    expect(priceMicroUsd("Qwen/Qwen3.6-27B", 4000, 1500)).toBe(6080);
   });
 
   it("prices a candidate by its own table, ahead of the API", () => {

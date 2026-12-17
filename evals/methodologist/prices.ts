@@ -11,14 +11,9 @@ type TokenPrice = { input: number; output: number; source: string };
 /**
  * Prices of candidate models, by model id as the provider names it. The operator checks a price in
  * the DeepInfra catalog before the first run of the candidate. A model that no table knows shows
- * «price unknown»; a made-up price would be worse. DeepSeek-V4.1-Flash is not here: the API prices it.
+ * «price unknown»; a made-up price would be worse. DeepSeek-V4.1-Flash and Qwen3.6-27B are not here: the API prices them.
  */
 const CANDIDATE_PRICES: Readonly<Record<string, TokenPrice>> = {
-  "Qwen/Qwen3.6-27B": {
-    input: 0.32,
-    output: 3.2,
-    source: "DeepInfra catalog (models/list), checked 2026-12-17",
-  },
   // The two prices below are as the task of the request gave them; no vendor price page was read.
   "jev-1.13.0": {
     input: 0.042,
