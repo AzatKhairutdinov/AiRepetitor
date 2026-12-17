@@ -33,6 +33,26 @@ export async function fixCurrentEdition(env: Env, materialId: string): Promise<s
   return PLAYBOOK_EDITION;
 }
 
+function makePlaybook(
+  edition: string,
+  files: Readonly<Record<string, string>>,
+  checks: CodeChecks,
+): Playbook {
+  return {
+    edition,
+    checks,
+    file(path) {
+      const text = files[path];
+      if (text === undefined) throw new Error(`Playbook ${edition} has no ${path}`);
+      return text;
+    },
+  };
+}
+
+/** The edition embedded in this build, without D1: for code that runs outside a Processing. */
+export const embeddedPlaybook = (): Playbook =>
+  makePlaybook(PLAYBOOK_EDITION, PLAYBOOK_FILES, PLAYBOOK_CHECKS);
+
 export async function loadPlaybook(env: Env, edition: string): Promise<Playbook> {
   let files: Readonly<Record<string, string>> | null = PLAYBOOK_FILES;
   let checks: CodeChecks | null = PLAYBOOK_CHECKS;
@@ -46,14 +66,5 @@ export async function loadPlaybook(env: Env, edition: string): Promise<Playbook>
     checks = row ? (JSON.parse(row.checks) ?? PLAYBOOK_CHECKS) : null;
   }
   if (!files || !checks) throw new Error(`Playbook edition ${edition} is not stored`);
-  const stored = files;
-  return {
-    edition,
-    checks,
-    file(path) {
-      const text = stored[path];
-      if (text === undefined) throw new Error(`Playbook ${edition} has no ${path}`);
-      return text;
-    },
-  };
+  return makePlaybook(edition, files, checks);
 }
