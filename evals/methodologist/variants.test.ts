@@ -1,12 +1,22 @@
-// Offline check of the variants: the config marks an id that no source confirms, every variant
-// counts all its calls, and every model has a price. A stand-in answers for the model.
+// Offline check of the variants: the config marks an id that no source confirms, a variant with a
+// missing setting is skipped with one line, every variant counts all its calls, and every model has a
+// price. A stand-in answers for the model.
 import { describe, expect, it } from "vitest";
 import { loadCases } from "./case.ts";
 import { priceMicroUsd } from "./prices.ts";
-import { NOT_CONFIRMED, VARIANTS, status } from "./variants.ts";
+import { type VariantSettings, readVariantSettings } from "./settings.ts";
+import { DECISION_KINDS } from "./threshold.ts";
+import { NOT_CONFIRMED, VARIANTS, isDecisionModel, status } from "./variants.ts";
 
 const digestCase = loadCases().find((c) => c.type === "digest")!;
 const named = (name: string) => VARIANTS.find((v) => v.name === name)!;
+
+const ALL_SETTINGS: VariantSettings = {
+  typesafeKey: "t",
+  cloudflareAccountId: "acc",
+  cloudflareToken: "tok",
+};
+const NO_SETTINGS = readVariantSettings(null);
 
 /** A model that reports one finding for a review, and confirms every claim it is asked about. */
 function standIn() {
@@ -38,7 +48,29 @@ describe("the config", () => {
   it("holds today's Methodologist, DeepSeek-V4.1-Flash and one more candidate model", () => {
     expect(named("today").model).toBeNull();
     expect(named("deepseek-flash").model).toBe("deepseek-ai/DeepSeek-V4.1-Flash");
-    expect(VARIANTS.filter((v) => v.model !== null)).toHaveLength(2);
+    expect(VARIANTS.filter((v) => v.model !== null && !isDecisionModel(v))).toHaveLength(2);
+  });
+
+  it("holds the decision models «jev» and «clef-2», pinned, after the other variants", () => {
+    expect(VARIANTS.slice(-2).map((v) => v.name)).toEqual(["jev", "clef-2"]);
+    expect(named("jev").model).toBe("jev-1.13.0");
+    expect(named("clef-2").model).toBe("@cf/cloudflare/clef-2");
+  });
+
+  it("lets a decision model cover «факт» and «добавлено» only, and every other variant all kinds", () => {
+    for (const v of VARIANTS) {
+      if (v.name === "jev" || v.name === "clef-2") expect(v.covers).toEqual(DECISION_KINDS);
+      else expect(v.covers, v.name).toBe("all");
+    }
+    expect(DECISION_KINDS).toEqual(["факт", "добавлено"]);
+    expect(VARIANTS.filter(isDecisionModel).map((v) => v.name)).toEqual(["jev", "clef-2"]);
+  });
+
+  it("names the settings that a variant needs", () => {
+    expect(named("jev").requires).toEqual(["typesafeKey"]);
+    expect(named("clef-2").requires).toEqual(["cloudflareAccountId", "cloudflareToken"]);
+    for (const v of VARIANTS.filter((x) => !isDecisionModel(x)))
+      expect(v.requires, v.name).toEqual([]);
   });
 
   it("holds voting over 2 and 3 runs, and the check of single claims", () => {
@@ -49,15 +81,56 @@ describe("the config", () => {
 
   it("marks a model id that no source confirms «not confirmed»; every id of the config is confirmed", () => {
     // The operator confirmed qwen3.6-27b in the DeepInfra catalog on 2026-12-17.
-    expect(status({ ...named("qwen3.6-27b"), confirmed: false })).toBe(NOT_CONFIRMED);
+    expect(status({ ...named("qwen3.6-27b"), confirmed: false }, ALL_SETTINGS)).toBe(NOT_CONFIRMED);
     expect(NOT_CONFIRMED).toBe("not confirmed");
-    expect(VARIANTS.filter((v) => status(v) !== null).map((v) => v.name)).toEqual([]);
+    expect(VARIANTS.filter((v) => status(v, ALL_SETTINGS) !== null).map((v) => v.name)).toEqual([]);
+  });
+
+  it("gives every variant a source", () => {
     for (const v of VARIANTS) expect(v.source.trim(), v.name).not.toBe("");
+  });
+
+  it("skips a variant with a missing setting, with one line that names the setting", () => {
+    expect(status(named("jev"), NO_SETTINGS)).toBe(
+      "no key: set TYPESAFE_API_KEY in apps/api/.dev.vars",
+    );
+    expect(status(named("jev"), { ...ALL_SETTINGS, typesafeKey: null })).toBe(
+      "no key: set TYPESAFE_API_KEY in apps/api/.dev.vars",
+    );
+    expect(status(named("clef-2"), { ...ALL_SETTINGS, cloudflareToken: null })).toBe(
+      "no key: set CLOUDFLARE_API_TOKEN in apps/api/.dev.vars",
+    );
+    expect(status(named("clef-2"), NO_SETTINGS)).toBe(
+      "no key: set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in apps/api/.dev.vars",
+    );
+  });
+
+  it("skips only the variant with the missing setting: the others need no extra setting", () => {
+    const skipped = VARIANTS.filter((v) => status(v, NO_SETTINGS) !== null).map((v) => v.name);
+    expect(skipped).toEqual(["jev", "clef-2"]);
+    const onlyJev = { ...NO_SETTINGS, typesafeKey: "t" };
+    expect(VARIANTS.filter((v) => status(v, onlyJev) !== null).map((v) => v.name)).toEqual([
+      "clef-2",
+    ]);
   });
 
   it("prices every model, so that no variant shows a price of 0 for «price unknown»", () => {
     for (const v of VARIANTS.filter((x) => x.model !== null))
       expect(priceMicroUsd(v.model!, 1000, 1000), v.name).toBeGreaterThan(0);
+  });
+});
+
+describe("a decision model review", () => {
+  it("fails and names the setting when the settings are missing", () => {
+    expect(() => named("jev").review("key-1")).toThrow("no setting TYPESAFE_API_KEY");
+    expect(() => named("clef-2").review("key-1", undefined, NO_SETTINGS)).toThrow(
+      "no setting CLOUDFLARE_ACCOUNT_ID",
+    );
+  });
+
+  it("builds a review when the settings are there, and makes no call yet", () => {
+    expect(typeof named("jev").review("key-1", undefined, ALL_SETTINGS)).toBe("function");
+    expect(typeof named("clef-2").review("key-1", undefined, ALL_SETTINGS)).toBe("function");
   });
 });
 

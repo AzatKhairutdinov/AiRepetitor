@@ -25,7 +25,7 @@ const CANDIDATE_PRICES: Readonly<Record<string, TokenPrice>> = {
     output: 0,
     source: "Polymath task 8ebb4a0f-98bd-483f-8260-e50c07e4578c, checked 2026-12-17",
   },
-  "clef-2": {
+  "@cf/cloudflare/clef-2": {
     input: 0.24,
     output: 0,
     source: "Polymath task 8ebb4a0f-98bd-483f-8260-e50c07e4578c, checked 2026-12-17",

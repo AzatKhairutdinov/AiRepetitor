@@ -31,10 +31,17 @@ export type VariantSettings = {
   cloudflareToken: string | null;
 };
 
+/** The name of each setting in the file of local settings, for the line of a skipped variant. */
+export const SETTING_NAMES: Readonly<Record<keyof VariantSettings, string>> = {
+  typesafeKey: TYPESAFE_KEY_NAME,
+  cloudflareAccountId: CLOUDFLARE_ACCOUNT_ID_NAME,
+  cloudflareToken: CLOUDFLARE_TOKEN_NAME,
+};
+
 export function readVariantSettings(settings: string | null): VariantSettings {
   return {
-    typesafeKey: readKey(settings, TYPESAFE_KEY_NAME),
-    cloudflareAccountId: readKey(settings, CLOUDFLARE_ACCOUNT_ID_NAME),
-    cloudflareToken: readKey(settings, CLOUDFLARE_TOKEN_NAME),
+    typesafeKey: readKey(settings, SETTING_NAMES.typesafeKey),
+    cloudflareAccountId: readKey(settings, SETTING_NAMES.cloudflareAccountId),
+    cloudflareToken: readKey(settings, SETTING_NAMES.cloudflareToken),
   };
 }

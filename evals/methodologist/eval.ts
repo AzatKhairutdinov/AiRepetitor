@@ -1,7 +1,9 @@
 // `mise run eval:methodologist`: runs the current Methodologist and its variants on every case of the
 // reference set with promptfoo, then prints the metrics, the two recommendations, the stop rules and
 // the pairwise comparison. It calls a paid model, so it is manual: `check` and CI never run it. Without
-// a DeepInfra key it stops before any call. A model id that no source confirms is not run.
+// a DeepInfra key it stops before any call. A model id that no source confirms, and a variant with a
+// missing setting, are not run. The decision models (Jev, Clef 2) get a block of their own after the
+// variants side by side and stay out of the frontier and the limits.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { evaluate } from "promptfoo";
@@ -11,30 +13,34 @@ import { type VariantRun, analyze, computeMetrics } from "./metrics.ts";
 import { PROMPT, collectRun, methodologistProvider } from "./provider.ts";
 import {
   formatComparison,
+  formatDecisionModel,
   formatPairwise,
   formatReport,
   formatStopRules,
   formatThreshold,
 } from "./report.ts";
 import { IMPORTANCE_THRESHOLD, metricsAtThreshold, pairwiseMetrics } from "./scoring.ts";
-import { KEY_MISSING, SETTINGS_FILE, readKey } from "./settings.ts";
-import { type Variant, VARIANTS, status } from "./variants.ts";
+import { KEY_MISSING, SETTINGS_FILE, readKey, readVariantSettings } from "./settings.ts";
+import { decisionResult } from "./threshold.ts";
+import { type Variant, VARIANTS, isDecisionModel, status } from "./variants.ts";
 import { comparePairs } from "./wrappers.ts";
 
 /** Calls at once. The provider answers slowly and the Methodologist reasons for a long time. */
 const MAX_CONCURRENCY = 4;
 
 const settings = path.join(import.meta.dirname, "../..", SETTINGS_FILE);
-const found = readKey(existsSync(settings) ? readFileSync(settings, "utf8") : null);
+const settingsText = existsSync(settings) ? readFileSync(settings, "utf8") : null;
+const found = readKey(settingsText);
 if (!found) {
   console.error(KEY_MISSING);
   process.exit(1);
 }
 const apiKey: string = found;
+const variantSettings = readVariantSettings(settingsText);
 
 /** One variant on a list of cases: promptfoo runs the provider, `collectRun` reads what it returns. */
 async function runVariant(variant: Variant, onCases: MethodologistCase[], name = variant.name) {
-  const review = variant.review(apiKey);
+  const review = variant.review(apiKey, undefined, variantSettings);
   const record = await evaluate(
     {
       prompts: [PROMPT],
@@ -57,8 +63,9 @@ const cases = loadCases();
 const chains = loadChains();
 const [today, ...others] = VARIANTS as [Variant, ...Variant[]];
 
-const skipped = others.filter((v) => status(v) !== null);
-for (const v of skipped) console.log(`Skipped ${v.name} (${v.model}): ${status(v)}. ${v.source}`);
+const skipped = others.filter((v) => status(v, variantSettings) !== null);
+for (const v of skipped)
+  console.log(`Skipped ${v.name} (${v.model}): ${status(v, variantSettings)}. ${v.source}`);
 
 const baseline = await runVariant(today, cases);
 if (baseline.failed.length > 0) {
@@ -68,15 +75,21 @@ if (baseline.failed.length > 0) {
 }
 
 const runs: VariantRun[] = [];
+/** The runs of the decision models: they cover some kinds only, so they stay out of the frontier and the limits. */
+const decisions: { variant: Variant & { covers: readonly string[] }; run: VariantRun }[] = [];
 const models = new Map<string, string>();
 const modelsOf = (v: Variant) =>
   v.model ?? [...new Set(cases.map((c) => caseModel(c, apiKey).model))].join(", ");
 models.set(today.name, modelsOf(today));
-for (const variant of others.filter((v) => status(v) === null)) {
+for (const variant of others.filter((v) => status(v, variantSettings) === null)) {
   const { run, failed } = await runVariant(variant, cases);
   if (failed.length > 0) {
     // A run with a gap would flatter the variant, so it is left out of the comparison.
     reportFailed(variant.name, failed);
+    continue;
+  }
+  if (isDecisionModel(variant)) {
+    decisions.push({ variant, run });
     continue;
   }
   runs.push(run);
@@ -87,6 +100,8 @@ for (const run of [baseline.run, ...runs])
   console.log(`\n${formatReport(run, computeMetrics(cases, run), models.get(run.name)!)}`);
 
 console.log(`\n${formatComparison(analyze(cases, baseline.run, runs))}`);
+for (const { variant, run } of decisions)
+  console.log(`\n${formatDecisionModel(decisionResult(cases, baseline.run, run, variant.covers))}`);
 console.log(
   `\n${formatThreshold(
     [baseline.run, ...runs].map((run) => metricsAtThreshold(cases, run, IMPORTANCE_THRESHOLD)),

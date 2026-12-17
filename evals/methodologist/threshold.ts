@@ -2,22 +2,23 @@
 // a claim below the threshold becomes a finding. The probabilities of a run are stored, so the eval
 // can move the threshold and list the findings again without a second paid call. Pure functions.
 import type { MethodologistCase } from "./case.ts";
-import type { Claim, ClaimGroup } from "./claims.ts";
-import type { Finding } from "./metrics.ts";
-import { quotesOverlap } from "./metrics.ts";
+import {
+  type CheckedClaim,
+  type Finding,
+  type VariantMetrics,
+  type VariantRun,
+  computeMetrics,
+  quotesOverlap,
+} from "./metrics.ts";
 
-/** A claim that was asked, with the probability that the text confirms it. */
-export interface CheckedClaim {
-  id: string;
-  kind: Claim["kind"];
-  group: ClaimGroup;
-  quote: string;
-  text: string;
-  probability: number;
-}
+/** The threshold of a run: the findings of the run are those below it. The report shows it next to the tuned one. */
+export const DEFAULT_THRESHOLD = 0.5;
 
 /** The thresholds the eval tries: 0.05 to 0.95 in steps of 0.05. */
 export const THRESHOLD_GRID: readonly number[] = Array.from({ length: 19 }, (_, i) => (i + 1) / 20);
+
+/** The kinds a decision model covers, and the only kinds its findings have. */
+export const DECISION_KINDS: readonly string[] = ["факт", "добавлено"];
 
 /**
  * The kind of the findings of a decision model: «факт» for a Digest, «добавлено» for an edit. It is the
@@ -87,4 +88,68 @@ export function tuneThreshold(grounded: GroundedCase[]): Tuning {
   }));
   const best = grid.reduce((a, b) => (b.accuracy > a.accuracy ? b : a));
   return { best, grid, claims: claims.length };
+}
+
+/** The grounded cases of a run of a decision model: each case with the claims that were asked for it. */
+function groundedCases(cases: MethodologistCase[], run: VariantRun): GroundedCase[] {
+  const results = new Map(run.results.map((r) => [r.caseId, r]));
+  return cases.map((c) => {
+    const grounding = results.get(c.id)?.grounding;
+    if (!grounding) throw new Error(`${run.name}: no stored claims for ${c.id}`);
+    return { case: c, grounding };
+  });
+}
+
+/** The same run with the findings of the main group at another threshold. The calls stay as they were. */
+function runAtThreshold(
+  cases: MethodologistCase[],
+  run: VariantRun,
+  threshold: number,
+): VariantRun {
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  return {
+    ...run,
+    results: run.results.map((r) => ({
+      ...r,
+      findings: findingsAtThreshold(byId.get(r.caseId)!, r.grounding ?? [], threshold),
+    })),
+  };
+}
+
+/** What the report shows of a decision model: the model and `today` over the covered kinds, at two thresholds. */
+export interface DecisionResult {
+  name: string;
+  covers: readonly string[];
+  /** The Materials of the set. */
+  materials: number;
+  /** The baseline over the covered kinds. */
+  today: VariantMetrics;
+  /** The baseline over every kind: its price and time are the unit of the multiples. */
+  todayAll: VariantMetrics;
+  atDefault: VariantMetrics;
+  tuned: VariantMetrics;
+  tuning: Tuning;
+}
+
+/**
+ * The metrics of a decision model over the kinds it covers, at the threshold 0.5 and at the tuned one.
+ * The findings of the group `example` are in no number. The run needs the stored claims of every case.
+ */
+export function decisionResult(
+  cases: MethodologistCase[],
+  baseline: VariantRun,
+  run: VariantRun,
+  covers: readonly string[],
+): DecisionResult {
+  const tuning = tuneThreshold(groundedCases(cases, run));
+  return {
+    name: run.name,
+    covers,
+    materials: cases.length,
+    today: computeMetrics(cases, baseline, covers),
+    todayAll: computeMetrics(cases, baseline),
+    atDefault: computeMetrics(cases, runAtThreshold(cases, run, DEFAULT_THRESHOLD), covers),
+    tuned: computeMetrics(cases, runAtThreshold(cases, run, tuning.best.threshold), covers),
+    tuning,
+  };
 }

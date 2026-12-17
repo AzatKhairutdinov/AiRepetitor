@@ -109,6 +109,75 @@ describe("metrics of the baseline", () => {
   });
 });
 
+describe("metrics over the covered kinds", () => {
+  const covers = ["факт", "добавлено"];
+  const m = computeMetrics(cases, today, covers);
+
+  it("counts only the errors and the findings of those kinds", () => {
+    expect(m.perKind.map((k) => k.kind)).toEqual(["добавлено", "факт"]);
+    expect(kind(m, "факт")).toMatchObject({
+      expected: 5,
+      expectedFound: 4,
+      found: 4,
+      foundRight: 4,
+    });
+    expect(m.recall).toBe(6 / 7);
+    expect(m.precision).toBe(1);
+  });
+
+  it("leaves a finding of another kind out of the false alarms", () => {
+    // Today's one false alarm is a «шаблон» in a clean case: it is no false alarm over these kinds.
+    expect(computeMetrics(cases, today).falseAlarmRate).toBe(1 / 8);
+    expect(m.falseAlarmRate).toBe(0);
+  });
+
+  it("counts a Material as clean when it has no expected error of those kinds", () => {
+    const run = {
+      ...today,
+      results: today.results.map((r) => ({
+        ...r,
+        findings: [...r.findings, { kind: "факт", quote: "nada de nada" }],
+      })),
+    };
+    const withCovered = cases.filter((c) => c.expected.some((e) => covers.includes(e.kind)));
+    const cleanOverKinds = cases.length - withCovered.length;
+    expect(computeMetrics(cases, run, covers).falseAlarmRate).toBe(1);
+    expect(cleanOverKinds).toBeGreaterThan(cases.filter((c) => c.clean).length);
+  });
+
+  it("shows a covered kind that has no error and no finding, with no rate", () => {
+    const empty = computeMetrics(cases, today, ["нет такого"]);
+    expect(empty.perKind).toEqual([
+      expect.objectContaining({ kind: "нет такого", expected: 0, found: 0, recall: null }),
+    ]);
+  });
+
+  it("counts every call for price and time, whatever the kinds", () => {
+    const all = computeMetrics(cases, double);
+    const covered = computeMetrics(cases, double, covers);
+    expect(covered.priceMicroUsdPerMaterial).toBe(all.priceMicroUsdPerMaterial);
+    expect(covered.msPerMaterial).toBe(all.msPerMaterial);
+  });
+});
+
+describe("a run of a decision model", () => {
+  const noCall = (grounding: CaseResult["grounding"]): VariantRun => ({
+    ...today,
+    results: today.results.map((r, i) =>
+      i === 0 ? { ...r, calls: [], findings: [], ...(grounding ? { grounding } : {}) } : r,
+    ),
+  });
+
+  it("may hold no call for a work with no claim: nothing was asked, nothing was paid", () => {
+    const m = computeMetrics(cases, noCall([]));
+    expect(m.priceMicroUsdPerMaterial).toBe((3000 * (cases.length - 1)) / cases.length);
+  });
+
+  it("still fails for a result with no call and no stored claims", () => {
+    expect(() => computeMetrics(cases, noCall(undefined))).toThrow(/has no call/);
+  });
+});
+
 describe("metrics of the variants", () => {
   it("counts all calls of a variant", () => {
     const m = computeMetrics(cases, double);

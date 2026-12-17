@@ -22,7 +22,7 @@ describe("priceMicroUsd", () => {
   it("prices Jev and Clef 2 by their input tokens, with no charge for output", () => {
     // $0.042 and $0.24 per million input tokens, in millionths of a dollar.
     expect(priceMicroUsd("jev-1.13.0", 1_000_000, 5000)).toBe(42_000);
-    expect(priceMicroUsd("clef-2", 1_000_000, 5000)).toBe(240_000);
+    expect(priceMicroUsd("@cf/cloudflare/clef-2", 1_000_000, 5000)).toBe(240_000);
   });
 
   it("treats an output price of 0 as a known price, not as «price unknown»", () => {
