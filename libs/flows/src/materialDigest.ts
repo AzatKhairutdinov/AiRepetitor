@@ -1,10 +1,10 @@
 import { assign, setup } from "xstate";
 import type { Digest } from "../../contract/src/server/api.schemas.ts";
 import type { StateMeta } from "./meta.ts";
-import type { ReviewError } from "./review.ts";
+import { type ReviewError, pickBest } from "./review.ts";
 
-/** Was «Конспект темы» up to version 2. */
-export const MATERIAL_DIGEST_VERSION = 3;
+/** Was «Конспект темы» up to version 2. Version 4 keeps the best version of the draft. */
+export const MATERIAL_DIGEST_VERSION = 4;
 
 /** Code-check fixes per draft before it goes to the Methodologist anyway; not a revision round. */
 export const MAX_CODE_FIXES = 2;
@@ -12,6 +12,15 @@ export const MAX_CODE_FIXES = 2;
 export interface MaterialDigestInput {
   /** Revision rounds after the Methodologist (setting REVISION_ROUNDS, default 1). */
   revisionRounds: number;
+}
+
+/** The version with the lowest score so far: the draft as the Methodologist reviewed it. */
+export interface BestDraft {
+  /** Revision rounds done when it was reviewed; 0 is the first draft. */
+  round: number;
+  /** Null for a review event stored before scores existed. */
+  score: number | null;
+  draft: Digest;
 }
 
 export interface MaterialDigestContext {
@@ -25,13 +34,17 @@ export interface MaterialDigestContext {
   /** Revision rounds done. */
   rounds: number;
   revisionRounds: number;
+  /** The version to save: the lowest score, a tie goes to the later round. */
+  best: BestDraft | null;
 }
 
 export type MaterialDigestEvent =
   | { type: "DRAFTED"; digest: Digest }
   | { type: "CHECKED"; violations: string[] }
-  | { type: "REVIEWED"; passed: boolean; errors: ReviewError[] }
-  | { type: "SAVED" }
+  /** `score` is the weighted error score of the draft (content/weights.yaml); old events have none. */
+  | { type: "REVIEWED"; passed: boolean; errors: ReviewError[]; score?: number }
+  /** Saved; `pickedRound` is the round of the saved version, `lastRound` the last round done. */
+  | { type: "SAVED"; pickedRound: number; lastRound: number }
   | { type: "MODEL_FAILED" };
 
 /**
@@ -55,12 +68,18 @@ export const materialDigest = setup({
     reviewDigest: () => {},
     /** Workflow: the Tutor revises by the Methodologist's report. */
     reviseByReport: () => {},
-    /** Workflow: store the draft as the Material's Digest, replacing an earlier one. */
+    /** Workflow: store the best version as the Material's Digest, replacing an earlier one. */
     saveDigest: () => {},
     keepDraft: assign(({ event }) => (event.type === "DRAFTED" ? { draft: event.digest } : {})),
     keepViolations: assign(({ event }) =>
       event.type === "CHECKED" ? { violations: event.violations } : {},
     ),
+    /** Runs before `startRound` on every review: the reviewed draft is a version to pick from. */
+    keepBest: assign(({ context, event }) => {
+      if (event.type !== "REVIEWED" || !context.draft) return {};
+      const version = { round: context.rounds, score: event.score ?? null, draft: context.draft };
+      return { best: pickBest(context.best ? [context.best, version] : [version]) };
+    }),
     countCodeFix: assign(({ context }) => ({ codeFixes: context.codeFixes + 1 })),
     startRound: assign(({ context, event }) =>
       event.type === "REVIEWED"
@@ -84,6 +103,7 @@ export const materialDigest = setup({
     errors: [],
     rounds: 0,
     revisionRounds: input.revisionRounds,
+    best: null,
   }),
   states: {
     drafting: {
@@ -132,14 +152,19 @@ export const materialDigest = setup({
       entry: "reviewDigest",
       on: {
         REVIEWED: [
-          { guard: "reviewPassed", target: "saving", description: "ошибок нет" },
+          {
+            guard: "reviewPassed",
+            target: "saving",
+            actions: "keepBest",
+            description: "ошибок нет",
+          },
           {
             guard: "roundsLeft",
             target: "revising",
-            actions: "startRound",
+            actions: ["keepBest", "startRound"],
             description: "есть круг правки",
           },
-          { target: "saving", description: "круги правки кончились" },
+          { target: "saving", actions: "keepBest", description: "круги правки кончились" },
         ],
         MODEL_FAILED: "failed",
       },

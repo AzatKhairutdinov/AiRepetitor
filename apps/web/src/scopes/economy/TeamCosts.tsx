@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { ListPage } from "@/components/kit/list-page.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { Section } from "@/components/kit/section.tsx";
+import { VersionsTable } from "./VersionsTable.tsx";
 
 const STEPS: Record<ModelStep, string> = {
   split: "деление на Темы",
@@ -83,6 +84,7 @@ function MaterialCosts({ m }: { m: MaterialCost }) {
         rowKey={(s) => `${s.step}-${s.role}`}
         empty="Вызовов моделей не записано."
       />
+      <VersionsTable versions={m.versions} />
       {m.calls.length > 0 && (
         <details>
           <summary>Вызовы по одному ({m.calls.length})</summary>
