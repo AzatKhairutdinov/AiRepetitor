@@ -125,7 +125,7 @@ describe("caseModel", () => {
   it("is the model of the real Methodologist, with the key", () => {
     for (const c of cases) {
       const model = caseModel(c, "key-1");
-      expect(model.model).toBe("Qwen/Qwen3.5-397B-A17B");
+      expect(model.model).toBe("Qwen/Qwen3.6-27B");
       expect(model.apiKey).toBe("key-1");
     }
   });
@@ -150,7 +150,7 @@ describe("reviewCase", () => {
     expect(seen).toEqual([
       {
         baseUrl: "https://api.deepinfra.com/v1/openai",
-        model: "Qwen/Qwen3.5-397B-A17B",
+        model: "Qwen/Qwen3.6-27B",
         apiKey: "key-1",
       },
       caseMessages(digestCase),

@@ -1942,9 +1942,7 @@ describe("Учебник", () => {
     ]);
     for (const r of edits) {
       expect(r.model).toBe(
-        r.role === "reviewTextbookEdit"
-          ? "Qwen/Qwen3.5-397B-A17B"
-          : "deepseek-ai/DeepSeek-V4.1-Flash",
+        r.role === "reviewTextbookEdit" ? "Qwen/Qwen3.6-27B" : "deepseek-ai/DeepSeek-V4.1-Flash",
       );
       expect(r.user).not.toContain(BODY);
       expect(r.user).toContain("Hablé con Ana."); // the Digest it works from
@@ -1971,7 +1969,7 @@ describe("Учебник", () => {
     );
     for (const c of cost.calls) {
       expect(c).toMatchObject({ inputTokens: 1000, outputTokens: 500 });
-      expect(c.costMicroUsd).toBe(c.model.startsWith("Qwen") ? 1950 : 500);
+      expect(c.costMicroUsd).toBe(c.model.startsWith("Qwen") ? 1920 : 500);
     }
     const sum = (xs: { costMicroUsd: number }[]) => xs.reduce((n, x) => n + x.costMicroUsd, 0);
     expect(cost.costMicroUsd).toBe(sum(cost.calls));

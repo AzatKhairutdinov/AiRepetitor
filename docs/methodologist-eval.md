@@ -4,6 +4,8 @@ This report is for the owner. It says which change to the Methodologist gives be
 
 **Status: two paid runs, both on 2026-12-17.** The section «Second run» right below holds the current numbers: the narrower instructions for «шаблон» and «пропуск», the Code Check of repeats, 29 Materials, and the decision models Jev and Clef 2. The tables after it, from «What was measured» on, are the first run (26 Materials, the instructions before the change); they stay for comparison.
 
+**From 2026-12-17 the base model of `today` is `Qwen/Qwen3.6-27B`. The numbers in this report were measured with `Qwen/Qwen3.5-397B-A17B`.**
+
 ## Second run
 
 Run on the evening of 2026-12-17 with `mise run eval:methodologist`, 29 Materials (14 + 3 for the Digest, 12 + 1 for Textbook edits; the three new ones are clean). The DeepInfra balance ran out near the end: `vote-3`, `verify` and the stop rules and pairwise comparison on the chains have no result (HTTP 402). In the first run `vote-3` and `verify` were off the frontier.

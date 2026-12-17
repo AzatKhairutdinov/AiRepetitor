@@ -21,7 +21,9 @@ import { type SourceInput, ask, digestRules, fill, loadInput, sourcesBlock } fro
 
 /**
  * Room for Qwen's reasoning and answer. On «Урок 1» it reasoned 7.5k tokens over a Digest and ran
- * past 8k over a Textbook edit, which left the answer empty.
+ * past 8k over a Textbook edit, which left the answer empty. The limit stays for Qwen3.6-27B: its mean
+ * answer takes 54 seconds (docs/methodologist-eval.md), about a fifth of the 5 minute limit of one call
+ * (`chat.ts`).
  */
 export const METHODOLOGIST_MAX_TOKENS = 32_000;
 

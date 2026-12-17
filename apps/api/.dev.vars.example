@@ -10,9 +10,9 @@ WORKER_TOKEN=replace-with-openssl-rand-base64-32
 DEEPINFRA_API_KEY=
 # TUTOR_BASE_URL=https://api.deepinfra.com/v1/openai
 # TUTOR_MODEL=deepseek-ai/DeepSeek-V4.1-Flash
-# METHODOLOGIST_MODEL=Qwen/Qwen3.5-397B-A17B
+# METHODOLOGIST_MODEL=Qwen/Qwen3.6-27B
 # Methodologist of Textbook edits
-# TEXTBOOK_METHODOLOGIST_MODEL=Qwen/Qwen3.5-397B-A17B
+# TEXTBOOK_METHODOLOGIST_MODEL=Qwen/Qwen3.6-27B
 # Keys of the Methodologist eval for the Jev and Clef 2 variants (empty means not set)
 TYPESAFE_API_KEY=
 CLOUDFLARE_ACCOUNT_ID=

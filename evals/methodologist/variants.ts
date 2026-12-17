@@ -80,17 +80,6 @@ export const VARIANTS: readonly Variant[] = [
     review: base("deepseek-ai/DeepSeek-V4.1-Flash"),
   },
   {
-    name: "qwen3.6-27b",
-    description: "Qwen3.6-27B, one call",
-    model: "Qwen/Qwen3.6-27B",
-    confirmed: true,
-    source:
-      "DeepInfra catalog (models/list), checked 2026-12-17: Qwen/Qwen3.6-27B at $0.32 / $3.20",
-    covers: "all",
-    requires: [],
-    review: base("Qwen/Qwen3.6-27B"),
-  },
-  {
     name: "vote-2",
     description: "two runs of today's Methodologist; a finding stays when both runs report it",
     model: null,

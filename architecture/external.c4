@@ -50,7 +50,7 @@ model {
       link ../apps/api/src/shared/models/roles.ts 'Модель Репетитора'
       link ../docs/research/model-selection.md 'Исследование: выбор моделей'
     }
-    methodologistModel = externalModule 'Qwen3.5-397B-A17B' {
+    methodologistModel = externalModule 'Qwen3.6-27B' {
       #vendor
       description 'Модель Методиста. Проверяет Конспект и правки Учебника до того, как Ученик их увидит.'
       link ../apps/api/src/shared/models/roles.ts 'Модель Методиста'

@@ -13,7 +13,7 @@ export const tutorModel = (env: Env): ModelConfig => ({
 /** The Methodologist's model, from settings. */
 export const methodologistModel = (env: Env): ModelConfig => ({
   baseUrl: env.METHODOLOGIST_BASE_URL || DEEPINFRA,
-  model: env.METHODOLOGIST_MODEL || "Qwen/Qwen3.5-397B-A17B",
+  model: env.METHODOLOGIST_MODEL || "Qwen/Qwen3.6-27B",
   apiKey: env.DEEPINFRA_API_KEY,
 });
 
@@ -23,7 +23,7 @@ export const methodologistModel = (env: Env): ModelConfig => ({
  */
 export const textbookMethodologistModel = (env: Env): ModelConfig => ({
   baseUrl: env.TEXTBOOK_METHODOLOGIST_BASE_URL || DEEPINFRA,
-  model: env.TEXTBOOK_METHODOLOGIST_MODEL || "Qwen/Qwen3.5-397B-A17B",
+  model: env.TEXTBOOK_METHODOLOGIST_MODEL || "Qwen/Qwen3.6-27B",
   apiKey: env.DEEPINFRA_API_KEY,
 });
 
