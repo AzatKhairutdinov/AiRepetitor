@@ -9,7 +9,8 @@ import {
 import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
 import { checkEdit } from "../../apps/api/src/scopes/textbook/index.ts";
 import { type MethodologistCase, loadCases } from "./case.ts";
-import { caseMessages, caseModel, reviewCase, textbookView } from "./methodologist.ts";
+import { isMatch } from "./metrics.ts";
+import { caseMessages, caseModel, codeRepeats, reviewCase, textbookView } from "./methodologist.ts";
 
 const cases = loadCases();
 const first = <T extends MethodologistCase["type"]>(type: T) =>
@@ -45,6 +46,34 @@ describe("the code check of an edit", () => {
       if (c.type !== "textbookEdit") continue;
       expect(repeats(c), c.id).toEqual([]);
     }
+  });
+});
+
+describe("codeRepeats", () => {
+  const byId = (id: string) => cases.find((c) => c.id === id)!;
+
+  it("gives the repeat of each duplicate case as a «дубль» with the new title as the quote", () => {
+    expect(codeRepeats(byId("edit-07-duplicate-entry"))).toEqual([
+      { kind: "дубль", quote: "Глаголы на -ar в pretérito indefinido" },
+    ]);
+    expect(codeRepeats(byId("edit-08-duplicate-topic"))).toEqual([
+      { kind: "дубль", quote: "Прошедшее время" },
+    ]);
+  });
+
+  it("matches the expected error of each duplicate case", () => {
+    for (const id of ["edit-07-duplicate-entry", "edit-08-duplicate-topic"]) {
+      const c = byId(id);
+      expect(
+        c.expected.every((e) => codeRepeats(c).some((f) => isMatch(f, e))),
+        id,
+      ).toBe(true);
+    }
+  });
+
+  it("finds nothing in a clean edit, an edit with another error, or a Digest", () => {
+    for (const c of cases.filter((c) => !c.expected.some((e) => e.kind === "дубль")))
+      expect(codeRepeats(c), c.id).toEqual([]);
   });
 });
 

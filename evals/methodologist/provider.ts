@@ -3,12 +3,25 @@
 // the findings and the calls as JSON, which `collectRun` turns back into the input of the metrics.
 import type { ApiProvider } from "promptfoo";
 import type { MethodologistCase } from "./case.ts";
-import { reviewCase } from "./methodologist.ts";
-import type { CaseResult, VariantRun } from "./metrics.ts";
+import { codeRepeats, reviewCase } from "./methodologist.ts";
+import { type CaseResult, type VariantRun, isMatch } from "./metrics.ts";
 
 /** The prompt of every test; the provider takes the case from the variable of the same name. */
 export const PROMPT = "{{caseId}}";
 const PROVIDER_PREFIX = "methodologist";
+
+/**
+ * The result with the repeats that the code check finds counted as findings. A finding of the model
+ * for the same repeat is not counted twice. Every variant gets the same repeats, because the code
+ * check runs before any of them.
+ */
+export function withCodeRepeats(c: MethodologistCase, result: CaseResult): CaseResult {
+  const repeats = codeRepeats(c);
+  return {
+    ...result,
+    findings: [...repeats, ...result.findings.filter((f) => !repeats.some((r) => isMatch(f, r)))],
+  };
+}
 
 export function methodologistProvider(
   cases: MethodologistCase[],
@@ -24,7 +37,7 @@ export function methodologistProvider(
       const c = typeof caseId === "string" ? byId.get(caseId) : undefined;
       if (!c) return { error: `unknown case ${String(caseId)}` };
       try {
-        const result = await review(c, apiKey);
+        const result = withCodeRepeats(c, await review(c, apiKey));
         // A variant with several calls (a vote, a check) counts all of them.
         const prompt = result.calls.reduce((n, call) => n + call.inputTokens, 0);
         const completion = result.calls.reduce((n, call) => n + call.outputTokens, 0);
