@@ -198,7 +198,8 @@ export function findingsFile(cases: Case[], runs: VariantRun[]): SavedFindings {
       name: run.name,
       cases: run.results.map((result) => {
         const reference = byId.get(result.caseId);
-        if (!reference) throw new Error(`${run.name}: result for the unknown case ${result.caseId}`);
+        if (!reference)
+          throw new Error(`${run.name}: result for the unknown case ${result.caseId}`);
         return {
           caseId: result.caseId,
           clean: reference.clean,
