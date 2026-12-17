@@ -91,7 +91,9 @@ describe("formatDecisionModel", () => {
   });
 
   it("says that the group «example» is out of the numbers, and that today has the same kinds", () => {
-    expect(jev).toContain("Findings of the group «example» are not counted.");
+    expect(jev).toContain(
+      "Findings of the group «example» are not counted, except in the line «with examples checked».",
+    );
     expect(jev).toContain("Today is counted over the same kinds.");
   });
 
@@ -138,6 +140,52 @@ describe("formatDecisionModel", () => {
     expect(table).not.toMatch(/^jev\s/m);
     expect(analysis.frontier).not.toContain("jev");
     expect(jev).not.toMatch(/frontier|Limit [AB]/);
+  });
+});
+
+describe("formatDecisionModel: examples checked and what stays with the Methodologist", () => {
+  const block = (name: string) =>
+    formatDecisionModel(decisionResult(cases, recorded("today"), recorded(name), DECISION_KINDS));
+  const jev = block("jev");
+
+  it("adds a second line with the same threshold as the tuned one", () => {
+    expect(jev).toMatch(/^jev \(tuned\)\s+0\.25\s/m);
+    expect(jev).toMatch(/^jev \(with examples checked\)\s+0\.25\s+\d+%\s+\d+%\s+\d+%$/m);
+    expect(jev).toContain(
+      "the same threshold 0.25, tuned on the main group only, serves both lines",
+    );
+  });
+
+  it("gives the planted example errors that the check finds, case by case", () => {
+    expect(jev).toMatch(
+      /^Planted example errors found: \d of 3 \(digest-02-invented-example: (found|missed), digest-13-invented-example-and-missed-rule: (found|missed), edit-04-invented-example: (found|missed)\)$/m,
+    );
+  });
+
+  it("gives the false alarms that the examples cost", () => {
+    expect(jev).toMatch(
+      /^False alarms of the examples: \d+ of \d+ example claims are below the threshold, \d+ of them match no expected error; clean Materials with a finding: \d+ of \d+ without the examples, \d+ of \d+ with them$/m,
+    );
+  });
+
+  it("does not change the lines of the main numbers", () => {
+    expect(jev).toMatch(/^today\s+–\s+86%\s+100%\s+0%$/m);
+    expect(jev).toMatch(/^jev\s+0\.50\s+43%\s+100%\s+0%$/m);
+    expect(jev).toMatch(/^jev \(tuned\)\s+0\.25\s+43%\s+100%\s+0%$/m);
+  });
+
+  it("has a part «What stays with the Methodologist» with the five kinds the variant does not cover", () => {
+    const part = jev.slice(jev.indexOf("What stays with the Methodologist"));
+    expect(part).toMatch(/^\d+ of \d+ expected errors\./m);
+    expect(part).toMatch(/^kind\s+expected\s+Materials$/m);
+    for (const kind of ["пропуск", "шаблон", "простой русский", "слиты ракурсы", "дубль"])
+      expect(part).toMatch(new RegExp(`^${kind}\\s+\\d+\\s+\\S`, "m"));
+    expect(part).toContain("Errors of the covered kinds that no checked claim overlaps:");
+  });
+
+  it("is in the block of each decision model", () => {
+    expect(block("clef-2")).toContain("What stays with the Methodologist");
+    expect(block("clef-2")).toContain("clef-2 (with examples checked)");
   });
 });
 

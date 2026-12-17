@@ -10,7 +10,7 @@ import {
   type StoredChains,
   applyStopRule,
 } from "./scoring.ts";
-import { DEFAULT_THRESHOLD, type DecisionResult } from "./threshold.ts";
+import { DEFAULT_THRESHOLD, type DecisionResult, type Remaining } from "./threshold.ts";
 
 const NONE = "–";
 const percent = (rate: number | null) => (rate === null ? NONE : `${(rate * 100).toFixed(0)}%`);
@@ -120,13 +120,44 @@ export function formatComparison(analysis: Analysis): string {
   ].join("\n");
 }
 
+const QUOTE_LIMIT = 70;
+const shorten = (quote: string) =>
+  quote.length > QUOTE_LIMIT ? `${quote.slice(0, QUOTE_LIMIT - 1)}…` : quote;
+
+/** The part «What stays with the Methodologist»: the errors that the variant cannot find. */
+function formatRemaining({ expected, uncovered, unreached }: Remaining): string[] {
+  const left = sum(uncovered.map((u) => u.errors.length)) + unreached.length;
+  return [
+    "What stays with the Methodologist",
+    "",
+    `${left} of ${expected} expected errors. The kinds the variant does not cover:`,
+    ...table(
+      ["kind", "expected", "Materials"],
+      uncovered.map((u) => [
+        u.kind,
+        String(u.errors.length),
+        [...new Set(u.errors.map((e) => e.caseId))].join(", "),
+      ]),
+    ),
+    "",
+    unreached.length === 0
+      ? "Errors of the covered kinds that no checked claim overlaps: none"
+      : `Errors of the covered kinds that no checked claim overlaps: ${unreached.length}`,
+    ...unreached.map((e) => `- ${e.caseId} (${e.kind}): ${shorten(e.quote)}`),
+  ];
+}
+
 /**
  * The block of a decision model, after the table of the variants side by side. It counts the covered
- * kinds only, with `today` over the same kinds, and leaves the group `example` out of every number.
- * Price and time are for a Material, all calls counted, as multiples of `today`.
+ * kinds only, with `today` over the same kinds. The first lines leave the group `example` out; the
+ * line «with examples checked» counts both groups at the same threshold, which the main group sets.
+ * Price and time are for a Material, all calls counted, as multiples of `today`. The last part lists
+ * what stays with the Methodologist.
  */
 export function formatDecisionModel(result: DecisionResult): string {
-  const { name, today, todayAll, atDefault, tuned, tuning } = result;
+  const { name, today, todayAll, atDefault, tuned, tuning, withExamples, examples } = result;
+  const planted = examples.planted;
+  const plantedFound = planted.filter((p) => p.found);
   const row = (label: string, threshold: string, m: VariantMetrics) => [
     label,
     threshold,
@@ -136,7 +167,7 @@ export function formatDecisionModel(result: DecisionResult): string {
   ];
   return [
     `${name} over the kinds it covers: ${result.covers.join(", ")}`,
-    "Findings of the group «example» are not counted. Today is counted over the same kinds.",
+    "Findings of the group «example» are not counted, except in the line «with examples checked». Today is counted over the same kinds.",
     "",
     ...table(
       ["variant", "threshold", "recall", "precision", "false alarms"],
@@ -144,11 +175,18 @@ export function formatDecisionModel(result: DecisionResult): string {
         row(today.name, NONE, today),
         row(name, DEFAULT_THRESHOLD.toFixed(2), atDefault),
         row(`${name} (tuned)`, tuning.best.threshold.toFixed(2), tuned),
+        row(`${name} (with examples checked)`, tuning.best.threshold.toFixed(2), withExamples),
       ],
     ),
     "",
     `Price for a Material: ${formatPrice(tuned.priceMicroUsdPerMaterial)} (${times(tuned.priceMicroUsdPerMaterial, todayAll.priceMicroUsdPerMaterial)} today); time: ${seconds(tuned.msPerMaterial)} (${times(tuned.msPerMaterial, todayAll.msPerMaterial)} today)`,
     `The tuned threshold is optimistic: it is tuned and measured on the same ${result.materials} Materials (accuracy ${percent(tuning.best.accuracy)} over ${tuning.claims} claims). New Materials will do worse. The result at ${DEFAULT_THRESHOLD.toFixed(2)} has no such flaw.`,
+    "",
+    `With examples checked: the same threshold ${tuning.best.threshold.toFixed(2)}, tuned on the main group only, serves both lines.`,
+    `Planted example errors found: ${plantedFound.length} of ${planted.length}${planted.length === 0 ? "" : ` (${planted.map((p) => `${p.caseId}: ${p.found ? "found" : "missed"}`).join(", ")})`}`,
+    `False alarms of the examples: ${examples.below} of ${examples.claims} example claims are below the threshold, ${examples.falseClaims} of them match no expected error; clean Materials with a finding: ${examples.flaggedMain} of ${examples.cleanMaterials} without the examples, ${examples.flaggedWithExamples} of ${examples.cleanMaterials} with them`,
+    "",
+    ...formatRemaining(result.remaining),
   ].join("\n");
 }
 

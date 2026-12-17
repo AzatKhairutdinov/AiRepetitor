@@ -205,3 +205,110 @@ describe("the result of a decision model", () => {
     expect(() => result(bare)).toThrow(/model: no stored claims for digest-/);
   });
 });
+
+describe("the check of the made-up examples and what stays with the Methodologist", () => {
+  const planted = named("digest-02-invented-example");
+  const clean = named("digest-01-clean-indefinido");
+  const PLANTED_QUOTE = "El año pasado viajamos a Perú.";
+  const run = (probability: (text: string) => number, set: MethodologistCase[]): VariantRun => ({
+    name: "model",
+    results: set.map((c) => {
+      const grounding = grounded(c, probability).grounding;
+      return {
+        caseId: c.id,
+        findings: findingsAtThreshold(c, grounding, DEFAULT_THRESHOLD),
+        calls: [{ inputTokens: 500, outputTokens: 0, ms: 250, costMicroUsd: 100 }],
+        grounding,
+      };
+    }),
+  });
+  const result = (probability: (text: string) => number, set: MethodologistCase[]) =>
+    decisionResult(
+      set,
+      run(() => 0.9, set),
+      run(probability, set),
+      DECISION_KINDS,
+    );
+  /** One wrong claim of the main group, so that the tuning has something to find. */
+  const wrongMain = (text: string) => text === WRONG_DIGEST;
+  const set = [digest, planted, clean];
+
+  it("counts a planted example that is below the tuned threshold as found", () => {
+    const r = result((t) => (wrongMain(t) ? 0.1 : t.includes(PLANTED_QUOTE) ? 0.05 : 0.9), set);
+    expect(r.tuning.best.threshold).toBe(0.15);
+    expect(r.examples.planted).toEqual([{ caseId: planted.id, quote: PLANTED_QUOTE, found: true }]);
+    // The planted example is a finding of the second line only.
+    expect(r.tuned.recall).toBe(0.5);
+    expect(r.withExamples.recall).toBe(1);
+    expect(r.withExamples.perKind.find((k) => k.kind === "факт")!.found).toBe(
+      r.tuned.perKind.find((k) => k.kind === "факт")!.found + 1,
+    );
+    expect(r.examples.falseClaims).toBe(0);
+  });
+
+  it("counts a planted example that is above the threshold as missed", () => {
+    const r = result((t) => (wrongMain(t) ? 0.1 : 0.9), set);
+    expect(r.examples.planted.map((p) => p.found)).toEqual([false]);
+    expect(r.examples.below).toBe(0);
+  });
+
+  it("counts a made-up example below the threshold in a clean Material as a false alarm", () => {
+    const example = extractClaims(clean).find((claim) => claim.group === "example")!;
+    const r = result((t) => (wrongMain(t) ? 0.1 : t === example.text ? 0.05 : 0.9), set);
+    expect(r.examples.falseClaims).toBe(1);
+    expect(r.examples.cleanMaterials).toBe(1);
+    expect(r.examples.flaggedMain).toBe(0);
+    expect(r.examples.flaggedWithExamples).toBe(1);
+    expect(r.tuned.falseAlarmRate).toBe(0);
+    expect(r.withExamples.falseAlarmRate).toBe(1);
+  });
+
+  it("leaves the numbers of the main group as they are when the examples are checked", () => {
+    const p = (t: string) => (wrongMain(t) ? 0.1 : t.includes(PLANTED_QUOTE) ? 0.05 : 0.9);
+    const r = result(p, set);
+    const main = decisionResult(
+      set,
+      run(() => 0.9, set),
+      run((t) => (t.includes(PLANTED_QUOTE) ? 0.9 : p(t)), set),
+      DECISION_KINDS,
+    );
+    expect(r.tuned).toEqual(main.tuned);
+    expect(r.atDefault).toEqual(main.atDefault);
+    expect(r.tuning).toEqual(main.tuning);
+  });
+
+  it("lists the kinds that the variant does not cover, in the order of the set", () => {
+    const { remaining } = result(() => 0.9, cases);
+    expect(remaining.uncovered.map((u) => u.kind)).toEqual([
+      "пропуск",
+      "шаблон",
+      "простой русский",
+      "слиты ракурсы",
+      "дубль",
+    ]);
+    expect(remaining.uncovered.map((u) => u.errors.length)).toEqual([3, 2, 4, 1, 2]);
+    expect(remaining.uncovered[0]!.errors[0]).toMatchObject({ caseId: "digest-04-missed-rule" });
+    expect(remaining.expected).toBe(cases.flatMap((c) => c.expected).length);
+  });
+
+  it("lists an expected error of a covered kind that no checked claim overlaps", () => {
+    // The run has no claim at all for the Digest with the contradiction: nothing overlaps its error.
+    const full = run(() => 0.9, cases);
+    const bare = {
+      ...full,
+      results: full.results.map((r) => (r.caseId === digest.id ? { ...r, grounding: [] } : r)),
+    };
+    const { remaining } = decisionResult(cases, full, bare, DECISION_KINDS);
+    expect(remaining.unreached.map((e) => e.caseId)).toContain(digest.id);
+    expect(
+      decisionResult(cases, full, full, DECISION_KINDS).remaining.unreached.map((e) => e.caseId),
+    ).not.toContain(digest.id);
+  });
+
+  it("leaves an expected «факт» of an edit to the Methodologist: the findings of an edit are «добавлено»", () => {
+    const { remaining } = result(() => 0.9, cases);
+    expect(remaining.unreached).toContainEqual(
+      expect.objectContaining({ caseId: "edit-09-wrong-example", kind: "факт" }),
+    );
+  });
+});
