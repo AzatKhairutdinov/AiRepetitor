@@ -253,9 +253,12 @@ describe("the check of the made-up examples and what stays with the Methodologis
   });
 
   it("counts a made-up example below the threshold in a clean Material as a false alarm", () => {
+    // The made-up examples of the clean Material also stand in other Materials of the set, so every
+    // claim with the same text is below the threshold and counts as a false claim.
     const example = extractClaims(clean).find((claim) => claim.group === "example")!;
+    const same = set.flatMap((c) => extractClaims(c)).filter((c) => c.text === example.text).length;
     const r = result((t) => (wrongMain(t) ? 0.1 : t === example.text ? 0.05 : 0.9), set);
-    expect(r.examples.falseClaims).toBe(1);
+    expect(r.examples.falseClaims).toBe(same);
     expect(r.examples.cleanMaterials).toBe(1);
     expect(r.examples.flaggedMain).toBe(0);
     expect(r.examples.flaggedWithExamples).toBe(1);

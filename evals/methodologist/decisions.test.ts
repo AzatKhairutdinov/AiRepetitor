@@ -221,9 +221,27 @@ describe("chunks", () => {
   });
 
   it("splits the claims of a case with more than 32 claims", async () => {
-    const biggest = cases.reduce((a, b) =>
-      extractClaims(b).length > extractClaims(a).length ? b : a,
-    );
+    // The reference set may hold no case that large, so the test makes one: the biggest Digest case
+    // with its blocks written twice, each copy with its own words.
+    const base = cases
+      .filter((c) => c.type === "digest")
+      .reduce((a, b) => (extractClaims(b).length > extractClaims(a).length ? b : a));
+    if (base.type !== "digest") throw new Error("the reference set has no Digest case");
+    const copy = (block: (typeof base.digest.blocks)[number], n: number) => ({
+      ...block,
+      rules: block.rules.map((r) => `${r} (${n})`),
+      examples: block.examples.map((e) => ({ ...e, target: `${e.target} (${n})` })),
+    });
+    const biggest = {
+      ...base,
+      digest: {
+        ...base.digest,
+        blocks: [
+          ...base.digest.blocks.map((b) => copy(b, 1)),
+          ...base.digest.blocks.map((b) => copy(b, 2)),
+        ],
+      },
+    };
     const n = extractClaims(biggest).length;
     expect(n).toBeGreaterThan(MAX_QUESTIONS);
     const { fetchFn, sent } = standIn(jevAnswer(() => 0.9));
