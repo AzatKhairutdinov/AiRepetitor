@@ -1,6 +1,11 @@
 // Checks of the Tutor's work: Code Checks first, then the Methodologist. Every check stores a
 // Check Report; the Learner never sees them.
-import type { MaterialDigestEvent, ReviewError } from "@airepetitor/flows";
+import {
+  DIGEST_KINDS,
+  type MaterialDigestEvent,
+  type ReviewError,
+  errorScore,
+} from "@airepetitor/flows";
 import { drizzle } from "drizzle-orm/d1";
 import type { Digest } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { checkReport } from "../../db/schema.ts";
@@ -15,14 +20,6 @@ import { ask, digestRules, fill, loadInput, sourcesBlock } from "./context.ts";
  * past 8k over a Textbook edit, which left the answer empty.
  */
 export const METHODOLOGIST_MAX_TOKENS = 32_000;
-
-/** Finding kinds of the Digest review (content/methodologist/digest.md). */
-const DIGEST_KINDS: ReadonlySet<ReviewError["kind"]> = new Set([
-  "факт",
-  "пропуск",
-  "шаблон",
-  "простой русский",
-]);
 
 /** The Methodologist's answer; findings of another kind than `kinds` are dropped. */
 export function readReview(
@@ -101,7 +98,8 @@ export async function reviewDigest(
       ],
       { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS },
     );
-    const review = readReview(parseJson(answer), DIGEST_KINDS);
+    const review = readReview(parseJson(answer), new Set(DIGEST_KINDS));
+    const score = errorScore(review.errors, violations.length, input.playbook.weights.digest);
     await saveReport(env, {
       materialId,
       kind: "methodologist",
@@ -109,7 +107,7 @@ export async function reviewDigest(
       passed: review.passed,
       findings: { errors: review.errors, codeViolations: violations },
     });
-    return { type: "REVIEWED", ...review };
+    return { type: "REVIEWED", ...review, score };
   } catch (error) {
     console.error("Methodologist could not review the digest", materialId, error);
     return { type: "MODEL_FAILED" };
