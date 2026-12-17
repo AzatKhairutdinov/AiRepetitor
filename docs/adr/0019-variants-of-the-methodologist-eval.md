@@ -19,3 +19,5 @@ The eval of ADR 0018 measures today's Methodologist. The request needs to know w
 - **Add the third model with an id from memory.** A wrong id fails the paid run late, and a wrong price spoils the recommendation. The mark «not confirmed» costs nothing.
 
 **What this does not cover:** the report, its recommendation text, and the paid run. The operator makes the run with a key.
+
+**See also:** [ADR 0020](0020-decision-models-in-the-methodologist-eval.md) adds the decision models Jev and Clef 2 as variants that check the claims of a text.
