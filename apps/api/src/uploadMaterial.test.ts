@@ -1221,6 +1221,14 @@ describe("Обработка", () => {
     expect((await learner.json(`/materials/${materialId}/digest`)).about).toBe(
       "Прошедшее время для законченных действий, первый заход.",
     );
+    // The Tutor says the earlier version was taken on purpose, in fixed words, after the Digest line.
+    const chat = await chatOf(learner, materialId);
+    expect(chat.indexOf("Взял версию Конспекта, где ошибок меньше.")).toBe(
+      chat.indexOf("Реплика: Конспект готов") + 1,
+    );
+    expect(models.requests.some((r) => r.user.includes("Событие: Взята лучшая версия"))).toBe(
+      false,
+    );
   });
 
   it("saves the last version when it ties or beats the first one", async () => {
@@ -1236,6 +1244,9 @@ describe("Обработка", () => {
 
     expect((await learner.json(`/materials/${materialId}/digest`)).about).toBe(
       "Прошедшее время для законченных действий, второй заход.",
+    );
+    expect(await chatOf(learner, materialId)).not.toContain(
+      "Взял версию Конспекта, где ошибок меньше.",
     );
   });
 
