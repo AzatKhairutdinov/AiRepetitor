@@ -68,9 +68,9 @@ function foundExactly(text: ProofText, quote: readonly string[]): boolean {
 
 /** Length of the longest common subsequence of two word lists. */
 function commonLength(quote: readonly string[], from: number, to: number, text: readonly string[]) {
-  let row = new Array<number>(to - from + 1).fill(0);
+  let row = Array.from({ length: to - from + 1 }, () => 0);
   for (const word of quote) {
-    const next = new Array<number>(row.length).fill(0);
+    const next = Array.from({ length: row.length }, () => 0);
     for (let j = 1; j < row.length; j++)
       next[j] =
         text[from + j - 1] === word
