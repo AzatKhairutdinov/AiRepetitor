@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type {
-  Digest,
-  TextbookEdit,
-} from "../../../../../libs/contract/src/server/api.schemas.ts";
+import type { Digest, TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { readReview } from "../digest/index.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { EDIT_KINDS, editReviewMessages } from "./index.ts";

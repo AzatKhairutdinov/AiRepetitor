@@ -10,14 +10,7 @@ import { parseJson } from "../../shared/models/chat.ts";
 import { methodologistModel } from "../../shared/models/roles.ts";
 import type { ChatMessage } from "../../shared/models/chat.ts";
 import type { Playbook } from "../playbook/index.ts";
-import {
-  type SourceInput,
-  ask,
-  digestRules,
-  fill,
-  loadInput,
-  sourcesBlock,
-} from "./context.ts";
+import { type SourceInput, ask, digestRules, fill, loadInput, sourcesBlock } from "./context.ts";
 
 /**
  * Room for Qwen's reasoning and answer. On «Урок 1» it reasoned 7.5k tokens over a Digest and ran
