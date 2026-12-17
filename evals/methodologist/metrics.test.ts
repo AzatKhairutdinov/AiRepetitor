@@ -1,0 +1,231 @@
+// Offline check of the metrics: recorded answers of a baseline and five variants, no model, no key.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { loadCases } from "./case.ts";
+import {
+  type CaseResult,
+  KEEP_TODAYS,
+  PRICE_UNKNOWN,
+  type VariantMetrics,
+  type VariantRun,
+  analyze,
+  computeMetrics,
+  formatPrice,
+  isMatch,
+  paretoFrontier,
+  quotesOverlap,
+} from "./metrics.ts";
+
+const cases = loadCases();
+const recorded = (name: string) =>
+  JSON.parse(
+    readFileSync(path.join(import.meta.dirname, "recorded", `${name}.json`), "utf8"),
+  ) as VariantRun;
+
+// today: the current Methodologist. tuned: as dear as today, finds more, no false alarm.
+// double: two calls, finds more again. cheap: a cheap model that skips the Textbook edits.
+// unpriced: finds all, the model has no price. big: finds all, four times today's price.
+const today = recorded("today");
+const [tuned, double, cheap, unpriced, big] = ["tuned", "double", "cheap", "unpriced", "big"].map(
+  recorded,
+) as [VariantRun, VariantRun, VariantRun, VariantRun, VariantRun];
+
+const kind = (m: VariantMetrics, name: string) => m.perKind.find((k) => k.kind === name)!;
+
+describe("matching", () => {
+  const expected = { kind: "факт", quote: "El año pasado viajamos a Perú." };
+
+  it("counts a finding with the same kind and the same quote", () => {
+    expect(isMatch(expected, expected)).toBe(true);
+  });
+
+  it("counts a quote that is cut short, or has more around it, or differs in case and punctuation", () => {
+    expect(quotesOverlap("viajamos a Perú", expected.quote)).toBe(true);
+    expect(quotesOverlap("Dijo: «El año pasado viajamos a Perú», y rió.", expected.quote)).toBe(
+      true,
+    );
+    expect(quotesOverlap("el año pasado viajamos a perú", expected.quote)).toBe(true);
+  });
+
+  it("does not count a different kind", () => {
+    expect(isMatch({ kind: "пропуск", quote: expected.quote }, expected)).toBe(false);
+  });
+
+  it("does not count a quote that does not overlap", () => {
+    expect(isMatch({ kind: "факт", quote: "Anoche cenamos pizza." }, expected)).toBe(false);
+    expect(isMatch({ kind: "факт", quote: "" }, expected)).toBe(false);
+  });
+
+  it("does not count a quote that shares less than half of the shorter one", () => {
+    expect(quotesOverlap("El año que viene será mejor", expected.quote)).toBe(false);
+  });
+});
+
+describe("metrics of the baseline", () => {
+  const m = computeMetrics(cases, today);
+
+  it("gives recall and precision for each error kind", () => {
+    expect(m.perKind.map((k) => k.kind)).toEqual([
+      "дубль",
+      "добавлено",
+      "пропуск",
+      "простой русский",
+      "слиты ракурсы",
+      "факт",
+      "шаблон",
+    ]);
+    // It misses two «пропуск» of three, and says «простой русский» where «факт» is expected.
+    expect(kind(m, "пропуск")).toMatchObject({ recall: 1 / 3, precision: 1 });
+    expect(kind(m, "простой русский")).toMatchObject({ recall: 3 / 4, precision: 3 / 4 });
+    expect(kind(m, "факт")).toMatchObject({ recall: 4 / 5, precision: 1 });
+    // One false alarm in a clean case puts «шаблон» down to 2 right of 3.
+    expect(kind(m, "шаблон")).toMatchObject({ recall: 1, precision: 2 / 3 });
+    expect(kind(m, "дубль")).toMatchObject({ recall: 1, precision: 1 });
+    expect(m.recall).toBe(15 / 19);
+    expect(m.precision).toBe(15 / 17);
+  });
+
+  it("counts a quote cut short as a match", () => {
+    const factOfDigest02 = today.results.find((r) => r.caseId === "digest-02-invented-example");
+    expect(factOfDigest02?.findings[0]?.quote).toBe("viajamos a Perú");
+    expect(kind(m, "факт").expectedFound).toBe(4);
+  });
+
+  it("gives the false alarm rate as the share of clean cases with a finding", () => {
+    expect(cases.filter((c) => c.clean)).toHaveLength(8);
+    expect(m.falseAlarmRate).toBe(1 / 8);
+    expect(computeMetrics(cases, tuned).falseAlarmRate).toBe(0);
+  });
+
+  it("gives one quality value, the mean F1 of the kinds", () => {
+    expect(m.quality).toBeCloseTo((8 / 9 + 1 / 2 + 4 / 5 + 3 / 4 + 3) / 7, 10);
+  });
+
+  it("gives price, time and tokens for each Material", () => {
+    expect(m.priceMicroUsdPerMaterial).toBe(3000);
+    expect(m.msPerMaterial).toBe(2000);
+    expect(m.tokensPerMaterial).toBe(5500);
+  });
+});
+
+describe("metrics of the variants", () => {
+  it("counts all calls of a variant", () => {
+    const m = computeMetrics(cases, double);
+    expect(m.priceMicroUsdPerMaterial).toBe(5000);
+    expect(m.msPerMaterial).toBe(4000);
+    expect(m.tokensPerMaterial).toBe(11000);
+  });
+
+  it("gives a kind nobody found no precision, and a quality of 0 for the kind", () => {
+    const m = computeMetrics(cases, cheap);
+    expect(kind(m, "добавлено")).toMatchObject({ recall: 0, precision: null });
+    expect(m.falseAlarmRate).toBe(1 / 8);
+    expect(m.quality).toBeCloseTo((4 / 5 + 1 + 1 + 2 / 3) / 7, 10);
+  });
+
+  it("shows an unknown price as «price unknown», never as 0", () => {
+    const m = computeMetrics(cases, unpriced);
+    expect(m.priceMicroUsdPerMaterial).toBeNull();
+    expect(formatPrice(m.priceMicroUsdPerMaterial)).toBe(PRICE_UNKNOWN);
+    expect(formatPrice(3000)).toBe("$0.0030");
+    expect(formatPrice(0)).toBe("$0.0000");
+  });
+
+  it("makes the price unknown when one call of one case has no price", () => {
+    const one = (r: CaseResult, i: number): CaseResult =>
+      i === 0 ? { ...r, calls: [...r.calls, { ...r.calls[0]!, costMicroUsd: null }] } : r;
+    const run = { ...today, results: today.results.map(one) };
+    expect(computeMetrics(cases, run).priceMicroUsdPerMaterial).toBeNull();
+  });
+
+  it("refuses answers that do not cover the set exactly", () => {
+    const [first, ...rest] = today.results;
+    expect(() => computeMetrics(cases, { ...today, results: rest })).toThrow(/no result for/);
+    expect(() => computeMetrics(cases, { ...today, results: [first!, ...today.results] })).toThrow(
+      /two results/,
+    );
+    expect(() =>
+      computeMetrics(cases, { ...today, results: [...today.results, { ...first!, caseId: "x" }] }),
+    ).toThrow(/unknown case/);
+    expect(() =>
+      computeMetrics(cases, { ...today, results: [{ ...first!, calls: [] }, ...rest] }),
+    ).toThrow(/no call/);
+  });
+});
+
+describe("the Pareto frontier", () => {
+  const all = [today, tuned, double, cheap, unpriced, big].map((run) => computeMetrics(cases, run));
+
+  it("keeps the variants that no other beats on both quality and price, cheapest first", () => {
+    expect(paretoFrontier(all).map((m) => m.name)).toEqual(["cheap", "tuned", "double", "big"]);
+  });
+
+  it("drops the baseline that «tuned» beats at the same price, and the variant with no price", () => {
+    const names = paretoFrontier(all).map((m) => m.name);
+    expect(names).not.toContain("today");
+    expect(names).not.toContain("unpriced");
+  });
+});
+
+describe("the recommendations", () => {
+  const answers = (variants: VariantRun[], baseline: VariantRun = today) =>
+    analyze(cases, baseline, variants).recommendations.map((r) => [r.limit, r.answer]);
+
+  it("picks the best variant inside limit A (1.0 times) and limit B (2.0 times)", () => {
+    const analysis = analyze(cases, today, [tuned, double, cheap, unpriced, big]);
+    expect(analysis.frontier).toEqual(["cheap", "tuned", "double", "big"]);
+    // «double» costs 1.67 times the price, so only «tuned» fits A. «big» costs 4 times, «unpriced» has no price.
+    expect(analysis.recommendations).toEqual([
+      { limit: "A", times: 1, answer: "tuned" },
+      { limit: "B", times: 2, answer: "double" },
+    ]);
+  });
+
+  it("lets a variant at exactly the limit in", () => {
+    // «double» takes 2.0 times the time of «today»: it fits B and no more.
+    expect(answers([double])).toEqual([
+      ["A", KEEP_TODAYS],
+      ["B", "double"],
+    ]);
+  });
+
+  it("keeps a variant out that is over the limit in time alone", () => {
+    const slow = {
+      ...tuned,
+      name: "slow",
+      results: tuned.results.map((r) => ({ ...r, calls: [{ ...r.calls[0]!, ms: 2001 }] })),
+    };
+    expect(answers([slow])).toEqual([
+      ["A", KEEP_TODAYS],
+      ["B", "slow"],
+    ]);
+  });
+
+  it("answers «keep today's Methodologist» when no variant beats the baseline inside a limit", () => {
+    // «cheap» fits both limits and finds less. «big» finds more and costs too much.
+    expect(answers([cheap, big])).toEqual([
+      ["A", KEEP_TODAYS],
+      ["B", KEEP_TODAYS],
+    ]);
+    expect(answers([])).toEqual([
+      ["A", KEEP_TODAYS],
+      ["B", KEEP_TODAYS],
+    ]);
+  });
+
+  it("does not recommend a variant that only ties the baseline", () => {
+    expect(answers([{ ...today, name: "same" }])).toEqual([
+      ["A", KEEP_TODAYS],
+      ["B", KEEP_TODAYS],
+    ]);
+  });
+
+  it("refuses to set a limit when the baseline price is unknown", () => {
+    expect(() => analyze(cases, unpriced, [tuned])).toThrow(/baseline price is unknown/);
+  });
+
+  it("refuses two runs with one name", () => {
+    expect(() => analyze(cases, today, [{ ...tuned, name: "today" }])).toThrow(/share a name/);
+  });
+});
