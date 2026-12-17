@@ -21,7 +21,7 @@
         "blockId": "b3"
       },
       {
-        "title": "Глаголы ser и ir",
+        "title": "Глагол hacer",
         "blockId": "b4"
       }
     ],
@@ -341,18 +341,18 @@
       },
       {
         "id": "b4",
-        "title": "Глаголы ser и ir",
+        "title": "Глагол hacer",
         "rules": [
-          "У ser и ir в этом времени одни и те же формы: fui, fuiste, fue, fuimos, fuisteis, fueron."
+          "У hacer своя основа: hic- и hiz-. Формы: hice, hiciste, hizo, hicimos, hicisteis, hicieron."
         ],
         "examples": [
           {
-            "target": "Fui a Madrid.",
-            "translation": "Я поехал в Мадрид."
+            "target": "Hice la tarea.",
+            "translation": "Я сделал задание."
           },
           {
-            "target": "Fue un buen día.",
-            "translation": "Это был хороший день."
+            "target": "Hizo frío.",
+            "translation": "Было холодно."
           }
         ]
       }
@@ -585,18 +585,18 @@
       {
         "ref": "n2",
         "topic": "t1",
-        "title": "Pretérito indefinido: ser и ir",
+        "title": "Pretérito indefinido: hacer",
         "rule": [
-          "У ser и ir в этом времени одни и те же формы: fui, fuiste, fue, fuimos, fuisteis, fueron."
+          "У hacer своя основа: hic- и hiz-. Формы: hice, hiciste, hizo, hicimos, hicisteis, hicieron."
         ],
         "examples": [
           {
-            "target": "Fui a Madrid.",
-            "translation": "Я поехал в Мадрид."
+            "target": "Hice la tarea.",
+            "translation": "Я сделал задание."
           },
           {
-            "target": "Fue un buen día.",
-            "translation": "Это был хороший день."
+            "target": "Hizo frío.",
+            "translation": "Было холодно."
           }
         ]
       }

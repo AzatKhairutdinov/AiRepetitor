@@ -259,7 +259,7 @@ const FUNCTION_WORDS = new Set(
   `в во на и а но с со о об по для от из к у за не или как что при до под над без
    de del el la los las un una y o en con para por a al lo se que
    the an of in on and or to for with at by
-   der die das den dem ein eine und oder mit von zu im
+   der die das den dem eine und mit von zu im
    le les des du et ou au aux`.split(/\s+/),
 );
 

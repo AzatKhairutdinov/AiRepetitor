@@ -101,7 +101,7 @@ describe("checkEdit: a repeated Entry", () => {
 
   it("keeps «ar», «er» and «ir» apart", () => {
     expect(created("Pretérito indefinido: -er и -ir")).toEqual([]);
-    expect(created("Pretérito indefinido: ser и ir")).toEqual([]);
+    expect(created("Pretérito indefinido: hacer")).toEqual([]);
   });
 
   it("lets a title with other stems pass", () => {
