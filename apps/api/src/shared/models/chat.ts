@@ -24,7 +24,7 @@ export interface ChatResult {
 class ModelUnavailable extends Error {}
 
 /** The limit of one attempt, for every role: the wait for the answer and the reading of it. */
-export const MODEL_CALL_TIMEOUT_MS = 5 * 60 * 1000;
+const MODEL_CALL_TIMEOUT_MS = 5 * 60 * 1000;
 
 /** Pauses before the 1st, 2nd and 3rd retry. */
 const RETRY_PAUSES_MS = [1000, 4000, 16000];
