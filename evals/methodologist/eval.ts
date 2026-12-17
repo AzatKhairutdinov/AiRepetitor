@@ -1,8 +1,9 @@
 // `mise run eval:methodologist`: runs the current Methodologist and its variants on every case of the
 // reference set with promptfoo, then prints the metrics, the two recommendations, the stop rules and
-// the pairwise comparison. It calls a paid model, so it is manual: `check` and CI never run it. Without
-// a DeepInfra key it stops before any call. A model id that no source confirms is not run.
-import { existsSync, readFileSync } from "node:fs";
+// the pairwise comparison. It also saves the findings of each case to a file. It calls a paid model,
+// so it is manual: `check` and CI never run it. Without a DeepInfra key it stops before any call. A
+// model id that no source confirms is not run.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { evaluate } from "promptfoo";
 import { type MethodologistCase, chainVersionCase, loadCases, loadChains } from "./case.ts";
@@ -10,6 +11,8 @@ import { caseModel } from "./methodologist.ts";
 import { type VariantRun, analyze, computeMetrics } from "./metrics.ts";
 import { PROMPT, collectRun, methodologistProvider } from "./provider.ts";
 import {
+  FINDINGS_FILE,
+  findingsFile,
   formatComparison,
   formatPairwise,
   formatReport,
@@ -85,6 +88,15 @@ for (const variant of others.filter((v) => status(v) === null)) {
 
 for (const run of [baseline.run, ...runs])
   console.log(`\n${formatReport(run, computeMetrics(cases, run), models.get(run.name)!)}`);
+
+// The findings of each case, saved before the slow blocks below. The next run overwrites the file.
+const findingsPath = path.join(import.meta.dirname, "../..", FINDINGS_FILE);
+mkdirSync(path.dirname(findingsPath), { recursive: true });
+writeFileSync(
+  findingsPath,
+  `${JSON.stringify(findingsFile(cases, [baseline.run, ...runs]), null, 2)}\n`,
+);
+console.log(`\nFindings of each case: ${FINDINGS_FILE}`);
 
 console.log(`\n${formatComparison(analyze(cases, baseline.run, runs))}`);
 console.log(

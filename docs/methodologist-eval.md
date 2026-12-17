@@ -111,6 +111,7 @@ If two variants tie on quality, the cheaper one wins. If no variant beats the ba
 2. Confirm the model id and the price of `qwen3.6-27b` in the DeepInfra catalog. Then set `confirmed` to `true` in `evals/methodologist/variants.ts`. Without this, the variant stays out of the run.
 3. Run `mise run eval:methodologist`. It is manual and paid; `mise run check` and CI never run it. [ADR 0018](adr/0018-promptfoo-for-the-methodologist-eval.md) explains why.
 4. Copy the numbers from the printed output into the tables above when you run it again. The output has one block for each variant, then the block «Variants side by side», then two lines, «Limit A» and «Limit B». Those two lines are the recommendations. The module `evals/methodologist/metrics.ts` computes them.
+   The run also saves every finding of every Material in `.reports/methodologist-findings.json`: its kind, its quote, and `matchesReference`, which says whether it matches the reference answer. In a clean Material no finding matches. The next run overwrites the file. Use it to see which «шаблон» and «пропуск» findings were wrong.
 5. Change the status line at the top of this report.
 
 The recommendation logic is tested without a key, on recorded answers, in `evals/methodologist/metrics.test.ts`.
