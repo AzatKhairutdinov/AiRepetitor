@@ -2,11 +2,44 @@
 
 This report is for the owner. It says which change to the Methodologist gives better quality, and what the change costs in price and time. The owner reads it and chooses between two limits.
 
-**Status: the instructions, the Code Check and the counting changed after the run below. The numbers are not up to date until the operator runs the paid eval again and fills the tables.** What changed since the run: the instructions for «шаблон» and «пропуск» in the Digest are narrower; the Code Check of a Textbook edit finds a repeated Topic or Entry by word stems; and the eval counts each repeat that the Code Check finds as a found «дубль» (see «How a finding is counted»). The recall of «дубль» was 0% in the run, because the code did not stop the two duplicates yet; with the change the two duplicates count as found, so the recall of «дубль» and of all kinds is higher by about 2 of 19 errors.
+**Status: two paid runs, both on 2026-12-17.** The section «Second run» right below holds the current numbers: the narrower instructions for «шаблон» and «пропуск», the Code Check of repeats, 29 Materials, and the decision models Jev and Clef 2. The tables after it, from «What was measured» on, are the first run (26 Materials, the instructions before the change); they stay for comparison.
+
+## Second run
+
+Run on the evening of 2026-12-17 with `mise run eval:methodologist`, 29 Materials (14 + 3 for the Digest, 12 + 1 for Textbook edits; the three new ones are clean). The DeepInfra balance ran out near the end: `vote-3`, `verify` and the stop rules and pairwise comparison on the chains have no result (HTTP 402). In the first run `vote-3` and `verify` were off the frontier.
+
+| Variant          | Recall | Precision | Quality | False alarms on clean Materials | Price (× today) | Time (× today) | On the frontier |
+| ---------------- | ------ | --------- | ------- | ------------------------------- | --------------- | -------------- | --------------- |
+| `today`          | 79%    | 31%       | 0.424   | 64%                             | 1.00× ($0.0113) | 1.00× (68.4 s) | yes             |
+| `deepseek-flash` | 68%    | 20%       | 0.359   | 91%                             | 0.10×           | 0.03×          | yes             |
+| `qwen3.6-27b`    | 79%    | 50%       | 0.667   | 45%                             | 1.28×           | 0.79×          | yes             |
+| `vote-2`         | 89%    | 49%       | 0.726   | 45%                             | 2.11×           | 2.05×          | yes             |
+
+- **Limit A** (at most today's price and time): keep today's Methodologist. **Limit B** (at most twice): `qwen3.6-27b`. `vote-2` is a little better but costs 2.11× and takes 2.05× the time, so it is outside limit B.
+- **The narrower instructions helped a little.** Today's precision rose from 29% to 31% and the false alarms on clean Materials fell from 75% to 64%, at the same recall. «шаблон» findings fell from 14 to 6 (1 real); «пропуск» has 9 findings, 3 real. «факт» now has 19 findings and 4 real (21% precision, against 38% in the first run).
+- **`qwen3.6-27b` is the best choice.** Precision 50% against 31%, false alarms 45% against 64%, the same recall, faster (54 s against 68 s), 28% dearer (about $0.003 more for one review). With only the errors of weight 2 or more: recall 85%, precision 55%, false alarms 41% (today 77%, 28%, 65%).
+- **Repeats** are found by the Code Check now: «дубль» recall 100% for every variant.
+
+### Decision models: Jev and Clef 2
+
+They check each claim against the sources and cover «факт» and «добавлено» only. Today is counted over the same kinds. Made-up examples are left out, except in the line «with examples checked». The tuned threshold is tuned and measured on the same 29 Materials, so it is optimistic.
+
+| Variant                     | Threshold | Recall | Precision | False alarms | Price for a Material | Time  |
+| --------------------------- | --------- | ------ | --------- | ------------ | -------------------- | ----- |
+| `today`                     | –         | 71%    | 21%       | 45%          | $0.0113              | 68 s  |
+| `jev`                       | 0.50      | 29%    | 12%       | 32%          | $0.0001              | 0.2 s |
+| `jev` (tuned)               | 0.05      | 29%    | 67%       | 5%           | $0.0001              | 0.2 s |
+| `clef-2`                    | 0.50      | 29%    | 7%        | 45%          | $0.0004              | 0.3 s |
+| `clef-2` (tuned)            | 0.10      | 29%    | 67%       | 5%           | $0.0004              | 0.3 s |
+| `clef-2` (examples checked) | 0.10      | 86%    | 26%       | 23%          | $0.0004              | 0.3 s |
+
+- **They cannot replace the Methodologist.** They raise few false alarms and cost a fraction of a cent, but they miss 7 of 10 errors of their kinds. The other 13 of 19 errors (пропуск, шаблон, простой русский, слиты ракурсы, дубль) are outside what they check.
+- **Clef 2 finds made-up examples.** With the examples checked it found all 3 planted made-up examples (Jev found none), at the cost of 16 false flags among 71 example claims and 5 of 22 clean Materials flagged.
+- The error of `edit-09-wrong-example` («Yo comió paella.») is in no checked claim of either model.
 
 **The paid run was done on 2026-12-17** with `mise run eval:methodologist` on the 26 Materials. It cost about $3.60. Every number below comes from that run. The pairwise «before / after the revision» comparison has no result: one of its model calls hung for 20 minutes, because a model call has no timeout, and the operator stopped the run after every other block was printed.
 
-## What was measured
+## What was measured (first run)
 
 - **The set.** 26 Materials with known errors: 14 for the Digest and 12 for Textbook edits. Some are clean. The files are in `evals/methodologist/cases/`.
 - **The baseline.** The Methodologist that runs today, with one call for each Material. Its model is `Qwen/Qwen3.5-397B-A17B`. Every other variant is compared with it.
@@ -92,7 +125,7 @@ A variant is on the frontier when no other variant is at least as good in qualit
 - **Stop rules.** On the three chains of versions, «two rounds, stop when stuck» reached a version with no important error where today's single round left one, and it stopped after one round when a round did not help. Three chains are too few to decide on; the next request measures it on more.
 - **The set is small.** 19 expected errors in 26 Materials. A difference of one finding moves a kind's recall by 20–50%, so read the kinds as a direction, not as exact numbers.
 
-## The two recommendations
+## The two recommendations (first run)
 
 There are two limits. The limit applies to price and to time for one Material, against the baseline. The owner chooses between them after reading this report.
 
