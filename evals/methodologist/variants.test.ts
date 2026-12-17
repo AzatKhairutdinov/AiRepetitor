@@ -8,7 +8,9 @@ import { type VariantSettings, readVariantSettings } from "./settings.ts";
 import { DECISION_KINDS } from "./threshold.ts";
 import { NOT_CONFIRMED, VARIANTS, isDecisionModel, status } from "./variants.ts";
 
-const digestCase = loadCases().find((c) => c.type === "digest")!;
+// The planted case: its Digest holds the quote of the stand-in finding, and its Sources the proof,
+// so the quote check of the review keeps the finding.
+const digestCase = loadCases().find((c) => c.id === "digest-02-invented-example")!;
 const named = (name: string) => VARIANTS.find((v) => v.name === name)!;
 
 const ALL_SETTINGS: VariantSettings = {
@@ -31,7 +33,7 @@ function standIn() {
     return {
       text: check
         ? '{"confirmed": true}'
-        : '{"passed": false, "errors": [{"kind": "факт", "quote": "viajamos a Perú", "fix": "убрать"}]}',
+        : '{"passed": false, "errors": [{"kind": "факт", "quote": "viajamos a Perú", "sourceQuote": "Ayer comí paella", "fix": "убрать"}]}',
       inputTokens: 1000,
       outputTokens: 200,
       reasoningTokens: 0,

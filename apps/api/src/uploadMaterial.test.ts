@@ -98,6 +98,12 @@ const digest = (about = "Прошедшее время для законченн
 
 const PASSED = JSON.stringify({ passed: true, errors: [] });
 
+/** Quotes of the Digest above; the Methodologist's remarks need quotes that are in the text. */
+const ENDING = "У глаголов на -ar окончание -é";
+const MISTAKE = "Yo hablo ayer";
+/** A remark about the Digest, with a quote of the Source text («Lección 1. Hablé.»). */
+const fact = (quote: string) => ({ kind: "факт", quote, sourceQuote: "Hablé", fix: "Уберите." });
+
 /** A Textbook edit with nothing to add. */
 const EMPTY_EDIT = JSON.stringify({
   createTopics: [],
@@ -1193,9 +1199,7 @@ describe("Обработка", () => {
   });
 
   it("runs a revision round when the Methodologist finds an error", async () => {
-    models.queued.reviewDigest = [
-      JSON.stringify({ passed: false, errors: [{ kind: "факт", quote: "-é", fix: "Уберите." }] }),
-    ];
+    models.queued.reviewDigest = [JSON.stringify({ passed: false, errors: [fact(ENDING)] })];
     const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     await work();
@@ -1205,13 +1209,47 @@ describe("Обработка", () => {
     expect(models.calls.filter((r) => r === "reviewDigest")).toHaveLength(2);
   });
 
+  it("passes the review and runs no revision round when no quote of the remarks is found", async () => {
+    const invented = {
+      kind: "факт",
+      quote: "Глагол меняется всегда",
+      sourceQuote: "Hablé",
+      fix: "x",
+    };
+    models.queued.reviewDigest = [JSON.stringify({ passed: false, errors: [invented] })];
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    expect(models.calls.filter((r) => r === "revise")).toHaveLength(0);
+    expect(models.calls.filter((r) => r === "reviewDigest")).toHaveLength(1);
+    // The Check Report lists the dropped remark; the stored version holds none.
+    const report = await env.DB.prepare(
+      "SELECT passed, findings FROM check_report WHERE material_id = ? AND kind = 'methodologist'",
+    )
+      .bind(materialId)
+      .first<{ passed: number; findings: string }>();
+    expect(report?.passed).toBe(1);
+    expect(JSON.parse(report!.findings)).toMatchObject({
+      errors: [],
+      dropped: [{ ...invented, reason: "text quote not found" }],
+    });
+    const version = await env.DB.prepare(
+      "SELECT errors, score FROM processing_version WHERE material_id = ? AND flow = 'digest'",
+    )
+      .bind(materialId)
+      .first<{ errors: string; score: number }>();
+    expect(JSON.parse(version!.errors)).toEqual([]);
+    expect(version?.score).toBe(0);
+  });
+
   it("saves the first version when the revision made it worse", async () => {
-    const fact = (quote: string) => ({ kind: "факт", quote, fix: "Уберите." });
     models.queued.digest = [digest("Прошедшее время для законченных действий, первый заход.")];
     models.queued.revise = [digest("Прошедшее время для законченных действий, второй заход.")];
     models.queued.reviewDigest = [
-      JSON.stringify({ passed: false, errors: [fact("-é")] }),
-      JSON.stringify({ passed: false, errors: [fact("-é"), fact("ayer")] }),
+      JSON.stringify({ passed: false, errors: [fact(ENDING)] }),
+      JSON.stringify({ passed: false, errors: [fact(ENDING), fact(MISTAKE)] }),
     ];
     const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
@@ -1236,8 +1274,8 @@ describe("Обработка", () => {
     models.queued.digest = [digest("Прошедшее время для законченных действий, первый заход.")];
     models.queued.revise = [digest("Прошедшее время для законченных действий, второй заход.")];
     models.queued.reviewDigest = [
-      JSON.stringify({ passed: false, errors: [{ kind: "факт", quote: "-é", fix: "Уберите." }] }),
-      JSON.stringify({ passed: false, errors: [{ kind: "факт", quote: "ayer", fix: "Уберите." }] }),
+      JSON.stringify({ passed: false, errors: [fact(ENDING)] }),
+      JSON.stringify({ passed: false, errors: [fact(MISTAKE)] }),
     ];
     const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
@@ -1252,13 +1290,12 @@ describe("Обработка", () => {
   });
 
   describe("versions of a Processing", () => {
-    const fact = (quote: string) => ({ kind: "факт", quote, fix: "Уберите." });
     const worseRevision = async () => {
       models.queued.digest = [digest("Прошедшее время для законченных действий, первый заход.")];
       models.queued.revise = [digest("Прошедшее время для законченных действий, второй заход.")];
       models.queued.reviewDigest = [
-        JSON.stringify({ passed: false, errors: [fact("-é")] }),
-        JSON.stringify({ passed: false, errors: [fact("-é"), fact("ayer")] }),
+        JSON.stringify({ passed: false, errors: [fact(ENDING)] }),
+        JSON.stringify({ passed: false, errors: [fact(ENDING), fact(MISTAKE)] }),
       ];
       const learner = await signUp({ team: true });
       const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
@@ -1832,7 +1869,14 @@ const firstEdit = edit({
 });
 const NOT_ACCEPTED = JSON.stringify({
   passed: false,
-  errors: [{ kind: "добавлено", quote: "Окончания", fix: "Уберите то, чего нет в Конспекте." }],
+  errors: [
+    {
+      kind: "добавлено",
+      quote: "Окончания",
+      absent: true,
+      fix: "Уберите то, чего нет в Конспекте.",
+    },
+  ],
 });
 
 const textbookOf = (learner: Learner, profileId: string) =>

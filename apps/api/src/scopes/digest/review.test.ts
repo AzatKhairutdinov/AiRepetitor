@@ -1,7 +1,15 @@
+import type { ReviewError } from "@airepetitor/flows";
 import { describe, expect, it } from "vitest";
 import type { Digest } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
-import { DIGEST_KINDS, type DigestReviewInput, digestReviewMessages, readReview } from "./index.ts";
+import {
+  DIGEST_KINDS,
+  type DigestReviewInput,
+  digestReviewMessages,
+  proveReview,
+  readReview,
+  remarksFromReport,
+} from "./index.ts";
 
 const digest: Digest = { about: "Про времена.", map: [], blocks: [], mistakes: [], words: [] };
 const sources = [{ fileName: "lesson.txt", text: "  Present Simple.  " }];
@@ -51,5 +59,61 @@ describe("readReview with the Digest kinds", () => {
       DIGEST_KINDS,
     );
     expect(review).toEqual({ passed: false, errors: [{ kind: "факт", quote: "a", fix: "b" }] });
+  });
+});
+
+describe("readReview and the proof of a finding", () => {
+  it("reads the source quote and the mark «absent» of a finding", () => {
+    const review = readReview(
+      {
+        passed: false,
+        errors: [
+          { kind: "пропуск", quote: "a", sourceQuote: "s", fix: "b" },
+          { kind: "факт", quote: "c", sourceQuote: 5, absent: "yes", fix: "d" },
+        ],
+      },
+      DIGEST_KINDS,
+    );
+    expect(review.errors).toEqual([
+      { kind: "пропуск", quote: "a", sourceQuote: "s", fix: "b" },
+      { kind: "факт", quote: "c", fix: "d" },
+    ]);
+  });
+});
+
+describe("proveReview", () => {
+  const subject = {
+    text: "Present Simple для привычек.",
+    sources: ["Present Simple is for habits."],
+  };
+  const found: ReviewError = { kind: "шаблон", quote: "Present Simple для привычек", fix: "x" };
+  const lost: ReviewError = { kind: "шаблон", quote: "Past Simple для привычек", fix: "y" };
+
+  it("keeps the findings with proof and lists the others as dropped", () => {
+    expect(proveReview({ errors: [found, lost] }, subject)).toEqual({
+      passed: false,
+      errors: [found],
+      dropped: [{ ...lost, reason: "text quote not found" }],
+    });
+  });
+
+  it("passes the review when every finding is dropped, so no revision round starts", () => {
+    const review = proveReview({ errors: [lost] }, subject);
+    expect(review).toMatchObject({ passed: true, errors: [] });
+    expect(review.dropped).toHaveLength(1);
+  });
+});
+
+describe("remarksFromReport", () => {
+  it("shows the source quote next to the quote of the text", () => {
+    expect(
+      remarksFromReport([
+        { kind: "пропуск", quote: "Блок «Отрицание»", sourceQuote: "did not", fix: "Добавьте." },
+        { kind: "шаблон", quote: "Она не дома", fix: "Переведите." },
+      ]),
+    ).toEqual([
+      "[пропуск] «Блок «Отрицание»» (исходник: «did not») — Добавьте.",
+      "[шаблон] «Она не дома» — Переведите.",
+    ]);
   });
 });

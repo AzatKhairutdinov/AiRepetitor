@@ -1,4 +1,5 @@
 export { digestText, tableLines } from "./digest.ts";
+export { PROOF_THRESHOLD, type ProofText, proofText, quoteFound } from "./proof.ts";
 export { ask, fill } from "./context.ts";
 export {
   DIGEST_KINDS,
@@ -6,6 +7,7 @@ export {
   METHODOLOGIST_MAX_TOKENS,
   checkDraft,
   digestReviewMessages,
+  proveReview,
   readReview,
   reviewDigest,
   saveReport,

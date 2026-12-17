@@ -5,12 +5,20 @@ import {
   DIGEST_KINDS,
   METHODOLOGIST_MAX_TOKENS,
   digestReviewMessages,
+  digestText,
 } from "../../apps/api/src/scopes/digest/index.ts";
 import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
 import { checkEdit } from "../../apps/api/src/scopes/textbook/index.ts";
 import { type MethodologistCase, loadCases } from "./case.ts";
 import { isMatch } from "./metrics.ts";
-import { caseMessages, caseModel, codeRepeats, reviewCase, textbookView } from "./methodologist.ts";
+import {
+  caseMessages,
+  caseModel,
+  codeRepeats,
+  proofSubject,
+  reviewCase,
+  textbookView,
+} from "./methodologist.ts";
 
 const cases = loadCases();
 const first = <T extends MethodologistCase["type"]>(type: T) =>
@@ -138,13 +146,15 @@ describe("reviewCase", () => {
     outputTokens: 1500,
     reasoningTokens: 0,
   });
+  const review = (errors: unknown[]) => JSON.stringify({ passed: errors.length === 0, errors });
+  const editCase = first("textbookEdit");
 
   it("calls the model with the real messages and options, and returns findings, tokens, time and price", async () => {
     let seen: unknown[] = [];
     const result = await reviewCase(digestCase, "key-1", async (...args) => {
       seen = args;
       return answer(
-        '```json\n{"passed": false, "errors": [{"kind": "факт", "quote": "viajamos a Perú", "fix": "убрать"}, {"kind": "не тот вид", "quote": "x", "fix": "y"}]}\n```',
+        '```json\n{"passed": false, "errors": [{"kind": "шаблон", "quote": "Ayer comí paella.", "fix": "убрать"}, {"kind": "не тот вид", "quote": "x", "fix": "y"}]}\n```',
       )();
     });
     expect(seen).toEqual([
@@ -159,7 +169,8 @@ describe("reviewCase", () => {
     expect(result.caseId).toBe(digestCase.id);
     // `readReview` drops a kind that the prompt does not name, and the fix is not a metric.
     expect(DIGEST_KINDS.has("не тот вид" as never)).toBe(false);
-    expect(result.findings).toEqual([{ kind: "факт", quote: "viajamos a Perú" }]);
+    expect(result.findings).toEqual([{ kind: "шаблон", quote: "Ayer comí paella." }]);
+    expect(result.dropped).toEqual([]);
     expect(result.calls).toHaveLength(1);
     expect(result.calls[0]).toMatchObject({
       inputTokens: 4000,
@@ -170,8 +181,9 @@ describe("reviewCase", () => {
   });
 
   it("returns no finding for a clean answer", async () => {
-    const result = await reviewCase(digestCase, "k", answer('{"passed": true, "errors": []}'));
+    const result = await reviewCase(digestCase, "k", answer(review([])));
     expect(result.findings).toEqual([]);
+    expect(result.dropped).toEqual([]);
   });
 
   it("fails, as the real Methodologist does, on an answer it cannot read", async () => {
@@ -179,5 +191,97 @@ describe("reviewCase", () => {
     await expect(reviewCase(digestCase, "k", answer('{"errors": []}'))).rejects.toThrow(
       "passed is not a boolean",
     );
+  });
+
+  it("drops a finding whose quote is not in the Digest, and lists it with its reason", async () => {
+    const result = await reviewCase(
+      digestCase,
+      "k",
+      answer(
+        review([
+          { kind: "шаблон", quote: "Ayer comí paella.", fix: "a" },
+          { kind: "шаблон", quote: "Mañana viajamos a Perú con amigos", fix: "b" },
+          { kind: "факт", quote: "Ayer comí paella.", fix: "c" },
+          {
+            kind: "факт",
+            quote: "Ayer comí paella.",
+            sourceQuote: "Ayer cenamos pizza en Roma con todos",
+            fix: "d",
+          },
+        ]),
+      ),
+    );
+    expect(result.findings).toEqual([{ kind: "шаблон", quote: "Ayer comí paella." }]);
+    expect(result.dropped).toEqual([
+      {
+        kind: "шаблон",
+        quote: "Mañana viajamos a Perú con amigos",
+        reason: "text quote not found",
+      },
+      { kind: "факт", quote: "Ayer comí paella.", reason: "no quote given" },
+      {
+        kind: "факт",
+        quote: "Ayer comí paella.",
+        sourceQuote: "Ayer cenamos pizza en Roma con todos",
+        reason: "source quote not found",
+      },
+    ]);
+  });
+
+  it("counts a «пропуск» by its source quote, which the reference cases place in the Source texts", async () => {
+    const sourceQuote = "Ударение в формах yo и él/ella падает на последний слог";
+    const result = await reviewCase(
+      digestCase,
+      "k",
+      answer(
+        review([
+          {
+            kind: "пропуск",
+            quote: "Эта форма называет законченное действие в прошлом.",
+            sourceQuote,
+            fix: "добавить",
+          },
+        ]),
+      ),
+    );
+    expect(result.findings).toEqual([{ kind: "пропуск", quote: sourceQuote }]);
+    expect(result.dropped).toEqual([]);
+  });
+
+  it("checks the quotes of an edit case in the edit text", async () => {
+    const title = editCase.edit.createEntries[0]!.title;
+    const result = await reviewCase(
+      editCase,
+      "k",
+      answer(
+        review([
+          // «простой русский» is a kind of the edit review and needs no Source quote.
+          { kind: "простой русский", quote: title, fix: "a" },
+          { kind: "простой русский", quote: "Mañana viajamos a Perú con amigos", fix: "b" },
+        ]),
+      ),
+    );
+    expect(result.findings).toEqual([{ kind: "простой русский", quote: title }]);
+    expect(result.dropped?.map((d) => d.reason)).toEqual(["text quote not found"]);
+  });
+});
+
+describe("proofSubject", () => {
+  it("holds the Digest and each Source text of a Digest case", () => {
+    const subject = proofSubject(digestCase);
+    expect(subject.text).toBe(digestText(digestCase.digest));
+    expect(subject.sources).toEqual(digestCase.sources.map((s) => s.text));
+  });
+
+  it("holds the edit text and the Digest of an edit case, and the earlier Digest when there is one", () => {
+    const edits = cases.filter((c) => c.type === "textbookEdit");
+    expect(edits.some((c) => c.previousDigest)).toBe(true);
+    for (const c of edits) {
+      const subject = proofSubject(c);
+      for (const e of c.edit.createEntries) expect(subject.text, c.id).toContain(e.title);
+      expect(subject.sources, c.id).toEqual(
+        [c.digest, ...(c.previousDigest ? [c.previousDigest] : [])].map(digestText),
+      );
+    }
   });
 });
