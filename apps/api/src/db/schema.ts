@@ -230,6 +230,43 @@ export const checkReport = sqliteTable("check_report", {
     .notNull(),
 });
 
+/**
+ * A version of one Processing that the Methodologist reviewed: the draft (round 0) or the draft
+ * after a revision round. The row id is derived from the run, the flow and the round, so a repeated
+ * step writes it once. Shown to the Team only.
+ */
+export const processingVersion = sqliteTable(
+  "processing_version",
+  {
+    id: text("id").primaryKey(),
+    materialId: text("material_id")
+      .notNull()
+      .references(() => material.id, { onDelete: "cascade" }),
+    /** One run of one flow: the Material's Workflow run and the flow's step prefix. */
+    run: text("run").notNull(),
+    /** digest | textbook (ProcessingFlow of the contract). */
+    flow: text("flow", { enum: ["digest", "textbook"] }).notNull(),
+    /** Revision round the version belongs to (0 before any revision). */
+    round: integer("round").notNull(),
+    /** JSON: the Digest or the Textbook edit as it was reviewed. */
+    content: text("content").notNull(),
+    /** JSON ReviewError[]: the Methodologist's findings. */
+    errors: text("errors").notNull(),
+    /** JSON string[]: the Code Check violations that were left. */
+    violations: text("violations").notNull(),
+    /** Weighted error score (content/weights.yaml); the lower the better. */
+    score: integer("score").notNull(),
+    /** The Methodologist found no error. */
+    accepted: integer("accepted", { mode: "boolean" }).notNull(),
+    /** The version that was saved or applied. */
+    chosen: integer("chosen", { mode: "boolean" }).notNull().default(false),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [index("processing_version_material_idx").on(table.materialId)],
+);
+
 /** One Message in the Chat of a Material. The id is derived from the flow step, so a replay writes it once. */
 export const message = sqliteTable(
   "message",

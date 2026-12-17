@@ -298,6 +298,7 @@ export const COSTS: MaterialCostList = {
           createdAt: "2026-03-14T09:36:10Z",
         },
       ],
+      versions: [],
     },
     {
       materialId: "m2",
@@ -305,6 +306,7 @@ export const COSTS: MaterialCostList = {
       costMicroUsd: 1_000,
       steps: [],
       calls: [],
+      versions: [],
     },
   ],
 };

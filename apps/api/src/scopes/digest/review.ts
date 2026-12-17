@@ -9,6 +9,8 @@ import {
 import { drizzle } from "drizzle-orm/d1";
 import type { Digest } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { checkReport } from "../../db/schema.ts";
+import { flowRunId } from "../../shared/instanceId.ts";
+import { type VersionRecord, saveVersionStatement } from "./versions.ts";
 import { digestText, runCodeChecks } from "./digest.ts";
 import type { Env } from "../../shared/env.ts";
 import { parseJson } from "../../shared/models/chat.ts";
@@ -35,13 +37,18 @@ export function readReview(
   return { passed: errors.length === 0, errors };
 }
 
+/** Stores a Check Report; with a reviewed version, the version goes in the same D1 batch. */
 export async function saveReport(
   env: Env,
   report: { materialId: string; kind: string; round: number; passed: boolean; findings: unknown },
+  version?: VersionRecord,
 ) {
-  await drizzle(env.DB)
+  const d = drizzle(env.DB);
+  const insert = d
     .insert(checkReport)
     .values({ id: crypto.randomUUID(), ...report, findings: JSON.stringify(report.findings) });
+  if (version) await d.batch([insert, saveVersionStatement(d, version)]);
+  else await insert;
 }
 
 /** Code Checks of the current draft. */
@@ -63,13 +70,17 @@ export async function checkDraft(
   return { type: "CHECKED", violations };
 }
 
-/** The Methodologist checks the draft, as plain text, against the Source texts of this Material. */
+/**
+ * The Methodologist checks the draft, as plain text, against the Source texts of this Material.
+ * `flowKey` names this run of the Digest flow; the reviewed draft is stored as a version of it.
+ */
 export async function reviewDigest(
   env: Env,
   materialId: string,
   draft: Digest,
   round: number,
   violations: string[],
+  flowKey: string,
 ): Promise<MaterialDigestEvent> {
   const input = await loadInput(env, materialId);
   try {
@@ -100,13 +111,27 @@ export async function reviewDigest(
     );
     const review = readReview(parseJson(answer), new Set(DIGEST_KINDS));
     const score = errorScore(review.errors, violations.length, input.playbook.weights.digest);
-    await saveReport(env, {
-      materialId,
-      kind: "methodologist",
-      round,
-      passed: review.passed,
-      findings: { errors: review.errors, codeViolations: violations },
-    });
+    await saveReport(
+      env,
+      {
+        materialId,
+        kind: "methodologist",
+        round,
+        passed: review.passed,
+        findings: { errors: review.errors, codeViolations: violations },
+      },
+      {
+        materialId,
+        run: flowRunId(materialId, input.runId, flowKey),
+        flow: "digest",
+        round,
+        content: draft,
+        errors: review.errors,
+        violations,
+        score,
+        accepted: review.passed,
+      },
+    );
     return { type: "REVIEWED", ...review, score };
   } catch (error) {
     console.error("Methodologist could not review the digest", materialId, error);

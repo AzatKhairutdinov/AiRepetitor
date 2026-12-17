@@ -25,3 +25,10 @@ export async function processingInstance(env: Env, materialId: string) {
 /** The Material's run when its stored id is known already (a caller that read the row). */
 export const runInstance = (env: Env, materialId: string, runId: string | null) =>
   env.PROCESSING.get(runId ?? instanceId(materialId));
+
+/**
+ * The id of one run of a child flow (a Digest or a Textbook edit): the Material's Workflow run and
+ * the flow's key. A Material that was processed again has another run, so its keys do not repeat.
+ */
+export const flowRunId = (materialId: string, runId: string | null, flowKey: string) =>
+  `${runId ?? instanceId(materialId)}:${flowKey}`;

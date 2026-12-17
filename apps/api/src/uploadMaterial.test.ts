@@ -26,6 +26,7 @@ import {
   takeTextbookTurn,
 } from "./scopes/orchestration/index.ts";
 import { purgeOriginals } from "./scopes/lifecycle/index.ts";
+import { saveReport } from "./scopes/digest/index.ts";
 
 const randomValue = () => `${crypto.randomUUID()}${crypto.randomUUID()}`;
 const ORIGIN = "http://localhost";
@@ -1250,6 +1251,88 @@ describe("Обработка", () => {
     );
   });
 
+  describe("versions of a Processing", () => {
+    const fact = (quote: string) => ({ kind: "факт", quote, fix: "Уберите." });
+    const worseRevision = async () => {
+      models.queued.digest = [digest("Прошедшее время для законченных действий, первый заход.")];
+      models.queued.revise = [digest("Прошедшее время для законченных действий, второй заход.")];
+      models.queued.reviewDigest = [
+        JSON.stringify({ passed: false, errors: [fact("-é")] }),
+        JSON.stringify({ passed: false, errors: [fact("-é"), fact("ayer")] }),
+      ];
+      const learner = await signUp({ team: true });
+      const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+      await work();
+      return { learner, materialId };
+    };
+    const versionCount = async (materialId: string) =>
+      (
+        await env.DB.prepare("SELECT count(*) AS n FROM processing_version WHERE material_id = ?")
+          .bind(materialId)
+          .first<{ n: number }>()
+      )?.n;
+
+    it("stores each reviewed Digest with its score and marks the saved one, for the Team", async () => {
+      const { learner, materialId } = await worseRevision();
+
+      const { items } = await learner.json<MaterialCostList>("/team/costs");
+      const cost = items.find((m) => m.materialId === materialId)!;
+      expect(cost.versions.filter((v) => v.flow === "digest")).toEqual([
+        { flow: "digest", round: 0, score: 5, accepted: false, chosen: true },
+        { flow: "digest", round: 1, score: 10, accepted: false, chosen: false },
+      ]);
+    });
+
+    it("stores one version for a review step that runs twice, and none for a Material without any", async () => {
+      const { learner, materialId } = await worseRevision();
+      const before = await versionCount(materialId);
+      const stored = await env.DB.prepare(
+        "SELECT run, content, errors, violations, score FROM processing_version WHERE material_id = ? AND round = 0 AND flow = 'digest'",
+      )
+        .bind(materialId)
+        .first<{
+          run: string;
+          content: string;
+          errors: string;
+          violations: string;
+          score: number;
+        }>();
+
+      await saveReport(
+        env,
+        { materialId, kind: "methodologist", round: 0, passed: false, findings: {} },
+        {
+          materialId,
+          run: stored!.run,
+          flow: "digest",
+          round: 0,
+          content: JSON.parse(stored!.content),
+          errors: JSON.parse(stored!.errors),
+          violations: JSON.parse(stored!.violations),
+          score: stored!.score,
+          accepted: false,
+        },
+      );
+      expect(await versionCount(materialId)).toBe(before);
+
+      await env.DB.prepare("DELETE FROM processing_version WHERE material_id = ?")
+        .bind(materialId)
+        .run();
+      const { items } = await learner.json<MaterialCostList>("/team/costs");
+      expect(items.find((m) => m.materialId === materialId)!.versions).toEqual([]);
+    });
+
+    it("deletes the versions with the Material", async () => {
+      const { learner, materialId } = await worseRevision();
+      expect(await versionCount(materialId)).toBeGreaterThan(0);
+
+      expect((await learner.call(`/materials/${materialId}`, { method: "DELETE" })).status).toBe(
+        204,
+      );
+      expect(await versionCount(materialId)).toBe(0);
+    });
+  });
+
   it("goes on with the Sources that were read when some fail", async () => {
     const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["good.txt", "bad.txt"]);
@@ -1928,6 +2011,38 @@ describe("Учебник", () => {
     expect((await materialOf(learner, first)).textbookStatus).toBe("done");
     expect(models.calls.filter((r) => r === "digest")).toHaveLength(digests);
     expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
+  });
+
+  it("stores every reviewed Textbook edit, and marks none while no edit is accepted", async () => {
+    models.queued.textbookEdit = [firstEdit, firstEdit];
+    models.queued.reviewTextbookEdit = [NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED];
+    models.queued.textbookRevise = [firstEdit, firstEdit];
+    const learner = await signUp({ team: true });
+    const materialId = await upload(learner, await profileOf(learner), ["one.txt"]);
+    await work();
+
+    const { items } = await learner.json<MaterialCostList>("/team/costs");
+    const versions = items.find((m) => m.materialId === materialId)!.versions;
+    expect(versions.filter((v) => v.flow === "digest")).toEqual([
+      { flow: "digest", round: 0, score: 0, accepted: true, chosen: true },
+    ]);
+    // The latest run only: the Textbook edit ran again by itself, with the same two rounds.
+    expect(versions.filter((v) => v.flow === "textbook")).toEqual([
+      { flow: "textbook", round: 0, score: 5, accepted: false, chosen: false },
+      { flow: "textbook", round: 1, score: 5, accepted: false, chosen: false },
+    ]);
+  });
+
+  it("marks the applied Textbook edit as chosen", async () => {
+    models.queued.textbookEdit = [firstEdit];
+    const learner = await signUp({ team: true });
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+
+    const { items } = await learner.json<MaterialCostList>("/team/costs");
+    expect(
+      items.find((m) => m.materialId === materialId)!.versions.filter((v) => v.flow === "textbook"),
+    ).toEqual([{ flow: "textbook", round: 0, score: 0, accepted: true, chosen: true }]);
   });
 
   it("makes no more D1 round trips than the limit from signing up to the finished Textbook", async () => {

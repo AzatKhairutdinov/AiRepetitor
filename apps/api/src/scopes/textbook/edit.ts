@@ -40,13 +40,17 @@ import {
   fill,
   readReview,
   saveReport,
+  versionId,
 } from "../digest/index.ts";
+import { flowRunId } from "../../shared/instanceId.ts";
 
 interface EditInput {
   materialId: string;
   profileId: string;
   edition: string;
   language: string;
+  /** The Material's Workflow run, which tells one Processing's versions from another's. */
+  runId: string | null;
   playbook: Playbook;
   digest: Digest;
   /** The Digest whose edit is in the Textbook now, when the Material is processed again. */
@@ -90,6 +94,7 @@ async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
     profileId: row.material.profileId,
     edition,
     language: languageName(row.language as LanguageCode),
+    runId: row.material.processingRunId,
     playbook,
     digest: JSON.parse(stored.digest) as Digest,
     previous: edited?.digest ? (JSON.parse(edited.digest) as Digest) : null,
@@ -199,13 +204,17 @@ export async function checkEditStep(
   return { type: "CHECKED", violations };
 }
 
-/** The Methodologist compares the edit with the Digest, which is already checked. */
+/**
+ * The Methodologist compares the edit with the Digest, which is already checked. `flowKey` names
+ * this run of the Textbook flow; the reviewed edit is stored as a version of it.
+ */
 export async function reviewEdit(
   env: Env,
   materialId: string,
   edit: TextbookEdit,
   round: number,
   violations: string[],
+  flowKey: string,
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
   try {
@@ -235,13 +244,27 @@ export async function reviewEdit(
     );
     const review = readReview(parseJson(answer), new Set(EDIT_KINDS));
     const score = errorScore(review.errors, violations.length, input.playbook.weights.textbook);
-    await saveReport(env, {
-      materialId,
-      kind: "textbookMethodologist",
-      round,
-      passed: review.passed,
-      findings: { errors: review.errors, codeViolations: violations },
-    });
+    await saveReport(
+      env,
+      {
+        materialId,
+        kind: "textbookMethodologist",
+        round,
+        passed: review.passed,
+        findings: { errors: review.errors, codeViolations: violations },
+      },
+      {
+        materialId,
+        run: flowRunId(materialId, input.runId, flowKey),
+        flow: "textbook",
+        round,
+        content: edit,
+        errors: review.errors,
+        violations,
+        score,
+        accepted: review.passed,
+      },
+    );
     return { type: "REVIEWED", ...review, score };
   } catch (error) {
     console.error("Methodologist could not review the Textbook edit", materialId, error);
@@ -249,14 +272,22 @@ export async function reviewEdit(
   }
 }
 
-/** Applies the accepted edit at once; the event names the Entries it touched, for the Chat. */
+/**
+ * Applies the best accepted edit; the event names the Entries it touched, for the Chat. The
+ * edit's version is marked as chosen in the batch of the edit. `flowKey` is the one of its review.
+ */
 export async function applyEditStep(
   env: Env,
   materialId: string,
-  edit: TextbookEdit,
-  applyKey: string,
+  best: { round: number; edit: TextbookEdit },
+  flowKey: string,
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
-  const touched = await applyEdit(env, input.view, edit, { ...input, applyKey });
+  const run = flowRunId(materialId, input.runId, flowKey);
+  const touched = await applyEdit(env, input.view, best.edit, {
+    ...input,
+    applyKey: flowKey,
+    chosenVersion: versionId(run, "textbook", best.round),
+  });
   return { type: "SAVED", touched };
 }
