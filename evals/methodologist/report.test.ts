@@ -7,6 +7,7 @@ import { PRICE_UNKNOWN, type VariantRun, analyze, computeMetrics } from "./metri
 import {
   findingsFile,
   formatComparison,
+  formatDecisionModel,
   formatPairwise,
   formatReport,
   formatStopRules,
@@ -18,6 +19,7 @@ import {
   metricsAtThreshold,
   pairwiseMetrics,
 } from "./scoring.ts";
+import { DECISION_KINDS, decisionResult } from "./threshold.ts";
 
 const recorded = (name: string) =>
   JSON.parse(
@@ -80,6 +82,114 @@ describe("formatComparison", () => {
   it("gives the answer for each limit", () => {
     expect(text).toContain("Limit A (price and time at most 1.0× today): tuned");
     expect(text).toContain("Limit B (price and time at most 2.0× today): ");
+  });
+});
+
+describe("formatDecisionModel", () => {
+  const model = (name: string) =>
+    formatDecisionModel(decisionResult(cases, recorded("today"), recorded(name), DECISION_KINDS));
+  const jev = model("jev");
+
+  it("names the variant and the kinds it covers", () => {
+    expect(jev.split("\n")[0]).toBe("jev over the kinds it covers: факт, добавлено");
+  });
+
+  it("says that the group «example» is out of the numbers, and that today has the same kinds", () => {
+    expect(jev).toContain(
+      "Findings of the group «example» are not counted, except in the line «with examples checked».",
+    );
+    expect(jev).toContain("Today is counted over the same kinds.");
+  });
+
+  it("shows recall, precision and false alarms of today, at 0.50 and at the tuned threshold", () => {
+    expect(jev).toMatch(/^variant\s+threshold\s+recall\s+precision\s+false alarms$/m);
+    expect(jev).toMatch(/^today\s+–\s+86%\s+100%\s+0%$/m);
+    expect(jev).toMatch(/^jev\s+0\.50\s+43%\s+100%\s+0%$/m);
+    expect(jev).toMatch(/^jev \(tuned\)\s+0\.25\s+43%\s+100%\s+0%$/m);
+  });
+
+  it("shows price and time as multiples of today over the whole set", () => {
+    // 126 to 1800 millionths of a dollar for a Material against 3000 of today; 1.0 s against 2.0 s.
+    expect(jev).toMatch(
+      /^Price for a Material: \$0\.0001 \(0\.05× today\); time: 1\.0 s \(0\.50× today\)$/m,
+    );
+    expect(model("clef-2")).toMatch(/\(0\.27× today\); time: 0\.7 s \(0\.36× today\)/);
+  });
+
+  it("says that the tuned threshold is optimistic, with the number of Materials and claims", () => {
+    expect(jev).toContain("The tuned threshold is optimistic");
+    expect(jev).toContain(`on the same ${cases.length} Materials`);
+    expect(jev).toMatch(/accuracy 100% over \d+ claims/);
+  });
+
+  it("shows «price unknown» and no multiple when the price of a call is unknown", () => {
+    const run = recorded("jev");
+    const unknown = {
+      ...run,
+      results: run.results.map((r) => ({
+        ...r,
+        calls: r.calls.map((call) => ({ ...call, costMicroUsd: null })),
+      })),
+    };
+    const text = formatDecisionModel(
+      decisionResult(cases, recorded("today"), unknown, DECISION_KINDS),
+    );
+    expect(text).toContain(`Price for a Material: ${PRICE_UNKNOWN} (– today)`);
+    expect(text).not.toContain("$0.0000");
+  });
+
+  it("is a block of its own: the table of the variants side by side has no row for it", () => {
+    const analysis = analyze(cases, recorded("today"), [recorded("tuned")]);
+    const table = formatComparison(analysis);
+    expect(table).not.toMatch(/^jev\s/m);
+    expect(analysis.frontier).not.toContain("jev");
+    expect(jev).not.toMatch(/frontier|Limit [AB]/);
+  });
+});
+
+describe("formatDecisionModel: examples checked and what stays with the Methodologist", () => {
+  const block = (name: string) =>
+    formatDecisionModel(decisionResult(cases, recorded("today"), recorded(name), DECISION_KINDS));
+  const jev = block("jev");
+
+  it("adds a second line with the same threshold as the tuned one", () => {
+    expect(jev).toMatch(/^jev \(tuned\)\s+0\.25\s/m);
+    expect(jev).toMatch(/^jev \(with examples checked\)\s+0\.25\s+\d+%\s+\d+%\s+\d+%$/m);
+    expect(jev).toContain(
+      "the same threshold 0.25, tuned on the main group only, serves both lines",
+    );
+  });
+
+  it("gives the planted example errors that the check finds, case by case", () => {
+    expect(jev).toMatch(
+      /^Planted example errors found: \d of 3 \(digest-02-invented-example: (found|missed), digest-13-invented-example-and-missed-rule: (found|missed), edit-04-invented-example: (found|missed)\)$/m,
+    );
+  });
+
+  it("gives the false alarms that the examples cost", () => {
+    expect(jev).toMatch(
+      /^False alarms of the examples: \d+ of \d+ example claims are below the threshold, \d+ of them match no expected error; clean Materials with a finding: \d+ of \d+ without the examples, \d+ of \d+ with them$/m,
+    );
+  });
+
+  it("does not change the lines of the main numbers", () => {
+    expect(jev).toMatch(/^today\s+–\s+86%\s+100%\s+0%$/m);
+    expect(jev).toMatch(/^jev\s+0\.50\s+43%\s+100%\s+0%$/m);
+    expect(jev).toMatch(/^jev \(tuned\)\s+0\.25\s+43%\s+100%\s+0%$/m);
+  });
+
+  it("has a part «What stays with the Methodologist» with the five kinds the variant does not cover", () => {
+    const part = jev.slice(jev.indexOf("What stays with the Methodologist"));
+    expect(part).toMatch(/^\d+ of \d+ expected errors\./m);
+    expect(part).toMatch(/^kind\s+expected\s+Materials$/m);
+    for (const kind of ["пропуск", "шаблон", "простой русский", "слиты ракурсы", "дубль"])
+      expect(part).toMatch(new RegExp(`^${kind}\\s+\\d+\\s+\\S`, "m"));
+    expect(part).toContain("Errors of the covered kinds that no checked claim overlaps:");
+  });
+
+  it("is in the block of each decision model", () => {
+    expect(block("clef-2")).toContain("What stays with the Methodologist");
+    expect(block("clef-2")).toContain("clef-2 (with examples checked)");
   });
 });
 
