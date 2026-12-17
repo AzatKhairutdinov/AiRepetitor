@@ -1,1 +1,1 @@
-export { type Playbook, fixCurrentEdition, loadPlaybook } from "./playbook.ts";
+export { type Playbook, embeddedPlaybook, fixCurrentEdition, loadPlaybook } from "./playbook.ts";

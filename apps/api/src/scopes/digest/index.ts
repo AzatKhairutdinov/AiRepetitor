@@ -1,8 +1,11 @@
 export { digestText, tableLines } from "./digest.ts";
 export { ask, fill } from "./context.ts";
 export {
+  DIGEST_KINDS,
+  type DigestReviewInput,
   METHODOLOGIST_MAX_TOKENS,
   checkDraft,
+  digestReviewMessages,
   readReview,
   reviewDigest,
   saveReport,

@@ -1,7 +1,12 @@
 // Steps of «Правка Учебника». The Tutor and the Methodologist read only the new Digest, the outline
 // of the Textbook and the touched Entries: never the Source texts. Each step returns the event for
 // the machine; a model that does not answer becomes MODEL_FAILED.
-import { EDIT_KINDS, type TextbookEditEvent, errorScore } from "@airepetitor/flows";
+import {
+  EDIT_KINDS as EDIT_KIND_LIST,
+  type ReviewError,
+  type TextbookEditEvent,
+  errorScore,
+} from "@airepetitor/flows";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type {
@@ -13,7 +18,7 @@ import type {
 import { material, materialDigest, profile, textbookEdit } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { languageName } from "../profiles/index.ts";
-import { parseJson } from "../../shared/models/chat.ts";
+import { type ChatMessage, parseJson } from "../../shared/models/chat.ts";
 import { textbookMethodologistModel } from "../../shared/models/roles.ts";
 import { type Playbook, loadPlaybook } from "../playbook/index.ts";
 import {
@@ -43,6 +48,9 @@ import {
   versionId,
 } from "../digest/index.ts";
 import { flowRunId } from "../../shared/instanceId.ts";
+
+/** Finding kinds of the edit review, as the review and the measurements read them. */
+export const EDIT_KINDS: ReadonlySet<ReviewError["kind"]> = new Set(EDIT_KIND_LIST);
 
 interface EditInput {
   materialId: string;
@@ -112,7 +120,7 @@ const editRules = (p: Playbook) =>
     `# Глоссарий\n\n${p.file("GLOSSARY.md")}`,
   ].join("\n\n");
 
-const system = (input: EditInput, instruction: string) =>
+const system = (input: Pick<EditInput, "playbook" | "language">, instruction: string) =>
   `${fill(input.playbook.file(instruction), input.language)}\n\n${editRules(input.playbook)}`;
 
 /**
@@ -204,6 +212,44 @@ export async function checkEditStep(
   return { type: "CHECKED", violations };
 }
 
+/** What the edit review reads: the real Methodologist and the measurements get the same messages. */
+export interface EditReviewInput {
+  materialId: string;
+  playbook: Playbook;
+  /** The Profile's language, as the Playbook files name it. */
+  language: string;
+  /** The new Digest. */
+  digest: Digest;
+  /** The Digest whose edit is in the Textbook now, when the Material is processed again. */
+  previous: Digest | null;
+  view: TextbookView;
+  titles: Record<TextbookSectionKey, string>;
+  edit: TextbookEdit;
+  /** The Code Check violations that are still there. */
+  violations: readonly string[];
+}
+
+/** The messages of the edit review. */
+export function editReviewMessages(input: EditReviewInput): ChatMessage[] {
+  return [
+    { role: "system", content: system(input, "content/methodologist/textbook.md") },
+    {
+      role: "user",
+      content: [
+        input.violations.length
+          ? `Нарушения Проверок кодом, которые остались:\n${input.violations.join("\n")}`
+          : "",
+        `# Конспект нового материала\n\n${digestText(input.digest)}`,
+        previousDigestBlock(input.previous),
+        `# Пункты до правки\n\n${entriesBefore(input.view, input.edit, input.materialId)}`,
+        `# Правка\n\n${editText(input.view, input.titles, input.edit)}`,
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+    },
+  ];
+}
+
 /**
  * The Methodologist compares the edit with the Digest, which is already checked. `flowKey` names
  * this run of the Textbook flow; the reviewed edit is stored as a version of it.
@@ -223,26 +269,10 @@ export async function reviewEdit(
       textbookMethodologistModel(env),
       materialId,
       "reviewTextbookEdit",
-      [
-        { role: "system", content: system(input, "content/methodologist/textbook.md") },
-        {
-          role: "user",
-          content: [
-            violations.length
-              ? `Нарушения Проверок кодом, которые остались:\n${violations.join("\n")}`
-              : "",
-            `# Конспект нового материала\n\n${digestText(input.digest)}`,
-            previousDigestBlock(input.previous),
-            `# Пункты до правки\n\n${entriesBefore(input.view, edit, materialId)}`,
-            `# Правка\n\n${editText(input.view, input.titles, edit)}`,
-          ]
-            .filter(Boolean)
-            .join("\n\n"),
-        },
-      ],
+      editReviewMessages({ ...input, edit, violations }),
       { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS },
     );
-    const review = readReview(parseJson(answer), new Set(EDIT_KINDS));
+    const review = readReview(parseJson(answer), EDIT_KINDS);
     const score = errorScore(review.errors, violations.length, input.playbook.weights.textbook);
     await saveReport(
       env,

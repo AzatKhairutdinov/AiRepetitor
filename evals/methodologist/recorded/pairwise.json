@@ -1,0 +1,128 @@
+{
+  "name": "pairwise",
+  "results": [
+    {
+      "caseId": "chain-01-fixed-in-two-rounds",
+      "pairs": [
+        {
+          "from": 0,
+          "to": 1,
+          "verdict": "after"
+        },
+        {
+          "from": 1,
+          "to": 2,
+          "verdict": "after"
+        }
+      ],
+      "calls": [
+        {
+          "inputTokens": 3000,
+          "outputTokens": 800,
+          "ms": 1500,
+          "costMicroUsd": 2000
+        },
+        {
+          "inputTokens": 3000,
+          "outputTokens": 800,
+          "ms": 1500,
+          "costMicroUsd": 2000
+        },
+        {
+          "inputTokens": 3000,
+          "outputTokens": 800,
+          "ms": 1500,
+          "costMicroUsd": 2000
+        },
+        {
+          "inputTokens": 3000,
+          "outputTokens": 800,
+          "ms": 1500,
+          "costMicroUsd": 2000
+        }
+      ]
+    },
+    {
+      "caseId": "chain-02-clean-then-worse",
+      "pairs": [
+        {
+          "from": 0,
+          "to": 1,
+          "verdict": "after"
+        },
+        {
+          "from": 1,
+          "to": 2,
+          "verdict": "same"
+        }
+      ],
+      "calls": [
+        {
+          "inputTokens": 3000,
+          "outputTokens": 800,
+          "ms": 1500,
+          "costMicroUsd": 2000
+        },
+        {
+          "inputTokens": 3000,
+          "outputTokens": 800,
+          "ms": 1500,
+          "costMicroUsd": 2000
+        },
+        {
+          "inputTokens": 3000,
+          "outputTokens": 800,
+          "ms": 1500,
+          "costMicroUsd": 2000
+        },
+        {
+          "inputTokens": 3000,
+          "outputTokens": 800,
+          "ms": 1500,
+          "costMicroUsd": 2000
+        }
+      ]
+    },
+    {
+      "caseId": "chain-03-stuck-on-one-error",
+      "pairs": [
+        {
+          "from": 0,
+          "to": 1,
+          "verdict": "same"
+        },
+        {
+          "from": 1,
+          "to": 2,
+          "verdict": "same"
+        }
+      ],
+      "calls": [
+        {
+          "inputTokens": 3000,
+          "outputTokens": 800,
+          "ms": 1500,
+          "costMicroUsd": 2000
+        },
+        {
+          "inputTokens": 3000,
+          "outputTokens": 800,
+          "ms": 1500,
+          "costMicroUsd": 2000
+        },
+        {
+          "inputTokens": 3000,
+          "outputTokens": 800,
+          "ms": 1500,
+          "costMicroUsd": 2000
+        },
+        {
+          "inputTokens": 3000,
+          "outputTokens": 800,
+          "ms": 1500,
+          "costMicroUsd": 2000
+        }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 // Checks of the Tutor's work: Code Checks first, then the Methodologist. Every check stores a
 // Check Report; the Learner never sees them.
 import {
-  DIGEST_KINDS,
+  DIGEST_KINDS as DIGEST_KIND_LIST,
   type MaterialDigestEvent,
   type ReviewError,
   errorScore,
@@ -15,13 +15,18 @@ import { digestText, runCodeChecks } from "./digest.ts";
 import type { Env } from "../../shared/env.ts";
 import { parseJson } from "../../shared/models/chat.ts";
 import { methodologistModel } from "../../shared/models/roles.ts";
-import { ask, digestRules, fill, loadInput, sourcesBlock } from "./context.ts";
+import type { ChatMessage } from "../../shared/models/chat.ts";
+import type { Playbook } from "../playbook/index.ts";
+import { type SourceInput, ask, digestRules, fill, loadInput, sourcesBlock } from "./context.ts";
 
 /**
  * Room for Qwen's reasoning and answer. On «Урок 1» it reasoned 7.5k tokens over a Digest and ran
  * past 8k over a Textbook edit, which left the answer empty.
  */
 export const METHODOLOGIST_MAX_TOKENS = 32_000;
+
+/** Finding kinds of the Digest review, as the review and the measurements read them. */
+export const DIGEST_KINDS: ReadonlySet<ReviewError["kind"]> = new Set(DIGEST_KIND_LIST);
 
 /** The Methodologist's answer; findings of another kind than `kinds` are dropped. */
 export function readReview(
@@ -70,6 +75,39 @@ export async function checkDraft(
   return { type: "CHECKED", violations };
 }
 
+/** What the Digest review reads: the real Methodologist and the measurements get the same messages. */
+export interface DigestReviewInput {
+  playbook: Playbook;
+  /** The Profile's language, as the Playbook files name it. */
+  language: string;
+  draft: Digest;
+  /** The Code Check violations that are still there. */
+  violations: readonly string[];
+  sources: readonly SourceInput[];
+}
+
+/** The messages of the Digest review. */
+export function digestReviewMessages(input: DigestReviewInput): ChatMessage[] {
+  return [
+    {
+      role: "system",
+      content: `${fill(input.playbook.file("content/methodologist/digest.md"), input.language)}\n\n${digestRules(input.playbook)}`,
+    },
+    {
+      role: "user",
+      content: [
+        input.violations.length
+          ? `Нарушения Проверок кодом, которые остались:\n${input.violations.join("\n")}`
+          : "",
+        `Конспект:\n\n${digestText(input.draft)}`,
+        sourcesBlock([...input.sources]),
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+    },
+  ];
+}
+
 /**
  * The Methodologist checks the draft, as plain text, against the Source texts of this Material.
  * `flowKey` names this run of the Digest flow; the reviewed draft is stored as a version of it.
@@ -89,27 +127,16 @@ export async function reviewDigest(
       methodologistModel(env),
       materialId,
       "reviewDigest",
-      [
-        {
-          role: "system",
-          content: `${fill(input.playbook.file("content/methodologist/digest.md"), input.language)}\n\n${digestRules(input.playbook)}`,
-        },
-        {
-          role: "user",
-          content: [
-            violations.length
-              ? `Нарушения Проверок кодом, которые остались:\n${violations.join("\n")}`
-              : "",
-            `Конспект:\n\n${digestText(draft)}`,
-            sourcesBlock(input.sources),
-          ]
-            .filter(Boolean)
-            .join("\n\n"),
-        },
-      ],
+      digestReviewMessages({
+        playbook: input.playbook,
+        language: input.language,
+        draft,
+        violations,
+        sources: input.sources,
+      }),
       { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS },
     );
-    const review = readReview(parseJson(answer), new Set(DIGEST_KINDS));
+    const review = readReview(parseJson(answer), DIGEST_KINDS);
     const score = errorScore(review.errors, violations.length, input.playbook.weights.digest);
     await saveReport(
       env,
