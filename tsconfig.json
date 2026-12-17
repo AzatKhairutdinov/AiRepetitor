@@ -2,6 +2,12 @@
   "extends": "./tsconfig.base.json",
   // The server contract imports the API handlers, which use Workers bindings.
   "compilerOptions": { "types": ["@cloudflare/workers-types", "node"] },
-  "include": ["libs/**/*.ts", "scripts/**/*.ts", "architecture/**/*.ts", "deploy/**/*.ts"],
+  "include": [
+    "libs/**/*.ts",
+    "scripts/**/*.ts",
+    "architecture/**/*.ts",
+    "deploy/**/*.ts",
+    "evals/**/*.ts"
+  ],
   "exclude": ["node_modules", "libs/contract/openapi"]
 }

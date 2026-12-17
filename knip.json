@@ -4,7 +4,11 @@
   "ignoreDependencies": ["@typespec/http", "@typespec/openapi3", "@airepetitor/workspace-plugin"],
   "workspaces": {
     ".": {
-      "entry": [".dependency-cruiser.resolve.cjs", "scripts/s3-stack-check.ts"]
+      "entry": [
+        ".dependency-cruiser.resolve.cjs",
+        "scripts/s3-stack-check.ts",
+        "evals/**/*.test.ts"
+      ]
     },
     "apps/api": {
       "entry": ["src/auth.cli.ts", "src/**/*.test.ts"]

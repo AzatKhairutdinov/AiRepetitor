@@ -1,0 +1,367 @@
+{
+  "summary": "A short Digest of a lesson on the pretérito indefinido. It has no error.",
+  "type": "digest",
+  "language": "Испанский",
+  "violations": [],
+  "clean": true,
+  "digest": {
+    "about": "Вы учите, как говорить о законченных действиях в прошлом. Это нужно, чтобы рассказать, что случилось вчера или в прошлом году.",
+    "map": [
+      {
+        "title": "Когда нужно pretérito indefinido",
+        "blockId": "b1"
+      },
+      {
+        "title": "Окончания глаголов на -ar",
+        "blockId": "b2"
+      },
+      {
+        "title": "Окончания глаголов на -er и -ir",
+        "blockId": "b3"
+      }
+    ],
+    "blocks": [
+      {
+        "id": "b1",
+        "title": "Когда нужно pretérito indefinido",
+        "rules": ["Эта форма называет законченное действие в прошлом."],
+        "examples": [
+          {
+            "target": "Ayer comí paella.",
+            "translation": "Вчера я ел паэлью."
+          }
+        ]
+      },
+      {
+        "id": "b2",
+        "title": "Окончания глаголов на -ar",
+        "rules": [
+          "К основе добавляем окончания. Ударение в формах yo и él / ella падает на последний слог."
+        ],
+        "table": {
+          "columns": ["Лицо", "hablar"],
+          "rows": [
+            [
+              {
+                "segments": [
+                  {
+                    "text": "yo",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "habl",
+                    "changed": false
+                  },
+                  {
+                    "text": "é",
+                    "changed": true
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "tú",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "habl",
+                    "changed": false
+                  },
+                  {
+                    "text": "aste",
+                    "changed": true
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "él / ella",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "habl",
+                    "changed": false
+                  },
+                  {
+                    "text": "ó",
+                    "changed": true
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "nosotros",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "habl",
+                    "changed": false
+                  },
+                  {
+                    "text": "amos",
+                    "changed": true
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "vosotros",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "habl",
+                    "changed": false
+                  },
+                  {
+                    "text": "asteis",
+                    "changed": true
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "ellos / ellas",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "habl",
+                    "changed": false
+                  },
+                  {
+                    "text": "aron",
+                    "changed": true
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        "examples": [
+          {
+            "target": "Hablé con mi madre.",
+            "translation": "Я поговорил с мамой."
+          }
+        ]
+      },
+      {
+        "id": "b3",
+        "title": "Окончания глаголов на -er и -ir",
+        "rules": ["У глаголов на -er и -ir окончания одни и те же."],
+        "table": {
+          "columns": ["Лицо", "comer"],
+          "rows": [
+            [
+              {
+                "segments": [
+                  {
+                    "text": "yo",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "com",
+                    "changed": false
+                  },
+                  {
+                    "text": "í",
+                    "changed": true
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "tú",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "com",
+                    "changed": false
+                  },
+                  {
+                    "text": "iste",
+                    "changed": true
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "él / ella",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "com",
+                    "changed": false
+                  },
+                  {
+                    "text": "ió",
+                    "changed": true
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "nosotros",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "com",
+                    "changed": false
+                  },
+                  {
+                    "text": "imos",
+                    "changed": true
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "vosotros",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "com",
+                    "changed": false
+                  },
+                  {
+                    "text": "isteis",
+                    "changed": true
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "ellos / ellas",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "com",
+                    "changed": false
+                  },
+                  {
+                    "text": "ieron",
+                    "changed": true
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        "examples": [
+          {
+            "target": "Comí paella.",
+            "translation": "Я ел паэлью."
+          },
+          {
+            "target": "Viví en Madrid.",
+            "translation": "Я жил в Мадриде."
+          }
+        ]
+      }
+    ],
+    "mistakes": [
+      {
+        "wrong": "Hablí con ella.",
+        "right": "Hablé con ella.",
+        "note": "У глаголов на -ar в форме yo окончание -é."
+      }
+    ],
+    "words": [
+      {
+        "word": "ayer",
+        "translation": "вчера"
+      },
+      {
+        "word": "anoche",
+        "translation": "вчера вечером"
+      },
+      {
+        "word": "el año pasado",
+        "translation": "в прошлом году"
+      }
+    ]
+  },
+  "sources": [
+    {
+      "fileName": "lesson-1.txt",
+      "text": "Lección 1. El pretérito indefinido.\nУрок 1. Прошедшее время в испанском.\nPretérito indefinido говорит о законченном действии в прошлом: Ayer comí paella.\nГлаголы на -ar: hablar → hablé, hablaste, habló, hablamos, hablasteis, hablaron.\nГлаголы на -er и -ir имеют одни окончания: comer → comí, comiste, comió, comimos, comisteis, comieron. vivir → viví, viviste, vivió, vivimos, vivisteis, vivieron.\nУдарение в формах yo и él/ella падает на последний слог: hablé, habló.\nСлова: ayer — вчера; anoche — вчера вечером; el año pasado — в прошлом году."
+    }
+  ],
+  "expected": []
+}

@@ -1,0 +1,181 @@
+{
+  "summary": "A short Digest of a lesson on the verb «biti», in Latin script. It has no error.",
+  "type": "digest",
+  "language": "Сербский",
+  "violations": [],
+  "clean": true,
+  "digest": {
+    "about": "Вы учите глагол «быть» в настоящем времени. Он нужен почти в каждой фразе о себе.",
+    "map": [
+      {
+        "title": "Формы глагола biti",
+        "blockId": "b1"
+      },
+      {
+        "title": "Отрицание",
+        "blockId": "b2"
+      }
+    ],
+    "blocks": [
+      {
+        "id": "b1",
+        "title": "Формы глагола biti",
+        "rules": ["Глагол меняется по лицам. Отдельно писать местоимение не обязательно."],
+        "table": {
+          "columns": ["Лицо", "biti"],
+          "rows": [
+            [
+              {
+                "segments": [
+                  {
+                    "text": "ja",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "sam",
+                    "changed": false
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "ti",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "si",
+                    "changed": false
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "on / ona",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "je",
+                    "changed": false
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "mi",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "smo",
+                    "changed": false
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "vi",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "ste",
+                    "changed": false
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "segments": [
+                  {
+                    "text": "oni",
+                    "changed": false
+                  }
+                ]
+              },
+              {
+                "segments": [
+                  {
+                    "text": "su",
+                    "changed": false
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        "examples": [
+          {
+            "target": "Ja sam student.",
+            "translation": "Я студент."
+          }
+        ]
+      },
+      {
+        "id": "b2",
+        "title": "Отрицание",
+        "rules": ["Частицу ne пишем слитно с глаголом: nisam, nisi, nije, nismo, niste, nisu."],
+        "examples": [
+          {
+            "target": "Ona nije kod kuće.",
+            "translation": "Её нет дома."
+          }
+        ]
+      }
+    ],
+    "mistakes": [
+      {
+        "wrong": "Ona ne je kod kuće.",
+        "right": "Ona nije kod kuće.",
+        "note": "Отрицание пишем слитно."
+      }
+    ],
+    "words": [
+      {
+        "word": "student",
+        "translation": "студент"
+      },
+      {
+        "word": "kod kuće",
+        "translation": "дома"
+      }
+    ]
+  },
+  "sources": [
+    {
+      "fileName": "lesson-4.txt",
+      "text": "Lekcija 4. Glagol biti.\nУрок 4. Глагол «быть» в сербском.\nФормы: ja sam, ti si, on/ona je, mi smo, vi ste, oni su.\nОтрицание пишем слитно: nisam, nisi, nije, nismo, niste, nisu.\nПример: Ja sam student. Ona nije kod kuće."
+    }
+  ],
+  "expected": []
+}
