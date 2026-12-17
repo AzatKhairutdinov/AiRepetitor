@@ -15,16 +15,14 @@ const named = (id: string) => cases.find((c) => c.id === id)!;
 
 /** The claims of a case with a probability each: `probability` gets the text of the claim. */
 function grounded(c: MethodologistCase, probability: (text: string) => number): GroundedCase {
-  const grounding = extractClaims(c).map(
-    (claim): CheckedClaim => ({
-      id: claim.id,
-      kind: claim.kind,
-      group: claim.group,
-      quote: claim.quote,
-      text: claim.text,
-      probability: probability(claim.text),
-    }),
-  );
+  const grounding = extractClaims(c).map((claim): CheckedClaim => ({
+    id: claim.id,
+    kind: claim.kind,
+    group: claim.group,
+    quote: claim.quote,
+    text: claim.text,
+    probability: probability(claim.text),
+  }));
   return { case: c, grounding };
 }
 
