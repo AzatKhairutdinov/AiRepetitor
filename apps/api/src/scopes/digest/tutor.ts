@@ -124,11 +124,15 @@ export async function reviseDraft(
 export const remarksFromReport = (errors: ReviewError[]) =>
   errors.map((e) => `[${e.kind}] «${e.quote}» — ${e.fix}`);
 
-/** Stores the draft as the Material's Digest; a new Processing of the Material replaces it. */
+/**
+ * Stores the best version as the Material's Digest; a new Processing of the Material replaces it.
+ * The event says which round the saved version is from and which round was the last.
+ */
 export async function saveDigest(
   env: Env,
   materialId: string,
-  draft: Digest,
+  best: { round: number; draft: Digest },
+  lastRound: number,
 ): Promise<MaterialDigestEvent> {
   const d = drizzle(env.DB);
   const [m] = await d
@@ -139,7 +143,7 @@ export async function saveDigest(
   if (!m?.edition) throw new Error(`Material ${materialId} has no Playbook edition`);
   const row = {
     materialId,
-    digest: JSON.stringify(draft),
+    digest: JSON.stringify(best.draft),
     playbookEdition: m.edition,
     createdAt: new Date(),
   };
@@ -147,5 +151,5 @@ export async function saveDigest(
     .insert(materialDigest)
     .values(row)
     .onConflictDoUpdate({ target: materialDigest.materialId, set: row });
-  return { type: "SAVED" };
+  return { type: "SAVED", pickedRound: best.round, lastRound };
 }

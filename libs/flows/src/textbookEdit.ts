@@ -2,13 +2,23 @@ import { assign, setup } from "xstate";
 import type { TextbookEdit } from "../../contract/src/server/api.schemas.ts";
 import { MAX_CODE_FIXES } from "./materialDigest.ts";
 import type { StateMeta } from "./meta.ts";
-import type { ReviewError } from "./review.ts";
+import { type ReviewError, pickBest } from "./review.ts";
 
-export const TEXTBOOK_EDIT_VERSION = 1;
+/** Version 2 keeps the best accepted edit. */
+export const TEXTBOOK_EDIT_VERSION = 2;
 
 export interface TextbookEditInput {
   /** Revision rounds after the Methodologist (setting REVISION_ROUNDS, default 1). */
   revisionRounds: number;
+}
+
+/** The accepted edit with the lowest score so far. */
+export interface BestEdit {
+  /** Revision rounds done when it was reviewed; 0 is the first edit. */
+  round: number;
+  /** Null for a review event stored before scores existed. */
+  score: number | null;
+  edit: TextbookEdit;
 }
 
 export interface TextbookEditContext {
@@ -26,6 +36,8 @@ export interface TextbookEditContext {
   errors: ReviewError[];
   rounds: number;
   revisionRounds: number;
+  /** The edit to apply: the accepted one with the lowest score, a tie goes to the later round. */
+  best: BestEdit | null;
 }
 
 export type TextbookEditEvent =
@@ -33,16 +45,22 @@ export type TextbookEditEvent =
   /** The edit changes Entries the Tutor saw only by title: these. */
   | { type: "NEEDS_ENTRIES"; edit: TextbookEdit; entries: string[] }
   | { type: "CHECKED"; violations: string[] }
-  | { type: "REVIEWED"; passed: boolean; errors: ReviewError[] }
+  /** `score` is the weighted error score of the edit (content/weights.yaml); old events have none. */
+  | { type: "REVIEWED"; passed: boolean; errors: ReviewError[]; score?: number }
   /** Applied; `touched` names the Entries it changed, for the Chat. */
   | { type: "SAVED"; touched: string[] }
   | { type: "MODEL_FAILED" };
 
+/** Accepted: the Methodologist found nothing and no Code Check violation is left. */
+const isAccepted = (context: TextbookEditContext, event: TextbookEditEvent) =>
+  event.type === "REVIEWED" && event.passed && context.violations.length === 0;
+
 /**
  * «Правка Учебника» after one Digest: the Tutor's operations on the touched Entries → Code Checks →
- * (fix by checks)* → Methodologist → (revision → Code Checks → Methodologist) × N → applied at once.
+ * (fix by checks)* → Methodologist → (revision → Code Checks → Methodologist) × N → applied.
  * An edit the Methodologist did not accept, or one with Code Check violations left, is not applied:
- * the Textbook stays as it was.
+ * the Textbook stays as it was. An accepted edit is applied at once, so today only one can be
+ * accepted; the best accepted one is applied all the same.
  */
 export const textbookEdit = setup({
   types: {} as {
@@ -61,7 +79,7 @@ export const textbookEdit = setup({
     reviewEdit: () => {},
     /** Workflow: the Tutor revises by the Methodologist's report. */
     reviseByReport: () => {},
-    /** Workflow: apply every operation in one D1 batch. */
+    /** Workflow: apply every operation of the best accepted edit in one D1 batch. */
     applyEdit: () => {},
     keepEdit: assign(({ event }) =>
       event.type === "DRAFTED" || event.type === "NEEDS_ENTRIES" ? { edit: event.edit } : {},
@@ -74,6 +92,18 @@ export const textbookEdit = setup({
     keepViolations: assign(({ event }) =>
       event.type === "CHECKED" ? { violations: event.violations } : {},
     ),
+    /** Runs before `startRound` on every review: an accepted edit is a version to pick from. */
+    keepBest: assign(({ context, event }) => {
+      if (event.type !== "REVIEWED" || !isAccepted(context, event) || !context.edit) return {};
+      const version = {
+        round: context.rounds,
+        score: event.score ?? null,
+        edit: context.edit,
+        accepted: true,
+      };
+      const kept = context.best ? [{ ...context.best, accepted: true }, version] : [version];
+      return { best: pickBest(kept, { acceptedOnly: true }) };
+    }),
     countCodeFix: assign(({ context }) => ({ codeFixes: context.codeFixes + 1 })),
     startRound: assign(({ context, event }) =>
       event.type === "REVIEWED"
@@ -85,9 +115,7 @@ export const textbookEdit = setup({
     canWiden: ({ context }) => !context.widened,
     checksPassed: ({ event }) => event.type === "CHECKED" && event.violations.length === 0,
     codeFixesLeft: ({ context }) => context.codeFixes < MAX_CODE_FIXES,
-    /** Accepted: the Methodologist found nothing and no Code Check violation is left. */
-    accepted: ({ context, event }) =>
-      event.type === "REVIEWED" && event.passed && context.violations.length === 0,
+    accepted: ({ context, event }) => isAccepted(context, event),
     roundsLeft: ({ context }) => context.rounds < context.revisionRounds,
   },
 }).createMachine({
@@ -102,6 +130,7 @@ export const textbookEdit = setup({
     errors: [],
     rounds: 0,
     revisionRounds: input.revisionRounds,
+    best: null,
   }),
   states: {
     drafting: {
@@ -160,11 +189,16 @@ export const textbookEdit = setup({
       entry: "reviewEdit",
       on: {
         REVIEWED: [
-          { guard: "accepted", target: "saving", description: "правка принята" },
+          {
+            guard: "accepted",
+            target: "saving",
+            actions: "keepBest",
+            description: "правка принята",
+          },
           {
             guard: "roundsLeft",
             target: "revising",
-            actions: "startRound",
+            actions: ["keepBest", "startRound"],
             description: "есть круг правки",
           },
           { target: "rejected", description: "круги правки кончились" },

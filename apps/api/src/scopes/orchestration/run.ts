@@ -262,6 +262,12 @@ export async function runProcessing(
       if (!d) throw new Error("materialDigest has no draft");
       return d;
     };
+    /** The saved version: the one with the lowest score. */
+    const best = (context: unknown) => {
+      const b = ctx(context).best;
+      if (!b) throw new Error("materialDigest has no reviewed draft");
+      return b;
+    };
     return runFlow({
       machine: materialDigest,
       prefix: `${key}-digest-`,
@@ -278,7 +284,7 @@ export async function runProcessing(
         reviseByReport: {
           step: (c) => reviseDraft(env, materialId, draft(c), remarksFromReport(ctx(c).errors)),
         },
-        saveDigest: { step: (c) => saveDigest(env, materialId, draft(c)) },
+        saveDigest: { step: (c) => saveDigest(env, materialId, best(c), ctx(c).rounds) },
       },
       notify: (_, to, event) => chatPoster(env, materialId, digestChatEvents(to, event)),
       save: (from, to, eventType) =>
@@ -303,6 +309,12 @@ export async function runProcessing(
       if (!e) throw new Error("textbookEdit has no edit");
       return e;
     };
+    /** The applied edit: the accepted one with the lowest score. */
+    const best = (context: unknown) => {
+      const b = ctx(context).best;
+      if (!b) throw new Error("textbookEdit has no accepted edit");
+      return b.edit;
+    };
     return runFlow({
       machine: textbookEdit,
       prefix: `${key}-textbook-`,
@@ -326,7 +338,7 @@ export async function runProcessing(
               ctx(c).extraEntries,
             ),
         },
-        applyEdit: { step: (c) => applyEditStep(env, materialId, edit(c), runId) },
+        applyEdit: { step: (c) => applyEditStep(env, materialId, best(c), runId) },
       },
       notify: (_, to, event) => chatPoster(env, materialId, textbookChatEvents(to, event)),
       save: (from, to, eventType) =>

@@ -1,7 +1,7 @@
 // Steps of «Правка Учебника». The Tutor and the Methodologist read only the new Digest, the outline
 // of the Textbook and the touched Entries: never the Source texts. Each step returns the event for
 // the machine; a model that does not answer becomes MODEL_FAILED.
-import type { ReviewError, TextbookEditEvent } from "@airepetitor/flows";
+import { EDIT_KINDS, type TextbookEditEvent, errorScore } from "@airepetitor/flows";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type {
@@ -41,15 +41,6 @@ import {
   readReview,
   saveReport,
 } from "../digest/index.ts";
-
-/** Finding kinds of the edit review (content/methodologist/textbook.md). */
-const EDIT_KINDS: ReadonlySet<ReviewError["kind"]> = new Set([
-  "добавлено",
-  "слиты ракурсы",
-  "дубль",
-  "факт",
-  "простой русский",
-]);
 
 interface EditInput {
   materialId: string;
@@ -242,7 +233,8 @@ export async function reviewEdit(
       ],
       { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS },
     );
-    const review = readReview(parseJson(answer), EDIT_KINDS);
+    const review = readReview(parseJson(answer), new Set(EDIT_KINDS));
+    const score = errorScore(review.errors, violations.length, input.playbook.weights.textbook);
     await saveReport(env, {
       materialId,
       kind: "textbookMethodologist",
@@ -250,7 +242,7 @@ export async function reviewEdit(
       passed: review.passed,
       findings: { errors: review.errors, codeViolations: violations },
     });
-    return { type: "REVIEWED", ...review };
+    return { type: "REVIEWED", ...review, score };
   } catch (error) {
     console.error("Methodologist could not review the Textbook edit", materialId, error);
     return { type: "MODEL_FAILED" };
