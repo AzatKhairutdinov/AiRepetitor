@@ -9,6 +9,7 @@ import { economyRoutes } from "./scopes/economy/index.ts";
 import { extractionRoutes, extractionTeamRoutes } from "./scopes/extraction/index.ts";
 import { intakeRoutes } from "./scopes/intake/index.ts";
 import { observabilityRoutes, preloadTeamMap } from "./scopes/observability/index.ts";
+import { playbookRoutes } from "./scopes/playbook/index.ts";
 import { profileRoute, profileStartRoutes } from "./scopes/profiles/index.ts";
 import { textbookRoutes } from "./scopes/textbook/index.ts";
 import "./styles/tokens.css";
@@ -25,6 +26,7 @@ const routes: RouteObject[] = [
       ...observabilityRoutes,
       ...economyRoutes,
       ...extractionTeamRoutes,
+      ...playbookRoutes,
       profileRoute([...textbookRoutes, ...intakeRoutes, ...extractionRoutes]),
     ],
   },
