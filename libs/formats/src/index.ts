@@ -115,3 +115,5 @@ export function checkFile(file: FileFacts): Verdict {
   }
   return { ok: true, kind };
 }
+
+export * from "./standards.ts";

@@ -13,7 +13,7 @@ import { material, materialDigest, message, profile, source } from "../../db/sch
 import type { Env } from "../../shared/env.ts";
 import { languageName } from "../profiles/index.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
-import { type Playbook, loadPlaybook } from "../playbook/index.ts";
+import { type Playbook, loadPlaybook, standardsFor } from "../playbook/index.ts";
 import { PLAYBOOK_EDITION } from "../../playbook.generated.ts";
 import { ask, fill } from "../digest/index.ts";
 import { FAILURE_REASON, PROCESSING_BROKE } from "../../shared/reasons.ts";
@@ -192,7 +192,11 @@ async function compose(
   try {
     const system = [
       fill(p.file("content/tutor/chat.md"), languageName(row.language as LanguageCode)),
-      p.file("content/plain-russian.md"),
+      standardsFor(p, {
+        agent: "tutor",
+        prompt: "chat.md",
+        learnedLanguage: languageName(row.language as LanguageCode),
+      }),
       `# Запретные слова\n\n${p.checks.forbiddenWords.join(", ")}`,
     ].join("\n\n");
     const user = [

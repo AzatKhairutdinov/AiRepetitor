@@ -110,7 +110,7 @@ model {
     playbook = scope 'Методичка' {
       description 'Файлы, по которым работают Репетитор и Методист. Команда меняет их через pull request, а система хранит каждую Редакцию.'
       link ../content/README.md 'Состав Методички'
-      link ../content/plain-russian.md 'Правила простого русского'
+      link ../content/standards/base.md 'Стандарты текста'
       link ../content/checks.yaml 'Проверки кодом'
       link ../apps/api/src/scopes/playbook/playbook.ts 'Редакции Методички'
       link ../scripts/gen-playbook.ts 'Встраивание Методички'

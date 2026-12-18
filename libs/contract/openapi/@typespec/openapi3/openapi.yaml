@@ -837,6 +837,7 @@ components:
         - maxWords
         - maxSentenceWords
         - forbiddenWords
+        - stopWords
         - maxEntryWords
       properties:
         maxWords:
@@ -852,6 +853,11 @@ components:
           items:
             type: string
           description: Bureaucratese and every glossary _Avoid_ word (the generator adds the latter); Russian text only.
+        stopWords:
+          type: array
+          items:
+            type: string
+          description: Template phrases (content/standards.json); Russian text only, checked like forbiddenWords but never put in a prompt.
         maxEntryWords:
           type: integer
           format: int32

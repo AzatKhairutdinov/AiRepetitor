@@ -115,7 +115,7 @@ export function digestReviewMessages(input: DigestReviewInput): ChatMessage[] {
   return [
     {
       role: "system",
-      content: `${fill(input.playbook.file("content/methodologist/digest.md"), input.language)}\n\n${digestRules(input.playbook)}`,
+      content: `${fill(input.playbook.file("content/methodologist/digest.md"), input.language)}\n\n${digestRules(input.playbook, input.language, { agent: "methodologist", prompt: "digest.md" })}`,
     },
     {
       role: "user",
