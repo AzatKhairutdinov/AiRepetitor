@@ -102,6 +102,18 @@ function seedStandards(): StandardsDraft {
 
 type StandardsRow = typeof playbookStandards.$inferSelect;
 
+/** The columns of a revision that make its edition; the evaluation reads them from a copy of the D1 file. */
+export type StoredStandards = Pick<
+  StandardsRow,
+  "revision" | "blocks" | "replyPacks" | "learnedPacks" | "assignments" | "stopWords"
+>;
+
+/** The columns of a stored edition. */
+export type StoredEdition = Pick<
+  typeof playbookEdition.$inferSelect,
+  "edition" | "files" | "checks"
+>;
+
 const toRow = (s: StandardsRevision, createdBy: string | null) => ({
   revision: s.revision,
   blocks: JSON.stringify(s.blocks),
@@ -112,7 +124,7 @@ const toRow = (s: StandardsRevision, createdBy: string | null) => ({
   createdBy,
 });
 
-const fromRow = (row: StandardsRow): StandardsRevision => ({
+const fromRow = (row: StoredStandards): StandardsRevision => ({
   revision: row.revision,
   blocks: JSON.parse(row.blocks),
   replyPacks: JSON.parse(row.replyPacks),
@@ -226,6 +238,29 @@ function makePlaybook(
 export const embeddedPlaybook = (): Playbook =>
   makePlaybook(PLAYBOOK_EDITION, PLAYBOOK_FILES, PLAYBOOK_CHECKS);
 
+/** The files and Code Checks of a stored edition, with the defaults of an edition older than they are. */
+function readStoredEdition(row: StoredEdition): {
+  files: Record<string, string>;
+  checks: CodeChecks;
+} {
+  // Editions stored before Code Checks existed have none: check them by today's rules.
+  const checks: CodeChecks = JSON.parse(row.checks) ?? PLAYBOOK_CHECKS;
+  // Editions stored before stop words existed have none: they catch nothing.
+  return { files: JSON.parse(row.files), checks: { ...checks, stopWords: checks.stopWords ?? [] } };
+}
+
+/** The playbook of a stored edition, as `loadPlaybook` gives it. */
+export function storedPlaybook(row: StoredEdition): Playbook {
+  const { files, checks } = readStoredEdition(row);
+  return makePlaybook(row.edition, files, checks);
+}
+
+/** The playbook of the edition that a revision of the standards makes, as `loadPlaybook` gives it. */
+export async function revisionPlaybook(row: StoredStandards): Promise<Playbook> {
+  const { edition, files, checks } = await editionOf(fromRow(row));
+  return makePlaybook(edition, files, checks);
+}
+
 export async function loadPlaybook(env: Env, edition: string): Promise<Playbook> {
   let files: Readonly<Record<string, string>> | null = PLAYBOOK_FILES;
   let checks: CodeChecks | null = PLAYBOOK_CHECKS;
@@ -234,11 +269,7 @@ export async function loadPlaybook(env: Env, edition: string): Promise<Playbook>
       .select()
       .from(playbookEdition)
       .where(eq(playbookEdition.edition, edition));
-    files = row ? JSON.parse(row.files) : null;
-    // Editions stored before Code Checks existed have none: check them by today's rules.
-    checks = row ? (JSON.parse(row.checks) ?? PLAYBOOK_CHECKS) : null;
-    // Editions stored before stop words existed have none: they catch nothing.
-    if (checks) checks = { ...checks, stopWords: checks.stopWords ?? [] };
+    ({ files, checks } = row ? readStoredEdition(row) : { files: null, checks: null });
     if (!row) {
       // The current edition is stored only when a Processing fixes it; it can be read before.
       const current = await editionOf(await currentStandards(env));

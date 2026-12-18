@@ -1,10 +1,13 @@
 // Offline check of the promptfoo provider and of the reading of its results: no model, no key.
 import { describe, expect, it } from "vitest";
+import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
 import { type MethodologistCase, loadCases } from "./case.ts";
 import type { CaseResult } from "./metrics.ts";
 import { computeMetrics } from "./metrics.ts";
 import { collectRun, methodologistProvider, withCodeRepeats } from "./provider.ts";
 
+// The Edition built into this code stands for the rules the eval reads from D1.
+const playbook = embeddedPlaybook();
 const cases = loadCases().slice(0, 3) as MethodologistCase[];
 const result = (caseId: string): CaseResult => ({
   caseId,
@@ -17,7 +20,7 @@ const context = (caseId: unknown) =>
   >[1];
 
 describe("methodologistProvider", () => {
-  const provider = methodologistProvider(cases, "key-1", async (c) => result(c.id));
+  const provider = methodologistProvider(cases, "key-1", playbook, async (c) => result(c.id));
 
   it("reviews the case that the test names and answers with its result as JSON", async () => {
     const response = await provider.callApi("", context(cases[1]!.id));
@@ -27,7 +30,7 @@ describe("methodologistProvider", () => {
   });
 
   it("leaves the cost out when the model has no price", async () => {
-    const unpriced = methodologistProvider(cases, "k", async (c) => ({
+    const unpriced = methodologistProvider(cases, "k", playbook, async (c) => ({
       ...result(c.id),
       calls: [{ inputTokens: 1, outputTokens: 1, ms: 1, costMicroUsd: null }],
     }));
@@ -35,7 +38,7 @@ describe("methodologistProvider", () => {
   });
 
   it("counts the tokens and the price of every call of a variant with several calls", async () => {
-    const several = methodologistProvider(cases, "k", async (c) => ({
+    const several = methodologistProvider(cases, "k", playbook, async (c) => ({
       ...result(c.id),
       calls: [
         { inputTokens: 10, outputTokens: 5, ms: 20, costMicroUsd: 7 },
@@ -48,7 +51,7 @@ describe("methodologistProvider", () => {
   });
 
   it("leaves the cost out when one of several calls has no price", async () => {
-    const partly = methodologistProvider(cases, "k", async (c) => ({
+    const partly = methodologistProvider(cases, "k", playbook, async (c) => ({
       ...result(c.id),
       calls: [
         { inputTokens: 1, outputTokens: 1, ms: 1, costMicroUsd: 7 },
@@ -60,14 +63,14 @@ describe("methodologistProvider", () => {
 
   it("is named after its variant", () => {
     expect(provider.id()).toBe("methodologist-today");
-    expect(methodologistProvider(cases, "k", async (c) => result(c.id), "vote-2").id()).toBe(
-      "methodologist-vote-2",
-    );
+    expect(
+      methodologistProvider(cases, "k", playbook, async (c) => result(c.id), "vote-2").id(),
+    ).toBe("methodologist-vote-2");
   });
 
   it("answers an error for an unknown case and for a failed review", async () => {
     expect(await provider.callApi("", context("nope"))).toEqual({ error: "unknown case nope" });
-    const failing = methodologistProvider(cases, "k", async () => {
+    const failing = methodologistProvider(cases, "k", playbook, async () => {
       throw new Error("Qwen: HTTP 500");
     });
     expect(await failing.callApi("", context(cases[0]!.id))).toEqual({ error: "Qwen: HTTP 500" });
@@ -83,7 +86,7 @@ describe("withCodeRepeats", () => {
     expect(duplicates).toHaveLength(2);
     const run = {
       name: "today",
-      results: all.map((c) => withCodeRepeats(c, empty(c.id))),
+      results: all.map((c) => withCodeRepeats(c, empty(c.id), playbook)),
     };
     const kind = computeMetrics(all, run).perKind.find((k) => k.kind === "дубль")!;
     expect(kind).toMatchObject({ expected: 2, expectedFound: 2, found: 2, foundRight: 2 });
@@ -94,20 +97,20 @@ describe("withCodeRepeats", () => {
   it("does not count the repeat twice when the model finds it too", () => {
     const [c] = duplicates;
     const model = { kind: "дубль", quote: c!.expected[0]!.quote };
-    const merged = withCodeRepeats(c!, { ...empty(c!.id), findings: [model] });
+    const merged = withCodeRepeats(c!, { ...empty(c!.id), findings: [model] }, playbook);
     expect(merged.findings).toHaveLength(1);
   });
 
   it("keeps the other findings of the model and the calls", () => {
     const [c] = duplicates;
-    const merged = withCodeRepeats(c!, result(c!.id));
+    const merged = withCodeRepeats(c!, result(c!.id), playbook);
     expect(merged.findings.map((f) => f.kind)).toEqual(["дубль", "факт"]);
     expect(merged.calls).toEqual(result(c!.id).calls);
   });
 
   it("leaves a clean case with no finding", () => {
     const clean = all.find((c) => c.id === "edit-13-clean-similar-titles")!;
-    expect(withCodeRepeats(clean, empty(clean.id)).findings).toEqual([]);
+    expect(withCodeRepeats(clean, empty(clean.id), playbook).findings).toEqual([]);
   });
 });
 

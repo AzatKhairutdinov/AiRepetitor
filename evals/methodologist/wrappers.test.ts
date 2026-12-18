@@ -1,6 +1,7 @@
 // Offline check of the wrappers: voting, the check of each finding, and the pairwise comparison. A
 // stand-in answers for the model, so no key and no call.
 import { describe, expect, it } from "vitest";
+import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
 import { digestText } from "../../apps/api/src/scopes/digest/index.ts";
 import type { ChatMessage } from "../../apps/api/src/shared/models/chat.ts";
 import { loadCases, loadChains } from "./case.ts";
@@ -15,6 +16,8 @@ import {
   voting,
 } from "./wrappers.ts";
 
+// The Edition built into this code stands for the rules the eval reads from D1.
+const playbook = embeddedPlaybook();
 const digestCase = loadCases().find((c) => c.type === "digest")!;
 const chain = loadChains()[0]!;
 const call = (costMicroUsd: number | null = 1000): Call => ({
@@ -138,7 +141,12 @@ describe("verifyClaim", () => {
     const { callModel, asked } = standIn(
       '```json\n{"confirmed": true, "reason": "нет в тексте"}\n```',
     );
-    const result = await verifyClaim("key-1", "vendor/model", callModel)(digestCase, perú);
+    const result = await verifyClaim(
+      "key-1",
+      playbook,
+      "vendor/model",
+      callModel,
+    )(digestCase, perú);
     expect(result.confirmed).toBe(true);
     expect(result.call).toMatchObject({ inputTokens: 300, outputTokens: 40 });
     const messages = asked[0]!.messages;
@@ -149,14 +157,16 @@ describe("verifyClaim", () => {
 
   it("reads «false» as a claim that is wrong", async () => {
     const { callModel } = standIn('{"confirmed": false}');
-    expect((await verifyClaim("k", undefined, callModel)(digestCase, perú)).confirmed).toBe(false);
+    expect(
+      (await verifyClaim("k", playbook, undefined, callModel)(digestCase, perú)).confirmed,
+    ).toBe(false);
   });
 
   it("fails on an answer that does not say yes or no", async () => {
     const { callModel } = standIn('{"confirmed": "yes"}');
-    await expect(verifyClaim("k", undefined, callModel)(digestCase, perú)).rejects.toThrow(
-      "confirmed is not a boolean",
-    );
+    await expect(
+      verifyClaim("k", playbook, undefined, callModel)(digestCase, perú),
+    ).rejects.toThrow("confirmed is not a boolean");
   });
 });
 

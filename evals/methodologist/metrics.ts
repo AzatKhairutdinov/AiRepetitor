@@ -54,6 +54,8 @@ export interface CaseResult {
   caseId: string;
   findings: Finding[];
   dropped?: DroppedFinding[];
+  /** The `fix` text of each kept finding: Russian text of the Methodologist, which the rules count (rules.ts). */
+  fixes?: string[];
   calls: Call[];
   grounding?: CheckedClaim[];
 }

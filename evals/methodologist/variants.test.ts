@@ -2,6 +2,7 @@
 // missing setting is skipped with one line, every variant counts all its calls, and every model has a
 // price. A stand-in answers for the model.
 import { describe, expect, it } from "vitest";
+import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
 import { loadCases } from "./case.ts";
 import { priceMicroUsd } from "./prices.ts";
 import { type VariantSettings, readVariantSettings } from "./settings.ts";
@@ -11,6 +12,8 @@ import { NOT_CONFIRMED, VARIANTS, isDecisionModel, status } from "./variants.ts"
 // The planted case: its Digest holds the quote of the stand-in finding, and its Sources the proof,
 // so the quote check of the review keeps the finding.
 const digestCase = loadCases().find((c) => c.id === "digest-02-invented-example")!;
+// The Edition built into this code stands for the rules the eval reads from D1.
+const playbook = embeddedPlaybook();
 const named = (name: string) => VARIANTS.find((v) => v.name === name)!;
 
 const ALL_SETTINGS: VariantSettings = {
@@ -125,22 +128,24 @@ describe("the config", () => {
 
 describe("a decision model review", () => {
   it("fails and names the setting when the settings are missing", () => {
-    expect(() => named("jev").review("key-1")).toThrow("no setting TYPESAFE_API_KEY");
-    expect(() => named("clef-2").review("key-1", undefined, NO_SETTINGS)).toThrow(
+    expect(() => named("jev").review("key-1", playbook)).toThrow("no setting TYPESAFE_API_KEY");
+    expect(() => named("clef-2").review("key-1", playbook, undefined, NO_SETTINGS)).toThrow(
       "no setting CLOUDFLARE_ACCOUNT_ID",
     );
   });
 
   it("builds a review when the settings are there, and makes no call yet", () => {
-    expect(typeof named("jev").review("key-1", undefined, ALL_SETTINGS)).toBe("function");
-    expect(typeof named("clef-2").review("key-1", undefined, ALL_SETTINGS)).toBe("function");
+    expect(typeof named("jev").review("key-1", playbook, undefined, ALL_SETTINGS)).toBe("function");
+    expect(typeof named("clef-2").review("key-1", playbook, undefined, ALL_SETTINGS)).toBe(
+      "function",
+    );
   });
 });
 
 describe("a variant review", () => {
   const run = async (name: string) => {
     const { callModel, asked } = standIn();
-    const result = await named(name).review("key-1", callModel as never)(digestCase);
+    const result = await named(name).review("key-1", playbook, callModel as never)(digestCase);
     return { result, asked };
   };
 

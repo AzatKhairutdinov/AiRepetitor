@@ -45,3 +45,14 @@ export function readVariantSettings(settings: string | null): VariantSettings {
     cloudflareToken: readKey(settings, SETTING_NAMES.cloudflareToken),
   };
 }
+
+const D1_FILE_NAME = "EVAL_D1_FILE";
+/** Where `wrangler dev` keeps the local D1 file of the API, from the repository root. */
+export const D1_DIRECTORY = "apps/api/.wrangler/state/v3/d1/miniflare-D1DatabaseObject";
+
+/** The path of the local D1 file, as the file of local settings gives it; null when it names none. */
+export const readD1File = (settings: string | null): string | null =>
+  readKey(settings, D1_FILE_NAME);
+
+/** The name of the setting of the D1 file, for the messages that tell the operator to set it. */
+export const D1_FILE_SETTING = D1_FILE_NAME;
