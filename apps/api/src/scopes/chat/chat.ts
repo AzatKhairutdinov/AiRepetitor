@@ -13,8 +13,7 @@ import { material, materialDigest, message, profile, source } from "../../db/sch
 import type { Env } from "../../shared/env.ts";
 import { languageName } from "../profiles/index.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
-import { type Playbook, loadPlaybook, standardsFor } from "../playbook/index.ts";
-import { PLAYBOOK_EDITION } from "../../playbook.generated.ts";
+import { type Playbook, currentEdition, loadPlaybook, standardsFor } from "../playbook/index.ts";
 import { ask, fill } from "../digest/index.ts";
 import { FAILURE_REASON, PROCESSING_BROKE } from "../../shared/reasons.ts";
 
@@ -185,7 +184,7 @@ async function compose(
   storedDigest: string | undefined,
 ): Promise<string> {
   // A Material without its edition still gets a line, by the Playbook built into this API.
-  const p = await loadPlaybook(env, row?.edition ?? PLAYBOOK_EDITION);
+  const p = await loadPlaybook(env, row?.edition ?? (await currentEdition(env)));
   const fallback = fallbackLine(p, event.kind, facts);
   if (FIXED_WORDING.includes(event.kind)) return fallback;
   if (!row) return fallback;

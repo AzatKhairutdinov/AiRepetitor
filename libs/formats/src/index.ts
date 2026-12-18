@@ -117,3 +117,19 @@ export function checkFile(file: FileFacts): Verdict {
 }
 
 export * from "./standards.ts";
+
+/**
+ * A rough count of the tokens of a text, for the Team to see what a rule costs per call:
+ * an ASCII character (a Latin letter, a space, a digit) is a quarter of a token, any other
+ * (Russian, Serbian) a third.
+ * It is calibrated on the first standards: «База» about 300, «Русский» about 250.
+ */
+export function estimateTokens(text: string): number {
+  let latin = 0;
+  let other = 0;
+  for (const char of text) {
+    if (char.charCodeAt(0) < 128) latin += 1;
+    else other += 1;
+  }
+  return Math.ceil(latin / 4 + other / 3);
+}

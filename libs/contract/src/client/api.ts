@@ -26,9 +26,11 @@ import type {
   NotFoundError,
   Profile,
   ProfileList,
+  SaveStandardsRequest,
   SignUploadRequest,
   SignedUpload,
   SourceText,
+  Standards,
   Textbook,
   TextbookEdit,
   TextbookEntryIds,
@@ -1367,6 +1369,124 @@ export const teamSettingsSetAsrProvider = async (asrProviderSetting: AsrProvider
 
   const data: teamSettingsSetAsrProviderResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as teamSettingsSetAsrProviderResponse
+}
+
+
+
+export type teamGetStandardsResponse200 = {
+  data: Standards
+  status: 200
+}
+
+export type teamGetStandardsResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type teamGetStandardsResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamGetStandardsResponseSuccess = (teamGetStandardsResponse200) & {
+  headers: Headers;
+};
+export type teamGetStandardsResponseError = (teamGetStandardsResponse401 | teamGetStandardsResponse403) & {
+  headers: Headers;
+};
+
+export type teamGetStandardsResponse = (teamGetStandardsResponseSuccess | teamGetStandardsResponseError)
+
+export const getTeamGetStandardsUrl = () => {
+
+
+
+
+  return `/team/standards`
+}
+
+/**
+ * The current text standards (revision 1 comes from the repository files).
+ */
+export const teamGetStandards = async ( options?: RequestInit): Promise<teamGetStandardsResponse> => {
+
+  const res = await fetch(getTeamGetStandardsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: teamGetStandardsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamGetStandardsResponse
+}
+
+
+
+export type teamSaveStandardsResponse200 = {
+  data: Standards
+  status: 200
+}
+
+export type teamSaveStandardsResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type teamSaveStandardsResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type teamSaveStandardsResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamSaveStandardsResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type teamSaveStandardsResponseSuccess = (teamSaveStandardsResponse200) & {
+  headers: Headers;
+};
+export type teamSaveStandardsResponseError = (teamSaveStandardsResponse400 | teamSaveStandardsResponse401 | teamSaveStandardsResponse403 | teamSaveStandardsResponse409) & {
+  headers: Headers;
+};
+
+export type teamSaveStandardsResponse = (teamSaveStandardsResponseSuccess | teamSaveStandardsResponseError)
+
+export const getTeamSaveStandardsUrl = () => {
+
+
+
+
+  return `/team/standards`
+}
+
+/**
+ * Saves the standards as the next revision; a save with no changes makes none and returns the current one.
+ */
+export const teamSaveStandards = async (saveStandardsRequest: SaveStandardsRequest, options?: RequestInit): Promise<teamSaveStandardsResponse> => {
+
+  const res = await fetch(getTeamSaveStandardsUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', saveStandardsRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: teamSaveStandardsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamSaveStandardsResponse
 }
 
 

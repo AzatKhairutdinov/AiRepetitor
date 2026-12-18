@@ -16,3 +16,37 @@ export const PROCESSING_BROKE = FAILURE_REASON.processingBroke;
 
 /** The app restarted and the Processing could not be started again; «Повторить» starts it. */
 export const RESTART_INTERRUPTED = "Обработка прервалась из-за перезапуска";
+
+// Reasons the Team sees when it saves the text standards (`PUT /team/standards`).
+
+/** The save was made on an older revision, or another save won the race. */
+export const STANDARDS_STALE =
+  "Стандарты уже изменили. Обновите страницу, проверьте правки и сохраните снова.";
+
+/** Longest text of a block or a pack, in characters. */
+export const STANDARDS_TEXT_MAX = 4000;
+/** Most stop words, and the longest one, in characters. */
+export const STOP_WORDS_MAX = 200;
+export const STOP_WORD_MAX_LENGTH = 60;
+
+export const standardsReason = {
+  blocks: "Нужны три блока: «База», «Правка чужого текста» и «Строгий регистр», по одному разу.",
+  badAgent: (what: string, agent: string) => `«${what}» нельзя дать агенту «${agent}».`,
+  emptyText: (what: string) =>
+    `Текст «${what}» пустой, а он включён. Впишите текст или выключите его.`,
+  longText: (what: string) =>
+    `Текст «${what}» длиннее ${STANDARDS_TEXT_MAX} знаков. Сократите его.`,
+  packCode: (code: string) =>
+    `Код пакета «${code}» не подходит: нужны две или три строчные латинские буквы.`,
+  packCodeRepeats: (code: string) => `Код пакета «${code}» повторяется.`,
+  packName: (code: string) => `У пакета «${code}» нет названия.`,
+  packNameRepeats: (name: string) => `Название пакета «${name}» повторяется.`,
+  packPromptName: (code: string) => `У пакета «${code}» нет английского названия языка.`,
+  noReplyPack: (code: string) =>
+    `Нет пакета языка ответа «${code}». Без него Репетитор не ответит.`,
+  packDeleted: (code: string) =>
+    `Пакет «${code}» нельзя удалить: старые Редакции ссылаются на него.`,
+  tooManyStopWords: `Стоп-слов больше ${STOP_WORDS_MAX}. Оставьте самые нужные.`,
+  longStopWord: (word: string) =>
+    `Стоп-слово «${word}» длиннее ${STOP_WORD_MAX_LENGTH} знаков. Сократите его.`,
+};

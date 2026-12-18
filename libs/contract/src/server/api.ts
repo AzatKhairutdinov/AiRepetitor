@@ -33,6 +33,8 @@ import { teamListFlowsHandlers } from '../../../../apps/api/src/handlers/teamLis
 import { teamGetTextbookEditHandlers } from '../../../../apps/api/src/handlers/teamGetTextbookEdit';
 import { teamSettingsGetAsrProviderHandlers } from '../../../../apps/api/src/handlers/teamSettingsGetAsrProvider';
 import { teamSettingsSetAsrProviderHandlers } from '../../../../apps/api/src/handlers/teamSettingsSetAsrProvider';
+import { teamGetStandardsHandlers } from '../../../../apps/api/src/handlers/teamGetStandards';
+import { teamSaveStandardsHandlers } from '../../../../apps/api/src/handlers/teamSaveStandards';
 import { workerClaimJobHandlers } from '../../../../apps/api/src/handlers/workerClaimJob';
 import { workerCompleteJobHandlers } from '../../../../apps/api/src/handlers/workerCompleteJob';
 
@@ -165,6 +167,18 @@ const app = new Hono()
  */
 
   .put('/team/settings/asr-provider', ...teamSettingsSetAsrProviderHandlers)
+
+/**
+ * The current text standards (revision 1 comes from the repository files).
+ */
+
+  .get('/team/standards', ...teamGetStandardsHandlers)
+
+/**
+ * Saves the standards as the next revision; a save with no changes makes none and returns the current one.
+ */
+
+  .put('/team/standards', ...teamSaveStandardsHandlers)
 
 /**
  * Leases the next job; 204 when there is none.

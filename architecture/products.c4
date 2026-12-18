@@ -108,13 +108,14 @@ model {
       link ../apps/web/src/scopes/economy/TeamCosts.tsx 'Страница расходов'
     }
     playbook = scope 'Методичка' {
-      description 'Файлы, по которым работают Репетитор и Методист. Команда меняет их через pull request, а система хранит каждую Редакцию.'
+      description 'Файлы, по которым работают Репетитор и Методист. Шаблоны, инструкции и проверки Команда меняет через pull request, а стандарты текста — через API, с историей ревизий (ADR 0022). Система хранит каждую Редакцию.'
       link ../content/README.md 'Состав Методички'
       link ../content/standards/base.md 'Стандарты текста'
       link ../content/checks.yaml 'Проверки кодом'
       link ../apps/api/src/scopes/playbook/playbook.ts 'Редакции Методички'
       link ../scripts/gen-playbook.ts 'Встраивание Методички'
       link ../docs/adr/0005-playbook-in-repo.md 'ADR 0005: Методичка в репозитории'
+      link ../docs/adr/0022-standards-in-the-database.md 'ADR 0022: стандарты текста в базе'
     }
     teamAccess = scope 'Доступ Команды' {
       description 'Только Команда открывает служебные страницы. Роль выдаёт один человек из Команды командой в терминале.'
