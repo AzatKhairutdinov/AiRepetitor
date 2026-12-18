@@ -1,5 +1,14 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ACCEPT, EMPTY_FILE, UNSUPPORTED_FORMAT, checkFile, kindOf } from "./index.ts";
+import {
+  ACCEPT,
+  EMPTY_FILE,
+  UNSUPPORTED_FORMAT,
+  checkFile,
+  estimateTokens,
+  kindOf,
+} from "./index.ts";
 
 describe("kindOf for webm", () => {
   it("treats a webm file with an audio type as audio", () => {
@@ -87,5 +96,30 @@ describe("checkFile for an empty file", () => {
       ok: true,
       kind: "audio",
     });
+  });
+});
+
+describe("estimateTokens", () => {
+  const read = (path: string) => readFileSync(join(import.meta.dirname, "../../..", path), "utf-8");
+
+  it("is 0 for an empty text", () => {
+    expect(estimateTokens("")).toBe(0);
+  });
+
+  it("counts Russian text heavier than English text of the same length", () => {
+    expect(estimateTokens("abcdefgh")).toBe(2);
+    expect(estimateTokens("абвгдеёж")).toBe(3);
+  });
+
+  it.each([
+    ["content/standards/base.md", 300],
+    ["content/standards/revise.md", 60],
+    ["content/standards/strict.md", 20],
+    ["content/standards/reply/ru.md", 250],
+    ["content/standards/learned/sr.md", 30],
+  ])("is near the known figure of %s", (path, figure) => {
+    const tokens = estimateTokens(read(path));
+    expect(tokens).toBeGreaterThanOrEqual(figure * 0.6);
+    expect(tokens).toBeLessThanOrEqual(figure * 1.5);
   });
 });

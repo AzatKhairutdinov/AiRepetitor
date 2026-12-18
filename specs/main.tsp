@@ -739,6 +739,9 @@ model CodeChecks {
   /** Bureaucratese and every glossary _Avoid_ word (the generator adds the latter); Russian text only. */
   forbiddenWords: string[];
 
+  /** Template phrases (content/standards.json); Russian text only, checked like forbiddenWords but never put in a prompt. */
+  stopWords: string[];
+
   /** A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim. */
   maxEntryWords: int32;
 }
@@ -747,6 +750,127 @@ model CodeChecks {
 @route("/team/checks")
 @get
 op teamGetChecks(): CodeChecks | UnauthorizedError | ForbiddenError;
+
+/** An agent that gets text standards in its prompts. */
+union StandardsAgent {
+  "tutor",
+  "methodologist",
+}
+
+/** The three blocks: «База», «Правка чужого текста» and «Строгий регистр». */
+union StandardsBlockId {
+  "base",
+  "revise",
+  "strict",
+}
+
+/** A block as the Team saves it. */
+model StandardsBlockInput {
+  id: StandardsBlockId;
+  text: string;
+
+  /** The agents that get the block: the Tutor takes «base» and «revise», the Methodologist «strict» and «base». */
+  agents: StandardsAgent[];
+}
+
+/** A pack of the reply language as the Team saves it. */
+model StandardsReplyPackInput {
+  /** Two or three lowercase Latin letters. */
+  code: string;
+
+  /** The name the Team sees, such as «Русский». */
+  name: string;
+
+  /** The English name that «base» puts in place of {reply_language}. */
+  promptName: string;
+
+  text: string;
+  agents: StandardsAgent[];
+}
+
+/** A pack of a learned language as the Team saves it; it is found by the Profile's language name. */
+model StandardsLearnedPackInput {
+  /** Two or three lowercase Latin letters. */
+  code: string;
+
+  /** The Russian name of the language, as the Profile gives it. */
+  name: string;
+
+  text: string;
+  agents: StandardsAgent[];
+}
+
+/** The text standards to save as the next revision. */
+model SaveStandardsRequest {
+  /** The revision the Team edited; a save on an older one is refused with 409. */
+  baseRevision: int32;
+
+  blocks: StandardsBlockInput[];
+  replyPacks: StandardsReplyPackInput[];
+  learnedPacks: StandardsLearnedPackInput[];
+
+  /** Template phrases for the code check; the API drops empty ones, lower-cases them and removes repeats. */
+  stopWords: string[];
+}
+
+model StandardsBlock {
+  id: StandardsBlockId;
+
+  /** «База», «Правка чужого текста» or «Строгий регистр». */
+  name: string;
+
+  text: string;
+
+  /** An estimate of the tokens of the text. */
+  tokens: int32;
+
+  agents: StandardsAgent[];
+}
+
+model StandardsReplyPack {
+  code: string;
+  name: string;
+  promptName: string;
+  text: string;
+  tokens: int32;
+  agents: StandardsAgent[];
+}
+
+model StandardsLearnedPack {
+  code: string;
+  name: string;
+  text: string;
+  tokens: int32;
+  agents: StandardsAgent[];
+}
+
+/** The current text standards: a revision and the Edition it makes. */
+model Standards {
+  revision: int32;
+
+  /** The hash of the Edition that Processing fixes when it starts now. */
+  edition: string;
+
+  blocks: StandardsBlock[];
+  replyPacks: StandardsReplyPack[];
+  learnedPacks: StandardsLearnedPack[];
+  stopWords: string[];
+}
+
+/** The current text standards (revision 1 comes from the repository files). */
+@route("/team/standards")
+@get
+op teamGetStandards(): Standards | UnauthorizedError | ForbiddenError;
+
+/** Saves the standards as the next revision; a save with no changes makes none and returns the current one. */
+@route("/team/standards")
+@put
+op teamSaveStandards(@body body: SaveStandardsRequest):
+  | Standards
+  | BadRequestError
+  | UnauthorizedError
+  | ForbiddenError
+  | ConflictError;
 
 /** The Textbook edit applied after this Material's Digest, as the Tutor wrote it; 404 when none was applied. */
 @route("/team/materials/{materialId}/textbook-edit")

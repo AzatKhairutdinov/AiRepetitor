@@ -18,6 +18,7 @@ export default defineConfig({
             ...configDefaults.exclude,
             "apps/api/src/auth.test.ts",
             "apps/api/src/uploadMaterial.test.ts",
+            "apps/api/src/scopes/playbook/playbook.test.ts",
           ],
         },
       },

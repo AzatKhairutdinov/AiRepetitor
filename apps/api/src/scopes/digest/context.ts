@@ -2,6 +2,7 @@
 // the Profile's language and the Playbook edition fixed at the start.
 import { asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import type { StandardsPrompt } from "@airepetitor/formats";
 import type {
   LanguageCode,
   ModelStep,
@@ -16,7 +17,7 @@ import {
   type ModelConfig,
   chat,
 } from "../../shared/models/chat.ts";
-import { type Playbook, loadPlaybook } from "../playbook/index.ts";
+import { type Playbook, loadPlaybook, standardsFor } from "../playbook/index.ts";
 import { costMicroUsd, recordCall } from "../economy/index.ts";
 
 export interface SourceInput {
@@ -101,10 +102,10 @@ export async function ask(
 }
 
 /** Everything a writer or a reviewer of a Digest needs to know about the rules. */
-export function digestRules(p: Playbook): string {
+export function digestRules(p: Playbook, language: string, prompt: StandardsPrompt): string {
   return [
     p.file("content/templates/digest.md"),
-    p.file("content/plain-russian.md"),
+    standardsFor(p, { ...prompt, learnedLanguage: language }),
     `# Запретные слова\n\n${p.checks.forbiddenWords.join(", ")}`,
     `# Глоссарий\n\n${p.file("GLOSSARY.md")}`,
   ].join("\n\n");

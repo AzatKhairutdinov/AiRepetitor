@@ -6,6 +6,11 @@ import { join, relative } from "node:path";
 import { parse } from "yaml";
 import { TeamGetChecksResponse as CodeChecks } from "../libs/contract/src/server/api.zod.ts";
 import { parseWeights } from "../libs/flows/src/review.ts";
+import {
+  STANDARDS_CONFIG_PATH,
+  canonicalStandardsConfig,
+  parseStandardsConfig,
+} from "../libs/formats/src/standards.ts";
 
 const root = join(import.meta.dirname, "..");
 const out = join(root, "apps/api/src/playbook.generated.ts");
@@ -29,8 +34,25 @@ for (const path of paths) {
   hash.update(path).update("\0").update(text).update("\0");
 }
 
+// Text standards: content/standards.json is the one source of the stop words, and has one text form.
+const standards = parseStandardsConfig(files[STANDARDS_CONFIG_PATH] ?? "");
+if (canonicalStandardsConfig(standards) !== files[STANDARDS_CONFIG_PATH])
+  throw new Error(
+    `${STANDARDS_CONFIG_PATH} is not in the canonical form (fixed key order, 2-space indent, final newline)`,
+  );
+for (const pack of standards.replyPacks)
+  if (!(`content/standards/reply/${pack.code}.md` in files))
+    throw new Error(`Reply pack "${pack.code}" has no text file`);
+for (const pack of standards.learnedPacks)
+  if (!(`content/standards/learned/${pack.code}.md` in files))
+    throw new Error(`Learned pack "${pack.code}" has no text file`);
+
 // Code Checks: YAML validated by the TypeSpec model, plus every glossary _Avoid_ word.
-const checks = CodeChecks.parse(parse(files["content/checks.yaml"] ?? ""));
+// The stop words come from content/standards.json, not from the YAML.
+const checks = CodeChecks.parse({
+  ...parse(files["content/checks.yaml"] ?? ""),
+  stopWords: [...new Set(standards.stopWords.map((w) => w.trim().toLowerCase()))],
+});
 const avoid = [...files["GLOSSARY.md"]!.matchAll(/^_Avoid_:(.*)$/gm)].flatMap((m) =>
   m[1]!
     .split(",")

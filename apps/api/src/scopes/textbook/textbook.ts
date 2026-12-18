@@ -28,8 +28,7 @@ import {
 } from "../../db/schema.ts";
 import { digestText, markChosenStatement, tableLines } from "../digest/index.ts";
 import type { Env } from "../../shared/env.ts";
-import { type Playbook, loadPlaybook } from "../playbook/index.ts";
-import { PLAYBOOK_EDITION } from "../../playbook.generated.ts";
+import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { plainRussianViolations, structured, words } from "../../shared/structured.ts";
 
 /** Section keys in Textbook order, as TypeSpec lists them. */
@@ -212,7 +211,7 @@ export async function getTextbook(
     .where(and(eq(profile.id, profileId), eq(profile.userId, userId)));
   if (!owned) return null;
   const view = await loadView(d, profileId);
-  const titles = sectionTitles(await loadPlaybook(env, PLAYBOOK_EDITION));
+  const titles = sectionTitles(await loadPlaybook(env, await currentEdition(env)));
   return {
     sections: SECTION_KEYS.map((key) => ({
       key,

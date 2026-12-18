@@ -60,12 +60,12 @@ export async function askStructured<T>(
   }
 }
 
-/** Asks the Tutor for a Digest by one of its instructions. */
+/** Asks the Tutor for a Digest by one of its instructions (a file of content/tutor). */
 const askDigest = (
   env: Env,
   input: MaterialInput,
   step: ModelStep,
-  instruction: string,
+  instruction: "digest.md" | "revise.md",
   user: string,
 ): Promise<Digest> =>
   askStructured(
@@ -74,7 +74,7 @@ const askDigest = (
     step,
     digestShape,
     "Конспекта",
-    `${fill(input.playbook.file(instruction), input.language)}\n\n${digestRules(input.playbook)}`,
+    `${fill(input.playbook.file(`content/tutor/${instruction}`), input.language)}\n\n${digestRules(input.playbook, input.language, { agent: "tutor", prompt: instruction })}`,
     user,
   );
 
@@ -82,13 +82,7 @@ const askDigest = (
 export async function writeDraft(env: Env, materialId: string): Promise<MaterialDigestEvent> {
   const input = await loadInput(env, materialId);
   try {
-    const digest = await askDigest(
-      env,
-      input,
-      "digest",
-      "content/tutor/digest.md",
-      sourcesBlock(input.sources),
-    );
+    const digest = await askDigest(env, input, "digest", "digest.md", sourcesBlock(input.sources));
     return { type: "DRAFTED", digest };
   } catch (error) {
     console.error("Tutor could not write the digest", materialId, error);
@@ -109,7 +103,7 @@ export async function reviseDraft(
       env,
       input,
       "revise",
-      "content/tutor/revise.md",
+      "revise.md",
       [
         `Замечания:\n${remarks.map((r, i) => `${i + 1}. ${r}`).join("\n")}`,
         `Конспект:\n\n${JSON.stringify(draft, null, 2)}`,

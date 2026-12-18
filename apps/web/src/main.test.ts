@@ -45,6 +45,7 @@ describe("the first load", () => {
     "scopes/economy/TeamCosts.tsx",
     "scopes/extraction/TeamSettings.tsx",
     "scopes/extraction/SourceTextView.tsx",
+    "scopes/playbook/TeamStandards.tsx",
     "scopes/intake/MaterialCard.tsx",
     "scopes/textbook/TextbookScreen.tsx",
   ])("does not hold %s, which loads when the person opens it", (page) => {

@@ -169,6 +169,29 @@ export const playbookEdition = sqliteTable("playbook_edition", {
 });
 
 /**
+ * The text standards of the Playbook (ADR 0022): one row per saved revision, never edited or
+ * deleted. The current revision is the largest. Revision 1 is written from `content/standards*`.
+ */
+export const playbookStandards = sqliteTable("playbook_standards", {
+  revision: integer("revision").primaryKey(),
+  /** JSON object: block id → text of «База», «Правка чужого текста» and «Строгий регистр». */
+  blocks: text("blocks").notNull(),
+  /** JSON list of reply packs: code, name, promptName and text. */
+  replyPacks: text("reply_packs").notNull(),
+  /** JSON list of learned packs: code, name and text. */
+  learnedPacks: text("learned_packs").notNull(),
+  /** JSON object: per agent, the blocks and the packs (by code) it gets. */
+  assignments: text("assignments").notNull(),
+  /** JSON list of stop words, lower case, with no repeats. */
+  stopWords: text("stop_words").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .notNull(),
+  /** Id of the Team member who saved it; null for revision 1, which comes from the files. */
+  createdBy: text("created_by"),
+});
+
+/**
  * The Digest of a Material: one per Material, written once by its Processing; a new Processing
  * of the same Material replaces it.
  */

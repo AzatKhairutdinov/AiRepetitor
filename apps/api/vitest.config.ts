@@ -19,7 +19,11 @@ export default defineConfig(async () => {
     ],
     test: {
       name: "api",
-      include: ["src/auth.test.ts", "src/uploadMaterial.test.ts"],
+      include: [
+        "src/auth.test.ts",
+        "src/uploadMaterial.test.ts",
+        "src/scopes/playbook/playbook.test.ts",
+      ],
       setupFiles: ["src/test-setup.ts"],
     },
   };

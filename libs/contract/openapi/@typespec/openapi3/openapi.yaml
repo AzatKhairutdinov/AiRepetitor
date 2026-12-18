@@ -696,6 +696,71 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AsrProviderSetting'
+  /team/standards:
+    get:
+      operationId: teamGetStandards
+      description: The current text standards (revision 1 comes from the repository files).
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Standards'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+    put:
+      operationId: teamSaveStandards
+      description: Saves the standards as the next revision; a save with no changes makes none and returns the current one.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Standards'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveStandardsRequest'
   /worker/claim:
     post:
       operationId: Worker_claimJob
@@ -837,6 +902,7 @@ components:
         - maxWords
         - maxSentenceWords
         - forbiddenWords
+        - stopWords
         - maxEntryWords
       properties:
         maxWords:
@@ -852,6 +918,11 @@ components:
           items:
             type: string
           description: Bureaucratese and every glossary _Avoid_ word (the generator adds the latter); Russian text only.
+        stopWords:
+          type: array
+          items:
+            type: string
+          description: Template phrases (content/standards.json); Russian text only, checked like forbiddenWords but never put in a prompt.
         maxEntryWords:
           type: integer
           format: int32
@@ -1453,6 +1524,37 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Profile'
+    SaveStandardsRequest:
+      type: object
+      required:
+        - baseRevision
+        - blocks
+        - replyPacks
+        - learnedPacks
+        - stopWords
+      properties:
+        baseRevision:
+          type: integer
+          format: int32
+          description: The revision the Team edited; a save on an older one is refused with 409.
+        blocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandardsBlockInput'
+        replyPacks:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandardsReplyPackInput'
+        learnedPacks:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandardsLearnedPackInput'
+        stopWords:
+          type: array
+          items:
+            type: string
+          description: Template phrases for the code check; the API drops empty ones, lower-cases them and removes repeats.
+      description: The text standards to save as the next revision.
     SignUploadRequest:
       type: object
       required:
@@ -1582,6 +1684,186 @@ components:
             True when the storage takes a file in parts: the browser sends a big file through the signed
             calls of «signUpload». False when one PUT to the link is the only way (the local storage).
       description: Where the browser PUTs one file.
+    Standards:
+      type: object
+      required:
+        - revision
+        - edition
+        - blocks
+        - replyPacks
+        - learnedPacks
+        - stopWords
+      properties:
+        revision:
+          type: integer
+          format: int32
+        edition:
+          type: string
+          description: The hash of the Edition that Processing fixes when it starts now.
+        blocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandardsBlock'
+        replyPacks:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandardsReplyPack'
+        learnedPacks:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandardsLearnedPack'
+        stopWords:
+          type: array
+          items:
+            type: string
+      description: 'The current text standards: a revision and the Edition it makes.'
+    StandardsAgent:
+      type: string
+      enum:
+        - tutor
+        - methodologist
+      description: An agent that gets text standards in its prompts.
+    StandardsBlock:
+      type: object
+      required:
+        - id
+        - name
+        - text
+        - tokens
+        - agents
+      properties:
+        id:
+          $ref: '#/components/schemas/StandardsBlockId'
+        name:
+          type: string
+          description: «База», «Правка чужого текста» or «Строгий регистр».
+        text:
+          type: string
+        tokens:
+          type: integer
+          format: int32
+          description: An estimate of the tokens of the text.
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandardsAgent'
+    StandardsBlockId:
+      type: string
+      enum:
+        - base
+        - revise
+        - strict
+      description: 'The three blocks: «База», «Правка чужого текста» and «Строгий регистр».'
+    StandardsBlockInput:
+      type: object
+      required:
+        - id
+        - text
+        - agents
+      properties:
+        id:
+          $ref: '#/components/schemas/StandardsBlockId'
+        text:
+          type: string
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandardsAgent'
+          description: 'The agents that get the block: the Tutor takes «base» and «revise», the Methodologist «strict» and «base».'
+      description: A block as the Team saves it.
+    StandardsLearnedPack:
+      type: object
+      required:
+        - code
+        - name
+        - text
+        - tokens
+        - agents
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        text:
+          type: string
+        tokens:
+          type: integer
+          format: int32
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandardsAgent'
+    StandardsLearnedPackInput:
+      type: object
+      required:
+        - code
+        - name
+        - text
+        - agents
+      properties:
+        code:
+          type: string
+          description: Two or three lowercase Latin letters.
+        name:
+          type: string
+          description: The Russian name of the language, as the Profile gives it.
+        text:
+          type: string
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandardsAgent'
+      description: A pack of a learned language as the Team saves it; it is found by the Profile's language name.
+    StandardsReplyPack:
+      type: object
+      required:
+        - code
+        - name
+        - promptName
+        - text
+        - tokens
+        - agents
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        promptName:
+          type: string
+        text:
+          type: string
+        tokens:
+          type: integer
+          format: int32
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandardsAgent'
+    StandardsReplyPackInput:
+      type: object
+      required:
+        - code
+        - name
+        - promptName
+        - text
+        - agents
+      properties:
+        code:
+          type: string
+          description: Two or three lowercase Latin letters.
+        name:
+          type: string
+          description: The name the Team sees, such as «Русский».
+        promptName:
+          type: string
+          description: The English name that «base» puts in place of {reply_language}.
+        text:
+          type: string
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandardsAgent'
+      description: A pack of the reply language as the Team saves it.
     StepCost:
       type: object
       required:

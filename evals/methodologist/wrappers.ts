@@ -3,6 +3,7 @@
 // answers with the same kind of result, and its `calls` hold every call it made, so that price,
 // time and tokens count all of them. Nothing here changes the pipeline: the wrappers call the model
 // only through `timedCall`.
+import type { Playbook } from "../../apps/api/src/scopes/playbook/index.ts";
 import { digestText } from "../../apps/api/src/scopes/digest/index.ts";
 import { type ChatMessage, parseJson } from "../../apps/api/src/shared/models/chat.ts";
 import {
@@ -76,11 +77,12 @@ const VERIFY_SYSTEM = [
 /** The check of one finding by the model, with the inputs of the real review and the claim after them. */
 export function verifyClaim(
   apiKey: string,
+  playbook: Playbook,
   model: string | undefined,
   callModel?: CallModel,
 ): Verify {
   return async (c, finding) => {
-    const [, user] = caseMessages(c);
+    const [, user] = caseMessages(c, playbook);
     const messages: ChatMessage[] = [
       { role: "system", content: VERIFY_SYSTEM },
       {

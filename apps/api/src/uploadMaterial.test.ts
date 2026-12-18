@@ -11,9 +11,11 @@ import type {
   Material,
   MaterialCostList,
   MaterialList,
+  Standards,
   WorkerJob,
 } from "../../../libs/contract/src/server/api.schemas.ts";
 import { cheapPasswordHash } from "./auth.testing.ts";
+import { PLAYBOOK_EDITION } from "./playbook.generated.ts";
 import type { Env, ProcessingParams } from "./shared/env.ts";
 import { FakeS3 } from "./shared/fakeS3.testing.ts";
 import app from "./index.ts";
@@ -2280,6 +2282,99 @@ describe("Команда", () => {
     expect((await learner.call("/team/flows")).status).toBe(403);
     expect((await learner.call("/team/checks")).status).toBe(403);
     expect((await learner.call("/team/costs")).status).toBe(403);
+    expect((await learner.call("/team/standards")).status).toBe(403);
+  });
+
+  describe("Стандарты текста", () => {
+    const PATH = "/team/standards";
+    let team: Learner;
+    let learner: Learner;
+    beforeAll(async () => {
+      team = await signUp({ team: true });
+      learner = await signUp();
+    });
+    afterEach(async () => {
+      // The next read writes revision 1 again, so the other tests keep the built-in Edition.
+      await env.DB.prepare("DELETE FROM playbook_standards").run();
+    });
+
+    /** The request the page sends for the standards it read, with one stop word added. */
+    const saveOf = (read: Standards, stopWords = [...read.stopWords, "ещё слово"]) => ({
+      baseRevision: read.revision,
+      blocks: read.blocks.map(({ id, text, agents }) => ({ id, text, agents })),
+      replyPacks: read.replyPacks.map(({ code, name, promptName, text, agents }) => ({
+        code,
+        name,
+        promptName,
+        text,
+        agents,
+      })),
+      learnedPacks: read.learnedPacks.map(({ code, name, text, agents }) => ({
+        code,
+        name,
+        text,
+        agents,
+      })),
+      stopWords,
+    });
+
+    it("gives the Team the standards with revision 1 and the built-in Edition", async () => {
+      const res = await team.call(PATH);
+      expect(res.status).toBe(200);
+      const read = (await res.json()) as Standards;
+      expect(read.revision).toBe(1);
+      expect(read.edition).toBe(PLAYBOOK_EDITION);
+      expect(read.blocks.map((b) => b.id)).toEqual(["base", "revise", "strict"]);
+      expect(read.blocks[0]!.tokens).toBeGreaterThan(0);
+      expect(read.replyPacks.map((p) => p.code)).toEqual(["ru"]);
+    });
+
+    it("saves the next revision and gives its number and Edition", async () => {
+      const read = await team.json<Standards>(PATH);
+      const res = await team.call(PATH, put(saveOf(read)));
+      expect(res.status).toBe(200);
+      const saved = (await res.json()) as Standards;
+      expect(saved.revision).toBe(2);
+      expect(saved.edition).not.toBe(read.edition);
+      expect(saved.stopWords).toContain("ещё слово");
+      expect(await team.json(PATH)).toEqual(saved);
+    });
+
+    it("answers 200 with the current revision when nothing changed", async () => {
+      const read = await team.json<Standards>(PATH);
+      const res = await team.call(PATH, put(saveOf(read, read.stopWords)));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual(read);
+    });
+
+    it("answers 409 to a save made on an old revision", async () => {
+      const read = await team.json<Standards>(PATH);
+      expect((await team.call(PATH, put(saveOf(read)))).status).toBe(200);
+      const stale = await team.call(PATH, put(saveOf(read, ["другое"])));
+      expect(stale.status).toBe(409);
+      expect(((await stale.json()) as { message: string }).message).toContain("Обновите страницу");
+    });
+
+    it("answers 400 to a block with an empty text, and to a body of the wrong shape", async () => {
+      const read = await team.json<Standards>(PATH);
+      const empty = saveOf(read);
+      empty.blocks[0]!.text = "";
+      expect((await team.call(PATH, put(empty))).status).toBe(400);
+      expect((await team.call(PATH, put({ baseRevision: "1" }))).status).toBe(400);
+      expect((await team.json<Standards>(PATH)).revision).toBe(1);
+    });
+
+    it("answers 401 without a session", async () => {
+      expect((await app.request(PATH, {}, env)).status).toBe(401);
+      expect((await app.request(PATH, put({}), env)).status).toBe(401);
+    });
+
+    it("refuses a Learner and keeps the revision", async () => {
+      const read = await team.json<Standards>(PATH);
+      expect((await learner.call(PATH)).status).toBe(403);
+      expect((await learner.call(PATH, put(saveOf(read)))).status).toBe(403);
+      expect((await team.json<Standards>(PATH)).revision).toBe(1);
+    });
   });
 
   describe("Провайдер расшифровки речи", () => {
