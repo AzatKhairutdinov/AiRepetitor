@@ -543,6 +543,78 @@ export interface ProfileList {
 }
 
 /**
+ * The three blocks: «База», «Правка чужого текста» and «Строгий регистр».
+ */
+export type StandardsBlockId = typeof StandardsBlockId[keyof typeof StandardsBlockId];
+
+
+export const StandardsBlockId = {
+  base: 'base',
+  revise: 'revise',
+  strict: 'strict',
+} as const;
+
+/**
+ * An agent that gets text standards in its prompts.
+ */
+export type StandardsAgent = typeof StandardsAgent[keyof typeof StandardsAgent];
+
+
+export const StandardsAgent = {
+  tutor: 'tutor',
+  methodologist: 'methodologist',
+} as const;
+
+/**
+ * A block as the Team saves it.
+ */
+export interface StandardsBlockInput {
+  id: StandardsBlockId;
+  text: string;
+  /** The agents that get the block: the Tutor takes «base» and «revise», the Methodologist «strict» and «base». */
+  agents: StandardsAgent[];
+}
+
+/**
+ * A pack of the reply language as the Team saves it.
+ */
+export interface StandardsReplyPackInput {
+  /** Two or three lowercase Latin letters. */
+  code: string;
+  /** The name the Team sees, such as «Русский». */
+  name: string;
+  /** The English name that «base» puts in place of {reply_language}. */
+  promptName: string;
+  text: string;
+  agents: StandardsAgent[];
+}
+
+/**
+ * A pack of a learned language as the Team saves it; it is found by the Profile's language name.
+ */
+export interface StandardsLearnedPackInput {
+  /** Two or three lowercase Latin letters. */
+  code: string;
+  /** The Russian name of the language, as the Profile gives it. */
+  name: string;
+  text: string;
+  agents: StandardsAgent[];
+}
+
+/**
+ * The text standards to save as the next revision.
+ */
+export interface SaveStandardsRequest {
+  /** The revision the Team edited; a save on an older one is refused with 409. */
+  baseRevision: number;
+  blocks: StandardsBlockInput[];
+  replyPacks: StandardsReplyPackInput[];
+  learnedPacks: StandardsLearnedPackInput[];
+  /** Template phrases for the code check; the API drops empty ones, lower-cases them and removes repeats. */
+  stopWords: string[];
+}
+
+/**
  * The call of an upload in parts that the browser asks the API to sign.
  */
 export type UploadOperation = typeof UploadOperation[keyof typeof UploadOperation];
@@ -580,6 +652,46 @@ export interface SourceText {
   materialId: string;
   profileId: string;
   markdown: string;
+}
+
+export interface StandardsBlock {
+  id: StandardsBlockId;
+  /** «База», «Правка чужого текста» or «Строгий регистр». */
+  name: string;
+  text: string;
+  /** An estimate of the tokens of the text. */
+  tokens: number;
+  agents: StandardsAgent[];
+}
+
+export interface StandardsReplyPack {
+  code: string;
+  name: string;
+  promptName: string;
+  text: string;
+  tokens: number;
+  agents: StandardsAgent[];
+}
+
+export interface StandardsLearnedPack {
+  code: string;
+  name: string;
+  text: string;
+  tokens: number;
+  agents: StandardsAgent[];
+}
+
+/**
+ * The current text standards: a revision and the Edition it makes.
+ */
+export interface Standards {
+  revision: number;
+  /** The hash of the Edition that Processing fixes when it starts now. */
+  edition: string;
+  blocks: StandardsBlock[];
+  replyPacks: StandardsReplyPack[];
+  learnedPacks: StandardsLearnedPack[];
+  stopWords: string[];
 }
 
 /**

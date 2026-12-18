@@ -47,9 +47,11 @@ import type {
   NotFoundError,
   Profile,
   ProfileList,
+  SaveStandardsRequest,
   SignUploadRequest,
   SignedUpload,
   SourceText,
+  Standards,
   Textbook,
   TextbookEdit,
   TextbookEntryIds,
@@ -3060,6 +3062,251 @@ export const useTeamSettingsSetAsrProvider = <TError = UnauthorizedError | Forbi
         TContext
       > => {
       return useMutation(getTeamSettingsSetAsrProviderMutationOptions(options), queryClient);
+    }
+
+export type teamGetStandardsResponse200 = {
+  data: Standards
+  status: 200
+}
+
+export type teamGetStandardsResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type teamGetStandardsResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamGetStandardsResponseSuccess = (teamGetStandardsResponse200) & {
+  headers: Headers;
+};
+export type teamGetStandardsResponseError = (teamGetStandardsResponse401 | teamGetStandardsResponse403) & {
+  headers: Headers;
+};
+
+export type teamGetStandardsResponse = (teamGetStandardsResponseSuccess | teamGetStandardsResponseError)
+
+export const getTeamGetStandardsUrl = () => {
+
+
+
+
+  return `/team/standards`
+}
+
+/**
+ * The current text standards (revision 1 comes from the repository files).
+ */
+export const teamGetStandards = async ( options?: RequestInit): Promise<teamGetStandardsResponse> => {
+
+  const res = await fetch(getTeamGetStandardsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: teamGetStandardsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamGetStandardsResponse
+}
+
+
+
+
+
+export const getTeamGetStandardsQueryKey = () => {
+    return [
+    `/team/standards`
+    ] as const;
+    }
+
+
+export const getTeamGetStandardsQueryOptions = <TData = Awaited<ReturnType<typeof teamGetStandards>>, TError = UnauthorizedError | ForbiddenError>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof teamGetStandards>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTeamGetStandardsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof teamGetStandards>>> = ({ signal }) => teamGetStandards({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof teamGetStandards>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type TeamGetStandardsQueryResult = NonNullable<Awaited<ReturnType<typeof teamGetStandards>>>
+export type TeamGetStandardsQueryError = UnauthorizedError | ForbiddenError
+
+
+/** The current text standards (revision 1 comes from the repository files). */
+export function useTeamGetStandards<TData = Awaited<ReturnType<typeof teamGetStandards>>, TError = UnauthorizedError | ForbiddenError>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof teamGetStandards>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof teamGetStandards>>,
+          TError,
+          Awaited<ReturnType<typeof teamGetStandards>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The current text standards (revision 1 comes from the repository files). */
+export function useTeamGetStandards<TData = Awaited<ReturnType<typeof teamGetStandards>>, TError = UnauthorizedError | ForbiddenError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof teamGetStandards>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof teamGetStandards>>,
+          TError,
+          Awaited<ReturnType<typeof teamGetStandards>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The current text standards (revision 1 comes from the repository files). */
+export function useTeamGetStandards<TData = Awaited<ReturnType<typeof teamGetStandards>>, TError = UnauthorizedError | ForbiddenError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof teamGetStandards>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The current text standards (revision 1 comes from the repository files). */
+export function useTeamGetStandards<TData = Awaited<ReturnType<typeof teamGetStandards>>, TError = UnauthorizedError | ForbiddenError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof teamGetStandards>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getTeamGetStandardsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type teamSaveStandardsResponse200 = {
+  data: Standards
+  status: 200
+}
+
+export type teamSaveStandardsResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type teamSaveStandardsResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type teamSaveStandardsResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamSaveStandardsResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type teamSaveStandardsResponseSuccess = (teamSaveStandardsResponse200) & {
+  headers: Headers;
+};
+export type teamSaveStandardsResponseError = (teamSaveStandardsResponse400 | teamSaveStandardsResponse401 | teamSaveStandardsResponse403 | teamSaveStandardsResponse409) & {
+  headers: Headers;
+};
+
+export type teamSaveStandardsResponse = (teamSaveStandardsResponseSuccess | teamSaveStandardsResponseError)
+
+export const getTeamSaveStandardsUrl = () => {
+
+
+
+
+  return `/team/standards`
+}
+
+/**
+ * Saves the standards as the next revision; a save with no changes makes none and returns the current one.
+ */
+export const teamSaveStandards = async (saveStandardsRequest: SaveStandardsRequest, options?: RequestInit): Promise<teamSaveStandardsResponse> => {
+
+  const res = await fetch(getTeamSaveStandardsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(saveStandardsRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: teamSaveStandardsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamSaveStandardsResponse
+}
+
+
+
+
+
+export const getTeamSaveStandardsMutationKey = () => ['teamSaveStandards'] as const;
+
+export const getTeamSaveStandardsMutationOptions = <TError = BadRequestError | UnauthorizedError | ForbiddenError | ConflictError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof teamSaveStandards>>, TError,TeamSaveStandardsMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof teamSaveStandards>>, TError,TeamSaveStandardsMutationVariables, TContext> => {
+
+const mutationKey = getTeamSaveStandardsMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof teamSaveStandards>>, TeamSaveStandardsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  teamSaveStandards(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TeamSaveStandardsMutationResult = NonNullable<Awaited<ReturnType<typeof teamSaveStandards>>>
+    export type TeamSaveStandardsMutationBody = SaveStandardsRequest
+    export type TeamSaveStandardsMutationError = BadRequestError | UnauthorizedError | ForbiddenError | ConflictError
+    export type TeamSaveStandardsMutationVariables = {data: SaveStandardsRequest}
+
+    /** Saves the standards as the next revision; a save with no changes makes none and returns the current one. */
+export const useTeamSaveStandards = <TError = BadRequestError | UnauthorizedError | ForbiddenError | ConflictError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof teamSaveStandards>>, TError,TeamSaveStandardsMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof teamSaveStandards>>,
+        TError,
+        TeamSaveStandardsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTeamSaveStandardsMutationOptions(options), queryClient);
     }
 
 export type workerClaimJobResponse200 = {

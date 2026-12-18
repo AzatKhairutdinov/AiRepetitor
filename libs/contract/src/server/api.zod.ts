@@ -491,6 +491,87 @@ export const TeamSettingsSetAsrProviderResponse = zod.object({
 }).describe('The Team\'s choice of the speech-recognition provider; Whisper until the Team saves another.')
 
 
+export const TeamGetStandardsResponse = zod.object({
+  "revision": zod.int(),
+  "edition": zod.string().describe('The hash of the Edition that Processing fixes when it starts now.'),
+  "blocks": zod.array(zod.object({
+  "id": zod.enum(['base', 'revise', 'strict']).describe('The three blocks: «База», «Правка чужого текста» and «Строгий регистр».'),
+  "name": zod.string().describe('«База», «Правка чужого текста» or «Строгий регистр».'),
+  "text": zod.string(),
+  "tokens": zod.int().describe('An estimate of the tokens of the text.'),
+  "agents": zod.array(zod.enum(['tutor', 'methodologist']).describe('An agent that gets text standards in its prompts.'))
+})),
+  "replyPacks": zod.array(zod.object({
+  "code": zod.string(),
+  "name": zod.string(),
+  "promptName": zod.string(),
+  "text": zod.string(),
+  "tokens": zod.int(),
+  "agents": zod.array(zod.enum(['tutor', 'methodologist']).describe('An agent that gets text standards in its prompts.'))
+})),
+  "learnedPacks": zod.array(zod.object({
+  "code": zod.string(),
+  "name": zod.string(),
+  "text": zod.string(),
+  "tokens": zod.int(),
+  "agents": zod.array(zod.enum(['tutor', 'methodologist']).describe('An agent that gets text standards in its prompts.'))
+})),
+  "stopWords": zod.array(zod.string())
+}).describe('The current text standards: a revision and the Edition it makes.')
+
+
+export const TeamSaveStandardsBody = zod.object({
+  "baseRevision": zod.int().describe('The revision the Team edited; a save on an older one is refused with 409.'),
+  "blocks": zod.array(zod.object({
+  "id": zod.enum(['base', 'revise', 'strict']).describe('The three blocks: «База», «Правка чужого текста» and «Строгий регистр».'),
+  "text": zod.string(),
+  "agents": zod.array(zod.enum(['tutor', 'methodologist']).describe('An agent that gets text standards in its prompts.')).describe('The agents that get the block: the Tutor takes «base» and «revise», the Methodologist «strict» and «base».')
+}).describe('A block as the Team saves it.')),
+  "replyPacks": zod.array(zod.object({
+  "code": zod.string().describe('Two or three lowercase Latin letters.'),
+  "name": zod.string().describe('The name the Team sees, such as «Русский».'),
+  "promptName": zod.string().describe('The English name that «base» puts in place of {reply_language}.'),
+  "text": zod.string(),
+  "agents": zod.array(zod.enum(['tutor', 'methodologist']).describe('An agent that gets text standards in its prompts.'))
+}).describe('A pack of the reply language as the Team saves it.')),
+  "learnedPacks": zod.array(zod.object({
+  "code": zod.string().describe('Two or three lowercase Latin letters.'),
+  "name": zod.string().describe('The Russian name of the language, as the Profile gives it.'),
+  "text": zod.string(),
+  "agents": zod.array(zod.enum(['tutor', 'methodologist']).describe('An agent that gets text standards in its prompts.'))
+}).describe('A pack of a learned language as the Team saves it; it is found by the Profile\'s language name.')),
+  "stopWords": zod.array(zod.string()).describe('Template phrases for the code check; the API drops empty ones, lower-cases them and removes repeats.')
+}).describe('The text standards to save as the next revision.')
+
+export const TeamSaveStandardsResponse = zod.object({
+  "revision": zod.int(),
+  "edition": zod.string().describe('The hash of the Edition that Processing fixes when it starts now.'),
+  "blocks": zod.array(zod.object({
+  "id": zod.enum(['base', 'revise', 'strict']).describe('The three blocks: «База», «Правка чужого текста» and «Строгий регистр».'),
+  "name": zod.string().describe('«База», «Правка чужого текста» or «Строгий регистр».'),
+  "text": zod.string(),
+  "tokens": zod.int().describe('An estimate of the tokens of the text.'),
+  "agents": zod.array(zod.enum(['tutor', 'methodologist']).describe('An agent that gets text standards in its prompts.'))
+})),
+  "replyPacks": zod.array(zod.object({
+  "code": zod.string(),
+  "name": zod.string(),
+  "promptName": zod.string(),
+  "text": zod.string(),
+  "tokens": zod.int(),
+  "agents": zod.array(zod.enum(['tutor', 'methodologist']).describe('An agent that gets text standards in its prompts.'))
+})),
+  "learnedPacks": zod.array(zod.object({
+  "code": zod.string(),
+  "name": zod.string(),
+  "text": zod.string(),
+  "tokens": zod.int(),
+  "agents": zod.array(zod.enum(['tutor', 'methodologist']).describe('An agent that gets text standards in its prompts.'))
+})),
+  "stopWords": zod.array(zod.string())
+}).describe('The current text standards: a revision and the Edition it makes.')
+
+
 export const WorkerClaimJobHeader = zod.object({
   "x-worker-protocol": zod.string()
 })
