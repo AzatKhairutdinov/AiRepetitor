@@ -1,5 +1,6 @@
 // The variants of the Methodologist that the eval compares with today's. Every variant is a setting of
 // the eval: a model, or a wrapper over the base call. The pipeline does not know them.
+import type { Playbook } from "../../apps/api/src/scopes/playbook/index.ts";
 import { CLEF_MODEL, JEV_MODEL, askClef, askJev, groundingReview } from "./decisions.ts";
 import { type CallModel, reviewCase } from "./methodologist.ts";
 import { SETTINGS_FILE, SETTING_NAMES, type VariantSettings } from "./settings.ts";
@@ -29,7 +30,12 @@ export interface Variant {
   /** The settings the variant needs besides the DeepInfra key. The command skips it when one is missing. */
   requires: readonly (keyof VariantSettings)[];
   /** The review of this variant, with the key of the operator and the settings of the other services. */
-  review: (apiKey: string, callModel?: CallModel, settings?: VariantSettings) => Review;
+  review: (
+    apiKey: string,
+    playbook: Playbook,
+    callModel?: CallModel,
+    settings?: VariantSettings,
+  ) => Review;
 }
 
 /** A decision model covers some error kinds only; its metrics and its report block are over those. */
@@ -46,9 +52,9 @@ function setting(settings: VariantSettings | undefined, key: keyof VariantSettin
 /** The base call of the Methodologist, on a model and at a temperature. */
 const base =
   (model: string | null, temperature?: number) =>
-  (apiKey: string, callModel?: CallModel) =>
+  (apiKey: string, playbook: Playbook, callModel?: CallModel) =>
   (c: Parameters<Review>[0]) =>
-    reviewCase(c, apiKey, callModel, {
+    reviewCase(c, apiKey, playbook, callModel, {
       ...(model ? { model } : {}),
       ...(temperature === undefined ? {} : { temperature }),
     });
@@ -87,7 +93,8 @@ export const VARIANTS: readonly Variant[] = [
     source: "wrapper over today",
     covers: "all",
     requires: [],
-    review: (apiKey, callModel) => voting(base(null, VOTE_TEMPERATURE)(apiKey, callModel), 2),
+    review: (apiKey, playbook, callModel) =>
+      voting(base(null, VOTE_TEMPERATURE)(apiKey, playbook, callModel), 2),
   },
   {
     name: "vote-3",
@@ -97,7 +104,8 @@ export const VARIANTS: readonly Variant[] = [
     source: "wrapper over today",
     covers: "all",
     requires: [],
-    review: (apiKey, callModel) => voting(base(null, VOTE_TEMPERATURE)(apiKey, callModel), 3),
+    review: (apiKey, playbook, callModel) =>
+      voting(base(null, VOTE_TEMPERATURE)(apiKey, playbook, callModel), 3),
   },
   {
     name: "verify",
@@ -107,8 +115,11 @@ export const VARIANTS: readonly Variant[] = [
     source: "wrapper over today",
     covers: "all",
     requires: [],
-    review: (apiKey, callModel) =>
-      verification(base(null)(apiKey, callModel), verifyClaim(apiKey, undefined, callModel)),
+    review: (apiKey, playbook, callModel) =>
+      verification(
+        base(null)(apiKey, playbook, callModel),
+        verifyClaim(apiKey, playbook, undefined, callModel),
+      ),
   },
   {
     name: "jev",
@@ -119,7 +130,7 @@ export const VARIANTS: readonly Variant[] = [
       "Polymath task 8ebb4a0f-98bd-483f-8260-e50c07e4578c (pinned id and price, checked 2026-12-17); the endpoint is from the public TypeSafe pages, the first paid call confirms it",
     covers: DECISION_KINDS,
     requires: ["typesafeKey"],
-    review: (_apiKey, _callModel, settings) => {
+    review: (_apiKey, _playbook, _callModel, settings) => {
       const key = setting(settings, "typesafeKey");
       return groundingReview(
         (state, questions) => askJev(state, questions, key),
@@ -136,7 +147,7 @@ export const VARIANTS: readonly Variant[] = [
       "Polymath task 8ebb4a0f-98bd-483f-8260-e50c07e4578c (id and price, checked 2026-12-17); the endpoint is from the public Cloudflare pages, the first paid call confirms it",
     covers: DECISION_KINDS,
     requires: ["cloudflareAccountId", "cloudflareToken"],
-    review: (_apiKey, _callModel, settings) => {
+    review: (_apiKey, _playbook, _callModel, settings) => {
       const key = {
         accountId: setting(settings, "cloudflareAccountId"),
         apiToken: setting(settings, "cloudflareToken"),

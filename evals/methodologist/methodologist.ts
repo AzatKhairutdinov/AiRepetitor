@@ -1,7 +1,7 @@
 // The current Methodologist, as the eval calls it: the messages come from the builders of the API, the
 // model call is `chat` with the options of the real review, and the answer goes through `readReview`.
-// The only differences are the Playbook (the one embedded in this build) and the case, which
-// stands for a Material.
+// The only differences are the case, which stands for a Material, and the Playbook, which the caller
+// gives: an Edition read from the database (edition.ts), never the files built into this code.
 import type { Env } from "../../apps/api/src/shared/env.ts";
 import {
   type ChatMessage,
@@ -22,7 +22,7 @@ import {
   proveReview,
   readReview,
 } from "../../apps/api/src/scopes/digest/index.ts";
-import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
+import type { Playbook } from "../../apps/api/src/scopes/playbook/index.ts";
 import {
   EDIT_KINDS,
   buildView,
@@ -85,8 +85,7 @@ export function textbookView(textbook: TextbookTopicData[]) {
 }
 
 /** The messages the real Methodologist gets for the case. */
-export function caseMessages(c: MethodologistCase): ChatMessage[] {
-  const playbook = embeddedPlaybook();
+export function caseMessages(c: MethodologistCase, playbook: Playbook): ChatMessage[] {
   if (c.type === "digest")
     return digestReviewMessages({
       playbook,
@@ -119,14 +118,9 @@ const REPEAT_KIND = "дубль";
  * there, before the Methodologist runs, so the eval counts each one as a found «дубль»: its quote is
  * the title of the new Topic or Entry. A Digest case has no such check.
  */
-export function codeRepeats(c: MethodologistCase): Finding[] {
+export function codeRepeats(c: MethodologistCase, playbook: Playbook): Finding[] {
   if (c.type !== "textbookEdit") return [];
-  const violations = checkEdit(
-    textbookView(c.textbook),
-    c.edit,
-    embeddedPlaybook().checks,
-    c.materialId,
-  );
+  const violations = checkEdit(textbookView(c.textbook), c.edit, playbook.checks, c.materialId);
   return violations.flatMap((violation) => {
     const title = REPEAT_VIOLATION.exec(violation)?.[1];
     return title ? [{ kind: REPEAT_KIND, quote: title }] : [];
@@ -180,11 +174,11 @@ export async function timedCall(
  * What the quote check searches, as the real review gives it: a Digest case holds the Digest and the
  * Source texts, an edit case the edit text and the Digest (with the earlier one) it is checked against.
  */
-export function proofSubject(c: MethodologistCase) {
+export function proofSubject(c: MethodologistCase, playbook: Playbook) {
   if (c.type === "digest")
     return { text: digestText(c.digest), sources: c.sources.map((s) => s.text) };
   return {
-    text: editText(textbookView(c.textbook), sectionTitles(embeddedPlaybook()), c.edit),
+    text: editText(textbookView(c.textbook), sectionTitles(playbook), c.edit),
     sources: [c.digest, ...(c.previousDigest ? [c.previousDigest] : [])].map(digestText),
   };
 }
@@ -193,18 +187,19 @@ export function proofSubject(c: MethodologistCase) {
 export async function reviewCase(
   c: MethodologistCase,
   apiKey: string,
+  playbook: Playbook,
   callModel: CallModel = chat,
   settings: ReviewSettings = {},
 ): Promise<CaseResult> {
   const { text, call } = await timedCall(
     variantModel(c, apiKey, settings.model),
-    caseMessages(c),
+    caseMessages(c, playbook),
     reviewOptions(settings.temperature),
     callModel,
   );
   const review = proveReview(
     readReview(parseJson(text), c.type === "digest" ? DIGEST_KINDS : EDIT_KINDS),
-    proofSubject(c),
+    proofSubject(c, playbook),
   );
   return {
     caseId: c.id,
@@ -219,6 +214,8 @@ export async function reviewCase(
       ...(sourceQuote === undefined ? {} : { sourceQuote }),
       reason,
     })),
+    // What the Methodologist wrote to the Tutor, in Russian: the eval checks it against the rules.
+    fixes: review.errors.map((error) => error.fix),
     calls: [call],
   };
 }

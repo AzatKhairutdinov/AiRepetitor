@@ -5,10 +5,16 @@
 // model id that no source confirms, and a variant with a missing setting, are not run. The decision
 // models (Jev, Clef 2) get a block of their own after the variants side by side and stay out of the
 // frontier and the limits.
+//
+// The rules come from the database (ADR 0022): `--revision <N>` names a revision of the text
+// standards, `--edition <hash>` an older Edition, and the current revision is the default. Without a
+// D1 file the command stops, and without a key it stops too; both leave the line «не прогнано» in the
+// report of the rules. The report of the rules holds one line for each Edition that was run.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { evaluate } from "promptfoo";
 import { type MethodologistCase, chainVersionCase, loadCases, loadChains } from "./case.ts";
+import { D1_MISSING, describeChoice, locateDatabase, parseChoice, readRules } from "./edition.ts";
 import { caseModel } from "./methodologist.ts";
 import { type VariantRun, analyze, computeMetrics } from "./metrics.ts";
 import { PROMPT, collectRun, methodologistProvider } from "./provider.ts";
@@ -23,7 +29,14 @@ import {
   formatThreshold,
 } from "./report.ts";
 import { IMPORTANCE_THRESHOLD, metricsAtThreshold, pairwiseMetrics } from "./scoring.ts";
-import { KEY_MISSING, SETTINGS_FILE, readKey, readVariantSettings } from "./settings.ts";
+import { RULES_FILE, addEntry, countRules, formatRulesReport, readRulesFile } from "./rules.ts";
+import {
+  KEY_MISSING,
+  SETTINGS_FILE,
+  readD1File,
+  readKey,
+  readVariantSettings,
+} from "./settings.ts";
 import { decisionResult } from "./threshold.ts";
 import { type Variant, VARIANTS, isDecisionModel, status } from "./variants.ts";
 import { comparePairs } from "./wrappers.ts";
@@ -31,23 +44,67 @@ import { comparePairs } from "./wrappers.ts";
 /** Calls at once. The provider answers slowly and the Methodologist reasons for a long time. */
 const MAX_CONCURRENCY = 4;
 
-const settings = path.join(import.meta.dirname, "../..", SETTINGS_FILE);
+const root = path.join(import.meta.dirname, "../..");
+const settings = path.join(root, SETTINGS_FILE);
 const settingsText = existsSync(settings) ? readFileSync(settings, "utf8") : null;
+const rulesPath = path.join(root, RULES_FILE);
+
+let choice: ReturnType<typeof parseChoice>;
+try {
+  choice = parseChoice(process.argv.slice(2));
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+}
+const choiceName = describeChoice(choice);
+
+/** Saves a line of the report of the rules and prints the report with it. */
+function saveRulesEntry(entry: Parameters<typeof addEntry>[1]) {
+  const file = addEntry(
+    readRulesFile(existsSync(rulesPath) ? readFileSync(rulesPath, "utf8") : null),
+    entry,
+  );
+  mkdirSync(path.dirname(rulesPath), { recursive: true });
+  writeFileSync(rulesPath, `${JSON.stringify(file, null, 2)}\n`);
+  return formatRulesReport(file);
+}
+
+// Both things the run needs are checked before any call; what is missing goes into the report.
+const database = locateDatabase(root, readD1File(settingsText));
 const found = readKey(settingsText);
-if (!found) {
-  console.error(KEY_MISSING);
+const missing = [
+  ...(typeof database === "string" ? [D1_MISSING(database)] : []),
+  ...(found ? [] : [KEY_MISSING]),
+];
+if (typeof database === "string" || !found) {
+  for (const message of missing) console.error(message);
+  console.error(
+    `\n${saveRulesEntry({ status: "not run", choice: choiceName, reason: missing.join(" ") })}`,
+  );
   process.exit(1);
 }
 const apiKey: string = found;
 const variantSettings = readVariantSettings(settingsText);
 
+let rules: Awaited<ReturnType<typeof readRules>>;
+try {
+  rules = await readRules(database.file, choice);
+} catch (error) {
+  const reason = error instanceof Error ? error.message : String(error);
+  console.error(reason);
+  console.error(`\n${saveRulesEntry({ status: "not run", choice: choiceName, reason })}`);
+  process.exit(1);
+}
+const { playbook } = rules;
+console.log(`Rules: ${choiceName}; revision ${rules.revision ?? "none"}; Edition ${rules.edition}`);
+
 /** One variant on a list of cases: promptfoo runs the provider, `collectRun` reads what it returns. */
 async function runVariant(variant: Variant, onCases: MethodologistCase[], name = variant.name) {
-  const review = variant.review(apiKey, undefined, variantSettings);
+  const review = variant.review(apiKey, playbook, undefined, variantSettings);
   const record = await evaluate(
     {
       prompts: [PROMPT],
-      providers: [methodologistProvider(onCases, apiKey, (c) => review(c), name)],
+      providers: [methodologistProvider(onCases, apiKey, playbook, (c) => review(c), name)],
       tests: onCases.map((c) => ({ description: c.id, vars: { caseId: c.id } })),
     },
     // The provider calls the model itself, so promptfoo has no answer to cache.
@@ -110,6 +167,18 @@ writeFileSync(
   `${JSON.stringify(findingsFile(cases, [baseline.run, ...runs]), null, 2)}\n`,
 );
 console.log(`\nFindings of each case: ${FINDINGS_FILE}`);
+
+// The rules: the line of this Edition joins the lines of the earlier runs, and they are compared.
+console.log(
+  `\n${saveRulesEntry({
+    status: "run",
+    choice: choiceName,
+    revision: rules.revision,
+    edition: rules.edition,
+    counts: countRules(baseline.run.results, playbook.checks),
+  })}`,
+);
+console.log(`Lines of the rules: ${RULES_FILE}`);
 
 console.log(`\n${formatComparison(analyze(cases, baseline.run, runs))}`);
 for (const { variant, run } of decisions)

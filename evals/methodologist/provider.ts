@@ -2,6 +2,7 @@
 // the eval names one case; the provider reviews it with the current Methodologist and answers with
 // the findings and the calls as JSON, which `collectRun` turns back into the input of the metrics.
 import type { ApiProvider } from "promptfoo";
+import type { Playbook } from "../../apps/api/src/scopes/playbook/index.ts";
 import type { MethodologistCase } from "./case.ts";
 import { codeRepeats, reviewCase } from "./methodologist.ts";
 import { type CaseResult, type VariantRun, isMatch } from "./metrics.ts";
@@ -15,8 +16,12 @@ const PROVIDER_PREFIX = "methodologist";
  * for the same repeat is not counted twice. Every variant gets the same repeats, because the code
  * check runs before any of them.
  */
-export function withCodeRepeats(c: MethodologistCase, result: CaseResult): CaseResult {
-  const repeats = codeRepeats(c);
+export function withCodeRepeats(
+  c: MethodologistCase,
+  result: CaseResult,
+  playbook: Playbook,
+): CaseResult {
+  const repeats = codeRepeats(c, playbook);
   return {
     ...result,
     findings: [...repeats, ...result.findings.filter((f) => !repeats.some((r) => isMatch(f, r)))],
@@ -26,6 +31,7 @@ export function withCodeRepeats(c: MethodologistCase, result: CaseResult): CaseR
 export function methodologistProvider(
   cases: MethodologistCase[],
   apiKey: string,
+  playbook: Playbook,
   review: typeof reviewCase = reviewCase,
   name = "today",
 ): ApiProvider {
@@ -37,7 +43,7 @@ export function methodologistProvider(
       const c = typeof caseId === "string" ? byId.get(caseId) : undefined;
       if (!c) return { error: `unknown case ${String(caseId)}` };
       try {
-        const result = withCodeRepeats(c, await review(c, apiKey));
+        const result = withCodeRepeats(c, await review(c, apiKey, playbook), playbook);
         // A variant with several calls (a vote, a check) counts all of them.
         const prompt = result.calls.reduce((n, call) => n + call.inputTokens, 0);
         const completion = result.calls.reduce((n, call) => n + call.outputTokens, 0);

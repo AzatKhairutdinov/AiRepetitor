@@ -8,6 +8,34 @@ This report is for the owner. It says which change to the Methodologist gives be
 
 **The eval now selects findings by quotes, as production does.** Each review drops the findings whose quotes are not found in the Digest, the Source texts or the edit text, and every variant is measured after this selection. A «пропуск» finding is counted by its source quote. The numbers below are of the old selection, so they are not comparable with the next run until the operator makes a new paid run. The findings file `.reports/methodologist-findings.json` lists, for each case, the dropped findings with their reasons next to the kept ones. The decision models (Jev, Clef 2) do not use remarks and stay as they were.
 
+## Old and new rules
+
+The Methodologist eval reads its rules from an Edition in the local database, not from the files built into the code ([ADR 0022](adr/0022-standards-in-the-database.md)). It builds its prompts with the same code as the live work. It takes the current revision of the text standards. `--revision <N>` takes a revision by its number. `--edition <hash>` takes an older Edition by its hash, with its old file of Russian rules.
+
+Every run counts three things in the Russian text that the Methodologist writes to the Tutor:
+
+- **Code-check violations:** sentences that are too long, forbidden words and stop words, as the check of the Edition finds them.
+- **Findings «простой русский»:** the findings of this kind in the answers.
+- **English words outside quotation marks:** words in Latin letters outside «…», "…" and “…”. An example in the learned language must stand in quotation marks.
+
+The new rules pass when they give no more violations and no more findings than the old ones, and no English words outside quotation marks.
+
+**Status: не прогнано.** The task that built this comparison ran on a machine with no database file and no model keys, so no number exists yet. The lines below stay empty until the team runs both commands.
+
+| Rules                              | Result                                                                   |
+| ---------------------------------- | ------------------------------------------------------------------------ |
+| Old Edition (before the standards) | не прогнано: no local D1 file and no `DEEPINFRA_API_KEY` on this machine |
+| New Edition (current revision)     | не прогнано: no local D1 file and no `DEEPINFRA_API_KEY` on this machine |
+
+To fill the two lines:
+
+1. Put a copy of a D1 file in the folder of `wrangler dev`, or set `EVAL_D1_FILE=<path>` in `apps/api/.dev.vars`. Use a dev or test file, never the production volume ([production rules](../.claude/rules/production.md)). The eval opens it read-only. Without a file it stops with a message and writes «не прогнано» with the reason. It never falls back to the built-in files.
+2. Run `mise run eval:methodologist --edition <hash of the old Edition>`. Take the hash from the table `playbook_edition` of that file.
+3. Run `mise run eval:methodologist` for the current revision, or `mise run eval:methodologist --revision <N>`.
+4. The command prints the report of the rules and saves it in `.reports/methodologist-rules.json`. Each line holds the revision number and the Edition hash. When both runs are saved, the report ends with «Новые правила не хуже прежних» or says what is worse. Copy the two lines into the table above.
+
+The check of the code uses the stop words of the Edition it runs on. An Edition from before the standards has no stop words, so its violations are counted without them.
+
 ## Third run
 
 Run late on 2026-12-17 after two changes reached `main`: the Methodologist runs on `Qwen/Qwen3.6-27B`, and a remark needs a quote that the code finds in the text (and, for «факт» and «пропуск», in the Sources); the code drops the rest before the revision round. 29 Materials. `vote-3` has no result: one of its answers had no `passed`.
