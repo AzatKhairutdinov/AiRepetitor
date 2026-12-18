@@ -147,10 +147,12 @@ function collect(schema: z.ZodType, value: unknown, target: boolean, out: TextFi
 export const words = (text: string) => text.match(/[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*/gu) ?? [];
 const sentences = (text: string) => text.split(/(?<=[.!?…])\s+/).filter((s) => s.trim() !== "");
 
-/** Plain Russian, in Russian fields only: sentence length and forbidden words. */
+/** Plain Russian, in Russian fields only: sentence length, forbidden words and stop words. */
 export function plainRussianViolations(texts: TextField[], checks: CodeChecks): string[] {
   const violations: string[] = [];
   const forbidden = checks.forbiddenWords.map((w) => w.toLowerCase());
+  // An Edition saved before stop words existed has no list.
+  const stop = (checks.stopWords ?? []).map((w) => w.toLowerCase());
   for (const { text } of texts.filter((t) => !t.target)) {
     for (const sentence of sentences(text)) {
       const count = words(sentence).length;
@@ -163,6 +165,9 @@ export function plainRussianViolations(texts: TextField[], checks: CodeChecks): 
     for (const word of forbidden)
       if (lower.includes(` ${word} `))
         violations.push(`Запретное слово «${word}» в тексте: «${text.trim().slice(0, 120)}».`);
+    for (const word of stop)
+      if (lower.includes(` ${word} `))
+        violations.push(`Стоп-слово «${word}» в тексте: «${text.trim().slice(0, 120)}».`);
   }
   return violations;
 }

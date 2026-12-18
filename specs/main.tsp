@@ -739,6 +739,9 @@ model CodeChecks {
   /** Bureaucratese and every glossary _Avoid_ word (the generator adds the latter); Russian text only. */
   forbiddenWords: string[];
 
+  /** Template phrases (content/standards.json); Russian text only, checked like forbiddenWords but never put in a prompt. */
+  stopWords: string[];
+
   /** A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim. */
   maxEntryWords: int32;
 }

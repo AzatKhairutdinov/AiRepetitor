@@ -363,6 +363,7 @@ export const TeamGetChecksResponse = zod.object({
   "maxWords": zod.int().describe('The whole Digest may have at most this many words, over every text field.'),
   "maxSentenceWords": zod.int().describe('A Russian sentence may have at most this many words; text in the target language does not count.'),
   "forbiddenWords": zod.array(zod.string()).describe('Bureaucratese and every glossary _Avoid_ word (the generator adds the latter); Russian text only.'),
+  "stopWords": zod.array(zod.string()).describe('Template phrases (content/standards.json); Russian text only, checked like forbiddenWords but never put in a prompt.'),
   "maxEntryWords": zod.int().describe('A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim.')
 }).describe('Code Checks of the Playbook (content/checks.yaml), validated by this model at generation.')
 

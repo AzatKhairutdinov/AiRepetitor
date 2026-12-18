@@ -1,0 +1,1 @@
+When you revise a text, keep verbatim quotes, names, numbers, conclusions, requests and deadlines. Find the main point first, rewrite only the templated parts, then check against the original that nothing is lost. Return only the finished text unless asked to explain.

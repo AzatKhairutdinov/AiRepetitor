@@ -7,6 +7,7 @@ import {
   type TextbookEditEvent,
   errorScore,
 } from "@airepetitor/flows";
+import type { StandardsPrompt } from "@airepetitor/formats";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type {
@@ -20,7 +21,7 @@ import type { Env } from "../../shared/env.ts";
 import { languageName } from "../profiles/index.ts";
 import { type ChatMessage, parseJson } from "../../shared/models/chat.ts";
 import { textbookMethodologistModel } from "../../shared/models/roles.ts";
-import { type Playbook, loadPlaybook } from "../playbook/index.ts";
+import { type Playbook, loadPlaybook, standardsFor } from "../playbook/index.ts";
 import {
   type TextbookView,
   applyEdit,
@@ -113,16 +114,16 @@ async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
 }
 
 /** Everything a writer or a reviewer of an edit needs to know about the rules. */
-const editRules = (p: Playbook) =>
+const editRules = (p: Playbook, language: string, prompt: StandardsPrompt) =>
   [
     p.file("content/templates/textbook.md"),
-    p.file("content/plain-russian.md"),
+    standardsFor(p, { ...prompt, learnedLanguage: language }),
     `# Запретные слова\n\n${p.checks.forbiddenWords.join(", ")}`,
     `# Глоссарий\n\n${p.file("GLOSSARY.md")}`,
   ].join("\n\n");
 
-const system = (input: Pick<EditInput, "playbook" | "language">, instruction: string) =>
-  `${fill(input.playbook.file(instruction), input.language)}\n\n${editRules(input.playbook)}`;
+const system = (input: Pick<EditInput, "playbook" | "language">, prompt: StandardsPrompt) =>
+  `${fill(input.playbook.file(`content/${prompt.agent}/${prompt.prompt}`), input.language)}\n\n${editRules(input.playbook, input.language, prompt)}`;
 
 /**
  * Entries given in full: the ones this Material already put something into (it is processed
@@ -151,7 +152,7 @@ export async function writeEdit(
       "textbookEdit",
       editShape,
       "правки Учебника",
-      system(input, "content/tutor/textbook.md"),
+      system(input, { agent: "tutor", prompt: "textbook.md" }),
       editRequest(input.view, input.titles, input, full),
     );
     const unseen = unseenEntries(input.view, edit, full);
@@ -180,7 +181,7 @@ export async function reviseEdit(
       "textbookEdit",
       editShape,
       "правки Учебника",
-      system(input, "content/tutor/textbook-revise.md"),
+      system(input, { agent: "tutor", prompt: "textbook-revise.md" }),
       [
         `Замечания:\n${remarks.map((r, i) => `${i + 1}. ${r}`).join("\n")}`,
         `Правка:\n\n${JSON.stringify(edit, null, 2)}`,
@@ -233,7 +234,7 @@ export interface EditReviewInput {
 /** The messages of the edit review. */
 export function editReviewMessages(input: EditReviewInput): ChatMessage[] {
   return [
-    { role: "system", content: system(input, "content/methodologist/textbook.md") },
+    { role: "system", content: system(input, { agent: "methodologist", prompt: "textbook.md" }) },
     {
       role: "user",
       content: [
