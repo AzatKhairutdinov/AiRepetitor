@@ -83,6 +83,11 @@ function AppShell({
                       </Link>
                     </NavigationMenuLink>
                     <NavigationMenuLink asChild>
+                      <Link to="/team/standards" {...intent("/team/standards")}>
+                        Стандарты текста
+                      </Link>
+                    </NavigationMenuLink>
+                    <NavigationMenuLink asChild>
                       <Link to="/team/settings" {...intent("/team/settings")}>
                         Настройки
                       </Link>
