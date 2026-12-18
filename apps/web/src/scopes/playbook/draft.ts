@@ -14,7 +14,7 @@ export const AGENTS: readonly { id: StandardsAgent; name: string }[] = [
 ];
 
 /** The blocks each agent can take, as the API allows them (ADR 0022). Other pairs are never shown. */
-export const AGENT_BLOCKS: Record<StandardsAgent, readonly StandardsBlockId[]> = {
+const AGENT_BLOCKS: Record<StandardsAgent, readonly StandardsBlockId[]> = {
   tutor: ["base", "revise"],
   methodologist: ["strict", "base"],
 };
@@ -23,7 +23,7 @@ export const AGENT_BLOCKS: Record<StandardsAgent, readonly StandardsBlockId[]> =
  * The code of the reply-language pack that goes into a call; the same constant as `REPLY_LANGUAGE`
  * of the API (apps/api/src/scopes/playbook/playbook.ts), which web code cannot import.
  */
-export const REPLY_LANGUAGE = "ru";
+const REPLY_LANGUAGE = "ru";
 
 const PACK_CODE = /^[a-z]{2,3}$/;
 
@@ -34,7 +34,7 @@ export interface DraftBlock {
   agents: StandardsAgent[];
 }
 
-export interface DraftReplyPack {
+interface DraftReplyPack {
   code: string;
   name: string;
   promptName: string;
@@ -42,7 +42,7 @@ export interface DraftReplyPack {
   agents: StandardsAgent[];
 }
 
-export interface DraftLearnedPack {
+interface DraftLearnedPack {
   code: string;
   name: string;
   text: string;
@@ -99,12 +99,9 @@ export function toRequest(draft: Draft, baseRevision: number): SaveStandardsRequ
   };
 }
 
+/** The agents of a list with one added or taken out, in the order of `AGENTS`, so a switch back gives the same list. */
 const withAgent = (agents: StandardsAgent[], agent: StandardsAgent, on: boolean) =>
-  on
-    ? agents.includes(agent)
-      ? agents
-      : [...agents, agent]
-    : agents.filter((other) => other !== agent);
+  AGENTS.map((a) => a.id).filter((id) => (id === agent ? on : agents.includes(id)));
 
 /** A block has one text for every agent that takes it, so an edit shows for all of them. */
 export function setBlockText(draft: Draft, id: StandardsBlockId, text: string): Draft {
@@ -194,7 +191,7 @@ export function blocksOf(draft: Draft, agent: StandardsAgent): DraftBlock[] {
 }
 
 /** The reply pack that goes into a call, if the draft has it. */
-export function replyPackOf(draft: Draft): DraftReplyPack | undefined {
+function replyPackOf(draft: Draft): DraftReplyPack | undefined {
   return draft.replyPacks.find((p) => p.code === REPLY_LANGUAGE);
 }
 
