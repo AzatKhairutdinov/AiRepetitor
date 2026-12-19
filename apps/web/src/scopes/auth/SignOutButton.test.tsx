@@ -22,7 +22,7 @@ describe("SignOutButton", () => {
   it("shows a «Выйти» button that is not a submit button and has no window open", () => {
     const out = renderToStaticMarkup(<SignOutButton />);
     expect(out).toMatch(/<button[^>]*type="button"[^>]*>Выйти<\/button>/);
-    expect(out).not.toContain("disabled");
+    expect(out).not.toMatch(/<button[^>]* disabled/);
     expect(out).not.toContain(SIGN_OUT_REASON.title);
   });
 });
