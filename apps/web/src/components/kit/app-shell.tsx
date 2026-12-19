@@ -16,9 +16,16 @@ import { Text } from "../ui/text.tsx";
 // The header and the container line up on one width. On paper both lose their frame.
 const widthClass = "mx-auto w-full max-w-5xl px-6 print:max-w-none print:p-0";
 
+// On a phone the menu wraps under the product name and the account control; from "sm" up the header is one row.
+const headerRowClass = cn(
+  widthClass,
+  "flex flex-wrap items-center gap-x-6 gap-y-1 py-2 sm:h-14 sm:flex-nowrap sm:py-0",
+);
+
 function AppShell({
   profileId,
   team = false,
+  account,
   onTeamIntent,
   className,
   children,
@@ -28,6 +35,8 @@ function AppShell({
   profileId?: string;
   /** Whether the account may open the Team screens; "Команда" shows only then. */
   team?: boolean;
+  /** The account control, such as «Выйти»: it sits at the right end of the header. */
+  account?: React.ReactNode;
   /** Called with a Team address when the person points at or focuses the Team menu or one of its links ("/team" is the menu), so the screen can load its code early. */
   onTeamIntent?: (to: string) => void;
 }) {
@@ -38,11 +47,11 @@ function AppShell({
   return (
     <div data-slot="app-shell" className={cn("flex min-h-svh flex-col", className)} {...props}>
       <header className="border-b border-border bg-background print:hidden">
-        <div className={cn(widthClass, "flex h-14 items-center gap-6")}>
+        <div className={headerRowClass}>
           <Text as="span" variant="subheading">
             {PRODUCT_NAME}
           </Text>
-          <NavigationMenu>
+          <NavigationMenu className="order-3 basis-full sm:order-2 sm:basis-auto">
             <NavigationMenuList>
               <NavigationMenuItem>
                 {profileId === undefined ? (
@@ -97,6 +106,7 @@ function AppShell({
               )}
             </NavigationMenuList>
           </NavigationMenu>
+          {account && <div className="order-2 ml-auto sm:order-3">{account}</div>}
         </div>
       </header>
       <div className={cn(widthClass, "flex-1 py-6 print:py-0")}>{children}</div>
