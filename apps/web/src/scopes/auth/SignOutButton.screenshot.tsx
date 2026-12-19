@@ -1,5 +1,6 @@
 import { getTeamListFlowsQueryKey } from "@airepetitor/contract/react-query";
-import { it } from "vitest";
+import { expect, it } from "vitest";
+import { page } from "vitest/browser";
 import { Text } from "@/components/ui/text.tsx";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { SignOutButton } from "./SignOutButton.tsx";
@@ -19,7 +20,11 @@ it("shows «Выйти» at the right end of the header on a desktop", async () 
   await matchScreen("header-sign-out-desktop");
 });
 
-it("shows «Выйти» in the header on a phone 360 px wide", async () => {
+it("shows «Выйти» inside a phone screen 360 px wide, with no sideways scroll", async () => {
   header();
+  await page.viewport(360, 800);
+  const { right } = page.getByRole("button", { name: "Выйти" }).element().getBoundingClientRect();
+  expect(right).toBeLessThanOrEqual(360);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
   await matchScreen("header-sign-out-phone", undefined, 360);
 });

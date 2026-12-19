@@ -19,19 +19,19 @@ const deps = (signOut: () => Promise<{ error?: unknown }>) => {
 describe("endSession", () => {
   it("ends the session, erases the saved password, then reloads the page", async () => {
     const { calls, deps: d } = deps(async () => ({ error: null }));
-    expect(await endSession(d)).toBe(true);
+    expect(await endSession(d)).toBe("ended");
     expect(calls).toEqual(["signOut", "clearPassword", "reload"]);
   });
 
-  it("changes nothing when the server refuses", async () => {
+  it("changes nothing and says 'server' when the server refuses", async () => {
     const { calls, deps: d } = deps(async () => ({ error: { message: "Server error" } }));
-    expect(await endSession(d)).toBe(false);
+    expect(await endSession(d)).toBe("server");
     expect(calls).toEqual(["signOut"]);
   });
 
-  it("changes nothing when the call fails without an answer", async () => {
+  it("changes nothing and says 'network' when the call fails without an answer", async () => {
     const { calls, deps: d } = deps(() => Promise.reject(new Error("Failed to fetch")));
-    expect(await endSession(d)).toBe(false);
+    expect(await endSession(d)).toBe("network");
     expect(calls).toEqual(["signOut"]);
   });
 
@@ -42,9 +42,9 @@ describe("endSession", () => {
       .mockResolvedValueOnce({ error: null });
     const reload = vi.fn();
     const d = { signOut, clearPassword: vi.fn(), reload };
-    expect(await endSession(d)).toBe(false);
+    expect(await endSession(d)).toBe("server");
     expect(reload).not.toHaveBeenCalled();
-    expect(await endSession(d)).toBe(true);
+    expect(await endSession(d)).toBe("ended");
     expect(reload).toHaveBeenCalledOnce();
   });
 });
