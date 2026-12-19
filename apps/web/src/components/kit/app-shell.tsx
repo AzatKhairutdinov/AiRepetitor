@@ -15,7 +15,8 @@ import { Text } from "../ui/text.tsx";
 
 // The header and the container line up on one width. Below "sm" the padding counts in the width, so a phone never scrolls sideways;
 // from "sm" up the content is 5xl wide and the padding comes on top. On paper both lose their frame.
-const widthClass = "mx-auto box-border w-full max-w-5xl px-6 sm:box-content print:max-w-none print:p-0";
+const widthClass =
+  "mx-auto box-border w-full max-w-5xl px-6 sm:box-content print:max-w-none print:p-0";
 
 // On a phone the menu wraps under the product name and the account control; from "sm" up the header is one row.
 const headerRowClass = cn(
