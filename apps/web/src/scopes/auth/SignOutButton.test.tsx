@@ -25,6 +25,14 @@ describe("SignOutButton", () => {
     expect(out).not.toMatch(/<button[^>]* disabled[=>\s]/);
     expect(out).not.toContain(SIGN_OUT_REASON.title);
   });
+
+  it("looks like a bordered button by default and like a link when the card asks for it", () => {
+    expect(renderToStaticMarkup(<SignOutButton />)).toContain("border-input");
+    const link = renderToStaticMarkup(<SignOutButton variant="link" />);
+    expect(link).toContain("underline");
+    expect(link).not.toContain("border-input");
+    expect(link).toMatch(/<button[^>]*type="button"[^>]*>Выйти<\/button>/);
+  });
 });
 
 describe("SignOutFailed", () => {

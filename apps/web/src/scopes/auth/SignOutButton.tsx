@@ -42,8 +42,13 @@ export function SignOutFailed({ reason, retrying, onRetry, onClose }: FailedProp
   );
 }
 
+interface SignOutButtonProps {
+  /** The look of the button: bordered in the header, a link in a card. */
+  variant?: "outline" | "link";
+}
+
 /** «Выйти»: ends the session on this device. A failure opens a window with the reason and «Повторить». */
-export function SignOutButton() {
+export function SignOutButton({ variant = "outline" }: SignOutButtonProps) {
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<SignOutFailure | null>(null);
 
@@ -63,7 +68,7 @@ export function SignOutButton() {
 
   return (
     <>
-      <Button type="button" variant="outline" size="sm" disabled={working} onClick={signOut}>
+      <Button type="button" variant={variant} size="sm" disabled={working} onClick={signOut}>
         Выйти
       </Button>
       {failure && (
