@@ -193,6 +193,17 @@ describe("AppShell", () => {
     expect(out.indexOf("</header>")).toBeLessThan(out.indexOf("<b>экран</b>"));
   });
 
+  it("shows the account control at the right end of the header, after the menu", () => {
+    const out = shell({ team: true, account: <b>Выйти</b>, children: "экран" });
+    const header = out.slice(0, out.indexOf("</header>"));
+    expect(header).toMatch(/<div class="[^"]*ml-auto[^"]*"><b>Выйти<\/b><\/div>/);
+    expect(header.indexOf("<b>Выйти</b>")).toBeGreaterThan(header.indexOf("Команда"));
+  });
+
+  it("draws no account slot without a control", () => {
+    expect(shell({ children: "экран" })).not.toContain("ml-auto");
+  });
+
   it("puts the content in a container with margins and a maximum width", () => {
     const out = shell({ children: "экран" });
     expect(out).toMatch(/<div class="[^"]*max-w-5xl[^"]*px-6[^"]*">экран<\/div>/);
