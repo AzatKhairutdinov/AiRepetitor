@@ -65,7 +65,15 @@ function ProfileOutlet({ profile, materials }: ProfileMenu) {
 /** Draws the screen in a router and a query cache that holds only the seeded data. */
 export function show(
   ui: ReactNode,
-  { at = "/", route = "*", nested, inProfile, inShell = inProfile !== undefined, account, seed }: Screen,
+  {
+    at = "/",
+    route = "*",
+    nested,
+    inProfile,
+    inShell = inProfile !== undefined,
+    account,
+    seed,
+  }: Screen,
 ) {
   const client = new QueryClient({
     defaultOptions: {
@@ -94,7 +102,13 @@ export function show(
     root!.render(
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={[at]}>
-          <Routes>{inShell ? <Route element={<ShellRoute account={account} />}>{inScreen}</Route> : inScreen}</Routes>
+          <Routes>
+            {inShell ? (
+              <Route element={<ShellRoute account={account} />}>{inScreen}</Route>
+            ) : (
+              inScreen
+            )}
+          </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
     ),

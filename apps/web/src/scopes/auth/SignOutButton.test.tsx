@@ -15,7 +15,8 @@ const elements = (node: ReactNode, found: Element[] = []) => {
   }
   return found;
 };
-const texts = (tree: Element[]) => tree.map((e) => e.props.children).filter((c) => typeof c === "string");
+const texts = (tree: Element[]) =>
+  tree.map((e) => e.props.children).filter((c) => typeof c === "string");
 
 describe("SignOutButton", () => {
   it("shows a «Выйти» button that is not a submit button and has no window open", () => {
@@ -28,7 +29,14 @@ describe("SignOutButton", () => {
 
 describe("SignOutFailed", () => {
   const draw = (props: Partial<Parameters<typeof SignOutFailed>[0]> = {}) =>
-    elements(SignOutFailed({ retrying: false, onRetry: () => undefined, onClose: () => undefined, ...props }));
+    elements(
+      SignOutFailed({
+        retrying: false,
+        onRetry: () => undefined,
+        onClose: () => undefined,
+        ...props,
+      }),
+    );
 
   it("gives the reason in Russian and one button, «Повторить»", () => {
     const tree = draw();
