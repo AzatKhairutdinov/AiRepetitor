@@ -215,6 +215,32 @@ export async function fixCurrentEdition(env: Env, materialId: string): Promise<s
   return edition;
 }
 
+/**
+ * Pins the current edition on a Material that goes on after a restart, when the edition it has
+ * lacks a file that the current one has (a Material saved before the file existed). Standards
+ * files do not count: they change with every revision. Otherwise the pinned edition stays, so
+ * the calls of the Processing keep using it. Returns whether the edition was changed.
+ */
+export async function repinMissingFiles(env: Env, materialId: string): Promise<boolean> {
+  const [row] = await drizzle(env.DB)
+    .select({ edition: material.playbookEdition })
+    .from(material)
+    .where(eq(material.id, materialId));
+  const current = await editionOf(await currentStandards(env));
+  if (row?.edition === current.edition) return false;
+  // An edition that is not stored cannot be read at all: the current one replaces it.
+  const pinned = row?.edition ? await loadPlaybook(env, row.edition).catch(() => null) : null;
+  const lacks = Object.keys(current.files).some(
+    (path) =>
+      path !== STANDARDS_CONFIG_PATH &&
+      !path.startsWith("content/standards/") &&
+      !pinned?.has(path),
+  );
+  if (!lacks) return false;
+  await fixCurrentEdition(env, materialId);
+  return true;
+}
+
 function makePlaybook(
   edition: string,
   files: Readonly<Record<string, string>>,

@@ -57,10 +57,12 @@ export async function loadInput(env: Env, materialId: string): Promise<MaterialI
 
   const store = objectStoreFor(env);
   const sources = await Promise.all(
-    texts.map(async (t) => ({
-      fileName: t.fileName,
-      text: (await store.readText(t.textKey)) ?? "",
-    })),
+    texts.map(async (t) => {
+      const text = await store.readText(t.textKey);
+      // An empty text would give a Digest of nothing: the step fails, and the Material with it.
+      if (text === null) throw new Error(`The text of ${t.fileName} is not in storage`);
+      return { fileName: t.fileName, text };
+    }),
   );
   return {
     materialId,

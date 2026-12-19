@@ -2,6 +2,7 @@
 // (XState v6 changes restore; see ADR 0004).
 import {
   type AnyStateMachine,
+  type ContextFrom,
   type EventFromLogic,
   type InputFrom,
   type SnapshotFrom,
@@ -53,6 +54,18 @@ export function startFlow<M extends AnyStateMachine>(machine: M, input: InputFro
 /** Restores a stored snapshot. */
 export function restoreFlow<M extends AnyStateMachine>(machine: M, persisted: PersistedFlow) {
   return machine.resolveState({ value: persisted.value, context: persisted.context as never });
+}
+
+/**
+ * A snapshot built straight at a state, not by events: for a flow whose stored snapshot is not
+ * read any more (see `rebuildProcessing`). Entry actions do not run; the caller moves on from it.
+ */
+export function snapshotAt<M extends AnyStateMachine>(
+  machine: M,
+  value: string,
+  context: ContextFrom<M>,
+): PersistedFlow {
+  return toStep(machine.resolveState({ value, context } as never), []).snapshot;
 }
 
 export function advanceFlow<M extends AnyStateMachine>(

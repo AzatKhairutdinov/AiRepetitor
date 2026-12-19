@@ -1,4 +1,5 @@
 import { type FlowMachine, type Owner, type PersistedFlow, stateMeta } from "@airepetitor/flows";
+import type { BatchItem } from "drizzle-orm/batch";
 import { drizzle } from "drizzle-orm/d1";
 import { flowTransition, materialFlow } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
@@ -11,6 +12,8 @@ interface Transition {
   from: PersistedFlow | null;
   to: PersistedFlow;
   event: string;
+  /** Statements that must go in the same D1 call as the snapshot. */
+  alongside?: BatchItem<"sqlite">[];
 }
 
 /**
@@ -42,12 +45,13 @@ export async function saveMaterialFlow(env: Env, t: Transition) {
     snapshot: JSON.stringify(t.to),
     updatedAt: new Date(),
   };
-  const statements = [
+  const statements: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
     d
       .insert(materialFlow)
       .values(row)
       .onConflictDoUpdate({ target: materialFlow.materialId, set: row }),
-  ] as const;
+    ...(t.alongside ?? []),
+  ];
   // Logging only when the state changed keeps the log to real transitions.
   if (t.from?.value === t.to.value) return d.batch(statements);
   return d.batch([...statements, d.insert(flowTransition).values(transitionRow(t))]);

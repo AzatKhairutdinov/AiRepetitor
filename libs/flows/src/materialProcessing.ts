@@ -1,5 +1,6 @@
 import { assign, setup } from "xstate";
 import { type StateMeta, WAITS_FOR_LEARNER } from "./meta.ts";
+import { type PersistedFlow, snapshotAt } from "./runtime.ts";
 
 /** Bump when states or context change shape; stored next to each snapshot in D1. */
 export const MATERIAL_PROCESSING_VERSION = 8;
@@ -301,6 +302,53 @@ export const materialProcessing = setup({
     },
   },
 });
+
+/** What D1 and storage say of a Material whose saved flow is of an older machine. */
+export interface ProcessingFacts {
+  /** Every Source of the Material, in order. */
+  sourceIds: string[];
+  /** Sources whose text is stored. */
+  read: string[];
+  /** Sources in error. A Source in neither list still waits to be read. */
+  failed: string[];
+  /** The Digest is shown to the Learner. */
+  digestShown: boolean;
+  revisionRounds: number;
+}
+
+/**
+ * The snapshot of this machine that matches the facts, for a Material whose saved flow has a
+ * version we do not read (ADR 0004). It never looks at the old states. The Digest shown goes on
+ * in the Textbook; Sources still to read go on in the reading; some read go on in the Digest;
+ * none read is «Ошибка».
+ */
+export function rebuildProcessing(
+  facts: ProcessingFacts,
+): PersistedFlow<MaterialProcessingContext> {
+  const inOrder = (ids: string[]) => facts.sourceIds.filter((id) => ids.includes(id));
+  const extracted = inOrder(facts.read);
+  const failed = inOrder(facts.failed).filter((id) => !extracted.includes(id));
+  const awaiting = facts.sourceIds.filter((id) => !extracted.includes(id) && !failed.includes(id));
+  const context = (over: Partial<MaterialProcessingContext>): MaterialProcessingContext => ({
+    awaiting: [],
+    extracted,
+    failed,
+    revisionRounds: facts.revisionRounds,
+    failure: null,
+    failedAt: null,
+    textbook: null,
+    autoRetries: 0,
+    ...over,
+  });
+  const at = (value: string, c: MaterialProcessingContext) =>
+    snapshotAt(materialProcessing, value, c) as PersistedFlow<MaterialProcessingContext>;
+
+  // Once the Digest is shown, a Source that never finished counts as not read.
+  if (facts.digestShown) return at("textbook", context({ failed: [...failed, ...awaiting] }));
+  if (awaiting.length > 0) return at("extracting", context({ awaiting }));
+  if (extracted.length > 0) return at("digest", context({}));
+  return at("failed", context({ failed: facts.sourceIds, failure: "noSourceRead" }));
+}
 
 /** The Workflow event the flow waits for next, or null when it waits for nothing. */
 export function awaitedEvent(context: MaterialProcessingContext): string | null {

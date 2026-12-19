@@ -8,15 +8,17 @@ import {
   type PersistedFlow,
   advanceFlow,
   materialProcessing,
+  rebuildProcessing,
 } from "@airepetitor/flows";
 import { eq, max, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { checkReport, material, materialFlow, modelCall } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
-import { RESTART_INTERRUPTED } from "../../shared/reasons.ts";
+import { revisionRounds } from "../../shared/models/roles.ts";
+import { FAILURE_REASON, RESTART_INTERRUPTED } from "../../shared/reasons.ts";
 import { postMessages } from "../chat/index.ts";
 import { saveMaterialFlow } from "../observability/index.ts";
-import { sourcesToRetry } from "../extraction/index.ts";
+import { reconcileSources, sourcesToRetry } from "../extraction/index.ts";
 import { finishTextbookEdit } from "./queue.ts";
 import { endRun, runStatus, runStatusEnded, startResumedRun } from "./runs.ts";
 
@@ -167,9 +169,68 @@ async function failAfterRestart(env: Env, materialId: string): Promise<void> {
 }
 
 /**
+ * The Material's saved flow is of an older machine, whose states are not read (ADR 0004). The flow
+ * is built anew from the facts of D1 and storage and saved as the current version; its first
+ * transition says which version it came from, with no old state to leave. When no Source was
+ * read, the Material fails here with the reason, and no run is to start: «Повторить» does it.
+ */
+async function upgradeFlow(env: Env, materialId: string, version: number): Promise<Saved> {
+  const d = drizzle(env.DB);
+  const [row] = await d
+    .select({ status: material.status })
+    .from(material)
+    .where(eq(material.id, materialId));
+  if (!row) throw new Error(`Material ${materialId} not found`);
+  const to = rebuildProcessing({
+    ...(await reconcileSources(env, materialId)),
+    digestShown: row.status === "digestReady",
+    revisionRounds: revisionRounds(env),
+  });
+  const noneRead = to.value === "failed";
+  await saveMaterialFlow(env, {
+    machine: materialProcessing,
+    machineVersion: MATERIAL_PROCESSING_VERSION,
+    materialId,
+    from: null,
+    to,
+    event: `UPGRADED_FROM_V${version}`,
+    // The flow and the Material change together: a flow in «Ошибка» with the Material still
+    // working would never be looked at again.
+    ...(noneRead
+      ? {
+          alongside: [
+            d
+              .update(material)
+              .set({
+                status: "failed",
+                errorReason: FAILURE_REASON.noSourceRead,
+                textbookStatus: null,
+              })
+              .where(eq(material.id, materialId)),
+          ],
+        }
+      : {}),
+  });
+  if (noneRead) {
+    await postMessages(env, materialId, "upgrade-failed", [
+      { kind: "Ошибка материала", reason: FAILURE_REASON.noSourceRead },
+    ]);
+    // Never leave the Textbook queue blocked by a Material that went to «Ошибка».
+    try {
+      await finishTextbookEdit(env, materialId);
+    } catch (error) {
+      console.error("Could not give the Textbook turn on after an upgrade", materialId, error);
+    }
+  }
+  return to;
+}
+
+/**
  * Looks once for Materials whose Processing was working when the app stopped. Each one that has
  * no live run (a run in the Digest or an automatic retry also counts as dead after 30 minutes
  * with no progress, whatever the engine says) gets its dead run ended and a new run that goes on from the saved flow, silently.
+ * A Material whose saved flow is of an older machine is upgraded first, after the same test, which
+ * for it always includes the 30 minutes (`upgradeFlow`).
  * A Material whose new run cannot start fails with the reason of the restart. A run that works
  * is left as it is. One Material's trouble does not stop the others.
  */
@@ -186,14 +247,15 @@ export async function recoverProcessing(env: Env): Promise<void> {
     // The Textbook edit goes on after the Digest is shown: the Material is «digestReady» then.
     .where(or(eq(material.status, "processing"), eq(material.textbookStatus, "pending")));
   for (const row of rows) {
-    if (row.version !== MATERIAL_PROCESSING_VERSION) continue;
-    const { value } = JSON.parse(row.snapshot) as Saved;
-    if (!WORKING.has(value)) continue;
+    // A flow of an older machine has states we do not know: it is always judged by progress.
+    const older = row.version !== MATERIAL_PROCESSING_VERSION;
+    const value = older ? undefined : (JSON.parse(row.snapshot) as Saved).value;
+    if (value !== undefined && !WORKING.has(value)) continue;
     try {
       const status = await runStatus(env, row.id);
       if (!runStatusEnded(status)) {
         // The engine calls the run alive. In a checked state, a run with no progress is dead too.
-        if (!STALL_CHECKED.has(value)) continue;
+        if (value !== undefined && !STALL_CHECKED.has(value)) continue;
         const idle = await idleMinutes(env, row.id, row.flowAt, Date.now());
         if (idle < STALL_MINUTES) continue;
         console.warn("Ending a run that looks alive but made no progress", {
@@ -201,6 +263,13 @@ export async function recoverProcessing(env: Env): Promise<void> {
           status,
           idleMinutes: idle,
         });
+      }
+      if (older) {
+        const upgraded = await upgradeFlow(env, row.id, row.version);
+        if (upgraded.value === "failed") {
+          await endRun(env, row.id);
+          continue;
+        }
       }
       await endRun(env, row.id);
       try {

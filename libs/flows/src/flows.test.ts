@@ -19,6 +19,7 @@ import {
   materialProcessing,
   parseWeights,
   pickBest,
+  rebuildProcessing,
   sourceExtraction,
   startFlow,
   materialDigest,
@@ -319,6 +320,74 @@ describe("«Обработка материала»: fallback paths", () => {
     const step = run(materialProcessing, digested, [{ type: "TEXTBOOK_DONE", applied: true }]);
     expect(step.snapshot.value).toBe("done");
     expect(isFinal(step.snapshot)).toBe(true);
+  });
+});
+
+describe("«Обработка материала»: rebuilt from facts", () => {
+  const facts = { sourceIds: ["a", "b", "c"], revisionRounds: 2 };
+
+  it("goes on in the Textbook when the Digest is shown, with a Source that never finished as failed", () => {
+    const rebuilt = rebuildProcessing({
+      ...facts,
+      read: ["a"],
+      failed: ["b"],
+      digestShown: true,
+    });
+    expect(rebuilt.value).toBe("textbook");
+    expect(rebuilt.context).toEqual({
+      awaiting: [],
+      extracted: ["a"],
+      failed: ["b", "c"],
+      revisionRounds: 2,
+      failure: null,
+      failedAt: null,
+      textbook: null,
+      autoRetries: 0,
+    });
+  });
+
+  it("goes on in the Digest with the Sources that were read when none waits", () => {
+    const rebuilt = rebuildProcessing({
+      ...facts,
+      read: ["c", "a"],
+      failed: ["b"],
+      digestShown: false,
+    });
+    expect(rebuilt.value).toBe("digest");
+    expect(rebuilt.context).toMatchObject({ awaiting: [], extracted: ["a", "c"], failed: ["b"] });
+  });
+
+  it("goes on in the reading with the Sources that wait, even when some were read", () => {
+    const rebuilt = rebuildProcessing({ ...facts, read: ["a"], failed: [], digestShown: false });
+    expect(rebuilt.value).toBe("extracting");
+    expect(rebuilt.context).toMatchObject({ awaiting: ["b", "c"], extracted: ["a"], failed: [] });
+  });
+
+  it("fails with noSourceRead when none was read, and «Повторить» reads them all again", () => {
+    const rebuilt = rebuildProcessing({
+      ...facts,
+      read: [],
+      failed: ["a", "b", "c"],
+      digestShown: false,
+    });
+    expect(rebuilt.value).toBe("failed");
+    expect(rebuilt.context).toMatchObject({ failure: "noSourceRead", failed: ["a", "b", "c"] });
+    expect(stopsHere(materialProcessing, rebuilt)).toBe(true);
+    const retried = advanceFlow(materialProcessing, rebuilt, { type: "RETRY" });
+    expect(retried.snapshot.value).toBe("extracting");
+    expect(ctx(retried).awaiting).toEqual(["a", "b", "c"]);
+  });
+
+  it("builds a snapshot the machine goes on from", () => {
+    const rebuilt = rebuildProcessing({
+      ...facts,
+      read: ["a"],
+      failed: ["b", "c"],
+      digestShown: false,
+    });
+    expect(advanceFlow(materialProcessing, rebuilt, { type: "DIGEST_DONE" }).snapshot.value).toBe(
+      "textbook",
+    );
   });
 });
 
