@@ -25,7 +25,7 @@ import { asc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { material, materialFlow, source } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
-import { fixCurrentEdition } from "../playbook/index.ts";
+import { fixCurrentEdition, repinMissingFiles } from "../playbook/index.ts";
 import { logTransition, saveMaterialFlow } from "../observability/index.ts";
 import { confirmSourceDone, enqueueExtraction, sourcesToRetry } from "../extraction/index.ts";
 import { resumeFlow } from "./recovery.ts";
@@ -406,8 +406,13 @@ export async function runProcessing(
   const mp = (context: unknown) => context as MaterialProcessingContext;
   let final: FlowStep | null = null;
   try {
-    // The edition is fixed already when the run goes on: its calls keep using that one.
-    if (!resumed)
+    // The edition is fixed already when the run goes on: its calls keep using that one, unless it
+    // lacks a file of the current one (a Material saved by an older build).
+    if (resumed)
+      await step.do("repin-playbook-edition", async () => {
+        await repinMissingFiles(env, materialId);
+      });
+    else
       await step.do("fix-playbook-edition", async () => {
         await fixCurrentEdition(env, materialId);
       });

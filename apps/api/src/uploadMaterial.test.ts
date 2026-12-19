@@ -5,6 +5,7 @@
 import { env as workerEnv } from "cloudflare:workers";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { setImmediate } from "node:timers";
+import { MATERIAL_PROCESSING_VERSION } from "@airepetitor/flows";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   CreatedMaterial,
@@ -1693,6 +1694,303 @@ describe("Перезапуск приложения", () => {
     await workflows.settle();
     await work();
     expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+  });
+
+  describe("a flow of an older machine", () => {
+    const OLD_VERSION = 4;
+    afterEach(() => vi.restoreAllMocks());
+
+    /** Stores a flow of an older machine, last changed `idleMinutes` ago, with a state this machine lacks. */
+    async function saveOlderFlow(materialId: string, idleMinutes = 60) {
+      await plainDb
+        .prepare(
+          "UPDATE material_flow SET machine_version = ?, snapshot = ?, updated_at = ? WHERE material_id = ?",
+        )
+        .bind(
+          OLD_VERSION,
+          JSON.stringify({ value: "digests", status: "active", context: { sources: [] } }),
+          Date.now() - idleMinutes * 60_000,
+          materialId,
+        )
+        .run();
+    }
+
+    /** A Material that an older build left: its Sources are read, its run is dead, its flow is old. */
+    async function olderMaterial() {
+      const learner = await reusedLearner();
+      const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+      (await workflows.get(`material-${materialId}`)).kill();
+      await work();
+      await saveOlderFlow(materialId);
+      return { learner, materialId };
+    }
+
+    const flowOf = (materialId: string) =>
+      plainDb
+        .prepare(
+          "SELECT machine_version AS version, snapshot, updated_at AS at FROM material_flow WHERE material_id = ?",
+        )
+        .bind(materialId)
+        .first<{ version: number; snapshot: string; at: number }>();
+
+    const upgradesOf = async (materialId: string) =>
+      (
+        await plainDb
+          .prepare(
+            "SELECT from_state AS fromState, to_state AS toState, event FROM flow_transition WHERE material_id = ? AND event LIKE 'UPGRADED%'",
+          )
+          .bind(materialId)
+          .all()
+      ).results;
+
+    /** Deletes the stored text of every Source of the Material, as a lost storage would. */
+    async function loseTexts(materialId: string) {
+      const { results } = await plainDb
+        .prepare(
+          "SELECT text_key AS key FROM source_text WHERE source_id IN (SELECT id FROM source WHERE material_id = ?)",
+        )
+        .bind(materialId)
+        .all<{ key: string }>();
+      expect(results.length).toBeGreaterThan(0);
+      for (const { key } of results) await env.FILES.delete(key);
+    }
+
+    it("goes on in the Digest from the facts, with no file read again, and logs the upgrade", async () => {
+      const { learner, materialId } = await olderMaterial();
+
+      await recoverProcessing(env);
+      await workflows.settle();
+
+      expect(await materialOf(learner, materialId)).toMatchObject({
+        status: "digestReady",
+        textbookStatus: "done",
+      });
+      expect(await claim()).toBeNull();
+      expect(await upgradesOf(materialId)).toEqual([
+        { fromState: null, toState: "digest", event: `UPGRADED_FROM_V${OLD_VERSION}` },
+      ]);
+      const flow = await flowOf(materialId);
+      expect(flow).toMatchObject({ version: MATERIAL_PROCESSING_VERSION });
+      expect(JSON.parse(flow!.snapshot)).toMatchObject({ value: "done" });
+    });
+
+    it("goes on in the reading when a Source still waits, after the run was alive for 30 minutes with no progress", async () => {
+      const learner = await reusedLearner();
+      const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+      const first = await workflows.get(`material-${materialId}`);
+      await saveOlderFlow(materialId, 31);
+      // The upload left marks of progress (the Chat lines are model calls): this run shows none.
+      await plainDb.prepare("DELETE FROM model_call WHERE material_id = ?").bind(materialId).run();
+      await plainDb
+        .prepare("DELETE FROM check_report WHERE material_id = ?")
+        .bind(materialId)
+        .run();
+      vi.spyOn(first, "status").mockResolvedValue({ status: "running" });
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      await recoverProcessing(env);
+      await workflows.settle();
+
+      expect(await upgradesOf(materialId)).toMatchObject([{ toState: "extracting" }]);
+      expect(await runOf(materialId)).not.toBe(`material-${materialId}`);
+      // The job the first run queued is the one the new run waits for.
+      await work();
+      expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    });
+
+    it("is left as it is while its run works, and before 30 minutes with no progress", async () => {
+      const learner = await reusedLearner();
+      const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+      await saveOlderFlow(materialId, 10);
+      const before = await flowOf(materialId);
+      const runs = runsOf(materialId);
+
+      await recoverProcessing(env);
+
+      expect(runsOf(materialId)).toEqual(runs);
+      expect(await flowOf(materialId)).toEqual(before);
+      expect(await upgradesOf(materialId)).toEqual([]);
+      expect((await materialOf(learner, materialId)).status).toBe("processing");
+    });
+
+    it("fails the Material when no text is in storage, and «Повторить» reads the files again to the end", async () => {
+      const { learner, materialId } = await olderMaterial();
+      await loseTexts(materialId);
+      const runs = runsOf(materialId);
+
+      await recoverProcessing(env);
+      await workflows.settle();
+
+      expect(await materialOf(learner, materialId)).toMatchObject({
+        status: "failed",
+        errorReason: "Не удалось прочитать ни один файл",
+        sources: [{ status: "failed" }],
+      });
+      expect(
+        (await plainDb
+          .prepare("SELECT textbook_status AS status FROM material WHERE id = ?")
+          .bind(materialId)
+          .first<{ status: string | null }>())!.status,
+      ).toBeNull();
+      expect(await upgradesOf(materialId)).toMatchObject([{ toState: "failed" }]);
+      expect(JSON.parse((await flowOf(materialId))!.snapshot)).toMatchObject({
+        value: "failed",
+        context: { failure: "noSourceRead" },
+      });
+      expect((await chatOf(learner, materialId)).at(-1)).toBe("Реплика: Ошибка материала");
+      // No run for a Material that waits for «Повторить».
+      expect(runsOf(materialId)).toEqual(runs);
+
+      const retried = await learner.call(`/materials/${materialId}/retry`, post());
+      expect(retried.status).toBe(200);
+      await workflows.settle();
+      await work();
+      expect(await materialOf(learner, materialId)).toMatchObject({
+        status: "digestReady",
+        textbookStatus: "done",
+      });
+    });
+
+    it("pins the current Playbook edition when the pinned one lacks a file, so the Textbook is reached", async () => {
+      const { learner, materialId } = await olderMaterial();
+      const current = (await plainDb
+        .prepare("SELECT playbook_edition AS edition FROM material WHERE id = ?")
+        .bind(materialId)
+        .first<{ edition: string }>())!.edition;
+      await plainDb
+        .prepare(
+          `INSERT INTO playbook_edition (edition, files, checks)
+           SELECT 'old-edition', json_remove(files, '$."content/templates/textbook.md"'), checks
+           FROM playbook_edition WHERE edition = ?`,
+        )
+        .bind(current)
+        .run();
+      await plainDb
+        .prepare("UPDATE material SET playbook_edition = 'old-edition' WHERE id = ?")
+        .bind(materialId)
+        .run();
+
+      await recoverProcessing(env);
+      await workflows.settle();
+
+      expect(await materialOf(learner, materialId)).toMatchObject({
+        status: "digestReady",
+        textbookStatus: "done",
+      });
+      expect(
+        (await plainDb
+          .prepare("SELECT playbook_edition AS edition FROM material WHERE id = ?")
+          .bind(materialId)
+          .first<{ edition: string }>())!.edition,
+      ).toBe(current);
+    });
+
+    it("keeps the pinned Playbook edition when it has every file of the current one", async () => {
+      const { learner, materialId } = await olderMaterial();
+      const pinned = async () =>
+        (await plainDb
+          .prepare("SELECT playbook_edition AS edition FROM material WHERE id = ?")
+          .bind(materialId)
+          .first<{ edition: string }>())!.edition;
+      const before = await pinned();
+      await plainDb
+        .prepare(
+          `INSERT INTO playbook_edition (edition, files, checks)
+           SELECT 'older-standards', json_set(files, '$."content/standards/base.md"', 'changed'), checks
+           FROM playbook_edition WHERE edition = ?`,
+        )
+        .bind(before)
+        .run();
+      await plainDb
+        .prepare("UPDATE material SET playbook_edition = 'older-standards' WHERE id = ?")
+        .bind(materialId)
+        .run();
+
+      await recoverProcessing(env);
+      await workflows.settle();
+
+      expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+      expect(await pinned()).toBe("older-standards");
+    });
+
+    it("leaves a finished Material with its saved flow as it is", async () => {
+      const learner = await reusedLearner();
+      const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+      await work();
+      expect(await materialOf(learner, materialId)).toMatchObject({
+        status: "digestReady",
+        textbookStatus: "done",
+      });
+      await saveOlderFlow(materialId);
+      const before = await flowOf(materialId);
+      const runs = runsOf(materialId);
+
+      await recoverProcessing(env);
+      await workflows.settle();
+
+      expect(await flowOf(materialId)).toEqual(before);
+      expect(await upgradesOf(materialId)).toEqual([]);
+      expect(runsOf(materialId)).toEqual(runs);
+    });
+
+    it("does not restart a Material of the current version whose run works", async () => {
+      const learner = await reusedLearner();
+      const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+      const before = await flowOf(materialId);
+      const runs = runsOf(materialId);
+
+      await recoverProcessing(env);
+      await workflows.settle();
+
+      expect(runsOf(materialId)).toEqual(runs);
+      expect(await flowOf(materialId)).toEqual(before);
+      expect(await upgradesOf(materialId)).toEqual([]);
+    });
+  });
+
+  it("stops the Digest with an error when the stored text of a Source is gone, and asks no model", async () => {
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    const first = await workflows.get(`material-${materialId}`);
+    first.kill();
+    const sourceId = (await materialOf(learner, materialId)).sources[0].id as string;
+    await work();
+    await plainDb
+      .prepare("UPDATE material_flow SET snapshot = ? WHERE material_id = ?")
+      .bind(
+        JSON.stringify({
+          value: "digest",
+          status: "active",
+          context: {
+            awaiting: [],
+            extracted: [sourceId],
+            failed: [],
+            revisionRounds: 1,
+            failure: null,
+            failedAt: null,
+            textbook: null,
+            autoRetries: 0,
+          },
+        }),
+        materialId,
+      )
+      .run();
+    await env.FILES.delete(`texts/${materialId}/${sourceId}.md`);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    models.calls = [];
+
+    try {
+      await recoverProcessing(env);
+      await workflows.settle();
+    } finally {
+      vi.restoreAllMocks();
+    }
+
+    expect(models.calls).not.toContain("digest");
+    expect(await materialOf(learner, materialId)).toMatchObject({
+      status: "failed",
+      errorReason: "Не удалось обработать материал",
+    });
   });
 
   describe("a run that the engine calls alive", () => {

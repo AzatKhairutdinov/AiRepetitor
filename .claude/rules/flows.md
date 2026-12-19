@@ -11,7 +11,7 @@ Processing is XState v5 machines in `libs/flows` run by one generic loop in `app
 - Every business branch is a guard or an action of a machine. The executor maps an action name to I/O and returns the machine's next event; it holds no `if` about the domain.
 - Machines are pure: no I/O, no `Date.now()`, no randomness. Data a guard needs arrives in the event or the context.
 - Every state carries `meta: { owner, title }` (`meta.ts`). A new machine goes into `FLOWS` in `registry.ts`, and the Team diagrams pick it up.
-- A changed machine shape (states, context, events) bumps its `*_VERSION`. Stored snapshots of the old version are refused, never guessed.
+- A changed machine shape (states, context, events) bumps its `*_VERSION`. Stored snapshots of the old version are refused, never guessed. The one exception is restart recovery: it does not read an old snapshot but builds a new one from facts of D1 and storage (`rebuildProcessing`, ADR 0004).
 - Snapshots are created and restored only through `runtime.ts`.
 
 ## Executor (`run.ts`)

@@ -8,6 +8,7 @@ export {
   fixCurrentEdition,
   getStandards,
   loadPlaybook,
+  repinMissingFiles,
   revisionPlaybook,
   saveStandards,
   standardsFor,

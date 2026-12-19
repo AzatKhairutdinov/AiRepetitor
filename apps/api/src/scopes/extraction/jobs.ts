@@ -28,6 +28,7 @@ import {
   sourceText,
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
+import { SOURCE_NOT_PROCESSED } from "../../shared/reasons.ts";
 import { type ModelCallRecord, costStatements, usageCostMicroUsd } from "../economy/index.ts";
 import { loadPlaybook } from "../playbook/index.ts";
 import { objectStoreFor, type Storage } from "../../shared/storage.ts";
@@ -57,9 +58,6 @@ const persisted = (row: JobRow): PersistedFlow<SourceExtractionContext> => ({
   // «Ошибка» is not final: it waits for «Повторить».
   status: row.state === "extracted" ? "done" : "active",
 });
-
-/** Learner-facing reason when the leases kept expiring. */
-const LEASES_RAN_OUT = "не удалось обработать файл";
 
 function step(row: JobRow, event: SourceExtractionEvent) {
   const from = persisted(row);
@@ -199,7 +197,7 @@ async function failExpired(env: Env, candidate: JobRow, src: SourceRow) {
   await d.batch([
     d
       .update(source)
-      .set({ status: "failed", errorReason: LEASES_RAN_OUT })
+      .set({ status: "failed", errorReason: SOURCE_NOT_PROCESSED })
       .where(eq(source.id, src.id)),
     d.insert(flowTransition).values(
       transitionRow({
