@@ -4,7 +4,7 @@ import type { RouteObject } from "react-router";
 import { App } from "./app/App.tsx";
 import { Providers } from "./app/Providers.tsx";
 import { ShellRoute } from "./app/ShellRoute.tsx";
-import { SignIn, useSession } from "./scopes/auth/index.ts";
+import { SignIn, SignOutButton, useSession } from "./scopes/auth/index.ts";
 import { economyRoutes } from "./scopes/economy/index.ts";
 import { extractionRoutes, extractionTeamRoutes } from "./scopes/extraction/index.ts";
 import { intakeRoutes } from "./scopes/intake/index.ts";
@@ -21,7 +21,7 @@ const teamPreloads = { "/team": preloadTeamMap, "/team/map": preloadTeamMap };
 const routes: RouteObject[] = [
   ...profileStartRoutes,
   {
-    element: <ShellRoute preloads={teamPreloads} />,
+    element: <ShellRoute preloads={teamPreloads} account={<SignOutButton />} />,
     children: [
       ...observabilityRoutes,
       ...economyRoutes,

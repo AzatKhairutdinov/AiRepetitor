@@ -1,5 +1,6 @@
 import { useProfilesListProfiles } from "@airepetitor/contract/react-query";
 import { Link, Navigate } from "react-router";
+import { SignOutButton } from "../auth/index.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { Banner } from "@/components/kit/banner.tsx";
 import { CentredPage } from "@/components/kit/centred-page.tsx";
@@ -40,6 +41,9 @@ export function ChooseProfile() {
       <Button asChild variant="link" className="self-start">
         <Link to="/languages">Добавить язык</Link>
       </Button>
+      <div className="self-start">
+        <SignOutButton variant="link" />
+      </div>
     </CentredPage>
   );
 }
