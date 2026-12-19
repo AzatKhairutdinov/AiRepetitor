@@ -26,6 +26,8 @@ interface Screen {
   inProfile?: ProfileMenu;
   /** Draws the screen inside the header and the reading container. On by default for a screen in the Profile menu; the Team screens ask for it. */
   inShell?: boolean;
+  /** The account control the header shows at its right end (the entry file gives «Выйти»). */
+  account?: ReactNode;
   /** Fills the cache with what the screen reads. A call to the network fails the test. */
   seed: (put: (key: QueryKey, data: unknown) => void) => void;
 }
@@ -45,7 +47,9 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // A phone-width test must not leave its viewport to the next test.
+  await page.viewport(DESKTOP_WIDTH, 800);
   root?.unmount();
   host?.remove();
   root = host = undefined;
@@ -61,7 +65,15 @@ function ProfileOutlet({ profile, materials }: ProfileMenu) {
 /** Draws the screen in a router and a query cache that holds only the seeded data. */
 export function show(
   ui: ReactNode,
-  { at = "/", route = "*", nested, inProfile, inShell = inProfile !== undefined, seed }: Screen,
+  {
+    at = "/",
+    route = "*",
+    nested,
+    inProfile,
+    inShell = inProfile !== undefined,
+    account,
+    seed,
+  }: Screen,
 ) {
   const client = new QueryClient({
     defaultOptions: {
@@ -90,12 +102,21 @@ export function show(
     root!.render(
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={[at]}>
-          <Routes>{inShell ? <Route element={<ShellRoute />}>{inScreen}</Route> : inScreen}</Routes>
+          <Routes>
+            {inShell ? (
+              <Route element={<ShellRoute account={account} />}>{inScreen}</Route>
+            ) : (
+              inScreen
+            )}
+          </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
     ),
   );
 }
+
+/** The width of the viewport of a desktop screenshot. */
+const DESKTOP_WIDTH = 1280;
 
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
@@ -103,13 +124,18 @@ const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
  * Compares the screen with its saved image. The image is named after the screen and the colour
  * scheme of the run, because both runs are Chromium on Linux and would share one file name.
  * `target` is the screen by default; a window that opens over the page gives its own.
+ * `width` is the width of the viewport in pixels: 1280 by default, 360 for a phone.
  */
-export async function matchScreen(name: string, target = page.getByTestId("screen")) {
+export async function matchScreen(
+  name: string,
+  target = page.getByTestId("screen"),
+  width = DESKTOP_WIDTH,
+) {
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   await frame();
   await document.fonts.ready;
   expect(network, "the screen asked the network for what the test did not seed").toEqual([]);
   // The whole screen must fit in the viewport, or the picture would cut it off.
-  await page.viewport(1280, Math.max(800, document.documentElement.scrollHeight));
+  await page.viewport(width, Math.max(800, document.documentElement.scrollHeight));
   await expect.element(target).toMatchScreenshot(`${name}-${dark ? "dark" : "light"}`);
 }

@@ -3,6 +3,7 @@ import { authClient } from "./auth.ts";
 import { clearPassword } from "./signInDraft.ts";
 
 export { SignIn } from "./SignIn.tsx";
+export { SignOutButton } from "./SignOutButton.tsx";
 
 /** The session of the signed-in account, as the shell's session gate reads it. A session erases the saved sign-in password. */
 export const useSession = () => {

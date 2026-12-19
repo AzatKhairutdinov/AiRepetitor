@@ -6,6 +6,7 @@ import {
 import type { LanguageCode } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { SignOutButton } from "../auth/index.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { Banner } from "@/components/kit/banner.tsx";
 import { CentredPage } from "@/components/kit/centred-page.tsx";
@@ -56,6 +57,9 @@ export function ChooseLanguage() {
         ))}
       </ul>
       {error && <Banner tone="error">{error}</Banner>}
+      <div className="self-start">
+        <SignOutButton variant="link" />
+      </div>
     </CentredPage>
   );
 }
