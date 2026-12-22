@@ -87,19 +87,27 @@ const TEAM_LINKS = [
 
 const accountRowClass = "box-border w-full";
 
-/** The window of «Мой профиль»: the email, the languages, the Team links and «Выйти». */
+/** What the menu calls the account: the first name, or the email while there is no first name. */
+const accountName = (firstName?: string | null, email?: string) => firstName?.trim() || email;
+
+/** The window of «Мой профиль»: the name, «Мои данные», the languages, the Team links and «Выйти». */
 function AccountList({
+  firstName,
   email,
   profiles,
   currentId,
+  onMyData = false,
   team = false,
   signOut,
   onTeamIntent,
 }: {
+  firstName?: string | null;
   email?: string;
   profiles: Profile[];
   /** The language on the screen: it gets the mark. */
   currentId?: string;
+  /** «Мои данные» is on the screen: its link gets the mark. */
+  onMyData?: boolean;
   team?: boolean;
   signOut?: React.ReactNode;
   onTeamIntent?: (to: string) => void;
@@ -107,8 +115,11 @@ function AccountList({
   return (
     <>
       <Text variant="small" className="px-3 py-1 font-semibold break-all">
-        {email}
+        {accountName(firstName, email)}
       </Text>
+      <NavigationMenuLink asChild active={onMyData} className={accountRowClass}>
+        <Link to="/account">Мои данные</Link>
+      </NavigationMenuLink>
       <Separator className="my-2" />
       <Text variant="muted" className="px-3 py-1">
         Язык
@@ -167,7 +178,7 @@ function AccountList({
   );
 }
 
-type TopMenuProps = Omit<React.ComponentProps<typeof AccountList>, "currentId"> & {
+type TopMenuProps = Omit<React.ComponentProps<typeof AccountList>, "currentId" | "onMyData"> & {
   /** The language the menu shows. Without it the menu has no «Конспекты» and no «Учебник». */
   profileId?: string;
   lessons: MaterialSummary[];
@@ -181,6 +192,7 @@ function TopMenu({
   lessons,
   onUpload,
   defaultList,
+  firstName,
   email,
   team,
   onTeamIntent,
@@ -190,7 +202,10 @@ function TopMenu({
   const home = `/profiles/${profileId}`;
   const textbook = pathname === `${home}/textbook`;
   const inLessons = !textbook && (pathname === home || pathname.startsWith(`${home}/`));
-  const inAccount = pathname === "/languages" || pathname.startsWith("/team/");
+  const onMyData = pathname === "/account";
+  const inAccount = onMyData || pathname === "/languages" || pathname.startsWith("/team/");
+  // By code points, so a first sign outside the basic plane is not cut in half.
+  const [initial] = accountName(firstName, email) ?? "";
   return (
     <NavigationMenu
       aria-label="Меню"
@@ -253,16 +268,18 @@ function TopMenu({
               aria-hidden="true"
               className="inline-flex size-8.5 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground"
             >
-              {email?.[0]?.toUpperCase()}
+              {initial?.toUpperCase()}
             </span>
             <span className="sr-only lg:not-sr-only">Мой профиль</span>
           </NavigationMenuTrigger>
           <NavigationMenuContent align="end" className={listClass}>
             <AccountList
+              firstName={firstName}
               email={email}
               team={team}
               onTeamIntent={onTeamIntent}
               currentId={profileId}
+              onMyData={onMyData}
               {...account}
             />
           </NavigationMenuContent>

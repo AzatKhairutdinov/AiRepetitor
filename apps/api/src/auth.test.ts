@@ -59,6 +59,98 @@ describe("auth", () => {
   });
 });
 
+/** The cookies of an answer, as a request sends them back. */
+const cookieOf = (res: Response) =>
+  res.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+
+const newAccount = async () => {
+  const credentials = {
+    email: `${crypto.randomUUID()}@example.com`,
+    password: randomValue(),
+    name: "Student",
+  };
+  const signUp = await app.request("/api/auth/sign-up/email", json(credentials), env);
+  expect(signUp.status).toBe(200);
+  return { ...credentials, cookie: cookieOf(signUp) };
+};
+
+const post = (path: string, cookie: string, body: unknown) => {
+  const init = json(body);
+  return app.request(`/api/auth/${path}`, { ...init, headers: { ...init.headers, cookie } }, env);
+};
+
+/** The account of a session, or null when the session is over. */
+const account = async (cookie: string) => {
+  const res = await app.request("/api/auth/get-session", { headers: { cookie } }, env);
+  return ((await res.json()) as { user: Record<string, unknown> } | null)?.user ?? null;
+};
+
+describe("the fields of «Мои данные»", () => {
+  const filled = { firstName: "Анна", lastName: "Петрова", phone: "+7 900 000", country: "Россия" };
+  const empty = { firstName: "", lastName: "", phone: "", country: "" };
+
+  it("keeps the saved values", async () => {
+    const { cookie } = await newAccount();
+    expect((await post("update-user", cookie, filled)).status).toBe(200);
+    expect(await account(cookie)).toMatchObject(filled);
+  });
+
+  it("accepts empty values", async () => {
+    const { cookie } = await newAccount();
+    await post("update-user", cookie, filled);
+    expect((await post("update-user", cookie, empty)).status).toBe(200);
+    expect(await account(cookie)).toMatchObject(empty);
+  });
+
+  it.each([
+    ["firstName", 100],
+    ["lastName", 100],
+    ["phone", 32],
+    ["country", 100],
+  ])("does not save %s longer than %i characters", async (field, limit) => {
+    const { cookie } = await newAccount();
+    const longest = "a".repeat(limit);
+    expect((await post("update-user", cookie, { [field]: longest })).status).toBe(200);
+    expect((await post("update-user", cookie, { [field]: `${longest}a` })).status).toBe(400);
+    expect(await account(cookie)).toMatchObject({ [field]: longest });
+  });
+});
+
+describe("password change", () => {
+  const change = (cookie: string, currentPassword: string, newPassword: string) =>
+    post("change-password", cookie, { currentPassword, newPassword, revokeOtherSessions: false });
+
+  const signIn = (email: string, password: string) =>
+    app.request("/api/auth/sign-in/email", json({ email, password }), env);
+
+  it("changes the password and keeps the other device signed in", async () => {
+    const { email, password, cookie } = await newAccount();
+    const otherDevice = cookieOf(await signIn(email, password));
+    const next = randomValue().slice(0, 8);
+
+    expect((await change(cookie, password, next)).status).toBe(200);
+    expect(await account(otherDevice)).toMatchObject({ email });
+    expect(await account(cookie)).toMatchObject({ email });
+    expect((await signIn(email, password)).status).toBe(401);
+    expect((await signIn(email, next)).status).toBe(200);
+  });
+
+  // The page turns these codes into its Russian errors.
+  it.each([
+    ["INVALID_PASSWORD", randomValue(), randomValue()],
+    ["PASSWORD_TOO_SHORT", null, randomValue().slice(0, 7)],
+  ])("refuses a change with %s and keeps the password", async (code, current, next) => {
+    const { email, password, cookie } = await newAccount();
+    const res = await change(cookie, current ?? password, next);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { code: string }).code).toBe(code);
+    expect((await signIn(email, password)).status).toBe(200);
+  });
+});
+
 // The real hash is slow on purpose, so each test here does as few hash runs as it can.
 describe("production hashing", () => {
   /** The Env of the app without the test hash, as a deployment has it. */

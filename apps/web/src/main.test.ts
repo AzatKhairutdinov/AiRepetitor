@@ -38,6 +38,7 @@ const loaded = (path: string) => files.has(resolve(src, path));
 
 describe("the first load", () => {
   it.each([
+    "scopes/auth/MyData.tsx",
     "scopes/observability/TeamFlows.tsx",
     "scopes/observability/TeamMap.tsx",
     "scopes/economy/TeamCosts.tsx",
