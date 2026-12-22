@@ -1,11 +1,12 @@
 /** The one menu of the app: the logo, «Конспекты», «Учебник», «Тренажёр» and «Мой профиль». */
-import type * as React from "react";
-import { Link, useLocation } from "react-router";
-import { MATERIAL_STATUS, materialTitle, topicsLabel } from "@/shared/labels.ts";
+import { type ComponentProps, Fragment, type ReactNode, useRef } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
+import { MATERIAL_STATUS, materialTitle, rulesLabel, topicsLabel } from "@/shared/labels.ts";
 import { cn } from "@/lib/utils.ts";
 import type {
   MaterialSummary,
   Profile,
+  TextbookSection,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Badge } from "../ui/badge.tsx";
 import {
@@ -32,6 +33,8 @@ const listClass = cn(
   "mt-2 box-border max-h-[calc(100svh-11rem)] max-w-[calc(100vw-2rem)] w-72 overflow-y-auto rounded-panel p-2.5",
 );
 const rowsClass = "m-0 flex list-none flex-col gap-1 p-0";
+// A row of one line that takes the width of its list.
+const fullRowClass = "box-border w-full";
 
 /** The list of «Конспекты»: «Загрузить материал», then every lesson of the language. */
 function LessonList({
@@ -77,6 +80,53 @@ function LessonList({
   );
 }
 
+/** The list of «Учебник»: «Весь учебник», then the Topics by Section with their number of rules. */
+function TextbookList({
+  profileId,
+  sections,
+  pathname,
+}: {
+  profileId: string;
+  sections: TextbookSection[];
+  /** The address on the screen: its row gets the mark. */
+  pathname: string;
+}) {
+  const whole = `/profiles/${profileId}/textbook`;
+  return (
+    <>
+      <NavigationMenuLink asChild active={pathname === whole} className={fullRowClass}>
+        <Link to={whole}>Весь учебник</Link>
+      </NavigationMenuLink>
+      {sections.map((section) => (
+        <Fragment key={section.key}>
+          <Separator className="my-2" />
+          <Text variant="muted" className="px-3 py-1">
+            {section.title}
+          </Text>
+          <ul className={rowsClass}>
+            {section.topics.map((topic) => (
+              <li key={topic.id}>
+                <NavigationMenuLink
+                  asChild
+                  variant="split"
+                  active={pathname === `${whole}/${topic.id}`}
+                >
+                  <Link to={`${whole}/${topic.id}`}>
+                    <span className="min-w-0 wrap-break-word">{topic.title}</span>
+                    <Text as="span" variant="muted" className="shrink-0">
+                      {rulesLabel(topic.entries.length)}
+                    </Text>
+                  </Link>
+                </NavigationMenuLink>
+              </li>
+            ))}
+          </ul>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 const TEAM_LINKS = [
   { to: "/team/flows", name: "Схемы процессов" },
   { to: "/team/costs", name: "Цена обработки" },
@@ -84,8 +134,6 @@ const TEAM_LINKS = [
   { to: "/team/standards", name: "Стандарты текста" },
   { to: "/team/settings", name: "Настройки" },
 ];
-
-const accountRowClass = "box-border w-full";
 
 /** What the menu calls the account: the first name, or the email while there is no first name. */
 const accountName = (firstName?: string | null, email?: string) => firstName?.trim() || email;
@@ -109,7 +157,7 @@ function AccountList({
   /** «Мои данные» is on the screen: its link gets the mark. */
   onMyData?: boolean;
   team?: boolean;
-  signOut?: React.ReactNode;
+  signOut?: ReactNode;
   onTeamIntent?: (to: string) => void;
 }) {
   return (
@@ -117,7 +165,7 @@ function AccountList({
       <Text variant="small" className="px-3 py-1 font-semibold break-all">
         {accountName(firstName, email)}
       </Text>
-      <NavigationMenuLink asChild active={onMyData} className={accountRowClass}>
+      <NavigationMenuLink asChild active={onMyData} className={fullRowClass}>
         <Link to="/account">Мои данные</Link>
       </NavigationMenuLink>
       <Separator className="my-2" />
@@ -130,7 +178,7 @@ function AccountList({
             <NavigationMenuLink
               asChild
               active={p.id === currentId}
-              className={cn(accountRowClass, "justify-between")}
+              className={cn(fullRowClass, "justify-between")}
             >
               <Link to={`/profiles/${p.id}`}>
                 {p.name}
@@ -140,7 +188,7 @@ function AccountList({
           </li>
         ))}
         <li>
-          <NavigationMenuLink asChild className={accountRowClass}>
+          <NavigationMenuLink asChild className={fullRowClass}>
             <Link to="/languages">+ Добавить новый язык</Link>
           </NavigationMenuLink>
         </li>
@@ -154,7 +202,7 @@ function AccountList({
           <ul className={rowsClass}>
             {TEAM_LINKS.map(({ to, name }) => (
               <li key={to}>
-                <NavigationMenuLink asChild className={accountRowClass}>
+                <NavigationMenuLink asChild className={fullRowClass}>
                   <Link
                     to={to}
                     onPointerEnter={() => onTeamIntent?.(to)}
@@ -178,19 +226,25 @@ function AccountList({
   );
 }
 
-type TopMenuProps = Omit<React.ComponentProps<typeof AccountList>, "currentId" | "onMyData"> & {
+type TopMenuProps = Omit<ComponentProps<typeof AccountList>, "currentId" | "onMyData"> & {
   /** The language the menu shows. Without it the menu has no «Конспекты» and no «Учебник». */
   profileId?: string;
   lessons: MaterialSummary[];
+  /** The Sections of the Textbook of the language. */
+  textbook: TextbookSection[];
   onUpload: () => void;
+  /** The pointer or the focus is on «Учебник»: its list can change after a lesson. */
+  onTextbookIntent?: () => void;
   /** The list that is open from the start. */
-  defaultList?: "lessons" | "account";
+  defaultList?: "lessons" | "textbook" | "account";
 };
 
 function TopMenu({
   profileId,
   lessons,
+  textbook,
   onUpload,
+  onTextbookIntent,
   defaultList,
   firstName,
   email,
@@ -199,9 +253,12 @@ function TopMenu({
   ...account
 }: TopMenuProps) {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  // Not every browser gives a click its pointer type, so «Учебник» keeps the one of the press.
+  const mousePressed = useRef(false);
   const home = `/profiles/${profileId}`;
-  const textbook = pathname === `${home}/textbook`;
-  const inLessons = !textbook && (pathname === home || pathname.startsWith(`${home}/`));
+  const inTextbook = pathname === `${home}/textbook` || pathname.startsWith(`${home}/textbook/`);
+  const inLessons = !inTextbook && (pathname === home || pathname.startsWith(`${home}/`));
   const onMyData = pathname === "/account";
   const inAccount = onMyData || pathname === "/languages" || pathname.startsWith("/team/");
   // By code points, so a first sign outside the basic plane is not cut in half.
@@ -236,10 +293,32 @@ function TopMenu({
                 />
               </NavigationMenuContent>
             </NavigationMenuItem>
-            <NavigationMenuItem className={cn(sectionItemClass, textbook && selectedItemClass)}>
-              <NavigationMenuLink asChild active={textbook} variant="bar">
-                <Link to={`${home}/textbook`}>Учебник</Link>
-              </NavigationMenuLink>
+            {/* On a phone the item is in the middle of its row: its list lies under the menu. */}
+            <NavigationMenuItem
+              value="textbook"
+              className={cn(sectionItemClass, "max-md:static", inTextbook && selectedItemClass)}
+            >
+              <NavigationMenuTrigger
+                variant="bar"
+                data-active={inTextbook ? "" : undefined}
+                onPointerDown={(event) => {
+                  mousePressed.current = event.pointerType === "mouse";
+                }}
+                onClick={(event) => {
+                  // A mouse opens the list by hover, so its click opens the whole textbook.
+                  // A tap and a key open the list; the click of a key has no `detail`.
+                  if (!mousePressed.current || event.detail === 0) return;
+                  event.preventDefault();
+                  void navigate(`${home}/textbook`);
+                }}
+                onPointerEnter={() => onTextbookIntent?.()}
+                onFocus={() => onTextbookIntent?.()}
+              >
+                Учебник
+              </NavigationMenuTrigger>
+              <NavigationMenuContent className={listClass}>
+                <TextbookList profileId={profileId} sections={textbook} pathname={pathname} />
+              </NavigationMenuContent>
             </NavigationMenuItem>
           </>
         )}

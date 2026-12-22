@@ -1,5 +1,6 @@
 import {
   getProfileMaterialsListMaterialsQueryKey,
+  getProfilesGetTextbookQueryKey,
   getProfilesListProfilesQueryKey,
   getTeamListFlowsQueryKey,
 } from "@airepetitor/contract/react-query";
@@ -101,11 +102,13 @@ export function show(
     },
   });
   const put = (key: QueryKey, data: unknown) => client.setQueryData(key, answer(data));
-  // What the menu reads: the Team answer, one language and no lessons. The screen may seed its own after.
+  // What the menu reads: the Team answer, one language, no lessons and an empty textbook. The screen
+  // may seed its own after.
   if (inShell) {
     put(getTeamListFlowsQueryKey(), { items: [] });
     put(getProfilesListProfilesQueryKey(), { items: [PROFILE] });
     put(getProfileMaterialsListMaterialsQueryKey(PROFILE.id), { items: [] });
+    put(getProfilesGetTextbookQueryKey(PROFILE.id), { sections: [] });
   }
   seed(put);
 

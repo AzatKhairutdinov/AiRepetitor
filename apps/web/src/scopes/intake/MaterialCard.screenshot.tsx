@@ -71,6 +71,11 @@ it("shows the status, the reason and «Повторить» at the top after a f
   await expect.element(page.getByText(FAILED.errorReason!)).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Повторить" })).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Удалить материал" })).toBeVisible();
+  // The error box stays inside its card: the same room on the left and on the right of it.
+  const notice = page.getByRole("alert").element();
+  const box = notice.getBoundingClientRect();
+  const cardBox = notice.parentElement!.getBoundingClientRect();
+  expect(cardBox.right - box.right).toBeCloseTo(box.left - cardBox.left);
   await matchScreen("material-card-failed");
 });
 

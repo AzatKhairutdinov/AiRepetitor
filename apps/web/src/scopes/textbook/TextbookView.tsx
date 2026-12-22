@@ -1,23 +1,24 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo } from "react";
+import { Link, useLocation, useNavigationType } from "react-router";
 import type {
   DigestWord,
   Textbook,
   TextbookEntry,
+  TextbookSection,
+  TextbookTopic,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
+import { glassClass } from "@/components/kit/glass.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
+import { rulesLabel } from "@/shared/labels.ts";
+import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
 import {
-  type Group,
   Examples,
   Paragraph,
   RuleTable,
   StudyArticle,
-  StudyBlock,
   StudyHeading,
-  StudyMap,
   blockDomId,
-  branchColors,
 } from "@/shared/study/parts.tsx";
 import { TargetLanguageProvider } from "@/shared/study/target.tsx";
 
@@ -32,117 +33,214 @@ function vocabulary(textbook: Textbook): DigestWord[] {
     .map((x) => ({ word: x.target, translation: x.translation }));
 }
 
+/** A link in the text: the blue of the design, not the browser's. */
+const linkClass = "text-primary";
+
+/** The ivory sheet of one Topic. Paper gets the text only. */
+const sheetClass =
+  "my-4 box-border rounded-panel border border-ivory-line bg-ivory px-4 py-5 shadow-glass md:px-12 md:py-10 print:border-0 print:bg-transparent print:p-0 print:shadow-none";
+
 /**
- * The Textbook of a Profile: the contents lead to the Topics, Entries fold, «см. также» opens the
- * Entry it names.
+ * The Textbook of a Profile on ivory sheets, beside the list of its Topics: every Section and Topic,
+ * or the one Topic of `topicId`. «см. также» leads to the Entry it names.
  */
-export function TextbookView({ textbook, serbian }: { textbook: Textbook; serbian: boolean }) {
-  // Every Entry starts open; which ones the Learner folded is not kept.
-  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
-  const [goTo, setGoTo] = useState<string | null>(null);
+export function TextbookView({
+  textbook,
+  serbian,
+  profileId,
+  topicId,
+}: {
+  textbook: Textbook;
+  serbian: boolean;
+  profileId: string;
+  topicId?: string;
+}) {
   const [script, setScript] = useSerbianScript();
-
-  useEffect(() => {
-    if (!goTo) return;
-    document.getElementById(blockDomId(goTo))?.scrollIntoView({ behavior: "smooth" });
-    setGoTo(null);
-  }, [goTo]);
-
-  const setOpen = (id: string, open: boolean) =>
-    setClosed((prev) => {
-      const next = new Set(prev);
-      if (open) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  /** Goes to an Entry (opening it) or a Topic. */
-  const select = (id: string) => {
-    setOpen(id, true);
-    setGoTo(id);
-  };
-
-  // A Topic and its Entries share a colour, as a branch and its block do in the Digest.
-  const topics = textbook.sections.flatMap((s) => s.topics);
-  const colors = branchColors(
-    topics.map((t) => ({ title: t.title, blockId: t.id })),
-    [],
-  );
   const words = useMemo(() => vocabulary(textbook), [textbook]);
+  const { hash, key } = useLocation();
+  const navigationType = useNavigationType();
+
+  // A link to a rule shows that rule. Another page starts at its top; «Назад» keeps the place.
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "smooth" });
+    else if (navigationType !== "POP") window.scrollTo(0, 0);
+  }, [hash, key, navigationType]);
+
+  const whole = `/profiles/${profileId}/textbook`;
+  const section = textbook.sections.find((s) => s.topics.some((t) => t.id === topicId));
+  const topic = section?.topics.find((t) => t.id === topicId);
+  /** The address of an Entry: on this page, or on the page of its Topic. */
+  const entryPath = (id: string) => {
+    const own = textbook.sections
+      .flatMap((s) => s.topics)
+      .find((t) => t.entries.some((e) => e.id === id));
+    const page = topicId === undefined || !own ? whole : `${whole}/${own.id}`;
+    return `${page}#${blockDomId(id)}`;
+  };
 
   return (
     <TargetLanguageProvider words={words} cyrillic={serbian && script === "cyrillic"}>
-      <StudyArticle aria-label="Учебник">
-        {serbian && (
-          <div className="print:hidden">
-            <ScriptToggle script={script} onChange={setScript} />
-          </div>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6 print:block">
+        {textbook.sections.length > 0 && (
+          <Topics sections={textbook.sections} whole={whole} currentId={topicId} />
         )}
-        <Text as="h2" variant="title" className="my-5">
-          Учебник
-        </Text>
-        {textbook.sections.length === 0 ? (
-          <Paragraph>Здесь появится всё, что вы прошли, после первого материала.</Paragraph>
-        ) : (
-          <>
-            <StudyHeading>Оглавление</StudyHeading>
-            {textbook.sections.map((section) => (
-              <Fragment key={section.key}>
-                <Text className="mt-3 mb-[0.35rem] font-semibold text-muted-foreground">
-                  {section.title}
-                </Text>
-                <StudyMap
-                  items={section.topics.map((t) => ({ title: t.title, blockId: t.id }))}
-                  colors={colors}
-                  onSelect={select}
-                />
-              </Fragment>
-            ))}
-          </>
-        )}
-
-        {textbook.sections.map((section) => (
-          <section key={section.key}>
-            <StudyHeading>{section.title}</StudyHeading>
-            {section.topics.map((topic) => (
-              <section key={topic.id} id={blockDomId(topic.id)} className="scroll-mt-4">
-                <Text as="h4" className={cn("my-[1.33em] font-bold", colors.get(topic.id)?.text)}>
-                  {topic.title}
-                </Text>
-                {topic.entries.map((entry) => (
-                  <Entry
-                    key={entry.id}
-                    entry={entry}
-                    color={colors.get(topic.id)!}
-                    open={!closed.has(entry.id)}
-                    onToggle={() => setOpen(entry.id, closed.has(entry.id))}
-                    onSelect={select}
-                  />
-                ))}
-              </section>
-            ))}
-          </section>
-        ))}
-      </StudyArticle>
+        <StudyArticle aria-label="Учебник" className="min-w-0 wrap-break-word lg:flex-1">
+          {serbian && (
+            <div className="print:hidden">
+              <ScriptToggle script={script} onChange={setScript} />
+            </div>
+          )}
+          {topicId !== undefined ? (
+            <>
+              <Text className="my-2 print:hidden">
+                <Link to={whole} className={linkClass}>
+                  ← Весь учебник
+                </Link>
+              </Text>
+              {section && topic ? (
+                <>
+                  <Text variant="muted">Учебник · {section.title}</Text>
+                  <TopicSheet topic={topic} level={1} entryPath={entryPath} />
+                </>
+              ) : (
+                <Paragraph>Такой темы в учебнике нет. Откройте «Весь учебник».</Paragraph>
+              )}
+            </>
+          ) : (
+            <>
+              <Text as="h1" variant="title" className="my-2">
+                Учебник
+              </Text>
+              {textbook.sections.length === 0 && (
+                <Paragraph>Здесь появится всё, что вы прошли, после первого материала.</Paragraph>
+              )}
+              {textbook.sections.map((s) => (
+                <section key={s.key}>
+                  <StudyHeading as="h2">{s.title}</StudyHeading>
+                  {s.topics.map((t) => (
+                    <TopicSheet key={t.id} topic={t} level={3} entryPath={entryPath} />
+                  ))}
+                </section>
+              ))}
+            </>
+          )}
+        </StudyArticle>
+      </div>
     </TargetLanguageProvider>
+  );
+}
+
+/**
+ * «Темы учебника»: the Topics by Section, each leads to its page. Beside the sheets on a wide screen,
+ * above them on a narrow one, where the page of one Topic leaves it out. Paper has none.
+ */
+function Topics({
+  sections,
+  whole,
+  currentId,
+}: {
+  sections: TextbookSection[];
+  /** The address of the whole textbook. */
+  whole: string;
+  currentId?: string;
+}) {
+  return (
+    <nav
+      aria-label="Темы учебника"
+      className={cn(
+        glassClass,
+        "box-border rounded-panel p-3 lg:sticky lg:top-24 lg:max-h-below-menu lg:w-59 lg:shrink-0 lg:overflow-y-auto print:hidden",
+        currentId !== undefined && "max-lg:hidden",
+      )}
+    >
+      <Text variant="muted" className="px-3 py-1">
+        Темы учебника
+      </Text>
+      {sections.map((section) => (
+        <Fragment key={section.key}>
+          <Text variant="small" className="mt-3 px-3 py-1 font-semibold">
+            {section.title}
+          </Text>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0">
+            {section.topics.map((topic) => {
+              const chosen = topic.id === currentId;
+              return (
+                <li key={topic.id} className={cn("rounded-2xl", chosen && "bg-glass-strong")}>
+                  <Link
+                    to={`${whole}/${topic.id}`}
+                    aria-current={chosen ? "page" : undefined}
+                    className={cn(
+                      "block rounded-2xl px-3 py-2 text-sm leading-5 text-foreground no-underline hover:bg-primary/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      chosen && "bg-primary/12 font-semibold text-primary",
+                    )}
+                  >
+                    {topic.title}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </Fragment>
+      ))}
+    </nav>
+  );
+}
+
+/** The heading tag of a level of the page. */
+const heading = (level: number) => `h${level}` as "h1" | "h2" | "h3" | "h4" | "h5";
+
+/** One Topic on its sheet: the title, the number of rules and the Entries. */
+function TopicSheet({
+  topic,
+  level,
+  entryPath,
+}: {
+  topic: TextbookTopic;
+  /** The heading level of the title: 1 on the page of the Topic, 3 under a Section. */
+  level: 1 | 3;
+  entryPath: (id: string) => string;
+}) {
+  return (
+    <section className={sheetClass}>
+      <Text
+        as={heading(level)}
+        variant={level === 1 ? "title" : "heading"}
+        className={cn("print:break-after-avoid print:text-base", level === 1 && "text-3xl")}
+      >
+        {topic.title}
+      </Text>
+      <Text variant="muted" className="mb-4 print:hidden">
+        {rulesLabel(topic.entries.length)}
+      </Text>
+      {topic.entries.map((entry) => (
+        <Entry key={entry.id} entry={entry} level={level + 1} entryPath={entryPath} />
+      ))}
+    </section>
   );
 }
 
 /** One Entry: the rule, its table and examples, its Angles under their headings, «см. также». */
 function Entry({
   entry,
-  color,
-  open,
-  onToggle,
-  onSelect,
+  level,
+  entryPath,
 }: {
   entry: TextbookEntry;
-  color: Group;
-  open: boolean;
-  onToggle: () => void;
-  onSelect: (id: string) => void;
+  /** The heading level of the title. */
+  level: number;
+  entryPath: (id: string) => string;
 }) {
   return (
-    <StudyBlock id={entry.id} title={entry.title} color={color} open={open} onToggle={onToggle}>
+    <section
+      id={blockDomId(entry.id)}
+      className="scroll-mt-4 border-t border-ivory-line pt-4 pb-2 print:py-1"
+    >
+      <Text
+        as={heading(level)}
+        className="text-lg font-bold text-sheet-heading print:break-after-avoid print:text-sm"
+      >
+        {entry.title}
+      </Text>
       {entry.rule.map((p, i) => (
         <Paragraph key={i}>{p}</Paragraph>
       ))}
@@ -150,10 +248,10 @@ function Entry({
       <Examples examples={entry.examples} />
       {entry.angles.map((a, i) => (
         <div key={i}>
-          <Text as="h5" className="mt-[0.6rem] mb-[0.2rem] text-[0.95rem] font-bold">
+          <Text as={heading(level + 1)} className="mt-3 mb-1 text-base font-bold">
             {a.heading}
           </Text>
-          <Text className="mb-[0.4rem]">{a.text}</Text>
+          <Text className="mb-2">{a.text}</Text>
         </div>
       ))}
       {entry.seeAlso.length > 0 && (
@@ -162,19 +260,13 @@ function Entry({
           {entry.seeAlso.map((s, i) => (
             <Fragment key={s.id}>
               {i > 0 && ", "}
-              <a
-                href={`#${blockDomId(s.id)}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  onSelect(s.id);
-                }}
-              >
+              <Link to={entryPath(s.id)} className={linkClass}>
                 {s.title}
-              </a>
+              </Link>
             </Fragment>
           ))}
         </Paragraph>
       )}
-    </StudyBlock>
+    </section>
   );
 }

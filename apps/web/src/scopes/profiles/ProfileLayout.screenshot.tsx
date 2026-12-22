@@ -1,18 +1,19 @@
 import {
   getProfileMaterialsListMaterialsQueryKey,
   getProfilesGetProfileQueryKey,
+  getProfilesGetTextbookQueryKey,
 } from "@airepetitor/contract/react-query";
 import { Route } from "react-router";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { Text } from "@/components/ui/text.tsx";
 import { POLL_MS } from "@/shared/processing.ts";
-import { MATERIAL_LIST, PROFILE } from "../../screenshot/fixtures.ts";
+import { MATERIAL_LIST, PROFILE, TEXTBOOK } from "../../screenshot/fixtures.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { ProfileHome } from "./ProfileHome.tsx";
 import { ProfileLayout } from "./ProfileLayout.tsx";
 
-// The home page opens a lesson; a stand-in for its card says which.
+// The home page opens a lesson; stand-ins for its card and for the textbook say what opened.
 const home = (at = `/profiles/${PROFILE.id}`) =>
   show(<ProfileLayout />, {
     inShell: true,
@@ -22,11 +23,14 @@ const home = (at = `/profiles/${PROFILE.id}`) =>
       <>
         <Route index element={<ProfileHome />} />
         <Route path="materials/:materialId" element={<Text className="h-160">Урок открыт</Text>} />
+        <Route path="textbook" element={<Text>Открыт весь раздел</Text>} />
+        <Route path="textbook/:topicId" element={<Text>Открыта одна тема</Text>} />
       </>
     ),
     seed: (put) => {
       put(getProfilesGetProfileQueryKey(PROFILE.id), PROFILE);
       put(getProfileMaterialsListMaterialsQueryKey(PROFILE.id), MATERIAL_LIST);
+      put(getProfilesGetTextbookQueryKey(PROFILE.id), TEXTBOOK);
     },
   });
 
@@ -59,6 +63,45 @@ it("shows the menu as a panel with rows on a phone 360 px wide, with no sideways
   await expect.element(page.getByRole("button", { name: "Загрузить материал" })).toBeVisible();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
   await matchScreen("menu-phone", undefined, 360);
+});
+
+/** Opens the list of «Учебник» from the keyboard, as a tap does. */
+const openTextbookList = async () => {
+  await expect.element(page.getByText("Урок открыт")).toBeVisible();
+  (page.getByRole("button", { name: "Учебник" }).element() as HTMLElement).focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("link", { name: "Весь учебник" })).toBeVisible();
+};
+
+it("shows the topics by section when the mouse points at «Учебник»", async () => {
+  home();
+  await page.getByRole("button", { name: "Учебник" }).hover();
+  await expect.element(page.getByRole("link", { name: /Прошедшее время/ })).toBeVisible();
+  await matchScreen("menu-textbook");
+});
+
+it("opens the whole textbook by a mouse click on «Учебник»", async () => {
+  home();
+  await page.getByRole("button", { name: "Учебник" }).click();
+  await expect.element(page.getByText("Открыт весь раздел")).toBeVisible();
+});
+
+it("opens a topic from the list of «Учебник» with the keyboard only", async () => {
+  home();
+  await openTextbookList();
+  await userEvent.tab();
+  await expect.element(page.getByRole("link", { name: "Весь учебник" })).toHaveFocus();
+  await userEvent.tab();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByText("Открыта одна тема")).toBeVisible();
+});
+
+it("shows the list of «Учебник» on a phone 360 px wide, with no sideways scroll", async () => {
+  await page.viewport(360, 800);
+  home();
+  await openTextbookList();
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+  await matchScreen("menu-textbook-phone", undefined, 360);
 });
 
 it("keeps the menu at the top while the page scrolls", async () => {

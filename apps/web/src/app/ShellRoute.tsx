@@ -1,5 +1,6 @@
 import {
   useProfileMaterialsListMaterials,
+  useProfilesGetTextbook,
   useProfilesListProfiles,
   useTeamListFlows,
 } from "@airepetitor/contract/react-query";
@@ -60,6 +61,11 @@ export function ShellRoute({ preloads, useAccount, uploadDialog: UploadDialog }:
     },
   });
   const lessons = lessonsQuery.data?.status === 200 ? lessonsQuery.data.data.items : [];
+  // «Учебник» lists the Topics of the language. The menu needs the data only, not the screens.
+  const textbookQuery = useProfilesGetTextbook(current ?? "", {
+    query: { enabled: current !== undefined },
+  });
+  const textbook = textbookQuery.data?.status === 200 ? textbookQuery.data.data.sections : [];
 
   // The screens load their code when opened: the person sees «Загрузка…» meanwhile.
   const screen = (
@@ -79,11 +85,15 @@ export function ShellRoute({ preloads, useAccount, uploadDialog: UploadDialog }:
             profileId={current}
             profiles={profiles}
             lessons={lessons}
+            textbook={textbook}
             firstName={firstName}
             email={email}
             team={team}
             signOut={signOut}
             onUpload={() => setUploading(true)}
+            onTextbookIntent={() => {
+              if (textbookQuery.isStale) void textbookQuery.refetch({ cancelRefetch: false });
+            }}
             onTeamIntent={(to) => preloads?.[to]?.()}
           />
         }
