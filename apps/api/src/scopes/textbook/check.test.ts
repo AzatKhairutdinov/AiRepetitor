@@ -192,9 +192,18 @@ describe("checkEdit: the words for the Dictionary", () => {
     ]);
   });
 
-  it("checks the Russian of a translation", () => {
-    expect(checkWords(word({ translation: "данный стол" }))).toEqual([
-      "Запретное слово «данный» в тексте: «данный стол».",
+  it("lets a translation be a forbidden word or a stop word", () => {
+    for (const translation of ["вопрос", "урок, задание", "кроме того"])
+      expect(checkWords(word({ translation }))).toEqual([]);
+  });
+
+  it("keeps the sentence limit of a translation and checks the Russian of a Topic title", () => {
+    const long = "стол ".repeat(checks.maxSentenceWords + 1).trim();
+    expect(checkWords(word({ translation: long }))).toEqual([
+      expect.stringContaining("Предложение длиннее"),
+    ]);
+    expect(checkWords(word({ topic: "Урок" }))).toEqual([
+      "Запретное слово «урок» в тексте: «Урок».",
     ]);
   });
 

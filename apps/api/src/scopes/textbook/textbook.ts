@@ -550,8 +550,18 @@ export function checkEdit(
   // (5) The words for the Dictionary.
   v.push(...wordViolations(edit, digest));
 
-  // (6) Plain Russian, in Russian fields only.
-  v.push(...plainRussianViolations(editShape.texts(edit), checks));
+  // (6) Plain Russian, in Russian fields only. The translation of a word is a meaning, not the
+  // Tutor's own prose: «pregunta — вопрос» passes, though the glossary avoids «вопрос». A violation
+  // left would hold back the whole edit, so only the sentence limit covers a translation.
+  const added = dictionaryWordsOf(edit);
+  const prose = { ...edit, dictionaryWords: added.map((w) => ({ ...w, translation: "" })) };
+  v.push(
+    ...plainRussianViolations(editShape.texts(prose), checks),
+    ...plainRussianViolations(
+      added.map((w) => ({ text: w.translation, target: false })),
+      { ...checks, forbiddenWords: [], stopWords: [] },
+    ),
+  );
   return [...new Set(v)];
 }
 

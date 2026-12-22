@@ -2599,6 +2599,50 @@ describe("Словарь", () => {
     expect(await dictionaryOf(learner, profileId)).toEqual({ topics: [] });
   });
 
+  it("fills the Textbook when a translation is a word the glossary avoids", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [
+      edit({
+        ...(JSON.parse(firstEdit) as Record<string, unknown>),
+        dictionaryWords: [
+          talk({ word: "pregunta", article: "la", translation: "вопрос" }),
+          talk({ word: "además", translation: "кроме того" }),
+        ],
+      }),
+    ];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+
+    expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
+    expect(await topicsOf(learner, profileId)).toEqual([
+      {
+        title: "Общение",
+        words: [
+          { word: "además", translation: "кроме того" },
+          { word: "pregunta", article: "la", translation: "вопрос" },
+        ],
+      },
+    ]);
+  });
+
+  it("returns the words of a Topic in alphabetical order, an accented letter in its place", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [
+      edit({
+        dictionaryWords: ["zapato", "árbol", "mesa"].map((w) =>
+          home({ word: w, translation: "перевод" }),
+        ),
+      }),
+    ];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+
+    const [topic] = await topicsOf(learner, profileId);
+    expect(topic!.words).toMatchObject([{ word: "árbol" }, { word: "mesa" }, { word: "zapato" }]);
+  });
+
   it("shows the Dictionary of a Profile to its Learner only", async () => {
     const profileId = await profileOf(await reusedLearner());
     const path = `/profiles/${profileId}/dictionary`;

@@ -62,11 +62,7 @@ export function dictionaryStatements(d: DrizzleD1Database, profileId: string) {
       .from(dictionaryTopic)
       .where(eq(dictionaryTopic.profileId, profileId))
       .orderBy(asc(dictionaryTopic.position)),
-    d
-      .select()
-      .from(dictionaryWord)
-      .where(eq(dictionaryWord.profileId, profileId))
-      .orderBy(asc(dictionaryWord.wordKey)),
+    d.select().from(dictionaryWord).where(eq(dictionaryWord.profileId, profileId)),
   ] as const;
 }
 
@@ -77,8 +73,8 @@ export interface DictionaryRows {
 }
 
 /**
- * The Learner's Dictionary: Topics with words. Which Materials gave a word is not part of it. Null
- * when the Profile is not this Learner's.
+ * The Learner's Dictionary: Topics in the order they were made, their words in alphabetical order.
+ * Which Materials gave a word is not part of it. Null when the Profile is not this Learner's.
  */
 export async function getDictionary(
   env: Env,
@@ -87,11 +83,13 @@ export async function getDictionary(
 ): Promise<Dictionary | null> {
   const d = drizzle(env.DB);
   const [owned] = await d
-    .select({ id: profile.id })
+    .select({ language: profile.language })
     .from(profile)
     .where(and(eq(profile.id, profileId), eq(profile.userId, userId)));
   if (!owned) return null;
   const [topics, rows] = await d.batch(dictionaryStatements(d, profileId));
+  // By the rules of the learned language. SQLite compares character codes: «árbol» after «zapato».
+  const alphabet = new Intl.Collator(owned.language);
   return {
     topics: topics
       .map((t) => ({
@@ -99,6 +97,7 @@ export async function getDictionary(
         title: t.title,
         words: rows
           .filter((w) => w.topicId === t.id)
+          .sort((a, b) => alphabet.compare(a.wordKey, b.wordKey))
           .map((w) => ({
             id: w.id,
             word: w.word,
