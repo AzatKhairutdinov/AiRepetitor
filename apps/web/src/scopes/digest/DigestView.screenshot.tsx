@@ -18,6 +18,16 @@ it("shows the Digest as a squared page: the blocks, the mistakes and the words",
   await matchScreen("digest-view");
 });
 
+it("draws only a line under a word with a hint, with no box around it", async () => {
+  lesson();
+  await expect.element(page.getByRole("article", { name: "Конспект" })).toBeVisible();
+  const word = document.querySelector('[role="tooltip"]')!.parentElement!;
+  const { borderTopWidth, borderRightWidth, borderLeftWidth, borderBottomStyle } =
+    getComputedStyle(word);
+  expect([borderTopWidth, borderRightWidth, borderLeftWidth]).toEqual(["0px", "0px", "0px"]);
+  expect(borderBottomStyle).toBe("dotted");
+});
+
 it("puts the marker behind each main phrase", async () => {
   lesson();
   await expect.element(page.getByRole("article", { name: "Конспект" })).toBeVisible();
