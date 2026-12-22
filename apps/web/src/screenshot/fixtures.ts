@@ -1,6 +1,7 @@
 // The data of the screenshot tests: fixed, typed from the contract, with English as the language
 // the Learner studies. The same text in every run keeps the saved images from changing.
 import type {
+  Dictionary,
   Digest,
   LanguageList,
   Material,
@@ -11,7 +12,6 @@ import type {
   ProfileList,
   SourceText,
   Textbook,
-  TextbookEntryIds,
 } from "../../../../libs/contract/src/client/api.schemas.ts";
 
 const CREATED = "2026-03-14T09:30:00Z";
@@ -52,6 +52,7 @@ export const MATERIAL_LIST: MaterialList = {
       title: "Past Simple",
       status: "digestReady",
       textbookStatus: "done",
+      blockCount: 2,
       createdAt: CREATED,
     },
     {
@@ -162,6 +163,7 @@ export const DIGEST: Digest = {
     { word: "walk", translation: "ходить пешком" },
     { word: "dance", translation: "танцевать", note: "глагол и существительное" },
   ],
+  keyPhrases: ["прошедшее время", "окончание -ed"],
 };
 
 export const TEXTBOOK: Textbook = {
@@ -214,8 +216,8 @@ export const TEXTBOOK: Textbook = {
       ],
     },
     {
-      key: "vocabulary",
-      title: "Лексика по темам",
+      key: "functions",
+      title: "Речевые функции",
       topics: [
         {
           id: "t2",
@@ -224,10 +226,10 @@ export const TEXTBOOK: Textbook = {
             {
               id: "e3",
               title: "В дороге",
-              rule: ["Слова, которые нужны в поездке."],
+              rule: ["Так просят о помощи в поездке."],
               examples: [
-                { target: "luggage", translation: "багаж" },
-                { target: "ticket", translation: "билет" },
+                { target: "Where is my luggage?", translation: "Где мой багаж?" },
+                { target: "I need a ticket.", translation: "Мне нужен билет." },
               ],
               seeAlso: [],
               angles: [],
@@ -239,8 +241,54 @@ export const TEXTBOOK: Textbook = {
   ],
 };
 
-/** The Entries the Material touched: the card opens these and folds the rest. */
-export const TOUCHED: TextbookEntryIds = { items: ["e1", "e3"] };
+export const DICTIONARY: Dictionary = {
+  topics: [
+    {
+      id: "dt1",
+      title: "Дом и быт",
+      words: [
+        {
+          id: "w1",
+          word: "almohada",
+          article: "la",
+          translation: "подушка",
+          example: "Quiero una almohada más blanda.",
+        },
+        { id: "w2", word: "lámpara", article: "la", translation: "лампа; светильник" },
+        {
+          id: "w3",
+          word: "manta",
+          article: "la",
+          translation: "одеяло; плед",
+          example: "Necesito otra manta.",
+        },
+        { id: "w4", word: "sábana", article: "la", translation: "простыня" },
+      ],
+    },
+    {
+      id: "dt2",
+      title: "Еда",
+      words: [
+        { id: "w5", word: "arroz", article: "el", translation: "рис" },
+        { id: "w6", word: "manzana", article: "la", translation: "яблоко" },
+        { id: "w7", word: "ñoqui", article: "el", translation: "ньокки" },
+      ],
+    },
+    {
+      id: "dt3",
+      title: "Чувства и отношения между людьми",
+      words: [
+        {
+          id: "w8",
+          word: "soñar",
+          preposition: "con",
+          translation: "мечтать о",
+          example: "Sueño con viajar a Perú.",
+        },
+      ],
+    },
+  ],
+};
 
 export const SOURCE_TEXT: SourceText = {
   sourceId: "s2",

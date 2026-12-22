@@ -13,7 +13,7 @@ function readScript(): Script {
   }
 }
 
-/** One choice for the whole page: the Digest and the Textbook beside it switch together. */
+/** One choice for the whole app: the Digest and the Textbook follow it. */
 let current: Script | null = null;
 const listeners = new Set<() => void>();
 

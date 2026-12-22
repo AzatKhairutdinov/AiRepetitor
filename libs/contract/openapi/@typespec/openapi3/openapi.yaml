@@ -1105,6 +1105,13 @@ components:
           items:
             $ref: '#/components/schemas/DigestWord'
           description: «Слова».
+        keyPhrases:
+          type: array
+          items:
+            type: string
+          description: |-
+            A few short main phrases, copied word for word from `about` and the block rules. The lesson page
+            puts a yellow marker behind each one.
       description: The Digest of one Material, by the Template «Карта материала».
     DigestBlock:
       type: object
@@ -1299,6 +1306,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        blockCount:
+          type: integer
+          format: int32
+          description: How many blocks its Digest has. Set in the list of Materials, once the Digest exists.
         errorReason:
           type: string
           description: Russian reason for the Learner, set when status is failed.
@@ -1394,6 +1405,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        blockCount:
+          type: integer
+          format: int32
+          description: How many blocks its Digest has. Set in the list of Materials, once the Digest exists.
       description: Everything the Learner sent the Tutor in one upload.
     Message:
       type: object
@@ -1488,6 +1503,8 @@ components:
         - chat
         - transcribe
         - vision
+        - keyPhrases
+        - moveWords
       description: |-
         Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.
         split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
@@ -2210,7 +2227,6 @@ components:
         - sounds
         - grammar
         - functions
-        - vocabulary
       description: Section keys; their names are in the Playbook (content/templates/textbook.md).
     TextbookStatus:
       type: string

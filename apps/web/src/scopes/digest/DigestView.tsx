@@ -1,120 +1,157 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Digest } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
+import { glassClass } from "@/components/kit/glass.tsx";
 import { Text } from "@/components/ui/text.tsx";
+import { cn } from "@/lib/utils.ts";
 import {
   Examples,
   Mistakes,
   Paragraph,
   RuleTable,
   StudyArticle,
-  StudyBlock,
   StudyHeading,
-  StudyMap,
   Words,
   blockDomId,
-  branchColors,
 } from "@/shared/study/parts.tsx";
 import { TargetLanguageProvider } from "@/shared/study/target.tsx";
+import { Marked, markLesson } from "./marker.tsx";
+
+const MISTAKES_ID = blockDomId("mistakes");
+
+/** A heading on the sheet; it sits on the lines of the grid. */
+const headingClass = "mt-6 mb-0 text-2xl leading-12 text-sheet-heading";
+
+/** «Содержание»: glass beside the sheet, above it on a narrow screen. The chosen part is a capsule. */
+function Contents({ items }: { items: readonly { id: string; title: string }[] }) {
+  const [chosen, setChosen] = useState<string | null>(null);
+  return (
+    <nav
+      aria-label="Содержание"
+      className={cn(
+        glassClass,
+        "box-border rounded-panel p-3 lg:sticky lg:top-24 lg:max-h-below-menu lg:w-60 lg:shrink-0 lg:overflow-y-auto print:hidden",
+      )}
+    >
+      <Text variant="subheading" className="mb-2 px-3">
+        Содержание
+      </Text>
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+        {items.map((item) => (
+          // Blue text on glass needs the strong layer behind it.
+          <li key={item.id} className={cn("rounded-2xl", chosen === item.id && "bg-glass-strong")}>
+            <a
+              className={cn(
+                "block rounded-2xl px-3 py-2 text-sm leading-5 text-foreground no-underline hover:bg-primary/12 focus-visible:outline-2 focus-visible:outline-ring",
+                chosen === item.id && "bg-primary/12 font-semibold text-primary",
+              )}
+              href={`#${item.id}`}
+              aria-current={chosen === item.id ? "location" : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                setChosen(item.id);
+                document.getElementById(item.id)?.scrollIntoView({ behavior: "smooth" });
+              }}
+            >
+              {item.title}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
 
 /**
- * The Digest of a Material, «Карта материала»: the map leads to the blocks, blocks fold,
- * words of «Слова» show their translation. `serbian` adds the Latin/Cyrillic switch.
+ * The Digest of a Material as a squared notebook page with its «Содержание». A yellow marker shows
+ * the main phrases, words of «Слова» show their translation. `serbian` adds the Latin/Cyrillic switch.
  */
 export function DigestView({
   digest,
   title,
+  language,
   serbian,
+  actions,
 }: {
   digest: Digest;
-  /** The Material's name, printed above the Digest. */
+  /** The Material's name, the title of the page. */
   title: string;
+  /** The name of the Profile's language, in the line above the title. */
+  language: string;
   serbian: boolean;
+  /** Buttons at the end of the page; paper leaves them out. */
+  actions?: React.ReactNode;
 }) {
-  // Every block starts open; which ones the Learner folded is not kept.
-  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
-  const [goTo, setGoTo] = useState<string | null>(null);
   const [script, setScript] = useSerbianScript();
-
-  const setOpen = (id: string, open: boolean) =>
-    setClosed((prev) => {
-      const next = new Set(prev);
-      if (open) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
-  // Scroll once the block chosen on the map is open again.
-  useEffect(() => {
-    if (!goTo) return;
-    document.getElementById(blockDomId(goTo))?.scrollIntoView({ behavior: "smooth" });
-    setGoTo(null);
-  }, [goTo]);
-
-  const select = (id: string) => {
-    setOpen(id, true);
-    setGoTo(id);
-  };
-
-  // A branch and its block share a colour.
-  const colors = branchColors(
-    digest.map,
-    digest.blocks.map((b) => b.id),
-  );
+  const marked = markLesson(digest);
+  const contents = digest.blocks.map((b) => ({ id: blockDomId(b.id), title: b.title }));
+  if (digest.mistakes.length > 0) contents.push({ id: MISTAKES_ID, title: "Частые ошибки" });
 
   return (
     <TargetLanguageProvider words={digest.words} cyrillic={serbian && script === "cyrillic"}>
-      <StudyArticle aria-label="Конспект">
-        {serbian && (
-          <div className="print:hidden">
-            <ScriptToggle script={script} onChange={setScript} />
-          </div>
-        )}
-        {/* The Material's name, shown only on paper. */}
-        <Text
-          as="h2"
-          variant="title"
-          className="hidden print:mb-[0.4em] print:block print:text-[15pt]"
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6 print:block">
+        <Contents items={contents} />
+        <StudyArticle
+          aria-label="Конспект"
+          className="sheet-grid box-border min-w-0 max-w-none rounded-panel py-6 pr-4 pl-10 leading-6 wrap-break-word shadow-glass md:py-12 md:pr-12 md:pl-24 lg:flex-1 print:rounded-none print:p-0 print:shadow-none"
         >
-          {title}
-        </Text>
-        <StudyHeading>О чём материал</StudyHeading>
-        <Paragraph>{digest.about}</Paragraph>
+          {/* The sheet takes the full width; its lines of text stay short enough to read. */}
+          <div className="max-w-3xl print:max-w-none">
+            {serbian && (
+              <div className="print:hidden">
+                <ScriptToggle script={script} onChange={setScript} />
+              </div>
+            )}
+            <Text variant="muted">Конспект · {language}</Text>
+            <Text
+              as="h1"
+              variant="title"
+              className="mb-6 text-3xl leading-12 md:text-4xl md:leading-12 print:mb-[0.4em] print:text-[15pt]"
+            >
+              {title}
+            </Text>
+            <Paragraph className="my-0 mb-6">
+              <Marked pieces={marked.about} />
+            </Paragraph>
 
-        <StudyHeading>Карта материала</StudyHeading>
-        <StudyMap items={digest.map} colors={colors} onSelect={select} />
-
-        {digest.blocks.map((block) => (
-          <StudyBlock
-            key={block.id}
-            id={block.id}
-            title={block.title}
-            color={colors.get(block.id)!}
-            open={!closed.has(block.id)}
-            onToggle={() => setOpen(block.id, closed.has(block.id))}
-          >
-            {block.rules.map((rule, r) => (
-              <Paragraph key={r}>{rule}</Paragraph>
+            {digest.blocks.map((block, b) => (
+              <section key={block.id} id={blockDomId(block.id)}>
+                <StudyHeading as="h2" className={headingClass}>
+                  {block.title}
+                </StudyHeading>
+                {marked.rules[b]!.map((pieces, r) => (
+                  <Paragraph key={r} className="my-0 mb-6">
+                    <Marked pieces={pieces} />
+                  </Paragraph>
+                ))}
+                {/* A plain ground, so the grid does not cross the table. */}
+                {block.table && <RuleTable table={block.table} className="bg-sheet" />}
+                <Examples examples={block.examples} />
+              </section>
             ))}
-            {block.table && <RuleTable table={block.table} />}
-            <Examples examples={block.examples} />
-          </StudyBlock>
-        ))}
 
-        {digest.mistakes.length > 0 && (
-          <>
-            <StudyHeading>Частые ошибки</StudyHeading>
-            <Mistakes mistakes={digest.mistakes} />
-          </>
-        )}
+            {digest.mistakes.length > 0 && (
+              <section id={MISTAKES_ID}>
+                <StudyHeading as="h2" className={headingClass}>
+                  Частые ошибки
+                </StudyHeading>
+                <Mistakes mistakes={digest.mistakes} />
+              </section>
+            )}
 
-        {digest.words.length > 0 && (
-          <>
-            <StudyHeading>Слова</StudyHeading>
-            <Words words={digest.words} />
-          </>
-        )}
-      </StudyArticle>
+            {digest.words.length > 0 && (
+              <section>
+                <StudyHeading as="h2" className={headingClass}>
+                  Слова
+                </StudyHeading>
+                <Words words={digest.words} />
+              </section>
+            )}
+
+            {actions && <div className="mt-6 flex flex-wrap gap-3 print:hidden">{actions}</div>}
+          </div>
+        </StudyArticle>
+      </div>
     </TargetLanguageProvider>
   );
 }

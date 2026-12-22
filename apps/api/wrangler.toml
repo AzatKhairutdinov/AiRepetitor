@@ -21,6 +21,12 @@ name = "material-processing"
 binding = "PROCESSING"
 class_name = "MaterialProcessing"
 
+# Jobs on data stored before an update: the main phrases of old lessons.
+[[workflows]]
+name = "one-time-jobs"
+binding = "ONE_TIME_JOBS"
+class_name = "OneTimeJobs"
+
 # Daily expiry of originals, 7 days after a successful Processing (ticket #25).
 # Locally: `wrangler dev --test-scheduled`, then GET /__scheduled.
 [triggers]

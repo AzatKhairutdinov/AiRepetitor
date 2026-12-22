@@ -30,6 +30,7 @@ export const MaterialsGetMaterialResponse = zod.object({
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
   "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
   "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
@@ -88,7 +89,8 @@ export const MaterialsGetDigestResponse = zod.object({
   "word": zod.string().describe('TargetText: text in the target language'),
   "translation": zod.string(),
   "note": zod.string().optional()
-})).describe('«Слова».')
+})).describe('«Слова».'),
+  "keyPhrases": zod.array(zod.string()).optional().describe('A few short main phrases, copied word for word from `about` and the block rules. The lesson page\nputs a yellow marker behind each one.')
 }).describe('The Digest of one Material, by the Template «Карта материала».')
 
 
@@ -117,6 +119,7 @@ export const MaterialsRetryMaterialResponse = zod.object({
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
   "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
   "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
@@ -168,6 +171,7 @@ export const MaterialsConfirmUploadResponse = zod.object({
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
   "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
   "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
@@ -247,7 +251,8 @@ export const ProfileMaterialsListMaterialsResponse = zod.object({
   "title": zod.string().optional(),
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
   "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
-  "createdAt": zod.iso.datetime({"offset":true})
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.')
 }).describe('Everything the Learner sent the Tutor in one upload.'))
 })
 
@@ -278,6 +283,7 @@ export const ProfileMaterialsCreateMaterialResponse = zod.object({
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
   "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
   "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
@@ -305,7 +311,7 @@ export const ProfilesGetTextbookParams = zod.object({
 
 export const ProfilesGetTextbookResponse = zod.object({
   "sections": zod.array(zod.object({
-  "key": zod.enum(['sounds', 'grammar', 'functions', 'vocabulary']).describe('Section keys; their names are in the Playbook (content/templates/textbook.md).'),
+  "key": zod.enum(['sounds', 'grammar', 'functions']).describe('Section keys; their names are in the Playbook (content/templates/textbook.md).'),
   "title": zod.string().describe('Name from the Playbook, e.g. «Грамматика».'),
   "topics": zod.array(zod.object({
   "id": zod.string(),
@@ -352,6 +358,7 @@ export const RetrySourceResponse = zod.object({
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
   "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
   "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
@@ -395,7 +402,7 @@ export const TeamListCostsResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "costMicroUsd": zod.int().describe('The Material\'s running total, in millionths of a dollar. Equals the sum of its steps for\nMaterials processed since calls are recorded one by one; older ones have the total only.'),
   "steps": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision']).describe('Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
+  "step": zod.enum(['split', 'reviewSplit', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords']).describe('Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "models": zod.array(zod.string()).describe('Models used in this step, as sent to the provider.'),
   "calls": zod.int(),
@@ -406,7 +413,7 @@ export const TeamListCostsResponse = zod.object({
   "costMicroUsd": zod.int().describe('Millionths of a dollar.')
 }).describe('Model calls of one step of one Material, summed.')),
   "calls": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision']).describe('Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
+  "step": zod.enum(['split', 'reviewSplit', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords']).describe('Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "model": zod.string(),
   "inputTokens": zod.int(),
@@ -443,7 +450,7 @@ export const TeamGetTextbookEditParams = zod.object({
 export const TeamGetTextbookEditResponse = zod.object({
   "createTopics": zod.array(zod.object({
   "ref": zod.string(),
-  "section": zod.enum(['sounds', 'grammar', 'functions', 'vocabulary']).describe('Section keys; their names are in the Playbook (content/templates/textbook.md).'),
+  "section": zod.enum(['sounds', 'grammar', 'functions']).describe('Section keys; their names are in the Playbook (content/templates/textbook.md).'),
   "title": zod.string()
 }).describe('createTopic(section, title).')),
   "createEntries": zod.array(zod.object({

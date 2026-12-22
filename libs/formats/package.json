@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./source-labels": "./src/sourceLabels.ts"
+    "./source-labels": "./src/sourceLabels.ts",
+    "./phrases": "./src/phrases.ts"
   }
 }

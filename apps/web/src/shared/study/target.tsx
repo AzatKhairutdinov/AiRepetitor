@@ -102,7 +102,8 @@ function WordHint({ word, children }: { word: DigestWord; children: React.ReactN
   return (
     <span
       ref={ref}
-      className="group/word relative cursor-help border-b-[1.5px] border-dotted border-group-1 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-group-1 print:static print:border-b-0"
+      // With no base style reset, a border style alone draws every side: the other sides need width 0.
+      className="group/word relative cursor-help border-0 border-b-[1.5px] border-dotted border-group-1 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-group-1 print:static print:border-b-0"
       data-open={open || undefined}
       tabIndex={0}
       aria-describedby={hintId}

@@ -21,7 +21,15 @@ export interface ChatResult {
 }
 
 /** The provider did not answer after all retries. */
-class ModelUnavailable extends Error {}
+export class ModelUnavailable extends Error {
+  /** The last answer was a refusal (429 or 5xx): the provider did no work and asks no money. */
+  readonly refused: boolean;
+
+  constructor(message: string, refused: boolean) {
+    super(message);
+    this.refused = refused;
+  }
+}
 
 /** The limit of one attempt, for every role: the wait for the answer and the reading of it. */
 const MODEL_CALL_TIMEOUT_MS = 5 * 60 * 1000;
@@ -40,6 +48,11 @@ export interface ChatOptions {
   maxTokens?: number;
   /** Limit of one attempt; tests set a short one. Default: `MODEL_CALL_TIMEOUT_MS`. */
   timeoutMs?: number;
+  /**
+   * For a call that may be paid once only: try again after a refusal, but not after a timeout or
+   * an empty or unreadable answer, which the provider may have billed.
+   */
+  retryRefusalsOnly?: boolean;
 }
 
 const responseFormat = (json: ChatOptions["json"]) =>
@@ -49,7 +62,7 @@ const responseFormat = (json: ChatOptions["json"]) =>
       ? { response_format: { type: "json_object" } }
       : { response_format: { type: "json_schema", json_schema: json } };
 
-type Attempt = { result: ChatResult } | { error: string; retry: boolean };
+type Attempt = { result: ChatResult } | { error: string; retry: boolean; refused?: boolean };
 
 /** One call of the provider. The limit covers the wait for the answer and the reading of it. */
 async function attemptOnce(
@@ -75,9 +88,12 @@ async function attemptOnce(
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) {
+      // An error body that cannot be read does not change what the status says.
+      const detail = await res.text().catch(() => "");
       return {
-        error: `HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`,
+        error: `HTTP ${res.status}: ${detail.slice(0, 300)}`,
         retry: retryable(res.status),
+        refused: retryable(res.status),
       };
     }
     const body = (await res.json()) as {
@@ -116,14 +132,16 @@ export async function chat(
   options: ChatOptions = {},
 ): Promise<ChatResult> {
   let lastError = "";
+  let refused = false;
   for (let attempt = 0; attempt <= RETRY_PAUSES_MS.length; attempt++) {
     if (attempt > 0) await sleep(RETRY_PAUSES_MS[attempt - 1]!);
     const outcome = await attemptOnce(config, messages, options);
     if ("result" in outcome) return outcome.result;
     lastError = outcome.error;
-    if (!outcome.retry) break;
+    refused = outcome.refused ?? false;
+    if (!outcome.retry || (options.retryRefusalsOnly && !refused)) break;
   }
-  throw new ModelUnavailable(`${config.model}: ${lastError}`);
+  throw new ModelUnavailable(`${config.model}: ${lastError}`, refused);
 }
 
 /** Parses a JSON answer, tolerating a ```json fence around it. */

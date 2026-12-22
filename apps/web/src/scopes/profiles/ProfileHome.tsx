@@ -1,23 +1,28 @@
+import { Navigate } from "react-router";
 import { Button } from "@/components/ui/button.tsx";
-import { Text } from "@/components/ui/text.tsx";
+import { EmptyState } from "@/components/kit/empty-state.tsx";
+import { lessonToOpen } from "@/shared/lastOpened.ts";
 import { useProfile } from "@/shared/profile.ts";
 
-/** Empty Profile: a single «Загрузить материал» button. Otherwise a hint to pick a Material. */
+/** Opens the last lesson of this device, or the newest. With no lessons, asks for the first material. */
 export function ProfileHome() {
-  const { materials, openUpload } = useProfile();
+  const { profile, materials, openUpload } = useProfile();
+  const lesson = lessonToOpen(profile.id, materials);
 
-  if (materials.length > 0)
-    return (
-      <main>
-        <Text>Выберите материал слева.</Text>
-      </main>
-    );
+  if (lesson !== undefined)
+    return <Navigate to={`/profiles/${profile.id}/materials/${lesson}`} replace />;
 
   return (
-    <main>
-      <Button type="button" onClick={openUpload}>
-        Загрузить материал
-      </Button>
+    <main className="flex-1">
+      <EmptyState
+        title="Загрузите первый материал"
+        description="Репетитор сделает из него конспект и дополнит учебник."
+        action={
+          <Button type="button" onClick={openUpload}>
+            Загрузить материал
+          </Button>
+        }
+      />
     </main>
   );
 }

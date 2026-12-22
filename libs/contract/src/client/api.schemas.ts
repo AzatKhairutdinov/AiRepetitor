@@ -228,6 +228,8 @@ export interface Material {
   status: MaterialStatus;
   textbookStatus?: TextbookStatus;
   createdAt: string;
+  /** How many blocks its Digest has. Set in the list of Materials, once the Digest exists. */
+  blockCount?: number;
   /** Russian reason for the Learner, set when status is failed. */
   errorReason?: string;
   sources: Source[];
@@ -346,6 +348,11 @@ export interface Digest {
   mistakes: DigestMistake[];
   /** «Слова». */
   words: DigestWord[];
+  /**
+     * A few short main phrases, copied word for word from `about` and the block rules. The lesson page
+     * puts a yellow marker behind each one.
+     */
+  keyPhrases?: string[];
 }
 
 /**
@@ -408,6 +415,8 @@ export const ModelStep = {
   chat: 'chat',
   transcribe: 'transcribe',
   vision: 'vision',
+  keyPhrases: 'keyPhrases',
+  moveWords: 'moveWords',
 } as const;
 
 /**
@@ -515,6 +524,8 @@ export interface MaterialSummary {
   status: MaterialStatus;
   textbookStatus?: TextbookStatus;
   createdAt: string;
+  /** How many blocks its Digest has. Set in the list of Materials, once the Digest exists. */
+  blockCount?: number;
 }
 
 export interface MaterialList {
@@ -724,7 +735,6 @@ export const TextbookSectionKey = {
   sounds: 'sounds',
   grammar: 'grammar',
   functions: 'functions',
-  vocabulary: 'vocabulary',
 } as const;
 
 /**

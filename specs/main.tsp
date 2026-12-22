@@ -192,6 +192,9 @@ model MaterialSummary {
   status: MaterialStatus;
   textbookStatus?: TextbookStatus;
   createdAt: utcDateTime;
+
+  /** How many blocks its Digest has. Set in the list of Materials, once the Digest exists. */
+  blockCount?: int32;
 }
 
 model Material {
@@ -464,6 +467,12 @@ model Digest {
 
   /** «Слова». */
   words: DigestWord[];
+
+  /**
+   * A few short main phrases, copied word for word from `about` and the block rules. The lesson page
+   * puts a yellow marker behind each one.
+   */
+  keyPhrases?: string[];
 }
 
 // --- Textbook of a Profile -----------------------------------------------------
@@ -475,7 +484,6 @@ union TextbookSectionKey {
   "sounds",
   "grammar",
   "functions",
-  "vocabulary",
 }
 
 /** Entries one Material touched. */
@@ -949,6 +957,8 @@ union ModelStep {
   "chat",
   "transcribe",
   "vision",
+  "keyPhrases",
+  "moveWords",
 }
 
 /** Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts. */

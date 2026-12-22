@@ -7,7 +7,7 @@ import {
   advanceFlow,
   materialProcessing,
 } from "@airepetitor/flows";
-import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
   CreateMaterialRequest,
@@ -145,11 +145,19 @@ export async function listMaterials(env: Env, userId: string, profileId: string)
   if (!(await ownsProfile(d, userId, profileId))) return null;
   await failStaleUploads(d, { profileId });
   const rows = await d
-    .select()
+    .select({
+      material,
+      // The database counts the blocks, so the list reads and parses no Digest.
+      blockCount: sql<number | null>`json_array_length(${materialDigest.digest}, '$.blocks')`,
+    })
     .from(material)
+    .leftJoin(materialDigest, eq(materialDigest.materialId, material.id))
     .where(eq(material.profileId, profileId))
     .orderBy(desc(material.createdAt));
-  return rows.map(toSummary);
+  return rows.map(({ material: row, blockCount }) => ({
+    ...toSummary(row),
+    ...(blockCount === null ? {} : { blockCount }),
+  }));
 }
 
 export async function getMaterial(env: Env, userId: string, materialId: string) {

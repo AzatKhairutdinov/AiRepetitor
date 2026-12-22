@@ -36,10 +36,9 @@ function firstLoad(entry: string): { files: Set<string>; packages: Set<string> }
 const { files, packages } = firstLoad(resolve(src, "main.tsx"));
 const loaded = (path: string) => files.has(resolve(src, path));
 
-// The textbook index also exports `TextbookPanel`, for the material card; the bundler drops it from the
-// first load, since only the card uses it, so the test names the page and not the panel.
 describe("the first load", () => {
   it.each([
+    "scopes/auth/MyData.tsx",
     "scopes/observability/TeamFlows.tsx",
     "scopes/observability/TeamMap.tsx",
     "scopes/economy/TeamCosts.tsx",
@@ -48,6 +47,7 @@ describe("the first load", () => {
     "scopes/playbook/TeamStandards.tsx",
     "scopes/intake/MaterialCard.tsx",
     "scopes/textbook/TextbookScreen.tsx",
+    "scopes/textbook/DictionaryScreen.tsx",
   ])("does not hold %s, which loads when the person opens it", (page) => {
     expect(existsSync(resolve(src, page))).toBe(true);
     expect(loaded(page)).toBe(false);

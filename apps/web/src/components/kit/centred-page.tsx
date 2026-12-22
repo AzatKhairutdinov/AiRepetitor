@@ -1,36 +1,38 @@
-/** A screen in the middle of the page: the product name and its line above a card with the content. */
+/** A screen in the middle of the page: the logo and the product line above a card with the content. */
 import type * as React from "react";
-import { PRODUCT_NAME } from "@/lib/product.ts";
 import { cn } from "@/lib/utils.ts";
 import { Card, CardContent, CardHeader } from "../ui/card.tsx";
 import { Text } from "../ui/text.tsx";
+import { Logo } from "./logo.tsx";
 
 const PRODUCT_LINE =
   "Загружайте свои материалы по языку — Репетитор сделает из них понятные конспекты и учебник";
 
 function CentredPage({
   title,
+  underMenu = false,
   className,
   children,
   ...props
 }: Omit<React.ComponentProps<"main">, "title"> & {
   /** The heading of the card. A loading or an error answer leaves it out. */
   title?: React.ReactNode;
+  /** The top menu is above the page: the page shows no second logo and fills no whole screen. */
+  underMenu?: boolean;
 }) {
   return (
     <main
       data-slot="centred-page"
       className={cn(
-        "box-border flex min-h-svh flex-col items-center justify-center gap-6 p-6",
+        "box-border flex flex-col items-center justify-center gap-6 p-6",
+        !underMenu && "min-h-svh",
         className,
       )}
       {...props}
     >
       <div className="flex w-full max-w-sm flex-col gap-6">
         <div className="flex flex-col items-center gap-1 text-center">
-          <Text as="div" variant="subheading">
-            {PRODUCT_NAME}
-          </Text>
+          {!underMenu && <Logo />}
           <Text variant="muted">{PRODUCT_LINE}</Text>
         </div>
         <Card className="gap-6 p-6">

@@ -1,0 +1,131 @@
+import { getProfilesGetDictionaryQueryKey } from "@airepetitor/contract/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter, Outlet, Route, Routes, matchRoutes } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as SerbianScript from "@/shared/serbian/script.tsx";
+import { DictionaryScreen } from "./DictionaryScreen.tsx";
+import { textbookRoutes } from "./routes.tsx";
+
+// The choice of Serbian script lives in the browser, so a static page has none to read.
+const choice = vi.hoisted(() => ({ script: "latin" }));
+vi.mock("@/shared/serbian/script.tsx", async (original) => ({
+  ...(await original<typeof SerbianScript>()),
+  useSerbianScript: () => [choice.script, () => undefined],
+}));
+beforeEach(() => void (choice.script = "latin"));
+
+const DICTIONARY = {
+  topics: [
+    {
+      id: "t1",
+      title: "Дом и быт",
+      words: [
+        {
+          id: "w1",
+          word: "manta",
+          article: "la",
+          translation: "одеяло",
+          example: "Necesito otra manta.",
+        },
+        { id: "w2", word: "almohada", article: "la", translation: "подушка" },
+      ],
+    },
+    {
+      id: "t2",
+      title: "Чувства",
+      words: [{ id: "w3", word: "soñar", preposition: "con", translation: "мечтать о" }],
+    },
+  ],
+};
+
+const draw = (answer: object, language = "es") => {
+  const client = new QueryClient();
+  client.setQueryData(getProfilesGetDictionaryQueryKey("p1"), answer);
+  const profile = { id: "p1", language, name: "Язык", createdAt: "2026-03-01T08:00:00Z" };
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/profiles/p1/dictionary"]}>
+        <Routes>
+          <Route
+            path="/profiles/:profileId"
+            element={<Outlet context={{ profile, materials: [] }} />}
+          >
+            <Route path="dictionary" element={<DictionaryScreen />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+};
+
+const headings = (out: string, level: number) =>
+  [...out.matchAll(new RegExp(`<h${level}[^>]*>(.*?)</h${level}>`, "g"))].map((m) => m[1]);
+
+/** The buttons of the Topics: the text of each. */
+const tags = (out: string) =>
+  [...out.matchAll(/<button[^>]*aria-pressed[^>]*>(.*?)<\/button>/g)].map((m) =>
+    m[1]!.replaceAll("<!-- -->", ""),
+  );
+
+describe("textbookRoutes", () => {
+  it("has the page of «Словарь»", () => {
+    expect(matchRoutes(textbookRoutes, "/dictionary")?.at(-1)?.route.path).toBe("dictionary");
+  });
+});
+
+describe("DictionaryScreen", () => {
+  it("shows all words in one list under letter headings, with the Topics and their numbers", () => {
+    const out = draw({ status: 200, data: DICTIONARY });
+    expect(headings(out, 1)).toEqual(["Словарь"]);
+    expect(headings(out, 2)).toEqual(["A", "M", "S"]);
+    expect(tags(out)).toEqual(["Все темы · 3", "Дом и быт · 2", "Чувства · 1"]);
+    const order = ["la almohada", "la manta", "soñar"].map((word) => out.indexOf(`>${word}<`));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(0);
+  });
+
+  it("shows the preposition, the translation, the example and the Topic of a word", () => {
+    const out = draw({ status: 200, data: DICTIONARY });
+    expect(out).toContain(">soñar</span> con</span>");
+    for (const text of ["мечтать о", "Necesito otra manta.", "Чувства"])
+      expect(out).toContain(`>${text}<`);
+  });
+
+  it("has a search field named after the learned language", () => {
+    const out = draw({ status: 200, data: DICTIONARY });
+    expect(out).toContain(">Поиск по-испански или по-русски</label>");
+    expect(out).toContain('role="combobox"');
+  });
+
+  it("says that words will come after the first material", () => {
+    const out = draw({ status: 200, data: { topics: [] } });
+    expect(out).toContain("Здесь появятся слова после первого материала.");
+    expect(out).not.toContain('role="combobox"');
+    expect(tags(out)).toEqual([]);
+  });
+
+  it("shows the reason and «Повторить» when the Dictionary cannot be read", () => {
+    const out = draw({ status: 404, data: { message: "Нет такого профиля" } });
+    expect(out).toContain("Не удалось открыть Словарь.");
+    expect(out).toContain(">Повторить</button>");
+  });
+
+  it("shows Serbian words in the chosen script, in its order, with the switch", () => {
+    const serbian = {
+      topics: [
+        {
+          id: "t1",
+          title: "Город",
+          words: ["voda", "cvet"].map((word, i) => ({ id: `w${i}`, word, translation: "слово" })),
+        },
+      ],
+    };
+    expect(headings(draw({ status: 200, data: serbian }, "sr"), 2)).toEqual(["C", "V"]);
+    choice.script = "cyrillic";
+    const out = draw({ status: 200, data: serbian }, "sr");
+    expect(headings(out, 2)).toEqual(["В", "Ц"]);
+    expect(out).toContain(">вода<");
+    expect(out).toContain('aria-label="Азбука сербского"');
+  });
+});

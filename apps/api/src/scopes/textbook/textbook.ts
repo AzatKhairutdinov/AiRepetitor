@@ -158,9 +158,10 @@ export function buildView({
   sources: sourceRows,
 }: ViewRows): TextbookView {
   const sectionOrder = (s: string) => SECTION_KEYS.indexOf(s as TextbookSectionKey);
-  const sorted = [...topicRows].sort(
-    (a, b) => sectionOrder(a.section) - sectionOrder(b.section) || a.position - b.position,
-  );
+  // A stored Topic of a Section that is gone (ADR 0023) is not part of the Textbook.
+  const sorted = topicRows
+    .filter((t) => sectionOrder(t.section) >= 0)
+    .sort((a, b) => sectionOrder(a.section) - sectionOrder(b.section) || a.position - b.position);
   const view: TextbookView = {
     topics: [],
     topicByKey: new Map(),
@@ -658,8 +659,10 @@ export async function applyEdit(
 
   const topicIds = new Map<string, string>();
   const entryIds = new Map<string, string>();
-  const topicOf = (ref: string) => view.topicByKey.get(ref)?.id ?? topicIds.get(ref)!;
-  const entryOf = (ref: string) => view.entryByKey.get(ref)?.id ?? entryIds.get(ref)!;
+  // An edit written before an update can name a Topic or an Entry of a Section that is gone. The
+  // view has none of them, so what the edit does with them is skipped.
+  const topicOf = (ref: string) => view.topicByKey.get(ref)?.id ?? topicIds.get(ref);
+  const entryOf = (ref: string) => view.entryByKey.get(ref)?.id ?? entryIds.get(ref);
 
   const nextTopic = new Map<string, number>();
   for (const t of view.topics)
@@ -691,9 +694,10 @@ export async function applyEdit(
     );
   }
   for (const e of edit.createEntries) {
+    const topicId = topicOf(e.topic);
+    if (!topicId) continue;
     const id = crypto.randomUUID();
     entryIds.set(e.ref, id);
-    const topicId = topicOf(e.topic);
     const position = nextEntry.get(topicId) ?? 0;
     nextEntry.set(topicId, position + 1);
     statements.push(
@@ -711,7 +715,8 @@ export async function applyEdit(
     touch(e.title);
   }
   for (const u of edit.updateEntries) {
-    const old = view.entryByKey.get(u.entry)!;
+    const old = view.entryByKey.get(u.entry);
+    if (!old) continue;
     const set = {
       ...(u.rule ? { rule: JSON.stringify(u.rule) } : {}),
       ...(u.table ? { tableJson: JSON.stringify(u.table) } : {}),
@@ -723,11 +728,13 @@ export async function applyEdit(
     touch(old.title);
   }
   for (const a of edit.upsertAngles) {
+    const entryId = entryOf(a.entry);
+    if (!entryId) continue;
     const row = { heading: a.heading, text: a.text };
     statements.push(
       d
         .insert(textbookAngle)
-        .values({ entryId: entryOf(a.entry), materialId: ctx.materialId, ...row })
+        .values({ entryId, materialId: ctx.materialId, ...row })
         .onConflictDoUpdate({
           target: [textbookAngle.entryId, textbookAngle.materialId],
           set: row,
@@ -736,25 +743,22 @@ export async function applyEdit(
     touch(entryTitle(view, edit, a.entry));
   }
   for (const r of edit.removeAngles) {
+    const entryId = entryOf(r.entry);
+    if (!entryId) continue;
     statements.push(
       d
         .delete(textbookAngle)
         .where(
-          and(
-            eq(textbookAngle.entryId, entryOf(r.entry)),
-            eq(textbookAngle.materialId, ctx.materialId),
-          ),
+          and(eq(textbookAngle.entryId, entryId), eq(textbookAngle.materialId, ctx.materialId)),
         ),
     );
     touch(entryTitle(view, edit, r.entry));
   }
   for (const l of edit.links) {
-    statements.push(
-      d
-        .insert(textbookLink)
-        .values({ entryId: entryOf(l.entry), seeAlsoId: entryOf(l.seeAlso) })
-        .onConflictDoNothing(),
-    );
+    const entryId = entryOf(l.entry);
+    const seeAlsoId = entryOf(l.seeAlso);
+    if (!entryId || !seeAlsoId) continue;
+    statements.push(d.insert(textbookLink).values({ entryId, seeAlsoId }).onConflictDoNothing());
     touch(entryTitle(view, edit, l.entry));
   }
   const row = {
@@ -772,7 +776,12 @@ export async function applyEdit(
       .onConflictDoUpdate({ target: textbookEdit.materialId, set: row }),
     markChosenStatement(d, ctx.chosenVersion),
     ...statements,
-    ...addWordStatements(d, { topics: dictionaryTopics, words: dictionaryWords }, edit, ctx),
+    ...addWordStatements(
+      d,
+      { topics: dictionaryTopics, words: dictionaryWords },
+      dictionaryWordsOf(edit).map((w) => ({ ...w, materialIds: [ctx.materialId] })),
+      ctx.profileId,
+    ),
   ]);
   return touched;
 }

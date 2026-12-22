@@ -162,6 +162,25 @@ describe("chat retry rules", () => {
     expect(String((outcome as { error: unknown }).error)).toContain("m1: empty answer");
   });
 
+  it("for a call paid once, retries refusals only and says that the last try was refused", async () => {
+    stubFetch(status(429), status(503));
+    const outcome = await run({ retryRefusalsOnly: true });
+    expect(calls).toBe(4);
+    expect(outcome).toMatchObject({ error: { refused: true } });
+  });
+
+  it.each<[string, Stub]>([
+    ["a silent model", silent],
+    ["an empty answer", () => Promise.resolve(answer("  "))],
+    ["a network error", () => Promise.reject(new TypeError("fetch failed"))],
+    ["another HTTP error", status(400)],
+  ])("for a call paid once, does not try again after %s", async (_what, step) => {
+    stubFetch(status(429), step, () => Promise.resolve(answer()));
+    const outcome = await run({ retryRefusalsOnly: true, timeoutMs: LIMIT_MS });
+    expect(calls).toBe(2);
+    expect(outcome).toMatchObject({ error: { refused: false } });
+  });
+
   it("retries a network error", async () => {
     stubFetch(
       () => Promise.reject(new TypeError("fetch failed")),

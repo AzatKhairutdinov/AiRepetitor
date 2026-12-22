@@ -95,12 +95,7 @@ interface EditCase extends CaseBase {
 export type MethodologistCase = DigestCase | EditCase;
 
 /** Section keys in the order of the Textbook, as `buildView` sorts the Topics. */
-export const SECTION_ORDER: readonly TextbookSectionKey[] = [
-  "sounds",
-  "grammar",
-  "functions",
-  "vocabulary",
-];
+export const SECTION_ORDER: readonly TextbookSectionKey[] = ["sounds", "grammar", "functions"];
 
 /** Short ids the edit uses: T1… for Topics, E1… for Entries, in the order of `buildView`. */
 export function textbookKeys(textbook: TextbookTopicData[]) {

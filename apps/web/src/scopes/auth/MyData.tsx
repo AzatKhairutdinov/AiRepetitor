@@ -1,0 +1,196 @@
+import { type FormEvent, useState } from "react";
+import { Banner } from "@/components/kit/banner.tsx";
+import { DetailPage } from "@/components/kit/detail-page.tsx";
+import { Glass } from "@/components/kit/glass.tsx";
+import { Loading } from "@/components/kit/loading.tsx";
+import { Button } from "@/components/ui/button.tsx";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible.tsx";
+import { Field, FieldLabel } from "@/components/ui/field.tsx";
+import { Input } from "@/components/ui/input.tsx";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select.tsx";
+import { Text } from "@/components/ui/text.tsx";
+import { authClient } from "./auth.ts";
+import { changePassword, FIELD_LIMITS, type MyDataValues, saveMyData } from "./myData.ts";
+import { MY_DATA_REASON, PASSWORD_REASON } from "./reasons.ts";
+
+/** What the page shows of the account. */
+type Account = { email: string } & { [K in keyof MyDataValues]?: string | null };
+
+interface MyDataPageProps {
+  account: Account;
+  /** Saves the fields. A test gives its own; the app calls the auth client. */
+  update?: Parameters<typeof saveMyData>[1];
+  /** Changes the password. A test gives its own; the app calls the auth client. */
+  change?: Parameters<typeof changePassword>[1];
+}
+
+/** The fields of the account and «Сохранить». */
+function AccountForm({ account, update }: Required<Pick<MyDataPageProps, "account" | "update">>) {
+  const [values, setValues] = useState<MyDataValues>(() => ({
+    firstName: account.firstName ?? "",
+    lastName: account.lastName ?? "",
+    phone: account.phone ?? "",
+    country: account.country ?? "",
+  }));
+  const [state, setState] = useState<"saving" | Awaited<ReturnType<typeof saveMyData>> | null>(
+    null,
+  );
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setState("saving");
+    setState(await saveMyData(values, update));
+  }
+
+  const field = (key: keyof MyDataValues, label: string, autoComplete: string, type = "text") => (
+    <Field>
+      <FieldLabel htmlFor={`my-data-${key}`}>{label}</FieldLabel>
+      <Input
+        id={`my-data-${key}`}
+        name={key}
+        type={type}
+        autoComplete={autoComplete}
+        maxLength={FIELD_LIMITS[key]}
+        value={values[key]}
+        onChange={(e) => {
+          setValues({ ...values, [key]: e.target.value });
+          // The message is about the values before this change.
+          setState((s) => (s === "saving" ? s : null));
+        }}
+      />
+    </Field>
+  );
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-4">
+      {field("firstName", "Имя", "given-name")}
+      {field("lastName", "Фамилия", "family-name")}
+      <Field>
+        <Text variant="small" className="font-medium">
+          Почта
+        </Text>
+        <Text className="break-all">{account.email}</Text>
+      </Field>
+      {field("phone", "Номер телефона", "tel", "tel")}
+      {field("country", "Страна", "country-name")}
+      <Field>
+        <FieldLabel htmlFor="my-data-language">Родной язык</FieldLabel>
+        {/* The only choice for now, so the account does not store it. */}
+        <Select value="ru">
+          <SelectTrigger id="my-data-language">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ru">Русский</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
+      <Button type="submit" disabled={state === "saving"}>
+        Сохранить
+      </Button>
+      {state === "saved" && <Banner>Данные сохранены.</Banner>}
+      {(state === "network" || state === "server") && (
+        <Banner tone="error">{MY_DATA_REASON[state]}</Banner>
+      )}
+    </form>
+  );
+}
+
+/** The current and the new password. The page shows neither as text. */
+function PasswordForm({ change }: Required<Pick<MyDataPageProps, "change">>) {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [state, setState] = useState<"saving" | Awaited<ReturnType<typeof changePassword>> | null>(
+    null,
+  );
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setState("saving");
+    const result = await changePassword({ currentPassword, newPassword }, change);
+    if (result === "changed") {
+      setCurrentPassword("");
+      setNewPassword("");
+    }
+    setState(result);
+  }
+
+  // No `minLength`: the browser would show its own message in place of ours.
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-4 pt-4">
+      <Field>
+        <FieldLabel htmlFor="my-data-current-password">Текущий пароль</FieldLabel>
+        <Input
+          id="my-data-current-password"
+          type="password"
+          autoComplete="current-password"
+          value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)}
+          required
+        />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="my-data-new-password">Новый пароль</FieldLabel>
+        <Input
+          id="my-data-new-password"
+          type="password"
+          autoComplete="new-password"
+          value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)}
+          required
+        />
+      </Field>
+      <Button type="submit" disabled={state === "saving"}>
+        Сохранить пароль
+      </Button>
+      {state === "changed" && <Banner>Пароль изменён.</Banner>}
+      {state && state !== "saving" && state !== "changed" && (
+        <Banner tone="error">{PASSWORD_REASON[state]}</Banner>
+      )}
+    </form>
+  );
+}
+
+/** The page «Мои данные» of one account. */
+export function MyDataPage({
+  account,
+  update = (values) => authClient.updateUser(values),
+  change = (body) => authClient.changePassword(body),
+}: MyDataPageProps) {
+  return (
+    <DetailPage title="Мои данные" className="mx-auto w-full max-w-xl">
+      <Glass className="p-4 md:p-6">
+        <AccountForm account={account} update={update} />
+      </Glass>
+      <Glass className="p-4 md:p-6">
+        <Collapsible className="flex flex-col">
+          <CollapsibleTrigger asChild>
+            <Button type="button" variant="outline">
+              Изменить пароль
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <PasswordForm change={change} />
+          </CollapsibleContent>
+        </Collapsible>
+      </Glass>
+    </DetailPage>
+  );
+}
+
+/** «Мои данные» of the signed-in account. */
+export function MyData() {
+  const session = authClient.useSession();
+  if (!session.data) return <Loading />;
+  return <MyDataPage key={session.data.user.id} account={session.data.user} />;
+}

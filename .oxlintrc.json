@@ -9,37 +9,16 @@
         "web-style/known-classes": [
           "error",
           {
-            "tables": ["GROUPS"],
             "allowArbitrary": {
               "scopes/digest/DigestView.tsx": ["print:mb-[0.4em]", "print:text-[15pt]"],
-              "scopes/intake/MaterialCard.tsx": ["flex-[1_1_20rem]"],
               "scopes/extraction/SourceTextView.tsx": [
                 "bg-[color:Mark]",
                 "max-w-[48rem]",
                 "text-[color:MarkText]"
               ],
-              "scopes/textbook/TextbookPanel.tsx": ["flex-[0_1_22rem]"],
               "scopes/textbook/TextbookScreen.tsx": ["flex-[1_1_20rem]"],
-              "scopes/textbook/TextbookView.tsx": [
-                "mb-[0.2rem]",
-                "mb-[0.35rem]",
-                "mb-[0.4rem]",
-                "mt-[0.6rem]",
-                "my-[1.33em]",
-                "text-[0.95rem]",
-                "text-[1.2rem]"
-              ],
               "study/parts.tsx": [
-                "[font:inherit]",
                 "after:content-['_—_']",
-                "bg-[color-mix(in_srgb,var(--group-1)_8%,transparent)]",
-                "bg-[color-mix(in_srgb,var(--group-2)_8%,transparent)]",
-                "bg-[color-mix(in_srgb,var(--group-3)_8%,transparent)]",
-                "bg-[color-mix(in_srgb,var(--group-4)_8%,transparent)]",
-                "bg-[color-mix(in_srgb,var(--group-5)_8%,transparent)]",
-                "bg-[color-mix(in_srgb,var(--group-6)_8%,transparent)]",
-                "bg-[color-mix(in_srgb,var(--group-7)_8%,transparent)]",
-                "border-[1.5px]",
                 "grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]",
                 "leading-[1.55]",
                 "max-w-[48rem]",
@@ -47,21 +26,12 @@
                 "print:[print-color-adjust:exact]",
                 "print:gap-x-[1.5em]",
                 "print:leading-[1.4]",
-                "print:mb-[0.2em]",
                 "print:mb-[0.3em]",
                 "print:mt-[0.8em]",
                 "print:my-[0.2em]",
                 "print:my-[0.3em]",
-                "print:my-[0.6em]",
-                "print:pl-[0.6em]",
-                "print:px-[0.5em]",
-                "print:py-[0.1em]",
                 "print:text-[10.5pt]",
-                "print:text-[11pt]",
-                "print:text-[12pt]",
-                "py-[0.4rem]",
-                "rounded-[10px]",
-                "text-[1.1rem]"
+                "print:text-[12pt]"
               ],
               "study/target.tsx": [
                 "border-b-[1.5px]",

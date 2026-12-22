@@ -18,6 +18,8 @@ export interface Env {
   ASSETS?: Fetcher;
   /** Processing of one Material (Cloudflare Workflow, class MaterialProcessing). */
   PROCESSING: Workflow<ProcessingParams>;
+  /** Jobs on data stored before an update (Cloudflare Workflow, class OneTimeJobs). */
+  ONE_TIME_JOBS: Workflow;
   /** Key of the OpenAI-compatible model provider. */
   DEEPINFRA_API_KEY?: string;
   /** Tutor model: OpenAI-compatible base URL and model id. */
