@@ -9,7 +9,7 @@
     "@airepetitor/formats": "workspace:*",
     "@better-auth/drizzle-adapter": "^1.7.30",
     "aws4fetch": "^1.0.20",
-    "better-auth": "^1.7.27",
+    "better-auth": "^1.7.30",
     "drizzle-orm": "^0.45.4",
     "hono": "*",
     "zod": "*"
