@@ -1,4 +1,4 @@
-/** The one menu of the app: the logo, «Конспекты», «Учебник», «Тренажёр» and «Мой профиль». */
+/** The one menu of the app: the logo, «Конспекты», «Учебник», «Словарь», «Тренажёр» and «Мой профиль». */
 import { type ComponentProps, Fragment, type ReactNode, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { MATERIAL_STATUS, materialTitle, rulesLabel, topicsLabel } from "@/shared/labels.ts";
@@ -227,7 +227,7 @@ function AccountList({
 }
 
 type TopMenuProps = Omit<ComponentProps<typeof AccountList>, "currentId" | "onMyData"> & {
-  /** The language the menu shows. Without it the menu has no «Конспекты» and no «Учебник». */
+  /** The language the menu shows. Without it the menu has no «Конспекты», no «Учебник» and no «Словарь». */
   profileId?: string;
   lessons: MaterialSummary[];
   /** The Sections of the Textbook of the language. */
@@ -258,7 +258,9 @@ function TopMenu({
   const mousePressed = useRef(false);
   const home = `/profiles/${profileId}`;
   const inTextbook = pathname === `${home}/textbook` || pathname.startsWith(`${home}/textbook/`);
-  const inLessons = !inTextbook && (pathname === home || pathname.startsWith(`${home}/`));
+  const inDictionary = pathname === `${home}/dictionary`;
+  const inLessons =
+    !inTextbook && !inDictionary && (pathname === home || pathname.startsWith(`${home}/`));
   const onMyData = pathname === "/account";
   const inAccount = onMyData || pathname === "/languages" || pathname.startsWith("/team/");
   // By code points, so a first sign outside the basic plane is not cut in half.
@@ -319,6 +321,11 @@ function TopMenu({
               <NavigationMenuContent className={listClass}>
                 <TextbookList profileId={profileId} sections={textbook} pathname={pathname} />
               </NavigationMenuContent>
+            </NavigationMenuItem>
+            <NavigationMenuItem className={cn(sectionItemClass, inDictionary && selectedItemClass)}>
+              <NavigationMenuLink asChild variant="bar" active={inDictionary}>
+                <Link to={`${home}/dictionary`}>Словарь</Link>
+              </NavigationMenuLink>
             </NavigationMenuItem>
           </>
         )}

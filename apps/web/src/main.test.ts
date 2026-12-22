@@ -47,6 +47,7 @@ describe("the first load", () => {
     "scopes/playbook/TeamStandards.tsx",
     "scopes/intake/MaterialCard.tsx",
     "scopes/textbook/TextbookScreen.tsx",
+    "scopes/textbook/DictionaryScreen.tsx",
   ])("does not hold %s, which loads when the person opens it", (page) => {
     expect(existsSync(resolve(src, page))).toBe(true);
     expect(loaded(page)).toBe(false);

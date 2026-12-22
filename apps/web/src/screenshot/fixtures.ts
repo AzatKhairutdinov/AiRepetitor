@@ -1,6 +1,7 @@
 // The data of the screenshot tests: fixed, typed from the contract, with English as the language
 // the Learner studies. The same text in every run keeps the saved images from changing.
 import type {
+  Dictionary,
   Digest,
   LanguageList,
   Material,
@@ -234,6 +235,55 @@ export const TEXTBOOK: Textbook = {
               angles: [],
             },
           ],
+        },
+      ],
+    },
+  ],
+};
+
+export const DICTIONARY: Dictionary = {
+  topics: [
+    {
+      id: "dt1",
+      title: "Дом и быт",
+      words: [
+        {
+          id: "w1",
+          word: "almohada",
+          article: "la",
+          translation: "подушка",
+          example: "Quiero una almohada más blanda.",
+        },
+        { id: "w2", word: "lámpara", article: "la", translation: "лампа; светильник" },
+        {
+          id: "w3",
+          word: "manta",
+          article: "la",
+          translation: "одеяло; плед",
+          example: "Necesito otra manta.",
+        },
+        { id: "w4", word: "sábana", article: "la", translation: "простыня" },
+      ],
+    },
+    {
+      id: "dt2",
+      title: "Еда",
+      words: [
+        { id: "w5", word: "arroz", article: "el", translation: "рис" },
+        { id: "w6", word: "manzana", article: "la", translation: "яблоко" },
+        { id: "w7", word: "ñoqui", article: "el", translation: "ньокки" },
+      ],
+    },
+    {
+      id: "dt3",
+      title: "Чувства и отношения между людьми",
+      words: [
+        {
+          id: "w8",
+          word: "soñar",
+          preposition: "con",
+          translation: "мечтать о",
+          example: "Sueño con viajar a Perú.",
         },
       ],
     },

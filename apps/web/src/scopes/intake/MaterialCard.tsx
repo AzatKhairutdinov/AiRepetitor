@@ -149,6 +149,15 @@ export function MaterialCard() {
       <Link to={`/profiles/${profile.id}/textbook`}>Открыть учебник</Link>
     </Button>
   );
+  // Under the lesson: where its words and its rules are now.
+  const lessonLinks = (
+    <>
+      <Button asChild variant="outline">
+        <Link to={`/profiles/${profile.id}/dictionary`}>Слова урока в словаре</Link>
+      </Button>
+      {textbookLink}
+    </>
+  );
   const errorAt = (at: ActionError["at"]) => (actionError?.at === at ? actionError.text : null);
   const topError = errorAt("top");
 
@@ -172,7 +181,7 @@ export function MaterialCard() {
           title={title}
           language={profile.name}
           serbian={profile.language === "sr"}
-          actions={textbookLink}
+          actions={lessonLinks}
         />
       ) : (
         // Until there is a lesson, the top of the page says what happens with the Material.

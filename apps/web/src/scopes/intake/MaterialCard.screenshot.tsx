@@ -65,6 +65,13 @@ it("opens the whole textbook by «Открыть учебник»", async () => 
     .toHaveAttribute("href", `/profiles/${PROFILE.id}/textbook`);
 });
 
+it("opens «Словарь» by «Слова урока в словаре»", async () => {
+  card();
+  await expect
+    .element(page.getByRole("link", { name: "Слова урока в словаре" }))
+    .toHaveAttribute("href", `/profiles/${PROFILE.id}/dictionary`);
+});
+
 it("shows the status, the reason and «Повторить» at the top after a failure", async () => {
   card(FAILED);
   await expect.element(page.getByText("Статус: ошибка")).toBeVisible();
