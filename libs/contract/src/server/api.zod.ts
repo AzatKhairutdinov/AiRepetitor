@@ -347,6 +347,107 @@ export const ProfilesGetTextbookResponse = zod.object({
 })
 
 
+export const TrainerGetStartParams = zod.object({
+  "profileId": zod.string()
+})
+
+export const TrainerGetStartResponse = zod.object({
+  "ready": zod.boolean().describe('The words of the Dictionary are enough for at least one task.'),
+  "plans": zod.array(zod.object({
+  "minutes": zod.union([zod.literal(10),zod.literal(30),zod.literal(60)]).describe('The time the Learner gives to one session of «Тренажёр», in minutes.'),
+  "steps": zod.array(zod.object({
+  "step": zod.enum(['recallWords', 'buildPhrase', 'writeFromMemory', 'practiceRule', 'showResult']).describe('The steps of a session; they are always the same.'),
+  "minutes": zod.int()
+}))
+}).describe('The steps of a session of one length, in order.'))
+})
+
+
+export const TrainerStartWorkoutParams = zod.object({
+  "profileId": zod.string()
+})
+
+export const TrainerStartWorkoutBody = zod.object({
+  "minutes": zod.union([zod.literal(10),zod.literal(30),zod.literal(60)]).describe('The time the Learner gives to one session of «Тренажёр», in minutes.')
+})
+
+export const TrainerStartWorkoutResponse = zod.object({
+  "id": zod.string(),
+  "minutes": zod.union([zod.literal(10),zod.literal(30),zod.literal(60)]).describe('The time the Learner gives to one session of «Тренажёр», in minutes.')
+}).describe('One session of «Тренажёр».')
+
+
+export const TrainerGetResultParams = zod.object({
+  "profileId": zod.string(),
+  "workoutId": zod.string()
+})
+
+export const TrainerGetResultResponse = zod.object({
+  "minutes": zod.int().describe('The minutes the session took, from 1 to the chosen time.'),
+  "tasks": zod.int().describe('The answered tasks.'),
+  "rightFirst": zod.int().describe('The tasks answered right at the first try.')
+})
+
+
+export const TrainerAnswerTaskParams = zod.object({
+  "profileId": zod.string(),
+  "workoutId": zod.string()
+})
+
+export const trainerAnswerTaskBodyActiveSecondsMin = 0;
+
+
+
+export const TrainerAnswerTaskBody = zod.object({
+  "number": zod.int().describe('The number of the task.'),
+  "choice": zod.string().optional().describe('«Выбор перевода»: the translation the Learner chose.'),
+  "pairs": zod.array(zod.string()).optional().describe('«Найди пары»: the translation the Learner gave each word, in the order of the words.'),
+  "isTrue": zod.boolean().optional().describe('«Верно или нет»: what the Learner said.'),
+  "activeSeconds": zod.int().min(trainerAnswerTaskBodyActiveSecondsMin).describe('Seconds the session screen was visible from the start of the session.')
+}).describe('The answer to one task: the field that fits its kind.')
+
+export const TrainerAnswerTaskResponse = zod.object({
+  "correct": zod.boolean(),
+  "rightAnswers": zod.array(zod.object({
+  "word": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string()
+})).describe('The words of the task with their right translations.')
+})
+
+
+export const TrainerNextTaskParams = zod.object({
+  "profileId": zod.string(),
+  "workoutId": zod.string()
+})
+
+export const trainerNextTaskBodyActiveSecondsMin = 0;
+
+
+
+export const TrainerNextTaskBody = zod.object({
+  "activeSeconds": zod.int().min(trainerNextTaskBodyActiveSecondsMin).describe('Seconds the session screen was visible from the start of the session.')
+})
+
+export const TrainerNextTaskResponse = zod.object({
+  "task": zod.union([zod.object({
+  "kind": zod.enum(['choice']),
+  "number": zod.int().describe('The number of the task in its session, from 1.'),
+  "word": zod.string().describe('TargetText: text in the target language'),
+  "options": zod.array(zod.string())
+}).describe('«Выбор перевода»: one word and translations to choose from.'),zod.object({
+  "kind": zod.enum(['pairs']),
+  "number": zod.int(),
+  "words": zod.array(zod.string().describe('TargetText: text in the target language')),
+  "translations": zod.array(zod.string())
+}).describe('«Найди пары»: words and their translations in another order.'),zod.object({
+  "kind": zod.enum(['trueFalse']),
+  "number": zod.int(),
+  "word": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string()
+}).describe('«Верно или нет»: a word and a translation that is right or wrong.')]).optional().describe('The task to do now; absent when the session has ended.')
+})
+
+
 export const RetrySourceParams = zod.object({
   "sourceId": zod.string()
 })

@@ -26,6 +26,11 @@ import { profilesGetDictionaryHandlers } from '../../../../apps/api/src/handlers
 import { profileMaterialsListMaterialsHandlers } from '../../../../apps/api/src/handlers/profileMaterialsListMaterials';
 import { profileMaterialsCreateMaterialHandlers } from '../../../../apps/api/src/handlers/profileMaterialsCreateMaterial';
 import { profilesGetTextbookHandlers } from '../../../../apps/api/src/handlers/profilesGetTextbook';
+import { trainerGetStartHandlers } from '../../../../apps/api/src/handlers/trainerGetStart';
+import { trainerStartWorkoutHandlers } from '../../../../apps/api/src/handlers/trainerStartWorkout';
+import { trainerGetResultHandlers } from '../../../../apps/api/src/handlers/trainerGetResult';
+import { trainerAnswerTaskHandlers } from '../../../../apps/api/src/handlers/trainerAnswerTask';
+import { trainerNextTaskHandlers } from '../../../../apps/api/src/handlers/trainerNextTask';
 import { retrySourceHandlers } from '../../../../apps/api/src/handlers/retrySource';
 import { getSourceTextHandlers } from '../../../../apps/api/src/handlers/getSourceText';
 import { teamGetChecksHandlers } from '../../../../apps/api/src/handlers/teamGetChecks';
@@ -130,6 +135,30 @@ const app = new Hono()
  */
 
   .get('/profiles/:profileId/textbook', ...profilesGetTextbookHandlers)
+
+
+  .get('/profiles/:profileId/trainer', ...trainerGetStartHandlers)
+
+/**
+ * Starts a session with words of the Dictionary of the Profile.
+ */
+
+  .post('/profiles/:profileId/trainer/workouts', ...trainerStartWorkoutHandlers)
+
+
+  .get('/profiles/:profileId/trainer/workouts/:workoutId', ...trainerGetResultHandlers)
+
+/**
+ * Checks and saves the answer. The first answer to a task stays.
+ */
+
+  .post('/profiles/:profileId/trainer/workouts/:workoutId/answer', ...trainerAnswerTaskHandlers)
+
+/**
+ * The task the Learner does now. A task stays the same until it has an answer.
+ */
+
+  .post('/profiles/:profileId/trainer/workouts/:workoutId/next', ...trainerNextTaskHandlers)
 
 /**
  * «Повторить» for a Source in «ошибка» while its Material is in «ошибка»: the Source is extracted

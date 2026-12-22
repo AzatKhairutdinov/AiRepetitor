@@ -53,3 +53,11 @@ export const standardsReason = {
   longStopWord: (word: string) =>
     `Стоп-слово «${word}» длиннее ${STOP_WORD_MAX_LENGTH} знаков. Сократите его.`,
 };
+
+// Reasons the Learner sees in «Тренажёр».
+
+/** A session was asked for while the Dictionary has too few words. */
+export const TRAINER_NO_WORDS = "Загрузите урок, и здесь появятся задания.";
+
+/** The answer came for a task that is not the current one, e.g. from another tab. */
+export const TASK_CHANGED = "Это задание уже сменилось.";

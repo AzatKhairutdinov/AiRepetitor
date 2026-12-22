@@ -5,6 +5,41 @@
  * OpenAPI spec version: 0.0.0
  */
 /**
+ * The answer to one task: the field that fits its kind.
+ */
+export interface AnswerRequest {
+  /** The number of the task. */
+  number: number;
+  /** «Выбор перевода»: the translation the Learner chose. */
+  choice?: string;
+  /** «Найди пары»: the translation the Learner gave each word, in the order of the words. */
+  pairs?: string[];
+  /** «Верно или нет»: what the Learner said. */
+  isTrue?: boolean;
+  /**
+     * Seconds the session screen was visible from the start of the session.
+     * @minimum 0
+     */
+  activeSeconds: number;
+}
+
+/**
+ * TargetText: text in the target language
+ */
+export type TargetText = string;
+
+export interface RightAnswer {
+  word: TargetText;
+  translation: string;
+}
+
+export interface AnswerVerdict {
+  correct: boolean;
+  /** The words of the task with their right translations. */
+  rightAnswers: RightAnswer[];
+}
+
+/**
  * Which engine turns recordings into text.
  */
 export type AsrProvider = typeof AsrProvider[keyof typeof AsrProvider];
@@ -27,16 +62,29 @@ export interface BadRequestError {
 }
 
 /**
- * TargetText: text in the target language
- */
-export type TargetText = string;
-
-/**
  * A part of a table cell; `changed` marks the part of the stem that changes.
  */
 export interface CellSegment {
   text: TargetText;
   changed: boolean;
+}
+
+export type ChoiceTaskKind = typeof ChoiceTaskKind[keyof typeof ChoiceTaskKind];
+
+
+export const ChoiceTaskKind = {
+  choice: 'choice',
+} as const;
+
+/**
+ * «Выбор перевода»: one word and translations to choose from.
+ */
+export interface ChoiceTask {
+  kind: ChoiceTaskKind;
+  /** The number of the task in its session, from 1. */
+  number: number;
+  word: TargetText;
+  options: string[];
 }
 
 export type SourceKind = typeof SourceKind[keyof typeof SourceKind];
@@ -554,6 +602,55 @@ export interface MessageList {
   items: Message[];
 }
 
+export type PairsTaskKind = typeof PairsTaskKind[keyof typeof PairsTaskKind];
+
+
+export const PairsTaskKind = {
+  pairs: 'pairs',
+} as const;
+
+/**
+ * «Найди пары»: words and their translations in another order.
+ */
+export interface PairsTask {
+  kind: PairsTaskKind;
+  number: number;
+  words: TargetText[];
+  translations: string[];
+}
+
+export type TrueFalseTaskKind = typeof TrueFalseTaskKind[keyof typeof TrueFalseTaskKind];
+
+
+export const TrueFalseTaskKind = {
+  trueFalse: 'trueFalse',
+} as const;
+
+/**
+ * «Верно или нет»: a word and a translation that is right or wrong.
+ */
+export interface TrueFalseTask {
+  kind: TrueFalseTaskKind;
+  number: number;
+  word: TargetText;
+  translation: string;
+}
+
+export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask;
+
+export interface NextTask {
+  /** The task to do now; absent when the session has ended. */
+  task?: WorkoutTask;
+}
+
+export interface NextTaskRequest {
+  /**
+     * Seconds the session screen was visible from the start of the session.
+     * @minimum 0
+     */
+  activeSeconds: number;
+}
+
 export interface NotFoundError {
   message: string;
 }
@@ -726,6 +823,22 @@ export interface Standards {
 }
 
 /**
+ * The time the Learner gives to one session of «Тренажёр», in minutes.
+ */
+export type WorkoutMinutes = typeof WorkoutMinutes[keyof typeof WorkoutMinutes];
+
+
+export const WorkoutMinutes = {
+  NUMBER_10: 10,
+  NUMBER_30: 30,
+  NUMBER_60: 60,
+} as const;
+
+export interface StartWorkoutRequest {
+  minutes: WorkoutMinutes;
+}
+
+/**
  * Section keys; their names are in the Playbook (content/templates/textbook.md).
  */
 export type TextbookSectionKey = typeof TextbookSectionKey[keyof typeof TextbookSectionKey];
@@ -871,6 +984,39 @@ export interface TextbookEntryIds {
   items: string[];
 }
 
+/**
+ * The steps of a session; they are always the same.
+ */
+export type WorkoutStepName = typeof WorkoutStepName[keyof typeof WorkoutStepName];
+
+
+export const WorkoutStepName = {
+  recallWords: 'recallWords',
+  buildPhrase: 'buildPhrase',
+  writeFromMemory: 'writeFromMemory',
+  practiceRule: 'practiceRule',
+  showResult: 'showResult',
+} as const;
+
+export interface WorkoutStep {
+  step: WorkoutStepName;
+  minutes: number;
+}
+
+/**
+ * The steps of a session of one length, in order.
+ */
+export interface WorkoutPlan {
+  minutes: WorkoutMinutes;
+  steps: WorkoutStep[];
+}
+
+export interface TrainerStart {
+  /** The words of the Dictionary are enough for at least one task. */
+  ready: boolean;
+  plans: WorkoutPlan[];
+}
+
 export interface UnauthorizedError {
   message: string;
 }
@@ -919,5 +1065,22 @@ export interface WorkerJob {
   language?: LanguageCode;
   /** Audio and video only: the speech-recognition provider the Team chose when the job was claimed. */
   asrProvider?: AsrProvider;
+}
+
+/**
+ * One session of «Тренажёр».
+ */
+export interface Workout {
+  id: string;
+  minutes: WorkoutMinutes;
+}
+
+export interface WorkoutResult {
+  /** The minutes the session took, from 1 to the chosen time. */
+  minutes: number;
+  /** The answered tasks. */
+  tasks: number;
+  /** The tasks answered right at the first try. */
+  rightFirst: number;
 }
 

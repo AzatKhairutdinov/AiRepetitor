@@ -500,6 +500,194 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotFoundError'
+  /profiles/{profileId}/trainer:
+    get:
+      operationId: Trainer_getStart
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainerStart'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+  /profiles/{profileId}/trainer/workouts:
+    post:
+      operationId: Trainer_startWorkout
+      description: Starts a session with words of the Dictionary of the Profile.
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workout'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartWorkoutRequest'
+  /profiles/{profileId}/trainer/workouts/{workoutId}:
+    get:
+      operationId: Trainer_getResult
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: workoutId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkoutResult'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+  /profiles/{profileId}/trainer/workouts/{workoutId}/answer:
+    post:
+      operationId: Trainer_answerTask
+      description: Checks and saves the answer. The first answer to a task stays.
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: workoutId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnswerVerdict'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerRequest'
+  /profiles/{profileId}/trainer/workouts/{workoutId}/next:
+    post:
+      operationId: Trainer_nextTask
+      description: The task the Learner does now. A task stays the same until it has an answer.
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: workoutId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NextTask'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NextTaskRequest'
   /sources/{sourceId}/retry:
     post:
       operationId: retrySource
@@ -883,6 +1071,46 @@ paths:
               $ref: '#/components/schemas/CompleteJobRequest'
 components:
   schemas:
+    AnswerRequest:
+      type: object
+      required:
+        - number
+        - activeSeconds
+      properties:
+        number:
+          type: integer
+          format: int32
+          description: The number of the task.
+        choice:
+          type: string
+          description: '«Выбор перевода»: the translation the Learner chose.'
+        pairs:
+          type: array
+          items:
+            type: string
+          description: '«Найди пары»: the translation the Learner gave each word, in the order of the words.'
+        isTrue:
+          type: boolean
+          description: '«Верно или нет»: what the Learner said.'
+        activeSeconds:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Seconds the session screen was visible from the start of the session.
+      description: 'The answer to one task: the field that fits its kind.'
+    AnswerVerdict:
+      type: object
+      required:
+        - correct
+        - rightAnswers
+      properties:
+        correct:
+          type: boolean
+        rightAnswers:
+          type: array
+          items:
+            $ref: '#/components/schemas/RightAnswer'
+          description: The words of the task with their right translations.
     AsrProvider:
       type: string
       enum:
@@ -915,6 +1143,29 @@ components:
         changed:
           type: boolean
       description: A part of a table cell; `changed` marks the part of the stem that changes.
+    ChoiceTask:
+      type: object
+      required:
+        - kind
+        - number
+        - word
+        - options
+      properties:
+        kind:
+          type: string
+          enum:
+            - choice
+        number:
+          type: integer
+          format: int32
+          description: The number of the task in its session, from 1.
+        word:
+          $ref: '#/components/schemas/TargetText'
+        options:
+          type: array
+          items:
+            type: string
+      description: '«Выбор перевода»: one word and translations to choose from.'
     ClaimJobRequest:
       type: object
       required:
@@ -1547,6 +1798,23 @@ components:
           type: number
           format: double
           description: Seconds, when the browser could read it from the media metadata.
+    NextTask:
+      type: object
+      properties:
+        task:
+          allOf:
+            - $ref: '#/components/schemas/WorkoutTask'
+          description: The task to do now; absent when the session has ended.
+    NextTaskRequest:
+      type: object
+      required:
+        - activeSeconds
+      properties:
+        activeSeconds:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Seconds the session screen was visible from the start of the session.
     NotFoundError:
       type: object
       required:
@@ -1554,6 +1822,30 @@ components:
       properties:
         message:
           type: string
+    PairsTask:
+      type: object
+      required:
+        - kind
+        - number
+        - words
+        - translations
+      properties:
+        kind:
+          type: string
+          enum:
+            - pairs
+        number:
+          type: integer
+          format: int32
+        words:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+        translations:
+          type: array
+          items:
+            type: string
+      description: '«Найди пары»: words and their translations in another order.'
     ProcessingFlow:
       type: string
       enum:
@@ -1614,6 +1906,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Profile'
+    RightAnswer:
+      type: object
+      required:
+        - word
+        - translation
+      properties:
+        word:
+          $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
     SaveStandardsRequest:
       type: object
       required:
@@ -1954,6 +2256,13 @@ components:
           items:
             $ref: '#/components/schemas/StandardsAgent'
       description: A pack of the reply language as the Team saves it.
+    StartWorkoutRequest:
+      type: object
+      required:
+        - minutes
+      properties:
+        minutes:
+          $ref: '#/components/schemas/WorkoutMinutes'
     StepCost:
       type: object
       required:
@@ -2286,6 +2595,39 @@ components:
         text:
           type: string
       description: 'upsertAngle(entry, heading, text): the Angle of this Material, added or replaced.'
+    TrainerStart:
+      type: object
+      required:
+        - ready
+        - plans
+      properties:
+        ready:
+          type: boolean
+          description: The words of the Dictionary are enough for at least one task.
+        plans:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkoutPlan'
+    TrueFalseTask:
+      type: object
+      required:
+        - kind
+        - number
+        - word
+        - translation
+      properties:
+        kind:
+          type: string
+          enum:
+            - trueFalse
+        number:
+          type: integer
+          format: int32
+        word:
+          $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+      description: '«Верно или нет»: a word and a translation that is right or wrong.'
     UnauthorizedError:
       type: object
       required:
@@ -2369,6 +2711,81 @@ components:
             - $ref: '#/components/schemas/AsrProvider'
           description: 'Audio and video only: the speech-recognition provider the Team chose when the job was claimed.'
       description: One Source to extract, leased to the worker until `leaseExpiresAt`.
+    Workout:
+      type: object
+      required:
+        - id
+        - minutes
+      properties:
+        id:
+          type: string
+        minutes:
+          $ref: '#/components/schemas/WorkoutMinutes'
+      description: One session of «Тренажёр».
+    WorkoutMinutes:
+      type: number
+      enum:
+        - 10
+        - 30
+        - 60
+      description: The time the Learner gives to one session of «Тренажёр», in minutes.
+    WorkoutPlan:
+      type: object
+      required:
+        - minutes
+        - steps
+      properties:
+        minutes:
+          $ref: '#/components/schemas/WorkoutMinutes'
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkoutStep'
+      description: The steps of a session of one length, in order.
+    WorkoutResult:
+      type: object
+      required:
+        - minutes
+        - tasks
+        - rightFirst
+      properties:
+        minutes:
+          type: integer
+          format: int32
+          description: The minutes the session took, from 1 to the chosen time.
+        tasks:
+          type: integer
+          format: int32
+          description: The answered tasks.
+        rightFirst:
+          type: integer
+          format: int32
+          description: The tasks answered right at the first try.
+    WorkoutStep:
+      type: object
+      required:
+        - step
+        - minutes
+      properties:
+        step:
+          $ref: '#/components/schemas/WorkoutStepName'
+        minutes:
+          type: integer
+          format: int32
+    WorkoutStepName:
+      type: string
+      enum:
+        - recallWords
+        - buildPhrase
+        - writeFromMemory
+        - practiceRule
+        - showResult
+      description: The steps of a session; they are always the same.
+    WorkoutTask:
+      anyOf:
+        - $ref: '#/components/schemas/ChoiceTask'
+        - $ref: '#/components/schemas/PairsTask'
+        - $ref: '#/components/schemas/TrueFalseTask'
     WriteLink:
       type: object
       required:

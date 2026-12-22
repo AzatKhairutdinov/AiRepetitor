@@ -19,6 +19,7 @@ export default defineConfig({
             "apps/api/src/auth.test.ts",
             "apps/api/src/uploadMaterial.test.ts",
             "apps/api/src/scopes/playbook/playbook.test.ts",
+            "apps/api/src/scopes/workouts/workouts.test.ts",
           ],
         },
       },
