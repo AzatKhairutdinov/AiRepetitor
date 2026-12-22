@@ -171,11 +171,16 @@ describe("DetailPage", () => {
 });
 
 describe("Logo", () => {
-  it("shows the sign, silent for a screen reader, then the product name", () => {
+  it("shows the sign of each theme, silent for a screen reader, then the product name", () => {
     const out = html(<Logo />);
     // Vite gives a small file as a data address, so the source holds the picture, not the file name.
-    expect(out).toMatch(/<img src="[^"]*svg[^"]*" alt=""/);
-    expect(out.indexOf("<img")).toBeLessThan(out.indexOf(PRODUCT_NAME));
+    const signs = [...out.matchAll(/<img src="([^"]*svg[^"]*)" alt="" class="([^"]*)"/g)];
+    expect(signs.map((sign) => sign[2])).toEqual([
+      "size-8 shrink-0 dark:hidden",
+      "hidden size-8 shrink-0 dark:block",
+    ]);
+    expect(signs[0]?.[1]).not.toBe(signs[1]?.[1]);
+    expect(out.lastIndexOf("<img")).toBeLessThan(out.indexOf(PRODUCT_NAME));
   });
 });
 

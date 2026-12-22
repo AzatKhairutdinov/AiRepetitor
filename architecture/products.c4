@@ -2,7 +2,7 @@
 // при просмотре карты.
 
 model {
-  learnerApp = product 'AiRepetitor · Ученик' {
+  learnerApp = product 'Bluepen · Ученик' {
     description 'Всё, что видит и делает Ученик: войти, загрузить Материал, получить Конспект, Учебник и Чат.'
     link ../docs/domain/model.md 'Доменная модель'
     link ../GLOSSARY.md 'Глоссарий'
