@@ -26,6 +26,8 @@ const buttonVariants = cva(
         icon: "size-10",
         // A choice with a name of any length: a long one wraps instead of pushing the page wide.
         tag: "h-auto min-h-10 max-w-full shrink px-4 py-2 whitespace-normal wrap-break-word",
+        // A large choice with a title, a text and a list, e.g. a time of «Тренажёр».
+        card: "h-full w-full min-w-0 shrink flex-col items-start justify-start gap-2 rounded-panel p-5 text-left whitespace-normal wrap-break-word",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

@@ -386,7 +386,9 @@ describe("TopMenu", () => {
     expect(out).toMatch(/<button[^>]*>Учебник/);
     expect(link(out, "/profiles/p1/dictionary")).not.toContain("aria-current");
     expect(out).toContain(">Словарь</a>");
-    expect(out).toMatch(/<span aria-disabled="true"[^>]*>Тренажёр<span[^>]*>скоро<\/span>/);
+    expect(out).toContain(">Тренажёр</a>");
+    expect(link(out, "/profiles/p1/trainer")).not.toContain("aria-current");
+    expect(out).not.toContain("скоро");
     expect(out).toMatch(/<span aria-hidden="true"[^>]*rounded-full[^>]*>A<\/span>/);
     expect(out).toContain("Мой профиль");
     // No list is open from the start.
@@ -411,6 +413,27 @@ describe("TopMenu", () => {
       expect(trigger(onTextbook, "Конспекты")).not.toContain("data-active");
       expect(trigger(onTextbook, "Учебник")).toContain('data-active=""');
     }
+  });
+
+  const off = /<span aria-disabled="true"[^>]*>Тренажёр<span[^>]*>скоро<\/span>/;
+
+  it.each(["es", "sr", "en", "de", "fr", "it"] as const)("links «Тренажёр» for %s", (language) => {
+    const out = draw({ profiles: [{ ...PROFILES[0]!, language }] });
+    expect(link(out, "/profiles/p1/trainer")).toBeDefined();
+    expect(out).not.toMatch(off);
+  });
+
+  it.each(["pt", "zh", "ja", "ko", "tr"] as const)("has «Тренажёр» off for %s", (language) => {
+    const out = draw({ profiles: [{ ...PROFILES[0]!, language }] });
+    expect(out).toMatch(off);
+    expect(out).not.toContain("/trainer");
+  });
+
+  it("marks «Тренажёр», and no other item, on its page", () => {
+    const out = draw({}, "/profiles/p1/trainer");
+    expect(link(out, "/profiles/p1/trainer")).toContain('aria-current="page"');
+    expect(trigger(out, "Конспекты")).not.toContain("data-active");
+    expect(link(out, "/profiles/p1/dictionary")).not.toContain("aria-current");
   });
 
   it("marks «Словарь», and no other item, on the dictionary page", () => {
