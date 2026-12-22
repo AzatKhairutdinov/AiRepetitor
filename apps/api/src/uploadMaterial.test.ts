@@ -2526,7 +2526,7 @@ describe("Словарь", () => {
     ...fields,
   });
   const home = (fields: Record<string, string>) => word({ topic: "Дом", ...fields });
-  const talk = (fields: Record<string, string>) => word({ topic: "Разговор", ...fields });
+  const talk = (fields: Record<string, string>) => word({ topic: "Общение", ...fields });
   const dictionaryOf = (learner: Learner, profileId: string) =>
     learner.json(`/profiles/${profileId}/dictionary`);
   /** The Dictionary without the ids. */
@@ -2565,14 +2565,14 @@ describe("Словарь", () => {
     await work();
     expect(await topicsOf(learner, profileId)).toEqual([
       { title: "Дом", words: [{ word: "mesa", article: "la", translation: "стол" }] },
-      { title: "Разговор", words: [{ word: "hablar", translation: "говорить" }] },
+      { title: "Общение", words: [{ word: "hablar", translation: "говорить" }] },
     ]);
 
     models.queued.textbookEdit = [secondWords];
     const second = await upload(learner, profileId, ["two.txt"]);
     await work();
     const request = models.requests.filter((r) => r.role === "textbookEdit").at(-1)!;
-    expect(request.user).toContain("# Словарь: Темы\n\n- «Дом»\n- «Разговор»");
+    expect(request.user).toContain("# Словарь: Темы\n\n- «Дом»\n- «Общение»");
     const hablar = {
       word: "hablar",
       translation: "говорить",
@@ -2582,7 +2582,7 @@ describe("Словарь", () => {
     const mesa = { word: "mesa", article: "la", translation: "стол; таблица" };
     expect(await topicsOf(learner, profileId)).toEqual([
       { title: "Дом", words: [mesa, { word: "silla", article: "la", translation: "стул" }] },
-      { title: "Разговор", words: [hablar] },
+      { title: "Общение", words: [hablar] },
     ]);
     // Only what the Learner reads: no lesson.
     const dictionary = await dictionaryOf(learner, profileId);
@@ -2592,7 +2592,7 @@ describe("Словарь", () => {
     expect((await learner.call(`/materials/${second}`, { method: "DELETE" })).status).toBe(204);
     expect(await topicsOf(learner, profileId)).toEqual([
       { title: "Дом", words: [mesa] },
-      { title: "Разговор", words: [hablar] },
+      { title: "Общение", words: [hablar] },
     ]);
 
     expect((await learner.call(`/materials/${first}`, { method: "DELETE" })).status).toBe(204);

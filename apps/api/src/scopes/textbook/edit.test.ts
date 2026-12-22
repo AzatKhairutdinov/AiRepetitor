@@ -110,10 +110,10 @@ describe("the Dictionary in the texts of an edit", () => {
         translation: "стол",
         example: "La mesa.",
       },
-      { topic: "Разговор", word: "hablar", preposition: "con", translation: "говорить" },
+      { topic: "Общение", word: "hablar", preposition: "con", translation: "говорить" },
     ];
     expect(editText(view, titles, { ...edit, dictionaryWords: words })).toBe(
-      "## Слова для Словаря\n- Тема «Дом»: mesa — стол; артикль: la; пример: La mesa.\n- Тема «Разговор»: hablar — говорить; предлог: con",
+      "## Слова для Словаря\n- Тема «Дом»: mesa — стол; артикль: la; пример: La mesa.\n- Тема «Общение»: hablar — говорить; предлог: con",
     );
   });
 
