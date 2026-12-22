@@ -21,7 +21,7 @@ export const resultText = ({ tasks, minutes, rightFirst }: WorkoutResult) =>
   `${counted(rightFirst, "верное", "верных", "верных")} с первого раза.`;
 
 /** «4 слова вы теперь пишете сами.» */
-export const writtenText = (written: number) =>
+const writtenText = (written: number) =>
   `${counted(written, "слово", "слова", "слов")} вы теперь пишете сами.`;
 
 export function ResultView({ result, onAgain, onLeave }: Actions & { result: WorkoutResult }) {
