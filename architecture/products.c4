@@ -79,9 +79,11 @@ model {
       link ../apps/api/wrangler.toml 'Расписание очистки'
       link ../docs/domain/model.md 'Доменная модель'
     }
-    workouts = scope 'Тренировки (запланирован)' {
-      #planned
-      description 'Упражнения по Конспекту. Этого пока нет в коде. Скоуп описан в доменной модели.'
+    workouts = scope 'Тренировки' {
+      description 'Тренажёр: Ученик выбирает, сколько у него есть времени, и получает упражнения со словами из Словаря. Правила из Учебника в занятие пока не входят.'
+      link ../apps/api/src/scopes/workouts/workouts.ts 'Занятия в API'
+      link ../apps/api/src/scopes/workouts/tasks.ts 'Упражнения со словами'
+      link ../apps/web/src/scopes/workouts/TrainerScreen.tsx 'Экран «Тренажёр»'
       link ../docs/domain/model.md 'Доменная модель: тренировки'
       link ../GLOSSARY.md 'Глоссарий'
     }

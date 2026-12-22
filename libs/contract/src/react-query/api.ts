@@ -26,6 +26,8 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AnswerRequest,
+  AnswerVerdict,
   AsrProviderSetting,
   BadRequestError,
   ClaimJobRequest,
@@ -45,6 +47,8 @@ import type {
   MaterialCostList,
   MaterialList,
   MessageList,
+  NextTask,
+  NextTaskRequest,
   NotFoundError,
   Profile,
   ProfileList,
@@ -53,12 +57,16 @@ import type {
   SignedUpload,
   SourceText,
   Standards,
+  StartWorkoutRequest,
   Textbook,
   TextbookEdit,
   TextbookEntryIds,
+  TrainerStart,
   UnauthorizedError,
   UpgradeRequiredError,
-  WorkerJob
+  WorkerJob,
+  Workout,
+  WorkoutResult
 } from './api.schemas.ts';
 
 
@@ -2190,6 +2198,590 @@ export function useProfilesGetTextbook<TData = Awaited<ReturnType<typeof profile
 
 
 
+
+export type trainerGetStartResponse200 = {
+  data: TrainerStart
+  status: 200
+}
+
+export type trainerGetStartResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerGetStartResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerGetStartResponseSuccess = (trainerGetStartResponse200) & {
+  headers: Headers;
+};
+export type trainerGetStartResponseError = (trainerGetStartResponse401 | trainerGetStartResponse404) & {
+  headers: Headers;
+};
+
+export type trainerGetStartResponse = (trainerGetStartResponseSuccess | trainerGetStartResponseError)
+
+export const getTrainerGetStartUrl = (profileId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer`
+}
+
+export const trainerGetStart = async (profileId: string, options?: RequestInit): Promise<trainerGetStartResponse> => {
+
+  const res = await fetch(getTrainerGetStartUrl(profileId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerGetStartResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerGetStartResponse
+}
+
+
+
+
+
+export const getTrainerGetStartQueryKey = (profileId: string,) => {
+    return [
+    `/profiles/${profileId}/trainer`
+    ] as const;
+    }
+
+
+export const getTrainerGetStartQueryOptions = <TData = Awaited<ReturnType<typeof trainerGetStart>>, TError = UnauthorizedError | NotFoundError>(profileId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof trainerGetStart>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTrainerGetStartQueryKey(profileId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof trainerGetStart>>> = ({ signal }) => trainerGetStart(profileId, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: profileId !== null && profileId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof trainerGetStart>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type TrainerGetStartQueryResult = NonNullable<Awaited<ReturnType<typeof trainerGetStart>>>
+export type TrainerGetStartQueryError = UnauthorizedError | NotFoundError
+
+
+export function useTrainerGetStart<TData = Awaited<ReturnType<typeof trainerGetStart>>, TError = UnauthorizedError | NotFoundError>(
+ profileId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof trainerGetStart>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof trainerGetStart>>,
+          TError,
+          Awaited<ReturnType<typeof trainerGetStart>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTrainerGetStart<TData = Awaited<ReturnType<typeof trainerGetStart>>, TError = UnauthorizedError | NotFoundError>(
+ profileId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof trainerGetStart>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof trainerGetStart>>,
+          TError,
+          Awaited<ReturnType<typeof trainerGetStart>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTrainerGetStart<TData = Awaited<ReturnType<typeof trainerGetStart>>, TError = UnauthorizedError | NotFoundError>(
+ profileId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof trainerGetStart>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTrainerGetStart<TData = Awaited<ReturnType<typeof trainerGetStart>>, TError = UnauthorizedError | NotFoundError>(
+ profileId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof trainerGetStart>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getTrainerGetStartQueryOptions(profileId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type trainerStartWorkoutResponse201 = {
+  data: Workout
+  status: 201
+}
+
+export type trainerStartWorkoutResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerStartWorkoutResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerStartWorkoutResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type trainerStartWorkoutResponseSuccess = (trainerStartWorkoutResponse201) & {
+  headers: Headers;
+};
+export type trainerStartWorkoutResponseError = (trainerStartWorkoutResponse401 | trainerStartWorkoutResponse404 | trainerStartWorkoutResponse409) & {
+  headers: Headers;
+};
+
+export type trainerStartWorkoutResponse = (trainerStartWorkoutResponseSuccess | trainerStartWorkoutResponseError)
+
+export const getTrainerStartWorkoutUrl = (profileId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer/workouts`
+}
+
+/**
+ * Starts a session with words of the Dictionary of the Profile.
+ */
+export const trainerStartWorkout = async (profileId: string,
+    startWorkoutRequest: StartWorkoutRequest, options?: RequestInit): Promise<trainerStartWorkoutResponse> => {
+
+  const res = await fetch(getTrainerStartWorkoutUrl(profileId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(startWorkoutRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerStartWorkoutResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerStartWorkoutResponse
+}
+
+
+
+
+
+export const getTrainerStartWorkoutMutationKey = () => ['trainerStartWorkout'] as const;
+
+export const getTrainerStartWorkoutMutationOptions = <TError = UnauthorizedError | NotFoundError | ConflictError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerStartWorkout>>, TError,TrainerStartWorkoutMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof trainerStartWorkout>>, TError,TrainerStartWorkoutMutationVariables, TContext> => {
+
+const mutationKey = getTrainerStartWorkoutMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof trainerStartWorkout>>, TrainerStartWorkoutMutationVariables> = (props) => {
+          const {profileId,data} = props ?? {};
+
+          return  trainerStartWorkout(profileId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TrainerStartWorkoutMutationResult = NonNullable<Awaited<ReturnType<typeof trainerStartWorkout>>>
+    export type TrainerStartWorkoutMutationBody = StartWorkoutRequest
+    export type TrainerStartWorkoutMutationError = UnauthorizedError | NotFoundError | ConflictError
+    export type TrainerStartWorkoutMutationVariables = {profileId: string;data: StartWorkoutRequest}
+
+    /** Starts a session with words of the Dictionary of the Profile. */
+export const useTrainerStartWorkout = <TError = UnauthorizedError | NotFoundError | ConflictError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerStartWorkout>>, TError,TrainerStartWorkoutMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof trainerStartWorkout>>,
+        TError,
+        TrainerStartWorkoutMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTrainerStartWorkoutMutationOptions(options), queryClient);
+    }
+
+export type trainerGetResultResponse200 = {
+  data: WorkoutResult
+  status: 200
+}
+
+export type trainerGetResultResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerGetResultResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerGetResultResponseSuccess = (trainerGetResultResponse200) & {
+  headers: Headers;
+};
+export type trainerGetResultResponseError = (trainerGetResultResponse401 | trainerGetResultResponse404) & {
+  headers: Headers;
+};
+
+export type trainerGetResultResponse = (trainerGetResultResponseSuccess | trainerGetResultResponseError)
+
+export const getTrainerGetResultUrl = (profileId: string,
+    workoutId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer/workouts/${workoutId}`
+}
+
+export const trainerGetResult = async (profileId: string,
+    workoutId: string, options?: RequestInit): Promise<trainerGetResultResponse> => {
+
+  const res = await fetch(getTrainerGetResultUrl(profileId,workoutId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerGetResultResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerGetResultResponse
+}
+
+
+
+
+
+export const getTrainerGetResultQueryKey = (profileId: string,
+    workoutId: string,) => {
+    return [
+    `/profiles/${profileId}/trainer/workouts/${workoutId}`
+    ] as const;
+    }
+
+
+export const getTrainerGetResultQueryOptions = <TData = Awaited<ReturnType<typeof trainerGetResult>>, TError = UnauthorizedError | NotFoundError>(profileId: string,
+    workoutId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof trainerGetResult>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTrainerGetResultQueryKey(profileId,workoutId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof trainerGetResult>>> = ({ signal }) => trainerGetResult(profileId,workoutId, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: profileId !== null && profileId !== undefined && workoutId !== null && workoutId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof trainerGetResult>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type TrainerGetResultQueryResult = NonNullable<Awaited<ReturnType<typeof trainerGetResult>>>
+export type TrainerGetResultQueryError = UnauthorizedError | NotFoundError
+
+
+export function useTrainerGetResult<TData = Awaited<ReturnType<typeof trainerGetResult>>, TError = UnauthorizedError | NotFoundError>(
+ profileId: string,
+    workoutId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof trainerGetResult>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof trainerGetResult>>,
+          TError,
+          Awaited<ReturnType<typeof trainerGetResult>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTrainerGetResult<TData = Awaited<ReturnType<typeof trainerGetResult>>, TError = UnauthorizedError | NotFoundError>(
+ profileId: string,
+    workoutId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof trainerGetResult>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof trainerGetResult>>,
+          TError,
+          Awaited<ReturnType<typeof trainerGetResult>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTrainerGetResult<TData = Awaited<ReturnType<typeof trainerGetResult>>, TError = UnauthorizedError | NotFoundError>(
+ profileId: string,
+    workoutId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof trainerGetResult>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTrainerGetResult<TData = Awaited<ReturnType<typeof trainerGetResult>>, TError = UnauthorizedError | NotFoundError>(
+ profileId: string,
+    workoutId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof trainerGetResult>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getTrainerGetResultQueryOptions(profileId,workoutId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type trainerAnswerTaskResponse200 = {
+  data: AnswerVerdict
+  status: 200
+}
+
+export type trainerAnswerTaskResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerAnswerTaskResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerAnswerTaskResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type trainerAnswerTaskResponseSuccess = (trainerAnswerTaskResponse200) & {
+  headers: Headers;
+};
+export type trainerAnswerTaskResponseError = (trainerAnswerTaskResponse401 | trainerAnswerTaskResponse404 | trainerAnswerTaskResponse409) & {
+  headers: Headers;
+};
+
+export type trainerAnswerTaskResponse = (trainerAnswerTaskResponseSuccess | trainerAnswerTaskResponseError)
+
+export const getTrainerAnswerTaskUrl = (profileId: string,
+    workoutId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer/workouts/${workoutId}/answer`
+}
+
+/**
+ * Checks and saves the answer. The first answer to a task stays.
+ */
+export const trainerAnswerTask = async (profileId: string,
+    workoutId: string,
+    answerRequest: AnswerRequest, options?: RequestInit): Promise<trainerAnswerTaskResponse> => {
+
+  const res = await fetch(getTrainerAnswerTaskUrl(profileId,workoutId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(answerRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerAnswerTaskResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerAnswerTaskResponse
+}
+
+
+
+
+
+export const getTrainerAnswerTaskMutationKey = () => ['trainerAnswerTask'] as const;
+
+export const getTrainerAnswerTaskMutationOptions = <TError = UnauthorizedError | NotFoundError | ConflictError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerAnswerTask>>, TError,TrainerAnswerTaskMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof trainerAnswerTask>>, TError,TrainerAnswerTaskMutationVariables, TContext> => {
+
+const mutationKey = getTrainerAnswerTaskMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof trainerAnswerTask>>, TrainerAnswerTaskMutationVariables> = (props) => {
+          const {profileId,workoutId,data} = props ?? {};
+
+          return  trainerAnswerTask(profileId,workoutId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TrainerAnswerTaskMutationResult = NonNullable<Awaited<ReturnType<typeof trainerAnswerTask>>>
+    export type TrainerAnswerTaskMutationBody = AnswerRequest
+    export type TrainerAnswerTaskMutationError = UnauthorizedError | NotFoundError | ConflictError
+    export type TrainerAnswerTaskMutationVariables = {profileId: string;workoutId: string;data: AnswerRequest}
+
+    /** Checks and saves the answer. The first answer to a task stays. */
+export const useTrainerAnswerTask = <TError = UnauthorizedError | NotFoundError | ConflictError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerAnswerTask>>, TError,TrainerAnswerTaskMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof trainerAnswerTask>>,
+        TError,
+        TrainerAnswerTaskMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTrainerAnswerTaskMutationOptions(options), queryClient);
+    }
+
+export type trainerNextTaskResponse200 = {
+  data: NextTask
+  status: 200
+}
+
+export type trainerNextTaskResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerNextTaskResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerNextTaskResponseSuccess = (trainerNextTaskResponse200) & {
+  headers: Headers;
+};
+export type trainerNextTaskResponseError = (trainerNextTaskResponse401 | trainerNextTaskResponse404) & {
+  headers: Headers;
+};
+
+export type trainerNextTaskResponse = (trainerNextTaskResponseSuccess | trainerNextTaskResponseError)
+
+export const getTrainerNextTaskUrl = (profileId: string,
+    workoutId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer/workouts/${workoutId}/next`
+}
+
+/**
+ * The task the Learner does now. A task stays the same until it has an answer.
+ */
+export const trainerNextTask = async (profileId: string,
+    workoutId: string,
+    nextTaskRequest: NextTaskRequest, options?: RequestInit): Promise<trainerNextTaskResponse> => {
+
+  const res = await fetch(getTrainerNextTaskUrl(profileId,workoutId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(nextTaskRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerNextTaskResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerNextTaskResponse
+}
+
+
+
+
+
+export const getTrainerNextTaskMutationKey = () => ['trainerNextTask'] as const;
+
+export const getTrainerNextTaskMutationOptions = <TError = UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerNextTask>>, TError,TrainerNextTaskMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof trainerNextTask>>, TError,TrainerNextTaskMutationVariables, TContext> => {
+
+const mutationKey = getTrainerNextTaskMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof trainerNextTask>>, TrainerNextTaskMutationVariables> = (props) => {
+          const {profileId,workoutId,data} = props ?? {};
+
+          return  trainerNextTask(profileId,workoutId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TrainerNextTaskMutationResult = NonNullable<Awaited<ReturnType<typeof trainerNextTask>>>
+    export type TrainerNextTaskMutationBody = NextTaskRequest
+    export type TrainerNextTaskMutationError = UnauthorizedError | NotFoundError
+    export type TrainerNextTaskMutationVariables = {profileId: string;workoutId: string;data: NextTaskRequest}
+
+    /** The task the Learner does now. A task stays the same until it has an answer. */
+export const useTrainerNextTask = <TError = UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerNextTask>>, TError,TrainerNextTaskMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof trainerNextTask>>,
+        TError,
+        TrainerNextTaskMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTrainerNextTaskMutationOptions(options), queryClient);
+    }
 
 export type retrySourceResponse200 = {
   data: Material

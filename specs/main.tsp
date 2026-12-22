@@ -128,6 +128,188 @@ interface Profiles {
   getDictionary(@path profileId: string): Dictionary | UnauthorizedError | NotFoundError;
 }
 
+// --- Trainer -----------------------------------------------------------------
+
+/** The time the Learner gives to one session of «Тренажёр», in minutes. */
+union WorkoutMinutes {
+  10,
+  30,
+  60,
+}
+
+/** The steps of a session; they are always the same. */
+union WorkoutStepName {
+  "recallWords",
+  "buildPhrase",
+  "writeFromMemory",
+  "practiceRule",
+  "showResult",
+}
+
+model WorkoutStep {
+  step: WorkoutStepName;
+  minutes: int32;
+}
+
+/** The steps of a session of one length, in order. */
+model WorkoutPlan {
+  minutes: WorkoutMinutes;
+  steps: WorkoutStep[];
+}
+
+model TrainerStart {
+  /** The words of the Dictionary are enough for at least one task. */
+  ready: boolean;
+
+  plans: WorkoutPlan[];
+}
+
+model StartWorkoutRequest {
+  minutes: WorkoutMinutes;
+}
+
+/** One session of «Тренажёр». */
+model Workout {
+  id: string;
+  minutes: WorkoutMinutes;
+}
+
+/** «Выбор перевода»: one word and translations to choose from. */
+model ChoiceTask {
+  kind: "choice";
+
+  /** The number of the task in its session, from 1. */
+  number: int32;
+
+  // With its article, if it has one.
+  word: TargetText;
+
+  options: string[];
+}
+
+/** «Найди пары»: words and their translations in another order. */
+model PairsTask {
+  kind: "pairs";
+  number: int32;
+
+  // Each with its article, if it has one.
+  words: TargetText[];
+
+  translations: string[];
+}
+
+/** «Верно или нет»: a word and a translation that is right or wrong. */
+model TrueFalseTask {
+  kind: "trueFalse";
+  number: int32;
+
+  // With its article, if it has one.
+  word: TargetText;
+
+  translation: string;
+}
+
+union WorkoutTask {
+  ChoiceTask,
+  PairsTask,
+  TrueFalseTask,
+}
+
+model NextTaskRequest {
+  /** Seconds the session screen was visible from the start of the session. */
+  @minValue(0)
+  activeSeconds: int32;
+}
+
+model NextTask {
+  /** The task to do now; absent when the session has ended. */
+  task?: WorkoutTask;
+}
+
+/** The answer to one task: the field that fits its kind. */
+model AnswerRequest {
+  /** The number of the task. */
+  number: int32;
+
+  /** «Выбор перевода»: the translation the Learner chose. */
+  choice?: string;
+
+  /** «Найди пары»: the translation the Learner gave each word, in the order of the words. */
+  pairs?: string[];
+
+  /** «Верно или нет»: what the Learner said. */
+  isTrue?: boolean;
+
+  /** Seconds the session screen was visible from the start of the session. */
+  @minValue(0)
+  activeSeconds: int32;
+}
+
+model RightAnswer {
+  // With its article, if it has one.
+  word: TargetText;
+
+  translation: string;
+}
+
+model AnswerVerdict {
+  correct: boolean;
+
+  /** The words of the task with their right translations. */
+  rightAnswers: RightAnswer[];
+}
+
+model WorkoutResult {
+  /** The minutes the session took, from 1 to the chosen time. */
+  minutes: int32;
+
+  /** The answered tasks. */
+  tasks: int32;
+
+  /** The tasks answered right at the first try. */
+  rightFirst: int32;
+}
+
+/** Each operation reads only a Profile of the signed-in Learner. */
+@route("/profiles/{profileId}/trainer")
+interface Trainer {
+  @get
+  getStart(@path profileId: string): TrainerStart | UnauthorizedError | NotFoundError;
+
+  /** Starts a session with words of the Dictionary of the Profile. */
+  @route("/workouts")
+  @post
+  startWorkout(@path profileId: string, @body body: StartWorkoutRequest): {
+    @statusCode _: 201;
+    @body body: Workout;
+  } | UnauthorizedError | NotFoundError | ConflictError;
+
+  /** The task the Learner does now. A task stays the same until it has an answer. */
+  @route("/workouts/{workoutId}/next")
+  @post
+  nextTask(
+    @path profileId: string,
+    @path workoutId: string,
+    @body body: NextTaskRequest,
+  ): NextTask | UnauthorizedError | NotFoundError;
+
+  /** Checks and saves the answer. The first answer to a task stays. */
+  @route("/workouts/{workoutId}/answer")
+  @post
+  answerTask(
+    @path profileId: string,
+    @path workoutId: string,
+    @body body: AnswerRequest,
+  ): AnswerVerdict | UnauthorizedError | NotFoundError | ConflictError;
+
+  @route("/workouts/{workoutId}")
+  @get
+  getResult(
+    @path profileId: string,
+    @path workoutId: string,
+  ): WorkoutResult | UnauthorizedError | NotFoundError;
+}
+
 // --- Materials ---------------------------------------------------------------
 
 union SourceKind {
