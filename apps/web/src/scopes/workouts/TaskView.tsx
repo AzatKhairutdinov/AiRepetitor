@@ -44,7 +44,7 @@ function Choice({ task, sent, verdict, script, onAnswer }: TaskProps<ChoiceTask>
       <Text variant="title" className="text-center wrap-break-word">
         {script(task.word)}
       </Text>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {task.options.map((option) => (
           <Button
             key={option}
@@ -63,7 +63,8 @@ function Choice({ task, sent, verdict, script, onAnswer }: TaskProps<ChoiceTask>
               if (!sent) onAnswer({ choice: option });
             }}
           >
-            {option}
+            {/* A long word without a space breaks only in a box that may shrink. */}
+            <span className="min-w-0">{option}</span>
           </Button>
         ))}
       </div>
@@ -129,7 +130,7 @@ function Pairs({ task, sent, verdict, script, onAnswer }: TaskProps<PairsTask>) 
         aria-disabled={sent !== undefined}
         onClick={() => tap(side, index)}
       >
-        {text}
+        <span className="min-w-0">{text}</span>
         {/* The same number on a word and on a translation shows the pair. */}
         {paired && <Badge variant="secondary">{word + 1}</Badge>}
       </Button>
@@ -172,9 +173,10 @@ export function Verdict({
 }) {
   if (verdict.correct) return <Banner tone="right" title="Верно, запомнили" />;
   const lines = verdict.rightAnswers.map((r) => `${script(r.word)} — ${r.translation}`);
-  if (lines.length === 1) return <Banner tone="wrong" title={`Правильно: ${lines[0]}`} />;
+  if (lines.length === 1)
+    return <Banner tone="wrong" className="wrap-break-word" title={`Правильно: ${lines[0]}`} />;
   return (
-    <Banner tone="wrong" title="Правильно:">
+    <Banner tone="wrong" className="wrap-break-word" title="Правильно:">
       {lines.map((line) => (
         <div key={line}>{line}</div>
       ))}

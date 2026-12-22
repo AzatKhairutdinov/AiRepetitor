@@ -88,7 +88,7 @@ const choice = {
 describe("TaskView", () => {
   /** The classes of the button with this text. */
   const look = (out: string, label: string) =>
-    out.match(new RegExp(`<button[^>]*class="([^"]*)"[^>]*>(?=${label}<)`))![1]!;
+    out.match(new RegExp(`<button[^>]*class="([^"]*)"[^>]*><span[^>]*>(?=${label}<)`))![1]!;
   const view = (props: Partial<Parameters<typeof TaskView>[0]> = {}) =>
     renderToStaticMarkup(<TaskView task={choice} script={same} onAnswer={nothing} {...props} />);
 

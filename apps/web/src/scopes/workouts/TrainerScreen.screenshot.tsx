@@ -31,12 +31,20 @@ const PAIRS = {
 };
 const VERDICTS = [
   { correct: false, rightAnswers: [{ word: "la manta", translation: "одеяло" }] },
-  { correct: true, rightAnswers: [] },
+  {
+    correct: true,
+    rightAnswers: [
+      { word: "la manta", translation: "одеяло" },
+      { word: "la sábana", translation: "простыня" },
+      { word: "la almohada", translation: "подушка" },
+    ],
+  },
 ];
 
 /** Answers the calls of a session in place of the API, and keeps what the screen sent. */
 function api({
   tasks = [CHOICE, PAIRS] as object[],
+  verdicts = VERDICTS,
   failures = {} as Record<string, number>,
 } = {}) {
   const sent: { call: string; body: Record<string, unknown> }[] = [];
@@ -53,7 +61,7 @@ function api({
     }
     if (call === "workouts") return reply(201, { id: "w1", minutes: 10 });
     if (call === "next") return reply(200, { task: tasks[given++] });
-    if (call === "answer") return reply(200, VERDICTS[checked++]!);
+    if (call === "answer") return reply(200, verdicts[checked++]!);
     if (call === "w1") return reply(200, { minutes: 1, tasks: 2, rightFirst: 1 });
     return reply(200, TRAINER_START);
   });
@@ -137,6 +145,42 @@ describe("a session", () => {
   });
 });
 
+describe("a phone 360 px wide", () => {
+  it("shows every screen of a session with no sideways scroll", async () => {
+    await page.viewport(360, 800);
+    // A long German word, which has no place to break.
+    const word = "Aufenthaltsgenehmigungsbehörde";
+    api({
+      tasks: [
+        { ...CHOICE, word, options: [word, "одеяло"] },
+        { ...PAIRS, words: [word, "la sábana", "la almohada"] },
+      ],
+      verdicts: [{ correct: false, rightAnswers: [{ word, translation: "одеяло" }] }, VERDICTS[1]!],
+    });
+    open();
+    await expect.element(button(/^60 минут/)).toBeVisible();
+    phoneFits();
+
+    await start();
+    await button(/^Aufenthalts/).click();
+    await expect.element(button("Дальше")).toBeVisible();
+    phoneFits();
+
+    await button("Дальше").click();
+    for (const name of [/^Aufenthalts/, /^одеяло/, /^la sábana/, /^простыня/]) {
+      await button(name).click();
+    }
+    await button(/^la almohada/).click();
+    await button(/^подушка/).click();
+    await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
+    phoneFits();
+
+    await button("Дальше").click();
+    await expect.element(page.getByRole("heading", { name: "Готово" })).toBeVisible();
+    phoneFits();
+  });
+});
+
 describe("pictures", () => {
   it("of the start screen", async () => {
     open();
@@ -144,11 +188,10 @@ describe("pictures", () => {
     await matchScreen("trainer");
   });
 
-  it("of the start screen on a phone 360 px wide, with no sideways scroll", async () => {
+  it("of the start screen on a phone", async () => {
     await page.viewport(360, 800);
     open();
     await expect.element(button(/^60 минут/)).toBeVisible();
-    phoneFits();
     await matchScreen("trainer-phone", undefined, 360);
   });
 
@@ -167,14 +210,13 @@ describe("pictures", () => {
     await matchScreen("trainer-wrong");
   });
 
-  it("of «Найди пары» on a phone, with no sideways scroll", async () => {
+  it("of «Найди пары» on a phone", async () => {
     await page.viewport(360, 800);
     api({ tasks: [{ ...PAIRS, number: 1 }] });
     open();
     await start();
     await button(/^la manta/).click();
     await button(/^одеяло/).click();
-    phoneFits();
     await matchScreen("trainer-pairs-phone", undefined, 360);
   });
 
