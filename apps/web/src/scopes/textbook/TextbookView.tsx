@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo } from "react";
-import { Link, useLocation, useNavigationType } from "react-router";
+import { Link, useLocation } from "react-router";
 import type {
   Dictionary,
   DigestWord,
@@ -57,13 +57,11 @@ export function TextbookView({
   const [script, setScript] = useSerbianScript();
   const words = useMemo(() => hintWords(dictionary), [dictionary]);
   const { hash, key } = useLocation();
-  const navigationType = useNavigationType();
 
-  // A link to a rule shows that rule. Another page starts at its top; «Назад» keeps the place.
+  // A link to a rule shows that rule. The shell puts another page at its start.
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "smooth" });
-    else if (navigationType !== "POP") window.scrollTo(0, 0);
-  }, [hash, key, navigationType]);
+  }, [hash, key]);
 
   const whole = `/profiles/${profileId}/textbook`;
   const section = textbook.sections.find((s) => s.topics.some((t) => t.id === topicId));

@@ -4,8 +4,15 @@ import {
   useProfilesListProfiles,
   useTeamListFlows,
 } from "@airepetitor/contract/react-query";
-import { type ComponentType, type ReactNode, Suspense, useState } from "react";
-import { Outlet, useMatch, useNavigate, useParams } from "react-router";
+import { type ComponentType, type ReactNode, Suspense, useLayoutEffect, useState } from "react";
+import {
+  Outlet,
+  useLocation,
+  useMatch,
+  useNavigate,
+  useNavigationType,
+  useParams,
+} from "react-router";
 import { AppShell } from "@/components/kit/app-shell.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { TopMenu } from "@/components/kit/top-menu.tsx";
@@ -66,6 +73,14 @@ export function ShellRoute({ preloads, useAccount, uploadDialog: UploadDialog }:
     query: { enabled: current !== undefined },
   });
   const textbook = textbookQuery.data?.status === 200 ? textbookQuery.data.data.sections : [];
+
+  // Another page starts at its top. «Назад» (POP) keeps the place, and an address with a hash has
+  // its own target. A layout effect runs before the own scroll of a screen, so that one wins.
+  const { hash, key } = useLocation();
+  const navigationType = useNavigationType();
+  useLayoutEffect(() => {
+    if (navigationType !== "POP" && !hash) window.scrollTo(0, 0);
+  }, [hash, key, navigationType]);
 
   // The screens load their code when opened: the person sees «Загрузка…» meanwhile.
   const screen = (
