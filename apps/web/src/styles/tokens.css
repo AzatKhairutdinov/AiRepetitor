@@ -312,3 +312,35 @@
 @utility glass-text {
   --muted-foreground: var(--foreground);
 }
+
+/* The lesson sheet: squared paper with a red margin line. Paper gets the text only. */
+@utility sheet-grid {
+  --sheet-margin: 24px;
+  background-color: var(--sheet);
+  background-image:
+    linear-gradient(
+      90deg,
+      transparent var(--sheet-margin),
+      var(--margin-line) var(--sheet-margin) calc(var(--sheet-margin) + 2px),
+      transparent calc(var(--sheet-margin) + 2px)
+    ),
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    24px 24px,
+    24px 24px;
+
+  @media (width >= 48rem) {
+    --sheet-margin: 72px;
+  }
+
+  @media print {
+    background: none;
+  }
+}
+
+/* The height left under the top menu: a list that stays beside the page scrolls in itself. */
+@utility max-h-below-menu {
+  max-height: calc(100svh - 7.5rem);
+}

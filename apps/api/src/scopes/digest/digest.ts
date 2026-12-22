@@ -27,7 +27,8 @@ export function runCodeChecks(digest: Digest, checks: CodeChecks): string[] {
   if (blockIds.size !== digest.blocks.length)
     violations.push("У блоков повторяется id: у каждого блока свой id.");
 
-  const texts = digestShape.texts(digest);
+  // The main phrases repeat words of other fields: they are not counted and not checked again.
+  const texts = digestShape.texts({ ...digest, keyPhrases: [] });
   // (2) Length of the whole Digest.
   const total = texts.reduce((sum, t) => sum + words(t.text).length, 0);
   if (total > checks.maxWords)

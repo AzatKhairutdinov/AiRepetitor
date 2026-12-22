@@ -214,9 +214,14 @@ const CELL =
   "border border-border px-[0.6rem] py-[0.3rem] [overflow-wrap:anywhere] print:px-[0.4em] print:py-[0.05em]";
 
 /** A table whose changing part of the stem is marked by colour and underline. */
-export function RuleTable({ table }: { table: DigestTable }) {
+export function RuleTable({ table, className }: { table: DigestTable; className?: string }) {
   return (
-    <Table className="my-2 w-auto max-w-full text-base print:my-[0.3em] print:break-inside-avoid">
+    <Table
+      className={cn(
+        "my-2 w-auto max-w-full text-base print:my-[0.3em] print:break-inside-avoid",
+        className,
+      )}
+    >
       <TableHeader>
         <TableRow>
           {table.columns.map((c, i) => (
@@ -282,20 +287,20 @@ export function Examples({ examples }: { examples: readonly DigestExample[] }) {
   );
 }
 
-/** «как ошибаются → как правильно». */
+/** «как ошибаются → как правильно»: the mistake is crossed out, the reason comes under it. */
 export function Mistakes({ mistakes }: { mistakes: readonly DigestMistake[] }) {
   return (
-    <ul className={LIST}>
+    <ul className="my-2 list-none p-0 print:my-[0.2em]">
       {mistakes.map((m, i) => (
-        <li key={i} className="print:break-inside-avoid">
-          <s className="text-muted-foreground">
+        <li key={i} className="mb-3 print:m-0 print:break-inside-avoid">
+          <s className="text-changed">
             <Target text={m.wrong} hints={false} />
           </s>{" "}
           →{" "}
           <span className="font-semibold">
             <Target text={m.right} />
           </span>
-          {m.note && <span className="text-muted-foreground"> — {m.note}</span>}
+          {m.note && <span className="block text-muted-foreground">{m.note}</span>}
         </li>
       ))}
     </ul>

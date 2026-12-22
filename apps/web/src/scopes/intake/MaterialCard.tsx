@@ -14,21 +14,21 @@ import {
 } from "@airepetitor/contract/react-query";
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
+import { glassClass } from "@/components/kit/glass.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
+import { cn } from "@/lib/utils.ts";
 import { FINAL_STATUSES, POLL_MS } from "@/shared/processing.ts";
 import { useProfile } from "@/shared/profile.ts";
 import type { Material } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { MATERIAL_STATUS, SOURCE_STATUS, TEXTBOOK_STATUS, materialTitle } from "@/shared/labels.ts";
+import { MATERIAL_STATUS, TEXTBOOK_STATUS, materialTitle } from "@/shared/labels.ts";
 import { DigestView } from "../digest/index.ts";
+import { AboutMaterial } from "./AboutMaterial.tsx";
 import { UPLOAD_INTERRUPTED } from "./reasons.ts";
-import { TextbookPanel } from "../textbook/index.ts";
-
-const TIME = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" });
 
 /**
  * Read the Material and its Chat every 5 s until the Material reaches a final state and its
@@ -39,10 +39,16 @@ const shouldPoll = (res: MaterialsGetMaterialQueryResult | undefined) =>
   (res.status === 200 &&
     (!FINAL_STATUSES.has(res.data.status) || res.data.textbookStatus === "pending"));
 
-/** Material Card: its Digest and the Tutor's Chat in the middle, Sources with statuses beside it. */
+/** The reason an action failed, shown beside its button. */
+interface ActionError {
+  at: "top" | "about";
+  text: string;
+}
+
+/** The lesson of a Material: its Digest on the full width, «О материале» under it. */
 export function MaterialCard() {
   const { materialId = "" } = useParams();
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<ActionError | null>(null);
   const { reload, profile } = useProfile();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -88,14 +94,15 @@ export function MaterialCard() {
 
   /** «Повторить»: the API answers with the Material back in the queue, or why it cannot. */
   const retry = async (
+    at: ActionError["at"],
     request: () => Promise<MaterialsRetryMaterialMutationResult | RetrySourceMutationResult>,
   ) => {
     setActionError(null);
     try {
       const res = await request();
-      if (res.status !== 200) setActionError(res.data.message);
+      if (res.status !== 200) setActionError({ at, text: res.data.message });
     } catch {
-      setActionError("Не удалось связаться с сервером, попробуйте ещё раз");
+      setActionError({ at, text: "Не удалось связаться с сервером, попробуйте ещё раз" });
     }
   };
 
@@ -115,9 +122,9 @@ export function MaterialCard() {
               : old,
         );
         void navigate(`/profiles/${current.profileId}`);
-      } else setActionError(res.data.message);
+      } else setActionError({ at: "about", text: res.data.message });
     } catch {
-      setActionError("Не удалось связаться с сервером, попробуйте ещё раз");
+      setActionError({ at: "about", text: "Не удалось связаться с сервером, попробуйте ещё раз" });
     }
   };
 
@@ -134,117 +141,89 @@ export function MaterialCard() {
       </main>
     );
 
-  // On paper the card prints its Digest only: the rest hides, and the boxes around the Digest
-  // stop being a row of columns.
+  const title = materialTitle(material);
+  const retryMaterialNow = () =>
+    void retry("top", () => retryMaterial.mutateAsync({ materialId: material.id }));
+  const textbookLink = (
+    <Button asChild variant="outline">
+      <Link to={`/profiles/${profile.id}/textbook`}>Открыть учебник</Link>
+    </Button>
+  );
+  const errorAt = (at: ActionError["at"]) => (actionError?.at === at ? actionError.text : null);
+  const topError = errorAt("top");
+
+  // On paper the page prints its Digest only: the rest hides.
   return (
-    <div className="flex min-w-0 flex-[1_1_20rem] flex-wrap gap-8 print:block">
-      <main className="flex min-w-0 flex-[1_1_20rem] flex-col gap-4 print:block">
+    <main className="flex w-full min-w-0 flex-col gap-4 print:block">
+      {material.status === "digestReady" && material.textbookStatus === "failed" && (
         <div className="flex flex-col items-start gap-3 print:hidden">
-          <Text as="h2" variant="title">
-            {materialTitle(material)}
+          <Banner tone="error">{TEXTBOOK_STATUS[material.textbookStatus]}</Banner>
+          <Button type="button" onClick={retryMaterialNow}>
+            Повторить
+          </Button>
+        </div>
+      )}
+      {topError && <Banner tone="error">{topError}</Banner>}
+      {digest ? (
+        <DigestView
+          // A lesson of its own for each Material: nothing chosen in one carries over.
+          key={material.id}
+          digest={digest}
+          title={title}
+          language={profile.name}
+          serbian={profile.language === "sr"}
+          actions={textbookLink}
+        />
+      ) : (
+        // Until there is a lesson, the top of the page says what happens with the Material.
+        <div
+          className={cn(
+            glassClass,
+            "box-border flex flex-col items-start gap-3 rounded-panel p-6 wrap-break-word print:hidden",
+          )}
+        >
+          <Text variant="muted">Конспект · {profile.name}</Text>
+          <Text as="h1" variant="title">
+            {title}
           </Text>
-          <Text>Статус: {MATERIAL_STATUS[material.status]}</Text>
-          {material.status === "digestReady" &&
-            material.textbookStatus &&
-            (material.textbookStatus === "failed" ? (
-              <Banner tone="error">{TEXTBOOK_STATUS[material.textbookStatus]}</Banner>
-            ) : (
-              <Text>{TEXTBOOK_STATUS[material.textbookStatus]}</Text>
-            ))}
-          {material.status === "digestReady" && material.textbookStatus === "failed" && (
-            <Button
-              type="button"
-              onClick={() =>
-                void retry(() => retryMaterial.mutateAsync({ materialId: material.id }))
-              }
-            >
-              Повторить
-            </Button>
+          {material.status !== "digestReady" && (
+            <Text>Статус: {MATERIAL_STATUS[material.status]}</Text>
           )}
           {material.errorReason && <Banner tone="error">{material.errorReason}</Banner>}
           {material.status === "failed" && !interrupted && (
-            <Button
-              type="button"
-              onClick={() =>
-                void retry(() => retryMaterial.mutateAsync({ materialId: material.id }))
-              }
-            >
+            <Button type="button" onClick={retryMaterialNow}>
               Повторить
             </Button>
           )}
-          {actionError && <Banner tone="error">{actionError}</Banner>}
-          {/* The API deletes only after Processing ended (409 otherwise). */}
-          {FINAL_STATUSES.has(material.status) && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={deleteMaterial.isPending}
-              onClick={() => void remove(material)}
-            >
-              Удалить материал
-            </Button>
-          )}
-        </div>
-        {digest && (
-          <DigestView
-            digest={digest}
-            title={materialTitle(material)}
-            serbian={profile.language === "sr"}
-          />
-        )}
-        <div className="flex flex-col gap-4 print:hidden">
           {noDigest && (
-            <Text>У этого материала нет конспекта: его обработали раньше, по старой схеме.</Text>
+            <>
+              <Text>У этого материала нет конспекта: его обработали раньше, по старой схеме.</Text>
+              {textbookLink}
+            </>
           )}
-          <section aria-label="Чат">
-            {messages.length === 0 ? (
-              <Text>Репетитор ещё ничего не написал.</Text>
-            ) : (
-              <ol className="m-0 flex list-none flex-col gap-3 p-0">
-                {messages.map((m) => (
-                  <li key={m.id}>
-                    <strong>{m.author === "tutor" ? "Репетитор" : "Вы"}</strong>{" "}
-                    <time dateTime={m.createdAt}>{TIME.format(new Date(m.createdAt))}</time>
-                    <Text className="mt-1">{m.text}</Text>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
+          {digestQuery.isLoading && <Loading />}
+          {digestQuery.isError && (
+            <>
+              <Banner tone="error">Не удалось загрузить конспект</Banner>
+              <Button type="button" onClick={() => void digestQuery.refetch()}>
+                Повторить
+              </Button>
+            </>
+          )}
         </div>
-      </main>
-      {material.status === "digestReady" && (
-        <TextbookPanel
-          profileId={profile.id}
-          materialId={material.id}
-          serbian={profile.language === "sr"}
-          // Read again once the edit is over, so its Entries are there and open.
-          version={material.textbookStatus ?? ""}
-        />
       )}
-      <aside className="print:hidden">
-        <Text as="h3" variant="subheading" className="mb-2">
-          Исходники
-        </Text>
-        <ul className="m-0 pl-5">
-          {material.sources.map((s) => (
-            <li key={s.id} className="mb-2">
-              {s.fileName} — {SOURCE_STATUS[s.status]}
-              {s.errorReason && <Banner tone="error">{s.errorReason}</Banner>}
-              {s.status === "failed" && material.status === "failed" && !interrupted && (
-                <Button
-                  type="button"
-                  size="sm"
-                  className="mt-1"
-                  onClick={() => void retry(() => retrySource.mutateAsync({ sourceId: s.id }))}
-                >
-                  Повторить
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </aside>
-    </div>
+      <AboutMaterial
+        key={material.id}
+        material={material}
+        messages={messages}
+        error={errorAt("about")}
+        interrupted={interrupted}
+        deleting={deleteMaterial.isPending}
+        onRetrySource={(sourceId) =>
+          void retry("about", () => retrySource.mutateAsync({ sourceId }))
+        }
+        onDelete={() => void remove(material)}
+      />
+    </main>
   );
 }
