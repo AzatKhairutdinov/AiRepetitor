@@ -139,7 +139,7 @@ export function StudyMap({
         <li key={item.blockId}>
           <a
             className={cn(
-              "inline-flex min-h-10 items-center rounded-[10px] border-[1.5px] px-3 py-[0.4rem] font-semibold text-foreground no-underline hover:text-background focus-visible:text-background print:min-h-0 print:bg-transparent print:px-[0.5em] print:py-[0.1em]",
+              "inline-flex min-h-10 items-center rounded-full border-[1.5px] px-3 py-[0.4rem] font-semibold text-foreground no-underline hover:text-background focus-visible:text-background print:min-h-0 print:bg-transparent print:px-[0.5em] print:py-[0.1em]",
               colors.get(item.blockId)?.node,
             )}
             href={`#${blockDomId(item.blockId)}`}

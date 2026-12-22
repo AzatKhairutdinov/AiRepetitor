@@ -1,7 +1,6 @@
 /** The frame of the Profile and Team screens: a header with the menu, then the screen in a reading container. */
 import type * as React from "react";
 import { Link } from "react-router";
-import { PRODUCT_NAME } from "@/lib/product.ts";
 import { cn } from "@/lib/utils.ts";
 import {
   NavigationMenu,
@@ -11,17 +10,18 @@ import {
   NavigationMenuList,
   NavigationMenuTrigger,
 } from "../ui/navigation-menu.tsx";
-import { Text } from "../ui/text.tsx";
+import { Glass, glassClass } from "./glass.tsx";
+import { Logo } from "./logo.tsx";
 
 // The header and the container line up on one width. Below "sm" the padding counts in the width, so a phone never scrolls sideways;
 // from "sm" up the content is 5xl wide and the padding comes on top. On paper both lose their frame.
 const widthClass =
   "mx-auto box-border w-full max-w-5xl px-6 sm:box-content print:max-w-none print:p-0";
 
-// On a phone the menu wraps under the product name and the account control; from "sm" up the header is one row.
+// On a phone the menu wraps under the logo and the account control; from "sm" up the header is one row.
 const headerRowClass = cn(
   widthClass,
-  "flex flex-wrap items-center gap-x-6 gap-y-1 py-2 sm:h-14 sm:flex-nowrap sm:py-0",
+  "relative flex flex-wrap items-center gap-x-6 gap-y-1 py-2 sm:h-14 sm:flex-nowrap sm:py-0",
 );
 
 function AppShell({
@@ -48,11 +48,11 @@ function AppShell({
   });
   return (
     <div data-slot="app-shell" className={cn("flex min-h-svh flex-col", className)} {...props}>
-      <header className="border-b border-border bg-background print:hidden">
+      <header className="relative print:hidden">
+        {/* The glass lies behind the row, not around it: a list of the menu can blur the page only outside a blurred box. */}
+        <Glass aria-hidden="true" className="absolute inset-0 rounded-none border-x-0 border-t-0" />
         <div className={headerRowClass}>
-          <Text as="span" variant="subheading">
-            {PRODUCT_NAME}
-          </Text>
+          <Logo />
           <NavigationMenu className="order-3 basis-full sm:order-2 sm:basis-auto">
             <NavigationMenuList>
               <NavigationMenuItem>
@@ -63,7 +63,7 @@ function AppShell({
                 ) : (
                   <>
                     <NavigationMenuTrigger>Профиль</NavigationMenuTrigger>
-                    <NavigationMenuContent>
+                    <NavigationMenuContent className={cn(glassClass, "rounded-panel")}>
                       <NavigationMenuLink asChild>
                         <Link to={`/profiles/${profileId}`}>Текущий профиль</Link>
                       </NavigationMenuLink>
@@ -77,7 +77,7 @@ function AppShell({
               {team && (
                 <NavigationMenuItem>
                   <NavigationMenuTrigger {...intent("/team")}>Команда</NavigationMenuTrigger>
-                  <NavigationMenuContent>
+                  <NavigationMenuContent className={cn(glassClass, "rounded-panel")}>
                     <NavigationMenuLink asChild>
                       <Link to="/team/flows" {...intent("/team/flows")}>
                         Схемы процессов

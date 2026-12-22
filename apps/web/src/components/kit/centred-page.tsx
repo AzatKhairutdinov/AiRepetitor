@@ -1,9 +1,9 @@
-/** A screen in the middle of the page: the product name and its line above a card with the content. */
+/** A screen in the middle of the page: the logo and the product line above a card with the content. */
 import type * as React from "react";
-import { PRODUCT_NAME } from "@/lib/product.ts";
 import { cn } from "@/lib/utils.ts";
 import { Card, CardContent, CardHeader } from "../ui/card.tsx";
 import { Text } from "../ui/text.tsx";
+import { Logo } from "./logo.tsx";
 
 const PRODUCT_LINE =
   "Загружайте свои материалы по языку — Репетитор сделает из них понятные конспекты и учебник";
@@ -28,9 +28,7 @@ function CentredPage({
     >
       <div className="flex w-full max-w-sm flex-col gap-6">
         <div className="flex flex-col items-center gap-1 text-center">
-          <Text as="div" variant="subheading">
-            {PRODUCT_NAME}
-          </Text>
+          <Logo />
           <Text variant="muted">{PRODUCT_LINE}</Text>
         </div>
         <Card className="gap-6 p-6">

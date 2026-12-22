@@ -41,7 +41,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100%-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-auto rounded-lg border border-border bg-popover p-6 text-popover-foreground sm:max-w-lg",
+          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100%-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-auto rounded-panel border border-border bg-popover p-6 text-popover-foreground sm:max-w-lg",
           className,
         )}
         {...props}
@@ -49,7 +49,7 @@ function DialogContent({
         {children}
         <DialogPrimitive.Close
           aria-label={closeLabel}
-          className="absolute top-3 right-3 inline-flex size-8 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+          className="absolute top-3 right-3 inline-flex size-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
         >
           <svg
             aria-hidden="true"
@@ -88,7 +88,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("m-0 text-lg leading-none font-semibold", className)}
+      className={cn("m-0 text-lg leading-none font-bold tracking-tight", className)}
       {...props}
     />
   );

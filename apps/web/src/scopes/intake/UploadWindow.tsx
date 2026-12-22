@@ -34,7 +34,7 @@ export interface Capture {
 }
 
 const dropZoneClass =
-  "flex flex-col gap-2 rounded-lg border border-dashed border-input bg-muted/40 p-4";
+  "flex flex-col gap-2 rounded-panel border border-dashed border-input bg-muted/40 p-4";
 const rowClass = "flex flex-wrap items-center gap-2";
 const nameClass = "min-w-0 flex-1 break-words";
 const captureClass = "flex flex-col gap-2";
