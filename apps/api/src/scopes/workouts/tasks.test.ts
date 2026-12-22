@@ -90,13 +90,47 @@ describe("tasks of a session", () => {
     }
   });
 
+  it("gives a word that comes back another exercise than the last time", () => {
+    const sets = [WORDS.slice(0, 1), WORDS.slice(0, 3), WORDS, PHRASES.slice(0, 1), PHRASES];
+    for (let seed = 1; seed <= 20; seed++) {
+      for (const words of [...sets, ...sets.map((set) => at(set, "write"))]) {
+        for (const step of ["recallWords", "buildPhrase", "writeFromMemory"] as const) {
+          const had = new Map<string, string>();
+          for (const { task, wordIds } of session(words, 40, { step, seed })) {
+            for (const id of wordIds) {
+              expect(task.kind).not.toBe(had.get(id));
+              had.set(id, task.kind);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("takes another sentence exercise for one word with an example", () => {
+    const tasks = session(PHRASES.slice(0, 1), 4, { step: "buildPhrase" });
+    expect(tasks.map((t) => t.task.kind)).toEqual(["letters", "sentence", "letters", "sentence"]);
+  });
+
+  it("repeats an exercise only for a word that has no other", () => {
+    // Two parts and no example: only «Напиши слово» fits it when it is alone.
+    const phrase = word("9", "", "por favor", "пожалуйста");
+    expect(session([phrase], 3).map((t) => t.task.kind)).toEqual(["write", "write", "write"]);
+    // With another word, the two take turns: the one that cannot change still comes back.
+    const words = at([phrase, WORDS[0]!], "write");
+    const tasks = session(words, 8, { step: "writeFromMemory" });
+    expect(tasks.map((t) => t.wordIds.join())).toEqual(["9", "1", "9", "1", "9", "1", "9", "1"]);
+  });
+
   it("skips «Найди пары» when there are only two words", () => {
     expect(kinds(session(WORDS.slice(0, 2), 30))).toEqual(new Set(["choice", "trueFalse"]));
   });
 
   it("gives «Слово из букв» when no two words have different translations", () => {
     const same = [word("1", "la", "casa", "дом"), word("2", "el", "hogar", "очаг; Дом")];
-    expect(kinds(session(same, 5))).toEqual(new Set(["letters"]));
+    // Each word comes back to be written.
+    const given = session(same, 4).map((t) => t.task.kind);
+    expect(given).toEqual(["letters", "letters", "write", "write"]);
     expect(kinds(session(WORDS.slice(0, 1), 1))).toEqual(new Set(["letters"]));
     expect(session([], 5)).toEqual([]);
   });
@@ -107,8 +141,8 @@ describe("tasks of a session", () => {
       if (task.kind === "pairs" || task.kind === "choice" || task.kind === "trueFalse")
         expect(wordIds).not.toContain("1");
     }
-    expect(kinds(session(at(WORDS, "write"), 20))).toEqual(new Set(["letters"]));
-    expect(kinds(session(at(PHRASES, "write"), 20))).toEqual(new Set(["letters", "gap"]));
+    expect(kinds(session(at(WORDS, "write"), 20))).toEqual(new Set(["letters", "write"]));
+    expect(kinds(session(at(PHRASES, "write"), 20))).toEqual(new Set(["letters", "gap", "write"]));
   });
 
   it("takes the words of the first step on to the next one", () => {
@@ -128,7 +162,8 @@ describe("tasks of a session", () => {
 
   it("builds words and sentences, and skips an exercise a word has no data for", () => {
     const tasks = session(PHRASES, 60, { step: "buildPhrase" });
-    expect(kinds(tasks)).toEqual(new Set(["letters", "gap", "sentence"]));
+    // «Напиши слово» is the other exercise of a word with no sentence.
+    expect(kinds(tasks)).toEqual(new Set(["letters", "gap", "sentence", "write"]));
     const of = (kind: string) =>
       new Set(tasks.filter((t) => t.task.kind === kind).map((t) => t.wordIds[0]));
     expect(of("letters")).toEqual(new Set(["1", "2", "3", "4", "5"]));
@@ -160,7 +195,8 @@ describe("tasks of a session", () => {
 
   it("asks to write a word, and takes another word with the same translation", () => {
     const words = [...WORDS, word("6", "el", "cobertor", "плед")];
-    const tasks = session(words, 30, { step: "writeFromMemory" });
+    // Each word once: a word that comes back gets another exercise.
+    const tasks = session(words, 6, { step: "writeFromMemory" });
     expect(kinds(tasks)).toEqual(new Set(["write"]));
     expect(tasks.find((t) => t.wordIds[0] === "1")!.accept!.sort()).toEqual([
       "el cobertor",

@@ -1,4 +1,5 @@
-// A session of «Тренажёр»: one task at a time until the chosen time is over, then «Готово».
+// A session of «Тренажёр»: one task at a time until the chosen time is over, then «Готово». A
+// session of 60 minutes offers one break in the middle.
 import {
   useTrainerAnswerTask,
   useTrainerGetHint,
@@ -20,7 +21,7 @@ import type {
   Workout,
   WorkoutTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { useSessionClock } from "./clock.ts";
+import { breakDue, useSessionClock } from "./clock.ts";
 import { FAILED, Failure, NO_LINK, type Problem } from "./Failure.tsx";
 import { ResultScreen } from "./ResultView.tsx";
 import { type Answer, noticeClass, Notes } from "./task.tsx";
@@ -50,6 +51,8 @@ export function SessionScreen({
   const [sent, setSent] = useState<Answer>();
   const [verdict, setVerdict] = useState<AnswerVerdict>();
   const [ended, setEnded] = useState(false);
+  // The break of the session: it opens once, and stays until the next task arrives.
+  const [rest, setRest] = useState<"ahead" | "open" | "over">("ahead");
   const [hint, setHint] = useState<{ number: number; lines: Note[] }>();
   const [problem, setProblem] = useState<Problem>();
   const clock = useSessionClock();
@@ -81,9 +84,21 @@ export function SessionScreen({
       setTask(res.data.task);
       setSent(undefined);
       setVerdict(undefined);
+      // The break screen is on until here, so its time does not count.
+      clock.resume();
+      setRest((r) => (r === "open" ? "over" : r));
     } catch {
       setProblem({ reason: NO_LINK, action: "Повторить", run: retry });
     }
+  };
+
+  // «Дальше» after an answer, or «Продолжить» at the end of the break.
+  const goOn = () => {
+    if (rest === "ahead" && breakDue(workout.minutes, clock.read())) {
+      clock.pause();
+      return setRest("open");
+    }
+    void next();
   };
 
   const answer = async (given: Answer) => {
@@ -151,55 +166,68 @@ export function SessionScreen({
               {passed} из {workout.minutes} мин
             </Text>
           </div>
-          {language === "sr" && <ScriptToggle script={chosenScript} onChange={setScript} />}
-          <TaskView
-            key={task.number}
-            task={task}
-            sent={sent}
-            verdict={verdict}
-            script={script}
-            onAnswer={(given) => void answer(given)}
-            hint={
-              lines && (
-                <Banner tone="hint" className={noticeClass} title="Подсказка">
-                  <Notes lines={lines} script={script} />
-                </Banner>
-              )
-            }
-            help={
-              lines ? (
-                <Button
-                  type="button"
-                  variant="tint"
-                  size="xl"
-                  onClick={() => void answer({ showAnswer: true })}
-                >
-                  Показать ответ
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="marker"
-                  size="xl"
-                  disabled={getHint.isPending}
-                  onClick={() => void showHint()}
-                >
-                  Показать подсказку
-                </Button>
-              )
-            }
-          />
-          {verdict && <Verdict verdict={verdict} script={script} />}
+          {rest === "open" ? (
+            <div className="flex flex-col items-center gap-3 py-6 text-center">
+              <Text as="h2" variant="title">
+                Перерыв
+              </Text>
+              <Text variant="muted">
+                Половина занятия позади. Пока идёт перерыв, время не считается.
+              </Text>
+            </div>
+          ) : (
+            <>
+              {language === "sr" && <ScriptToggle script={chosenScript} onChange={setScript} />}
+              <TaskView
+                key={task.number}
+                task={task}
+                sent={sent}
+                verdict={verdict}
+                script={script}
+                onAnswer={(given) => void answer(given)}
+                hint={
+                  lines && (
+                    <Banner tone="hint" className={noticeClass} title="Подсказка">
+                      <Notes lines={lines} script={script} />
+                    </Banner>
+                  )
+                }
+                help={
+                  lines ? (
+                    <Button
+                      type="button"
+                      variant="tint"
+                      size="xl"
+                      onClick={() => void answer({ showAnswer: true })}
+                    >
+                      Показать ответ
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="marker"
+                      size="xl"
+                      disabled={getHint.isPending}
+                      onClick={() => void showHint()}
+                    >
+                      Показать подсказку
+                    </Button>
+                  )
+                }
+              />
+              {verdict && <Verdict verdict={verdict} script={script} />}
+            </>
+          )}
           {problem && <Failure {...problem} />}
           {verdict && !problem && (
             <Button
               type="button"
               size="xl"
-              className="self-end"
+              className={rest === "open" ? "self-center" : "self-end"}
               disabled={nextTask.isPending}
-              onClick={() => void next()}
+              onClick={goOn}
             >
-              Дальше
+              {rest === "open" ? "Продолжить" : "Дальше"}
             </Button>
           )}
         </Card>
