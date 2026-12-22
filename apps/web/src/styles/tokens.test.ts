@@ -229,6 +229,10 @@ describe("the page background", () => {
     expect(code).not.toMatch(/background-attachment|(?<![-\w])filter:/);
   });
 
+  it("has no margin from the browser, so the glass header reaches its edges", () => {
+    expect(code).toMatch(/@media screen \{\s*body \{\s*margin: 0;/);
+  });
+
   it.each(schemes)("leaves grey text readable in the middle of each spot, %s scheme", (_, t) => {
     const spots = [...code.matchAll(/var\((--spot-\d)\) (\d+)%, transparent/g)];
     expect(spots).toHaveLength(3);

@@ -108,8 +108,8 @@
 
 /*
  * The page uses Onest, form controls too. On screen it lies on a fixed layer of soft spots, which
- * stays in place while the page scrolls. In the dark scheme the browser's own controls and links
- * follow the device too.
+ * stays in place while the page scrolls. The browser's page margin goes, so the glass header
+ * reaches the edges. In the dark scheme the browser's own controls and links follow the device too.
  */
 @layer base {
   body {
@@ -125,6 +125,7 @@
 
   @media screen {
     body {
+      margin: 0;
       background-color: var(--background);
       color: var(--foreground);
     }
