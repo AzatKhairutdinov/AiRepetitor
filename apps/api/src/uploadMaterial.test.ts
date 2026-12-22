@@ -1117,10 +1117,12 @@ describe("Обработка", () => {
     expect(material.status).toBe("digestReady");
     const saved = await learner.json(`/materials/${materialId}/digest`);
     const { mistakes, ...rest } = JSON.parse(digest());
-    // The null the model sent for a missing optional field is left out.
+    // The null the model sent for a missing optional field is left out. A Digest without main
+    // phrases gets an empty list.
     expect(saved).toEqual({
       ...rest,
       mistakes: [{ wrong: mistakes[0].wrong, right: mistakes[0].right }],
+      keyPhrases: [],
     });
     // The list of the Profile counts the blocks of the Digest.
     const listed = (await learner.json(`/profiles/${profileId}/materials`)) as MaterialList;
