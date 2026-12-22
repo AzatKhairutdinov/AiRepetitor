@@ -234,7 +234,7 @@ describe("«Тренажёр»", () => {
       .values({
         id: crypto.randomUUID(),
         topicId,
-        title: "Ser",
+        title: "Прилагательные",
         rule: "[]",
         examples: JSON.stringify([{ target: example, translation: "Одеяло очень мягкое." }]),
         position: 0,
