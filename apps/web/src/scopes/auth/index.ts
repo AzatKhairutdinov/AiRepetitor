@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { authClient } from "./auth.ts";
 import { clearPassword } from "./signInDraft.ts";
 
+export { accountRoutes } from "./routes.tsx";
 export { SignIn } from "./SignIn.tsx";
 export { SignOutButton, useSignOut } from "./SignOutButton.tsx";
 

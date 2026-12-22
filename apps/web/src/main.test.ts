@@ -40,6 +40,7 @@ const loaded = (path: string) => files.has(resolve(src, path));
 // first load, since only the card uses it, so the test names the page and not the panel.
 describe("the first load", () => {
   it.each([
+    "scopes/auth/MyData.tsx",
     "scopes/observability/TeamFlows.tsx",
     "scopes/observability/TeamMap.tsx",
     "scopes/economy/TeamCosts.tsx",

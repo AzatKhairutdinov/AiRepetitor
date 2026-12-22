@@ -13,6 +13,7 @@ import { lessonsPollInterval } from "@/shared/processing.ts";
 
 /** What the menu shows of the account. */
 interface Account {
+  firstName?: string | null;
   email?: string;
   /** «Выйти». */
   signOut?: ReactNode;
@@ -41,7 +42,7 @@ export function ShellRoute({ preloads, useAccount, uploadDialog: UploadDialog }:
   const { profileId } = useParams();
   const navigate = useNavigate();
   const [uploading, setUploading] = useState(false);
-  const { email, signOut, failure } = useAccount();
+  const { firstName, email, signOut, failure } = useAccount();
   // "Команда" shows only when the Team endpoint lets this account in.
   const team = useTeamListFlows().data?.status === 200;
 
@@ -78,6 +79,7 @@ export function ShellRoute({ preloads, useAccount, uploadDialog: UploadDialog }:
             profileId={current}
             profiles={profiles}
             lessons={lessons}
+            firstName={firstName}
             email={email}
             team={team}
             signOut={signOut}
