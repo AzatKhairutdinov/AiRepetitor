@@ -35,6 +35,7 @@ describe("the page", async () => {
     const links = [...page.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]*href="\/([^"]+)"/g)];
     expect(links.map((link) => link[1])).toEqual([
       "logo-icon.svg",
+      "icon-32.png",
       "icon-192.png",
       "apple-touch-icon.png",
     ]);

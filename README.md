@@ -1,4 +1,4 @@
-# AiRepetitor
+# Bluepen
 
 A TypeSpec-first TypeScript web app. See `docs/adr/` for the decisions behind the stack.
 
@@ -51,7 +51,7 @@ mise run worker     # extraction worker; recordings need ffmpeg in PATH
 
 Work happens on branches and pull requests; see `.claude/rules/git-workflow.md`.
 
-Work on AiRepetitor arrives as requests through the Polymath pipeline: the operator files a request with the `/new-request` command, and agents write the code and tests, review them and merge.
+Work on Bluepen arrives as requests through the Polymath pipeline: the operator files a request with the `/new-request` command, and agents write the code and tests, review them and merge.
 
 The pipeline's agents work in a dedicated workspace image, built from `.devcontainer/workspace.Dockerfile`, and run the quick `mise run check:affected` in it before they finish; `docs/adr/0007-workspace-image.md` explains why the image exists. CI and the merge run the full `mise run check` ([ADR 0016](docs/adr/0016-quick-check.md)).
 
