@@ -192,6 +192,9 @@ model MaterialSummary {
   status: MaterialStatus;
   textbookStatus?: TextbookStatus;
   createdAt: utcDateTime;
+
+  /** How many blocks its Digest has. Set in the list of Materials, once the Digest exists. */
+  blockCount?: int32;
 }
 
 model Material {

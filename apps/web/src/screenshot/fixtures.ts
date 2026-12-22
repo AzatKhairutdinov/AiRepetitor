@@ -52,6 +52,7 @@ export const MATERIAL_LIST: MaterialList = {
       title: "Past Simple",
       status: "digestReady",
       textbookStatus: "done",
+      blockCount: 2,
       createdAt: CREATED,
     },
     {

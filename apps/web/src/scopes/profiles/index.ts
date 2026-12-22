@@ -1,1 +1,1 @@
-export { profileRoute, profileStartRoutes } from "./routes.tsx";
+export { languageRoutes, profileRoute, profileStartRoutes } from "./routes.tsx";

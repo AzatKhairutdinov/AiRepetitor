@@ -42,13 +42,14 @@ export function SignOutFailed({ reason, retrying, onRetry, onClose }: FailedProp
   );
 }
 
-interface SignOutButtonProps {
-  /** The look of the button: bordered in the header, a link in a card. */
-  variant?: "outline" | "link";
-}
+/** The look of the button: bordered, a link in a card, or a full row in the window of the menu. */
+type Variant = "outline" | "link" | "menu";
 
-/** «Выйти»: ends the session on this device. A failure opens a window with the reason and «Повторить». */
-export function SignOutButton({ variant = "outline" }: SignOutButtonProps) {
+/**
+ * «Выйти» and the window of a failed sign-out, apart: a list of the menu unmounts when it closes,
+ * so the window must lie outside it.
+ */
+export function useSignOut(variant: Variant = "outline") {
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<SignOutFailure | null>(null);
 
@@ -66,19 +67,38 @@ export function SignOutButton({ variant = "outline" }: SignOutButtonProps) {
     }
   }
 
-  return (
-    <>
-      <Button type="button" variant={variant} size="sm" disabled={working} onClick={signOut}>
+  const inMenu = variant === "menu";
+  return {
+    button: (
+      <Button
+        type="button"
+        variant={inMenu ? "tint" : variant}
+        size={inMenu ? "lg" : "sm"}
+        className={inMenu ? "w-full" : undefined}
+        disabled={working}
+        onClick={signOut}
+      >
         Выйти
       </Button>
-      {failure && (
-        <SignOutFailed
-          reason={failure}
-          retrying={working}
-          onRetry={signOut}
-          onClose={() => setFailure(null)}
-        />
-      )}
+    ),
+    failure: failure && (
+      <SignOutFailed
+        reason={failure}
+        retrying={working}
+        onRetry={signOut}
+        onClose={() => setFailure(null)}
+      />
+    ),
+  };
+}
+
+/** «Выйти»: ends the session on this device. A failure opens a window with the reason and «Повторить». */
+export function SignOutButton({ variant }: { variant?: Variant }) {
+  const { button, failure } = useSignOut(variant);
+  return (
+    <>
+      {button}
+      {failure}
     </>
   );
 }

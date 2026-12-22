@@ -33,3 +33,11 @@ export const SOURCE_STATUS: Record<SourceStatus, string> = {
 export const materialTitle = (m: MaterialSummary) =>
   m.title ??
   `Материал от ${new Date(m.createdAt).toLocaleString("ru-RU", { dateStyle: "medium", timeStyle: "short" })}`;
+
+const plural = new Intl.PluralRules("ru");
+
+/** «1 тема», «2 темы», «5 тем». */
+export const topicsLabel = (count: number) => {
+  const form = plural.select(count);
+  return `${count} ${form === "one" ? "тема" : form === "few" ? "темы" : "тем"}`;
+};

@@ -228,6 +228,8 @@ export interface Material {
   status: MaterialStatus;
   textbookStatus?: TextbookStatus;
   createdAt: string;
+  /** How many blocks its Digest has. Set in the list of Materials, once the Digest exists. */
+  blockCount?: number;
   /** Russian reason for the Learner, set when status is failed. */
   errorReason?: string;
   sources: Source[];
@@ -515,6 +517,8 @@ export interface MaterialSummary {
   status: MaterialStatus;
   textbookStatus?: TextbookStatus;
   createdAt: string;
+  /** How many blocks its Digest has. Set in the list of Materials, once the Digest exists. */
+  blockCount?: number;
 }
 
 export interface MaterialList {

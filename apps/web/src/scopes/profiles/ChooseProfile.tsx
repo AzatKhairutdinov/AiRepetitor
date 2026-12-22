@@ -1,14 +1,15 @@
 import { useProfilesListProfiles } from "@airepetitor/contract/react-query";
-import { Link, Navigate } from "react-router";
-import { SignOutButton } from "../auth/index.ts";
-import { Button } from "@/components/ui/button.tsx";
+import { Navigate } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
 import { CentredPage } from "@/components/kit/centred-page.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
+import { useStartProfileId } from "@/shared/lastOpened.ts";
 
-/** No Profiles → choose a language; one → straight into it; several → pick one. */
+/** The first page: into the language this device opens with, or to the first choice of a language. */
 export function ChooseProfile() {
   const { data: res, isError } = useProfilesListProfiles();
+  const profiles = res?.status === 200 ? res.data.items : [];
+  const startId = useStartProfileId(profiles);
 
   if (isError || (res && res.status !== 200))
     return (
@@ -16,34 +17,12 @@ export function ChooseProfile() {
         <Banner tone="error">Не удалось загрузить профили. Обновите страницу.</Banner>
       </CentredPage>
     );
-  if (!res)
+  if (res && profiles.length === 0) return <Navigate to="/languages" replace />;
+  if (startId === undefined)
     return (
       <CentredPage>
         <Loading />
       </CentredPage>
     );
-
-  const profiles = res.data.items;
-  if (profiles.length === 0) return <Navigate to="/languages" replace />;
-  if (profiles.length === 1) return <Navigate to={`/profiles/${profiles[0]!.id}`} replace />;
-
-  return (
-    <CentredPage title="Выберите язык">
-      <ul className="m-0 flex list-none flex-col items-start gap-2 p-0">
-        {profiles.map((p) => (
-          <li key={p.id}>
-            <Button asChild variant="outline">
-              <Link to={`/profiles/${p.id}`}>{p.name}</Link>
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <Button asChild variant="link" className="self-start">
-        <Link to="/languages">Добавить язык</Link>
-      </Button>
-      <div className="self-start">
-        <SignOutButton variant="link" />
-      </div>
-    </CentredPage>
-  );
+  return <Navigate to={`/profiles/${startId}`} replace />;
 }

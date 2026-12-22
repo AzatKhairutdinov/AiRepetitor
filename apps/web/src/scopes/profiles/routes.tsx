@@ -4,13 +4,13 @@ import { ChooseProfile } from "./ChooseProfile.tsx";
 import { ProfileHome } from "./ProfileHome.tsx";
 import { ProfileLayout } from "./ProfileLayout.tsx";
 
-/** The screens before a Profile is open: the list of Profiles and the choice of a language. */
-export const profileStartRoutes: RouteObject[] = [
-  { path: "/", element: <ChooseProfile /> },
-  { path: "/languages", element: <ChooseLanguage /> },
-];
+/** The first page: it leads to the lesson to open. */
+export const profileStartRoutes: RouteObject[] = [{ path: "/", element: <ChooseProfile /> }];
 
-/** The Profile menu with its home screen; the other scopes give the screens that open beside it. */
+/** The choice of a language. It is drawn in the shell: with a language, the menu is above it. */
+export const languageRoutes: RouteObject[] = [{ path: "/languages", element: <ChooseLanguage /> }];
+
+/** The screens of one language, with its home page; the other scopes give the screens beside it. */
 export const profileRoute = (screens: RouteObject[]): RouteObject => ({
   path: "/profiles/:profileId",
   element: <ProfileLayout />,

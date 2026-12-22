@@ -1122,6 +1122,9 @@ describe("Обработка", () => {
       ...rest,
       mistakes: [{ wrong: mistakes[0].wrong, right: mistakes[0].right }],
     });
+    // The list of the Profile counts the blocks of the Digest.
+    const listed = (await learner.json(`/profiles/${profileId}/materials`)) as MaterialList;
+    expect(listed.items.find((m) => m.id === materialId)?.blockCount).toBe(rest.blocks.length);
 
     const chat = await chatOf(learner, materialId);
     expect(chat).toEqual([
@@ -1523,6 +1526,9 @@ describe("Удаление и хранение", () => {
     vi.setSystemTime(created + (2 * 60 - 1) * 60 * 1000);
     expect((await materialOf(learner, materialId)).status).toBe("uploading");
     expect(await listed()).toEqual(["uploading"]);
+    // A Material with no Digest has no block count.
+    const list = (await learner.json(`/profiles/${profileId}/materials`)) as MaterialList;
+    expect(list.items.find((m) => m.id === materialId)).not.toHaveProperty("blockCount");
     expect((await learner.call(`/materials/${materialId}`, { method: "DELETE" })).status).toBe(409);
 
     // 2 h 01 min later the list read fails it.

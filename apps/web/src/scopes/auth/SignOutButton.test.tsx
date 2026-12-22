@@ -33,6 +33,12 @@ describe("SignOutButton", () => {
     expect(link).not.toContain("border-input");
     expect(link).toMatch(/<button[^>]*type="button"[^>]*>Выйти<\/button>/);
   });
+
+  it("fills the row in the window of the menu", () => {
+    const out = renderToStaticMarkup(<SignOutButton variant="menu" />);
+    expect(out).toContain("w-full");
+    expect(out).toMatch(/<button[^>]*type="button"[^>]*>Выйти<\/button>/);
+  });
 });
 
 describe("SignOutFailed", () => {

@@ -19,6 +19,8 @@ export function ChooseLanguage() {
   const profiles = useProfilesListProfiles();
   const createProfile = useProfilesCreateProfile();
   const [error, setError] = useState<string | null>(null);
+  // With a language already, the top menu is above this page.
+  const underMenu = profiles.data?.status === 200 && profiles.data.data.items.length > 0;
 
   async function choose(code: LanguageCode) {
     setError(null);
@@ -29,13 +31,13 @@ export function ChooseLanguage() {
 
   if (langs.isError || profiles.isError)
     return (
-      <CentredPage>
+      <CentredPage underMenu={underMenu}>
         <Banner tone="error">Не удалось загрузить список языков. Обновите страницу.</Banner>
       </CentredPage>
     );
   if (!langs.data || !profiles.data)
     return (
-      <CentredPage>
+      <CentredPage underMenu={underMenu}>
         <Loading />
       </CentredPage>
     );
@@ -46,7 +48,7 @@ export function ChooseLanguage() {
   const languages = langs.data.data.items.filter((l) => !taken.has(l.code));
 
   return (
-    <CentredPage title="Какой язык вы изучаете?">
+    <CentredPage title="Какой язык вы изучаете?" underMenu={underMenu}>
       <ul className="m-0 flex list-none flex-col items-start gap-2 p-0">
         {languages.map((l) => (
           <li key={l.code}>

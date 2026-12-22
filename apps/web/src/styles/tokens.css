@@ -159,6 +159,18 @@
       color-scheme: dark;
     }
   }
+
+  /*
+   * The top menu stays over the page, so a jump to a block or to a focused control stops below it.
+   * The room is the height of the menu: up to three rows on a phone, one row from 48rem.
+   */
+  :root:has([data-slot="app-shell"]) {
+    scroll-padding-top: 10.5rem;
+
+    @media (width >= 48rem) {
+      scroll-padding-top: 6rem;
+    }
+  }
 }
 
 /*

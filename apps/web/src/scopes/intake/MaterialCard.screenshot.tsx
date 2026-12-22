@@ -5,7 +5,7 @@ import {
   getMaterialsListMessagesQueryKey,
   getProfilesGetTextbookQueryKey,
 } from "@airepetitor/contract/react-query";
-import { it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   DIGEST,
   MATERIAL,
@@ -36,4 +36,18 @@ it("shows a Material with its Digest, Chat, Textbook and Sources", async () => {
     },
   });
   await matchScreen("material-card");
+});
+
+it("reads the list of lessons while Processing still runs, so «Конспекты» shows the lesson", async () => {
+  const reload = vi.fn();
+  show(<MaterialCard />, {
+    at: `/profiles/${PROFILE.id}/materials/${MATERIAL_ID}`,
+    route: "/profiles/:profileId/materials/:materialId",
+    inProfile: { profile: PROFILE, materials: [], reload },
+    seed: (put) => {
+      put(getMaterialsGetMaterialQueryKey(MATERIAL_ID), { ...MATERIAL, status: "processing" });
+      put([...getMaterialsListMessagesQueryKey(MATERIAL_ID), "processing"], MESSAGES);
+    },
+  });
+  await expect.poll(() => reload.mock.calls.length).toBe(1);
 });
