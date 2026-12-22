@@ -28,6 +28,14 @@ import {
 } from "../../db/schema.ts";
 import { digestText, markChosenStatement, tableLines } from "../digest/index.ts";
 import type { Env } from "../../shared/env.ts";
+import {
+  addWordStatements,
+  dictionaryStatements,
+  dictionaryWordsOf,
+  forgetWordStatements,
+  wordLines,
+  wordViolations,
+} from "./dictionary.ts";
 import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { plainRussianViolations, structured, words } from "../../shared/structured.ts";
 
@@ -385,11 +393,13 @@ export interface EditSubject {
   digest: Digest;
   /** The Digest of this Material that is in the Textbook now, when it is processed again. */
   previous: Digest | null;
+  /** The titles of the Topics of the Profile's Dictionary. */
+  dictionaryTopics: readonly string[];
 }
 
 /**
  * What the Tutor reads for an edit: the Digest (and the earlier one when the Material is processed
- * again), the outline and the Entries given in full.
+ * again), the outline, the Entries given in full and the Topics of the Dictionary.
  */
 export function editRequest(
   view: TextbookView,
@@ -403,6 +413,7 @@ export function editRequest(
     previousDigestBlock(subject.previous),
     `# Учебник: Темы и Пункты\n\n${outline(view, titles)}`,
     `# Пункты целиком\n\n${full.length ? full.map((e) => entryBlock(view, e, subject.materialId)).join("\n\n") : "Нет."}`,
+    `# Словарь: Темы\n\n${subject.dictionaryTopics.map((t) => `- ${quote(t)}`).join("\n") || "Тем пока нет."}`,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -437,6 +448,7 @@ export function checkEdit(
   edit: TextbookEdit,
   checks: CodeChecks,
   materialId: string,
+  digest: Digest,
 ): string[] {
   const v: string[] = [];
   const newTopics = new Map(edit.createTopics.map((t) => [t.ref, t]));
@@ -535,7 +547,10 @@ export function checkEdit(
       );
   }
 
-  // (5) Plain Russian, in Russian fields only.
+  // (5) The words for the Dictionary.
+  v.push(...wordViolations(edit, digest));
+
+  // (6) Plain Russian, in Russian fields only.
   v.push(...plainRussianViolations(editShape.texts(edit), checks));
   return [...new Set(v)];
 }
@@ -582,6 +597,7 @@ export function editText(
     lines.push(
       `- См. также: ${quote(entryTitle(view, edit, l.entry))} → ${quote(entryTitle(view, edit, l.seeAlso))}`,
     );
+  lines.push(...wordLines(edit));
   return lines.join("\n").trim() || "Правка пустая: добавить нечего.";
 }
 
@@ -602,7 +618,8 @@ export function entriesBefore(view: TextbookView, edit: TextbookEdit, materialId
 /**
  * Applies a checked edit in one D1 batch and returns the titles of the Entries it touched, in
  * order. A new or updated Entry remembers this Material as a source of its rule; an Angle carries its
- * own Material, and this Material's earlier Angle of the Entry is replaced.
+ * own Material, and this Material's earlier Angle of the Entry is replaced. The words of the edit go
+ * into the Dictionary in the same batch.
  */
 export async function applyEdit(
   env: Env,
@@ -620,10 +637,13 @@ export async function applyEdit(
 ): Promise<string[]> {
   const d = drizzle(env.DB);
   // A Workflow repeats a step whose result it did not record; the batch may have gone through.
-  const [done] = await d
-    .select({ applyKey: textbookEdit.applyKey, touched: textbookEdit.touched })
-    .from(textbookEdit)
-    .where(eq(textbookEdit.materialId, ctx.materialId));
+  const [[done], dictionaryTopics, dictionaryWords] = await d.batch([
+    d
+      .select({ applyKey: textbookEdit.applyKey, touched: textbookEdit.touched })
+      .from(textbookEdit)
+      .where(eq(textbookEdit.materialId, ctx.materialId)),
+    ...dictionaryStatements(d, ctx.profileId),
+  ]);
   if (done?.applyKey === ctx.applyKey) return JSON.parse(done.touched) as string[];
 
   const topicIds = new Map<string, string>();
@@ -742,6 +762,7 @@ export async function applyEdit(
       .onConflictDoUpdate({ target: textbookEdit.materialId, set: row }),
     markChosenStatement(d, ctx.chosenVersion),
     ...statements,
+    ...addWordStatements(d, { topics: dictionaryTopics, words: dictionaryWords }, edit, ctx),
   ]);
   return touched;
 }
@@ -752,14 +773,17 @@ export async function storedEdit(env: Env, materialId: string): Promise<Textbook
     .select({ edit: textbookEdit.edit })
     .from(textbookEdit)
     .where(eq(textbookEdit.materialId, materialId));
-  return row ? (JSON.parse(row.edit) as TextbookEdit) : null;
+  if (!row) return null;
+  const edit = JSON.parse(row.edit) as TextbookEdit;
+  return { ...edit, dictionaryWords: dictionaryWordsOf(edit) };
 }
 
 /**
  * Statements that take a deleted Material out of its Profile's Textbook; run them in the batch
  * right after the Material's delete, whose cascade already removed its Angles and source marks.
  * Every Entry of the Profile left with neither goes (with the «см. также» links to it), then every
- * Topic left without Entries. Inside the batch, so an edit that committed just before is covered.
+ * Topic left without Entries, and the same for the words of the Dictionary. Inside the batch, so an
+ * edit that committed just before is covered.
  */
 export function forgetMaterialStatements(d: DrizzleD1Database, profileId: string) {
   const profileTopics = d
@@ -799,6 +823,7 @@ export function forgetMaterialStatements(d: DrizzleD1Database, profileId: string
           ),
         ),
       ),
+    ...forgetWordStatements(d, profileId),
   ] as const;
 }
 

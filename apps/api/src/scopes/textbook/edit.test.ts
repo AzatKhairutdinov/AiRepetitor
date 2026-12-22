@@ -3,7 +3,7 @@ import type { Digest, TextbookEdit } from "../../../../../libs/contract/src/serv
 import { digestText, proveReview, readReview } from "../digest/index.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { EDIT_KINDS, type EditReviewInput, editReviewMessages } from "./index.ts";
-import { buildView, editText, sectionTitles } from "./textbook.ts";
+import { buildView, editRequest, editText, sectionTitles } from "./textbook.ts";
 
 const digest: Digest = { about: "Про времена.", map: [], blocks: [], mistakes: [], words: [] };
 const edit: TextbookEdit = {
@@ -13,6 +13,7 @@ const edit: TextbookEdit = {
   upsertAngles: [],
   removeAngles: [],
   links: [],
+  dictionaryWords: [],
 };
 const playbook = embeddedPlaybook();
 
@@ -92,5 +93,34 @@ describe("proveReview with an edit", () => {
       dropped: [{ ...nowhere, reason: "source quote not found" }],
     });
     expect(editText(view, sectionTitles(playbook), edit)).not.toContain(nowhere.sourceQuote);
+  });
+});
+
+describe("the Dictionary in the texts of an edit", () => {
+  const view = buildView({ topics: [], entries: [], angles: [], links: [], sources: [] });
+  const titles = sectionTitles(playbook);
+  const subject = { materialId: "m1", digest, previous: null };
+
+  it("shows the Methodologist every field of a word", () => {
+    const words = [
+      {
+        topic: "Дом",
+        word: "mesa",
+        article: "la",
+        translation: "стол",
+        example: "La mesa.",
+      },
+      { topic: "Разговор", word: "hablar", preposition: "con", translation: "говорить" },
+    ];
+    expect(editText(view, titles, { ...edit, dictionaryWords: words })).toBe(
+      "## Слова для Словаря\n- Тема «Дом»: mesa — стол; артикль: la; пример: La mesa.\n- Тема «Разговор»: hablar — говорить; предлог: con",
+    );
+  });
+
+  it("gives the Tutor the Topics of the Dictionary", () => {
+    const request = (dictionaryTopics: string[]) =>
+      editRequest(view, titles, { ...subject, dictionaryTopics }, []);
+    expect(request(["Дом"])).toContain("# Словарь: Темы\n\n- «Дом»");
+    expect(request([])).toContain("# Словарь: Темы\n\nТем пока нет.");
   });
 });

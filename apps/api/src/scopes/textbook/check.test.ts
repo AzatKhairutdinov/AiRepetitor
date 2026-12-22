@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import type { Digest, TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { checkEdit } from "./index.ts";
 import { buildView } from "./textbook.ts";
@@ -42,9 +42,39 @@ const edit = (part: Partial<TextbookEdit>): TextbookEdit => ({
   upsertAngles: [],
   removeAngles: [],
   links: [],
+  dictionaryWords: [],
   ...part,
 });
-const check = (part: Partial<TextbookEdit>) => checkEdit(view, edit(part), checks, "m1");
+
+/** A Digest with an example and a table whose cell has a changing part. */
+const digest: Digest = {
+  about: "Про дом.",
+  map: [],
+  blocks: [
+    {
+      id: "b1",
+      title: "Дом",
+      rules: ["Правило."],
+      table: {
+        columns: ["Форма"],
+        rows: [
+          [
+            {
+              segments: [
+                { text: "com", changed: false },
+                { text: "o en casa", changed: true },
+              ],
+            },
+          ],
+        ],
+      },
+      examples: [{ target: "La mesa está en la cocina.", translation: "Стол на кухне." }],
+    },
+  ],
+  mistakes: [],
+  words: [],
+};
+const check = (part: Partial<TextbookEdit>) => checkEdit(view, edit(part), checks, "m1", digest);
 
 describe("checkEdit: a repeated Topic", () => {
   const topic = (title: string, section: "grammar" | "vocabulary" = "grammar") => ({
@@ -118,5 +148,59 @@ describe("checkEdit: a repeated Entry", () => {
     expect(created("Из в на", "На в из")).toEqual([]);
     expect(created("Из в на", "Из в на")).toHaveLength(1);
     expect(created("Из в на", "О не за")).toEqual([]);
+  });
+});
+
+describe("checkEdit: the words for the Dictionary", () => {
+  const word = (fields: Record<string, string> = {}) => ({
+    topic: "Дом",
+    word: "mesa",
+    article: "la",
+    translation: "стол",
+    ...fields,
+  });
+  const checkWords = (...dictionaryWords: ReturnType<typeof word>[]) => check({ dictionaryWords });
+
+  it("lets an example that stands word for word in the Digest pass", () => {
+    expect(checkWords(word({ example: "la mesa está en la cocina" }))).toEqual([]);
+    expect(checkWords(word({ example: "como en casa" }))).toEqual([]);
+    expect(checkWords(word({ example: "" }))).toEqual([]);
+  });
+
+  it("finds an example that the Digest does not have word for word", () => {
+    for (const example of [
+      "La mesa está en la sala.",
+      "La mesa en la cocina.",
+      "mesa está en la coc",
+    ])
+      expect(checkWords(word({ example }))).toEqual([
+        `Пример слова «mesa» не стоит дословно в Конспекте: «${example}». Возьмите фразу из Конспекта или уберите пример.`,
+      ]);
+  });
+
+  it("finds an empty word, translation and Topic", () => {
+    expect(checkWords(word({ word: " " }))).toEqual([
+      "В словах для Словаря есть пустое слово: впишите его или уберите запись.",
+    ]);
+    expect(checkWords(word({ translation: " " }))).toEqual(["У слова «mesa» нет перевода."]);
+    expect(checkWords(word({ topic: "" }))).toEqual(["У слова «mesa» не названа тема."]);
+  });
+
+  it("finds one word named twice, with its article or without it", () => {
+    expect(checkWords(word(), word({ word: "La Mesa" }))).toEqual([
+      "Слово «Mesa» названо для Словаря дважды: оставьте одну запись.",
+    ]);
+  });
+
+  it("checks the Russian of a translation", () => {
+    expect(checkWords(word({ translation: "данный стол" }))).toEqual([
+      "Запретное слово «данный» в тексте: «данный стол».",
+    ]);
+  });
+
+  it("reads an edit from before the Dictionary, which has no list", () => {
+    const old = edit({});
+    delete (old as Partial<TextbookEdit>).dictionaryWords;
+    expect(checkEdit(view, old, checks, "m1", digest)).toEqual([]);
   });
 });

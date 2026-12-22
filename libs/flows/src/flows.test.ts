@@ -48,6 +48,7 @@ const emptyEdit = {
   upsertAngles: [],
   removeAngles: [],
   links: [],
+  dictionaryWords: [],
 };
 const factError = { kind: "факт" as const, quote: "…", fix: "Уберите пример." };
 

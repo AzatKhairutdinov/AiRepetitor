@@ -8,6 +8,7 @@ export {
   reviseEdit,
   writeEdit,
 } from "./edit.ts";
+export { getDictionary } from "./dictionary.ts";
 export {
   buildView,
   checkEdit,

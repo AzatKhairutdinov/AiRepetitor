@@ -692,7 +692,8 @@
     "updateEntries": [],
     "upsertAngles": [],
     "removeAngles": [],
-    "links": []
+    "links": [],
+    "dictionaryWords": []
   },
   "expected": [
     {
