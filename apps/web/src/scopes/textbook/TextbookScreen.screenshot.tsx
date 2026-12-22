@@ -49,6 +49,8 @@ it("leads a «см. также» link to its rule, not to the start of the page"
   });
   open(whole, "/profiles/:profileId/textbook");
   await page.getByRole("link", { name: "Неправильные глаголы" }).click();
-  await expect.poll(() => toRule.mock.contexts).toContain(document.getElementById(blockDomId("e2")));
+  await expect
+    .poll(() => toRule.mock.contexts)
+    .toContain(document.getElementById(blockDomId("e2")));
   expect(toStart).not.toHaveBeenCalled();
 });
