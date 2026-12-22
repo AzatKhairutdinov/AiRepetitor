@@ -23,7 +23,7 @@ import type {
 import { useSessionClock } from "./clock.ts";
 import { FAILED, Failure, NO_LINK, type Problem } from "./Failure.tsx";
 import { ResultScreen } from "./ResultView.tsx";
-import { type Answer, Notes } from "./task.tsx";
+import { type Answer, noticeClass, Notes } from "./task.tsx";
 import { TaskView, Verdict } from "./TaskView.tsx";
 
 /** Sending a task request, a hint request or an answer twice does no harm, so a lost one is sent again. */
@@ -161,7 +161,7 @@ export function SessionScreen({
             onAnswer={(given) => void answer(given)}
             hint={
               lines && (
-                <Banner tone="hint" className="px-5 py-4 wrap-break-word" title="Подсказка">
+                <Banner tone="hint" className={noticeClass} title="Подсказка">
                   <Notes lines={lines} script={script} />
                 </Banner>
               )

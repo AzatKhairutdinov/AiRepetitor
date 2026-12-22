@@ -297,6 +297,22 @@ describe("a phone 360 px wide", () => {
     await expect.element(page.getByRole("heading", { name: "Готово" })).toBeVisible();
     phoneFits();
   });
+
+  it("keeps each word of «Что вернётся» whole", async () => {
+    await page.viewport(360, 800);
+    api({ tasks: [CHOICE] });
+    open();
+    await start();
+    await button(/^простыня/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByRole("heading", { name: "Что вернётся" })).toBeVisible();
+    for (const text of RETURNS.flatMap((r) => [r.word, r.translation])) {
+      // A range has one box for each line of its text.
+      const lines = document.createRange();
+      lines.selectNodeContents(page.getByText(text, { exact: true }).element());
+      expect(lines.getClientRects(), text).toHaveLength(1);
+    }
+  });
 });
 
 describe("a phone 360 px wide, with long words to build and write", () => {

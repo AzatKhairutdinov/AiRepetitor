@@ -14,7 +14,7 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Gap, Letters, Sentence, Write } from "./BuildTasks.tsx";
 import { type Pairing, type Side, tapPair } from "./pairs.ts";
-import { Actions, Notes, Option, Stage, type TaskProps, whenBack } from "./task.tsx";
+import { Actions, noticeClass, Notes, Option, Stage, type TaskProps, whenBack } from "./task.tsx";
 
 const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
   choice: "Выберите перевод",
@@ -165,18 +165,21 @@ export function Verdict({
   verdict: AnswerVerdict;
   script: (text: string) => string;
 }) {
-  const boxClass = "px-5 py-4 text-lg wrap-break-word";
   const one = verdict.rightAnswers.length === 1;
   if (verdict.correct)
     return (
-      <Banner tone="right" className={boxClass} title="Верно, запомнили">
+      <Banner tone="right" className={noticeClass} title="Верно, запомнили">
         {verdict.days !== undefined &&
           `${one ? "Слово вернётся" : "Слова вернутся"} ${whenBack(verdict.days)}.`}
       </Banner>
     );
   const lines = verdict.rightAnswers.map((r) => `${script(r.word)} — ${r.translation}`);
   return (
-    <Banner tone="wrong" className={boxClass} title={one ? `Правильно: ${lines[0]}` : "Правильно:"}>
+    <Banner
+      tone="wrong"
+      className={noticeClass}
+      title={one ? `Правильно: ${lines[0]}` : "Правильно:"}
+    >
       {!one && lines.map((line) => <div key={line}>{line}</div>)}
       <div className="mt-2">
         <Notes lines={verdict.explanation ?? []} script={script} />

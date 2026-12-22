@@ -22,7 +22,10 @@ export const resultText = ({ tasks, minutes, rightFirst }: WorkoutResult) =>
   `${counted(tasks, "задание", "задания", "заданий")} за ${counted(minutes, "минуту", "минуты", "минут")}. ` +
   `${counted(rightFirst, "верное", "верных", "верных")} с первого раза.`;
 
-/** Each word of the session once: its translation and when it comes back. */
+/**
+ * Each word of the session once: its translation and when it comes back. On a narrow screen the
+ * translation stands under the word, so that a word has room to stay whole.
+ */
 function Returns({ words }: { words: WorkoutResult["returns"] }) {
   return (
     <Card className="min-w-0 gap-3 p-6 shadow-glass md:p-11 lg:col-span-6">
@@ -32,9 +35,11 @@ function Returns({ words }: { words: WorkoutResult["returns"] }) {
       <ul className="m-0 flex list-none flex-col p-0">
         {words.map(({ word, translation, days }) => (
           <li key={word} className="flex items-center gap-3 border-t border-border py-3">
-            <b className="min-w-0 flex-1 wrap-break-word">{word}</b>
-            <span className="min-w-0 flex-1 wrap-break-word">{translation}</span>
-            <span className="flex w-28 shrink-0 justify-end">
+            <div className="flex min-w-0 flex-1 flex-col md:flex-row md:items-center md:gap-3">
+              <b className="min-w-0 wrap-break-word md:flex-1">{word}</b>
+              <span className="min-w-0 wrap-break-word md:flex-1">{translation}</span>
+            </div>
+            <span className="flex shrink-0 justify-end md:w-28">
               <Badge variant={days <= 1 ? "warn" : "secondary"}>{whenBack(days)}</Badge>
             </span>
           </li>

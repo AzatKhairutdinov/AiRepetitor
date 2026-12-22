@@ -26,6 +26,9 @@ export interface TaskProps<T extends WorkoutTask = WorkoutTask> {
   help?: React.ReactNode;
 }
 
+/** The box of a hint and of a verdict, so that their headings have one size. */
+export const noticeClass = "px-5 py-4 text-lg wrap-break-word";
+
 /** The look of what the Learner chose, before and after the check. */
 export const chosenClass = (verdict?: AnswerVerdict) =>
   verdict && !verdict.correct ? "destructive" : "default";
