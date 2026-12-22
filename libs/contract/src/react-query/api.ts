@@ -35,6 +35,7 @@ import type {
   CreateMaterialRequest,
   CreateProfileRequest,
   CreatedMaterial,
+  Dictionary,
   Digest,
   FlowList,
   ForbiddenError,
@@ -1674,6 +1675,138 @@ export function useProfilesGetProfile<TData = Awaited<ReturnType<typeof profiles
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getProfilesGetProfileQueryOptions(profileId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type profilesGetDictionaryResponse200 = {
+  data: Dictionary
+  status: 200
+}
+
+export type profilesGetDictionaryResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesGetDictionaryResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type profilesGetDictionaryResponseSuccess = (profilesGetDictionaryResponse200) & {
+  headers: Headers;
+};
+export type profilesGetDictionaryResponseError = (profilesGetDictionaryResponse401 | profilesGetDictionaryResponse404) & {
+  headers: Headers;
+};
+
+export type profilesGetDictionaryResponse = (profilesGetDictionaryResponseSuccess | profilesGetDictionaryResponseError)
+
+export const getProfilesGetDictionaryUrl = (profileId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/dictionary`
+}
+
+/**
+ * The Profile's Dictionary, by Topics. Which Materials gave a word is not shown.
+ */
+export const profilesGetDictionary = async (profileId: string, options?: RequestInit): Promise<profilesGetDictionaryResponse> => {
+
+  const res = await fetch(getProfilesGetDictionaryUrl(profileId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesGetDictionaryResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesGetDictionaryResponse
+}
+
+
+
+
+
+export const getProfilesGetDictionaryQueryKey = (profileId: string,) => {
+    return [
+    `/profiles/${profileId}/dictionary`
+    ] as const;
+    }
+
+
+export const getProfilesGetDictionaryQueryOptions = <TData = Awaited<ReturnType<typeof profilesGetDictionary>>, TError = UnauthorizedError | NotFoundError>(profileId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof profilesGetDictionary>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getProfilesGetDictionaryQueryKey(profileId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof profilesGetDictionary>>> = ({ signal }) => profilesGetDictionary(profileId, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: profileId !== null && profileId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof profilesGetDictionary>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ProfilesGetDictionaryQueryResult = NonNullable<Awaited<ReturnType<typeof profilesGetDictionary>>>
+export type ProfilesGetDictionaryQueryError = UnauthorizedError | NotFoundError
+
+
+/** The Profile's Dictionary, by Topics. Which Materials gave a word is not shown. */
+export function useProfilesGetDictionary<TData = Awaited<ReturnType<typeof profilesGetDictionary>>, TError = UnauthorizedError | NotFoundError>(
+ profileId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof profilesGetDictionary>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof profilesGetDictionary>>,
+          TError,
+          Awaited<ReturnType<typeof profilesGetDictionary>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The Profile's Dictionary, by Topics. Which Materials gave a word is not shown. */
+export function useProfilesGetDictionary<TData = Awaited<ReturnType<typeof profilesGetDictionary>>, TError = UnauthorizedError | NotFoundError>(
+ profileId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof profilesGetDictionary>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof profilesGetDictionary>>,
+          TError,
+          Awaited<ReturnType<typeof profilesGetDictionary>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The Profile's Dictionary, by Topics. Which Materials gave a word is not shown. */
+export function useProfilesGetDictionary<TData = Awaited<ReturnType<typeof profilesGetDictionary>>, TError = UnauthorizedError | NotFoundError>(
+ profileId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof profilesGetDictionary>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The Profile's Dictionary, by Topics. Which Materials gave a word is not shown. */
+export function useProfilesGetDictionary<TData = Awaited<ReturnType<typeof profilesGetDictionary>>, TError = UnauthorizedError | NotFoundError>(
+ profileId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof profilesGetDictionary>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getProfilesGetDictionaryQueryOptions(profileId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

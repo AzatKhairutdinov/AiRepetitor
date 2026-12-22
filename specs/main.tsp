@@ -121,6 +121,11 @@ interface Profiles {
   @route("/{profileId}/textbook")
   @get
   getTextbook(@path profileId: string): Textbook | UnauthorizedError | NotFoundError;
+
+  /** The Profile's Dictionary, by Topics. Which Materials gave a word is not shown. */
+  @route("/{profileId}/dictionary")
+  @get
+  getDictionary(@path profileId: string): Dictionary | UnauthorizedError | NotFoundError;
 }
 
 // --- Materials ---------------------------------------------------------------
@@ -522,6 +527,40 @@ model Textbook {
   sections: TextbookSection[];
 }
 
+// --- Dictionary of a Profile ---------------------------------------------------
+// Topics (made as the words need them) → words, one record for a word. The Textbook edit of each
+// Digest fills it; which Materials gave a word stays inside. A TargetText property takes `//`
+// comments only: a doc comment would replace the marker of the scalar.
+
+model DictionaryWord {
+  id: string;
+
+  // Without its article.
+  word: TargetText;
+
+  /** Russian; several translations are joined by «; ». */
+  translation: string;
+
+  // Of a noun.
+  article?: TargetText;
+
+  // Of a verb that takes exactly one.
+  preposition?: TargetText;
+
+  // A short phrase taken word for word from a lesson.
+  example?: TargetText;
+}
+
+model DictionaryTopic {
+  id: string;
+  title: string;
+  words: DictionaryWord[];
+}
+
+model Dictionary {
+  topics: DictionaryTopic[];
+}
+
 // The Tutor's edit of a Textbook (strict JSON Schema mode, like the Digest): operations on the
 // Entries the new Digest touches, never the whole Textbook. Existing Topics and Entries are named
 // by the ids given in the request (`T1`, `E1`, …); new ones get a `ref` of the edit (`nt1`, `ne1`, …)
@@ -573,6 +612,18 @@ model TextbookLink {
   seeAlso: string;
 }
 
+/** A word of the Digest for the Dictionary. */
+model TextbookDictionaryWord {
+  /** The title of a Topic of the Dictionary: a known one, or a new one. */
+  topic: string;
+
+  word: TargetText;
+  translation: string;
+  article?: TargetText;
+  preposition?: TargetText;
+  example?: TargetText;
+}
+
 /** One edit of the Textbook after one Digest. Empty lists: nothing to add. */
 model TextbookEdit {
   createTopics: TextbookCreateTopic[];
@@ -581,6 +632,9 @@ model TextbookEdit {
   upsertAngles: TextbookUpsertAngle[];
   removeAngles: TextbookRemoveAngle[];
   links: TextbookLink[];
+
+  /** An edit stored before the Dictionary has no list; it is read as empty. */
+  dictionaryWords: TextbookDictionaryWord[];
 }
 
 // --- Source texts ------------------------------------------------------------

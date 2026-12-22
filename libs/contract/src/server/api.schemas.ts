@@ -258,6 +258,26 @@ export interface CreatedMaterial {
   uploads: SourceUpload[];
 }
 
+export interface DictionaryWord {
+  id: string;
+  word: TargetText;
+  /** Russian; several translations are joined by «; ». */
+  translation: string;
+  article?: TargetText;
+  preposition?: TargetText;
+  example?: TargetText;
+}
+
+export interface DictionaryTopic {
+  id: string;
+  title: string;
+  words: DictionaryWord[];
+}
+
+export interface Dictionary {
+  topics: DictionaryTopic[];
+}
+
 /**
  * One branch of the map: a short name and the block it leads to.
  */
@@ -774,6 +794,19 @@ export interface TextbookCreateTopic {
 }
 
 /**
+ * A word of the Digest for the Dictionary.
+ */
+export interface TextbookDictionaryWord {
+  /** The title of a Topic of the Dictionary: a known one, or a new one. */
+  topic: string;
+  word: TargetText;
+  translation: string;
+  article?: TargetText;
+  preposition?: TargetText;
+  example?: TargetText;
+}
+
+/**
  * updateEntry(entry, rule?, table?, examples?): only the given parts change.
  */
 export interface TextbookUpdateEntry {
@@ -817,6 +850,8 @@ export interface TextbookEdit {
   upsertAngles: TextbookUpsertAngle[];
   removeAngles: TextbookRemoveAngle[];
   links: TextbookLink[];
+  /** An edit stored before the Dictionary has no list; it is read as empty. */
+  dictionaryWords: TextbookDictionaryWord[];
 }
 
 /**

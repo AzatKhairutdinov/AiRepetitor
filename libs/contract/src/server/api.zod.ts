@@ -216,6 +216,26 @@ export const ProfilesGetProfileResponse = zod.object({
 }).describe('One Learner studying one language.')
 
 
+export const ProfilesGetDictionaryParams = zod.object({
+  "profileId": zod.string()
+})
+
+export const ProfilesGetDictionaryResponse = zod.object({
+  "topics": zod.array(zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "words": zod.array(zod.object({
+  "id": zod.string(),
+  "word": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string().describe('Russian; several translations are joined by «; ».'),
+  "article": zod.string().optional().describe('TargetText: text in the target language'),
+  "preposition": zod.string().optional().describe('TargetText: text in the target language'),
+  "example": zod.string().optional().describe('TargetText: text in the target language')
+}))
+}))
+})
+
+
 export const ProfileMaterialsListMaterialsParams = zod.object({
   "profileId": zod.string()
 })
@@ -473,7 +493,15 @@ export const TeamGetTextbookEditResponse = zod.object({
   "links": zod.array(zod.object({
   "entry": zod.string(),
   "seeAlso": zod.string()
-}).describe('link(entry, seeAlso).'))
+}).describe('link(entry, seeAlso).')),
+  "dictionaryWords": zod.array(zod.object({
+  "topic": zod.string().describe('The title of a Topic of the Dictionary: a known one, or a new one.'),
+  "word": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string(),
+  "article": zod.string().optional().describe('TargetText: text in the target language'),
+  "preposition": zod.string().optional().describe('TargetText: text in the target language'),
+  "example": zod.string().optional().describe('TargetText: text in the target language')
+}).describe('A word of the Digest for the Dictionary.')).describe('An edit stored before the Dictionary has no list; it is read as empty.')
 }).describe('One edit of the Textbook after one Digest. Empty lists: nothing to add.')
 
 

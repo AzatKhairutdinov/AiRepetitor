@@ -374,6 +374,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotFoundError'
+  /profiles/{profileId}/dictionary:
+    get:
+      operationId: Profiles_getDictionary
+      description: The Profile's Dictionary, by Topics. Which Materials gave a word is not shown.
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dictionary'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
   /profiles/{profileId}/materials:
     get:
       operationId: ProfileMaterials_listMaterials
@@ -1001,6 +1030,50 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SourceUpload'
+    Dictionary:
+      type: object
+      required:
+        - topics
+      properties:
+        topics:
+          type: array
+          items:
+            $ref: '#/components/schemas/DictionaryTopic'
+    DictionaryTopic:
+      type: object
+      required:
+        - id
+        - title
+        - words
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        words:
+          type: array
+          items:
+            $ref: '#/components/schemas/DictionaryWord'
+    DictionaryWord:
+      type: object
+      required:
+        - id
+        - word
+        - translation
+      properties:
+        id:
+          type: string
+        word:
+          $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+          description: Russian; several translations are joined by «; ».
+        article:
+          $ref: '#/components/schemas/TargetText'
+        preposition:
+          $ref: '#/components/schemas/TargetText'
+        example:
+          $ref: '#/components/schemas/TargetText'
     Digest:
       type: object
       required:
@@ -1980,6 +2053,27 @@ components:
         title:
           type: string
       description: createTopic(section, title).
+    TextbookDictionaryWord:
+      type: object
+      required:
+        - topic
+        - word
+        - translation
+      properties:
+        topic:
+          type: string
+          description: 'The title of a Topic of the Dictionary: a known one, or a new one.'
+        word:
+          $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+        article:
+          $ref: '#/components/schemas/TargetText'
+        preposition:
+          $ref: '#/components/schemas/TargetText'
+        example:
+          $ref: '#/components/schemas/TargetText'
+      description: A word of the Digest for the Dictionary.
     TextbookEdit:
       type: object
       required:
@@ -1989,6 +2083,7 @@ components:
         - upsertAngles
         - removeAngles
         - links
+        - dictionaryWords
       properties:
         createTopics:
           type: array
@@ -2014,6 +2109,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TextbookLink'
+        dictionaryWords:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextbookDictionaryWord'
+          description: An edit stored before the Dictionary has no list; it is read as empty.
       description: 'One edit of the Textbook after one Digest. Empty lists: nothing to add.'
     TextbookEntry:
       type: object

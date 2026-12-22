@@ -29,8 +29,8 @@ const playbook = embeddedPlaybook();
 
 describe("the code check of an edit", () => {
   const repeats = (c: Extract<MethodologistCase, { type: "textbookEdit" }>) =>
-    checkEdit(textbookView(c.textbook), c.edit, playbook.checks, c.materialId).filter((v) =>
-      /уже есть|повторяет/.test(v),
+    checkEdit(textbookView(c.textbook), c.edit, playbook.checks, c.materialId, c.digest).filter(
+      (v) => /уже есть|повторяет/.test(v),
     );
 
   it("stops the duplicate cases, so that the Methodologist need not find them", () => {
