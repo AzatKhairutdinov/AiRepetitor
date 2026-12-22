@@ -10,12 +10,18 @@
 export interface AnswerRequest {
   /** The number of the task. */
   number: number;
-  /** «Выбор перевода»: the translation the Learner chose. */
+  /** «Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word. */
   choice?: string;
   /** «Найди пары»: the translation the Learner gave each word, in the order of the words. */
   pairs?: string[];
   /** «Верно или нет»: what the Learner said. */
   isTrue?: boolean;
+  /**
+     * What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
+     * «Собери предложение».
+     * @maxLength 1000
+     */
+  text?: string;
   /**
      * Seconds the session screen was visible from the start of the session.
      * @minimum 0
@@ -35,7 +41,7 @@ export interface RightAnswer {
 
 export interface AnswerVerdict {
   correct: boolean;
-  /** The words of the task with their right translations. */
+  /** The words of the task with their right translations; for «Собери предложение», the sentence. */
   rightAnswers: RightAnswer[];
 }
 
@@ -421,6 +427,26 @@ export interface ForbiddenError {
   message: string;
 }
 
+export type GapTaskKind = typeof GapTaskKind[keyof typeof GapTaskKind];
+
+
+export const GapTaskKind = {
+  gap: 'gap',
+} as const;
+
+/**
+ * «Пропуск в предложении»: a sentence without the word, and words to choose from.
+ */
+export interface GapTask {
+  kind: GapTaskKind;
+  number: number;
+  before: TargetText;
+  after: TargetText;
+  options: TargetText[];
+  /** The translation of the sentence; of the word when the sentence has none. */
+  translation: string;
+}
+
 export type HealthStatus = typeof HealthStatus[keyof typeof HealthStatus];
 
 
@@ -440,6 +466,23 @@ export interface Language {
 
 export interface LanguageList {
   items: Language[];
+}
+
+export type LettersTaskKind = typeof LettersTaskKind[keyof typeof LettersTaskKind];
+
+
+export const LettersTaskKind = {
+  letters: 'letters',
+} as const;
+
+/**
+ * «Слово из букв»: a translation and the letters of the word, mixed.
+ */
+export interface LettersTask {
+  kind: LettersTaskKind;
+  number: number;
+  translation: string;
+  letters: TargetText[];
 }
 
 /**
@@ -636,7 +679,40 @@ export interface TrueFalseTask {
   translation: string;
 }
 
-export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask;
+export type SentenceTaskKind = typeof SentenceTaskKind[keyof typeof SentenceTaskKind];
+
+
+export const SentenceTaskKind = {
+  sentence: 'sentence',
+} as const;
+
+/**
+ * «Собери предложение»: a translation and the words of the sentence, mixed.
+ */
+export interface SentenceTask {
+  kind: SentenceTaskKind;
+  number: number;
+  translation: string;
+  blocks: TargetText[];
+}
+
+export type WriteTaskKind = typeof WriteTaskKind[keyof typeof WriteTaskKind];
+
+
+export const WriteTaskKind = {
+  write: 'write',
+} as const;
+
+/**
+ * «Напиши слово»: a translation; the Learner writes the word.
+ */
+export interface WriteTask {
+  kind: WriteTaskKind;
+  number: number;
+  translation: string;
+}
+
+export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | LettersTask | GapTask | SentenceTask | WriteTask;
 
 export interface NextTask {
   /** The task to do now; absent when the session has ended. */
@@ -1011,10 +1087,23 @@ export interface WorkoutPlan {
   steps: WorkoutStep[];
 }
 
+/**
+ * How many words of the Dictionary are at each level.
+ */
+export interface WordLevels {
+  /** The Learner recognises the word. A word with no right answer yet is here. */
+  recognise: number;
+  /** The Learner builds the word from parts. */
+  build: number;
+  /** The Learner writes the word. */
+  write: number;
+}
+
 export interface TrainerStart {
   /** The words of the Dictionary are enough for at least one task. */
   ready: boolean;
   plans: WorkoutPlan[];
+  levels: WordLevels;
 }
 
 export interface UnauthorizedError {
@@ -1082,5 +1171,7 @@ export interface WorkoutResult {
   tasks: number;
   /** The tasks answered right at the first try. */
   rightFirst: number;
+  /** The words that reached the writing level in this session. */
+  written: number;
 }
 

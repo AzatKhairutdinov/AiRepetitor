@@ -1,0 +1,188 @@
+// The tasks where the Learner builds or writes the word: «Слово из букв», «Пропуск в предложении»,
+// «Собери предложение» and «Напиши слово».
+import { useState } from "react";
+import { Button } from "@/components/ui/button.tsx";
+import { Input } from "@/components/ui/input.tsx";
+import { Text } from "@/components/ui/text.tsx";
+import type {
+  GapTask,
+  LettersTask,
+  SentenceTask,
+  WriteTask,
+} from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { Option, Stage, type TaskProps, chosenClass } from "./task.tsx";
+
+/** The Russian text the Learner builds or writes in the learned language. */
+function Meaning({ text }: { text: string }) {
+  return (
+    <Text variant="muted" className="text-center wrap-break-word">
+      {text}
+    </Text>
+  );
+}
+
+/** Letters or words that the Learner puts in a row by taps, then checks. A tap takes one back. */
+function Blocks({
+  translation,
+  blocks,
+  joiner,
+  letters = false,
+  sent,
+  verdict,
+  script,
+  onAnswer,
+}: Omit<TaskProps, "task"> & {
+  translation: string;
+  blocks: readonly string[];
+  /** What stands between two blocks of the answer. */
+  joiner: string;
+  /**
+   * The blocks are the letters of one word: every one has its place in the answer, so the empty
+   * places are shown, and a used one stays in its row, faded.
+   */
+  letters?: boolean;
+}) {
+  const [chosen, setChosen] = useState<number[]>([]);
+  const locked = sent !== undefined;
+  const size = letters ? "letter" : "choice";
+  // A letter gets the colour of a choice only with its check.
+  const look = letters && !verdict ? "secondary" : chosenClass(verdict);
+  return (
+    <>
+      <Stage>
+        <Meaning text={translation} />
+        <div role="group" aria-label="Ваш ответ" className="flex flex-wrap justify-center gap-2">
+          {chosen.map((index) => (
+            <Button
+              key={index}
+              type="button"
+              size={size}
+              variant={look}
+              aria-disabled={locked}
+              onClick={() => {
+                if (!locked) setChosen(chosen.filter((i) => i !== index));
+              }}
+            >
+              <span className="min-w-0">{script(blocks[index]!)}</span>
+            </Button>
+          ))}
+          {letters &&
+            blocks
+              .slice(chosen.length)
+              .map((block, place) => (
+                <span
+                  key={`${chosen.length + place}-${block}`}
+                  aria-hidden="true"
+                  className="box-border h-12 w-11 rounded-xl border-2 border-primary/30 bg-card"
+                />
+              ))}
+        </div>
+        <div
+          role="group"
+          aria-label="Из чего собрать"
+          className="flex flex-wrap justify-center gap-2"
+        >
+          {blocks.map((block, index) =>
+            !letters && chosen.includes(index) ? null : (
+              <Button
+                // Two blocks can have the same text, and the blocks never change their order.
+                key={`${index}-${block}`}
+                type="button"
+                size={size}
+                variant="secondary"
+                disabled={locked || chosen.includes(index)}
+                onClick={() => setChosen([...chosen, index])}
+              >
+                <span className="min-w-0">{script(block)}</span>
+              </Button>
+            ),
+          )}
+        </div>
+      </Stage>
+      {!locked && (
+        <Button
+          type="button"
+          size="xl"
+          className="self-end"
+          disabled={letters ? chosen.length < blocks.length : chosen.length === 0}
+          onClick={() => onAnswer({ text: chosen.map((i) => blocks[i]).join(joiner) })}
+        >
+          Проверить
+        </Button>
+      )}
+    </>
+  );
+}
+
+export function Letters({ task, ...props }: TaskProps<LettersTask>) {
+  return (
+    <Blocks {...props} translation={task.translation} blocks={task.letters} joiner="" letters />
+  );
+}
+
+export function Sentence({ task, ...props }: TaskProps<SentenceTask>) {
+  return <Blocks {...props} translation={task.translation} blocks={task.blocks} joiner=" " />;
+}
+
+export function Gap({ task, sent, verdict, script, onAnswer }: TaskProps<GapTask>) {
+  return (
+    <Stage>
+      <Text variant="question" className="text-center wrap-break-word">
+        {script(task.before)}____{script(task.after)}
+      </Text>
+      <Meaning text={task.translation} />
+      <div className="flex flex-wrap justify-center gap-3">
+        {task.options.map((option) => (
+          <Option
+            key={option}
+            label={script(option)}
+            chosen={option === sent?.choice}
+            right={option === verdict?.rightAnswers[0]?.word}
+            locked={sent !== undefined}
+            verdict={verdict}
+            onPick={() => onAnswer({ choice: option })}
+          />
+        ))}
+      </div>
+    </Stage>
+  );
+}
+
+export function Write({ task, sent, verdict, onAnswer }: TaskProps<WriteTask>) {
+  const [text, setText] = useState("");
+  const locked = sent !== undefined;
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!locked && text.trim()) onAnswer({ text });
+      }}
+    >
+      <Stage>
+        <Text variant="question" className="text-center wrap-break-word">
+          {task.translation}
+        </Text>
+        <Input
+          variant="answer"
+          className={verdict && !verdict.correct ? "line-through" : undefined}
+          aria-label="Ваш ответ"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          readOnly={locked}
+          maxLength={1000}
+          // The phone does not change the word that the Learner writes.
+          autoCapitalize="none"
+          autoCorrect="off"
+          autoComplete="off"
+          spellCheck={false}
+        />
+      </Stage>
+      {!locked && (
+        <Button type="submit" size="xl" className="self-end" disabled={!text.trim()}>
+          Проверить
+        </Button>
+      )}
+    </form>
+  );
+}

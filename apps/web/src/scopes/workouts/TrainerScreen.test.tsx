@@ -44,7 +44,8 @@ describe("TrainerScreen", () => {
   it("asks for the time and shows three cards with their steps and three notes", () => {
     const out = text(draw({ status: 200, data: TRAINER_START }));
     expect(out).toContain("Сколько у вас есть времени?");
-    for (const minutes of [10, 30, 60]) expect(out).toContain(`|${minutes} минут|`);
+    // The number is the large one, «минут» stands beside it in a smaller text.
+    for (const minutes of [10, 30, 60]) expect(out).toContain(`|${minutes} |минут|`);
     expect(out.match(/Вспомнить слова/g)).toHaveLength(3);
     expect(out.match(/Посмотреть итог/g)).toHaveLength(3);
     for (const note of [
@@ -56,11 +57,34 @@ describe("TrainerScreen", () => {
     expect(out).not.toContain("Время честное");
   });
 
+  it("shows how many words the Learner recognises, builds from parts and writes", () => {
+    const out = text(draw({ status: 200, data: TRAINER_START }));
+    expect(out).toContain("|Как закрепились ваши 45 слов|");
+    // Each number is bold.
+    for (const part of ["20| узнаёте", "14| собираете по частям", "11| пишете сами"])
+      expect(out).toContain(`|${part}|`);
+    // The block about the words is the last one, under the notes.
+    expect(out.indexOf("Как закрепились")).toBeGreaterThan(out.indexOf("Можно остановиться"));
+  });
+
+  it.each([
+    [1, "Как закрепилось ваше 1 слово"],
+    [21, "Как закрепилось ваше 21 слово"],
+    [2, "Как закрепились ваши 2 слова"],
+    [5, "Как закрепились ваши 5 слов"],
+    [11, "Как закрепились ваши 11 слов"],
+  ])("names %i words in the heading", (recognise, heading) => {
+    const levels = { recognise, build: 0, write: 0 };
+    const out = text(draw({ status: 200, data: { ...TRAINER_START, levels } }));
+    expect(out).toContain(`|${heading}|`);
+  });
+
   it("asks for a lesson in place of the cards when there are no words", () => {
     const out = text(draw({ status: 200, data: { ...TRAINER_START, ready: false } }));
     expect(out).toContain("Загрузите урок, и здесь появятся задания.");
     expect(out).toContain("Загрузить материал");
     expect(out).not.toContain("Вспомнить слова");
+    expect(out).not.toContain("Как закрепились");
     expect(out).toContain("Слов мало, это не страшно");
   });
 
@@ -111,6 +135,54 @@ describe("TaskView", () => {
   it("shows the word in the chosen script", () => {
     expect(view({ script: () => "манта" })).toContain(">манта<");
   });
+
+  it("asks to build a word from its letters", () => {
+    const out = view({
+      task: { kind: "letters", number: 1, translation: "кот", letters: ["t", "g", "a", "o"] },
+    });
+    expect(text(out)).toContain("|кот|");
+    for (const letter of ["t", "g", "a", "o"]) expect(out).toContain(`>${letter}</span>`);
+    // An empty place for each letter, and nothing to check yet.
+    expect(out.match(/aria-hidden="true"/g)).toHaveLength(4);
+    expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Проверить</);
+  });
+
+  it("marks a wrong word in a gap and the right one, in the chosen script", () => {
+    const out = view({
+      task: {
+        kind: "gap",
+        number: 1,
+        before: "Ja ",
+        after: " vodu.",
+        options: ["jedem", "pijem"],
+        translation: "Я пью воду.",
+      },
+      script: (value) => value.toUpperCase(),
+      sent: { choice: "jedem" },
+      verdict: { correct: false, rightAnswers: [{ word: "pijem", translation: "пить" }] },
+    });
+    expect(text(out)).toContain("JA ____ VODU.");
+    expect(text(out)).toContain("Я пью воду.");
+    expect(look(out, "JEDEM")).toContain("bg-destructive");
+    expect(look(out, "PIJEM")).toContain("bg-primary");
+  });
+
+  it("asks to build a sentence from blocks of words", () => {
+    const out = view({
+      task: { kind: "sentence", number: 1, translation: "Я пью воду.", blocks: ["vodu", "Ja"] },
+    });
+    expect(out).toContain("Соберите предложение");
+    expect(out).toContain(">vodu</span>");
+    expect(out).toContain(">Проверить<");
+  });
+
+  it("asks to write a word, with a field the phone does not correct", () => {
+    const out = view({ task: { kind: "write", number: 1, translation: "подушка" } });
+    expect(out).toContain("Напишите слово");
+    expect(out).toContain('aria-label="Ваш ответ"');
+    expect(out).toContain('spellCheck="false"');
+    expect(out).toContain('autoCapitalize="none"');
+  });
 });
 
 describe("Verdict", () => {
@@ -140,7 +212,7 @@ describe("ResultView", () => {
     const out = text(
       renderToStaticMarkup(
         <ResultView
-          result={{ minutes: 10, tasks: 14, rightFirst: 12 }}
+          result={{ minutes: 10, tasks: 14, rightFirst: 12, written: 4 }}
           onAgain={nothing}
           onLeave={nothing}
         />,
@@ -148,13 +220,23 @@ describe("ResultView", () => {
     );
     for (const part of ["Готово", "14 заданий за 10 минут.", "Ещё 10 минут", "Закончить"])
       expect(out).toContain(part);
+    // The number with its word is bold.
+    expect(out).toContain("|4 слова| вы теперь пишете сами.|");
+  });
+
+  it("says nothing of written words when no word reached writing", () => {
+    const result = { minutes: 10, tasks: 14, rightFirst: 12, written: 0 };
+    const out = renderToStaticMarkup(
+      <ResultView result={result} onAgain={nothing} onLeave={nothing} />,
+    );
+    expect(out).not.toContain("пишете сами");
   });
 
   it("uses the Russian forms of the numbers", () => {
-    expect(resultText({ tasks: 1, minutes: 1, rightFirst: 1 })).toBe(
+    expect(resultText({ tasks: 1, minutes: 1, rightFirst: 1, written: 0 })).toBe(
       "1 задание за 1 минуту. 1 верное с первого раза.",
     );
-    expect(resultText({ tasks: 22, minutes: 3, rightFirst: 2 })).toBe(
+    expect(resultText({ tasks: 22, minutes: 3, rightFirst: 2, written: 0 })).toBe(
       "22 задания за 3 минуты. 2 верных с первого раза.",
     );
   });

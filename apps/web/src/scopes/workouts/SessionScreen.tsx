@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button.tsx";
 import { Card } from "@/components/ui/card.tsx";
 import { Progress } from "@/components/ui/progress.tsx";
 import { Text } from "@/components/ui/text.tsx";
+import { cn } from "@/lib/utils.ts";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
-import { latinToCyrillic } from "@/shared/serbian/transliterate.ts";
+import { latinToCyrillic } from "@airepetitor/formats/serbian";
 import type {
   AnswerVerdict,
   LanguageCode,
@@ -16,7 +17,8 @@ import type {
 import { useSessionClock } from "./clock.ts";
 import { FAILED, Failure, NO_LINK, type Problem } from "./Failure.tsx";
 import { ResultScreen } from "./ResultView.tsx";
-import { type Answer, TaskView, Verdict } from "./TaskView.tsx";
+import type { Answer } from "./task.tsx";
+import { TaskView, Verdict } from "./TaskView.tsx";
 
 /** Sending a task request or an answer twice does no harm, so a lost one is sent again. */
 export const SEND_AGAIN = { mutation: { retry: 2, networkMode: "always" } } as const;
@@ -97,12 +99,16 @@ export function SessionScreen({
   const passed = Math.min(workout.minutes, Math.floor(clock.seconds / 60));
 
   return (
-    <main aria-label="Тренажёр" className="mx-auto flex w-full max-w-2xl min-w-0 flex-col gap-4">
+    <main
+      aria-label="Тренажёр"
+      // The result takes the whole width, a task stands in the middle.
+      className={cn("flex w-full min-w-0 flex-col pt-3", !ended && "mx-auto max-w-2xl")}
+    >
       {ended ? (
         <ResultScreen {...ids} onAgain={onAgain} onLeave={onLeave} />
       ) : (
-        <>
-          <div className="flex items-center gap-3">
+        <Card className="gap-4 px-5 pt-6 pb-7 shadow-glass md:px-8">
+          <div className="flex items-center gap-4">
             <Button
               type="button"
               variant="secondary"
@@ -114,7 +120,7 @@ export function SessionScreen({
             </Button>
             <Progress
               aria-label="Время занятия"
-              className="min-w-0 flex-1"
+              className="h-2.5 min-w-0 flex-1"
               value={Math.min(100, (clock.seconds / (workout.minutes * 60)) * 100)}
             />
             <Text as="span" variant="muted" className="shrink-0">
@@ -122,29 +128,28 @@ export function SessionScreen({
             </Text>
           </div>
           {language === "sr" && <ScriptToggle script={chosenScript} onChange={setScript} />}
-          <Card className="gap-5 p-5">
-            <TaskView
-              key={task.number}
-              task={task}
-              sent={sent}
-              verdict={verdict}
-              script={script}
-              onAnswer={(given) => void answer(given)}
-            />
-            {verdict && <Verdict verdict={verdict} script={script} />}
-            {problem && <Failure {...problem} />}
-            {verdict && !problem && (
-              <Button
-                type="button"
-                className="self-end"
-                disabled={nextTask.isPending}
-                onClick={() => void next()}
-              >
-                Дальше
-              </Button>
-            )}
-          </Card>
-        </>
+          <TaskView
+            key={task.number}
+            task={task}
+            sent={sent}
+            verdict={verdict}
+            script={script}
+            onAnswer={(given) => void answer(given)}
+          />
+          {verdict && <Verdict verdict={verdict} script={script} />}
+          {problem && <Failure {...problem} />}
+          {verdict && !problem && (
+            <Button
+              type="button"
+              size="xl"
+              className="self-end"
+              disabled={nextTask.isPending}
+              onClick={() => void next()}
+            >
+              Дальше
+            </Button>
+          )}
+        </Card>
       )}
     </main>
   );

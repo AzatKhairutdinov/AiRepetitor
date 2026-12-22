@@ -359,7 +359,12 @@ export const TrainerGetStartResponse = zod.object({
   "step": zod.enum(['recallWords', 'buildPhrase', 'writeFromMemory', 'practiceRule', 'showResult']).describe('The steps of a session; they are always the same.'),
   "minutes": zod.int()
 }))
-}).describe('The steps of a session of one length, in order.'))
+}).describe('The steps of a session of one length, in order.')),
+  "levels": zod.object({
+  "recognise": zod.int().describe('The Learner recognises the word. A word with no right answer yet is here.'),
+  "build": zod.int().describe('The Learner builds the word from parts.'),
+  "write": zod.int().describe('The Learner writes the word.')
+}).describe('How many words of the Dictionary are at each level.')
 })
 
 
@@ -385,7 +390,8 @@ export const TrainerGetResultParams = zod.object({
 export const TrainerGetResultResponse = zod.object({
   "minutes": zod.int().describe('The minutes the session took, from 1 to the chosen time.'),
   "tasks": zod.int().describe('The answered tasks.'),
-  "rightFirst": zod.int().describe('The tasks answered right at the first try.')
+  "rightFirst": zod.int().describe('The tasks answered right at the first try.'),
+  "written": zod.int().describe('The words that reached the writing level in this session.')
 })
 
 
@@ -394,15 +400,18 @@ export const TrainerAnswerTaskParams = zod.object({
   "workoutId": zod.string()
 })
 
+export const trainerAnswerTaskBodyTextMax = 1000;
+
 export const trainerAnswerTaskBodyActiveSecondsMin = 0;
 
 
 
 export const TrainerAnswerTaskBody = zod.object({
   "number": zod.int().describe('The number of the task.'),
-  "choice": zod.string().optional().describe('«Выбор перевода»: the translation the Learner chose.'),
+  "choice": zod.string().optional().describe('«Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word.'),
   "pairs": zod.array(zod.string()).optional().describe('«Найди пары»: the translation the Learner gave each word, in the order of the words.'),
   "isTrue": zod.boolean().optional().describe('«Верно или нет»: what the Learner said.'),
+  "text": zod.string().max(trainerAnswerTaskBodyTextMax).optional().describe('What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of\n«Собери предложение».'),
   "activeSeconds": zod.int().min(trainerAnswerTaskBodyActiveSecondsMin).describe('Seconds the session screen was visible from the start of the session.')
 }).describe('The answer to one task: the field that fits its kind.')
 
@@ -411,7 +420,7 @@ export const TrainerAnswerTaskResponse = zod.object({
   "rightAnswers": zod.array(zod.object({
   "word": zod.string().describe('TargetText: text in the target language'),
   "translation": zod.string()
-})).describe('The words of the task with their right translations.')
+})).describe('The words of the task with their right translations; for «Собери предложение», the sentence.')
 })
 
 
@@ -444,7 +453,28 @@ export const TrainerNextTaskResponse = zod.object({
   "number": zod.int(),
   "word": zod.string().describe('TargetText: text in the target language'),
   "translation": zod.string()
-}).describe('«Верно или нет»: a word and a translation that is right or wrong.')]).optional().describe('The task to do now; absent when the session has ended.')
+}).describe('«Верно или нет»: a word and a translation that is right or wrong.'),zod.object({
+  "kind": zod.enum(['letters']),
+  "number": zod.int(),
+  "translation": zod.string(),
+  "letters": zod.array(zod.string().describe('TargetText: text in the target language'))
+}).describe('«Слово из букв»: a translation and the letters of the word, mixed.'),zod.object({
+  "kind": zod.enum(['gap']),
+  "number": zod.int(),
+  "before": zod.string().describe('TargetText: text in the target language'),
+  "after": zod.string().describe('TargetText: text in the target language'),
+  "options": zod.array(zod.string().describe('TargetText: text in the target language')),
+  "translation": zod.string().describe('The translation of the sentence; of the word when the sentence has none.')
+}).describe('«Пропуск в предложении»: a sentence without the word, and words to choose from.'),zod.object({
+  "kind": zod.enum(['sentence']),
+  "number": zod.int(),
+  "translation": zod.string(),
+  "blocks": zod.array(zod.string().describe('TargetText: text in the target language'))
+}).describe('«Собери предложение»: a translation and the words of the sentence, mixed.'),zod.object({
+  "kind": zod.enum(['write']),
+  "number": zod.int(),
+  "translation": zod.string()
+}).describe('«Напиши слово»: a translation; the Learner writes the word.')]).optional().describe('The task to do now; absent when the session has ended.')
 })
 
 

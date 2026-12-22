@@ -22,20 +22,28 @@ export const resultText = ({ tasks, minutes, rightFirst }: WorkoutResult) =>
 
 export function ResultView({ result, onAgain, onLeave }: Actions & { result: WorkoutResult }) {
   return (
-    <Card className="items-center p-6 text-center">
-      <Text as="h1" variant="title">
-        Готово
-      </Text>
-      <Text>{resultText(result)}</Text>
-      <div className="flex flex-wrap justify-center gap-3">
-        <Button type="button" onClick={onAgain}>
-          Ещё 10 минут
-        </Button>
-        <Button type="button" variant="outline" onClick={onLeave}>
-          Закончить
-        </Button>
-      </div>
-    </Card>
+    // The right side is the place of «Что вернётся», which comes later.
+    <div className="grid gap-6 lg:grid-cols-11">
+      <Card className="min-w-0 p-6 shadow-glass md:p-11 lg:col-span-5">
+        <Text as="h1" variant="hero">
+          Готово
+        </Text>
+        <Text variant="lead">{resultText(result)}</Text>
+        {result.written > 0 && (
+          <Text variant="lead" className="text-foreground">
+            <b>{counted(result.written, "слово", "слова", "слов")}</b> вы теперь пишете сами.
+          </Text>
+        )}
+        <div className="flex flex-wrap gap-3 pt-6">
+          <Button type="button" size="xl" onClick={onAgain}>
+            Ещё 10 минут
+          </Button>
+          <Button type="button" variant="tint" size="xl" onClick={onLeave}>
+            Закончить
+          </Button>
+        </div>
+      </Card>
+    </div>
   );
 }
 

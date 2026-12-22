@@ -1,7 +1,10 @@
 import { getTrainerGetStartQueryKey } from "@airepetitor/contract/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import type { LanguageCode } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import type {
+  LanguageCode,
+  WordLevels,
+} from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { PROFILE, TRAINER_START } from "../../screenshot/fixtures.ts";
 import { matchScreen, parkPointer, show } from "../../screenshot/harness.tsx";
 import { TrainerScreen } from "./TrainerScreen.tsx";
@@ -9,12 +12,13 @@ import { TrainerScreen } from "./TrainerScreen.tsx";
 const open = ({
   language = PROFILE.language,
   ready = true,
-}: { language?: LanguageCode; ready?: boolean } = {}) =>
+  levels = TRAINER_START.levels,
+}: { language?: LanguageCode; ready?: boolean; levels?: WordLevels } = {}) =>
   show(<TrainerScreen />, {
     at: `/profiles/${PROFILE.id}/trainer`,
     route: "/profiles/:profileId/trainer",
     inProfile: { profile: { ...PROFILE, language }, materials: [] },
-    seed: (put) => put(getTrainerGetStartQueryKey(PROFILE.id), { ...TRAINER_START, ready }),
+    seed: (put) => put(getTrainerGetStartQueryKey(PROFILE.id), { ...TRAINER_START, ready, levels }),
   });
 
 const CHOICE = {
@@ -29,6 +33,29 @@ const PAIRS = {
   words: ["la manta", "la sábana", "la almohada"],
   translations: ["подушка", "одеяло", "простыня"],
 };
+const LETTERS = { kind: "letters", number: 1, translation: "кот", letters: ["t", "a", "o", "g"] };
+const GAP = {
+  kind: "gap",
+  number: 2,
+  before: "Yo ",
+  after: " el pan.",
+  options: ["bebo", "como", "vivo"],
+  translation: "Я ем хлеб.",
+};
+const SENTENCE = {
+  kind: "sentence",
+  number: 3,
+  translation: "Я ем хлеб.",
+  blocks: ["pan", "como", "leche", "Yo", "el"],
+};
+const WRITE = { kind: "write", number: 4, translation: "подушка" };
+/** A right answer to each of LETTERS, GAP, SENTENCE and WRITE. */
+const BUILT = [
+  { word: "el gato", translation: "кот" },
+  { word: "como", translation: "есть" },
+  { word: "Yo como el pan.", translation: "Я ем хлеб." },
+  { word: "la almohada", translation: "подушка" },
+].map((right) => ({ correct: true, rightAnswers: [right] }));
 const VERDICTS = [
   { correct: false, rightAnswers: [{ word: "la manta", translation: "одеяло" }] },
   {
@@ -62,7 +89,7 @@ function api({
     if (call === "workouts") return reply(201, { id: "w1", minutes: 10 });
     if (call === "next") return reply(200, { task: tasks[given++] });
     if (call === "answer") return reply(200, verdicts[checked++]!);
-    if (call === "w1") return reply(200, { minutes: 1, tasks: 2, rightFirst: 1 });
+    if (call === "w1") return reply(200, { minutes: 1, tasks: 2, rightFirst: 1, written: 1 });
     return reply(200, TRAINER_START);
   });
   return sent;
@@ -70,6 +97,8 @@ function api({
 
 const button = (name: RegExp | string) => page.getByRole("button", { name });
 const start = () => button(/^10 минут/).click();
+/** A letter or a word of a task, by its whole name. */
+const block = (name: string) => page.getByRole("button", { name, exact: true });
 const phoneFits = () => expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
 
 describe("a session", () => {
@@ -103,6 +132,41 @@ describe("a session", () => {
     await expect
       .poll(() => sent.filter((s) => s.call === "workouts").map((s) => s.body))
       .toEqual([{ minutes: 10 }, { minutes: 10 }]);
+  });
+
+  it("builds a word and a sentence, fills a gap and writes a word", async () => {
+    const sent = api({ tasks: [LETTERS, GAP, SENTENCE, WRITE], verdicts: BUILT });
+    open();
+    await start();
+    // A letter goes back by a tap on it in the answer.
+    await block("o").click();
+    await page.getByRole("group", { name: "Ваш ответ" }).getByRole("button").click();
+    for (const letter of ["g", "a", "t", "o"]) await block(letter).click();
+    await button("Проверить").click();
+    await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
+
+    await button("Дальше").click();
+    await block("como").click();
+    await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
+
+    await button("Дальше").click();
+    for (const word of ["Yo", "como", "el", "pan"]) await block(word).click();
+    await button("Проверить").click();
+    await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
+
+    await button("Дальше").click();
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill("la almohada");
+    await button("Проверить").click();
+    await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
+    expect(sent.filter((s) => s.call === "answer").map((s) => s.body)).toMatchObject([
+      { number: 1, text: "gato" },
+      { number: 2, choice: "como" },
+      { number: 3, text: "Yo como el pan" },
+      { number: 4, text: "la almohada" },
+    ]);
+
+    await button("Дальше").click();
+    await expect.element(page.getByText("1 слово вы теперь пишете сами.")).toBeVisible();
   });
 
   it("shows the reason and «Повторить» when the session does not start", async () => {
@@ -143,6 +207,19 @@ describe("a session", () => {
     await button("Ћирилица").click();
     await expect.element(page.getByText("вода", { exact: true })).toBeVisible();
   });
+
+  it("shows Serbian letters in Cyrillic and sends the answer as the task has it", async () => {
+    const sent = api({ tasks: [{ ...LETTERS, letters: ["a", "lj"] }], verdicts: BUILT });
+    open({ language: "sr" });
+    await start();
+    await button("Ћирилица").click();
+    await block("љ").click();
+    await block("а").click();
+    await button("Проверить").click();
+    await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
+    // The server takes both scripts.
+    expect(sent.find((s) => s.call === "answer")!.body["text"]).toBe("lja");
+  });
 });
 
 describe("a phone 360 px wide", () => {
@@ -178,6 +255,80 @@ describe("a phone 360 px wide", () => {
     await button("Дальше").click();
     await expect.element(page.getByRole("heading", { name: "Готово" })).toBeVisible();
     phoneFits();
+  });
+});
+
+describe("a phone 360 px wide, with long words to build and write", () => {
+  it("has no sideways scroll", async () => {
+    await page.viewport(360, 800);
+    const word = "Aufenthaltsgenehmigungsbehörde";
+    api({
+      tasks: [
+        { ...GAP, before: "Die ", options: [word, "Stadt"] },
+        { ...SENTENCE, blocks: [word, "die"] },
+        { ...WRITE, translation: "разрешительный".repeat(3) },
+        { ...LETTERS, letters: [...word] },
+      ],
+      verdicts: BUILT,
+    });
+    open();
+    await start();
+    await expect.element(block(word)).toBeVisible();
+    phoneFits();
+
+    await block("Stadt").click();
+    await button("Дальше").click();
+    await block(word).click();
+    await expect.element(button("Проверить")).toBeVisible();
+    phoneFits();
+
+    await button("Проверить").click();
+    await button("Дальше").click();
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill(word);
+    phoneFits();
+
+    await button("Проверить").click();
+    await button("Дальше").click();
+    // Thirty letters and their places wrap.
+    await block("f").click();
+    phoneFits();
+  });
+});
+
+describe("the layout of the start screen", () => {
+  /** Where the elements of the bar of the words start, from the left. */
+  const lefts = (selector: string) =>
+    [...document.querySelectorAll(`[data-slot="share-bar"] ${selector}`)].map((element) =>
+      Math.round(element.getBoundingClientRect().left),
+    );
+
+  it("has the steps of the three cards at the same height", async () => {
+    open();
+    await expect.element(button(/^60 минут/)).toBeVisible();
+    const tops = page
+      .getByText("Вспомнить слова")
+      .elements()
+      .map((element) => element.getBoundingClientRect().top);
+    expect(tops).toHaveLength(3);
+    expect(new Set(tops).size).toBe(1);
+  });
+
+  it("puts each number of the words under the start of its part of the bar", async () => {
+    open();
+    await expect.element(button(/^60 минут/)).toBeVisible();
+    await expect.poll(() => lefts("li")).toEqual(lefts("[aria-hidden] > div"));
+    expect(new Set(lefts("li")).size).toBe(3);
+  });
+
+  it.each([
+    ["on a phone", 360, TRAINER_START.levels],
+    ["when a part is too narrow for its words", 1280, { recognise: 40, build: 3, write: 2 }],
+  ])("puts the numbers one under another %s", async (_, width, levels) => {
+    await page.viewport(width, 800);
+    open({ levels });
+    await expect.element(button(/^60 минут/)).toBeVisible();
+    await expect.poll(() => new Set(lefts("li")).size).toBe(1);
+    expect(lefts("li")).toHaveLength(3);
   });
 });
 
@@ -225,6 +376,49 @@ describe("pictures", () => {
     await button(/^одеяло/).click();
     await parkPointer();
     await matchScreen("trainer-pairs-phone", undefined, 360);
+  });
+
+  it("of «Слово из букв»", async () => {
+    api({ tasks: [LETTERS] });
+    open();
+    await start();
+    await block("g").click();
+    await block("a").click();
+    await parkPointer();
+    await matchScreen("trainer-letters");
+  });
+
+  it("of a wrong word in «Пропуск в предложении»", async () => {
+    api({
+      tasks: [{ ...GAP, number: 1 }],
+      verdicts: [{ correct: false, rightAnswers: [{ word: "como", translation: "есть" }] }],
+    });
+    open();
+    await start();
+    await block("bebo").click();
+    await expect.element(button("Дальше")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-gap-wrong");
+  });
+
+  it("of «Собери предложение» on a phone", async () => {
+    await page.viewport(360, 800);
+    api({ tasks: [{ ...SENTENCE, number: 1 }] });
+    open();
+    await start();
+    await block("Yo").click();
+    await block("como").click();
+    await parkPointer();
+    await matchScreen("trainer-sentence-phone", undefined, 360);
+  });
+
+  it("of «Напиши слово»", async () => {
+    api({ tasks: [{ ...WRITE, number: 1 }] });
+    open();
+    await start();
+    await expect.element(button("Проверить")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-write");
   });
 
   it("of the result", async () => {

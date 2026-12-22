@@ -157,11 +157,24 @@ model WorkoutPlan {
   steps: WorkoutStep[];
 }
 
+/** How many words of the Dictionary are at each level. */
+model WordLevels {
+  /** The Learner recognises the word. A word with no right answer yet is here. */
+  recognise: int32;
+
+  /** The Learner builds the word from parts. */
+  build: int32;
+
+  /** The Learner writes the word. */
+  write: int32;
+}
+
 model TrainerStart {
   /** The words of the Dictionary are enough for at least one task. */
   ready: boolean;
 
   plans: WorkoutPlan[];
+  levels: WordLevels;
 }
 
 model StartWorkoutRequest {
@@ -209,10 +222,56 @@ model TrueFalseTask {
   translation: string;
 }
 
+/** «Слово из букв»: a translation and the letters of the word, mixed. */
+model LettersTask {
+  kind: "letters";
+  number: int32;
+  translation: string;
+
+  // Without the article. In Serbian, «lj», «nj» and «dž» are one letter each.
+  letters: TargetText[];
+}
+
+/** «Пропуск в предложении»: a sentence without the word, and words to choose from. */
+model GapTask {
+  kind: "gap";
+  number: int32;
+
+  // The sentence before and after the gap.
+  before: TargetText;
+  after: TargetText;
+
+  options: TargetText[];
+
+  /** The translation of the sentence; of the word when the sentence has none. */
+  translation: string;
+}
+
+/** «Собери предложение»: a translation and the words of the sentence, mixed. */
+model SentenceTask {
+  kind: "sentence";
+  number: int32;
+  translation: string;
+
+  // Can hold one word that the sentence does not have.
+  blocks: TargetText[];
+}
+
+/** «Напиши слово»: a translation; the Learner writes the word. */
+model WriteTask {
+  kind: "write";
+  number: int32;
+  translation: string;
+}
+
 union WorkoutTask {
   ChoiceTask,
   PairsTask,
   TrueFalseTask,
+  LettersTask,
+  GapTask,
+  SentenceTask,
+  WriteTask,
 }
 
 model NextTaskRequest {
@@ -231,7 +290,9 @@ model AnswerRequest {
   /** The number of the task. */
   number: int32;
 
-  /** «Выбор перевода»: the translation the Learner chose. */
+  /**
+   * «Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word.
+   */
   choice?: string;
 
   /** «Найди пары»: the translation the Learner gave each word, in the order of the words. */
@@ -239,6 +300,13 @@ model AnswerRequest {
 
   /** «Верно или нет»: what the Learner said. */
   isTrue?: boolean;
+
+  /**
+   * What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
+   * «Собери предложение».
+   */
+  @maxLength(1000)
+  text?: string;
 
   /** Seconds the session screen was visible from the start of the session. */
   @minValue(0)
@@ -255,7 +323,9 @@ model RightAnswer {
 model AnswerVerdict {
   correct: boolean;
 
-  /** The words of the task with their right translations. */
+  /**
+   * The words of the task with their right translations; for «Собери предложение», the sentence.
+   */
   rightAnswers: RightAnswer[];
 }
 
@@ -268,6 +338,9 @@ model WorkoutResult {
 
   /** The tasks answered right at the first try. */
   rightFirst: int32;
+
+  /** The words that reached the writing level in this session. */
+  written: int32;
 }
 
 /** Each operation reads only a Profile of the signed-in Learner. */

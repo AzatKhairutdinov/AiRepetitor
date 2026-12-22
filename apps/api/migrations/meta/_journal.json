@@ -176,6 +176,13 @@
       "when": 1797968372726,
       "tag": "0024_faithful_bastion",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1797974495764,
+      "tag": "0025_clumsy_liz_osborn",
+      "breakpoints": true
     }
   ]
 }

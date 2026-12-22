@@ -54,6 +54,14 @@ describe("PageHeader", () => {
   it("leaves out the description and the actions when it has none", () => {
     expect(html(<PageHeader title="Материалы" />)).not.toContain("<p");
   });
+
+  it("has a larger title and description for a screen that asks a question", () => {
+    const usual = html(<PageHeader title="Сколько?" description="Выберите" />);
+    const large = html(<PageHeader size="large" title="Сколько?" description="Выберите" />);
+    expect(usual).not.toContain("text-xl");
+    expect(large).toContain("md:text-5xl");
+    expect(large).toContain("text-xl");
+  });
 });
 
 describe("Section", () => {

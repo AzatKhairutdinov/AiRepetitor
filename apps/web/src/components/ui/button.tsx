@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils.ts";
 import { glassClass } from "../kit/glass.tsx";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-transparent text-sm font-medium whitespace-nowrap transition-colors [font:inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-transparent text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -19,15 +19,26 @@ const buttonVariants = cva(
         glass: cn(glassClass, "text-foreground hover:bg-glass-strong"),
         link: "bg-transparent text-primary underline underline-offset-4 hover:no-underline",
       },
+      // Tailwind has no base reset here, so a button takes the font of the page by `[font:inherit]`.
+      // It also wins over a text size and a weight, so a size with its own takes only the family.
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-8 px-3",
-        lg: "h-11 px-6",
-        icon: "size-10",
+        default: "h-10 px-4 py-2 [font:inherit]",
+        sm: "h-8 px-3 [font:inherit]",
+        lg: "h-11 px-6 [font:inherit]",
+        icon: "size-10 [font:inherit]",
         // A choice with a name of any length: a long one wraps instead of pushing the page wide.
-        tag: "h-auto min-h-10 max-w-full shrink px-4 py-2 whitespace-normal wrap-break-word",
-        // A large choice with a title, a text and a list, e.g. a time of «Тренажёр».
-        card: "h-full w-full min-w-0 shrink flex-col items-start justify-start gap-2 rounded-panel p-5 text-left whitespace-normal wrap-break-word",
+        tag: "h-auto min-h-10 max-w-full shrink px-4 py-2 whitespace-normal wrap-break-word [font:inherit]",
+        // The action of a task or of its result.
+        xl: "h-13 px-8 text-lg font-semibold [font-family:inherit]",
+        // One of the answers of a task: a long one wraps.
+        choice:
+          "h-auto min-h-11 max-w-full min-w-0 shrink px-5 py-2 text-base font-semibold whitespace-normal wrap-break-word [font-family:inherit]",
+        // One letter of a word that the Learner builds.
+        letter:
+          "h-auto min-h-12 min-w-11 rounded-xl px-2 py-2 text-xl font-bold [font-family:inherit]",
+        // A large choice with a number, a title, a text and a list, e.g. a time of «Тренажёр». In a grid
+        // with `row-span-4 grid-rows-subgrid` around it, the four stand level with those of its neighbours.
+        card: "row-span-4 grid h-full w-full min-w-0 shrink grid-cols-1 grid-rows-subgrid items-start justify-stretch gap-3 rounded-panel px-6 pt-8 pb-6 text-left whitespace-normal wrap-break-word [font:inherit] md:px-8",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

@@ -1083,7 +1083,7 @@ components:
           description: The number of the task.
         choice:
           type: string
-          description: '«Выбор перевода»: the translation the Learner chose.'
+          description: '«Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word.'
         pairs:
           type: array
           items:
@@ -1092,6 +1092,12 @@ components:
         isTrue:
           type: boolean
           description: '«Верно или нет»: what the Learner said.'
+        text:
+          type: string
+          maxLength: 1000
+          description: |-
+            What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
+            «Собери предложение».
         activeSeconds:
           type: integer
           format: int32
@@ -1110,7 +1116,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RightAnswer'
-          description: The words of the task with their right translations.
+          description: The words of the task with their right translations; for «Собери предложение», the sentence.
     AsrProvider:
       type: string
       enum:
@@ -1486,6 +1492,35 @@ components:
       properties:
         message:
           type: string
+    GapTask:
+      type: object
+      required:
+        - kind
+        - number
+        - before
+        - after
+        - options
+        - translation
+      properties:
+        kind:
+          type: string
+          enum:
+            - gap
+        number:
+          type: integer
+          format: int32
+        before:
+          $ref: '#/components/schemas/TargetText'
+        after:
+          $ref: '#/components/schemas/TargetText'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+          description: The translation of the sentence; of the word when the sentence has none.
+      description: '«Пропуск в предложении»: a sentence without the word, and words to choose from.'
     Health:
       type: object
       required:
@@ -1535,6 +1570,28 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Language'
+    LettersTask:
+      type: object
+      required:
+        - kind
+        - number
+        - translation
+        - letters
+      properties:
+        kind:
+          type: string
+          enum:
+            - letters
+        number:
+          type: integer
+          format: int32
+        translation:
+          type: string
+        letters:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+      description: '«Слово из букв»: a translation and the letters of the word, mixed.'
     Material:
       type: object
       required:
@@ -1947,6 +2004,28 @@ components:
             type: string
           description: Template phrases for the code check; the API drops empty ones, lower-cases them and removes repeats.
       description: The text standards to save as the next revision.
+    SentenceTask:
+      type: object
+      required:
+        - kind
+        - number
+        - translation
+        - blocks
+      properties:
+        kind:
+          type: string
+          enum:
+            - sentence
+        number:
+          type: integer
+          format: int32
+        translation:
+          type: string
+        blocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+      description: '«Собери предложение»: a translation and the words of the sentence, mixed.'
     SignUploadRequest:
       type: object
       required:
@@ -2600,6 +2679,7 @@ components:
       required:
         - ready
         - plans
+        - levels
       properties:
         ready:
           type: boolean
@@ -2608,6 +2688,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WorkoutPlan'
+        levels:
+          $ref: '#/components/schemas/WordLevels'
     TrueFalseTask:
       type: object
       required:
@@ -2651,6 +2733,26 @@ components:
         - complete
         - abort
       description: The call of an upload in parts that the browser asks the API to sign.
+    WordLevels:
+      type: object
+      required:
+        - recognise
+        - build
+        - write
+      properties:
+        recognise:
+          type: integer
+          format: int32
+          description: The Learner recognises the word. A word with no right answer yet is here.
+        build:
+          type: integer
+          format: int32
+          description: The Learner builds the word from parts.
+        write:
+          type: integer
+          format: int32
+          description: The Learner writes the word.
+      description: How many words of the Dictionary are at each level.
     WorkerJob:
       type: object
       required:
@@ -2748,6 +2850,7 @@ components:
         - minutes
         - tasks
         - rightFirst
+        - written
       properties:
         minutes:
           type: integer
@@ -2761,6 +2864,10 @@ components:
           type: integer
           format: int32
           description: The tasks answered right at the first try.
+        written:
+          type: integer
+          format: int32
+          description: The words that reached the writing level in this session.
     WorkoutStep:
       type: object
       required:
@@ -2786,6 +2893,10 @@ components:
         - $ref: '#/components/schemas/ChoiceTask'
         - $ref: '#/components/schemas/PairsTask'
         - $ref: '#/components/schemas/TrueFalseTask'
+        - $ref: '#/components/schemas/LettersTask'
+        - $ref: '#/components/schemas/GapTask'
+        - $ref: '#/components/schemas/SentenceTask'
+        - $ref: '#/components/schemas/WriteTask'
     WriteLink:
       type: object
       required:
@@ -2800,3 +2911,20 @@ components:
             type: string
           description: Headers the PUT must carry.
       description: A signed link to PUT one object.
+    WriteTask:
+      type: object
+      required:
+        - kind
+        - number
+        - translation
+      properties:
+        kind:
+          type: string
+          enum:
+            - write
+        number:
+          type: integer
+          format: int32
+        translation:
+          type: string
+      description: '«Напиши слово»: a translation; the Learner writes the word.'
