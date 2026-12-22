@@ -18,7 +18,7 @@ import { type MaterialInput, ask, digestRules, fill, loadInput, sourcesBlock } f
  * Room for a 1200-word Digest (or a Textbook edit) in JSON plus the model's reasoning. On «Урок 1»
  * a Digest took 10.8k tokens, and revisions of it ran past 12k and came back cut off.
  */
-const TUTOR_MAX_TOKENS = 32_000;
+export const TUTOR_MAX_TOKENS = 32_000;
 
 /** Tries after an answer outside the schema, each with what was wrong; then the step fails. */
 const SCHEMA_RETRIES = 2;

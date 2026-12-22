@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { createAuth } from "./scopes/auth/index.ts";
 import type { Env } from "./shared/env.ts";
 import { workerOnly } from "./scopes/extraction/index.ts";
-import { lookForProcessingToResume } from "./scopes/orchestration/index.ts";
+import { lookForOneTimeJobs, lookForProcessingToResume } from "./scopes/orchestration/index.ts";
 import { localStorageRoutes } from "./shared/storage.ts";
 import { teamOnly } from "./scopes/teamAccess/index.ts";
 
@@ -11,12 +11,17 @@ const app = new Hono<{ Bindings: Env }>();
 
 // A restart kills the Workflow runs that were working. The first request after the start, and then
 // a request every 5 minutes at most, looks for their Materials and starts their Processing again
-// from the saved result. Workers have no start hook; an app that serves a page has started.
+// from the saved result. The same requests start the one-time jobs on data from before an update.
+// Workers have no start hook; an app that serves a page has started.
 app.use(async (c, next) => {
-  const started = c.env?.PROCESSING ? lookForProcessingToResume(c.env) : null;
-  if (started) {
+  const looks = [
+    c.env?.PROCESSING ? lookForProcessingToResume(c.env) : null,
+    c.env?.ONE_TIME_JOBS ? lookForOneTimeJobs(c.env) : null,
+  ];
+  for (const look of looks) {
+    if (!look) continue;
     try {
-      c.executionCtx.waitUntil(started);
+      c.executionCtx.waitUntil(look);
     } catch {
       // Without an execution context (Node tests) the promise runs on its own.
     }

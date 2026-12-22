@@ -21,6 +21,7 @@ import { saveMaterialFlow } from "../observability/index.ts";
 import { reconcileSources, sourcesToRetry } from "../extraction/index.ts";
 import { finishTextbookEdit } from "./queue.ts";
 import { endRun, runStatus, runStatusEnded, startResumedRun } from "./runs.ts";
+import { throttledLook } from "./throttle.ts";
 
 type Saved = PersistedFlow<MaterialProcessingContext>;
 
@@ -36,9 +37,6 @@ const STALL_CHECKED = new Set(["digest", "retrying"]);
 
 /** A run in a checked state with no progress for this long is ended, whatever the engine says. */
 const STALL_MINUTES = 30;
-
-/** A request starts a new look at most this often. */
-const LOOK_EVERY_MS = 5 * 60 * 1000;
 
 /**
  * Minutes since the Material's last progress: the newest of the last change of its flow, its last
@@ -284,28 +282,11 @@ export async function recoverProcessing(env: Env): Promise<void> {
   }
 }
 
-let lastLook: number | null = null;
-let looking: Promise<void> | null = null;
-
 /**
- * The look that the first request after a start begins, and later a request every 5 minutes at
- * most: a run that stopped just before a restart looks recent at the first look. Workers have no
- * timer or start hook. Returns the look that began, or null when none did. A look that failed is
- * made again by the next request.
+ * The look for Processing to resume. A run that stopped just before a restart looks recent at the
+ * first look, so later requests look again.
  */
-export function lookForProcessingToResume(env: Env, now = Date.now()): Promise<void> | null {
-  if (looking) return null;
-  // A clock that went back counts as a new time.
-  if (lastLook !== null && now >= lastLook && now - lastLook < LOOK_EVERY_MS) return null;
-  lastLook = now;
-  const started: Promise<void> = recoverProcessing(env)
-    .catch((error) => {
-      console.error("Could not look for Processing to resume", error);
-      lastLook = null;
-    })
-    .finally(() => {
-      looking = null;
-    });
-  looking = started;
-  return started;
-}
+export const lookForProcessingToResume = throttledLook(
+  recoverProcessing,
+  "Could not look for Processing to resume",
+);

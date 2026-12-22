@@ -1,5 +1,6 @@
-// The Workflow class is not exported here: it loads `cloudflare:workers`, which Node tests lack.
-// worker.ts imports it from workflow.ts directly.
+// The Workflow classes are not exported here: they load `cloudflare:workers`, which Node tests
+// lack. worker.ts imports them from workflow.ts directly.
+export { lookForOneTimeJobs } from "./oneTimeJobs.ts";
 export { lookForProcessingToResume, recoverProcessing } from "./recovery.ts";
 export { finishTextbookEdit, startQueuedMaterials, takeTextbookTurn } from "./queue.ts";
 export { runIsAlive, startResumedRun } from "./runs.ts";

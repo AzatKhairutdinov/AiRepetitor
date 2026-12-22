@@ -958,6 +958,7 @@ union ModelStep {
   "chat",
   "transcribe",
   "vision",
+  "keyPhrases",
 }
 
 /** Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts. */
