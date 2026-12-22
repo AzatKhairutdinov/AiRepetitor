@@ -2533,9 +2533,9 @@ describe("Словарь", () => {
   const topicsOf = async (learner: Learner, profileId: string) =>
     (
       (await dictionaryOf(learner, profileId)) as {
-        topics: { title: string; words: { id: string }[] }[];
+        topics: { title: string; words: object[] }[];
       }
-    ).topics.map((t) => ({ title: t.title, words: t.words.map(({ id: _, ...rest }) => rest) }));
+    ).topics.map((t) => ({ title: t.title, words: t.words.map((w) => ({ ...w, id: undefined })) }));
 
   const firstWords = edit({
     dictionaryWords: [
