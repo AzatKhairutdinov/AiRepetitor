@@ -15,8 +15,8 @@ import { TextbookView } from "./TextbookView.tsx";
 
 /**
  * The Textbook beside the Digest on the Material card, with the Entries this Material touched
- * open. A narrow column on a wide screen; on a phone a button opens it as a screen of its own.
- * Never printed: the card prints its Digest.
+ * open. A narrow column on a wide screen; on a phone a button opens it as a screen of its own,
+ * above the top menu. Never printed: the card prints its Digest.
  */
 export function TextbookPanel({
   profileId,
@@ -86,7 +86,7 @@ export function TextbookPanel({
           "group min-w-0 flex-[0_1_22rem] self-start sticky top-24 box-border max-h-screen pb-24 overflow-auto border-l border-border pl-4 print:hidden!",
           // A phone: the panel is a screen of its own behind a button.
           shown
-            ? "[@media(max-width:52rem)]:fixed [@media(max-width:52rem)]:inset-0 [@media(max-width:52rem)]:z-20 [@media(max-width:52rem)]:max-h-none [@media(max-width:52rem)]:border-0 [@media(max-width:52rem)]:bg-background [@media(max-width:52rem)]:p-4"
+            ? "[@media(max-width:52rem)]:fixed [@media(max-width:52rem)]:inset-0 [@media(max-width:52rem)]:z-50 [@media(max-width:52rem)]:max-h-none [@media(max-width:52rem)]:border-0 [@media(max-width:52rem)]:bg-background [@media(max-width:52rem)]:p-4"
             : "[@media(max-width:52rem)]:hidden",
         )}
         data-shown={shown || undefined}

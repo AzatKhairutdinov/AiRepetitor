@@ -9,6 +9,7 @@ import { AppShell } from "@/components/kit/app-shell.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { TopMenu } from "@/components/kit/top-menu.tsx";
 import { useStartProfileId } from "@/shared/lastOpened.ts";
+import { lessonsPollInterval } from "@/shared/processing.ts";
 
 /** What the menu shows of the account. */
 interface Account {
@@ -50,8 +51,12 @@ export function ShellRoute({ preloads, useAccount, uploadDialog: UploadDialog }:
   const startId = useStartProfileId(profiles);
   const named = profiles.length === 0 || profiles.some((p) => p.id === profileId);
   const current = (named ? profileId : undefined) ?? startId;
+  // The shell is on every screen with a menu, so it keeps fresh the list that they share.
   const lessonsQuery = useProfileMaterialsListMaterials(current ?? "", {
-    query: { enabled: current !== undefined },
+    query: {
+      enabled: current !== undefined,
+      refetchInterval: (query) => lessonsPollInterval(query.state.data),
+    },
   });
   const lessons = lessonsQuery.data?.status === 200 ? lessonsQuery.data.data.items : [];
 

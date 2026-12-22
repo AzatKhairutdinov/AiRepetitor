@@ -21,9 +21,10 @@ export function ProfileLayout() {
 
   const profile = profileQuery.data?.status === 200 ? profileQuery.data.data : null;
   const materials = materialsQuery.data?.status === 200 ? materialsQuery.data.data.items : [];
+  // A later read of the list that fails leaves the screen on the lessons it has.
   const missing =
     profileQuery.isError ||
-    materialsQuery.isError ||
+    (materialsQuery.isError && !materialsQuery.data) ||
     (profileQuery.data !== undefined && profileQuery.data.status !== 200);
   const { refetch } = materialsQuery;
   const reload = useCallback(() => void refetch(), [refetch]);

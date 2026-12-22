@@ -20,18 +20,13 @@ import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
+import { FINAL_STATUSES, POLL_MS } from "@/shared/processing.ts";
 import { useProfile } from "@/shared/profile.ts";
-import type {
-  Material,
-  MaterialStatus,
-} from "../../../../../libs/contract/src/client/api.schemas.ts";
+import type { Material } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { MATERIAL_STATUS, SOURCE_STATUS, TEXTBOOK_STATUS, materialTitle } from "@/shared/labels.ts";
 import { DigestView } from "../digest/index.ts";
 import { UPLOAD_INTERRUPTED } from "./reasons.ts";
 import { TextbookPanel } from "../textbook/index.ts";
-
-const POLL_MS = 5000;
-const FINAL_STATUSES = new Set<MaterialStatus>(["digestReady", "failed"]);
 
 const TIME = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" });
 
