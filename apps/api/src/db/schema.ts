@@ -483,7 +483,7 @@ export const setting = sqliteTable("setting", {
 });
 
 // --- «Тренажёр»: the sessions of a Profile, their answers and what the Learner knows --------------
-// Only `workout` and `workout_answer` are in use. The other tables are for the next steps.
+// `workout`, `workout_answer` and `word_progress` are in use. The other tables are for the next steps.
 
 /** One session of «Тренажёр». */
 export const workout = sqliteTable(
@@ -525,6 +525,8 @@ export const workoutAnswer = sqliteTable(
     exercise: text("exercise").notNull(),
     correct: integer("correct", { mode: "boolean" }).notNull(),
     hintUsed: integer("hint_used", { mode: "boolean" }).default(false).notNull(),
+    /** This right answer moved the word to the writing level. */
+    reachedWriting: integer("reached_writing", { mode: "boolean" }).default(false).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),
@@ -563,7 +565,8 @@ export const wordProgress = sqliteTable("word_progress", {
   wordId: text("word_id")
     .primaryKey()
     .references(() => dictionaryWord.id, { onDelete: "cascade" }),
-  level: text("level").notNull(),
+  /** «recognise», «build» or «write». A word with no row is at «recognise». */
+  level: text("level", { enum: ["recognise", "build", "write"] }).notNull(),
   /** When the word is due again. */
   dueAt: integer("due_at", { mode: "timestamp_ms" }),
 });

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
-import { latinToCyrillic } from "@/shared/serbian/transliterate.ts";
+import { latinToCyrillic } from "@airepetitor/formats/serbian";
 import type {
   Dictionary,
   LanguageCode,

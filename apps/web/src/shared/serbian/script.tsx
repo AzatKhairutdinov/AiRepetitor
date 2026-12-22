@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button.tsx";
-import { latinToCyrillic } from "./transliterate.ts";
+import { latinToCyrillic } from "@airepetitor/formats/serbian";
 
 type Script = "latin" | "cyrillic";
 const KEY = "airepetitor.serbianScript";

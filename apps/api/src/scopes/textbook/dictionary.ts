@@ -368,8 +368,11 @@ const oldTopicText = (topic: NonNullable<Awaited<ReturnType<typeof readOldTopic>
     ),
   ].join("\n\n");
 
-/** The examples of the Textbook and of the lessons of a Profile: a moved word takes none of them. */
-async function knownExamples(d: DrizzleD1Database, profileId: string): Promise<Set<string>> {
+/** The examples of the Textbook and of the lessons of a Profile: each phrase with its Russian. */
+async function knownExamples(
+  d: DrizzleD1Database,
+  profileId: string,
+): Promise<Map<string, string>> {
   const [entries, digests] = await d.batch([
     d
       .select({ examples: textbookEntry.examples })
@@ -386,7 +389,19 @@ async function knownExamples(d: DrizzleD1Database, profileId: string): Promise<S
     ...entries.flatMap((e) => JSON.parse(e.examples) as DigestExample[]),
     ...digests.flatMap((r) => (JSON.parse(r.digest) as Digest).blocks.flatMap((b) => b.examples)),
   ];
-  return new Set(examples.map((x) => phrase(x.target)));
+  return new Map(examples.map((x) => [phrase(x.target), x.translation]));
+}
+
+/**
+ * Finds the Russian of the example of a word: the translation of the same phrase in the Textbook or
+ * in a lesson. A phrase that stands there only inside a text has none.
+ */
+export async function exampleTranslations(
+  d: DrizzleD1Database,
+  profileId: string,
+): Promise<(example: string) => string | undefined> {
+  const known = await knownExamples(d, profileId);
+  return (example) => known.get(phrase(example));
 }
 
 /**

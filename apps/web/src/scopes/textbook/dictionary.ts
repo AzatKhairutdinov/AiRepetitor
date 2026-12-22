@@ -1,5 +1,5 @@
 // The order and the search of «Словарь»: plain functions, so their tests need no browser.
-import { latinToCyrillic } from "@/shared/serbian/transliterate.ts";
+import { latinToCyrillic } from "@airepetitor/formats/serbian";
 import type {
   Dictionary,
   DictionaryWord,

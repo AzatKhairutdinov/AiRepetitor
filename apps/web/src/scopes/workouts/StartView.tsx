@@ -1,10 +1,12 @@
-// The start screen of «Тренажёр»: the question, the three times with their steps and three notes.
+// The start screen of «Тренажёр»: the question, the three times with their steps, how well the words
+// stuck and three notes.
 import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { PageHeader } from "@/components/kit/page-header.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import type {
   TrainerStart,
+  WordLevels,
   WorkoutMinutes,
   WorkoutStepName,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
@@ -45,9 +47,64 @@ const NOTES = [
   },
 ];
 
+const LEVEL_NAMES: Record<keyof WordLevels, string> = {
+  recognise: "узнаёте",
+  build: "собираете по частям",
+  write: "пишете сами",
+};
+const levelClasses: Record<keyof WordLevels, string> = {
+  recognise: "fill-primary/30",
+  build: "fill-primary/60",
+  write: "fill-primary",
+};
+/** The levels from the first to the last. */
+const LEVELS = ["recognise", "build", "write"] as const;
+
+/** «Как закрепились ваши слова»: a bar of the words at each level, with their numbers. */
+function Levels({ levels }: { levels: WordLevels }) {
+  const total = LEVELS.reduce((sum, level) => sum + levels[level], 0);
+  const share = (level: keyof WordLevels) => (levels[level] / total) * 100;
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <Text as="h2" variant="subheading">
+        Как закрепились ваши слова
+      </Text>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 100 1"
+        preserveAspectRatio="none"
+        className="h-3 w-full rounded-full"
+      >
+        {LEVELS.map((level, i) => (
+          <rect
+            key={level}
+            x={LEVELS.slice(0, i).reduce((sum, before) => sum + share(before), 0)}
+            width={share(level)}
+            height="1"
+            className={levelClasses[level]}
+          />
+        ))}
+      </svg>
+      <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
+        {LEVELS.map((level) => (
+          <li key={level} className="flex items-center gap-2">
+            <svg aria-hidden="true" viewBox="0 0 1 1" className="size-3 shrink-0 rounded-sm">
+              <rect width="1" height="1" className={levelClasses[level]} />
+            </svg>
+            <Text as="span" variant="small">
+              {levels[level]} {LEVEL_NAMES[level]}
+            </Text>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function StartView({
   ready,
   plans,
+  levels,
   problem,
   onPick,
   onUpload,
@@ -108,6 +165,7 @@ export function StartView({
           }
         />
       )}
+      {ready && <Levels levels={levels} />}
       <div className="grid gap-4 md:grid-cols-3">
         {NOTES.map((note) => (
           <div key={note.title} className="flex min-w-0 flex-col gap-1">

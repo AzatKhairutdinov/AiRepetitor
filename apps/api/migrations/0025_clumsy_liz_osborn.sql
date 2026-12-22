@@ -1,0 +1,1 @@
+ALTER TABLE `workout_answer` ADD `reached_writing` integer DEFAULT false NOT NULL;

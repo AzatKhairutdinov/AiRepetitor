@@ -20,6 +20,10 @@ export const resultText = ({ tasks, minutes, rightFirst }: WorkoutResult) =>
   `${counted(tasks, "задание", "задания", "заданий")} за ${counted(minutes, "минуту", "минуты", "минут")}. ` +
   `${counted(rightFirst, "верное", "верных", "верных")} с первого раза.`;
 
+/** «4 слова вы теперь пишете сами.» */
+export const writtenText = (written: number) =>
+  `${counted(written, "слово", "слова", "слов")} вы теперь пишете сами.`;
+
 export function ResultView({ result, onAgain, onLeave }: Actions & { result: WorkoutResult }) {
   return (
     <Card className="items-center p-6 text-center">
@@ -27,6 +31,7 @@ export function ResultView({ result, onAgain, onLeave }: Actions & { result: Wor
         Готово
       </Text>
       <Text>{resultText(result)}</Text>
+      {result.written > 0 && <Text>{writtenText(result.written)}</Text>}
       <div className="flex flex-wrap justify-center gap-3">
         <Button type="button" onClick={onAgain}>
           Ещё 10 минут

@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card.tsx";
 import { Progress } from "@/components/ui/progress.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
-import { latinToCyrillic } from "@/shared/serbian/transliterate.ts";
+import { latinToCyrillic } from "@airepetitor/formats/serbian";
 import type {
   AnswerVerdict,
   LanguageCode,
@@ -16,7 +16,8 @@ import type {
 import { useSessionClock } from "./clock.ts";
 import { FAILED, Failure, NO_LINK, type Problem } from "./Failure.tsx";
 import { ResultScreen } from "./ResultView.tsx";
-import { type Answer, TaskView, Verdict } from "./TaskView.tsx";
+import type { Answer } from "./task.tsx";
+import { TaskView, Verdict } from "./TaskView.tsx";
 
 /** Sending a task request or an answer twice does no harm, so a lost one is sent again. */
 export const SEND_AGAIN = { mutation: { retry: 2, networkMode: "always" } } as const;

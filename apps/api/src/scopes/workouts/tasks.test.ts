@@ -2,19 +2,40 @@ import { describe, expect, it } from "vitest";
 import {
   type Asked,
   type BuiltTask,
+  type Level,
+  type Step,
   type Word,
   buildTask,
-  canBuildTask,
+  plain,
   wording,
 } from "./tasks.ts";
 
+const word = (id: string, article: string, bare: string, translation: string): Word => ({
+  id,
+  word: article ? `${article} ${bare}` : bare,
+  bare,
+  translation,
+  level: "recognise",
+});
+
 const WORDS: Word[] = [
-  { id: "1", word: "la manta", translation: "одеяло; плед" },
-  { id: "2", word: "la sábana", translation: "простыня" },
-  { id: "3", word: "el edredón", translation: "пуховое одеяло" },
-  { id: "4", word: "la almohada", translation: "подушка" },
-  { id: "5", word: "arreglar", translation: "чинить" },
+  word("1", "la", "manta", "одеяло; плед"),
+  word("2", "la", "sábana", "простыня"),
+  word("3", "el", "edredón", "пуховое одеяло"),
+  word("4", "la", "almohada", "подушка"),
+  word("5", "", "arreglar", "чинить"),
 ];
+
+/** The words with examples: the fourth one has no sentence around it, the fifth no Russian. */
+const PHRASES: Word[] = [
+  { ...WORDS[0]!, example: "La manta es suave.", exampleTranslation: "Одеяло мягкое." },
+  { ...WORDS[1]!, example: "Cambio la sábana.", exampleTranslation: "Я меняю простыню." },
+  WORDS[2]!,
+  { ...WORDS[3]!, example: "almohada", exampleTranslation: "подушка" },
+  { ...WORDS[4]!, example: "Voy a arreglar la cama." },
+];
+
+const at = (words: readonly Word[], level: Level) => words.map((w) => ({ ...w, level }));
 
 /** The same numbers in every run. */
 function seeded(seed: number) {
@@ -22,13 +43,18 @@ function seeded(seed: number) {
   return () => (s = (s * 48_271) % 2_147_483_647) / 2_147_483_647;
 }
 
-/** A whole session: each task gets its answer before the next one. */
-function session(words: Word[], length: number, seed = 7): BuiltTask[] {
+/** A whole step of a session: each task gets its answer before the next one. */
+function session(
+  words: readonly Word[],
+  length: number,
+  { step = "recallWords" as Step, seed = 7, language = "es" } = {},
+): BuiltTask[] {
   const random = seeded(seed);
   const asked: Asked[] = [];
   const tasks: BuiltTask[] = [];
   for (let number = 1; number <= length; number++) {
-    const built = buildTask({ words, asked, previous: tasks.at(-1), number, random });
+    const previous = tasks.at(-1);
+    const built = buildTask({ words, asked, previous, step, language, number, random });
     if (!built) break;
     tasks.push(built);
     asked.push(...built.wordIds.map((wordId) => ({ wordId, exercise: built.task.kind })));
@@ -37,6 +63,8 @@ function session(words: Word[], length: number, seed = 7): BuiltTask[] {
 }
 
 const kinds = (tasks: BuiltTask[]) => new Set(tasks.map((t) => t.task.kind));
+const askedIn = (tasks: BuiltTask[]): Asked[] =>
+  tasks.flatMap((t) => t.wordIds.map((wordId) => ({ wordId, exercise: t.task.kind })));
 const translationOf = (words: Word[], shown: string) =>
   words.find((w) => w.word === shown)!.translation;
 
@@ -51,11 +79,13 @@ describe("tasks of a session", () => {
 
   it("gives the words again, never with the same wording twice in a row", () => {
     for (let seed = 1; seed <= 50; seed++) {
-      for (const words of [WORDS.slice(0, 2), WORDS.slice(0, 3), WORDS]) {
-        const tasks = session(words, 40, seed);
-        expect(tasks).toHaveLength(40);
-        for (let i = 1; i < tasks.length; i++)
-          expect(wording(tasks[i]!)).not.toBe(wording(tasks[i - 1]!));
+      for (const words of [WORDS.slice(0, 2), WORDS.slice(0, 3), WORDS, PHRASES]) {
+        for (const step of ["recallWords", "buildPhrase", "writeFromMemory"] as const) {
+          const tasks = session(words, 40, { step, seed });
+          expect(tasks).toHaveLength(40);
+          for (let i = 1; i < tasks.length; i++)
+            expect(wording(tasks[i]!)).not.toBe(wording(tasks[i - 1]!));
+        }
       }
     }
   });
@@ -64,19 +94,101 @@ describe("tasks of a session", () => {
     expect(kinds(session(WORDS.slice(0, 2), 30))).toEqual(new Set(["choice", "trueFalse"]));
   });
 
-  it("makes no task when no two words have different translations", () => {
-    const same = [
-      { id: "1", word: "la casa", translation: "дом" },
-      { id: "2", word: "el hogar", translation: "очаг; Дом" },
-    ];
-    expect(canBuildTask(same)).toBe(false);
-    expect(canBuildTask(WORDS.slice(0, 1))).toBe(false);
-    expect(canBuildTask([])).toBe(false);
-    expect(session(same, 5)).toEqual([]);
+  it("gives «Слово из букв» when no two words have different translations", () => {
+    const same = [word("1", "la", "casa", "дом"), word("2", "el", "hogar", "очаг; Дом")];
+    expect(kinds(session(same, 5))).toEqual(new Set(["letters"]));
+    expect(kinds(session(WORDS.slice(0, 1), 1))).toEqual(new Set(["letters"]));
+    expect(session([], 5)).toEqual([]);
+  });
+
+  it("asks no translation of a word at the writing level", () => {
+    const words = [{ ...WORDS[0]!, level: "write" as const }, ...WORDS.slice(1)];
+    for (const { task, wordIds } of session(words, 60)) {
+      if (task.kind === "pairs" || task.kind === "choice" || task.kind === "trueFalse")
+        expect(wordIds).not.toContain("1");
+    }
+    expect(kinds(session(at(WORDS, "write"), 20))).toEqual(new Set(["letters"]));
+    expect(kinds(session(at(PHRASES, "write"), 20))).toEqual(new Set(["letters", "gap"]));
+  });
+
+  it("takes the words of the first step on to the next one", () => {
+    const recall = session(PHRASES, 2);
+    const next = buildTask({
+      words: PHRASES,
+      asked: askedIn(recall),
+      previous: recall[1],
+      step: "buildPhrase",
+      language: "es",
+      number: 3,
+      random: seeded(1),
+    })!;
+    const before = recall[0]!.wordIds.filter((id) => !recall[1]!.wordIds.includes(id));
+    expect(before).toContain(next.wordIds[0]);
+  });
+
+  it("builds words and sentences, and skips an exercise a word has no data for", () => {
+    const tasks = session(PHRASES, 60, { step: "buildPhrase" });
+    expect(kinds(tasks)).toEqual(new Set(["letters", "gap", "sentence"]));
+    const of = (kind: string) =>
+      new Set(tasks.filter((t) => t.task.kind === kind).map((t) => t.wordIds[0]));
+    expect(of("letters")).toEqual(new Set(["1", "2", "3", "4", "5"]));
+    // No sentence around the fourth word; no example at all for the third.
+    expect(of("gap")).toEqual(new Set(["1", "2", "5"]));
+    // Two words are too few for «Собери предложение», and the fifth example has no Russian.
+    expect(of("sentence")).toEqual(new Set(["1", "2"]));
+
+    for (const { task, accept, shown, right } of tasks) {
+      if (task.kind === "letters") {
+        expect(task.letters.join("")).not.toBe(accept![0]);
+        expect([...task.letters].sort()).toEqual([...accept![0]!].sort());
+      }
+      if (task.kind === "gap") {
+        expect(task.options).toContain(accept![0]);
+        expect(task.options.length).toBeGreaterThan(1);
+        expect(`${task.before}${accept![0]}${task.after}`).toMatch(/^\p{Lu}/u);
+      }
+      if (task.kind === "sentence") {
+        expect(task.translation).toBe(right[0]);
+        const parts = accept![0]!.split(" ");
+        for (const part of parts) expect(task.blocks).toContain(part);
+        // One block of another word is left over.
+        expect(task.blocks).toHaveLength(parts.length + 1);
+        expect(shown[0]).toContain(parts[0]);
+      }
+    }
+  });
+
+  it("asks to write a word, and takes another word with the same translation", () => {
+    const words = [...WORDS, word("6", "el", "cobertor", "плед")];
+    const tasks = session(words, 30, { step: "writeFromMemory" });
+    expect(kinds(tasks)).toEqual(new Set(["write"]));
+    expect(tasks.find((t) => t.wordIds[0] === "1")!.accept!.sort()).toEqual([
+      "el cobertor",
+      "la manta",
+    ]);
+    expect(tasks.find((t) => t.wordIds[0] === "2")!.accept).toEqual(["la sábana"]);
+  });
+
+  it("keeps «lj», «nj» and «dž» of Serbian as one letter", () => {
+    const words = [word("1", "", "ljubav", "любовь")];
+    const [built] = session(words, 1, { language: "sr", step: "buildPhrase" });
+    expect(built!.task).toHaveProperty("kind", "letters");
+    expect([...(built!.task as { letters: string[] }).letters].sort()).toEqual(
+      ["a", "b", "lj", "u", "v"].sort(),
+    );
+  });
+
+  it("does not count capital letters, punctuation around words and extra spaces", () => {
+    expect(plain("  ¿Qué   HORA es? ", "es")).toBe(plain("qué hora es", "es"));
+    expect(plain("l’amico.", "it")).toBe(plain("L'amico", "it"));
+    expect(plain("que", "es")).not.toBe(plain("qué", "es"));
+    // Serbian in either script is the same answer.
+    expect(plain("Ljubav!", "sr")).toBe(plain("љубав", "sr"));
+    expect(plain("voda", "es")).not.toBe(plain("вода", "es"));
   });
 
   it("offers no wrong answer that is also right", () => {
-    const words = [...WORDS, { id: "6", word: "el plumón", translation: "пуховое одеяло; перина" }];
+    const words = [...WORDS, word("6", "el", "plumón", "пуховое одеяло; перина")];
     for (const { task, right } of session(words, 100)) {
       if (task.kind === "choice") {
         const answer = translationOf(words, task.word);

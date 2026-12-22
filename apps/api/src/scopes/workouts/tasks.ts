@@ -1,15 +1,31 @@
-// How code makes the next task of a session from words of the Dictionary: «Выбор перевода»,
-// «Найди пары» and «Верно или нет». No database and no model here.
+// How code makes the next task of a session from words of the Dictionary. Each word step has its own
+// exercises: «Выбор перевода», «Найди пары» and «Верно или нет» in «Вспомнить слова»; «Слово из
+// букв», «Пропуск в предложении» and «Собери предложение» in «Собрать фразу»; «Напиши слово» in
+// «Написать по памяти». No database and no model here.
+import { latinToCyrillic } from "@airepetitor/formats/serbian";
 import type { WorkoutTask } from "../../../../../libs/contract/src/server/api.schemas.ts";
 
 export type Exercise = WorkoutTask["kind"];
 
-/** A word of the Dictionary as a task shows it: with its article. */
+/** How well the Learner knows a word: recognises it, builds it from parts or writes it. */
+export type Level = "recognise" | "build" | "write";
+
+/** A step of a session that has tasks about words. */
+export type Step = "recallWords" | "buildPhrase" | "writeFromMemory";
+
+/** A word of the Dictionary with what the exercises need. */
 export interface Word {
   id: string;
+  /** With its article. */
   word: string;
+  /** Without its article: what the Learner builds from letters or puts into a sentence. */
+  bare: string;
   /** Several translations are joined by «; ». */
   translation: string;
+  level: Level;
+  example?: string;
+  /** The Russian of `example`, when the Textbook or a lesson has it. */
+  exampleTranslation?: string;
 }
 
 /** A task with its right answer. */
@@ -17,8 +33,14 @@ export interface BuiltTask {
   task: WorkoutTask;
   /** The words the task asks about, in the order of the task. */
   wordIds: string[];
-  /** The right translation of each of these words. */
+  /** The Russian of each right answer: the translation of the word, or of its sentence. */
   right: string[];
+  /** The foreign text of each right answer, as the verdict shows it. */
+  shown: string[];
+  /** The right texts of a task that the Learner answers with a text. */
+  accept?: string[];
+  /** The level of each word when the task was made. */
+  levels: Level[];
 }
 
 /** One word of one answered task of the session. */
@@ -27,11 +49,27 @@ export interface Asked {
   exercise: Exercise;
 }
 
-const ORDER: readonly Exercise[] = ["choice", "pairs", "trueFalse"];
+/** The exercises where the Learner chooses a translation. A word the Learner writes gets none. */
+const CHOOSE: readonly Exercise[] = ["choice", "pairs", "trueFalse"];
+const BUILD: readonly Exercise[] = ["letters", "gap", "sentence"];
+const WRITE: readonly Exercise[] = ["write"];
+/**
+ * The exercises a step gives, the first group first. A later group fills the time when the words have
+ * nothing for an earlier one.
+ */
+const GROUPS: Record<Step, readonly (readonly Exercise[])[]> = {
+  recallWords: [CHOOSE, ["letters", "gap"], WRITE],
+  buildPhrase: [BUILD, WRITE, CHOOSE],
+  writeFromMemory: [WRITE, ["letters", "gap"], CHOOSE],
+};
 /** Words of one «Найди пары». */
 const PAIRS = 3;
 /** Translations of one «Выбор перевода», the right one among them. */
 const OPTIONS = 4;
+/** Words of one «Пропуск в предложении», the right one among them. */
+const GAP_OPTIONS = 3;
+/** Punctuation that stands before or after a word. */
+const MARK = /[¿¡«»"“”„().…,;:!?—–-]/u;
 
 export function shuffled<T>(items: readonly T[], random: () => number): T[] {
   const out = [...items];
@@ -40,6 +78,32 @@ export function shuffled<T>(items: readonly T[], random: () => number): T[] {
     [out[i], out[j]] = [out[j]!, out[i]!];
   }
   return out;
+}
+
+/** The parts of an answer in a new order, never the order they already have. */
+function mixed(items: readonly string[], random: () => number): string[] {
+  const out = shuffled(items, random);
+  return out.join(" ") === items.join(" ") ? [...out.slice(1), out[0]!] : out;
+}
+
+/** A word of a text without the punctuation around it. */
+function unmarked(token: string): string {
+  let start = 0;
+  let end = token.length;
+  while (start < end && MARK.test(token[start]!)) start++;
+  while (end > start && MARK.test(token[end - 1]!)) end--;
+  return token.slice(start, end);
+}
+
+const tokens = (text: string) => text.normalize("NFC").split(/\s+/).map(unmarked).filter(Boolean);
+
+/**
+ * A text as two answers are compared: capital letters, punctuation around words and extra spaces do
+ * not count. Serbian is compared in Cyrillic, so an answer in either script is right.
+ */
+export function plain(text: string, language: string): string {
+  const clean = tokens(text).join(" ").toLowerCase().replaceAll("’", "'");
+  return language === "sr" ? latinToCyrillic(clean) : clean;
 }
 
 const variants = (translation: string) =>
@@ -64,76 +128,206 @@ function companions(target: Ready, words: readonly Ready[], count: number): Read
   return picked;
 }
 
-const ready = (words: readonly Word[]): Ready[] =>
-  words.map((w) => ({ ...w, means: new Set(variants(w.translation)) }));
-
-/** A task needs a second word with another translation: a wrong answer to offer. */
-export function canBuildTask(words: readonly Word[]): boolean {
-  const all = ready(words);
-  return all.some((a) => companions(a, all, 1).length > 0);
-}
-
-/** What the Learner reads in a task. Two tasks with the same wording never follow each other. */
+/** What the Learner reads in a task. Two tasks with the same wording do not follow each other. */
 export function wording({ task, wordIds }: Pick<BuiltTask, "task" | "wordIds">): string {
   if (task.kind === "pairs") return `pairs:${[...wordIds].sort().join()}`;
-  if (task.kind === "choice") return `choice:${wordIds[0]}`;
-  return `trueFalse:${wordIds[0]}:${task.translation}`;
+  if (task.kind === "trueFalse") return `trueFalse:${wordIds[0]}:${task.translation}`;
+  return `${task.kind}:${wordIds[0]}`;
 }
 
-/** The task of one exercise about `target`, or null when the words are not enough for it. */
-function exerciseTask(
-  exercise: Exercise,
-  number: number,
-  target: Ready,
-  queue: readonly Ready[],
-  random: () => number,
+/** What one exercise needs to make a task about `target`. */
+interface Draft {
+  target: Ready;
+  number: number;
+  queue: readonly Ready[];
+  language: string;
+  random: () => number;
+}
+
+/** A task about these words, each with its own right answer unless `answer` says otherwise. */
+const built = (task: WorkoutTask, words: Ready[], answer: Partial<BuiltTask> = {}): BuiltTask => ({
+  task,
+  wordIds: words.map((w) => w.id),
+  right: words.map((w) => w.translation),
+  shown: words.map((w) => w.word),
+  levels: words.map((w) => w.level),
+  ...answer,
+});
+
+function pairsTask({ target, number, queue, random }: Draft): BuiltTask | null {
+  const choosable = queue.filter((w) => w.level !== "write");
+  const others = companions(target, choosable, PAIRS - 1);
+  if (others.length < PAIRS - 1) return null;
+  const words = shuffled([target, ...others], random);
+  return built(
+    {
+      kind: "pairs",
+      number,
+      words: words.map((w) => w.word),
+      translations: shuffled(
+        words.map((w) => w.translation),
+        random,
+      ),
+    },
+    words,
+  );
+}
+
+/** «Выбор перевода» or «Верно или нет»: both need a wrong translation to offer. */
+function translationTask(
+  kind: "choice" | "trueFalse",
+  { target, number, queue, random }: Draft,
 ): BuiltTask | null {
-  const built = (task: WorkoutTask, words: Ready[]) => ({
-    task,
-    wordIds: words.map((w) => w.id),
-    right: words.map((w) => w.translation),
-  });
-  if (exercise === "pairs") {
-    const others = companions(target, queue, PAIRS - 1);
-    if (others.length < PAIRS - 1) return null;
-    const words = shuffled([target, ...others], random);
-    return built(
-      {
-        kind: "pairs",
-        number,
-        words: words.map((w) => w.word),
-        translations: shuffled(
-          words.map((w) => w.translation),
-          random,
-        ),
-      },
-      words,
-    );
-  }
   const wrong = companions(target, shuffled(queue, random), OPTIONS - 1);
   if (wrong.length === 0) return null;
-  if (exercise === "choice") {
+  if (kind === "choice") {
     const options = shuffled(
       [target, ...wrong].map((w) => w.translation),
       random,
     );
-    return built({ kind: "choice", number, word: target.word, options }, [target]);
+    return built({ kind, number, word: target.word, options }, [target]);
   }
   const shown = random() < 0.5 ? target : wrong[0]!;
-  return built({ kind: "trueFalse", number, word: target.word, translation: shown.translation }, [
-    target,
-  ]);
+  return built({ kind, number, word: target.word, translation: shown.translation }, [target]);
+}
+
+/** «Слово из букв», for a word of one part. «lj», «nj» and «dž» of Serbian are one letter each. */
+function lettersTask({ target, number, language, random }: Draft): BuiltTask | null {
+  const bare = target.bare.normalize("NFC");
+  if (!/^[\p{L}\p{M}'’-]+$/u.test(bare)) return null;
+  const letters = language === "sr" ? (bare.match(/dž|lj|nj|./giu) ?? []) : Array.from(bare);
+  if (letters.length < 2) return null;
+  return built(
+    { kind: "letters", number, translation: target.translation, letters: mixed(letters, random) },
+    [target],
+    { accept: [bare] },
+  );
+}
+
+/** «Пропуск в предложении», for a word that stands in its example as it is in the Dictionary. */
+function gapTask({ target, number, queue, random }: Draft): BuiltTask | null {
+  const example = target.example?.normalize("NFC");
+  if (!example) return null;
+  const bare = target.bare.normalize("NFC");
+  const escaped = bare.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const found = new RegExp(
+    `(?<![\\p{L}\\p{M}\\p{N}])${escaped}(?![\\p{L}\\p{M}\\p{N}])`,
+    "iu",
+  ).exec(example);
+  if (!found) return null;
+  const before = example.slice(0, found.index);
+  const after = example.slice(found.index + found[0].length);
+  if (tokens(`${before} ${after}`).length === 0) return null;
+  const lower = example.toLowerCase();
+  const others = shuffled(queue, random).filter((w) => !lower.includes(w.bare.toLowerCase()));
+  const wrong = companions(target, others, GAP_OPTIONS - 1);
+  if (wrong.length === 0) return null;
+  const options = shuffled([bare, ...wrong.map((w) => w.bare)], random);
+  const translation = target.exampleTranslation ?? target.translation;
+  return built({ kind: "gap", number, before, after, options, translation }, [target], {
+    accept: [bare],
+    shown: [bare],
+  });
 }
 
 /**
- * The next task of a session, or null when no exercise has enough words. It takes the word the
- * session asked about the fewest times, in the order of `words`, so the words come again until the
- * time ends. For that word it takes another exercise than before, when there is one.
+ * «Собери предложение», for a word whose example has a Russian text to build it from. One block of
+ * another word is there to leave out.
+ */
+function sentenceTask({ target, number, queue, random }: Draft): BuiltTask | null {
+  const { example, exampleTranslation: translation } = target;
+  if (!example || !translation) return null;
+  const parts = tokens(example);
+  if (parts.length < 3) return null;
+  const inside = new Set(parts.map((p) => p.toLowerCase()));
+  const extra = companions(
+    target,
+    shuffled(queue, random).filter((w) => !/\s/.test(w.bare) && !inside.has(w.bare.toLowerCase())),
+    1,
+  );
+  const blocks = mixed([...parts, ...extra.map((w) => w.bare)], random);
+  return built({ kind: "sentence", number, translation, blocks }, [target], {
+    right: [translation],
+    shown: [example],
+    accept: [parts.join(" ")],
+  });
+}
+
+/** «Напиши слово». Another word of the Dictionary with the same translation is right too. */
+function writeTask({ target, number, queue }: Draft): BuiltTask {
+  const accept = queue.filter((w) => w.id === target.id || !apart(target, w)).map((w) => w.word);
+  return built({ kind: "write", number, translation: target.translation }, [target], { accept });
+}
+
+/** The task of each exercise, or null when the words are not enough for it. */
+const MAKERS: Record<Exercise, (draft: Draft) => BuiltTask | null> = {
+  choice: (draft) => translationTask("choice", draft),
+  pairs: pairsTask,
+  trueFalse: (draft) => translationTask("trueFalse", draft),
+  letters: lettersTask,
+  gap: gapTask,
+  sentence: sentenceTask,
+  write: writeTask,
+};
+
+/**
+ * The task of one group of exercises. It takes the word the group asked about the fewest times, and
+ * of those the word the session met first, so a few words go through the steps one after another.
+ * For that word it takes another exercise than before, when there is one.
+ */
+function groupTask(
+  group: readonly Exercise[],
+  draft: Omit<Draft, "target">,
+  asked: readonly Asked[],
+  lastIds: ReadonlySet<string>,
+  fits: (task: BuiltTask) => boolean,
+): BuiltTask | null {
+  const counts = new Map<string, number>();
+  const first = new Map<string, number>();
+  asked.forEach((a, i) => {
+    if (!first.has(a.wordId)) first.set(a.wordId, i);
+    if (group.includes(a.exercise)) counts.set(a.wordId, (counts.get(a.wordId) ?? 0) + 1);
+  });
+  const rank = (w: Ready) =>
+    [Number(lastIds.has(w.id)), counts.get(w.id) ?? 0, first.get(w.id) ?? asked.length] as const;
+  // The sort is stable: words of the same rank keep their order.
+  const targets = [...draft.queue].sort((a, b) => {
+    const [aLast, aCount, aFirst] = rank(a);
+    const [bLast, bCount, bFirst] = rank(b);
+    return aLast - bLast || aCount - bCount || aFirst - bFirst;
+  });
+  const times = (test: (a: Asked) => boolean) => asked.filter(test).length;
+  for (const target of targets) {
+    const used = (exercise: Exercise) =>
+      [
+        times((a) => a.exercise === exercise && a.wordId === target.id),
+        times((a) => a.exercise === exercise),
+      ] as const;
+    const exercises = group
+      .filter((e) => target.level !== "write" || !CHOOSE.includes(e))
+      .sort((a, b) => {
+        const [aWord, aAll] = used(a);
+        const [bWord, bAll] = used(b);
+        return aWord - bWord || aAll - bAll;
+      });
+    for (const exercise of exercises) {
+      const task = MAKERS[exercise]({ ...draft, target });
+      if (task && fits(task)) return task;
+    }
+  }
+  return null;
+}
+
+/**
+ * The next task of a step, or null when there is no word. The words come again until the time ends.
+ * The same task comes twice in a row only when the words give no other.
  */
 export function buildTask({
   words,
   asked,
   previous,
+  step,
+  language,
   number,
   random = Math.random,
 }: {
@@ -142,32 +336,30 @@ export function buildTask({
   asked: readonly Asked[];
   /** The task just answered. */
   previous?: Pick<BuiltTask, "task" | "wordIds">;
+  step: Step;
+  /** The language of the Profile. */
+  language: string;
   number: number;
   random?: () => number;
 }): BuiltTask | null {
-  const times = (test: (a: Asked) => boolean) => asked.filter(test).length;
-  const counts = new Map(words.map((w) => [w.id, times((a) => a.wordId === w.id)]));
-  // The sort is stable: words asked equally often keep their order.
-  const queue = ready(words).sort((a, b) => counts.get(a.id)! - counts.get(b.id)!);
+  const counts = new Map<string, number>();
+  for (const a of asked) counts.set(a.wordId, (counts.get(a.wordId) ?? 0) + 1);
+  // The words asked about the fewest times come first. The sort is stable.
+  const queue = words
+    .map((w) => ({ ...w, means: new Set(variants(w.translation)) }))
+    .sort((a, b) => (counts.get(a.id) ?? 0) - (counts.get(b.id) ?? 0));
   const lastIds = new Set(previous?.wordIds);
   const last = previous && wording(previous);
-  const targets = [
-    ...queue.filter((w) => !lastIds.has(w.id)),
-    ...queue.filter((w) => lastIds.has(w.id)),
-  ];
-  for (const target of targets) {
-    const used = (exercise: Exercise) => [
-      times((a) => a.exercise === exercise && a.wordId === target.id),
-      times((a) => a.exercise === exercise),
-    ];
-    const exercises = [...ORDER].sort((a, b) => {
-      const [aWord, aAll] = used(a);
-      const [bWord, bAll] = used(b);
-      return aWord! - bWord! || aAll! - bAll!;
-    });
-    for (const exercise of exercises) {
-      const built = exerciseTask(exercise, number, target, queue, random);
-      if (built && wording(built) !== last) return built;
+  for (const repeat of [false, true]) {
+    for (const group of GROUPS[step]) {
+      const task = groupTask(
+        group,
+        { number, queue, language, random },
+        asked,
+        lastIds,
+        (t) => repeat || wording(t) !== last,
+      );
+      if (task) return task;
     }
   }
   return null;
