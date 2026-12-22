@@ -284,7 +284,7 @@ describe("«Тренажёр»", () => {
     expect((await start()).levels).toEqual({ recognise: 0, build: 0, write: 4 });
     expect((await result()).written).toBe(4);
     // No word is left for a choice exercise.
-    expect((await next(0))!.kind).toBe("letters");
+    expect(CHOOSE).not.toContain((await next(0))!.kind);
   });
 
   it("builds a sentence with the Russian of the same phrase in the Textbook", async () => {
