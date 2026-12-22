@@ -1,9 +1,9 @@
 import { getTrainerGetStartQueryKey } from "@airepetitor/contract/react-query";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import type { LanguageCode } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { PROFILE, TRAINER_START } from "../../screenshot/fixtures.ts";
-import { matchScreen, show } from "../../screenshot/harness.tsx";
+import { matchScreen, parkPointer, show } from "../../screenshot/harness.tsx";
 import { TrainerScreen } from "./TrainerScreen.tsx";
 
 const open = ({
@@ -182,6 +182,11 @@ describe("a phone 360 px wide", () => {
 });
 
 describe("pictures", () => {
+  // The bar of a session follows the real time, so its width would differ from run to run. With no
+  // tick of the clock, a picture shows 0 seconds.
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] }));
+  afterEach(() => void vi.useRealTimers());
+
   it("of the start screen", async () => {
     open();
     await expect.element(button(/^60 минут/)).toBeVisible();
@@ -207,6 +212,7 @@ describe("pictures", () => {
     await start();
     await button(/^простыня/).click();
     await expect.element(button("Дальше")).toBeVisible();
+    await parkPointer();
     await matchScreen("trainer-wrong");
   });
 
@@ -217,6 +223,7 @@ describe("pictures", () => {
     await start();
     await button(/^la manta/).click();
     await button(/^одеяло/).click();
+    await parkPointer();
     await matchScreen("trainer-pairs-phone", undefined, 360);
   });
 
