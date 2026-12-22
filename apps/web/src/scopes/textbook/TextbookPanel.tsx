@@ -83,7 +83,7 @@ export function TextbookPanel({
       </p>
       <aside
         className={cn(
-          "group min-w-0 flex-[0_1_22rem] self-start sticky top-0 max-h-screen overflow-auto border-l border-border pl-4 print:hidden!",
+          "group min-w-0 flex-[0_1_22rem] self-start sticky top-24 box-border max-h-screen pb-24 overflow-auto border-l border-border pl-4 print:hidden!",
           // A phone: the panel is a screen of its own behind a button.
           shown
             ? "[@media(max-width:52rem)]:fixed [@media(max-width:52rem)]:inset-0 [@media(max-width:52rem)]:z-20 [@media(max-width:52rem)]:max-h-none [@media(max-width:52rem)]:border-0 [@media(max-width:52rem)]:bg-background [@media(max-width:52rem)]:p-4"

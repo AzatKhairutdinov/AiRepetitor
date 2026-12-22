@@ -2,20 +2,17 @@ import {
   useProfileMaterialsListMaterials,
   useProfilesGetProfile,
 } from "@airepetitor/contract/react-query";
-import { Suspense, useCallback, useState } from "react";
-import { Link, NavLink, Outlet, useNavigate, useParams } from "react-router";
-import { Button } from "@/components/ui/button.tsx";
-import { Text } from "@/components/ui/text.tsx";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { Link, Outlet, useNavigate, useParams } from "react-router";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
-import { Section } from "@/components/kit/section.tsx";
-import { materialTitle } from "@/shared/labels.ts";
+import { rememberLesson, rememberProfile } from "@/shared/lastOpened.ts";
 import type { ProfileContext } from "@/shared/profile.ts";
 import { UploadDialog } from "../intake/index.ts";
 
-/** Profile menu on the left (Учебник, Материалы), the screen in the middle. */
+/** Gives the screens of one language its lessons, and remembers what this device opened last. */
 export function ProfileLayout() {
-  const { profileId = "" } = useParams();
+  const { profileId = "", materialId } = useParams();
   const navigate = useNavigate();
   const [uploading, setUploading] = useState(false);
 
@@ -31,13 +28,22 @@ export function ProfileLayout() {
   const { refetch } = materialsQuery;
   const reload = useCallback(() => void refetch(), [refetch]);
 
+  const id = profile?.id;
+  const opened = materials.some((m) => m.id === materialId) ? materialId : undefined;
+  useEffect(() => {
+    if (id === undefined) return;
+    rememberProfile(id);
+    if (opened !== undefined) rememberLesson(id, opened);
+  }, [id, opened]);
+
   if (missing)
     return (
       <main>
         <EmptyState title="Профиль не найден." action={<Link to="/">К профилям</Link>} />
       </main>
     );
-  if (!profile)
+  // The home page picks a lesson from the list, so the screens wait for it.
+  if (!profile || !materialsQuery.data)
     return (
       <main>
         <Loading />
@@ -51,31 +57,9 @@ export function ProfileLayout() {
     reload,
   };
 
-  // On paper only the screen prints (a Digest, a Textbook): no menu, and no row of columns.
+  // On paper only the screen prints (a Digest, a Textbook): no row of columns.
   return (
     <div className="flex flex-wrap gap-8 print:block">
-      <nav className="flex min-w-56 flex-col items-start gap-3 print:hidden">
-        <Text as="h1" variant="title">
-          {profile.name}
-        </Text>
-        <Button type="button" onClick={context.openUpload}>
-          Загрузить материал
-        </Button>
-        <NavLink to="textbook">Учебник</NavLink>
-        <Section title="Материалы">
-          {materials.length === 0 ? (
-            <Text>Пока нет</Text>
-          ) : (
-            <ul className="m-0 flex list-none flex-col gap-1 p-0">
-              {materials.map((m) => (
-                <li key={m.id}>
-                  <NavLink to={`materials/${m.id}`}>{materialTitle(m)}</NavLink>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
-      </nav>
       <Suspense fallback={<Loading />}>
         <Outlet context={context} />
       </Suspense>

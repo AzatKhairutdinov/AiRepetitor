@@ -30,6 +30,7 @@ export const MaterialsGetMaterialResponse = zod.object({
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
   "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
   "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
@@ -117,6 +118,7 @@ export const MaterialsRetryMaterialResponse = zod.object({
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
   "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
   "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
@@ -168,6 +170,7 @@ export const MaterialsConfirmUploadResponse = zod.object({
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
   "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
   "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
@@ -247,7 +250,8 @@ export const ProfileMaterialsListMaterialsResponse = zod.object({
   "title": zod.string().optional(),
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
   "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
-  "createdAt": zod.iso.datetime({"offset":true})
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.')
 }).describe('Everything the Learner sent the Tutor in one upload.'))
 })
 
@@ -278,6 +282,7 @@ export const ProfileMaterialsCreateMaterialResponse = zod.object({
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
   "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
   "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
@@ -352,6 +357,7 @@ export const RetrySourceResponse = zod.object({
   "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed'),
   "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
   "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),

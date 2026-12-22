@@ -14,9 +14,14 @@ import { ListPage } from "./list-page.tsx";
 import { Loading } from "./loading.tsx";
 import { Logo } from "./logo.tsx";
 import { PageHeader } from "./page-header.tsx";
-import { NavigationMenuContent, NavigationMenuTrigger } from "../ui/navigation-menu.tsx";
+import {
+  NavigationMenuContent,
+  NavigationMenuLink,
+  NavigationMenuTrigger,
+} from "../ui/navigation-menu.tsx";
 import { Section } from "./section.tsx";
 import { StatusBadge } from "./status-badge.tsx";
+import { AccountList, LessonList, TopMenu } from "./top-menu.tsx";
 
 const html = renderToStaticMarkup;
 
@@ -201,100 +206,225 @@ describe("CentredPage", () => {
     expect(out).not.toContain("<h1");
     expect(out).toContain(">Загрузка…<");
   });
+
+  it("shows no second logo and fills no whole screen under the top menu", () => {
+    const out = html(<CentredPage underMenu>языки</CentredPage>);
+    expect(out).not.toContain('data-slot="logo"');
+    expect(out).not.toContain("min-h-svh");
+    expect(out).toContain("Загружайте свои материалы по языку");
+  });
 });
 
 describe("AppShell", () => {
-  const shell = (props: Parameters<typeof AppShell>[0]) =>
-    html(
-      <MemoryRouter>
-        <AppShell {...props} />
-      </MemoryRouter>,
-    );
+  const out = html(<AppShell menu={<nav>меню</nav>}>экран</AppShell>);
+  const header = out.slice(0, out.indexOf("</header>"));
 
-  it("shows the logo and the menu in a header above the content", () => {
-    const out = shell({ profileId: "p1", team: true, children: <b>экран</b> });
-    expect(out).toMatch(/<header[^>]*print:hidden/);
-    expect(out).toContain('data-slot="logo"');
-    expect(out).toContain(PRODUCT_NAME);
-    expect(out).toMatch(/<button[^>]*>Профиль/);
-    expect(out).toMatch(/<button[^>]*>Команда/);
-    expect(out).toContain("<b>экран</b>");
-    expect(out.indexOf("</header>")).toBeLessThan(out.indexOf("<b>экран</b>"));
+  it("shows the menu in a header above the content", () => {
+    expect(header).toContain("<nav>меню</nav>");
+    expect(out.indexOf("</header>")).toBeLessThan(out.indexOf("экран"));
   });
 
-  it("lays glass behind the header row, so that a list of the menu can blur the page too", () => {
-    const out = shell({ children: "экран" });
-    const header = out.slice(0, out.indexOf("</header>"));
+  it("keeps the header at the top while the page scrolls, and leaves it off paper", () => {
+    const tag = header.match(/<header[^>]*>/)![0];
+    expect(tag).toContain("sticky top-0");
+    expect(tag).toContain("print:hidden");
+  });
+
+  it("lays glass behind the menu, so that a list of the menu can blur the page too", () => {
     // The glass closes before the row opens: nothing of the header sits inside the blurred box.
     expect(header).toMatch(/<div data-slot="glass" class="[^"]*absolute[^"]*"[^>]*><\/div><div/);
   });
 
-  it("shows the account control at the right end of the header, after the menu", () => {
-    const out = shell({ team: true, account: <b>Выйти</b>, children: "экран" });
-    const header = out.slice(0, out.indexOf("</header>"));
-    expect(header).toMatch(/<div class="[^"]*ml-auto[^"]*"><b>Выйти<\/b><\/div>/);
-    expect(header.indexOf("<b>Выйти</b>")).toBeGreaterThan(header.indexOf("Команда"));
+  it("gives the menu and the content one maximum width", () => {
+    expect(out.match(/max-w-360/g)).toHaveLength(2);
   });
+});
 
-  it("draws no account slot without a control", () => {
-    expect(shell({ children: "экран" })).not.toContain("ml-auto");
+// The parts of the menu hold no state, so a test can call one and read the elements it returns.
+const elements = (node: ReactNode, found: ReactElement<Record<string, unknown>>[] = []) => {
+  if (Array.isArray(node)) node.forEach((child) => elements(child, found));
+  else if (isValidElement<Record<string, unknown>>(node)) {
+    found.push(node);
+    elements(node.props.children as ReactNode, found);
+  }
+  return found;
+};
+
+const PROFILES = [
+  { id: "p1", language: "en" as const, name: "Английский", createdAt: "2026-03-01T08:00:00Z" },
+  { id: "p2", language: "es" as const, name: "Испанский", createdAt: "2026-03-02T08:00:00Z" },
+];
+
+const lesson = (id: string, title: string) => ({
+  id,
+  profileId: "p1",
+  title,
+  status: "digestReady" as const,
+  createdAt: "2026-03-14T09:30:00Z",
+});
+const LESSONS = [
+  { ...lesson("m3", "Артикли"), status: "processing" as const },
+  { ...lesson("m2", "Past Simple"), blockCount: 3 },
+  { ...lesson("m1", "Времена"), status: "failed" as const },
+];
+
+describe("TopMenu", () => {
+  const menu = (props: Partial<Parameters<typeof TopMenu>[0]> = {}) => ({
+    profileId: "p1",
+    profiles: PROFILES,
+    lessons: LESSONS,
+    email: "anna@example.com",
+    onUpload: () => undefined,
+    ...props,
   });
-
-  it("puts the content in a container with margins and a maximum width", () => {
-    const out = shell({ children: "экран" });
-    expect(out).toMatch(/<div class="[^"]*max-w-5xl[^"]*px-6[^"]*">экран<\/div>/);
-  });
-
-  it("leads «Профиль» straight to the language choice outside a Profile", () => {
-    const out = shell({ team: true, children: "экран" });
-    expect(out).toMatch(/<a[^>]*href="\/"[^>]*>Профиль<\/a>/);
-    expect(out).not.toMatch(/<button[^>]*>Профиль/);
-  });
-
-  it("leaves out «Команда» when the account may not open the Team screens", () => {
-    expect(shell({ profileId: "p1", children: "экран" })).not.toContain("Команда");
-  });
-
-  // AppShell holds no state, so the test calls it and reads the elements it returns.
-  const elements = (node: ReactNode, found: ReactElement<Record<string, unknown>>[] = []) => {
-    if (Array.isArray(node)) node.forEach((child) => elements(child, found));
-    else if (isValidElement<Record<string, unknown>>(node)) {
-      found.push(node);
-      elements(node.props.children as ReactNode, found);
-    }
-    return found;
-  };
-  const handlers = (
-    match: (e: ReactElement<Record<string, unknown>>) => boolean,
-    onTeamIntent: () => void,
-  ) => {
-    const tree = elements(AppShell({ team: true, onTeamIntent, children: "экран" }));
-    return tree.find(match)?.props as { onPointerEnter: () => void; onFocus: () => void };
-  };
-
-  it("draws each list of the menu as a glass panel", () => {
-    const lists = elements(AppShell({ profileId: "p1", team: true, children: "экран" })).filter(
-      (e) => e.type === NavigationMenuContent,
+  const draw = (props: Partial<Parameters<typeof TopMenu>[0]> = {}, at = "/profiles/p1") =>
+    html(
+      <MemoryRouter initialEntries={[at]}>
+        <TopMenu {...menu(props)} />
+      </MemoryRouter>,
     );
-    expect(lists).toHaveLength(2);
-    for (const list of lists) {
-      expect(list.props.className).toContain("bg-glass");
-      expect(list.props.className).toContain("rounded-panel");
-    }
+  const trigger = (out: string, name: string) =>
+    out.match(new RegExp(`<button[^>]*>(?=${name})`))![0];
+  const link = (out: string, href: string) =>
+    out.match(new RegExp(`<a[^>]*href="${href}"[^>]*>`))![0];
+
+  it("shows the logo to the first page, «Конспекты», «Учебник», «Тренажёр» and the profile mark", () => {
+    const out = draw();
+    expect(out).toMatch(/<a[^>]*href="\/"[^>]*><span data-slot="logo"/);
+    expect(out).toMatch(/<button[^>]*>Конспекты/);
+    expect(out).toMatch(/<a[^>]*href="\/profiles\/p1\/textbook"[^>]*>Учебник<\/a>/);
+    expect(out).toMatch(/<span aria-disabled="true"[^>]*>Тренажёр<span[^>]*>скоро<\/span>/);
+    expect(out).toMatch(/<span aria-hidden="true"[^>]*rounded-full[^>]*>A<\/span>/);
+    expect(out).toContain("Мой профиль");
+    // No list is open from the start.
+    expect(out).not.toContain("Загрузить материал");
+    expect(out).not.toContain("Выйти");
   });
 
-  it.each([
-    ["the Team menu", "/team", (e: ReactElement) => e.type === NavigationMenuTrigger],
-    [
-      "the link «Карта системы»",
-      "/team/map",
-      (e: ReactElement) => (e.props as { to?: string }).to === "/team/map",
-    ],
-  ])("reports the pointer and the focus on %s, so its page can load early", (_name, to, match) => {
+  it("has no «Конспекты» and no «Учебник» without a language", () => {
+    const out = draw({ profileId: undefined, profiles: [] }, "/team/flows");
+    expect(out).not.toContain("Конспекты");
+    expect(out).not.toContain("Учебник");
+    expect(out).toContain("Мой профиль");
+  });
+
+  it("marks «Конспекты» on a lesson and «Учебник» on the textbook", () => {
+    const onLesson = draw({}, "/profiles/p1/materials/m2");
+    expect(trigger(onLesson, "Конспекты")).toContain('data-active=""');
+    expect(onLesson).not.toMatch(/<a[^>]*aria-current="page"/);
+    const onTextbook = draw({}, "/profiles/p1/textbook");
+    expect(trigger(onTextbook, "Конспекты")).not.toContain("data-active");
+    expect(onTextbook).toMatch(/<a[^>]*aria-current="page"[^>]*>Учебник<\/a>/);
+  });
+
+  it("opens «Конспекты» with «Загрузить материал», then every lesson", () => {
+    const out = draw({ defaultList: "lessons" }, "/profiles/p1/materials/m2");
+    const order = ["Загрузить материал", "Артикли", "Past Simple", "Времена"].map((t) =>
+      out.indexOf(t),
+    );
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(0);
+    expect(link(out, "/profiles/p1/materials/m2")).toContain('aria-current="page"');
+  });
+
+  it("shows a ready lesson's number of topics, else its status, and no number of mistakes", () => {
+    const out = draw({ defaultList: "lessons" });
+    const rows = [...out.matchAll(/<a[^>]*href="[^"]*materials[^"]*"[^>]*>(.*?)<\/a>/g)].map((m) =>
+      m[1]!
+        .replace(/<[^>]*>/g, "|")
+        .split("|")
+        .filter(Boolean),
+    );
+    expect(rows).toEqual([
+      ["Артикли", "обрабатывается"],
+      ["Past Simple", "3 темы"],
+      ["Времена", "ошибка"],
+    ]);
+  });
+
+  it("opens «Мой профиль» with the email, the languages and «Выйти»", () => {
+    const out = draw({ defaultList: "account", signOut: <b>Выйти</b> });
+    expect(out).toContain("anna@example.com");
+    expect(out).toContain(">Язык<");
+    expect(link(out, "/profiles/p1")).toContain('aria-current="page"');
+    expect(out).toContain('>Английский<span aria-hidden="true">✓</span></a>');
+    expect(link(out, "/profiles/p2")).not.toContain("aria-current");
+    expect(out).toMatch(/<a[^>]*href="\/profiles\/p2"[^>]*>Испанский<\/a>/);
+    expect(out).toMatch(/<a[^>]*href="\/languages"[^>]*>\+ Добавить новый язык<\/a>/);
+    expect(out).toContain("<b>Выйти</b>");
+    expect(out).not.toContain("Команда");
+  });
+
+  it("shows the «Команда» links in «Мой профиль» to an account with team access", () => {
+    const out = draw({ defaultList: "account", team: true });
+    expect(out).toContain(">Команда<");
+    for (const to of ["flows", "costs", "map", "standards", "settings"])
+      expect(out).toContain(`href="/team/${to}"`);
+  });
+
+  it("draws each list as a glass panel", () => {
+    for (const defaultList of ["lessons", "account"] as const)
+      expect(draw({ defaultList })).toMatch(/<div[^>]*class="[^"]*bg-glass [^"]*rounded-panel/);
+  });
+
+  // TopMenu reads the address, so the test calls it inside a component that stands in a router.
+  const called = (props: Partial<Parameters<typeof TopMenu>[0]>) => {
+    let tree: ReactElement<Record<string, unknown>>[] = [];
+    function Probe() {
+      tree = elements(TopMenu(menu(props)));
+      return null;
+    }
+    html(
+      <MemoryRouter>
+        <Probe />
+      </MemoryRouter>,
+    );
+    return tree;
+  };
+
+  it("has two lists, «Конспекты» and «Мой профиль»", () => {
+    const tree = called({});
+    expect(tree.filter((e) => e.type === NavigationMenuTrigger)).toHaveLength(2);
+    expect(tree.filter((e) => e.type === NavigationMenuContent)).toHaveLength(2);
+  });
+
+  it("reports the pointer and the focus on «Мой профиль» of a Team account, to load early", () => {
+    const account = (team: boolean, onTeamIntent: () => void) =>
+      called({ team, onTeamIntent }).find(
+        (e) => e.type === NavigationMenuTrigger && "onFocus" in e.props,
+      )!.props as { onPointerEnter: () => void; onFocus: () => void };
     const onTeamIntent = vi.fn();
-    const props = handlers(match, onTeamIntent);
-    props.onPointerEnter();
-    props.onFocus();
-    expect(onTeamIntent.mock.calls).toEqual([[to], [to]]);
+    account(true, onTeamIntent).onPointerEnter();
+    account(true, onTeamIntent).onFocus();
+    expect(onTeamIntent.mock.calls).toEqual([["/team"], ["/team"]]);
+    const other = vi.fn();
+    account(false, other).onFocus();
+    expect(other).not.toHaveBeenCalled();
+  });
+});
+
+describe("LessonList", () => {
+  it("opens the upload window from «Загрузить материал»", () => {
+    const onUpload = vi.fn();
+    const button = elements(LessonList({ profileId: "p1", lessons: [], onUpload })).find(
+      (e) => e.type === "button",
+    )!;
+    (button.props["onClick"] as () => void)();
+    expect(onUpload).toHaveBeenCalledOnce();
+  });
+});
+
+describe("AccountList", () => {
+  it("reports the pointer and the focus on «Карта системы», so its page can load early", () => {
+    const onTeamIntent = vi.fn();
+    const tree = elements(AccountList({ profiles: [], team: true, onTeamIntent }));
+    const link = tree.find((e) => e.props["to"] === "/team/map")!.props as {
+      onPointerEnter: () => void;
+      onFocus: () => void;
+    };
+    link.onPointerEnter();
+    link.onFocus();
+    expect(onTeamIntent.mock.calls).toEqual([["/team/map"], ["/team/map"]]);
+    expect(tree.some((e) => e.type === NavigationMenuLink)).toBe(true);
   });
 });

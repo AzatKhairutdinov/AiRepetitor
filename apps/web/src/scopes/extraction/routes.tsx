@@ -10,7 +10,7 @@ const TeamSettings = lazy(() =>
   import("./TeamSettings.tsx").then((m) => ({ default: m.TeamSettings })),
 );
 
-/** The screens of extraction, drawn inside the Profile menu. */
+/** The screens of extraction, drawn under the top menu. */
 export const extractionRoutes: RouteObject[] = [
   { path: "sources/:sourceId", element: <SourceTextView /> },
 ];

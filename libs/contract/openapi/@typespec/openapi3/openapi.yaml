@@ -1299,6 +1299,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        blockCount:
+          type: integer
+          format: int32
+          description: How many blocks its Digest has. Set in the list of Materials, once the Digest exists.
         errorReason:
           type: string
           description: Russian reason for the Learner, set when status is failed.
@@ -1394,6 +1398,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        blockCount:
+          type: integer
+          format: int32
+          description: How many blocks its Digest has. Set in the list of Materials, once the Digest exists.
       description: Everything the Learner sent the Tutor in one upload.
     Message:
       type: object

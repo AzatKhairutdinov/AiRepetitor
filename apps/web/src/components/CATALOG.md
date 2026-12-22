@@ -26,7 +26,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 
 ## Own parts (`components/kit`)
 
-- `AppShell` (`kit/app-shell.tsx`): The frame of the Profile and Team screens: a header with the menu, then the screen in a reading container.
+- `AppShell` (`kit/app-shell.tsx`): The frame of the screens with a language: the top menu, which stays on scroll, then the screen.
 - `Banner` (`kit/banner.tsx`): A notice above or inside a screen, with an optional title, in an info or an error look.
 - `CentredPage` (`kit/centred-page.tsx`): A screen in the middle of the page: the logo and the product line above a card with the content.
 - `DataTable` (`kit/data-table.tsx`): A table of rows from a list of columns; with no rows it shows an empty state instead.
@@ -39,3 +39,4 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `PageHeader` (`kit/page-header.tsx`): The top of a screen: a title, an optional description and the actions of the screen.
 - `Section` (`kit/section.tsx`): A titled block of a screen, with an optional description under the title.
 - `StatusBadge` (`kit/status-badge.tsx`): A small label for the state of a thing: waiting, in progress, done or failed.
+- `AccountList`, `LessonList`, `TopMenu` (`kit/top-menu.tsx`): The one menu of the app: the logo, «Конспекты», «Учебник», «Тренажёр» and «Мой профиль».

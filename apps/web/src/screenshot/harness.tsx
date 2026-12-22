@@ -1,6 +1,10 @@
-import { getTeamListFlowsQueryKey } from "@airepetitor/contract/react-query";
+import {
+  getProfileMaterialsListMaterialsQueryKey,
+  getProfilesListProfilesQueryKey,
+  getTeamListFlowsQueryKey,
+} from "@airepetitor/contract/react-query";
 import { QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { type Root, createRoot } from "react-dom/client";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
@@ -8,9 +12,10 @@ import { afterEach, beforeEach, expect, vi } from "vitest";
 import { page } from "vitest/browser";
 import type { MaterialSummary, Profile } from "../../../../libs/contract/src/client/api.schemas.ts";
 import { ShellRoute } from "../app/ShellRoute.tsx";
+import { PROFILE } from "./fixtures.ts";
 
-/** What the screen shows in the screenshot: the Profile menu's data, when the screen sits in it. */
-interface ProfileMenu {
+/** What the screen shows in the screenshot: the data of a language, when the screen sits in it. */
+interface LanguageData {
   profile: Profile;
   materials: MaterialSummary[];
 }
@@ -22,12 +27,12 @@ interface Screen {
   route?: string;
   /** Routes inside the screen, for a screen that draws them in its `Outlet`. */
   nested?: ReactNode;
-  /** Wraps the screen in a stand-in for the Profile menu's context (not for ProfileLayout itself). */
-  inProfile?: ProfileMenu;
-  /** Draws the screen inside the header and the reading container. On by default for a screen in the Profile menu; the Team screens ask for it. */
+  /** Wraps the screen in a stand-in for the context of ProfileLayout (not for ProfileLayout itself). */
+  inProfile?: LanguageData;
+  /** Draws the screen under the top menu. On by default for a screen of a language; the Team screens ask for it. */
   inShell?: boolean;
-  /** The account control the header shows at its right end (the entry file gives «Выйти»). */
-  account?: ReactNode;
+  /** Reads what the menu shows of the account (the entry file gives the session's email and «Выйти»). */
+  useAccount?: ComponentProps<typeof ShellRoute>["useAccount"];
   /** Fills the cache with what the screen reads. A call to the network fails the test. */
   seed: (put: (key: QueryKey, data: unknown) => void) => void;
 }
@@ -35,12 +40,17 @@ interface Screen {
 /** A 200 answer, as the generated query functions return it. */
 const answer = (data: unknown) => ({ data, status: 200 as const, headers: new Headers() });
 
+const useAnna = () => ({ email: "anna@example.com" });
+const NoUpload = () => null;
+
 let root: Root | undefined;
 let host: HTMLElement | undefined;
 let network: string[] = [];
 
 beforeEach(() => {
   network = [];
+  // What one test opened must not change what the next one shows.
+  localStorage.clear();
   vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
     network.push(String(input));
     return Promise.reject(new Error("The screenshot test seeded nothing for this call"));
@@ -56,8 +66,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-/** Stands in for the Profile menu: gives its screen the context ProfileLayout would give. */
-function ProfileOutlet({ profile, materials }: ProfileMenu) {
+/** Stands in for ProfileLayout: gives its screen the context it would give. */
+function ProfileOutlet({ profile, materials }: LanguageData) {
   const context = { profile, materials, openUpload: () => undefined, reload: () => undefined };
   return <Outlet context={context} />;
 }
@@ -71,7 +81,7 @@ export function show(
     nested,
     inProfile,
     inShell = inProfile !== undefined,
-    account,
+    useAccount = useAnna,
     seed,
   }: Screen,
 ) {
@@ -80,9 +90,13 @@ export function show(
       queries: { staleTime: Infinity, retry: false, refetchOnWindowFocus: false },
     },
   });
-  // The shell asks whether the account sees the Team menu; the screen may seed its own answer after.
   const put = (key: QueryKey, data: unknown) => client.setQueryData(key, answer(data));
-  if (inShell) put(getTeamListFlowsQueryKey(), { items: [] });
+  // What the menu reads: the Team answer, one language and no lessons. The screen may seed its own after.
+  if (inShell) {
+    put(getTeamListFlowsQueryKey(), { items: [] });
+    put(getProfilesListProfilesQueryKey(), { items: [PROFILE] });
+    put(getProfileMaterialsListMaterialsQueryKey(PROFILE.id), { items: [] });
+  }
   seed(put);
 
   const screen = (
@@ -104,7 +118,9 @@ export function show(
         <MemoryRouter initialEntries={[at]}>
           <Routes>
             {inShell ? (
-              <Route element={<ShellRoute account={account} />}>{inScreen}</Route>
+              <Route element={<ShellRoute useAccount={useAccount} uploadDialog={NoUpload} />}>
+                {inScreen}
+              </Route>
             ) : (
               inScreen
             )}

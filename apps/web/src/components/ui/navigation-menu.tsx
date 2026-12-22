@@ -1,4 +1,5 @@
 /** A row of menu items; an item is a link or opens a small list of links under it. */
+import { cva, type VariantProps } from "class-variance-authority";
 import { NavigationMenu as NavigationMenuPrimitive } from "radix-ui";
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
@@ -20,6 +21,31 @@ const chevron = (
 
 const itemClass =
   "inline-flex h-9 items-center justify-center gap-1 rounded-full px-3 text-sm font-medium text-foreground no-underline transition-colors [font:inherit] hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+// A larger item of a bar on glass. The selected one is see-through blue; its blue text needs the stronger glass behind it.
+const barClass =
+  "h-10 gap-1.5 px-2.5 text-sm font-semibold hover:bg-glass-strong lg:px-4.5 lg:text-base data-[active]:bg-primary/12 data-[active]:text-primary";
+
+/** Where the list opens: under the left or the right edge of its item. */
+const contentVariants = cva(
+  "absolute top-full z-50 mt-1.5 w-max min-w-44 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md",
+  { variants: { align: { start: "left-0", end: "right-0" } }, defaultVariants: { align: "start" } },
+);
+
+const linkVariants = cva(cn(itemClass, "justify-start data-[active]:bg-accent"), {
+  variants: {
+    variant: {
+      default: "",
+      bar: barClass,
+      // Two lines of a list: a name and a note under it.
+      row: "box-border h-auto w-full flex-col items-start gap-0.5 rounded-xl px-3 py-2 hover:bg-glass-strong data-[active]:bg-primary/12",
+      // The one action of a list, as a filled button.
+      action:
+        "box-border h-11 w-full cursor-pointer justify-center border-0 bg-primary px-4 font-semibold text-primary-foreground hover:bg-primary/90",
+    },
+  },
+  defaultVariants: { variant: "default" },
+});
 
 function NavigationMenu({
   className,
@@ -65,13 +91,26 @@ function NavigationMenuItem({
 
 function NavigationMenuTrigger({
   className,
+  variant,
   children,
+  onClick,
   ...props
-}: React.ComponentProps<typeof NavigationMenuPrimitive.Trigger>) {
+}: React.ComponentProps<typeof NavigationMenuPrimitive.Trigger> & { variant?: "default" | "bar" }) {
   return (
     <NavigationMenuPrimitive.Trigger
       data-slot="navigation-menu-trigger"
-      className={cn(itemClass, "cursor-pointer border-0 bg-transparent", className)}
+      className={cn(
+        itemClass,
+        "cursor-pointer border-0 bg-transparent",
+        variant === "bar" && barClass,
+        className,
+      )}
+      onClick={(event) => {
+        onClick?.(event);
+        // A mouse opens the list by hover before it can click: that click must not close it again.
+        const mouse = (event.nativeEvent as PointerEvent).pointerType === "mouse";
+        if (mouse && event.currentTarget.dataset["state"] === "open") event.preventDefault();
+      }}
       {...props}
     >
       {children}
@@ -82,15 +121,14 @@ function NavigationMenuTrigger({
 
 function NavigationMenuContent({
   className,
+  align,
   ...props
-}: React.ComponentProps<typeof NavigationMenuPrimitive.Content>) {
+}: React.ComponentProps<typeof NavigationMenuPrimitive.Content> &
+  VariantProps<typeof contentVariants>) {
   return (
     <NavigationMenuPrimitive.Content
       data-slot="navigation-menu-content"
-      className={cn(
-        "absolute top-full left-0 z-50 mt-1.5 w-max min-w-44 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md",
-        className,
-      )}
+      className={cn(contentVariants({ align }), className)}
       {...props}
     />
   );
@@ -98,12 +136,13 @@ function NavigationMenuContent({
 
 function NavigationMenuLink({
   className,
+  variant,
   ...props
-}: React.ComponentProps<typeof NavigationMenuPrimitive.Link>) {
+}: React.ComponentProps<typeof NavigationMenuPrimitive.Link> & VariantProps<typeof linkVariants>) {
   return (
     <NavigationMenuPrimitive.Link
       data-slot="navigation-menu-link"
-      className={cn(itemClass, "justify-start data-[active]:bg-accent", className)}
+      className={cn(linkVariants({ variant }), className)}
       {...props}
     />
   );

@@ -10,25 +10,29 @@ const PRODUCT_LINE =
 
 function CentredPage({
   title,
+  underMenu = false,
   className,
   children,
   ...props
 }: Omit<React.ComponentProps<"main">, "title"> & {
   /** The heading of the card. A loading or an error answer leaves it out. */
   title?: React.ReactNode;
+  /** The top menu is above the page: the page shows no second logo and fills no whole screen. */
+  underMenu?: boolean;
 }) {
   return (
     <main
       data-slot="centred-page"
       className={cn(
-        "box-border flex min-h-svh flex-col items-center justify-center gap-6 p-6",
+        "box-border flex flex-col items-center justify-center gap-6 p-6",
+        !underMenu && "min-h-svh",
         className,
       )}
       {...props}
     >
       <div className="flex w-full max-w-sm flex-col gap-6">
         <div className="flex flex-col items-center gap-1 text-center">
-          <Logo />
+          {!underMenu && <Logo />}
           <Text variant="muted">{PRODUCT_LINE}</Text>
         </div>
         <Card className="gap-6 p-6">

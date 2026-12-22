@@ -1,8 +1,10 @@
 import {
   type MaterialsGetMaterialQueryResult,
   type MaterialsRetryMaterialMutationResult,
+  type ProfileMaterialsListMaterialsQueryResult,
   type RetrySourceMutationResult,
   getMaterialsListMessagesQueryKey,
+  getProfileMaterialsListMaterialsQueryKey,
   useMaterialsDeleteMaterial,
   useMaterialsGetDigest,
   useMaterialsGetMaterial,
@@ -10,7 +12,7 @@ import {
   useMaterialsRetryMaterial,
   useRetrySource,
 } from "@airepetitor/contract/react-query";
-import { keepPreviousData } from "@tanstack/react-query";
+import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
@@ -48,6 +50,7 @@ export function MaterialCard() {
   const [actionError, setActionError] = useState<string | null>(null);
   const { reload, profile } = useProfile();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const materialQuery = useMaterialsGetMaterial(materialId, {
     query: { refetchInterval: (query) => (shouldPoll(query.state.data) ? POLL_MS : false) },
@@ -82,7 +85,7 @@ export function MaterialCard() {
   // An upload that stopped halfway has no file to retry: the Learner deletes the Material.
   const interrupted = material?.errorReason === UPLOAD_INTERRUPTED;
   const final = material ? FINAL_STATUSES.has(material.status) : false;
-  // The menu lists show the Material's name and status: read them once Processing ended.
+  // The list of «Конспекты» shows the Material's name and status: read it once Processing ended.
   useEffect(() => {
     if (final) reload();
   }, [final, reload]);
@@ -106,8 +109,17 @@ export function MaterialCard() {
     setActionError(null);
     try {
       const res = await deleteMaterial.mutateAsync({ materialId: current.id });
-      if (res.status === 204) void navigate(`/profiles/${current.profileId}`);
-      else setActionError(res.data.message);
+      if (res.status === 204) {
+        // The home page picks the next lesson at once, so the removed one leaves the list first.
+        queryClient.setQueryData<ProfileMaterialsListMaterialsQueryResult>(
+          getProfileMaterialsListMaterialsQueryKey(current.profileId),
+          (old) =>
+            old?.status === 200
+              ? { ...old, data: { items: old.data.items.filter((m) => m.id !== current.id) } }
+              : old,
+        );
+        void navigate(`/profiles/${current.profileId}`);
+      } else setActionError(res.data.message);
     } catch {
       setActionError("Не удалось связаться с сервером, попробуйте ещё раз");
     }
