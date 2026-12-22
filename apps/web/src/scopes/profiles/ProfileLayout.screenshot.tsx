@@ -5,7 +5,7 @@ import {
 } from "@airepetitor/contract/react-query";
 import { Route } from "react-router";
 import { it } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { MATERIAL_LIST, PROFILE } from "../../screenshot/fixtures.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { ProfileHome } from "./ProfileHome.tsx";
@@ -26,6 +26,8 @@ const layout = () =>
 
 it("shows the top row with the language name and «Меню»", async () => {
   layout();
+  // The pointer stays where an earlier test left it; keep it off «Меню», or the button draws as hovered.
+  await userEvent.hover(page.getByRole("heading", { name: PROFILE.name }));
   await matchScreen("profile-layout");
 });
 
