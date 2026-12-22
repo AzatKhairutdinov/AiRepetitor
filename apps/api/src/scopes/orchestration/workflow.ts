@@ -3,6 +3,7 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import type { Env, ProcessingParams } from "../../shared/env.ts";
 import { markOldLessons } from "../digest/index.ts";
+import { convertOldVocabulary } from "../textbook/index.ts";
 import { runProcessing } from "./run.ts";
 
 export class MaterialProcessing extends WorkflowEntrypoint<Env, ProcessingParams> {
@@ -19,5 +20,6 @@ export class MaterialProcessing extends WorkflowEntrypoint<Env, ProcessingParams
 export class OneTimeJobs extends WorkflowEntrypoint<Env> {
   override async run(_event: WorkflowEvent<unknown>, step: WorkflowStep) {
     await markOldLessons(this.env, step);
+    await convertOldVocabulary(this.env, step);
   }
 }

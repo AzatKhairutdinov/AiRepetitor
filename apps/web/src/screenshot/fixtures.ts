@@ -216,8 +216,8 @@ export const TEXTBOOK: Textbook = {
       ],
     },
     {
-      key: "vocabulary",
-      title: "Лексика по темам",
+      key: "functions",
+      title: "Речевые функции",
       topics: [
         {
           id: "t2",
@@ -226,10 +226,10 @@ export const TEXTBOOK: Textbook = {
             {
               id: "e3",
               title: "В дороге",
-              rule: ["Слова, которые нужны в поездке."],
+              rule: ["Так просят о помощи в поездке."],
               examples: [
-                { target: "luggage", translation: "багаж" },
-                { target: "ticket", translation: "билет" },
+                { target: "Where is my luggage?", translation: "Где мой багаж?" },
+                { target: "I need a ticket.", translation: "Мне нужен билет." },
               ],
               seeAlso: [],
               angles: [],

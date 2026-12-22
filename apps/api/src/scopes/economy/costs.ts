@@ -26,6 +26,7 @@ const STEP_ROLE: Readonly<Record<ModelStep, ModelRole>> = {
   transcribe: "worker",
   vision: "worker",
   keyPhrases: "tutor",
+  moveWords: "tutor",
 };
 
 export interface ModelCallRecord {

@@ -295,7 +295,7 @@ const SECTIONS = [
     title: "Грамматика",
     topics: [topic("t1", "Артикли", 1), topic("t2", "Прошедшее время", 2)],
   },
-  { key: "vocabulary" as const, title: "Лексика", topics: [topic("t3", "Путешествия", 5)] },
+  { key: "functions" as const, title: "Речевые функции", topics: [topic("t3", "Путешествия", 5)] },
 ];
 
 // The keys and the taps of a live field are tested in a browser, in DictionaryScreen.screenshot.tsx.
@@ -424,7 +424,7 @@ describe("TopMenu", () => {
       "1 правило",
       "Прошедшее время",
       "2 правила",
-      "Лексика",
+      "Речевые функции",
       "Путешествия",
       "5 правил",
     ].map((t) => out.indexOf(t));

@@ -484,7 +484,6 @@ union TextbookSectionKey {
   "sounds",
   "grammar",
   "functions",
-  "vocabulary",
 }
 
 /** Entries one Material touched. */
@@ -959,6 +958,7 @@ union ModelStep {
   "transcribe",
   "vision",
   "keyPhrases",
+  "moveWords",
 }
 
 /** Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts. */

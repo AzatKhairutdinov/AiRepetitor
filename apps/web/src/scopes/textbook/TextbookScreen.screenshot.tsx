@@ -1,7 +1,10 @@
-import { getProfilesGetTextbookQueryKey } from "@airepetitor/contract/react-query";
+import {
+  getProfilesGetDictionaryQueryKey,
+  getProfilesGetTextbookQueryKey,
+} from "@airepetitor/contract/react-query";
 import { expect, it } from "vitest";
 import { page } from "vitest/browser";
-import { PROFILE, TEXTBOOK } from "../../screenshot/fixtures.ts";
+import { DICTIONARY, PROFILE, TEXTBOOK } from "../../screenshot/fixtures.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { TextbookScreen } from "./TextbookScreen.tsx";
 
@@ -12,7 +15,10 @@ const open = (at: string, route: string) =>
     at,
     route,
     inProfile: { profile: PROFILE, materials: [] },
-    seed: (put) => put(getProfilesGetTextbookQueryKey(PROFILE.id), TEXTBOOK),
+    seed: (put) => {
+      put(getProfilesGetTextbookQueryKey(PROFILE.id), TEXTBOOK);
+      put(getProfilesGetDictionaryQueryKey(PROFILE.id), DICTIONARY);
+    },
   });
 
 it("shows the Textbook of the Profile with every Section", async () => {

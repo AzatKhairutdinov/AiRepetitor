@@ -77,7 +77,7 @@ const digest: Digest = {
 const check = (part: Partial<TextbookEdit>) => checkEdit(view, edit(part), checks, "m1", digest);
 
 describe("checkEdit: a repeated Topic", () => {
-  const topic = (title: string, section: "grammar" | "vocabulary" = "grammar") => ({
+  const topic = (title: string, section: "grammar" | "functions" = "grammar") => ({
     createTopics: [{ ref: "t1", section, title }],
     createEntries: [entry("n1", "Новый пункт", "t1")],
   });
@@ -98,14 +98,14 @@ describe("checkEdit: a repeated Topic", () => {
   });
 
   it("looks only inside the Section", () => {
-    expect(check(topic("Прошедшее время", "vocabulary"))).toEqual([]);
+    expect(check(topic("Прошедшее время", "functions"))).toEqual([]);
   });
 
   it("finds two new Topics that repeat each other", () => {
     const v = check({
       createTopics: [
-        { ref: "t1", section: "vocabulary", title: "Слова о еде" },
-        { ref: "t2", section: "vocabulary", title: "Слово о еде" },
+        { ref: "t1", section: "functions", title: "Слова о еде" },
+        { ref: "t2", section: "functions", title: "Слово о еде" },
       ],
       createEntries: [entry("n1", "Первый", "t1"), entry("n2", "Второй", "t2")],
     });

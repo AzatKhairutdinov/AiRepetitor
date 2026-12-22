@@ -28,6 +28,7 @@ const STEPS: Record<ModelStep, string> = {
   transcribe: "расшифровка речи",
   vision: "распознавание картинок",
   keyPhrases: "выделение главных фраз",
+  moveWords: "перенос слов в «Словарь»",
 };
 
 const ROLES: Record<ModelRole, string> = {

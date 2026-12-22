@@ -1,4 +1,7 @@
-import { useProfilesGetTextbook } from "@airepetitor/contract/react-query";
+import {
+  useProfilesGetDictionary,
+  useProfilesGetTextbook,
+} from "@airepetitor/contract/react-query";
 import { useParams } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
@@ -10,6 +13,8 @@ export function TextbookScreen() {
   const { profile } = useProfile();
   const { topicId } = useParams();
   const { data: res, isError } = useProfilesGetTextbook(profile.id);
+  // Only for the hints: without it the textbook still opens.
+  const { data: dictionary } = useProfilesGetDictionary(profile.id);
 
   // A later read that fails (the menu reads the textbook too) leaves the screen on what it has.
   if ((isError && !res) || (res && res.status !== 200))
@@ -29,6 +34,7 @@ export function TextbookScreen() {
     <main className="min-w-0 flex-[1_1_20rem] print:block">
       <TextbookView
         textbook={res.data}
+        dictionary={dictionary?.status === 200 ? dictionary.data : undefined}
         serbian={profile.language === "sr"}
         profileId={profile.id}
         topicId={topicId}
