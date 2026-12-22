@@ -1,14 +1,16 @@
-// What every task of a session shares: its answer, its props, the room of its question and the button
-// of one of its answers.
+// What every task of a session shares: its answer, its props, the room of its question, the button
+// of one of its answers, the row of its actions and the lines of a hint.
 import type * as React from "react";
 import { Button } from "@/components/ui/button.tsx";
+import { counted } from "@/shared/labels.ts";
 import type {
   AnswerRequest,
   AnswerVerdict,
+  Note,
   WorkoutTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 
-export type Answer = Pick<AnswerRequest, "choice" | "pairs" | "isTrue" | "text">;
+export type Answer = Pick<AnswerRequest, "choice" | "pairs" | "isTrue" | "text" | "showAnswer">;
 
 export interface TaskProps<T extends WorkoutTask = WorkoutTask> {
   task: T;
@@ -18,11 +20,67 @@ export interface TaskProps<T extends WorkoutTask = WorkoutTask> {
   /** Shows a text of the learned language in the chosen script. */
   script: (text: string) => string;
   onAnswer: (answer: Answer) => void;
+  /** The open hint. */
+  hint?: React.ReactNode;
+  /** «Показать подсказку», then «Показать ответ». */
+  help?: React.ReactNode;
 }
+
+/** The box of a hint and of a verdict, so that their headings have one size. */
+export const noticeClass = "px-5 py-4 text-lg wrap-break-word";
 
 /** The look of what the Learner chose, before and after the check. */
 export const chosenClass = (verdict?: AnswerVerdict) =>
   verdict && !verdict.correct ? "destructive" : "default";
+
+/**
+ * What stands under a task until it has an answer: the open hint, then the row with the help on the
+ * left and the check, when the task has one, on the right.
+ */
+export function Actions({
+  hint,
+  help,
+  children,
+}: Pick<TaskProps, "hint" | "help"> & { children?: React.ReactNode }) {
+  return (
+    <>
+      {hint}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {help}
+        {children && <div className="ml-auto">{children}</div>}
+      </div>
+    </>
+  );
+}
+
+/** The lines of a hint or of an explanation, the foreign text of each in bold. */
+export function Notes({ lines, script }: { lines: Note[]; script: (text: string) => string }) {
+  return lines.map(({ text, target }) => (
+    <div key={`${text} ${target}`}>
+      {text}
+      {target && (
+        <>
+          {" "}
+          <b>{script(target)}</b>
+        </>
+      )}
+    </div>
+  ));
+}
+
+/** The way from one right answer to the next, in the words of the Learner. */
+const WHEN: Record<number, string> = {
+  0: "сегодня",
+  1: "завтра",
+  3: "через 3 дня",
+  7: "через неделю",
+  14: "через 2 недели",
+  30: "через месяц",
+};
+
+/** When a word comes back: «завтра», «через неделю». */
+export const whenBack = (days: number) =>
+  WHEN[days] ?? `через ${counted(days, "день", "дня", "дней")}`;
 
 /** The room of a question with its answers, in the middle of the card. The action stands under it. */
 export function Stage({ children }: { children: React.ReactNode }) {

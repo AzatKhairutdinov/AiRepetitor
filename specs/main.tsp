@@ -308,9 +308,31 @@ model AnswerRequest {
   @maxLength(1000)
   text?: string;
 
+  /** The Learner pressed «Показать ответ». The task counts as a mistake. */
+  showAnswer?: boolean;
+
   /** Seconds the session screen was visible from the start of the session. */
   @minValue(0)
   activeSeconds: int32;
+}
+
+/** One line of a hint or of an explanation. */
+model Note {
+  /** In Russian. */
+  text: string;
+
+  // The foreign text after `text`, shown in the script of the Learner.
+  target?: TargetText;
+}
+
+model HintRequest {
+  /** The number of the task. */
+  number: int32;
+}
+
+/** «Подсказка» for one task. */
+model Hint {
+  lines: Note[];
 }
 
 model RightAnswer {
@@ -327,6 +349,15 @@ model AnswerVerdict {
    * The words of the task with their right translations; for «Собери предложение», the sentence.
    */
   rightAnswers: RightAnswer[];
+
+  /** Why the answer is wrong. */
+  explanation?: Note[];
+
+  /** The words with a mistake come back at the end of the session. */
+  again?: boolean;
+
+  /** In how many days the words of the task come back, when they all come back on one day. */
+  days?: int32;
 }
 
 model WorkoutResult {
@@ -341,6 +372,20 @@ model WorkoutResult {
 
   /** The words that reached the writing level in this session. */
   written: int32;
+
+  /** «Что вернётся»: each word of the session once, the one that comes back first at the start. */
+  returns: ReturningWord[];
+}
+
+/** A word of a session and when it comes back. */
+model ReturningWord {
+  // With its article, if it has one.
+  word: TargetText;
+
+  translation: string;
+
+  /** 0 is today, 1 is tomorrow. */
+  days: int32;
 }
 
 /** Each operation reads only a Profile of the signed-in Learner. */
@@ -365,6 +410,15 @@ interface Trainer {
     @path workoutId: string,
     @body body: NextTaskRequest,
   ): NextTask | UnauthorizedError | NotFoundError;
+
+  /** The hint of the current task. A right answer after it keeps the level of the word. */
+  @route("/workouts/{workoutId}/hint")
+  @post
+  getHint(
+    @path profileId: string,
+    @path workoutId: string,
+    @body body: HintRequest,
+  ): Hint | UnauthorizedError | NotFoundError | ConflictError;
 
   /** Checks and saves the answer. The first answer to a task stays. */
   @route("/workouts/{workoutId}/answer")

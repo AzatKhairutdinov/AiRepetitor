@@ -21,6 +21,8 @@ import type {
   FlowList,
   ForbiddenError,
   Health,
+  Hint,
+  HintRequest,
   LanguageList,
   Material,
   MaterialCostList,
@@ -1215,6 +1217,67 @@ export const trainerAnswerTask = async (profileId: string,
 
   const data: trainerAnswerTaskResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as trainerAnswerTaskResponse
+}
+
+
+
+export type trainerGetHintResponse200 = {
+  data: Hint
+  status: 200
+}
+
+export type trainerGetHintResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerGetHintResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerGetHintResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type trainerGetHintResponseSuccess = (trainerGetHintResponse200) & {
+  headers: Headers;
+};
+export type trainerGetHintResponseError = (trainerGetHintResponse401 | trainerGetHintResponse404 | trainerGetHintResponse409) & {
+  headers: Headers;
+};
+
+export type trainerGetHintResponse = (trainerGetHintResponseSuccess | trainerGetHintResponseError)
+
+export const getTrainerGetHintUrl = (profileId: string,
+    workoutId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer/workouts/${workoutId}/hint`
+}
+
+/**
+ * The hint of the current task. A right answer after it keeps the level of the word.
+ */
+export const trainerGetHint = async (profileId: string,
+    workoutId: string,
+    hintRequest: HintRequest, options?: RequestInit): Promise<trainerGetHintResponse> => {
+
+  const res = await fetch(getTrainerGetHintUrl(profileId,workoutId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', hintRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerGetHintResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerGetHintResponse
 }
 
 

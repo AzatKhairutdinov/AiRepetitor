@@ -14,7 +14,7 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Gap, Letters, Sentence, Write } from "./BuildTasks.tsx";
 import { type Pairing, type Side, tapPair } from "./pairs.ts";
-import { Option, Stage, type TaskProps } from "./task.tsx";
+import { Actions, noticeClass, Notes, Option, Stage, type TaskProps, whenBack } from "./task.tsx";
 
 const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
   choice: "Выберите перевод",
@@ -103,7 +103,10 @@ function Pairs({ task, sent, verdict, script, onAnswer }: TaskProps<PairsTask>) 
       <Button
         type="button"
         size="choice"
-        variant={!chosen ? "secondary" : verdict && !right ? "destructive" : "default"}
+        // A shown answer checks no pair.
+        variant={
+          !chosen ? "secondary" : sent?.pairs && verdict && !right ? "destructive" : "default"
+        }
         aria-pressed={chosen}
         aria-disabled={sent !== undefined}
         onClick={() => tap(side, index)}
@@ -143,11 +146,18 @@ export function TaskView(props: TaskProps) {
       {task.kind === "gap" && <Gap {...props} task={task} />}
       {task.kind === "sentence" && <Sentence {...props} task={task} />}
       {task.kind === "write" && <Write {...props} task={task} />}
+      {/* The other tasks put these rows beside their «Проверить». */}
+      {["choice", "trueFalse", "pairs", "gap"].includes(task.kind) && !props.sent && (
+        <Actions hint={props.hint} help={props.help} />
+      )}
     </>
   );
 }
 
-/** Whether the answer is right; after a wrong one, the right answer. */
+/**
+ * Whether the answer is right and when the words come back; after a wrong one, the right answer and
+ * why.
+ */
 export function Verdict({
   verdict,
   script,
@@ -155,16 +165,27 @@ export function Verdict({
   verdict: AnswerVerdict;
   script: (text: string) => string;
 }) {
-  const boxClass = "px-5 py-4 text-lg wrap-break-word";
-  if (verdict.correct) return <Banner tone="right" className={boxClass} title="Верно, запомнили" />;
+  const one = verdict.rightAnswers.length === 1;
+  if (verdict.correct)
+    return (
+      <Banner tone="right" className={noticeClass} title="Верно, запомнили">
+        {verdict.days !== undefined &&
+          `${one ? "Слово вернётся" : "Слова вернутся"} ${whenBack(verdict.days)}.`}
+      </Banner>
+    );
   const lines = verdict.rightAnswers.map((r) => `${script(r.word)} — ${r.translation}`);
-  if (lines.length === 1)
-    return <Banner tone="wrong" className={boxClass} title={`Правильно: ${lines[0]}`} />;
   return (
-    <Banner tone="wrong" className={boxClass} title="Правильно:">
-      {lines.map((line) => (
-        <div key={line}>{line}</div>
-      ))}
+    <Banner
+      tone="wrong"
+      className={noticeClass}
+      title={one ? `Правильно: ${lines[0]}` : "Правильно:"}
+    >
+      {!one && lines.map((line) => <div key={line}>{line}</div>)}
+      <div className="mt-2">
+        <Notes lines={verdict.explanation ?? []} script={script} />
+        {one ? "Слово вернётся" : "Слова с ошибкой вернутся"}
+        {verdict.again ? " в конце тренировки и завтра." : " завтра."}
+      </div>
     </Banner>
   );
 }

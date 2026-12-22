@@ -169,6 +169,18 @@ describe("tasks of a session", () => {
     expect(tasks.find((t) => t.wordIds[0] === "2")!.accept).toEqual(["la sábana"]);
   });
 
+  it("asks about one word only when it is told to, without «Найди пары»", () => {
+    const asked: Asked[] = [];
+    const only = (words: readonly Word[], step: Step) =>
+      buildTask({ words, asked, step, language: "es", number: 1, only: "3" })!;
+    for (const step of ["recallWords", "buildPhrase", "writeFromMemory"] as const) {
+      const built = only(WORDS, step);
+      expect(built.wordIds).toEqual(["3"]);
+      expect(built.task.kind).not.toBe("pairs");
+      asked.push({ wordId: "3", exercise: built.task.kind });
+    }
+  });
+
   it("keeps «lj», «nj» and «dž» of Serbian as one letter", () => {
     const words = [word("1", "", "ljubav", "любовь")];
     const [built] = session(words, 1, { language: "sr", step: "buildPhrase" });

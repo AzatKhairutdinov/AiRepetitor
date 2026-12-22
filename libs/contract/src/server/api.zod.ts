@@ -391,7 +391,12 @@ export const TrainerGetResultResponse = zod.object({
   "minutes": zod.int().describe('The minutes the session took, from 1 to the chosen time.'),
   "tasks": zod.int().describe('The answered tasks.'),
   "rightFirst": zod.int().describe('The tasks answered right at the first try.'),
-  "written": zod.int().describe('The words that reached the writing level in this session.')
+  "written": zod.int().describe('The words that reached the writing level in this session.'),
+  "returns": zod.array(zod.object({
+  "word": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string(),
+  "days": zod.int().describe('0 is today, 1 is tomorrow.')
+}).describe('A word of a session and when it comes back.')).describe('«Что вернётся»: each word of the session once, the one that comes back first at the start.')
 })
 
 
@@ -412,6 +417,7 @@ export const TrainerAnswerTaskBody = zod.object({
   "pairs": zod.array(zod.string()).optional().describe('«Найди пары»: the translation the Learner gave each word, in the order of the words.'),
   "isTrue": zod.boolean().optional().describe('«Верно или нет»: what the Learner said.'),
   "text": zod.string().max(trainerAnswerTaskBodyTextMax).optional().describe('What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of\n«Собери предложение».'),
+  "showAnswer": zod.boolean().optional().describe('The Learner pressed «Показать ответ». The task counts as a mistake.'),
   "activeSeconds": zod.int().min(trainerAnswerTaskBodyActiveSecondsMin).describe('Seconds the session screen was visible from the start of the session.')
 }).describe('The answer to one task: the field that fits its kind.')
 
@@ -420,8 +426,31 @@ export const TrainerAnswerTaskResponse = zod.object({
   "rightAnswers": zod.array(zod.object({
   "word": zod.string().describe('TargetText: text in the target language'),
   "translation": zod.string()
-})).describe('The words of the task with their right translations; for «Собери предложение», the sentence.')
+})).describe('The words of the task with their right translations; for «Собери предложение», the sentence.'),
+  "explanation": zod.array(zod.object({
+  "text": zod.string().describe('In Russian.'),
+  "target": zod.string().optional().describe('TargetText: text in the target language')
+}).describe('One line of a hint or of an explanation.')).optional().describe('Why the answer is wrong.'),
+  "again": zod.boolean().optional().describe('The words with a mistake come back at the end of the session.'),
+  "days": zod.int().optional().describe('In how many days the words of the task come back, when they all come back on one day.')
 })
+
+
+export const TrainerGetHintParams = zod.object({
+  "profileId": zod.string(),
+  "workoutId": zod.string()
+})
+
+export const TrainerGetHintBody = zod.object({
+  "number": zod.int().describe('The number of the task.')
+})
+
+export const TrainerGetHintResponse = zod.object({
+  "lines": zod.array(zod.object({
+  "text": zod.string().describe('In Russian.'),
+  "target": zod.string().optional().describe('TargetText: text in the target language')
+}).describe('One line of a hint or of an explanation.'))
+}).describe('«Подсказка» for one task.')
 
 
 export const TrainerNextTaskParams = zod.object({

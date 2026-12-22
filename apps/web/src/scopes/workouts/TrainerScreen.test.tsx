@@ -176,6 +176,30 @@ describe("TaskView", () => {
     expect(out).toContain(">Проверить<");
   });
 
+  it("has the help under every task until it has an answer", () => {
+    const tasks = [
+      choice,
+      { kind: "write" as const, number: 1, translation: "подушка" },
+      { kind: "sentence" as const, number: 1, translation: "Я пью воду.", blocks: ["Ja"] },
+    ];
+    for (const task of tasks) {
+      const props = { task, hint: <p>подсказка</p>, help: <button>помощь</button> };
+      expect(view(props)).toContain("<p>подсказка</p>");
+      expect(view(props)).toContain("<button>помощь</button>");
+      expect(view({ ...props, sent: {} })).not.toContain("помощь");
+      expect(view({ ...props, sent: {} })).not.toContain("подсказка");
+    }
+  });
+
+  it("marks only the right choice when the Learner asked for the answer", () => {
+    const out = view({
+      sent: { showAnswer: true },
+      verdict: { correct: false, rightAnswers: [{ word: "la manta", translation: "одеяло" }] },
+    });
+    expect(look(out, "одеяло")).toContain("bg-primary");
+    expect(out).not.toContain("bg-destructive");
+  });
+
   it("asks to write a word, with a field the phone does not correct", () => {
     const out = view({ task: { kind: "write", number: 1, translation: "подушка" } });
     expect(out).toContain("Напишите слово");
@@ -205,6 +229,42 @@ describe("Verdict", () => {
     for (const line of ["la casa — дом", "el hogar — дом", "el piso — дом"])
       expect(pairs).toContain(line);
   });
+
+  const read = (verdict: Partial<Parameters<typeof Verdict>[0]["verdict"]>, words = 1) =>
+    text(
+      renderToStaticMarkup(
+        <Verdict
+          verdict={{
+            correct: true,
+            rightAnswers: Array.from({ length: words }, (_, i) => ({
+              word: `w${i}`,
+              translation: "дом",
+            })),
+            ...verdict,
+          }}
+          script={(value) => value.toUpperCase()}
+        />,
+      ),
+    );
+
+  it("says when a word with a right answer comes back", () => {
+    expect(read({ days: 1 })).toContain("Слово вернётся завтра.");
+    expect(read({ days: 3 })).toContain("Слово вернётся через 3 дня.");
+    expect(read({ days: 7 }, 3)).toContain("Слова вернутся через неделю.");
+    expect(read({ days: 30 })).toContain("Слово вернётся через месяц.");
+    expect(read({})).not.toContain("верн");
+  });
+
+  it("explains a wrong answer and says that the word comes back", () => {
+    const explanation = [{ text: "«дом» — это", target: "la casa" }];
+    const out = read({ correct: false, explanation, again: true, days: 1 });
+    expect(out).toContain("|«дом» — это |LA CASA|");
+    expect(out).toContain("Слово вернётся в конце тренировки и завтра.");
+    expect(read({ correct: false, again: true }, 3)).toContain(
+      "Слова с ошибкой вернутся в конце тренировки и завтра.",
+    );
+    expect(read({ correct: false, again: false })).toContain("Слово вернётся завтра.");
+  });
 });
 
 describe("ResultView", () => {
@@ -212,7 +272,7 @@ describe("ResultView", () => {
     const out = text(
       renderToStaticMarkup(
         <ResultView
-          result={{ minutes: 10, tasks: 14, rightFirst: 12, written: 4 }}
+          result={{ minutes: 10, tasks: 14, rightFirst: 12, written: 4, returns: [] }}
           onAgain={nothing}
           onLeave={nothing}
         />,
@@ -225,18 +285,42 @@ describe("ResultView", () => {
   });
 
   it("says nothing of written words when no word reached writing", () => {
-    const result = { minutes: 10, tasks: 14, rightFirst: 12, written: 0 };
+    const result = { minutes: 10, tasks: 14, rightFirst: 12, written: 0, returns: [] };
     const out = renderToStaticMarkup(
       <ResultView result={result} onAgain={nothing} onLeave={nothing} />,
     );
     expect(out).not.toContain("пишете сами");
+    expect(out).not.toContain("Что вернётся");
+    expect(out).not.toContain("завтра");
+  });
+
+  it("lists under «Что вернётся» each word with the time it comes back", () => {
+    const returns = [
+      { word: "la manta", translation: "одеяло", days: 1 },
+      { word: "la sábana", translation: "простыня", days: 3 },
+      { word: "el gato", translation: "кот", days: 14 },
+    ];
+    const out = text(
+      renderToStaticMarkup(
+        <ResultView
+          result={{ minutes: 10, tasks: 4, rightFirst: 2, written: 0, returns }}
+          onAgain={nothing}
+          onLeave={nothing}
+        />,
+      ),
+    );
+    expect(out).toContain("|1 слово| вернётся завтра.|");
+    expect(out).toContain("|Что вернётся|");
+    for (const part of ["la manta", "простыня", "завтра", "через 3 дня", "через 2 недели"])
+      expect(out).toContain(`|${part}|`);
   });
 
   it("uses the Russian forms of the numbers", () => {
-    expect(resultText({ tasks: 1, minutes: 1, rightFirst: 1, written: 0 })).toBe(
+    const rest = { written: 0, returns: [] };
+    expect(resultText({ tasks: 1, minutes: 1, rightFirst: 1, ...rest })).toBe(
       "1 задание за 1 минуту. 1 верное с первого раза.",
     );
-    expect(resultText({ tasks: 22, minutes: 3, rightFirst: 2, written: 0 })).toBe(
+    expect(resultText({ tasks: 22, minutes: 3, rightFirst: 2, ...rest })).toBe(
       "22 задания за 3 минуты. 2 верных с первого раза.",
     );
   });
