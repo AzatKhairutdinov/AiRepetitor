@@ -41,6 +41,10 @@ it("says that the current password is wrong", async () => {
   await page.getByLabelText("Новый пароль").fill("1".repeat(10));
   await page.getByRole("button", { name: "Сохранить пароль" }).click();
   await expect.element(page.getByText("Неверный текущий пароль.")).toBeVisible();
+  const notice = page.getByRole("alert").element();
+  expect(notice.getBoundingClientRect().width).toBeLessThanOrEqual(
+    notice.parentElement!.getBoundingClientRect().width,
+  );
   await matchScreen("my-data-wrong-password");
 });
 

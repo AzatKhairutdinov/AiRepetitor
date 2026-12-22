@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
 
-const alertVariants = cva("relative w-full rounded-panel border px-4 py-3 text-sm", {
+const alertVariants = cva("relative box-border w-full rounded-panel border px-4 py-3 text-sm", {
   variants: {
     variant: {
       default: "border-border bg-card text-card-foreground",
