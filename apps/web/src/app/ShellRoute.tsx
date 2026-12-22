@@ -89,7 +89,9 @@ export function ShellRoute({ preloads, useAccount, uploadDialog: UploadDialog }:
             team={team}
             signOut={signOut}
             onUpload={() => setUploading(true)}
-            onTextbookIntent={() => void textbookQuery.refetch({ cancelRefetch: false })}
+            onTextbookIntent={() => {
+              if (textbookQuery.isStale) void textbookQuery.refetch({ cancelRefetch: false });
+            }}
             onTeamIntent={(to) => preloads?.[to]?.()}
           />
         }
