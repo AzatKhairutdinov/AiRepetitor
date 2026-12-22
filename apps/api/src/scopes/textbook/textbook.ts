@@ -749,10 +749,7 @@ export async function applyEdit(
       d
         .delete(textbookAngle)
         .where(
-          and(
-            eq(textbookAngle.entryId, entryId),
-            eq(textbookAngle.materialId, ctx.materialId),
-          ),
+          and(eq(textbookAngle.entryId, entryId), eq(textbookAngle.materialId, ctx.materialId)),
         ),
     );
     touch(entryTitle(view, edit, r.entry));
@@ -761,12 +758,7 @@ export async function applyEdit(
     const entryId = entryOf(l.entry);
     const seeAlsoId = entryOf(l.seeAlso);
     if (!entryId || !seeAlsoId) continue;
-    statements.push(
-      d
-        .insert(textbookLink)
-        .values({ entryId, seeAlsoId })
-        .onConflictDoNothing(),
-    );
+    statements.push(d.insert(textbookLink).values({ entryId, seeAlsoId }).onConflictDoNothing());
     touch(entryTitle(view, edit, l.entry));
   }
   const row = {
