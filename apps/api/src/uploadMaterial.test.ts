@@ -23,13 +23,14 @@ import app from "./index.ts";
 import {
   type ProcessingStep,
   finishTextbookEdit,
+  lookForOneTimeJobs,
   lookForProcessingToResume,
   recoverProcessing,
   runProcessing,
   takeTextbookTurn,
 } from "./scopes/orchestration/index.ts";
 import { purgeOriginals } from "./scopes/lifecycle/index.ts";
-import { saveReport } from "./scopes/digest/index.ts";
+import { markOldLessons, saveReport } from "./scopes/digest/index.ts";
 
 const randomValue = () => `${crypto.randomUUID()}${crypto.randomUUID()}`;
 const ORIGIN = "http://localhost";
@@ -54,7 +55,8 @@ type Role =
   | "textbookEdit"
   | "textbookRevise"
   | "reviewTextbookEdit"
-  | "chat";
+  | "chat"
+  | "keyPhrases";
 
 /** The first line of each Playbook instruction tells the roles apart. */
 const ROLE_BY_HEADING: Record<string, Role> = {
@@ -65,6 +67,7 @@ const ROLE_BY_HEADING: Record<string, Role> = {
   "# Репетитор: исправление правки Учебника": "textbookRevise",
   "# Методист: проверка правки Учебника": "reviewTextbookEdit",
   "# Репетитор: Реплика в Чате": "chat",
+  "# Репетитор: главные фразы": "keyPhrases",
 };
 
 /** A Digest that passes every Code Check; `about` overrides «О чём материал». */
@@ -118,8 +121,16 @@ const EMPTY_EDIT = JSON.stringify({
   dictionaryWords: [],
 });
 
-/** `DOWN` answers 400, which the model client does not retry. */
-type Reply = string | "DOWN";
+/**
+ * `DOWN` answers 400, which the model client does not retry; `REFUSED` answers 429, which it
+ * retries.
+ */
+type Reply = string | "DOWN" | "REFUSED";
+
+/** Phrases for the Digest above: two stand in it word for word, the others do not. */
+const PHRASES = JSON.stringify({
+  keyPhrases: ["законченных действий", "окончание -é", "Прошедшее врем", "Hablé con Ana"],
+});
 
 const DEFAULTS: Record<Role, (user: string) => Reply> = {
   digest: () => digest(),
@@ -130,13 +141,14 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
   reviewTextbookEdit: () => PASSED,
   // Echo the event, so a test sees which Message it was.
   chat: (user) => `Реплика: ${/^Событие: (.+)\.$/m.exec(user)?.[1] ?? "?"}`,
+  keyPhrases: () => PHRASES,
 };
 
 const models = {
   /** Replies used before the defaults, per role, in order. */
   queued: {} as Partial<Record<Role, Reply[]>>,
   /** Answers by the request, per role, used instead of the defaults. */
-  answers: {} as Partial<Record<Role, (user: string) => Reply>>,
+  answers: {} as Partial<Record<Role, (user: string) => Reply | Promise<Reply>>>,
   /** Every role answers DOWN while set. */
   down: false,
   calls: [] as Role[],
@@ -180,8 +192,9 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   });
   const reply = models.down
     ? "DOWN"
-    : (models.queued[role]?.shift() ?? (models.answers[role] ?? DEFAULTS[role])(user));
+    : (models.queued[role]?.shift() ?? (await (models.answers[role] ?? DEFAULTS[role])(user)));
   if (reply === "DOWN") return new Response("unavailable", { status: 400 });
+  if (reply === "REFUSED") return new Response("busy", { status: 429 });
   return Response.json({
     choices: [{ message: { content: reply } }],
     usage: { prompt_tokens: 1000, completion_tokens: 500 },
@@ -2900,5 +2913,184 @@ describe("Команда", () => {
       expect((await learner.call(PATH, put({ provider: "tinyasr" }))).status).toBe(403);
       expect(await team.json(PATH)).toEqual({ provider: "whisper" });
     });
+  });
+});
+
+describe("Главные фразы старых уроков", () => {
+  /** The steps of the one-time job, each run once with no engine behind it. */
+  const jobStep = {
+    do: (_name: string, a: unknown, b?: unknown) => ((b ?? a) as () => Promise<unknown>)(),
+  } as unknown as Parameters<typeof markOldLessons>[1];
+
+  const asked = () => models.calls.filter((r) => r === "keyPhrases").length;
+
+  const storedDigest = async (materialId: string) => {
+    const row = await plainDb
+      .prepare("SELECT digest FROM material_digest WHERE material_id = ?")
+      .bind(materialId)
+      .first<{ digest: string }>();
+    return JSON.parse(row!.digest) as { about: string; keyPhrases?: string[] };
+  };
+
+  /** A lesson as it was stored before the yellow marker: with no list of main phrases. */
+  async function oldLesson(learner: Learner, profileId: string) {
+    const materialId = await upload(learner, profileId, ["lesson.txt"]);
+    await work();
+    await plainDb
+      .prepare(
+        "UPDATE material_digest SET digest = json_remove(digest, '$.keyPhrases') WHERE material_id = ?",
+      )
+      .bind(materialId)
+      .run();
+    return materialId;
+  }
+
+  /** One run of the job; the pauses between the tries of a refused request are skipped. */
+  async function runJob() {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    let done = false;
+    const run = markOldLessons(env, jobStep).finally(() => (done = true));
+    while (!done) {
+      await vi.advanceTimersByTimeAsync(20_000);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    vi.useRealTimers();
+    await run;
+  }
+
+  // Lessons that other tests left without a list are no work of these tests.
+  beforeEach(async () => {
+    await plainDb
+      .prepare(
+        "UPDATE material_digest SET digest = json_set(digest, '$.keyPhrases', json('[]')) WHERE json_type(digest, '$.keyPhrases') IS NULL",
+      )
+      .run();
+  });
+
+  it("asks once for each old lesson, keeps its text and only the phrases that stand in it", async () => {
+    const team = await signUp({ team: true });
+    const profileId = await profileOf(team);
+    const lessons = [await oldLesson(team, profileId), await oldLesson(team, profileId)];
+    const before = await Promise.all(lessons.map(storedDigest));
+    models.reset();
+
+    await runJob();
+
+    expect(asked()).toBe(2);
+    expect(models.requests[0]!.user).toContain("# О чём материал");
+    expect(models.requests[0]!.user).toContain("У глаголов на -ar окончание -é.");
+    for (const [i, materialId] of lessons.entries())
+      expect(await storedDigest(materialId)).toEqual({
+        ...before[i],
+        keyPhrases: ["законченных действий", "окончание -é"],
+      });
+    const { items } = await team.json<MaterialCostList>("/team/costs");
+    for (const materialId of lessons) {
+      const { steps } = items.find((m) => m.materialId === materialId)!;
+      expect(steps.find((s) => s.step === "keyPhrases")).toMatchObject({
+        role: "tutor",
+        calls: 1,
+        costMicroUsd: 500,
+      });
+    }
+
+    await runJob();
+    expect(asked()).toBe(2);
+  });
+
+  it.each([
+    ["an answer that is not JSON", "Главных фраз нет."],
+    ["an answer outside the schema", JSON.stringify({ keyPhrases: "окончание" })],
+    ["an empty answer", "  "],
+    ["an error that is no refusal", "DOWN"],
+  ])("does not ask again after %s", async (_what, reply) => {
+    const learner = await reusedLearner();
+    const materialId = await oldLesson(learner, await profileOf(learner));
+    const before = await storedDigest(materialId);
+    models.reset();
+    models.answers.keyPhrases = () => reply;
+
+    await runJob();
+    await runJob();
+
+    expect(asked()).toBe(1);
+    expect(await storedDigest(materialId)).toEqual({ ...before, keyPhrases: [] });
+  });
+
+  it("takes the lesson again in a later run when the provider refused every try", async () => {
+    const learner = await reusedLearner();
+    const materialId = await oldLesson(learner, await profileOf(learner));
+    const before = await storedDigest(materialId);
+    models.reset();
+    models.answers.keyPhrases = () => "REFUSED";
+
+    await runJob();
+    expect(asked()).toBe(4);
+    expect(await storedDigest(materialId)).toEqual(before);
+
+    models.reset();
+    await runJob();
+    expect(asked()).toBe(1);
+    expect((await storedDigest(materialId)).keyPhrases).toHaveLength(2);
+  });
+
+  it.each([
+    ["answers", PHRASES],
+    ["refuses", "REFUSED"],
+  ])(
+    "leaves a lesson that was written again while the provider %s as it is",
+    async (_what, reply) => {
+      const learner = await reusedLearner();
+      const materialId = await oldLesson(learner, await profileOf(learner));
+      models.reset();
+      // A new Processing stores a new Digest with a new time of the row.
+      models.answers.keyPhrases = async () => {
+        await plainDb
+          .prepare(
+            `UPDATE material_digest SET created_at = created_at + 1, digest = json_set(digest, '$.about', 'Новый пересказ урока.', '$.keyPhrases', json('["Новый пересказ"]')) WHERE material_id = ?`,
+          )
+          .bind(materialId)
+          .run();
+        return reply;
+      };
+
+      await runJob();
+
+      expect(await storedDigest(materialId)).toMatchObject({
+        about: "Новый пересказ урока.",
+        keyPhrases: ["Новый пересказ"],
+      });
+    },
+  );
+
+  it("starts a run only when there is an old lesson, and one run at a time", async () => {
+    let status = "running";
+    const create = vi.fn(async () => ({ status: async () => ({ status }) }));
+    const jobs = { ...env, ONE_TIME_JOBS: { create } as unknown as Env["ONE_TIME_JOBS"] };
+    const LATER = 5 * 60 * 1000;
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+
+    // A request of the app starts the look; no old lesson, so no run.
+    const waited: Promise<unknown>[] = [];
+    await app.request("/me", {}, jobs, {
+      waitUntil: (p) => void waited.push(p),
+      passThroughOnException: () => {},
+      props: {},
+    });
+    await Promise.all(waited);
+    expect(create).not.toHaveBeenCalled();
+
+    await oldLesson(learner, profileId);
+    const now = Date.now();
+    await lookForOneTimeJobs(jobs, now + LATER);
+    expect(create).toHaveBeenCalledTimes(1);
+
+    await lookForOneTimeJobs(jobs, now + 2 * LATER);
+    expect(create).toHaveBeenCalledTimes(1);
+
+    status = "complete";
+    await lookForOneTimeJobs(jobs, now + 3 * LATER);
+    expect(create).toHaveBeenCalledTimes(2);
   });
 });

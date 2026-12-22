@@ -15,7 +15,7 @@ model {
     }
     workflows = externalModule 'Cloudflare Workflows' {
       #vendor
-      description 'Надёжно выполняет шаги Обработки. Если шаг упал, его повторяют.'
+      description 'Надёжно выполняет шаги Обработки. Если шаг упал, его повторяют. Выполняет и разовые задачи над данными, сохранёнными до обновления.'
       link ../apps/api/src/scopes/orchestration/workflow.ts 'Workflow'
       link ../docs/adr/0004-xstate-and-workflows.md 'ADR 0004: XState и Workflows'
     }

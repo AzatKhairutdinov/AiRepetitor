@@ -415,6 +415,7 @@ export const ModelStep = {
   chat: 'chat',
   transcribe: 'transcribe',
   vision: 'vision',
+  keyPhrases: 'keyPhrases',
 } as const;
 
 /**

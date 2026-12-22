@@ -27,6 +27,7 @@ const STEPS: Record<ModelStep, string> = {
   chat: "Реплика в Чате",
   transcribe: "расшифровка речи",
   vision: "распознавание картинок",
+  keyPhrases: "выделение главных фраз",
 };
 
 const ROLES: Record<ModelRole, string> = {
