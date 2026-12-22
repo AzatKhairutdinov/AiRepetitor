@@ -79,7 +79,7 @@ export function TeamMap() {
         );
       })}
     >
-      <div className="h-160 overflow-hidden rounded-lg border border-border">
+      <div className="h-160 overflow-hidden rounded-panel border border-border">
         <ReactLikeC4
           viewId={viewId as LikeC4ViewId}
           onNavigateTo={onNavigateTo}

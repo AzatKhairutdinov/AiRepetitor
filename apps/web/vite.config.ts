@@ -2,7 +2,8 @@ import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { LikeC4VitePlugin } from "likec4/vite-plugin";
-import { defineConfig, type ProxyOptions } from "vite";
+import { defineConfig, type Plugin, type ProxyOptions } from "vite";
+import { PRODUCT_NAME } from "./src/lib/product.ts";
 
 // API paths share prefixes with page routes (/profiles/…, /team/flows), so page navigations
 // (Accept: text/html) stay with Vite and only API calls go to the Worker.
@@ -14,8 +15,22 @@ const api: ProxyOptions = {
 // The system map (architecture/) the page «Карта системы» draws.
 const workspace = path.resolve(import.meta.dirname, "../../architecture");
 
+// The page takes the product name from the one place that holds it: the title of the tab, which is also
+// the label under an Android icon, and the label under an iPhone icon.
+const productName: Plugin = {
+  name: "product-name",
+  transformIndexHtml: () => [
+    { tag: "title", children: PRODUCT_NAME, injectTo: "head" },
+    {
+      tag: "meta",
+      attrs: { name: "apple-mobile-web-app-title", content: PRODUCT_NAME },
+      injectTo: "head",
+    },
+  ],
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), LikeC4VitePlugin({ workspace })],
+  plugins: [react(), tailwindcss(), LikeC4VitePlugin({ workspace }), productName],
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "src") },
   },

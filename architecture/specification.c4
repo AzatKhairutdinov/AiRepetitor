@@ -5,13 +5,13 @@
 specification {
   // Цвета карты: светлые значения токенов из apps/web/src/styles/tokens.css в записи hex.
   // Тёмную схему LikeC4 считает из них сам. Тест apps/web/src/styles/tokens.test.ts сверяет hex с токеном.
-  color brand #4f39f6 // --brand
+  color brand #1f4e8c // --brand
   color group-1 #0066c8 // --group-1
   color group-3 #00764c // --group-3
   color group-4 #822cc4 // --group-4
   color group-6 #8a5f18 // --group-6
   color group-7 #00717a // --group-7
-  color mute #726a65 // --mute
+  color mute #566472 // --mute
 
   element product {
     notation 'Продукт'

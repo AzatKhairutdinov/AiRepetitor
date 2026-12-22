@@ -2,16 +2,19 @@ import { type ReactElement, type ReactNode, isValidElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
+import { PRODUCT_NAME } from "@/lib/product.ts";
 import { AppShell } from "./app-shell.tsx";
 import { Banner } from "./banner.tsx";
 import { CentredPage } from "./centred-page.tsx";
 import { DataTable } from "./data-table.tsx";
 import { DetailPage } from "./detail-page.tsx";
 import { EmptyState } from "./empty-state.tsx";
+import { Glass, glassClass } from "./glass.tsx";
 import { ListPage } from "./list-page.tsx";
 import { Loading } from "./loading.tsx";
+import { Logo } from "./logo.tsx";
 import { PageHeader } from "./page-header.tsx";
-import { NavigationMenuTrigger } from "../ui/navigation-menu.tsx";
+import { NavigationMenuContent, NavigationMenuTrigger } from "../ui/navigation-menu.tsx";
 import { Section } from "./section.tsx";
 import { StatusBadge } from "./status-badge.tsx";
 
@@ -153,15 +156,40 @@ describe("DetailPage", () => {
   });
 });
 
+describe("Logo", () => {
+  it("shows the sign, silent for a screen reader, then the product name", () => {
+    const out = html(<Logo />);
+    expect(out).toMatch(/<img src="[^"]+" alt=""/);
+    expect(out).toContain("logo-main");
+    expect(out.indexOf("<img")).toBeLessThan(out.indexOf(PRODUCT_NAME));
+  });
+});
+
+describe("Glass", () => {
+  it("draws a see-through surface with a blur and round corners around its content", () => {
+    const out = html(<Glass>тело</Glass>);
+    for (const name of ["bg-glass", "border-glass-line", "shadow-glass", "backdrop-blur-glass"]) {
+      expect(out, name).toContain(name);
+    }
+    expect(out).toContain("rounded-panel");
+    expect(out).toContain("тело");
+  });
+
+  it("gives its grey text the main text colour", () => {
+    expect(glassClass.split(" ")).toContain("glass-text");
+  });
+});
+
 describe("CentredPage", () => {
-  it("shows the product name and its line above a card with the title and the content", () => {
+  it("shows the logo and the product line above a card with the title and the content", () => {
     const out = html(<CentredPage title="Вход">форма</CentredPage>);
     expect(out).toContain("<main");
-    expect(out).toContain("AI-репетитор");
+    expect(out).toContain('data-slot="logo"');
+    expect(out).toContain(PRODUCT_NAME);
     expect(out).toContain("Загружайте свои материалы по языку");
     expect(out).toMatch(/<h1[^>]*>Вход<\/h1>/);
     expect(out).toContain("форма");
-    expect(out.indexOf("AI-репетитор")).toBeLessThan(out.indexOf('data-slot="card"'));
+    expect(out.indexOf(PRODUCT_NAME)).toBeLessThan(out.indexOf('data-slot="card"'));
   });
 
   it("shows a loading or an error answer in the card with no title", () => {
@@ -183,14 +211,22 @@ describe("AppShell", () => {
       </MemoryRouter>,
     );
 
-  it("shows the product name and the menu in a header above the content", () => {
+  it("shows the logo and the menu in a header above the content", () => {
     const out = shell({ profileId: "p1", team: true, children: <b>экран</b> });
     expect(out).toMatch(/<header[^>]*print:hidden/);
-    expect(out).toContain("AI-репетитор");
+    expect(out).toContain('data-slot="logo"');
+    expect(out).toContain(PRODUCT_NAME);
     expect(out).toMatch(/<button[^>]*>Профиль/);
     expect(out).toMatch(/<button[^>]*>Команда/);
     expect(out).toContain("<b>экран</b>");
     expect(out.indexOf("</header>")).toBeLessThan(out.indexOf("<b>экран</b>"));
+  });
+
+  it("lays glass behind the header row, so that a list of the menu can blur the page too", () => {
+    const out = shell({ children: "экран" });
+    const header = out.slice(0, out.indexOf("</header>"));
+    // The glass closes before the row opens: nothing of the header sits inside the blurred box.
+    expect(header).toMatch(/<div data-slot="glass" class="[^"]*absolute[^"]*"[^>]*><\/div><div/);
   });
 
   it("shows the account control at the right end of the header, after the menu", () => {
@@ -235,6 +271,17 @@ describe("AppShell", () => {
     const tree = elements(AppShell({ team: true, onTeamIntent, children: "экран" }));
     return tree.find(match)?.props as { onPointerEnter: () => void; onFocus: () => void };
   };
+
+  it("draws each list of the menu as a glass panel", () => {
+    const lists = elements(AppShell({ profileId: "p1", team: true, children: "экран" })).filter(
+      (e) => e.type === NavigationMenuContent,
+    );
+    expect(lists).toHaveLength(2);
+    for (const list of lists) {
+      expect(list.props.className).toContain("bg-glass");
+      expect(list.props.className).toContain("rounded-panel");
+    }
+  });
 
   it.each([
     ["the Team menu", "/team", (e: ReactElement) => e.type === NavigationMenuTrigger],

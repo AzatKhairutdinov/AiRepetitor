@@ -19,7 +19,7 @@ const chevron = (
 );
 
 const itemClass =
-  "inline-flex h-9 items-center justify-center gap-1 rounded-md px-3 text-sm font-medium text-foreground no-underline transition-colors [font:inherit] hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "inline-flex h-9 items-center justify-center gap-1 rounded-full px-3 text-sm font-medium text-foreground no-underline transition-colors [font:inherit] hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 function NavigationMenu({
   className,

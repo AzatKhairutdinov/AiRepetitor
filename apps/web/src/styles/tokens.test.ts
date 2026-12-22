@@ -20,11 +20,17 @@ const dark = declarations(
   /@media screen and \(prefers-color-scheme: dark\) \{\s*:root \{([^}]*)\}/.exec(code)![1],
 );
 
-/** The linear sRGB channels of an `oklch(L C H)` colour, clipped to the sRGB range. */
-function linearRgb(color: string): number[] {
-  const match = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(color);
+/** The parts of an `oklch(L C H)` or an `oklch(L C H / A%)` colour. */
+function parse(color: string) {
+  const match = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+)%)?\)$/.exec(color);
   if (!match) throw new Error(`Not an oklch colour: ${color}`);
-  const [lightness, chroma, hue] = match.slice(1).map(Number);
+  const [lightness, chroma, hue] = match.slice(1, 4).map(Number);
+  return { lightness, chroma, hue, alpha: match[4] === undefined ? 1 : Number(match[4]) / 100 };
+}
+
+/** The linear sRGB channels of a colour, clipped to the sRGB range; its alpha is left out. */
+function linearRgb(color: string): number[] {
+  const { lightness, chroma, hue } = parse(color);
   const a = chroma * Math.cos((hue * Math.PI) / 180);
   const b = chroma * Math.sin((hue * Math.PI) / 180);
   const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
@@ -37,25 +43,35 @@ function linearRgb(color: string): number[] {
   ].map((c) => Math.min(1, Math.max(0, c)));
 }
 
-/** The relative luminance (WCAG) of an `oklch(L C H)` colour, clipped to sRGB. */
-function luminance(color: string): number {
-  const [r, g, b] = linearRgb(color);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
+/** The sRGB channels (0 to 1) of a colour: the numbers a browser draws and mixes. */
+const srgb = (color: string) =>
+  linearRgb(color).map((c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
 
 /** The `#rrggbb` form of an `oklch(L C H)` colour, for tools that take no oklch. */
 function hex(color: string): string {
-  const channel = (c: number) => {
-    const gamma = c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
-    return Math.round(gamma * 255)
+  const channel = (c: number) =>
+    Math.round(c * 255)
       .toString(16)
       .padStart(2, "0");
-  };
-  return `#${linearRgb(color).map(channel).join("")}`;
+  return `#${srgb(color).map(channel).join("")}`;
 }
 
-function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+/** `top` with its alpha, or with `alpha`, laid over the opaque channels `under`. */
+function over(top: string, under: number[], alpha = parse(top).alpha): number[] {
+  return srgb(top).map((c, i) => c * alpha + under[i] * (1 - alpha));
+}
+
+/** The relative luminance (WCAG) of sRGB channels. */
+function luminance(channels: number[]): number {
+  const [r, g, b] = channels.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** The contrast (WCAG) of two colours; each is a colour or the channels of a mix. */
+function contrast(a: string | number[], b: string | number[]): number {
+  const [hi, lo] = [a, b]
+    .map((c) => luminance(typeof c === "string" ? srgb(c) : c))
+    .sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
 
@@ -68,14 +84,25 @@ const hueOf = (color: string) => Number(/^oklch\([\d.]+ [\d.]+ ([\d.]+)\)$/.exec
 const hueGap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
 
 describe("light tokens", () => {
-  it("take the Stone base and the Indigo accent of the shadcn theme", () => {
-    const base: [string, string][] = [
-      ["--ink", "oklch(0.147 0.004 49.25)"],
-      ["--line", "oklch(0.923 0.003 48.717)"],
-      ["--soft", "oklch(0.97 0.001 106.424)"],
-      ["--brand", "oklch(0.511 0.262 276.966)"],
+  it("take the colours of the «Светлое стекло» look", () => {
+    const look: [string, string][] = [
+      ["--surface", "#e9eff6"],
+      ["--spot-1", "#b9d2ee"],
+      ["--spot-2", "#f7e3b4"],
+      ["--spot-3", "#c9daf0"],
+      ["--sheet", "#fdfdfb"],
+      ["--sheet-heading", "#23456b"],
+      ["--grid", "#dfe8f0"],
+      ["--margin-line", "#e7a0a0"],
+      ["--ivory", "#fbf8f1"],
+      ["--ivory-line", "#eae3d3"],
+      ["--brand", "#1f4e8c"],
+      ["--ink", "#1b2733"],
+      ["--mute", "#566472"],
+      ["--changed", "#b4462f"],
+      ["--marker", "#ffefa3"],
     ];
-    for (const [token, color] of base) expect(light.get(token), token).toBe(color);
+    for (const [token, color] of look) expect(hex(light.get(token)!), token).toBe(color);
   });
 
   it("keep the meaning of the branch and status colours, in both schemes", () => {
@@ -132,10 +159,83 @@ describe("dark tokens", () => {
   for (const owner of ["tutor", "methodologist", "worker", "code", "system", "learner"]) {
     pairs.push(["--ink", `--owner-${owner}`]);
   }
+  for (const surface of ["--sheet", "--ivory"]) {
+    for (const text of ["--ink", "--sheet-heading", "--changed"]) pairs.push([text, surface]);
+  }
+  pairs.push(["--ink", "--marker"]);
   pairs.push(["--surface", "--ink"], ["--on-changed", "--changed"], ["--on-brand", "--brand"]);
 
   it.each(pairs)("%s on %s reads with a contrast of 4.5 or more", (text, surface) => {
     expect(contrast(dark.get(text)!, dark.get(surface)!)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+// Each scheme with the worst that can lie under its glass: black for the light one, white for the dark.
+const schemes: [string, Map<string, string>, number[]][] = [
+  ["light", light, [0, 0, 0]],
+  ["dark", dark, [1, 1, 1]],
+];
+
+/** The body of the block that opens with `head` and holds one `:root` rule. */
+const rootIn = (head: string) => {
+  const start = code.indexOf(`${head} {\n  :root {`);
+  expect(start, head).toBeGreaterThanOrEqual(0);
+  return code.slice(start, code.indexOf("}", start));
+};
+
+describe("glass", () => {
+  it("is white at 58 % in the light scheme", () => {
+    expect(light.get("--glass")).toBe("oklch(1 0 0 / 58%)");
+  });
+
+  it.each(schemes)(
+    "keeps the text readable in the %s scheme, whatever is under it",
+    (_, t, far) => {
+      expect(contrast(t.get("--ink")!, over(t.get("--glass")!, far))).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it.each(schemes)("takes blue text on the strong layer in the %s scheme", (_, t, far) => {
+    const strong = over(t.get("--glass-strong")!, over(t.get("--glass")!, far));
+    expect(contrast(t.get("--brand")!, strong)).toBeGreaterThanOrEqual(4.5);
+    const seen = (1 - parse(t.get("--glass")!).alpha) * (1 - parse(t.get("--glass-strong")!).alpha);
+    expect(1 - seen).toBeGreaterThanOrEqual(0.85);
+  });
+
+  it("gives grey text the main text colour", () => {
+    expect(code).toMatch(/@utility glass-text \{\s*--muted-foreground: var\(--foreground\);/);
+  });
+
+  it.each([
+    "@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))",
+    "@media (prefers-reduced-transparency: reduce)",
+  ])("turns solid under %s", (head) => {
+    expect(rootIn(head)).toContain("--glass: var(--card-surface);");
+    expect(rootIn(head)).toContain("--glass-strong: var(--card-surface);");
+  });
+
+  it("is not drawn on paper", () => {
+    for (const token of ["--glass", "--glass-strong", "--glass-line", "--glass-shade"]) {
+      expect(rootIn("@media print")).toContain(`${token}: transparent;`);
+    }
+  });
+});
+
+describe("the page background", () => {
+  it("is a fixed layer on screen only, drawn with no filter", () => {
+    expect(code).toMatch(
+      /@media screen \{\s*body \{[^}]*\}\s*body::before \{[^}]*position: fixed;/,
+    );
+    expect(code).not.toMatch(/background-attachment|(?<![-\w])filter:/);
+  });
+
+  it.each(schemes)("leaves grey text readable in the middle of each spot, %s scheme", (_, t) => {
+    const spots = [...code.matchAll(/var\((--spot-\d)\) (\d+)%, transparent/g)];
+    expect(spots).toHaveLength(3);
+    for (const [, spot, share] of spots) {
+      const mix = over(t.get(spot)!, srgb(t.get("--surface")!), Number(share) / 100);
+      expect(contrast(t.get("--mute")!, mix), spot).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
 

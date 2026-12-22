@@ -60,7 +60,6 @@
                 "print:text-[11pt]",
                 "print:text-[12pt]",
                 "py-[0.4rem]",
-                "rounded-[10px]",
                 "text-[1.1rem]"
               ],
               "study/target.tsx": [
