@@ -7,4 +7,8 @@ const TextbookScreen = lazy(() =>
 );
 
 /** The screens of the textbook, drawn under the top menu. */
-export const textbookRoutes: RouteObject[] = [{ path: "textbook", element: <TextbookScreen /> }];
+export const textbookRoutes: RouteObject[] = [
+  { path: "textbook", element: <TextbookScreen /> },
+  // The page of one Topic.
+  { path: "textbook/:topicId", element: <TextbookScreen /> },
+];

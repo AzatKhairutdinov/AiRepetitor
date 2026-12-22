@@ -39,6 +39,9 @@ const linkVariants = cva(cn(itemClass, "justify-start data-[active]:bg-accent"),
       bar: barClass,
       // Two lines of a list: a name and a note under it.
       row: "box-border h-auto w-full flex-col items-start gap-0.5 rounded-xl px-3 py-2 hover:bg-glass-strong data-[active]:bg-primary/12",
+      // One line of a list: a name, and a short note at the right edge.
+      split:
+        "box-border h-auto w-full items-baseline justify-between gap-4 rounded-xl px-3 py-2 hover:bg-glass-strong data-[active]:bg-primary/12",
       // The one action of a list, as a filled button.
       action:
         "box-border h-11 w-full cursor-pointer justify-center border-0 bg-primary px-4 font-semibold text-primary-foreground hover:bg-primary/90",

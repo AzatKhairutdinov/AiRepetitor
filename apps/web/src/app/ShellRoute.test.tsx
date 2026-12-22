@@ -1,4 +1,5 @@
 import {
+  getProfilesGetTextbookQueryKey,
   getProfilesListProfilesQueryKey,
   getTeamListFlowsQueryKey,
 } from "@airepetitor/contract/react-query";
@@ -17,7 +18,7 @@ const draw = (at: string, profiles: (typeof PROFILE)[]) => {
     data: { items: profiles },
   });
   client.setQueryData(getTeamListFlowsQueryKey(), { status: 403, data: {} });
-  return renderToStaticMarkup(
+  const out = renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[at]}>
         <Routes>
@@ -35,18 +36,22 @@ const draw = (at: string, profiles: (typeof PROFILE)[]) => {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { out, client };
 };
 
 describe("ShellRoute", () => {
   it("shows no menu at the first choice of a language", () => {
-    expect(draw("/languages", [])).toBe("<b>экран</b>");
+    expect(draw("/languages", []).out).toBe("<b>экран</b>");
   });
 
   it("shows the menu of the last used language where the address names none", () => {
     for (const at of ["/languages", "/team/flows"]) {
-      const out = draw(at, [PROFILE]);
-      expect(out).toContain('href="/profiles/p1/textbook"');
+      const { out, client } = draw(at, [PROFILE]);
+      expect(out).toMatch(/<button[^>]*>Учебник/);
       expect(out).toContain("<b>экран</b>");
+      // The list of «Учебник» reads the textbook of the same language.
+      const queryKey = getProfilesGetTextbookQueryKey("p1");
+      expect(client.getQueryCache().find({ queryKey })).toBeDefined();
     }
   });
 });

@@ -1,5 +1,6 @@
 import { type ReactElement, type ReactNode, isValidElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type * as ReactRouter from "react-router";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/lib/product.ts";
@@ -24,6 +25,13 @@ import { StatusBadge } from "./status-badge.tsx";
 import { AccountList, LessonList, TopMenu } from "./top-menu.tsx";
 
 const html = renderToStaticMarkup;
+
+// A static page cannot move to another address, so the tests read what the menu asks for.
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock("react-router", async (original) => ({
+  ...(await original<typeof ReactRouter>()),
+  useNavigate: () => navigate,
+}));
 
 describe("Loading", () => {
   it("shows the text «Загрузка…»", () => {
@@ -268,11 +276,33 @@ const LESSONS = [
   { ...lesson("m1", "Времена"), status: "failed" as const },
 ];
 
+const topic = (id: string, title: string, rules: number) => ({
+  id,
+  title,
+  entries: Array.from({ length: rules }, (_, i) => ({
+    id: `${id}-${i}`,
+    title: "Правило",
+    rule: [],
+    examples: [],
+    seeAlso: [],
+    angles: [],
+  })),
+});
+const SECTIONS = [
+  {
+    key: "grammar" as const,
+    title: "Грамматика",
+    topics: [topic("t1", "Артикли", 1), topic("t2", "Прошедшее время", 2)],
+  },
+  { key: "vocabulary" as const, title: "Лексика", topics: [topic("t3", "Путешествия", 5)] },
+];
+
 describe("TopMenu", () => {
   const menu = (props: Partial<Parameters<typeof TopMenu>[0]> = {}) => ({
     profileId: "p1",
     profiles: PROFILES,
     lessons: LESSONS,
+    textbook: [],
     email: "anna@example.com",
     onUpload: () => undefined,
     ...props,
@@ -292,7 +322,7 @@ describe("TopMenu", () => {
     const out = draw();
     expect(out).toMatch(/<a[^>]*href="\/"[^>]*><span data-slot="logo"/);
     expect(out).toMatch(/<button[^>]*>Конспекты/);
-    expect(out).toMatch(/<a[^>]*href="\/profiles\/p1\/textbook"[^>]*>Учебник<\/a>/);
+    expect(out).toMatch(/<button[^>]*>Учебник/);
     expect(out).toMatch(/<span aria-disabled="true"[^>]*>Тренажёр<span[^>]*>скоро<\/span>/);
     expect(out).toMatch(/<span aria-hidden="true"[^>]*rounded-full[^>]*>A<\/span>/);
     expect(out).toContain("Мой профиль");
@@ -308,13 +338,40 @@ describe("TopMenu", () => {
     expect(out).toContain("Мой профиль");
   });
 
-  it("marks «Конспекты» on a lesson and «Учебник» on the textbook", () => {
+  it("marks «Конспекты» on a lesson and «Учебник» on the textbook and on a topic", () => {
     const onLesson = draw({}, "/profiles/p1/materials/m2");
     expect(trigger(onLesson, "Конспекты")).toContain('data-active=""');
-    expect(onLesson).not.toMatch(/<a[^>]*aria-current="page"/);
-    const onTextbook = draw({}, "/profiles/p1/textbook");
-    expect(trigger(onTextbook, "Конспекты")).not.toContain("data-active");
-    expect(onTextbook).toMatch(/<a[^>]*aria-current="page"[^>]*>Учебник<\/a>/);
+    expect(trigger(onLesson, "Учебник")).not.toContain("data-active");
+    for (const at of ["/profiles/p1/textbook", "/profiles/p1/textbook/t1"]) {
+      const onTextbook = draw({}, at);
+      expect(trigger(onTextbook, "Конспекты")).not.toContain("data-active");
+      expect(trigger(onTextbook, "Учебник")).toContain('data-active=""');
+    }
+  });
+
+  it("opens «Учебник» with «Весь учебник», then the topics by section with their rules", () => {
+    const out = draw({ defaultList: "textbook", textbook: SECTIONS }, "/profiles/p1/textbook/t2");
+    const order = [
+      "Весь учебник",
+      "Грамматика",
+      "Артикли",
+      "1 правило",
+      "Прошедшее время",
+      "2 правила",
+      "Лексика",
+      "Путешествия",
+      "5 правил",
+    ].map((t) => out.indexOf(t));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(0);
+    expect(link(out, "/profiles/p1/textbook/t2")).toContain('aria-current="page"');
+    expect(link(out, "/profiles/p1/textbook/t1")).not.toContain("aria-current");
+    expect(link(out, "/profiles/p1/textbook")).not.toContain("aria-current");
+  });
+
+  it("has «Весь учебник» in «Учебник» before the first material too", () => {
+    const out = draw({ defaultList: "textbook" }, "/profiles/p1/textbook");
+    expect(link(out, "/profiles/p1/textbook")).toContain('aria-current="page"');
   });
 
   it("opens «Конспекты» with «Загрузить материал», then every lesson", () => {
@@ -363,7 +420,7 @@ describe("TopMenu", () => {
   });
 
   it("draws each list as a glass panel", () => {
-    for (const defaultList of ["lessons", "account"] as const)
+    for (const defaultList of ["lessons", "textbook", "account"] as const)
       expect(draw({ defaultList })).toMatch(/<div[^>]*class="[^"]*bg-glass [^"]*rounded-panel/);
   });
 
@@ -382,17 +439,57 @@ describe("TopMenu", () => {
     return tree;
   };
 
-  it("has two lists, «Конспекты» and «Мой профиль»", () => {
+  it("has three lists, «Конспекты», «Учебник» and «Мой профиль»", () => {
     const tree = called({});
-    expect(tree.filter((e) => e.type === NavigationMenuTrigger)).toHaveLength(2);
-    expect(tree.filter((e) => e.type === NavigationMenuContent)).toHaveLength(2);
+    expect(tree.filter((e) => e.type === NavigationMenuTrigger)).toHaveLength(3);
+    expect(tree.filter((e) => e.type === NavigationMenuContent)).toHaveLength(3);
+  });
+
+  // Only «Учебник» does something on a click.
+  const textbookTrigger = (props: Partial<Parameters<typeof TopMenu>[0]> = {}) =>
+    called(props).find((e) => e.type === NavigationMenuTrigger && "onClick" in e.props)!.props as {
+      onPointerDown: (event: { pointerType: string }) => void;
+      onClick: (event: { detail: number; preventDefault: () => void }) => void;
+      onPointerEnter: () => void;
+      onFocus: () => void;
+    };
+
+  it("opens the whole textbook on a mouse click on «Учебник», the list on a tap or a key", () => {
+    /** A press by the pointer, if any, then the click. */
+    const click = (pointerType: string | undefined, detail: number) => {
+      const { onPointerDown, onClick } = textbookTrigger();
+      const preventDefault = vi.fn();
+      if (pointerType !== undefined) onPointerDown({ pointerType });
+      onClick({ detail, preventDefault });
+      return preventDefault;
+    };
+    navigate.mockClear();
+    for (const [pointerType, detail] of [
+      ["touch", 1],
+      ["pen", 1],
+      [undefined, 0],
+      ["mouse", 0],
+    ] as const)
+      expect(click(pointerType, detail)).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    // The list stays closed: the click does not reach the part that opens it.
+    expect(click("mouse", 1)).toHaveBeenCalledOnce();
+    expect(navigate.mock.calls).toEqual([["/profiles/p1/textbook"]]);
+  });
+
+  it("reports the pointer and the focus on «Учебник», so its list can be read again", () => {
+    const onTextbookIntent = vi.fn();
+    const { onPointerEnter, onFocus } = textbookTrigger({ onTextbookIntent });
+    onPointerEnter();
+    onFocus();
+    expect(onTextbookIntent).toHaveBeenCalledTimes(2);
   });
 
   it("reports the pointer and the focus on «Мой профиль» of a Team account, to load early", () => {
     const account = (team: boolean, onTeamIntent: () => void) =>
-      called({ team, onTeamIntent }).find(
-        (e) => e.type === NavigationMenuTrigger && "onFocus" in e.props,
-      )!.props as { onPointerEnter: () => void; onFocus: () => void };
+      called({ team, onTeamIntent })
+        .filter((e) => e.type === NavigationMenuTrigger)
+        .at(-1)!.props as { onPointerEnter: () => void; onFocus: () => void };
     const onTeamIntent = vi.fn();
     account(true, onTeamIntent).onPointerEnter();
     account(true, onTeamIntent).onFocus();
