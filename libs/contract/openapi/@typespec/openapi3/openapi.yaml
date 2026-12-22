@@ -1105,6 +1105,13 @@ components:
           items:
             $ref: '#/components/schemas/DigestWord'
           description: «Слова».
+        keyPhrases:
+          type: array
+          items:
+            type: string
+          description: |-
+            A few short main phrases, copied word for word from `about` and the block rules. The lesson page
+            puts a yellow marker behind each one.
       description: The Digest of one Material, by the Template «Карта материала».
     DigestBlock:
       type: object

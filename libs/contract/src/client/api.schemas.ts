@@ -348,6 +348,11 @@ export interface Digest {
   mistakes: DigestMistake[];
   /** «Слова». */
   words: DigestWord[];
+  /**
+     * A few short main phrases, copied word for word from `about` and the block rules. The lesson page
+     * puts a yellow marker behind each one.
+     */
+  keyPhrases?: string[];
 }
 
 /**

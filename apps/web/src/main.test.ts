@@ -36,8 +36,6 @@ function firstLoad(entry: string): { files: Set<string>; packages: Set<string> }
 const { files, packages } = firstLoad(resolve(src, "main.tsx"));
 const loaded = (path: string) => files.has(resolve(src, path));
 
-// The textbook index also exports `TextbookPanel`, for the material card; the bundler drops it from the
-// first load, since only the card uses it, so the test names the page and not the panel.
 describe("the first load", () => {
   it.each([
     "scopes/observability/TeamFlows.tsx",

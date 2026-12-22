@@ -1185,6 +1185,30 @@ describe("Обработка", () => {
     expect(models.calls.filter((r) => r === "digest")).toHaveLength(1);
   });
 
+  it("stores the main phrases of a new Digest with no extra model request", async () => {
+    // Longer than a sentence may be: a phrase repeats another field, so no Code Check reads it.
+    const phrases = ["окончание -é", "законченных действий ".repeat(15).trim()];
+    models.queued.digest = [JSON.stringify({ ...JSON.parse(digest()), keyPhrases: phrases })];
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+
+    expect((await learner.json(`/materials/${materialId}/digest`)).keyPhrases).toEqual(phrases);
+    expect(models.calls.filter((r) => r === "digest")).toHaveLength(1);
+    expect(models.calls.filter((r) => r === "revise")).toHaveLength(0);
+  });
+
+  it("stores an empty list when the model marks no main phrase", async () => {
+    // Strict mode sends null for a missing optional field.
+    models.queued.digest = [JSON.stringify({ ...JSON.parse(digest()), keyPhrases: null })];
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+
+    expect((await learner.json(`/materials/${materialId}/digest`)).keyPhrases).toEqual([]);
+    expect(models.calls.filter((r) => r === "digest")).toHaveLength(1);
+  });
+
   it("checks length and plain Russian in Russian fields only", async () => {
     const long = JSON.parse(digest());
     // A Spanish example of 25 words passes: target-language text is not checked.
