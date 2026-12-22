@@ -84,11 +84,12 @@ export function MaterialCard() {
 
   // An upload that stopped halfway has no file to retry: the Learner deletes the Material.
   const interrupted = material?.errorReason === UPLOAD_INTERRUPTED;
-  const final = material ? FINAL_STATUSES.has(material.status) : false;
-  // The list of «Конспекты» shows the Material's name and status: read it once Processing ended.
+  const status = material?.status;
+  // The list of «Конспекты» shows the Material's name and status: read it again with each new status,
+  // so a Material just uploaded or retried is there while its Processing runs.
   useEffect(() => {
-    if (final) reload();
-  }, [final, reload]);
+    if (status !== undefined) reload();
+  }, [status, reload]);
 
   /** «Повторить»: the API answers with the Material back in the queue, or why it cannot. */
   const retry = async (

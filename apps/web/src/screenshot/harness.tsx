@@ -28,7 +28,7 @@ interface Screen {
   /** Routes inside the screen, for a screen that draws them in its `Outlet`. */
   nested?: ReactNode;
   /** Wraps the screen in a stand-in for the context of ProfileLayout (not for ProfileLayout itself). */
-  inProfile?: LanguageData;
+  inProfile?: LanguageData & { reload?: () => void };
   /** Draws the screen under the top menu. On by default for a screen of a language; the Team screens ask for it. */
   inShell?: boolean;
   /** Reads what the menu shows of the account (the entry file gives the session's email and «Выйти»). */
@@ -67,8 +67,12 @@ afterEach(async () => {
 });
 
 /** Stands in for ProfileLayout: gives its screen the context it would give. */
-function ProfileOutlet({ profile, materials }: LanguageData) {
-  const context = { profile, materials, openUpload: () => undefined, reload: () => undefined };
+function ProfileOutlet({
+  profile,
+  materials,
+  reload = () => undefined,
+}: NonNullable<Screen["inProfile"]>) {
+  const context = { profile, materials, openUpload: () => undefined, reload };
   return <Outlet context={context} />;
 }
 
