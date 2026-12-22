@@ -9,6 +9,7 @@ model {
   learner -> learnerApp.textbook 'читает Учебник'
   learner -> learnerApp.chat 'читает Чат'
   learner -> learnerApp.lifecycle 'удаляет Материал'
+  learner -> learnerApp.workouts 'занимается в Тренажёре'
 
   // Команда
   team -> teamConsole.observability 'смотрит схемы процессов'
@@ -69,6 +70,7 @@ model {
   learnerApp.orchestration -> sharedCore 'берёт машины Обработки'
   learnerApp.digest -> sharedCore 'берёт машину Конспекта'
   learnerApp.textbook -> sharedCore 'берёт машину правки Учебника'
+  learnerApp.workouts -> sharedCore 'берёт слова из Словаря, хранит Тренировки и Ответы'
   sharedCore -> cloudflare.d1 'хранит данные'
 
   // Платформа разработки
