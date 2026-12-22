@@ -159,8 +159,8 @@ describe("DetailPage", () => {
 describe("Logo", () => {
   it("shows the sign, silent for a screen reader, then the product name", () => {
     const out = html(<Logo />);
-    expect(out).toMatch(/<img src="[^"]+" alt=""/);
-    expect(out).toContain("logo-main");
+    // Vite gives a small file as a data address, so the source holds the picture, not the file name.
+    expect(out).toMatch(/<img src="[^"]*svg[^"]*" alt=""/);
     expect(out.indexOf("<img")).toBeLessThan(out.indexOf(PRODUCT_NAME));
   });
 });
