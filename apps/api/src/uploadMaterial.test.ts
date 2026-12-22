@@ -450,6 +450,10 @@ beforeAll(async () => {
     DB: countingDb(plainDb),
     FILES: bindings.FILES,
     PROCESSING: workflows as unknown as Env["PROCESSING"],
+    // A run that does nothing: the tests of the old lessons call the job themselves.
+    ONE_TIME_JOBS: {
+      create: async () => ({ status: async () => ({ status: "complete" }) }),
+    } as unknown as Env["ONE_TIME_JOBS"],
     DEEPINFRA_API_KEY: "test-key",
     TUTOR_BASE_URL: MODELS,
     METHODOLOGIST_BASE_URL: MODELS,
@@ -3071,7 +3075,13 @@ describe("Главные фразы старых уроков", () => {
     const learner = await reusedLearner();
     const profileId = await profileOf(learner);
 
-    // A request of the app starts the look; no old lesson, so no run.
+    await lookForOneTimeJobs(jobs, Date.now() + LATER);
+    expect(create).not.toHaveBeenCalled();
+
+    await oldLesson(learner, profileId);
+    // A request of the app starts the look, once the pause since the last look is over.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 2 * LATER);
     const waited: Promise<unknown>[] = [];
     await app.request("/me", {}, jobs, {
       waitUntil: (p) => void waited.push(p),
@@ -3079,18 +3089,13 @@ describe("Главные фразы старых уроков", () => {
       props: {},
     });
     await Promise.all(waited);
-    expect(create).not.toHaveBeenCalled();
-
-    await oldLesson(learner, profileId);
-    const now = Date.now();
-    await lookForOneTimeJobs(jobs, now + LATER);
     expect(create).toHaveBeenCalledTimes(1);
 
-    await lookForOneTimeJobs(jobs, now + 2 * LATER);
+    await lookForOneTimeJobs(jobs, Date.now() + LATER);
     expect(create).toHaveBeenCalledTimes(1);
 
     status = "complete";
-    await lookForOneTimeJobs(jobs, now + 3 * LATER);
+    await lookForOneTimeJobs(jobs, Date.now() + 2 * LATER);
     expect(create).toHaveBeenCalledTimes(2);
   });
 });
