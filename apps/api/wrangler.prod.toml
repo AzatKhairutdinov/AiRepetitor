@@ -28,4 +28,9 @@ name = "material-processing"
 binding = "PROCESSING"
 class_name = "MaterialProcessing"
 
+[[workflows]]
+name = "one-time-jobs"
+binding = "ONE_TIME_JOBS"
+class_name = "OneTimeJobs"
+
 # No [triggers]: the retention job stays off here.

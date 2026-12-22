@@ -412,6 +412,27 @@ describe("TopMenu", () => {
     expect(out).not.toContain("Команда");
   });
 
+  it("shows the first name and its letter, else the email", () => {
+    const named = draw({ defaultList: "account", firstName: "Юля" });
+    expect(named).toContain(">Юля<");
+    expect(named).not.toContain("anna@example.com");
+    expect(named).toMatch(/<span aria-hidden="true"[^>]*rounded-full[^>]*>Ю<\/span>/);
+    for (const firstName of [null, "", "  "]) {
+      const out = draw({ defaultList: "account", firstName });
+      expect(out).toContain(">anna@example.com<");
+      expect(out).toMatch(/<span aria-hidden="true"[^>]*rounded-full[^>]*>A<\/span>/);
+    }
+  });
+
+  it("leads from «Мой профиль» to «Мои данные» and marks that page", () => {
+    const elsewhere = draw({ defaultList: "account" });
+    expect(link(elsewhere, "/account")).not.toContain("aria-current");
+    const there = draw({ defaultList: "account" }, "/account");
+    expect(there).toMatch(/<a[^>]*href="\/account"[^>]*>Мои данные<\/a>/);
+    expect(link(there, "/account")).toContain('aria-current="page"');
+    expect(trigger(there, "<span")).toContain('data-active=""');
+  });
+
   it("shows the «Команда» links in «Мой профиль» to an account with team access", () => {
     const out = draw({ defaultList: "account", team: true });
     expect(out).toContain(">Команда<");

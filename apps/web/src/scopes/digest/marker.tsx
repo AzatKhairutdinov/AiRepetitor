@@ -1,3 +1,4 @@
+import { phraseStarts } from "@airepetitor/formats/phrases";
 import type { Digest } from "../../../../../libs/contract/src/client/api.schemas.ts";
 
 /** A part of a text: inside a main phrase of the lesson or outside. */
@@ -6,20 +7,11 @@ export interface Piece {
   marked: boolean;
 }
 
-const LETTER = /[\p{L}\p{N}]/u;
-
-/** True when one word runs across the position `at`. */
-const cutsWord = (text: string, at: number) =>
-  LETTER.test(text[at - 1] ?? "") && LETTER.test(text[at] ?? "");
-
 /** The text cut at its main phrases. A phrase counts word for word, never as a part of a word. */
 export function markPieces(text: string, phrases: readonly string[]): Piece[] {
   const marked = Array.from({ length: text.length }, () => false);
-  for (const phrase of phrases.map((p) => p.trim()).filter(Boolean))
-    for (let at = text.indexOf(phrase); at >= 0; at = text.indexOf(phrase, at + 1)) {
-      const end = at + phrase.length;
-      if (!cutsWord(text, at) && !cutsWord(text, end)) marked.fill(true, at, end);
-    }
+  for (const phrase of phrases.map((p) => p.trim()))
+    for (const at of phraseStarts(text, phrase)) marked.fill(true, at, at + phrase.length);
 
   const pieces: Piece[] = [];
   for (let from = 0, to = 1; to <= text.length; to++)

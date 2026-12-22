@@ -10,7 +10,7 @@ import { flushSync } from "react-dom";
 import { type Root, createRoot } from "react-dom/client";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { afterEach, beforeEach, expect, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import type { MaterialSummary, Profile } from "../../../../libs/contract/src/client/api.schemas.ts";
 import { ShellRoute } from "../app/ShellRoute.tsx";
 import { PROFILE } from "./fixtures.ts";
@@ -48,7 +48,13 @@ let root: Root | undefined;
 let host: HTMLElement | undefined;
 let network: string[] = [];
 
-beforeEach(() => {
+beforeEach(async () => {
+  // The pointer stays where the last test clicked, also a test of another file, and a part under it
+  // would show its hover look in the picture. Each test starts with the pointer in the empty corner.
+  const corner = document.body.appendChild(document.createElement("div"));
+  corner.className = "fixed top-0 left-0 size-px";
+  await userEvent.hover(corner);
+  corner.remove();
   network = [];
   // What one test opened must not change what the next one shows.
   localStorage.clear();
