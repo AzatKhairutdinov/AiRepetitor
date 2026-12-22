@@ -171,6 +171,8 @@ describe("tasks of a session", () => {
     expect(of("gap")).toEqual(new Set(["1", "2", "5"]));
     // Two words are too few for «Собери предложение», and the fifth example has no Russian.
     expect(of("sentence")).toEqual(new Set(["1", "2"]));
+    // The words with no other exercise keep their turns.
+    expect(of("write")).toEqual(new Set(["3", "4"]));
 
     for (const { task, accept, shown, right } of tasks) {
       if (task.kind === "letters") {
