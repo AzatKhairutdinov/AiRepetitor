@@ -67,6 +67,11 @@ export type ProfilesGetProfileContext<E extends Env = any> = Context<E, '/profil
  }, }, out: { param: {
  profileId: string,
  }, } }>
+export type ProfilesGetDictionaryContext<E extends Env = any> = Context<E, '/profiles/:profileId/dictionary', { in: { param: {
+ profileId: string,
+ }, }, out: { param: {
+ profileId: string,
+ }, } }>
 export type ProfileMaterialsListMaterialsContext<E extends Env = any> = Context<E, '/profiles/:profileId/materials', { in: { param: {
  profileId: string,
  }, }, out: { param: {

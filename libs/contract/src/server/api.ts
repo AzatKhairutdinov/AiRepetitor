@@ -22,6 +22,7 @@ import { materialsConfirmUploadHandlers } from '../../../../apps/api/src/handler
 import { profilesListProfilesHandlers } from '../../../../apps/api/src/handlers/profilesListProfiles';
 import { profilesCreateProfileHandlers } from '../../../../apps/api/src/handlers/profilesCreateProfile';
 import { profilesGetProfileHandlers } from '../../../../apps/api/src/handlers/profilesGetProfile';
+import { profilesGetDictionaryHandlers } from '../../../../apps/api/src/handlers/profilesGetDictionary';
 import { profileMaterialsListMaterialsHandlers } from '../../../../apps/api/src/handlers/profileMaterialsListMaterials';
 import { profileMaterialsCreateMaterialHandlers } from '../../../../apps/api/src/handlers/profileMaterialsCreateMaterial';
 import { profilesGetTextbookHandlers } from '../../../../apps/api/src/handlers/profilesGetTextbook';
@@ -108,6 +109,12 @@ const app = new Hono()
 
 
   .get('/profiles/:profileId', ...profilesGetProfileHandlers)
+
+/**
+ * The Profile's Dictionary, by Topics. Which Materials gave a word is not shown.
+ */
+
+  .get('/profiles/:profileId/dictionary', ...profilesGetDictionaryHandlers)
 
 
   .get('/profiles/:profileId/materials', ...profileMaterialsListMaterialsHandlers)

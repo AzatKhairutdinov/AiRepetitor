@@ -115,6 +115,7 @@ const EMPTY_EDIT = JSON.stringify({
   upsertAngles: [],
   removeAngles: [],
   links: [],
+  dictionaryWords: [],
 });
 
 /** `DOWN` answers 400, which the model client does not retry. */
@@ -2149,6 +2150,7 @@ const edit = (operations: Record<string, unknown> = {}) =>
     upsertAngles: [],
     removeAngles: [],
     links: [],
+    dictionaryWords: [],
     ...operations,
   });
 const example = { target: "Hablé con Ana.", translation: "Я поговорил с Аней." };
@@ -2512,6 +2514,157 @@ describe("Учебник", () => {
     expect(request.user).toContain("# Прежний Конспект этого материала");
     expect(request.user).toContain("(Ракурс этого материала)");
     expect(await entriesOf(learner, profileId)).toEqual(["Окончания: По-новому"]);
+  });
+});
+
+describe("Словарь", () => {
+  /** A word as the Tutor sends it; strict mode writes null for a missing optional field. */
+  const word = (fields: Record<string, string>) => ({
+    article: null,
+    preposition: null,
+    example: null,
+    ...fields,
+  });
+  const home = (fields: Record<string, string>) => word({ topic: "Дом", ...fields });
+  const talk = (fields: Record<string, string>) => word({ topic: "Общение", ...fields });
+  const dictionaryOf = (learner: Learner, profileId: string) =>
+    learner.json(`/profiles/${profileId}/dictionary`);
+  /** The Dictionary without the ids. */
+  const topicsOf = async (learner: Learner, profileId: string) =>
+    (
+      (await dictionaryOf(learner, profileId)) as {
+        topics: { title: string; words: object[] }[];
+      }
+    ).topics.map((t) => ({ title: t.title, words: t.words.map((w) => ({ ...w, id: undefined })) }));
+
+  const firstWords = edit({
+    dictionaryWords: [
+      home({ word: "la mesa", article: "la", translation: "стол" }),
+      talk({ word: "hablar", translation: "говорить" }),
+    ],
+  });
+  const secondWords = edit({
+    dictionaryWords: [
+      word({ topic: "Мебель", word: "Mesa", article: "la", translation: "Стол, таблица" }),
+      talk({
+        word: "hablar",
+        translation: "говорить",
+        preposition: "con",
+        example: "Hablé con Ana",
+      }),
+      word({ topic: "дом", word: "silla", article: "la", translation: "стул" }),
+    ],
+  });
+
+  it("keeps one record for a word, fills what it lacks and forgets a deleted lesson", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    expect(await dictionaryOf(learner, profileId)).toEqual({ topics: [] });
+    models.queued.textbookEdit = [firstWords];
+    const first = await upload(learner, profileId, ["one.txt"]);
+    await work();
+    expect(await topicsOf(learner, profileId)).toEqual([
+      { title: "Дом", words: [{ word: "mesa", article: "la", translation: "стол" }] },
+      { title: "Общение", words: [{ word: "hablar", translation: "говорить" }] },
+    ]);
+
+    models.queued.textbookEdit = [secondWords];
+    const second = await upload(learner, profileId, ["two.txt"]);
+    await work();
+    const request = models.requests.filter((r) => r.role === "textbookEdit").at(-1)!;
+    expect(request.user).toContain("# Словарь: Темы\n\n- «Дом»\n- «Общение»");
+    const hablar = {
+      word: "hablar",
+      translation: "говорить",
+      preposition: "con",
+      example: "Hablé con Ana",
+    };
+    const mesa = { word: "mesa", article: "la", translation: "стол; таблица" };
+    expect(await topicsOf(learner, profileId)).toEqual([
+      { title: "Дом", words: [mesa, { word: "silla", article: "la", translation: "стул" }] },
+      { title: "Общение", words: [hablar] },
+    ]);
+    // Only what the Learner reads: no lesson.
+    const dictionary = await dictionaryOf(learner, profileId);
+    expect(keysOf(dictionary).filter((k) => /material|source|lesson/i.test(k))).toEqual([]);
+    expect(JSON.stringify(dictionary)).not.toContain(first);
+
+    expect((await learner.call(`/materials/${second}`, { method: "DELETE" })).status).toBe(204);
+    expect(await topicsOf(learner, profileId)).toEqual([
+      { title: "Дом", words: [mesa] },
+      { title: "Общение", words: [hablar] },
+    ]);
+
+    expect((await learner.call(`/materials/${first}`, { method: "DELETE" })).status).toBe(204);
+    expect(await dictionaryOf(learner, profileId)).toEqual({ topics: [] });
+  });
+
+  it("fills the Textbook when a translation is a word the glossary avoids", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [
+      edit({
+        ...(JSON.parse(firstEdit) as Record<string, unknown>),
+        dictionaryWords: [
+          talk({ word: "pregunta", article: "la", translation: "вопрос" }),
+          talk({ word: "además", translation: "кроме того" }),
+        ],
+      }),
+    ];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+
+    expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
+    expect(await topicsOf(learner, profileId)).toEqual([
+      {
+        title: "Общение",
+        words: [
+          { word: "además", translation: "кроме того" },
+          { word: "pregunta", article: "la", translation: "вопрос" },
+        ],
+      },
+    ]);
+  });
+
+  it("returns the words of a Topic in alphabetical order, an accented letter in its place", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [
+      edit({
+        dictionaryWords: ["zapato", "árbol", "mesa"].map((w) =>
+          home({ word: w, translation: "перевод" }),
+        ),
+      }),
+    ];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+
+    const [topic] = await topicsOf(learner, profileId);
+    expect(topic!.words).toMatchObject([{ word: "árbol" }, { word: "mesa" }, { word: "zapato" }]);
+  });
+
+  it("shows the Dictionary of a Profile to its Learner only", async () => {
+    const profileId = await profileOf(await reusedLearner());
+    const path = `/profiles/${profileId}/dictionary`;
+    expect((await app.request(path, {}, env)).status).toBe(401);
+    const stranger = await signUp();
+    expect((await stranger.call(path)).status).toBe(404);
+  });
+
+  it("reads an edit stored before the Dictionary as one without words", async () => {
+    const learner = await signUp({ team: true });
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+    await plainDb
+      .prepare(
+        "UPDATE textbook_edit SET edit = json_remove(edit, '$.dictionaryWords') WHERE material_id = ?",
+      )
+      .bind(materialId)
+      .run();
+
+    const res = await learner.call(`/team/materials/${materialId}/textbook-edit`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ dictionaryWords: [] });
   });
 });
 

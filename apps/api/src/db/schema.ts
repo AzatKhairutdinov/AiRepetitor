@@ -415,6 +415,64 @@ export const textbookEdit = sqliteTable("textbook_edit", {
     .notNull(),
 });
 
+// --- Dictionary of a Profile: Topic → word; the Materials each word came from ----------------------
+
+/** A Topic of the Dictionary. */
+export const dictionaryTopic = sqliteTable(
+  "dictionary_topic",
+  {
+    id: text("id").primaryKey(),
+    profileId: text("profile_id")
+      .notNull()
+      .references(() => profile.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    /** The order the Topics were made in. */
+    position: integer("position").notNull(),
+  },
+  (table) => [index("dictionary_topic_profile_idx").on(table.profileId)],
+);
+
+/** A word of the Dictionary: one record in a Profile. */
+export const dictionaryWord = sqliteTable(
+  "dictionary_word",
+  {
+    id: text("id").primaryKey(),
+    profileId: text("profile_id")
+      .notNull()
+      .references(() => profile.id, { onDelete: "cascade" }),
+    topicId: text("topic_id")
+      .notNull()
+      .references(() => dictionaryTopic.id, { onDelete: "cascade" }),
+    /** Without its article. */
+    word: text("word").notNull(),
+    /** The word in lower case without its article: what makes it one record. */
+    wordKey: text("word_key").notNull(),
+    /** Several translations are joined by «; ». */
+    translation: text("translation").notNull(),
+    article: text("article"),
+    preposition: text("preposition"),
+    example: text("example"),
+  },
+  (table) => [
+    uniqueIndex("dictionary_word_profile_key_uq").on(table.profileId, table.wordKey),
+    index("dictionary_word_topic_idx").on(table.topicId),
+  ],
+);
+
+/** Materials a word came from; a word with none left goes. Not shown to the Learner. */
+export const dictionaryWordSource = sqliteTable(
+  "dictionary_word_source",
+  {
+    wordId: text("word_id")
+      .notNull()
+      .references(() => dictionaryWord.id, { onDelete: "cascade" }),
+    materialId: text("material_id")
+      .notNull()
+      .references(() => material.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.wordId, table.materialId] })],
+);
+
 /** Settings the Team changes in the Team Console, one row per key; a missing row means the default. */
 export const setting = sqliteTable("setting", {
   key: text("key").primaryKey(),

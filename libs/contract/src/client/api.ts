@@ -14,6 +14,7 @@ import type {
   CreateMaterialRequest,
   CreateProfileRequest,
   CreatedMaterial,
+  Dictionary,
   Digest,
   FlowList,
   ForbiddenError,
@@ -759,6 +760,61 @@ export const profilesGetProfile = async (profileId: string, options?: RequestIni
 
   const data: profilesGetProfileResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as profilesGetProfileResponse
+}
+
+
+
+export type profilesGetDictionaryResponse200 = {
+  data: Dictionary
+  status: 200
+}
+
+export type profilesGetDictionaryResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesGetDictionaryResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type profilesGetDictionaryResponseSuccess = (profilesGetDictionaryResponse200) & {
+  headers: Headers;
+};
+export type profilesGetDictionaryResponseError = (profilesGetDictionaryResponse401 | profilesGetDictionaryResponse404) & {
+  headers: Headers;
+};
+
+export type profilesGetDictionaryResponse = (profilesGetDictionaryResponseSuccess | profilesGetDictionaryResponseError)
+
+export const getProfilesGetDictionaryUrl = (profileId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/dictionary`
+}
+
+/**
+ * The Profile's Dictionary, by Topics. Which Materials gave a word is not shown.
+ */
+export const profilesGetDictionary = async (profileId: string, options?: RequestInit): Promise<profilesGetDictionaryResponse> => {
+
+  const res = await fetch(getProfilesGetDictionaryUrl(profileId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesGetDictionaryResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesGetDictionaryResponse
 }
 
 
