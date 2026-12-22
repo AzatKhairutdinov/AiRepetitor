@@ -175,8 +175,9 @@ export function MaterialCard() {
       {topError && <Banner tone="error">{topError}</Banner>}
       {digest ? (
         <DigestView
-          // A lesson of its own for each Material: nothing chosen in one carries over.
-          key={material.id}
+          // A lesson of its own for each Material: nothing chosen in one carries over. Its key differs
+          // from that of «О материале»: two siblings with one key leave old lessons on the page.
+          key={`digest-${material.id}`}
           digest={digest}
           title={title}
           language={profile.name}
@@ -222,7 +223,7 @@ export function MaterialCard() {
         </div>
       )}
       <AboutMaterial
-        key={material.id}
+        key={`about-${material.id}`}
         material={material}
         messages={messages}
         error={errorAt("about")}
