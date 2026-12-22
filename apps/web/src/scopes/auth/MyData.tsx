@@ -34,6 +34,9 @@ interface MyDataPageProps {
   change?: Parameters<typeof changePassword>[1];
 }
 
+/** Keeps a notice inside its card: the app loads no base reset, so its padding would add to 100%. */
+const noticeClass = "box-border";
+
 /** The fields of the account and «Сохранить». */
 function AccountForm({ account, update }: Required<Pick<MyDataPageProps, "account" | "update">>) {
   const [values, setValues] = useState<MyDataValues>(() => ({
@@ -98,9 +101,11 @@ function AccountForm({ account, update }: Required<Pick<MyDataPageProps, "accoun
       <Button type="submit" disabled={state === "saving"}>
         Сохранить
       </Button>
-      {state === "saved" && <Banner>Данные сохранены.</Banner>}
+      {state === "saved" && <Banner className={noticeClass}>Данные сохранены.</Banner>}
       {(state === "network" || state === "server") && (
-        <Banner tone="error">{MY_DATA_REASON[state]}</Banner>
+        <Banner tone="error" className={noticeClass}>
+          {MY_DATA_REASON[state]}
+        </Banner>
       )}
     </form>
   );
@@ -153,9 +158,11 @@ function PasswordForm({ change }: Required<Pick<MyDataPageProps, "change">>) {
       <Button type="submit" disabled={state === "saving"}>
         Сохранить пароль
       </Button>
-      {state === "changed" && <Banner>Пароль изменён.</Banner>}
+      {state === "changed" && <Banner className={noticeClass}>Пароль изменён.</Banner>}
       {state && state !== "saving" && state !== "changed" && (
-        <Banner tone="error">{PASSWORD_REASON[state]}</Banner>
+        <Banner tone="error" className={noticeClass}>
+          {PASSWORD_REASON[state]}
+        </Banner>
       )}
     </form>
   );

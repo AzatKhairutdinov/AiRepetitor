@@ -200,9 +200,21 @@ export function UploadWindow(props: Props) {
             onChange={(e) => props.onTitle(e.target.value)}
           />
         </Field>
-        {phase.kind === "failed" && <Banner tone="error">{phase.reason}</Banner>}
-        {props.notice && <Banner tone="info">{props.notice}</Banner>}
-        {cancelError && <Banner tone="error">{cancelError}</Banner>}
+        {phase.kind === "failed" && (
+          <Banner tone="error" className="box-border">
+            {phase.reason}
+          </Banner>
+        )}
+        {props.notice && (
+          <Banner tone="info" className="box-border">
+            {props.notice}
+          </Banner>
+        )}
+        {cancelError && (
+          <Banner tone="error" className="box-border">
+            {cancelError}
+          </Banner>
+        )}
         <DialogFooter>
           {phase.kind === "failed" ? (
             <Button type="button" onClick={props.onRetry}>
