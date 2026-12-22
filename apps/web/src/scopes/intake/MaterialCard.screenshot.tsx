@@ -26,7 +26,8 @@ const card = (material = MATERIAL) =>
     seed: (put) => {
       put(getMaterialsGetMaterialQueryKey(MATERIAL_ID), material);
       put([...getMaterialsListMessagesQueryKey(MATERIAL_ID), material.status], MESSAGES);
-      put(getMaterialsGetDigestQueryKey(MATERIAL_ID), DIGEST);
+      if (material.status === "digestReady")
+        put(getMaterialsGetDigestQueryKey(MATERIAL_ID), DIGEST);
     },
   });
 
