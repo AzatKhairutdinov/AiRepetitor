@@ -12,6 +12,14 @@ const textVariants = cva("m-0", {
       title: "text-2xl font-bold tracking-tight text-foreground",
       heading: "text-xl font-bold tracking-tight text-foreground",
       subheading: "text-lg font-bold tracking-tight text-foreground",
+      // A number that leads its card, e.g. the minutes of a time of «Тренажёр».
+      display: "text-6xl leading-none font-bold tracking-tight text-foreground",
+      // The large title of a screen, smaller on a phone.
+      hero: "text-3xl font-bold tracking-tight text-foreground md:text-5xl",
+      // What the Learner answers to.
+      question: "text-3xl leading-tight font-bold tracking-tight text-foreground",
+      // The lines under a large title.
+      lead: "text-xl text-muted-foreground",
     },
   },
   defaultVariants: { variant: "body" },

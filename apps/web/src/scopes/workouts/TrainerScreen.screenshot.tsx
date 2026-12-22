@@ -1,7 +1,10 @@
 import { getTrainerGetStartQueryKey } from "@airepetitor/contract/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import type { LanguageCode } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import type {
+  LanguageCode,
+  WordLevels,
+} from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { PROFILE, TRAINER_START } from "../../screenshot/fixtures.ts";
 import { matchScreen, parkPointer, show } from "../../screenshot/harness.tsx";
 import { TrainerScreen } from "./TrainerScreen.tsx";
@@ -9,12 +12,13 @@ import { TrainerScreen } from "./TrainerScreen.tsx";
 const open = ({
   language = PROFILE.language,
   ready = true,
-}: { language?: LanguageCode; ready?: boolean } = {}) =>
+  levels = TRAINER_START.levels,
+}: { language?: LanguageCode; ready?: boolean; levels?: WordLevels } = {}) =>
   show(<TrainerScreen />, {
     at: `/profiles/${PROFILE.id}/trainer`,
     route: "/profiles/:profileId/trainer",
     inProfile: { profile: { ...PROFILE, language }, materials: [] },
-    seed: (put) => put(getTrainerGetStartQueryKey(PROFILE.id), { ...TRAINER_START, ready }),
+    seed: (put) => put(getTrainerGetStartQueryKey(PROFILE.id), { ...TRAINER_START, ready, levels }),
   });
 
 const CHOICE = {
@@ -288,6 +292,43 @@ describe("a phone 360 px wide, with long words to build and write", () => {
     // Thirty letters and their places wrap.
     await block("f").click();
     phoneFits();
+  });
+});
+
+describe("the layout of the start screen", () => {
+  /** Where the elements of the bar of the words start, from the left. */
+  const lefts = (selector: string) =>
+    [...document.querySelectorAll(`[data-slot="share-bar"] ${selector}`)].map((element) =>
+      Math.round(element.getBoundingClientRect().left),
+    );
+
+  it("has the steps of the three cards at the same height", async () => {
+    open();
+    await expect.element(button(/^60 минут/)).toBeVisible();
+    const tops = page
+      .getByText("Вспомнить слова")
+      .elements()
+      .map((element) => element.getBoundingClientRect().top);
+    expect(tops).toHaveLength(3);
+    expect(new Set(tops).size).toBe(1);
+  });
+
+  it("puts each number of the words under the start of its part of the bar", async () => {
+    open();
+    await expect.element(button(/^60 минут/)).toBeVisible();
+    await expect.poll(() => lefts("li")).toEqual(lefts("[aria-hidden] > div"));
+    expect(new Set(lefts("li")).size).toBe(3);
+  });
+
+  it.each([
+    ["on a phone", 360, TRAINER_START.levels],
+    ["when a part is too narrow for its words", 1280, { recognise: 40, build: 3, write: 2 }],
+  ])("puts the numbers one under another %s", async (_, width, levels) => {
+    await page.viewport(width, 800);
+    open({ levels });
+    await expect.element(button(/^60 минут/)).toBeVisible();
+    await expect.poll(() => new Set(lefts("li")).size).toBe(1);
+    expect(lefts("li")).toHaveLength(3);
   });
 });
 

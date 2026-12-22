@@ -1,6 +1,6 @@
 // One task of a session and the check of its answer. «Выбор перевода», «Найди пары» and «Верно или
 // нет» are here, the tasks where the Learner builds or writes the word are in BuildTasks.tsx.
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -14,7 +14,7 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Gap, Letters, Sentence, Write } from "./BuildTasks.tsx";
 import { type Pairing, type Side, tapPair } from "./pairs.ts";
-import { Option, type TaskProps } from "./task.tsx";
+import { Option, Stage, type TaskProps } from "./task.tsx";
 
 const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
   choice: "Выберите перевод",
@@ -29,31 +29,36 @@ const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
 function Choice({ task, sent, verdict, script, onAnswer }: TaskProps<ChoiceTask>) {
   const right = verdict?.rightAnswers[0]?.translation;
   return (
-    <>
-      <Text variant="title" className="text-center wrap-break-word">
+    <Stage>
+      <Text variant="question" className="text-center wrap-break-word">
         {script(task.word)}
       </Text>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {task.options.map((option) => (
-          <Option
-            key={option}
-            label={option}
-            chosen={option === sent?.choice}
-            right={option === right}
-            locked={sent !== undefined}
-            verdict={verdict}
-            onPick={() => onAnswer({ choice: option })}
-          />
+      {/* Two answers in a row, in the middle. */}
+      <div className="flex flex-col gap-3">
+        {[0, 2].map((from) => (
+          <div key={from} className="flex flex-wrap justify-center gap-3">
+            {task.options.slice(from, from + 2).map((option) => (
+              <Option
+                key={option}
+                label={option}
+                chosen={option === sent?.choice}
+                right={option === right}
+                locked={sent !== undefined}
+                verdict={verdict}
+                onPick={() => onAnswer({ choice: option })}
+              />
+            ))}
+          </div>
         ))}
       </div>
-    </>
+    </Stage>
   );
 }
 
 function TrueFalse({ task, sent, verdict, script, onAnswer }: TaskProps<TrueFalseTask>) {
   return (
-    <>
-      <Text variant="title" className="text-center wrap-break-word">
+    <Stage>
+      <Text variant="question" className="text-center wrap-break-word">
         {script(task.word)} = {task.translation}
       </Text>
       <div className="flex flex-wrap justify-center gap-3">
@@ -68,7 +73,7 @@ function TrueFalse({ task, sent, verdict, script, onAnswer }: TaskProps<TrueFals
           />
         ))}
       </div>
-    </>
+    </Stage>
   );
 }
 
@@ -97,7 +102,7 @@ function Pairs({ task, sent, verdict, script, onAnswer }: TaskProps<PairsTask>) 
     return (
       <Button
         type="button"
-        size="tag"
+        size="choice"
         variant={!chosen ? "secondary" : verdict && !right ? "destructive" : "default"}
         aria-pressed={chosen}
         aria-disabled={sent !== undefined}
@@ -111,14 +116,16 @@ function Pairs({ task, sent, verdict, script, onAnswer }: TaskProps<PairsTask>) 
   };
 
   return (
-    <div className="grid grid-cols-2 gap-3">
-      {task.words.map((word, i) => (
-        <Fragment key={word}>
-          {option("word", i, script(word))}
-          {option("translation", i, task.translations[i]!)}
-        </Fragment>
-      ))}
-    </div>
+    <Stage>
+      <div className="flex flex-col gap-3">
+        {task.words.map((word, i) => (
+          <div key={word} className="flex justify-center gap-3">
+            {option("word", i, script(word))}
+            {option("translation", i, task.translations[i]!)}
+          </div>
+        ))}
+      </div>
+    </Stage>
   );
 }
 
@@ -126,7 +133,7 @@ export function TaskView(props: TaskProps) {
   const { task } = props;
   return (
     <>
-      <Text as="h1" variant="muted">
+      <Text as="h1" variant="muted" className="font-normal">
         {INSTRUCTIONS[task.kind]}
       </Text>
       {task.kind === "choice" && <Choice {...props} task={task} />}
@@ -148,12 +155,13 @@ export function Verdict({
   verdict: AnswerVerdict;
   script: (text: string) => string;
 }) {
-  if (verdict.correct) return <Banner tone="right" title="Верно, запомнили" />;
+  const boxClass = "px-5 py-4 text-lg wrap-break-word";
+  if (verdict.correct) return <Banner tone="right" className={boxClass} title="Верно, запомнили" />;
   const lines = verdict.rightAnswers.map((r) => `${script(r.word)} — ${r.translation}`);
   if (lines.length === 1)
-    return <Banner tone="wrong" className="wrap-break-word" title={`Правильно: ${lines[0]}`} />;
+    return <Banner tone="wrong" className={boxClass} title={`Правильно: ${lines[0]}`} />;
   return (
-    <Banner tone="wrong" className="wrap-break-word" title="Правильно:">
+    <Banner tone="wrong" className={boxClass} title="Правильно:">
       {lines.map((line) => (
         <div key={line}>{line}</div>
       ))}

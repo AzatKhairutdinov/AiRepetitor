@@ -44,7 +44,8 @@ describe("TrainerScreen", () => {
   it("asks for the time and shows three cards with their steps and three notes", () => {
     const out = text(draw({ status: 200, data: TRAINER_START }));
     expect(out).toContain("Сколько у вас есть времени?");
-    for (const minutes of [10, 30, 60]) expect(out).toContain(`|${minutes} минут|`);
+    // The number is the large one, «минут» stands beside it in a smaller text.
+    for (const minutes of [10, 30, 60]) expect(out).toContain(`|${minutes} |минут|`);
     expect(out.match(/Вспомнить слова/g)).toHaveLength(3);
     expect(out.match(/Посмотреть итог/g)).toHaveLength(3);
     for (const note of [
@@ -58,13 +59,24 @@ describe("TrainerScreen", () => {
 
   it("shows how many words the Learner recognises, builds from parts and writes", () => {
     const out = text(draw({ status: 200, data: TRAINER_START }));
-    for (const part of [
-      "Как закрепились ваши слова",
-      "20 узнаёте",
-      "14 собираете по частям",
-      "11 пишете сами",
-    ])
+    expect(out).toContain("|Как закрепились ваши 45 слов|");
+    // Each number is bold.
+    for (const part of ["20| узнаёте", "14| собираете по частям", "11| пишете сами"])
       expect(out).toContain(`|${part}|`);
+    // The block about the words is the last one, under the notes.
+    expect(out.indexOf("Как закрепились")).toBeGreaterThan(out.indexOf("Можно остановиться"));
+  });
+
+  it.each([
+    [1, "Как закрепилось ваше 1 слово"],
+    [21, "Как закрепилось ваше 21 слово"],
+    [2, "Как закрепились ваши 2 слова"],
+    [5, "Как закрепились ваши 5 слов"],
+    [11, "Как закрепились ваши 11 слов"],
+  ])("names %i words in the heading", (recognise, heading) => {
+    const levels = { recognise, build: 0, write: 0 };
+    const out = text(draw({ status: 200, data: { ...TRAINER_START, levels } }));
+    expect(out).toContain(`|${heading}|`);
   });
 
   it("asks for a lesson in place of the cards when there are no words", () => {
@@ -72,7 +84,7 @@ describe("TrainerScreen", () => {
     expect(out).toContain("Загрузите урок, и здесь появятся задания.");
     expect(out).toContain("Загрузить материал");
     expect(out).not.toContain("Вспомнить слова");
-    expect(out).not.toContain("Как закрепились ваши слова");
+    expect(out).not.toContain("Как закрепились");
     expect(out).toContain("Слов мало, это не страшно");
   });
 
@@ -208,7 +220,8 @@ describe("ResultView", () => {
     );
     for (const part of ["Готово", "14 заданий за 10 минут.", "Ещё 10 минут", "Закончить"])
       expect(out).toContain(part);
-    expect(out).toContain("4 слова вы теперь пишете сами.");
+    // The number with its word is bold.
+    expect(out).toContain("|4 слова| вы теперь пишете сами.|");
   });
 
   it("says nothing of written words when no word reached writing", () => {

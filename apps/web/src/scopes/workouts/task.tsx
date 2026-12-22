@@ -1,4 +1,6 @@
-// What every task of a session shares: its answer, its props and the button of one of its answers.
+// What every task of a session shares: its answer, its props, the room of its question and the button
+// of one of its answers.
+import type * as React from "react";
 import { Button } from "@/components/ui/button.tsx";
 import type {
   AnswerRequest,
@@ -22,6 +24,11 @@ export interface TaskProps<T extends WorkoutTask = WorkoutTask> {
 export const chosenClass = (verdict?: AnswerVerdict) =>
   verdict && !verdict.correct ? "destructive" : "default";
 
+/** The room of a question with its answers, in the middle of the card. The action stands under it. */
+export function Stage({ children }: { children: React.ReactNode }) {
+  return <div className="flex min-h-48 flex-col justify-center gap-5 py-2">{children}</div>;
+}
+
 /** One of the answers of a task. A tap gives the answer at once. */
 export function Option({
   label,
@@ -43,7 +50,7 @@ export function Option({
   return (
     <Button
       type="button"
-      size="tag"
+      size="choice"
       variant={right ? "default" : chosen ? chosenClass(verdict) : "secondary"}
       aria-pressed={chosen}
       aria-disabled={locked}

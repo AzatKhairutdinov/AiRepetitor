@@ -19,6 +19,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `Progress` (`ui/progress.tsx`): A progress bar for a value from 0 to 100.
 - `Select`, `SelectContent`, `SelectGroup`, `SelectItem`, `SelectLabel`, `SelectSeparator`, `SelectTrigger`, `SelectValue` (`ui/select.tsx`): A drop-down list that lets the reader pick one option.
 - `Separator` (`ui/separator.tsx`): A thin line that splits content, horizontal or vertical.
+- `ShareBar` (`ui/share-bar.tsx`): A bar cut into parts by their shares, with a label under the start of each part.
 - `Table`, `TableBody`, `TableCaption`, `TableCell`, `TableFooter`, `TableHead`, `TableHeader`, `TableRow` (`ui/table.tsx`): A table with a header, rows and cells in a fixed look.
 - `Text`, `textVariants` (`ui/text.tsx`): Text with one of the fixed looks, as a paragraph, a span or a heading.
 - `Textarea` (`ui/textarea.tsx`): A multi-line text input.

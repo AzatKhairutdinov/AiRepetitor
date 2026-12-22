@@ -10,78 +10,101 @@ import type {
   SentenceTask,
   WriteTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { Option, type TaskProps, chosenClass } from "./task.tsx";
+import { Option, Stage, type TaskProps, chosenClass } from "./task.tsx";
+
+/** The Russian text the Learner builds or writes in the learned language. */
+function Meaning({ text }: { text: string }) {
+  return (
+    <Text variant="muted" className="text-center wrap-break-word">
+      {text}
+    </Text>
+  );
+}
 
 /** Letters or words that the Learner puts in a row by taps, then checks. A tap takes one back. */
 function Blocks({
+  translation,
   blocks,
   joiner,
-  slots = false,
+  letters = false,
   sent,
   verdict,
   script,
   onAnswer,
 }: Omit<TaskProps, "task"> & {
+  translation: string;
   blocks: readonly string[];
   /** What stands between two blocks of the answer. */
   joiner: string;
-  /** Every block has its place in the answer, so the empty places are shown. */
-  slots?: boolean;
+  /**
+   * The blocks are the letters of one word: every one has its place in the answer, so the empty
+   * places are shown, and a used one stays in its row, faded.
+   */
+  letters?: boolean;
 }) {
   const [chosen, setChosen] = useState<number[]>([]);
   const locked = sent !== undefined;
+  const size = letters ? "letter" : "choice";
+  // A letter gets the colour of a choice only with its check.
+  const look = letters && !verdict ? "secondary" : chosenClass(verdict);
   return (
     <>
-      <div role="group" aria-label="Ваш ответ" className="flex flex-wrap justify-center gap-2">
-        {chosen.map((index) => (
-          <Button
-            key={index}
-            type="button"
-            size="tag"
-            variant={chosenClass(verdict)}
-            aria-disabled={locked}
-            onClick={() => {
-              if (!locked) setChosen(chosen.filter((i) => i !== index));
-            }}
-          >
-            <span className="min-w-0">{script(blocks[index]!)}</span>
-          </Button>
-        ))}
-        {slots &&
-          blocks
-            .slice(chosen.length)
-            .map((block, place) => (
-              <span
-                key={`${chosen.length + place}-${block}`}
-                aria-hidden="true"
-                className="h-10 w-8 border-b-2 border-input"
-              />
-            ))}
-      </div>
-      <div
-        role="group"
-        aria-label="Из чего собрать"
-        className="flex flex-wrap justify-center gap-2"
-      >
-        {blocks.map((block, index) => (
-          <Button
-            // Two blocks can have the same text, and the blocks never change their order.
-            key={`${index}-${block}`}
-            type="button"
-            size="tag"
-            variant="secondary"
-            disabled={locked || chosen.includes(index)}
-            onClick={() => setChosen([...chosen, index])}
-          >
-            <span className="min-w-0">{script(block)}</span>
-          </Button>
-        ))}
-      </div>
+      <Stage>
+        <Meaning text={translation} />
+        <div role="group" aria-label="Ваш ответ" className="flex flex-wrap justify-center gap-2">
+          {chosen.map((index) => (
+            <Button
+              key={index}
+              type="button"
+              size={size}
+              variant={look}
+              aria-disabled={locked}
+              onClick={() => {
+                if (!locked) setChosen(chosen.filter((i) => i !== index));
+              }}
+            >
+              <span className="min-w-0">{script(blocks[index]!)}</span>
+            </Button>
+          ))}
+          {letters &&
+            blocks
+              .slice(chosen.length)
+              .map((block, place) => (
+                <span
+                  key={`${chosen.length + place}-${block}`}
+                  aria-hidden="true"
+                  className="box-border h-12 w-11 rounded-xl border-2 border-primary/30 bg-card"
+                />
+              ))}
+        </div>
+        <div
+          role="group"
+          aria-label="Из чего собрать"
+          className="flex flex-wrap justify-center gap-2"
+        >
+          {blocks.map((block, index) =>
+            !letters && chosen.includes(index) ? null : (
+              <Button
+                // Two blocks can have the same text, and the blocks never change their order.
+                key={`${index}-${block}`}
+                type="button"
+                size={size}
+                variant="secondary"
+                disabled={locked || chosen.includes(index)}
+                onClick={() => setChosen([...chosen, index])}
+              >
+                <span className="min-w-0">{script(block)}</span>
+              </Button>
+            ),
+          )}
+        </div>
+      </Stage>
       {!locked && (
         <Button
           type="button"
+          size="xl"
           className="self-end"
-          disabled={slots ? chosen.length < blocks.length : chosen.length === 0}
+          disabled={letters ? chosen.length < blocks.length : chosen.length === 0}
           onClick={() => onAnswer({ text: chosen.map((i) => blocks[i]).join(joiner) })}
         >
           Проверить
@@ -91,42 +114,23 @@ function Blocks({
   );
 }
 
-/** The Russian text the Learner builds or writes in the learned language. */
-function Meaning({ text }: { text: string }) {
-  return (
-    <Text variant="title" className="text-center wrap-break-word">
-      {text}
-    </Text>
-  );
-}
-
 export function Letters({ task, ...props }: TaskProps<LettersTask>) {
   return (
-    <>
-      <Meaning text={task.translation} />
-      <Blocks {...props} blocks={task.letters} joiner="" slots />
-    </>
+    <Blocks {...props} translation={task.translation} blocks={task.letters} joiner="" letters />
   );
 }
 
 export function Sentence({ task, ...props }: TaskProps<SentenceTask>) {
-  return (
-    <>
-      <Meaning text={task.translation} />
-      <Blocks {...props} blocks={task.blocks} joiner=" " />
-    </>
-  );
+  return <Blocks {...props} translation={task.translation} blocks={task.blocks} joiner=" " />;
 }
 
 export function Gap({ task, sent, verdict, script, onAnswer }: TaskProps<GapTask>) {
   return (
-    <>
-      <Text variant="title" className="text-center wrap-break-word">
+    <Stage>
+      <Text variant="question" className="text-center wrap-break-word">
         {script(task.before)}____{script(task.after)}
       </Text>
-      <Text variant="muted" className="text-center wrap-break-word">
-        {task.translation}
-      </Text>
+      <Meaning text={task.translation} />
       <div className="flex flex-wrap justify-center gap-3">
         {task.options.map((option) => (
           <Option
@@ -140,24 +144,28 @@ export function Gap({ task, sent, verdict, script, onAnswer }: TaskProps<GapTask
           />
         ))}
       </div>
-    </>
+    </Stage>
   );
 }
 
-export function Write({ task, sent, onAnswer }: TaskProps<WriteTask>) {
+export function Write({ task, sent, verdict, onAnswer }: TaskProps<WriteTask>) {
   const [text, setText] = useState("");
   const locked = sent !== undefined;
   return (
-    <>
-      <Meaning text={task.translation} />
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!locked && text.trim()) onAnswer({ text });
-        }}
-      >
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!locked && text.trim()) onAnswer({ text });
+      }}
+    >
+      <Stage>
+        <Text variant="question" className="text-center wrap-break-word">
+          {task.translation}
+        </Text>
         <Input
+          variant="answer"
+          className={verdict && !verdict.correct ? "line-through" : undefined}
           aria-label="Ваш ответ"
           value={text}
           onChange={(event) => setText(event.target.value)}
@@ -169,12 +177,12 @@ export function Write({ task, sent, onAnswer }: TaskProps<WriteTask>) {
           autoComplete="off"
           spellCheck={false}
         />
-        {!locked && (
-          <Button type="submit" className="self-end" disabled={!text.trim()}>
-            Проверить
-          </Button>
-        )}
-      </form>
-    </>
+      </Stage>
+      {!locked && (
+        <Button type="submit" size="xl" className="self-end" disabled={!text.trim()}>
+          Проверить
+        </Button>
+      )}
+    </form>
   );
 }
