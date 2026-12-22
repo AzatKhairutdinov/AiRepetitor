@@ -42,6 +42,8 @@ import type {
   FlowList,
   ForbiddenError,
   Health,
+  Hint,
+  HintRequest,
   LanguageList,
   Material,
   MaterialCostList,
@@ -2675,6 +2677,117 @@ export const useTrainerAnswerTask = <TError = UnauthorizedError | NotFoundError 
         TContext
       > => {
       return useMutation(getTrainerAnswerTaskMutationOptions(options), queryClient);
+    }
+
+export type trainerGetHintResponse200 = {
+  data: Hint
+  status: 200
+}
+
+export type trainerGetHintResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerGetHintResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerGetHintResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type trainerGetHintResponseSuccess = (trainerGetHintResponse200) & {
+  headers: Headers;
+};
+export type trainerGetHintResponseError = (trainerGetHintResponse401 | trainerGetHintResponse404 | trainerGetHintResponse409) & {
+  headers: Headers;
+};
+
+export type trainerGetHintResponse = (trainerGetHintResponseSuccess | trainerGetHintResponseError)
+
+export const getTrainerGetHintUrl = (profileId: string,
+    workoutId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer/workouts/${workoutId}/hint`
+}
+
+/**
+ * The hint of the current task. A right answer after it keeps the level of the word.
+ */
+export const trainerGetHint = async (profileId: string,
+    workoutId: string,
+    hintRequest: HintRequest, options?: RequestInit): Promise<trainerGetHintResponse> => {
+
+  const res = await fetch(getTrainerGetHintUrl(profileId,workoutId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(hintRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerGetHintResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerGetHintResponse
+}
+
+
+
+
+
+export const getTrainerGetHintMutationKey = () => ['trainerGetHint'] as const;
+
+export const getTrainerGetHintMutationOptions = <TError = UnauthorizedError | NotFoundError | ConflictError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerGetHint>>, TError,TrainerGetHintMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof trainerGetHint>>, TError,TrainerGetHintMutationVariables, TContext> => {
+
+const mutationKey = getTrainerGetHintMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof trainerGetHint>>, TrainerGetHintMutationVariables> = (props) => {
+          const {profileId,workoutId,data} = props ?? {};
+
+          return  trainerGetHint(profileId,workoutId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TrainerGetHintMutationResult = NonNullable<Awaited<ReturnType<typeof trainerGetHint>>>
+    export type TrainerGetHintMutationBody = HintRequest
+    export type TrainerGetHintMutationError = UnauthorizedError | NotFoundError | ConflictError
+    export type TrainerGetHintMutationVariables = {profileId: string;workoutId: string;data: HintRequest}
+
+    /** The hint of the current task. A right answer after it keeps the level of the word. */
+export const useTrainerGetHint = <TError = UnauthorizedError | NotFoundError | ConflictError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerGetHint>>, TError,TrainerGetHintMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof trainerGetHint>>,
+        TError,
+        TrainerGetHintMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTrainerGetHintMutationOptions(options), queryClient);
     }
 
 export type trainerNextTaskResponse200 = {

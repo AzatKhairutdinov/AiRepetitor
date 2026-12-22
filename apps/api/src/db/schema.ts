@@ -567,8 +567,12 @@ export const wordProgress = sqliteTable("word_progress", {
     .references(() => dictionaryWord.id, { onDelete: "cascade" }),
   /** «recognise», «build» or «write». A word with no row is at «recognise». */
   level: text("level", { enum: ["recognise", "build", "write"] }).notNull(),
-  /** When the word is due again. */
+  /** When the word is due again: the start of a day in UTC. */
   dueAt: integer("due_at", { mode: "timestamp_ms" }),
+  /** Mistakes in a row. After two the Learner chooses the translation again. */
+  mistakes: integer("mistakes").default(0).notNull(),
+  /** How far the word is on the way of 1, 3, 7, 14 and 30 days: 0 before its first right answer. */
+  intervalStep: integer("interval_step").default(0).notNull(),
 });
 
 /** When one rule of the Textbook is due again. */

@@ -1,11 +1,12 @@
 // The HTTP API of «Тренажёр» with a real D1: the test runs inside workerd (apps/api/vitest.config.ts).
 import { env as workerEnv } from "cloudflare:workers";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { beforeAll, describe, expect, it } from "vitest";
 import type {
   AnswerRequest,
   AnswerVerdict,
+  Hint,
   LanguageCode,
   NextTask,
   Profile,
@@ -21,6 +22,7 @@ import {
   profile,
   textbookEntry,
   textbookTopic,
+  wordProgress,
   workoutAnswer,
 } from "../../db/schema.ts";
 import app from "../../index.ts";
@@ -125,8 +127,52 @@ async function session(
   const verdict = async (body: AnswerRequest) => (await answer(body)).json<AnswerVerdict>();
   const result = async () => (await call(at)).json<WorkoutResult>();
   const start = async () => (await call(base)).json<TrainerStart>();
-  return { call, profileId, base, at, id, next, answer, verdict, result, start };
+  const hint = async (number: number) => call(`${at}/hint`, { number });
+  return { call, profileId, base, at, id, next, answer, verdict, result, start, hint };
 }
+
+/** Another session of the same Profile, as the Learner starts it later. */
+async function newSession({ call, base }: { call: Call; base: string }) {
+  const { id } = (await (await call(`${base}/workouts`, { minutes: 10 })).json()) as Workout;
+  const at = `${base}/workouts/${id}`;
+  const next = async (activeSeconds: number) =>
+    ((await (await call(`${at}/next`, { activeSeconds })).json()) as NextTask).task;
+  const verdict = async (body: AnswerRequest) =>
+    (await call(`${at}/answer`, body)).json<AnswerVerdict>();
+  return { next, verdict };
+}
+
+/** What the server keeps about each word of the Profile, by the word without its article. */
+async function progressOf(profileId: string) {
+  const rows = await db()
+    .select({ word: dictionaryWord.word, progress: wordProgress })
+    .from(dictionaryWord)
+    .innerJoin(wordProgress, eq(wordProgress.wordId, dictionaryWord.id))
+    .where(eq(dictionaryWord.profileId, profileId));
+  return new Map(rows.map((r) => [r.word, r.progress]));
+}
+
+/** Changes what the server keeps about a word: a test cannot wait for days. */
+async function setProgress(
+  profileId: string,
+  word: string,
+  progress: Omit<typeof wordProgress.$inferInsert, "wordId">,
+) {
+  const [row] = await db()
+    .select({ id: dictionaryWord.id })
+    .from(dictionaryWord)
+    .where(and(eq(dictionaryWord.profileId, profileId), eq(dictionaryWord.word, word)));
+  await db()
+    .insert(wordProgress)
+    .values({ wordId: row!.id, ...progress })
+    .onConflictDoUpdate({ target: wordProgress.wordId, set: progress });
+}
+
+const DAY = 86_400_000;
+/** The start of the day this many days from today, in UTC. */
+const inDays = (days: number) => new Date(Math.floor(Date.now() / DAY + days) * DAY);
+/** The word without its article that a task with one word asks about. */
+const bareIn = (task: WorkoutTask) => bareOf(RIGHT.get(wordsOf(task)[0]!)!);
 
 /** The answer to a task: the right one, or a wrong one. */
 function answerTo(task: WorkoutTask, activeSeconds: number, right = true): AnswerRequest {
@@ -255,6 +301,7 @@ describe("«Тренажёр»", () => {
     ).toEqual({
       correct: true,
       rightAnswers: [{ word: example, translation: "Одеяло очень мягкое." }],
+      days: 1,
     });
   });
 
@@ -312,7 +359,7 @@ describe("«Тренажёр»", () => {
     expect((await answer(answerTo(task, 9))).status).toBe(409);
     expect((await verdict(answerTo(second, 20))).correct).toBe(true);
     // Left early: both answers are kept.
-    expect(await result()).toEqual({ minutes: 1, tasks: 2, rightFirst: 1, written: 0 });
+    expect(await result()).toMatchObject({ minutes: 1, tasks: 2, rightFirst: 1, written: 0 });
   });
 
   it("finishes the current task after the time is over, then gives no more", async () => {
@@ -321,7 +368,13 @@ describe("«Тренажёр»", () => {
     expect(await next(640)).toEqual(task);
     expect((await verdict(answerTo(task, 650))).correct).toBe(true);
     expect(await next(650)).toBeUndefined();
-    expect(await result()).toEqual({ minutes: 10, tasks: 1, rightFirst: 1, written: 0 });
+    expect(await result()).toEqual({
+      minutes: 10,
+      tasks: 1,
+      rightFirst: 1,
+      written: 0,
+      returns: wordsOf(task).map((word) => ({ word, translation: RIGHT.get(word), days: 1 })),
+    });
   });
 
   it("starts the next session with the words the last one did not reach", async () => {
@@ -338,6 +391,157 @@ describe("«Тренажёр»", () => {
     expect(wordsOf(task)).not.toContain(wordsOf(first)[0]);
   });
 
+  it("keeps the level of a word answered right after its hint, and returns it tomorrow", async () => {
+    const { profileId, id, next, hint, answer, verdict, result, start } = await session();
+    const task = (await next(0))!;
+    const shown = (await (await hint(task.number)).json()) as Hint;
+    expect(shown.lines).toEqual([{ text: "Это слово из темы «Дом»." }]);
+    expect(await (await hint(task.number)).json()).toEqual(shown);
+
+    expect(await verdict(answerTo(task, 1))).toMatchObject({ correct: true, days: 1 });
+    expect((await start()).levels).toEqual({ recognise: 4, build: 0, write: 0 });
+    const kept = (await progressOf(profileId)).get(bareIn(task))!;
+    expect(kept).toMatchObject({ level: "recognise", mistakes: 0, intervalStep: 0 });
+    expect(kept.dueAt).toEqual(inDays(1));
+    const rows = await db().select().from(workoutAnswer).where(eq(workoutAnswer.workoutId, id));
+    expect(rows).toMatchObject([{ correct: true, hintUsed: true }]);
+    expect(await result()).toMatchObject({ tasks: 1, rightFirst: 1 });
+    // The task has its answer: it gives no hint and takes no other answer.
+    expect((await hint(task.number)).status).toBe(409);
+    await next(2);
+    expect((await answer(answerTo(task, 3))).status).toBe(409);
+    expect((await hint(task.number)).status).toBe(409);
+  });
+
+  it("counts a shown answer as a mistake, also when the right one comes with it", async () => {
+    const { profileId, next, hint, verdict, result } = await session();
+    const task = (await next(0))!;
+    await hint(task.number);
+    const shown = await verdict({ ...answerTo(task, 1), showAnswer: true });
+    expect(shown).toMatchObject({ correct: false, again: true, days: 1 });
+    expect(shown.explanation).toEqual([{ text: "Прочитайте слово и перевод ещё раз." }]);
+    expect((await progressOf(profileId)).get(bareIn(task))).toMatchObject({ mistakes: 1 });
+    expect(await result()).toMatchObject({ tasks: 1, rightFirst: 0 });
+  });
+
+  it("explains a mistake, and gives the word again at the end of the session", async () => {
+    const { profileId, next, verdict, result } = await session();
+    const task = (await next(0))!;
+    const wrong = await verdict(answerTo(task, 0, false));
+    expect(wrong).toMatchObject({ correct: false, again: true, days: 1 });
+    expect(wrong.explanation![0]!.target).toBeDefined();
+    expect((await progressOf(profileId)).get(bareIn(task))!.dueAt).toEqual(inDays(1));
+
+    // The time is over: the word comes back once, then the session has no more.
+    const repeat = (await next(540))!;
+    expect(repeat.kind).not.toBe("pairs");
+    expect(wordsOf(repeat)).toEqual(wordsOf(task));
+    expect(await next(541)).toEqual(repeat);
+    const right = await verdict(answerTo(repeat, 542));
+    expect(right).toEqual({ correct: true, rightAnswers: right.rightAnswers, days: 1 });
+    expect(await next(543)).toBeUndefined();
+    // Every task counts; the word stands in the list once.
+    expect(await result()).toMatchObject({
+      tasks: 2,
+      rightFirst: 0,
+      returns: [{ word: wordsOf(task)[0], days: 1 }],
+    });
+  });
+
+  it("asks the translation again after two mistakes in a row on a written word", async () => {
+    const first = await session();
+    const { profileId, next, verdict } = first;
+    for (const w of SPANISH)
+      await setProgress(profileId, w.word, { level: "write", intervalStep: 3 });
+
+    const task = (await next(0))!;
+    expect(CHOOSE).not.toContain(task.kind);
+    await verdict(answerTo(task, 0, false));
+    const word = bareIn(task);
+    // One mistake keeps the word at writing.
+    expect((await progressOf(profileId)).get(word)).toMatchObject({
+      level: "write",
+      mistakes: 1,
+      intervalStep: 0,
+    });
+
+    const repeat = (await next(540))!;
+    expect(CHOOSE).not.toContain(repeat.kind);
+    // A wrong repeat does not come a third time.
+    expect(await verdict(answerTo(repeat, 541, false))).toMatchObject({ again: false });
+    expect(await next(542)).toBeUndefined();
+    expect((await progressOf(profileId)).get(word)).toMatchObject({
+      level: "recognise",
+      mistakes: 2,
+    });
+
+    await setProgress(profileId, word, { level: "recognise", mistakes: 2, dueAt: inDays(0) });
+    const later = await newSession(first);
+    const chosen = (await later.next(0))!;
+    expect(chosen.kind).toBe("choice");
+    expect(bareIn(chosen)).toBe(word);
+    await later.verdict(answerTo(chosen, 1));
+    expect((await progressOf(profileId)).get(word)).toMatchObject({ level: "build", mistakes: 0 });
+  });
+
+  it("returns a known word after 1, 3, 7, 14 and 30 days, one step in a session", async () => {
+    const first = await session([SPANISH[0]!]);
+    let current: Pick<typeof first, "next" | "verdict"> = first;
+    for (const days of [1, 3, 7, 14, 30, 30]) {
+      const task = (await current.next(0))!;
+      expect(await current.verdict(answerTo(task, 0))).toMatchObject({ days });
+      // A second right answer of the same session does not move the date.
+      const second = (await current.next(1))!;
+      expect(await current.verdict(answerTo(second, 1))).toMatchObject({ days });
+      expect((await progressOf(first.profileId)).get("manta")!.dueAt).toEqual(inDays(days));
+      current = await newSession(first);
+    }
+    expect(await first.result()).toMatchObject({
+      tasks: 2,
+      returns: [{ word: "la manta", days: 30 }],
+    });
+  });
+
+  it("takes what the last session did not reach, then due words, then new words", async () => {
+    const first = await session();
+    const { profileId } = first;
+    const one = (await first.next(0))!;
+    await first.verdict(answerTo(one, 0));
+    const w1 = bareIn(one);
+    await setProgress(profileId, w1, { level: "build", dueAt: new Date(1) });
+
+    // Due before new.
+    const second = await newSession(first);
+    expect(bareIn((await second.next(0))!)).toBe(w1);
+
+    // The second session left w1 open: a new word comes first only after it.
+    const third = await newSession(first);
+    const again = (await third.next(0))!;
+    expect(bareIn(again)).toBe(w1);
+    await third.verdict(answerTo(again, 0));
+
+    // w1 is not due now: a new word comes.
+    const fourth = await newSession(first);
+    const two = (await fourth.next(0))!;
+    const w2 = bareIn(two);
+    expect(w2).not.toBe(w1);
+    await fourth.verdict(answerTo(two, 0));
+
+    // w1 was due when the fourth session started, w2 is due since: w1 was not reached.
+    await setProgress(profileId, w1, { level: "build", dueAt: new Date(2) });
+    await setProgress(profileId, w2, { level: "build", dueAt: new Date(1) });
+    const fifth = await newSession(first);
+    expect(bareIn((await fifth.next(0))!)).toBe(w1);
+  });
+
+  it("starts with a mistake that the last session did not give again", async () => {
+    const first = await session();
+    const task = (await first.next(0))!;
+    await first.verdict(answerTo(task, 0, false));
+    const later = await newSession(first);
+    expect(bareIn((await later.next(0))!)).toBe(bareIn(task));
+  });
+
   it("gives another Learner no data of the Profile", async () => {
     const owner = await session();
     const task = (await owner.next(0))!;
@@ -347,6 +551,7 @@ describe("«Тренажёр»", () => {
       stranger(owner.base),
       stranger(`${owner.base}/workouts`, { minutes: 10 }),
       stranger(`${owner.at}/next`, { activeSeconds: 0 }),
+      stranger(`${owner.at}/hint`, { number: task.number }),
       stranger(`${owner.at}/answer`, answerTo(task, 1)),
       stranger(owner.at),
     ];

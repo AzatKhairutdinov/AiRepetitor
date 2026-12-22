@@ -56,8 +56,22 @@ const BUILT = [
   { word: "Yo como el pan.", translation: "Я ем хлеб." },
   { word: "la almohada", translation: "подушка" },
 ].map((right) => ({ correct: true, rightAnswers: [right] }));
+const WRONG = {
+  correct: false,
+  rightAnswers: [{ word: "la manta", translation: "одеяло" }],
+  explanation: [{ text: "«простыня» — это", target: "la sábana" }],
+  again: true,
+  days: 1,
+};
+const HINT = { lines: [{ text: "Слово в предложении:", target: "La manta es muy suave." }] };
+/** The words of a session, as «Что вернётся» lists them. */
+const RETURNS = [
+  { word: "la manta", translation: "одеяло", days: 1 },
+  { word: "la sábana", translation: "простыня", days: 3 },
+  { word: "la almohada", translation: "подушка", days: 7 },
+];
 const VERDICTS = [
-  { correct: false, rightAnswers: [{ word: "la manta", translation: "одеяло" }] },
+  WRONG,
   {
     correct: true,
     rightAnswers: [
@@ -73,6 +87,7 @@ function api({
   tasks = [CHOICE, PAIRS] as object[],
   verdicts = VERDICTS,
   failures = {} as Record<string, number>,
+  returns = RETURNS,
 } = {}) {
   const sent: { call: string; body: Record<string, unknown> }[] = [];
   let given = 0;
@@ -88,8 +103,10 @@ function api({
     }
     if (call === "workouts") return reply(201, { id: "w1", minutes: 10 });
     if (call === "next") return reply(200, { task: tasks[given++] });
+    if (call === "hint") return reply(200, HINT);
     if (call === "answer") return reply(200, verdicts[checked++]!);
-    if (call === "w1") return reply(200, { minutes: 1, tasks: 2, rightFirst: 1, written: 1 });
+    if (call === "w1")
+      return reply(200, { minutes: 1, tasks: 2, rightFirst: 1, written: 1, returns });
     return reply(200, TRAINER_START);
   });
   return sent;
@@ -169,6 +186,26 @@ describe("a session", () => {
     await expect.element(page.getByText("1 слово вы теперь пишете сами.")).toBeVisible();
   });
 
+  it("shows a hint, then the answer on request", async () => {
+    const sent = api({ failures: { hint: 1 }, verdicts: [WRONG] });
+    open();
+    await start();
+    await button("Показать подсказку").click();
+    await expect.element(page.getByText("Что-то пошло не так на сервере.")).toBeVisible();
+    await button("Повторить").click();
+    await expect.element(page.getByText("La manta es muy suave.")).toBeVisible();
+
+    await button("Показать ответ").click();
+    await expect.element(page.getByText("Правильно: la manta — одеяло")).toBeVisible();
+    await expect.element(page.getByText("La manta es muy suave.")).not.toBeInTheDocument();
+    await expect.element(button("Показать ответ")).not.toBeInTheDocument();
+    expect(sent.filter((s) => s.call === "hint" || s.call === "answer")).toMatchObject([
+      { call: "hint", body: { number: 1 } },
+      { call: "hint", body: { number: 1 } },
+      { call: "answer", body: { number: 1, showAnswer: true } },
+    ]);
+  });
+
   it("shows the reason and «Повторить» when the session does not start", async () => {
     api({ failures: { workouts: 1 } });
     open();
@@ -232,13 +269,17 @@ describe("a phone 360 px wide", () => {
         { ...CHOICE, word, options: [word, "одеяло"] },
         { ...PAIRS, words: [word, "la sábana", "la almohada"] },
       ],
-      verdicts: [{ correct: false, rightAnswers: [{ word, translation: "одеяло" }] }, VERDICTS[1]!],
+      verdicts: [{ ...WRONG, rightAnswers: [{ word, translation: "одеяло" }] }, VERDICTS[1]!],
+      returns: [{ word, translation: "разрешение на пребывание", days: 14 }],
     });
     open();
     await expect.element(button(/^60 минут/)).toBeVisible();
     phoneFits();
 
     await start();
+    await button("Показать подсказку").click();
+    await expect.element(button("Показать ответ")).toBeVisible();
+    phoneFits();
     await button(/^Aufenthalts/).click();
     await expect.element(button("Дальше")).toBeVisible();
     phoneFits();
@@ -367,6 +408,26 @@ describe("pictures", () => {
     await matchScreen("trainer-wrong");
   });
 
+  it("of an open hint", async () => {
+    api();
+    open();
+    await start();
+    await button("Показать подсказку").click();
+    await expect.element(button("Показать ответ")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-hint");
+  });
+
+  it("of a right answer", async () => {
+    api({ verdicts: [{ ...VERDICTS[1]!, rightAnswers: WRONG.rightAnswers, days: 3 }] });
+    open();
+    await start();
+    await button(/^одеяло/).click();
+    await expect.element(button("Дальше")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-right");
+  });
+
   it("of «Найди пары» on a phone", async () => {
     await page.viewport(360, 800);
     api({ tasks: [{ ...PAIRS, number: 1 }] });
@@ -391,7 +452,13 @@ describe("pictures", () => {
   it("of a wrong word in «Пропуск в предложении»", async () => {
     api({
       tasks: [{ ...GAP, number: 1 }],
-      verdicts: [{ correct: false, rightAnswers: [{ word: "como", translation: "есть" }] }],
+      verdicts: [
+        {
+          ...WRONG,
+          rightAnswers: [{ word: "como", translation: "есть" }],
+          explanation: [{ text: "«пить» — это", target: "bebo" }],
+        },
+      ],
     });
     open();
     await start();
@@ -429,5 +496,16 @@ describe("pictures", () => {
     await button("Дальше").click();
     await expect.element(page.getByRole("heading", { name: "Готово" })).toBeVisible();
     await matchScreen("trainer-result");
+  });
+
+  it("of the result on a phone", async () => {
+    await page.viewport(360, 800);
+    api({ tasks: [CHOICE] });
+    open();
+    await start();
+    await button(/^простыня/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByRole("heading", { name: "Готово" })).toBeVisible();
+    await matchScreen("trainer-result-phone", undefined, 360);
   });
 });

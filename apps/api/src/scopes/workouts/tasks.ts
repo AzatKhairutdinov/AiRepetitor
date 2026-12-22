@@ -23,6 +23,10 @@ export interface Word {
   /** Several translations are joined by «; ». */
   translation: string;
   level: Level;
+  article?: string;
+  preposition?: string;
+  /** The title of its Topic in «Словарь». */
+  topic?: string;
   example?: string;
   /** The Russian of `example`, when the Textbook or a lesson has it. */
   exampleTranslation?: string;
@@ -95,7 +99,13 @@ function unmarked(token: string): string {
   return token.slice(start, end);
 }
 
-const tokens = (text: string) => text.normalize("NFC").split(/\s+/).map(unmarked).filter(Boolean);
+/** The words of a text, without the punctuation around them. */
+export const tokens = (text: string) =>
+  text.normalize("NFC").split(/\s+/).map(unmarked).filter(Boolean);
+
+/** The letters of a word. «lj», «nj» and «dž» of Serbian are one letter each. */
+export const lettersOf = (word: string, language: string): string[] =>
+  language === "sr" ? (word.match(/dž|lj|nj|./giu) ?? []) : Array.from(word);
 
 /**
  * A text as two answers are compared: capital letters, punctuation around words and extra spaces do
@@ -191,11 +201,11 @@ function translationTask(
   return built({ kind, number, word: target.word, translation: shown.translation }, [target]);
 }
 
-/** «Слово из букв», for a word of one part. «lj», «nj» and «dž» of Serbian are one letter each. */
+/** «Слово из букв», for a word of one part. */
 function lettersTask({ target, number, language, random }: Draft): BuiltTask | null {
   const bare = target.bare.normalize("NFC");
   if (!/^[\p{L}\p{M}'’-]+$/u.test(bare)) return null;
-  const letters = language === "sr" ? (bare.match(/dž|lj|nj|./giu) ?? []) : Array.from(bare);
+  const letters = lettersOf(bare, language);
   if (letters.length < 2) return null;
   return built(
     { kind: "letters", number, translation: target.translation, letters: mixed(letters, random) },
@@ -273,7 +283,8 @@ const MAKERS: Record<Exercise, (draft: Draft) => BuiltTask | null> = {
 /**
  * The task of one group of exercises. It takes the word the group asked about the fewest times, and
  * of those the word the session met first, so a few words go through the steps one after another.
- * For that word it takes another exercise than before, when there is one.
+ * For that word it takes another exercise than before, when there is one. With `only`, the task is
+ * about that word alone.
  */
 function groupTask(
   group: readonly Exercise[],
@@ -281,6 +292,7 @@ function groupTask(
   asked: readonly Asked[],
   lastIds: ReadonlySet<string>,
   fits: (task: BuiltTask) => boolean,
+  only?: string,
 ): BuiltTask | null {
   const counts = new Map<string, number>();
   const first = new Map<string, number>();
@@ -291,7 +303,8 @@ function groupTask(
   const rank = (w: Ready) =>
     [Number(lastIds.has(w.id)), counts.get(w.id) ?? 0, first.get(w.id) ?? asked.length] as const;
   // The sort is stable: words of the same rank keep their order.
-  const targets = [...draft.queue].sort((a, b) => {
+  const asks = draft.queue.filter((w) => !only || w.id === only);
+  const targets = asks.sort((a, b) => {
     const [aLast, aCount, aFirst] = rank(a);
     const [bLast, bCount, bFirst] = rank(b);
     return aLast - bLast || aCount - bCount || aFirst - bFirst;
@@ -305,6 +318,8 @@ function groupTask(
       ] as const;
     const exercises = group
       .filter((e) => target.level !== "write" || !CHOOSE.includes(e))
+      // «Найди пары» asks about other words too.
+      .filter((e) => !only || e !== "pairs")
       .sort((a, b) => {
         const [aWord, aAll] = used(a);
         const [bWord, bAll] = used(b);
@@ -330,6 +345,7 @@ export function buildTask({
   language,
   number,
   random = Math.random,
+  only,
 }: {
   /** The words of the Dictionary, the one to take first at the start. */
   words: readonly Word[];
@@ -341,6 +357,8 @@ export function buildTask({
   language: string;
   number: number;
   random?: () => number;
+  /** The one word to ask about; the other words still give the wrong answers. */
+  only?: string;
 }): BuiltTask | null {
   const counts = new Map<string, number>();
   for (const a of asked) counts.set(a.wordId, (counts.get(a.wordId) ?? 0) + 1);
@@ -358,6 +376,7 @@ export function buildTask({
         asked,
         lastIds,
         (t) => repeat || wording(t) !== last,
+        only,
       );
       if (task) return task;
     }

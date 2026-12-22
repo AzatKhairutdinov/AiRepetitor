@@ -648,6 +648,52 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AnswerRequest'
+  /profiles/{profileId}/trainer/workouts/{workoutId}/hint:
+    post:
+      operationId: Trainer_getHint
+      description: The hint of the current task. A right answer after it keeps the level of the word.
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: workoutId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Hint'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HintRequest'
   /profiles/{profileId}/trainer/workouts/{workoutId}/next:
     post:
       operationId: Trainer_nextTask
@@ -1098,6 +1144,9 @@ components:
           description: |-
             What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
             «Собери предложение».
+        showAnswer:
+          type: boolean
+          description: The Learner pressed «Показать ответ». The task counts as a mistake.
         activeSeconds:
           type: integer
           format: int32
@@ -1117,6 +1166,18 @@ components:
           items:
             $ref: '#/components/schemas/RightAnswer'
           description: The words of the task with their right translations; for «Собери предложение», the sentence.
+        explanation:
+          type: array
+          items:
+            $ref: '#/components/schemas/Note'
+          description: Why the answer is wrong.
+        again:
+          type: boolean
+          description: The words with a mistake come back at the end of the session.
+        days:
+          type: integer
+          format: int32
+          description: In how many days the words of the task come back, when they all come back on one day.
     AsrProvider:
       type: string
       enum:
@@ -1530,6 +1591,25 @@ components:
           type: string
           enum:
             - ok
+    Hint:
+      type: object
+      required:
+        - lines
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/Note'
+      description: «Подсказка» for one task.
+    HintRequest:
+      type: object
+      required:
+        - number
+      properties:
+        number:
+          type: integer
+          format: int32
+          description: The number of the task.
     JobOutcome:
       type: string
       enum:
@@ -1879,6 +1959,17 @@ components:
       properties:
         message:
           type: string
+    Note:
+      type: object
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          description: In Russian.
+        target:
+          $ref: '#/components/schemas/TargetText'
+      description: One line of a hint or of an explanation.
     PairsTask:
       type: object
       required:
@@ -1963,6 +2054,22 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Profile'
+    ReturningWord:
+      type: object
+      required:
+        - word
+        - translation
+        - days
+      properties:
+        word:
+          $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+        days:
+          type: integer
+          format: int32
+          description: 0 is today, 1 is tomorrow.
+      description: A word of a session and when it comes back.
     RightAnswer:
       type: object
       required:
@@ -2851,6 +2958,7 @@ components:
         - tasks
         - rightFirst
         - written
+        - returns
       properties:
         minutes:
           type: integer
@@ -2868,6 +2976,11 @@ components:
           type: integer
           format: int32
           description: The words that reached the writing level in this session.
+        returns:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReturningWord'
+          description: '«Что вернётся»: each word of the session once, the one that comes back first at the start.'
     WorkoutStep:
       type: object
       required:

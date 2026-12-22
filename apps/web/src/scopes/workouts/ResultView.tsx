@@ -1,12 +1,14 @@
-// «Готово»: what the session gave.
+// «Готово»: what the session gave and «Что вернётся».
 import { useTrainerGetResult } from "@airepetitor/contract/react-query";
 import { Loading } from "@/components/kit/loading.tsx";
+import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Card } from "@/components/ui/card.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { counted } from "@/shared/labels.ts";
 import type { WorkoutResult } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Failure } from "./Failure.tsx";
+import { whenBack } from "./task.tsx";
 
 interface Actions {
   /** «Ещё 10 минут». */
@@ -20,9 +22,40 @@ export const resultText = ({ tasks, minutes, rightFirst }: WorkoutResult) =>
   `${counted(tasks, "задание", "задания", "заданий")} за ${counted(minutes, "минуту", "минуты", "минут")}. ` +
   `${counted(rightFirst, "верное", "верных", "верных")} с первого раза.`;
 
-export function ResultView({ result, onAgain, onLeave }: Actions & { result: WorkoutResult }) {
+/** Each word of the session once: its translation and when it comes back. */
+function Returns({ words }: { words: WorkoutResult["returns"] }) {
   return (
-    // The right side is the place of «Что вернётся», which comes later.
+    <Card className="min-w-0 gap-3 p-6 shadow-glass md:p-11 lg:col-span-6">
+      <Text as="h2" variant="heading">
+        Что вернётся
+      </Text>
+      <ul className="m-0 flex list-none flex-col p-0">
+        {words.map(({ word, translation, days }) => (
+          <li key={word} className="flex items-center gap-3 border-t border-border py-3">
+            <b className="min-w-0 flex-1 wrap-break-word">{word}</b>
+            <span className="min-w-0 flex-1 wrap-break-word">{translation}</span>
+            <span className="flex w-28 shrink-0 justify-end">
+              <Badge variant={days <= 1 ? "warn" : "secondary"}>{whenBack(days)}</Badge>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+export function ResultView({
+  result,
+  script = (text) => text,
+  onAgain,
+  onLeave,
+}: Actions & {
+  result: WorkoutResult;
+  /** Shows a text of the learned language in the chosen script. */
+  script?: (text: string) => string;
+}) {
+  const tomorrow = result.returns.filter((w) => w.days <= 1).length;
+  return (
     <div className="grid gap-6 lg:grid-cols-11">
       <Card className="min-w-0 p-6 shadow-glass md:p-11 lg:col-span-5">
         <Text as="h1" variant="hero">
@@ -34,6 +67,12 @@ export function ResultView({ result, onAgain, onLeave }: Actions & { result: Wor
             <b>{counted(result.written, "слово", "слова", "слов")}</b> вы теперь пишете сами.
           </Text>
         )}
+        {tomorrow > 0 && (
+          <Text variant="lead" className="text-foreground">
+            <b>{counted(tomorrow, "слово", "слова", "слов")}</b>{" "}
+            {tomorrow % 10 === 1 && tomorrow % 100 !== 11 ? "вернётся" : "вернутся"} завтра.
+          </Text>
+        )}
         <div className="flex flex-wrap gap-3 pt-6">
           <Button type="button" size="xl" onClick={onAgain}>
             Ещё 10 минут
@@ -43,6 +82,9 @@ export function ResultView({ result, onAgain, onLeave }: Actions & { result: Wor
           </Button>
         </div>
       </Card>
+      {result.returns.length > 0 && (
+        <Returns words={result.returns.map((w) => ({ ...w, word: script(w.word) }))} />
+      )}
     </div>
   );
 }
@@ -50,8 +92,8 @@ export function ResultView({ result, onAgain, onLeave }: Actions & { result: Wor
 export function ResultScreen({
   profileId,
   workoutId,
-  ...actions
-}: Actions & { profileId: string; workoutId: string }) {
+  ...view
+}: Actions & { profileId: string; workoutId: string; script: (text: string) => string }) {
   const { data: res, isError, refetch } = useTrainerGetResult(profileId, workoutId);
   if ((isError && !res) || (res && res.status !== 200))
     return (
@@ -62,5 +104,5 @@ export function ResultScreen({
       />
     );
   if (!res) return <Loading />;
-  return <ResultView result={res.data} {...actions} />;
+  return <ResultView result={res.data} {...view} />;
 }

@@ -22,6 +22,8 @@ export interface AnswerRequest {
      * @maxLength 1000
      */
   text?: string;
+  /** The Learner pressed «Показать ответ». The task counts as a mistake. */
+  showAnswer?: boolean;
   /**
      * Seconds the session screen was visible from the start of the session.
      * @minimum 0
@@ -39,10 +41,25 @@ export interface RightAnswer {
   translation: string;
 }
 
+/**
+ * One line of a hint or of an explanation.
+ */
+export interface Note {
+  /** In Russian. */
+  text: string;
+  target?: TargetText;
+}
+
 export interface AnswerVerdict {
   correct: boolean;
   /** The words of the task with their right translations; for «Собери предложение», the sentence. */
   rightAnswers: RightAnswer[];
+  /** Why the answer is wrong. */
+  explanation?: Note[];
+  /** The words with a mistake come back at the end of the session. */
+  again?: boolean;
+  /** In how many days the words of the task come back, when they all come back on one day. */
+  days?: number;
 }
 
 /**
@@ -458,6 +475,18 @@ export interface Health {
   status: HealthStatus;
 }
 
+/**
+ * «Подсказка» for one task.
+ */
+export interface Hint {
+  lines: Note[];
+}
+
+export interface HintRequest {
+  /** The number of the task. */
+  number: number;
+}
+
 export interface Language {
   code: LanguageCode;
   /** Russian name, also the name of a Profile for this language. */
@@ -744,6 +773,16 @@ export interface Profile {
 
 export interface ProfileList {
   items: Profile[];
+}
+
+/**
+ * A word of a session and when it comes back.
+ */
+export interface ReturningWord {
+  word: TargetText;
+  translation: string;
+  /** 0 is today, 1 is tomorrow. */
+  days: number;
 }
 
 /**
@@ -1173,5 +1212,7 @@ export interface WorkoutResult {
   rightFirst: number;
   /** The words that reached the writing level in this session. */
   written: number;
+  /** «Что вернётся»: each word of the session once, the one that comes back first at the start. */
+  returns: ReturningWord[];
 }
 

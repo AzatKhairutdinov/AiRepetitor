@@ -30,6 +30,7 @@ import { trainerGetStartHandlers } from '../../../../apps/api/src/handlers/train
 import { trainerStartWorkoutHandlers } from '../../../../apps/api/src/handlers/trainerStartWorkout';
 import { trainerGetResultHandlers } from '../../../../apps/api/src/handlers/trainerGetResult';
 import { trainerAnswerTaskHandlers } from '../../../../apps/api/src/handlers/trainerAnswerTask';
+import { trainerGetHintHandlers } from '../../../../apps/api/src/handlers/trainerGetHint';
 import { trainerNextTaskHandlers } from '../../../../apps/api/src/handlers/trainerNextTask';
 import { retrySourceHandlers } from '../../../../apps/api/src/handlers/retrySource';
 import { getSourceTextHandlers } from '../../../../apps/api/src/handlers/getSourceText';
@@ -153,6 +154,12 @@ const app = new Hono()
  */
 
   .post('/profiles/:profileId/trainer/workouts/:workoutId/answer', ...trainerAnswerTaskHandlers)
+
+/**
+ * The hint of the current task. A right answer after it keeps the level of the word.
+ */
+
+  .post('/profiles/:profileId/trainer/workouts/:workoutId/hint', ...trainerGetHintHandlers)
 
 /**
  * The task the Learner does now. A task stays the same until it has an answer.

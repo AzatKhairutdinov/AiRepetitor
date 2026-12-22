@@ -13,6 +13,8 @@ const badgeVariants = cva(
         secondary: "bg-secondary text-secondary-foreground",
         destructive: "bg-destructive text-destructive-foreground",
         outline: "border-border text-foreground",
+        // Something that needs the person soon, without the weight of `destructive`.
+        warn: "bg-destructive/10 text-destructive",
       },
     },
     defaultVariants: { variant: "default" },

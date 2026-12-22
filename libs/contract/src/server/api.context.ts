@@ -13,6 +13,7 @@ AnswerRequest,
   CompleteJobRequest,
   CreateMaterialRequest,
   CreateProfileRequest,
+  HintRequest,
   NextTaskRequest,
   SaveStandardsRequest,
   SignUploadRequest,
@@ -114,6 +115,13 @@ export type TrainerAnswerTaskContext<E extends Env = any> = Context<E, '/profile
  profileId: string,
     workoutId: string,
  },json: AnswerRequest, } }>
+export type TrainerGetHintContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/workouts/:workoutId/hint', { in: { param: {
+ profileId: string,
+    workoutId: string,
+ },json: HintRequest, }, out: { param: {
+ profileId: string,
+    workoutId: string,
+ },json: HintRequest, } }>
 export type TrainerNextTaskContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/workouts/:workoutId/next', { in: { param: {
  profileId: string,
     workoutId: string,

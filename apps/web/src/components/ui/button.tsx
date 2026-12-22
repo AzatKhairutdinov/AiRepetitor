@@ -18,6 +18,8 @@ const buttonVariants = cva(
         tint: "bg-primary/12 font-semibold text-primary hover:bg-primary/20",
         glass: cn(glassClass, "text-foreground hover:bg-glass-strong"),
         link: "bg-transparent text-primary underline underline-offset-4 hover:no-underline",
+        // Help on request, e.g. «Показать подсказку».
+        marker: "bg-marker text-foreground hover:bg-marker/80",
       },
       // Tailwind has no base reset here, so a button takes the font of the page by `[font:inherit]`.
       // It also wins over a text size and a weight, so a size with its own takes only the family.

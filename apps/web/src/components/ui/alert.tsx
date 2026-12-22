@@ -1,4 +1,4 @@
-/** A notice with an optional title and text, in a normal, error, right-answer or wrong-answer look. */
+/** A notice with an optional title and text, in a normal, error, right-answer, wrong-answer or hint look. */
 import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
@@ -11,6 +11,7 @@ const alertVariants = cva("relative box-border w-full rounded-panel border px-4 
       // The check of an answer: a tint without a frame.
       right: "border-transparent bg-primary/12 text-foreground",
       wrong: "border-transparent bg-destructive/10 text-foreground",
+      hint: "border-transparent bg-marker text-foreground",
     },
   },
   defaultVariants: { variant: "default" },

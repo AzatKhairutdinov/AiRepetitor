@@ -10,7 +10,7 @@ import type {
   SentenceTask,
   WriteTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { Option, Stage, type TaskProps, chosenClass } from "./task.tsx";
+import { Actions, Option, Stage, type TaskProps, chosenClass } from "./task.tsx";
 
 /** The Russian text the Learner builds or writes in the learned language. */
 function Meaning({ text }: { text: string }) {
@@ -31,6 +31,8 @@ function Blocks({
   verdict,
   script,
   onAnswer,
+  hint,
+  help,
 }: Omit<TaskProps, "task"> & {
   translation: string;
   blocks: readonly string[];
@@ -100,15 +102,16 @@ function Blocks({
         </div>
       </Stage>
       {!locked && (
-        <Button
-          type="button"
-          size="xl"
-          className="self-end"
-          disabled={letters ? chosen.length < blocks.length : chosen.length === 0}
-          onClick={() => onAnswer({ text: chosen.map((i) => blocks[i]).join(joiner) })}
-        >
-          Проверить
-        </Button>
+        <Actions hint={hint} help={help}>
+          <Button
+            type="button"
+            size="xl"
+            disabled={letters ? chosen.length < blocks.length : chosen.length === 0}
+            onClick={() => onAnswer({ text: chosen.map((i) => blocks[i]).join(joiner) })}
+          >
+            Проверить
+          </Button>
+        </Actions>
       )}
     </>
   );
@@ -148,7 +151,7 @@ export function Gap({ task, sent, verdict, script, onAnswer }: TaskProps<GapTask
   );
 }
 
-export function Write({ task, sent, verdict, onAnswer }: TaskProps<WriteTask>) {
+export function Write({ task, sent, verdict, onAnswer, hint, help }: TaskProps<WriteTask>) {
   const [text, setText] = useState("");
   const locked = sent !== undefined;
   return (
@@ -179,9 +182,11 @@ export function Write({ task, sent, verdict, onAnswer }: TaskProps<WriteTask>) {
         />
       </Stage>
       {!locked && (
-        <Button type="submit" size="xl" className="self-end" disabled={!text.trim()}>
-          Проверить
-        </Button>
+        <Actions hint={hint} help={help}>
+          <Button type="submit" size="xl" disabled={!text.trim()}>
+            Проверить
+          </Button>
+        </Actions>
       )}
     </form>
   );

@@ -1,5 +1,6 @@
 export {
   answerTask,
+  getHint,
   getTrainerStart,
   getWorkoutResult,
   nextTask,

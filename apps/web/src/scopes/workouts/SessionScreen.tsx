@@ -1,6 +1,11 @@
 // A session of «Тренажёр»: one task at a time until the chosen time is over, then «Готово».
-import { useTrainerAnswerTask, useTrainerNextTask } from "@airepetitor/contract/react-query";
+import {
+  useTrainerAnswerTask,
+  useTrainerGetHint,
+  useTrainerNextTask,
+} from "@airepetitor/contract/react-query";
 import { useState } from "react";
+import { Banner } from "@/components/kit/banner.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Card } from "@/components/ui/card.tsx";
 import { Progress } from "@/components/ui/progress.tsx";
@@ -11,16 +16,17 @@ import { latinToCyrillic } from "@airepetitor/formats/serbian";
 import type {
   AnswerVerdict,
   LanguageCode,
+  Note,
   Workout,
   WorkoutTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { useSessionClock } from "./clock.ts";
 import { FAILED, Failure, NO_LINK, type Problem } from "./Failure.tsx";
 import { ResultScreen } from "./ResultView.tsx";
-import type { Answer } from "./task.tsx";
+import { type Answer, Notes } from "./task.tsx";
 import { TaskView, Verdict } from "./TaskView.tsx";
 
-/** Sending a task request or an answer twice does no harm, so a lost one is sent again. */
+/** Sending a task request, a hint request or an answer twice does no harm, so a lost one is sent again. */
 export const SEND_AGAIN = { mutation: { retry: 2, networkMode: "always" } } as const;
 
 export function SessionScreen({
@@ -44,10 +50,14 @@ export function SessionScreen({
   const [sent, setSent] = useState<Answer>();
   const [verdict, setVerdict] = useState<AnswerVerdict>();
   const [ended, setEnded] = useState(false);
+  const [hint, setHint] = useState<{ number: number; lines: Note[] }>();
   const [problem, setProblem] = useState<Problem>();
   const clock = useSessionClock();
   const answerTask = useTrainerAnswerTask(SEND_AGAIN);
   const nextTask = useTrainerNextTask(SEND_AGAIN);
+  const getHint = useTrainerGetHint(SEND_AGAIN);
+  // A late reply for an earlier task opens nothing.
+  const lines = hint?.number === task.number ? hint.lines : undefined;
   const [chosenScript, setScript] = useSerbianScript();
   const script = (text: string) =>
     language === "sr" && chosenScript === "cyrillic" ? latinToCyrillic(text) : text;
@@ -94,6 +104,20 @@ export function SessionScreen({
     }
   };
 
+  const showHint = async () => {
+    setProblem(undefined);
+    const retry = () => void showHint();
+    const { number } = task;
+    try {
+      const res = await getHint.mutateAsync({ ...ids, data: { number } });
+      if (res.status === 200) return setHint({ number, lines: res.data.lines });
+      if (res.status === 409) return await next();
+      fail(res.status, res.data.message, retry);
+    } catch {
+      setProblem({ reason: NO_LINK, action: "Повторить", run: retry });
+    }
+  };
+
   // With no answer at all there is nothing to show as a result.
   const close = () => (verdict || task.number > 1 ? setEnded(true) : onLeave());
   const passed = Math.min(workout.minutes, Math.floor(clock.seconds / 60));
@@ -105,7 +129,7 @@ export function SessionScreen({
       className={cn("flex w-full min-w-0 flex-col pt-3", !ended && "mx-auto max-w-2xl")}
     >
       {ended ? (
-        <ResultScreen {...ids} onAgain={onAgain} onLeave={onLeave} />
+        <ResultScreen {...ids} script={script} onAgain={onAgain} onLeave={onLeave} />
       ) : (
         <Card className="gap-4 px-5 pt-6 pb-7 shadow-glass md:px-8">
           <div className="flex items-center gap-4">
@@ -135,6 +159,35 @@ export function SessionScreen({
             verdict={verdict}
             script={script}
             onAnswer={(given) => void answer(given)}
+            hint={
+              lines && (
+                <Banner tone="hint" className="px-5 py-4 wrap-break-word" title="Подсказка">
+                  <Notes lines={lines} script={script} />
+                </Banner>
+              )
+            }
+            help={
+              lines ? (
+                <Button
+                  type="button"
+                  variant="tint"
+                  size="xl"
+                  onClick={() => void answer({ showAnswer: true })}
+                >
+                  Показать ответ
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="marker"
+                  size="xl"
+                  disabled={getHint.isPending}
+                  onClick={() => void showHint()}
+                >
+                  Показать подсказку
+                </Button>
+              )
+            }
           />
           {verdict && <Verdict verdict={verdict} script={script} />}
           {problem && <Failure {...problem} />}
