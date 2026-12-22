@@ -1,7 +1,23 @@
 /** A window over the page that asks for attention and closes with a button or Escape. */
+import { cva, type VariantProps } from "class-variance-authority";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
+
+// "centre" is a window in the middle; "left" is a panel at the left edge that never prints.
+const dialogContentVariants = cva(
+  "fixed z-50 gap-4 overflow-auto bg-popover p-6 text-popover-foreground",
+  {
+    variants: {
+      side: {
+        centre:
+          "top-1/2 left-1/2 grid max-h-[calc(100%-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border sm:max-w-lg",
+        left: "inset-y-0 left-0 flex w-80 max-w-[calc(100%-2rem)] flex-col border-r border-border print:hidden",
+      },
+    },
+    defaultVariants: { side: "centre" },
+  },
+);
 
 function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -33,17 +49,16 @@ function DialogContent({
   className,
   children,
   closeLabel,
+  side,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & { closeLabel: string }) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> &
+  VariantProps<typeof dialogContentVariants> & { closeLabel: string }) {
   return (
     <DialogPrimitive.Portal>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
-        className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100%-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-auto rounded-lg border border-border bg-popover p-6 text-popover-foreground sm:max-w-lg",
-          className,
-        )}
+        className={cn(dialogContentVariants({ side }), className)}
         {...props}
       >
         {children}

@@ -5,12 +5,13 @@ import {
 } from "@airepetitor/contract/react-query";
 import { Route } from "react-router";
 import { it } from "vitest";
+import { page } from "vitest/browser";
 import { MATERIAL_LIST, PROFILE } from "../../screenshot/fixtures.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { ProfileHome } from "./ProfileHome.tsx";
 import { ProfileLayout } from "./ProfileLayout.tsx";
 
-it("shows the Profile menu with the Materials and the Team link", async () => {
+const layout = () =>
   show(<ProfileLayout />, {
     inShell: true,
     at: `/profiles/${PROFILE.id}`,
@@ -22,5 +23,14 @@ it("shows the Profile menu with the Materials and the Team link", async () => {
       put(getProfileMaterialsListMaterialsQueryKey(PROFILE.id), MATERIAL_LIST);
     },
   });
+
+it("shows the top row with the language name and «Меню»", async () => {
+  layout();
   await matchScreen("profile-layout");
+});
+
+it("shows the menu panel with the Materials after a click on «Меню»", async () => {
+  layout();
+  await page.getByRole("button", { name: "Меню" }).click();
+  await matchScreen("profile-layout-menu", page.getByRole("dialog"));
 });

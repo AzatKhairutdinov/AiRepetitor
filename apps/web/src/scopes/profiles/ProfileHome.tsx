@@ -9,7 +9,7 @@ export function ProfileHome() {
   if (materials.length > 0)
     return (
       <main>
-        <Text>Выберите материал слева.</Text>
+        <Text>Откройте «Меню» и выберите материал.</Text>
       </main>
     );
 
