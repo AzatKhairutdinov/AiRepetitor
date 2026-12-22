@@ -2,9 +2,16 @@ import { getProfilesGetTextbookQueryKey } from "@airepetitor/contract/react-quer
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Outlet, Route, Routes, matchRoutes } from "react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type * as SerbianScript from "@/shared/serbian/script.tsx";
 import { textbookRoutes } from "./routes.tsx";
 import { TextbookScreen } from "./TextbookScreen.tsx";
+
+// The choice of Serbian script lives in the browser, so a static page has none to read.
+vi.mock("@/shared/serbian/script.tsx", async (original) => ({
+  ...(await original<typeof SerbianScript>()),
+  useSerbianScript: () => ["latin", () => undefined],
+}));
 
 const PROFILE = { id: "p1", language: "en", name: "Английский", createdAt: "2026-03-01T08:00:00Z" };
 
