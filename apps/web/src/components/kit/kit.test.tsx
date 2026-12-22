@@ -7,6 +7,7 @@ import { PRODUCT_NAME } from "@/lib/product.ts";
 import { AppShell } from "./app-shell.tsx";
 import { Banner } from "./banner.tsx";
 import { CentredPage } from "./centred-page.tsx";
+import { Combobox, comboboxKey } from "./combobox.tsx";
 import { DataTable } from "./data-table.tsx";
 import { DetailPage } from "./detail-page.tsx";
 import { EmptyState } from "./empty-state.tsx";
@@ -297,6 +298,61 @@ const SECTIONS = [
   { key: "vocabulary" as const, title: "Лексика", topics: [topic("t3", "Путешествия", 5)] },
 ];
 
+// The keys and the taps of a live field are tested in a browser, in DictionaryScreen.screenshot.tsx.
+describe("Combobox", () => {
+  const field = (value = "") =>
+    html(
+      <Combobox
+        label="Поиск"
+        value={value}
+        onValueChange={() => undefined}
+        options={[{ id: "1", label: "la manta", hint: "одеяло" }]}
+        onChoose={() => undefined}
+        empty="Нет такого"
+      />,
+    );
+
+  it("is a labelled combobox, with no list before the reader types", () => {
+    const out = field();
+    const [, id] = /<input[^>]*id="([^"]*)"/.exec(out)!;
+    expect(out).toContain(`for="${id}"`);
+    expect(out).toContain('role="combobox"');
+    expect(out).toContain('aria-expanded="false"');
+    expect(field("ma")).not.toContain('role="listbox"');
+  });
+
+  const list = { open: true, active: 0, count: 3 };
+
+  it("moves over the rows by the arrows, round the ends", () => {
+    expect(comboboxKey("ArrowDown", list)).toEqual({ active: 1 });
+    expect(comboboxKey("ArrowUp", list)).toEqual({ active: 2 });
+    expect(comboboxKey("ArrowDown", { ...list, active: 2 })).toEqual({ active: 0 });
+  });
+
+  it("opens a closed list by an arrow, at the first row or at the last one", () => {
+    const closed = { ...list, open: false };
+    expect(comboboxKey("ArrowDown", closed)).toEqual({ open: true, active: 0 });
+    expect(comboboxKey("ArrowUp", closed)).toEqual({ open: true, active: 2 });
+  });
+
+  it("chooses the marked row by Enter, only while the list is open", () => {
+    expect(comboboxKey("Enter", { ...list, active: 1 })).toEqual({ choose: 1 });
+    expect(comboboxKey("Enter", { ...list, open: false })).toBeUndefined();
+    expect(comboboxKey("Enter", { ...list, count: 0 })).toBeUndefined();
+  });
+
+  it("closes the list by Escape, then empties the field", () => {
+    expect(comboboxKey("Escape", list)).toEqual({ open: false });
+    expect(comboboxKey("Escape", { ...list, open: false })).toEqual({ clear: true });
+  });
+
+  it("leaves every other key to the field", () => {
+    for (const key of ["a", "Tab", "Home", "ArrowLeft"])
+      expect(comboboxKey(key, list), key).toBeUndefined();
+    expect(comboboxKey("ArrowDown", { ...list, count: 0 })).toBeUndefined();
+  });
+});
+
 describe("TopMenu", () => {
   const menu = (props: Partial<Parameters<typeof TopMenu>[0]> = {}) => ({
     profileId: "p1",
@@ -318,11 +374,13 @@ describe("TopMenu", () => {
   const link = (out: string, href: string) =>
     out.match(new RegExp(`<a[^>]*href="${href}"[^>]*>`))![0];
 
-  it("shows the logo to the first page, «Конспекты», «Учебник», «Тренажёр» and the profile mark", () => {
+  it("shows the logo to the first page, «Конспекты», «Учебник», «Словарь», «Тренажёр» and the profile mark", () => {
     const out = draw();
     expect(out).toMatch(/<a[^>]*href="\/"[^>]*><span data-slot="logo"/);
     expect(out).toMatch(/<button[^>]*>Конспекты/);
     expect(out).toMatch(/<button[^>]*>Учебник/);
+    expect(link(out, "/profiles/p1/dictionary")).not.toContain("aria-current");
+    expect(out).toContain(">Словарь</a>");
     expect(out).toMatch(/<span aria-disabled="true"[^>]*>Тренажёр<span[^>]*>скоро<\/span>/);
     expect(out).toMatch(/<span aria-hidden="true"[^>]*rounded-full[^>]*>A<\/span>/);
     expect(out).toContain("Мой профиль");
@@ -331,10 +389,11 @@ describe("TopMenu", () => {
     expect(out).not.toContain("Выйти");
   });
 
-  it("has no «Конспекты» and no «Учебник» without a language", () => {
+  it("has no «Конспекты», no «Учебник» and no «Словарь» without a language", () => {
     const out = draw({ profileId: undefined, profiles: [] }, "/team/flows");
     expect(out).not.toContain("Конспекты");
     expect(out).not.toContain("Учебник");
+    expect(out).not.toContain("Словарь");
     expect(out).toContain("Мой профиль");
   });
 
@@ -347,6 +406,13 @@ describe("TopMenu", () => {
       expect(trigger(onTextbook, "Конспекты")).not.toContain("data-active");
       expect(trigger(onTextbook, "Учебник")).toContain('data-active=""');
     }
+  });
+
+  it("marks «Словарь», and no other item, on the dictionary page", () => {
+    const out = draw({}, "/profiles/p1/dictionary");
+    expect(link(out, "/profiles/p1/dictionary")).toContain('aria-current="page"');
+    expect(trigger(out, "Конспекты")).not.toContain("data-active");
+    expect(trigger(out, "Учебник")).not.toContain("data-active");
   });
 
   it("opens «Учебник» with «Весь учебник», then the topics by section with their rules", () => {
