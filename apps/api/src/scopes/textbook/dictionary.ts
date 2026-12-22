@@ -1,19 +1,38 @@
 // The Dictionary of a Profile: Topics → words, one record for a word. Reading it for the Learner,
 // and what a Textbook edit does with it: the Code Checks of its words, their text for the models and
 // the statements that add them and forget a deleted Material. Which Materials gave a word is not
-// shown to the Learner.
-import { and, asc, eq, notExists } from "drizzle-orm";
+// shown to the Learner. It also moves the old word Topics of the Textbook into the Dictionary.
+import type { WorkflowStep } from "cloudflare:workers";
+import { and, asc, eq, inArray, notExists } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
+import { z } from "zod";
 import type {
   Dictionary,
   Digest,
+  DigestExample,
+  DigestTable,
+  LanguageCode,
   TextbookDictionaryWord,
   TextbookEdit,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { dictionaryTopic, dictionaryWord, dictionaryWordSource, profile } from "../../db/schema.ts";
-import { digestText } from "../digest/index.ts";
+import { TeamGetTextbookEditResponse as TextbookEditSchema } from "../../../../../libs/contract/src/server/api.zod.ts";
+import {
+  dictionaryTopic,
+  dictionaryWord,
+  dictionaryWordSource,
+  material,
+  materialDigest,
+  profile,
+  textbookAngle,
+  textbookEntry,
+  textbookEntrySource,
+  textbookTopic,
+} from "../../db/schema.ts";
+import { askStructured, digestText, fill, tableLines } from "../digest/index.ts";
+import { embeddedPlaybook } from "../playbook/index.ts";
+import { languageName } from "../profiles/index.ts";
 import type { Env } from "../../shared/env.ts";
-import { words } from "../../shared/structured.ts";
+import { structured, words } from "../../shared/structured.ts";
 
 /**
  * The words of an edit. An edit from before the Dictionary (stored, or the result of a Workflow
@@ -160,23 +179,26 @@ export function wordLines(edit: TextbookEdit): string[] {
   ];
 }
 
+/** A word for the Dictionary with the Materials that give it. */
+type SourcedWord = TextbookDictionaryWord & { materialIds: readonly string[] };
+
 /**
- * The statements that put the words of an edit into the Dictionary, for the batch of the edit. A
+ * The statements that put words into the Dictionary, for one D1 batch with what brought them. A
  * known word keeps its Topic and gets what it lacks: a new translation, the article, the
  * preposition, the example. A Topic is made when a new word needs it.
  */
 export function addWordStatements(
   d: DrizzleD1Database,
   rows: DictionaryRows,
-  edit: TextbookEdit,
-  ctx: { profileId: string; materialId: string },
+  added: readonly SourcedWord[],
+  profileId: string,
 ) {
   const topicIds = new Map(rows.topics.map((t) => [titleKey(t.title), t.id]));
   let position = Math.max(-1, ...rows.topics.map((t) => t.position)) + 1;
   const known = new Map(rows.words.map((w) => [folded(w.wordKey), w]));
 
   const statements = [];
-  for (const item of dictionaryWordsOf(edit)) {
+  for (const item of added) {
     const word = bareWord(item.word, item.article);
     const key = folded(word);
     const old = known.get(key);
@@ -187,7 +209,7 @@ export function addWordStatements(
       statements.push(
         d.insert(dictionaryTopic).values({
           id: topicId,
-          profileId: ctx.profileId,
+          profileId,
           title: spaced(item.topic),
           position: position++,
         }),
@@ -203,7 +225,7 @@ export function addWordStatements(
     };
     const row = {
       id: old?.id ?? crypto.randomUUID(),
-      profileId: ctx.profileId,
+      profileId,
       topicId,
       word: old?.word ?? word,
       wordKey: key,
@@ -218,10 +240,9 @@ export function addWordStatements(
           target: [dictionaryWord.profileId, dictionaryWord.wordKey],
           set: filled,
         }),
-      d
-        .insert(dictionaryWordSource)
-        .values({ wordId: row.id, materialId: ctx.materialId })
-        .onConflictDoNothing(),
+      ...item.materialIds.map((materialId) =>
+        d.insert(dictionaryWordSource).values({ wordId: row.id, materialId }).onConflictDoNothing(),
+      ),
     );
   }
   return statements;
@@ -260,4 +281,182 @@ export function forgetWordStatements(d: DrizzleD1Database, profileId: string) {
         ),
       ),
   ] as const;
+}
+
+// --- The old word Topics of the Textbook (ADR 0023) ---------------------------------------------
+
+/** The key of the Section «Лексика по темам», which the Textbook no longer has. */
+const OLD_SECTION = "vocabulary";
+
+/** Tries of one old Topic after each start of the app: every try can cost money. */
+const MOVE_TRIES = 3;
+const tries = new Map<string, number>();
+
+/** The old Topics still to try, in the order of the Textbook. */
+async function oldTopics(env: Env): Promise<string[]> {
+  const rows = await drizzle(env.DB)
+    .select({ id: textbookTopic.id })
+    .from(textbookTopic)
+    .where(eq(textbookTopic.section, OLD_SECTION))
+    .orderBy(asc(textbookTopic.position));
+  return rows.map((r) => r.id).filter((id) => (tries.get(id) ?? 0) < MOVE_TRIES);
+}
+
+export const hasOldVocabulary = async (env: Env) => (await oldTopics(env)).length > 0;
+
+/** The Tutor's answer: the words of one old Topic, each with the id of its Entry. */
+const movedWords = structured(
+  "moveWords",
+  z.object({
+    words: z.array(
+      TextbookEditSchema.shape.dictionaryWords.element
+        .omit({ topic: true })
+        .extend({ entry: z.string() }),
+    ),
+  }),
+);
+
+/** An old Topic, its Entries each with the Materials that gave it. Null when the Topic is gone. */
+async function readOldTopic(d: DrizzleD1Database, topicId: string) {
+  const entryIds = d
+    .select({ id: textbookEntry.id })
+    .from(textbookEntry)
+    .where(eq(textbookEntry.topicId, topicId));
+  const [[topic], entries, angles, sources] = await d.batch([
+    d
+      .select({
+        title: textbookTopic.title,
+        profileId: textbookTopic.profileId,
+        language: profile.language,
+      })
+      .from(textbookTopic)
+      .innerJoin(profile, eq(profile.id, textbookTopic.profileId))
+      .where(eq(textbookTopic.id, topicId)),
+    d
+      .select()
+      .from(textbookEntry)
+      .where(eq(textbookEntry.topicId, topicId))
+      .orderBy(asc(textbookEntry.position)),
+    d.select().from(textbookAngle).where(inArray(textbookAngle.entryId, entryIds)),
+    d.select().from(textbookEntrySource).where(inArray(textbookEntrySource.entryId, entryIds)),
+  ]);
+  if (!topic) return null;
+  return {
+    ...topic,
+    entries: entries.map((e, i) => {
+      const own = angles.filter((a) => a.entryId === e.id);
+      const from = [...sources.filter((s) => s.entryId === e.id), ...own].map((r) => r.materialId);
+      return { ...e, key: `E${i + 1}`, angles: own, materialIds: [...new Set(from)] };
+    }),
+  };
+}
+
+/** An old Topic as the Tutor reads it. */
+const oldTopicText = (topic: NonNullable<Awaited<ReturnType<typeof readOldTopic>>>) =>
+  [
+    `# Тема «${topic.title}»`,
+    ...topic.entries.map((e) =>
+      [
+        `## ${e.key} «${e.title}»`,
+        ...(JSON.parse(e.rule) as string[]),
+        ...(e.tableJson ? tableLines(JSON.parse(e.tableJson) as DigestTable) : []),
+        ...(JSON.parse(e.examples) as DigestExample[]).map(
+          (x) => `- ${x.target} — ${x.translation}`,
+        ),
+        ...e.angles.map((a) => a.text),
+      ].join("\n"),
+    ),
+  ].join("\n\n");
+
+/** The examples of the Textbook and of the lessons of a Profile: a moved word takes none of them. */
+async function knownExamples(d: DrizzleD1Database, profileId: string): Promise<Set<string>> {
+  const [entries, digests] = await d.batch([
+    d
+      .select({ examples: textbookEntry.examples })
+      .from(textbookEntry)
+      .innerJoin(textbookTopic, eq(textbookTopic.id, textbookEntry.topicId))
+      .where(eq(textbookTopic.profileId, profileId)),
+    d
+      .select({ digest: materialDigest.digest })
+      .from(materialDigest)
+      .innerJoin(material, eq(material.id, materialDigest.materialId))
+      .where(eq(material.profileId, profileId)),
+  ]);
+  const examples = [
+    ...entries.flatMap((e) => JSON.parse(e.examples) as DigestExample[]),
+    ...digests.flatMap((r) => (JSON.parse(r.digest) as Digest).blocks.flatMap((b) => b.examples)),
+  ];
+  return new Set(examples.map((x) => phrase(x.target)));
+}
+
+/**
+ * Moves the words of one old Topic into the Dictionary: one question to the Tutor, then one D1 batch
+ * that writes the words and deletes the Topic. On an unfit answer it throws and deletes nothing.
+ */
+async function moveTopic(env: Env, topicId: string): Promise<void> {
+  const d = drizzle(env.DB);
+  const asked = await readOldTopic(d, topicId);
+  if (!asked) return;
+  // The cost of a model call belongs to a Material: here, to one that gave the Topic.
+  const [materialId] = asked.entries.flatMap((e) => e.materialIds);
+  if (!materialId) throw new Error(`The old Topic ${topicId} has no Material`);
+  // The current Playbook: the Editions of old Materials have no such instruction.
+  const instruction = embeddedPlaybook().file("content/tutor/vocabulary-move.md");
+  const answer = await askStructured(
+    env,
+    materialId,
+    "moveWords",
+    movedWords,
+    "слов Темы",
+    fill(instruction, languageName(asked.language as LanguageCode)),
+    oldTopicText(asked),
+  );
+  const moved = answer.words.map((w) => ({ ...w, word: bareWord(w.word, w.article) }));
+  if (
+    moved.length === 0 ||
+    moved.some((w) => !w.word || !w.translation.trim()) ||
+    new Set(moved.map((w) => folded(w.word))).size < moved.length
+  )
+    throw new Error("The answer has no words, an empty word or translation, or a repeat");
+
+  // A Material may have been deleted while the Tutor answered.
+  const topic = await readOldTopic(d, topicId);
+  if (!topic) return;
+  const [topics, known] = await d.batch(dictionaryStatements(d, topic.profileId));
+  const copies = await knownExamples(d, topic.profileId);
+  const ofEntry = new Map(
+    asked.entries.map((e) => [e.key, topic.entries.find((x) => x.id === e.id)?.materialIds ?? []]),
+  );
+  const ofTopic = [...new Set(topic.entries.flatMap((e) => e.materialIds))];
+  const added = moved.flatMap(({ entry, example = "", ...word }) => {
+    // With an Entry id that the request did not have, any Material of the Topic keeps the word.
+    const materialIds = ofEntry.get(entry) ?? ofTopic;
+    if (materialIds.length === 0) return [];
+    const own = copies.has(phrase(example)) ? "" : example;
+    return [{ ...word, example: own, topic: topic.title, materialIds }];
+  });
+  await d.batch([
+    d.delete(textbookTopic).where(eq(textbookTopic.id, topicId)),
+    ...addWordStatements(d, { topics, words: known }, added, topic.profileId),
+  ]);
+}
+
+/**
+ * Moves every old word Topic, one durable step for each. A step is never retried: a later run takes
+ * a failed Topic again, a few times after each start of the app.
+ */
+export async function convertOldVocabulary(
+  env: Env,
+  step: Pick<WorkflowStep, "do">,
+): Promise<void> {
+  const ids = await step.do("old word topics", () => oldTopics(env));
+  for (const id of ids)
+    await step.do(`words of ${id}`, { retries: { limit: 0, delay: 0 } }, async () => {
+      tries.set(id, (tries.get(id) ?? 0) + 1);
+      try {
+        await moveTopic(env, id);
+      } catch (error) {
+        console.error("Could not move an old word Topic into the Dictionary", id, error);
+      }
+    });
 }

@@ -99,7 +99,6 @@ export const SECTION_ORDER: readonly TextbookSectionKey[] = [
   "sounds",
   "grammar",
   "functions",
-  "vocabulary",
 ];
 
 /** Short ids the edit uses: T1… for Topics, E1… for Entries, in the order of `buildView`. */

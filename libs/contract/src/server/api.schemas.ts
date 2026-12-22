@@ -416,6 +416,7 @@ export const ModelStep = {
   transcribe: 'transcribe',
   vision: 'vision',
   keyPhrases: 'keyPhrases',
+  moveWords: 'moveWords',
 } as const;
 
 /**
@@ -734,7 +735,6 @@ export const TextbookSectionKey = {
   sounds: 'sounds',
   grammar: 'grammar',
   functions: 'functions',
-  vocabulary: 'vocabulary',
 } as const;
 
 /**

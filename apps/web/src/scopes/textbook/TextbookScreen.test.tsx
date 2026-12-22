@@ -1,4 +1,7 @@
-import { getProfilesGetTextbookQueryKey } from "@airepetitor/contract/react-query";
+import {
+  getProfilesGetDictionaryQueryKey,
+  getProfilesGetTextbookQueryKey,
+} from "@airepetitor/contract/react-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Outlet, Route, Routes, matchRoutes } from "react-router";
@@ -39,16 +42,35 @@ const TEXTBOOK = {
       ],
     },
     {
-      key: "vocabulary",
-      title: "Лексика по темам",
-      topics: [{ id: "t3", title: "Путешествия", entries: [entry("e3", "В дороге")] }],
+      key: "functions",
+      title: "Речевые функции",
+      topics: [
+        {
+          id: "t3",
+          title: "Путешествия",
+          entries: [
+            {
+              ...entry("e3", "В дороге"),
+              examples: [{ target: "Where is my luggage?", translation: "Где мой багаж?" }],
+            },
+          ],
+        },
+      ],
     },
   ],
 };
 
-const draw = (at: string) => {
+const DICTIONARY = {
+  topics: [
+    { id: "dt1", title: "Дорога", words: [{ id: "w1", word: "luggage", translation: "багаж" }] },
+  ],
+};
+
+const draw = (at: string, dictionary?: typeof DICTIONARY) => {
   const client = new QueryClient();
   client.setQueryData(getProfilesGetTextbookQueryKey("p1"), { status: 200, data: TEXTBOOK });
+  if (dictionary)
+    client.setQueryData(getProfilesGetDictionaryQueryKey("p1"), { status: 200, data: dictionary });
   const context = { profile: PROFILE, materials: [] };
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
@@ -80,7 +102,7 @@ describe("TextbookScreen", () => {
     expect(out).toContain('aria-label="Темы учебника"');
     expect(out).toContain('href="/profiles/p1/textbook/t2"');
     expect(sheets(out)).toMatch(/<h1[^>]*>Учебник<\/h1>/);
-    for (const title of ["Грамматика", "Лексика по темам"])
+    for (const title of ["Грамматика", "Речевые функции"])
       expect(sheets(out)).toMatch(new RegExp(`<h2[^>]*>${title}</h2>`));
     for (const title of ["Прошедшее время", "Артикли", "Путешествия"])
       expect(sheets(out)).toMatch(new RegExp(`<h3[^>]*>${title}</h3>`));
@@ -105,6 +127,17 @@ describe("TextbookScreen", () => {
     const links = [...out.matchAll(/<a ([^>]*)>(← Весь учебник|Артикль the)<\/a>/g)];
     expect(links.map((m) => m[2])).toEqual(["← Весь учебник", "Артикль the"]);
     for (const [, attributes] of links) expect(attributes).toContain('class="text-primary"');
+  });
+
+  it("gives a hint from «Словарь» on a word in the text", () => {
+    const out = draw("/profiles/p1/textbook/t3", DICTIONARY);
+    expect(out).toContain("<b>luggage</b> — багаж");
+  });
+
+  it("opens without hints while «Словарь» is not there", () => {
+    const out = draw("/profiles/p1/textbook/t3");
+    expect(sheets(out)).toContain("Where is my luggage?");
+    expect(out).not.toContain('role="tooltip"');
   });
 
   it("says that there is no such Topic, with «← Весь учебник»", () => {

@@ -31,6 +31,7 @@ import {
 } from "./scopes/orchestration/index.ts";
 import { purgeOriginals } from "./scopes/lifecycle/index.ts";
 import { markOldLessons, saveReport } from "./scopes/digest/index.ts";
+import { applyEditStep, convertOldVocabulary } from "./scopes/textbook/index.ts";
 
 const randomValue = () => `${crypto.randomUUID()}${crypto.randomUUID()}`;
 const ORIGIN = "http://localhost";
@@ -56,7 +57,8 @@ type Role =
   | "textbookRevise"
   | "reviewTextbookEdit"
   | "chat"
-  | "keyPhrases";
+  | "keyPhrases"
+  | "moveWords";
 
 /** The first line of each Playbook instruction tells the roles apart. */
 const ROLE_BY_HEADING: Record<string, Role> = {
@@ -68,6 +70,7 @@ const ROLE_BY_HEADING: Record<string, Role> = {
   "# Методист: проверка правки Учебника": "reviewTextbookEdit",
   "# Репетитор: Реплика в Чате": "chat",
   "# Репетитор: главные фразы": "keyPhrases",
+  "# Репетитор: перенос слов в Словарь": "moveWords",
 };
 
 /** A Digest that passes every Code Check; `about` overrides «О чём материал». */
@@ -132,6 +135,33 @@ const PHRASES = JSON.stringify({
   keyPhrases: ["законченных действий", "окончание -é", "Прошедшее врем", "Hablé con Ana"],
 });
 
+/** A word of an old word Topic as the Tutor sends it, with the id of its Entry. */
+const oldWord = (fields: Record<string, string>) => ({
+  article: null,
+  preposition: null,
+  example: null,
+  ...fields,
+});
+const movedWords = (...words: object[]) => JSON.stringify({ words });
+/** The words of an old Topic with the Entries E1 and E2; the first example is one of the lesson. */
+const MOVED = movedWords(
+  oldWord({
+    entry: "E1",
+    word: "la mesa",
+    article: "la",
+    translation: "стол",
+    example: "¡hablé con Ana!",
+  }),
+  oldWord({
+    entry: "E1",
+    word: "soñar",
+    translation: "мечтать",
+    preposition: "con",
+    example: "Sueño con Roma.",
+  }),
+  oldWord({ entry: "E2", word: "cocina", article: "la", translation: "кухня" }),
+);
+
 const DEFAULTS: Record<Role, (user: string) => Reply> = {
   digest: () => digest(),
   revise: () => digest(),
@@ -142,6 +172,7 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
   // Echo the event, so a test sees which Message it was.
   chat: (user) => `Реплика: ${/^Событие: (.+)\.$/m.exec(user)?.[1] ?? "?"}`,
   keyPhrases: () => PHRASES,
+  moveWords: () => MOVED,
 };
 
 const models = {
@@ -2715,6 +2746,188 @@ describe("Словарь", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ dictionaryWords: [] });
   });
+
+  describe("the words of the old Topics of the Textbook", () => {
+    /** The steps of the one-time job, each run once with no engine behind it. */
+    const jobStep = {
+      do: (_name: string, a: unknown, b?: unknown) => ((b ?? a) as () => Promise<unknown>)(),
+    } as unknown as Parameters<typeof convertOldVocabulary>[1];
+    const move = () => convertOldVocabulary(env, jobStep);
+    const asked = () => models.calls.filter((r) => r === "moveWords").length;
+
+    const newEntry = (ref: string, topic: string, title: string) => ({
+      ref,
+      topic,
+      title,
+      rule: ["Слова для дома."],
+      table: null,
+      examples: [example],
+    });
+    const cocina = { word: "cocina", article: "la", translation: "кухня" };
+    const mesa = { word: "mesa", article: "la", translation: "стол" };
+    const sonar = {
+      word: "soñar",
+      translation: "мечтать",
+      preposition: "con",
+      example: "Sueño con Roma.",
+    };
+
+    const storedEntries = async (profileId: string) =>
+      (
+        await plainDb
+          .prepare(
+            "SELECT e.title FROM textbook_entry e JOIN textbook_topic t ON t.id = e.topic_id WHERE t.profile_id = ? ORDER BY e.position",
+          )
+          .bind(profileId)
+          .all<{ title: string }>()
+      ).results.map((r) => r.title);
+
+    /**
+     * Two lessons and the word Topic «Мебель» as it was stored before the update: the first lesson
+     * gave the Entry «Предметы» (E1), the second one gave «Комнаты» (E2).
+     */
+    async function oldTopic(learner: Learner) {
+      const profileId = await profileOf(learner);
+      models.queued.textbookEdit = [
+        edit({
+          createTopics: [{ ref: "nt1", section: "functions", title: "Мебель" }],
+          createEntries: [newEntry("ne1", "nt1", "Предметы")],
+        }),
+      ];
+      const first = await upload(learner, profileId, ["one.txt"]);
+      await work();
+      models.queued.textbookEdit = [edit({ createEntries: [newEntry("ne2", "T1", "Комнаты")] })];
+      const second = await upload(learner, profileId, ["two.txt"]);
+      await work();
+      // The models cannot name the old Section any more.
+      await plainDb
+        .prepare("UPDATE textbook_topic SET section = 'vocabulary' WHERE profile_id = ?")
+        .bind(profileId)
+        .run();
+      expect(await storedEntries(profileId)).toEqual(["Предметы", "Комнаты"]);
+      models.reset();
+      return { profileId, first, second };
+    }
+
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      await plainDb.prepare("DELETE FROM textbook_topic WHERE section = 'vocabulary'").run();
+    });
+
+    it("moves a Topic under its title, with no example of a lesson, once", async () => {
+      const learner = await signUp({ team: true });
+      const { profileId, first } = await oldTopic(learner);
+
+      await move();
+
+      const moved = [{ title: "Мебель", words: [cocina, mesa, sonar] }];
+      expect(await topicsOf(learner, profileId)).toEqual(moved);
+      expect(await storedEntries(profileId)).toEqual([]);
+      expect(models.requests[0]!.user).toContain(
+        "# Тема «Мебель»\n\n## E1 «Предметы»\nСлова для дома.\n- Hablé con Ana. — Я поговорил с Аней.",
+      );
+      const { items } = await learner.json<MaterialCostList>("/team/costs");
+      const { steps } = items.find((m) => m.materialId === first)!;
+      expect(steps.find((s) => s.step === "moveWords")).toMatchObject({
+        role: "tutor",
+        calls: 1,
+        costMicroUsd: 500,
+      });
+
+      await move();
+      expect(asked()).toBe(1);
+      expect(await topicsOf(learner, profileId)).toEqual(moved);
+    });
+
+    it("removes a moved word with the lessons that gave its Entry", async () => {
+      const learner = await reusedLearner();
+      const { profileId, first, second } = await oldTopic(learner);
+      await move();
+
+      expect((await learner.call(`/materials/${second}`, { method: "DELETE" })).status).toBe(204);
+      expect(await topicsOf(learner, profileId)).toEqual([
+        { title: "Мебель", words: [mesa, sonar] },
+      ]);
+
+      expect((await learner.call(`/materials/${first}`, { method: "DELETE" })).status).toBe(204);
+      expect(await dictionaryOf(learner, profileId)).toEqual({ topics: [] });
+    });
+
+    const table = oldWord({ entry: "E1", word: "mesa", translation: "стол" });
+
+    it.each([
+      ["an empty word", movedWords(table, oldWord({ entry: "E2", word: " ", translation: "а" }))],
+      [
+        "an empty translation",
+        movedWords(table, oldWord({ entry: "E2", word: "cocina", translation: " " })),
+      ],
+      [
+        "a repeat",
+        movedWords(
+          table,
+          oldWord({ entry: "E2", word: "la Mesa", article: "la", translation: "стол" }),
+        ),
+      ],
+      ["no words", movedWords()],
+      ["an error of the provider", "DOWN"],
+    ])("deletes nothing after %s and moves the Topic in a later run", async (_what, reply) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const learner = await reusedLearner();
+      const { profileId } = await oldTopic(learner);
+      models.queued.moveWords = [reply];
+
+      await move();
+
+      expect(await dictionaryOf(learner, profileId)).toEqual({ topics: [] });
+      expect(await storedEntries(profileId)).toEqual(["Предметы", "Комнаты"]);
+      // The stored old Topic does not show, and the Textbook still opens.
+      expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
+
+      await move();
+      expect(await topicsOf(learner, profileId)).toEqual([
+        { title: "Мебель", words: [cocina, mesa, sonar] },
+      ]);
+    });
+
+    it("tries a failing Topic three times after a start and no more", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const learner = await reusedLearner();
+      const { profileId } = await oldTopic(learner);
+      models.answers.moveWords = () => movedWords();
+
+      for (let i = 0; i < 4; i++) await move();
+
+      expect(asked()).toBe(3);
+      expect(await storedEntries(profileId)).toEqual(["Предметы", "Комнаты"]);
+    });
+
+    it("moves a Topic that a saved edit adds late, and skips what the edit does to old ones", async () => {
+      const learner = await reusedLearner();
+      const profileId = await profileOf(learner);
+      models.queued.textbookEdit = [firstEdit];
+      const materialId = await upload(learner, profileId, ["one.txt"]);
+      await work();
+      const late = edit({
+        createTopics: [{ ref: "nt1", section: "vocabulary", title: "Мебель" }],
+        // «T9» and «E9» were in the Section that is gone.
+        createEntries: [newEntry("ne1", "nt1", "Предметы"), newEntry("ne2", "T9", "Комнаты")],
+        updateEntries: [{ entry: "E9", rule: ["Новое правило."] }],
+        upsertAngles: [{ entry: "E9", heading: "Иначе", text: "Другое объяснение." }],
+        removeAngles: [{ entry: "E9" }],
+        links: [{ entry: "E9", seeAlso: "E1" }],
+      });
+
+      expect(
+        await applyEditStep(env, materialId, { round: 0, edit: JSON.parse(late) }, "late"),
+      ).toEqual({ type: "SAVED", touched: ["Предметы"] });
+      expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
+
+      await move();
+      expect(await topicsOf(learner, profileId)).toEqual([
+        { title: "Мебель", words: [cocina, mesa, sonar] },
+      ]);
+    });
+  });
 });
 
 describe("Очередь Учебника", () => {
@@ -3097,5 +3310,24 @@ describe("Главные фразы старых уроков", () => {
     status = "complete";
     await lookForOneTimeJobs(jobs, Date.now() + 2 * LATER);
     expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts a run when only an old word Topic of the Textbook is left", async () => {
+    const create = vi.fn(async () => ({ status: async () => ({ status: "complete" }) }));
+    const jobs = { ...env, ONE_TIME_JOBS: { create } as unknown as Env["ONE_TIME_JOBS"] };
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [firstEdit];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+    await plainDb
+      .prepare("UPDATE textbook_topic SET section = 'vocabulary' WHERE profile_id = ?")
+      .bind(profileId)
+      .run();
+
+    await lookForOneTimeJobs(jobs, Date.now() + 60 * 60 * 1000);
+
+    expect(create).toHaveBeenCalledTimes(1);
+    await plainDb.prepare("DELETE FROM profile WHERE id = ?").bind(profileId).run();
   });
 });

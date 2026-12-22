@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo } from "react";
 import { Link, useLocation, useNavigationType } from "react-router";
 import type {
+  Dictionary,
   DigestWord,
   Textbook,
   TextbookEntry,
@@ -22,15 +23,11 @@ import {
 } from "@/shared/study/parts.tsx";
 import { TargetLanguageProvider } from "@/shared/study/target.tsx";
 
-/**
- * Words with hints: the Entries of «Лексика по темам», each example a word or phrase with its
- * translation. A word that is not there gets no hint.
- */
-function vocabulary(textbook: Textbook): DigestWord[] {
-  return textbook.sections
-    .filter((s) => s.key === "vocabulary")
-    .flatMap((s) => s.topics.flatMap((t) => t.entries.flatMap((e) => e.examples)))
-    .map((x) => ({ word: x.target, translation: x.translation }));
+/** Words with hints: those of «Словарь». A word that is not there gets no hint. */
+function hintWords(dictionary?: Dictionary): DigestWord[] {
+  return (dictionary?.topics ?? []).flatMap((t) =>
+    t.words.map((w) => ({ word: w.word, translation: w.translation })),
+  );
 }
 
 /** A link in the text: the blue of the design, not the browser's. */
@@ -46,17 +43,19 @@ const sheetClass =
  */
 export function TextbookView({
   textbook,
+  dictionary,
   serbian,
   profileId,
   topicId,
 }: {
   textbook: Textbook;
+  dictionary?: Dictionary;
   serbian: boolean;
   profileId: string;
   topicId?: string;
 }) {
   const [script, setScript] = useSerbianScript();
-  const words = useMemo(() => vocabulary(textbook), [textbook]);
+  const words = useMemo(() => hintWords(dictionary), [dictionary]);
   const { hash, key } = useLocation();
   const navigationType = useNavigationType();
 
