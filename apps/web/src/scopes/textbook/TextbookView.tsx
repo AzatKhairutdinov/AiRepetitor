@@ -33,6 +33,9 @@ function vocabulary(textbook: Textbook): DigestWord[] {
     .map((x) => ({ word: x.target, translation: x.translation }));
 }
 
+/** A link in the text: the blue of the design, not the browser's. */
+const linkClass = "text-primary";
+
 /** The ivory sheet of one Topic. Paper gets the text only. */
 const sheetClass =
   "my-4 box-border rounded-panel border border-ivory-line bg-ivory px-4 py-5 shadow-glass md:px-12 md:py-10 print:border-0 print:bg-transparent print:p-0 print:shadow-none";
@@ -90,7 +93,9 @@ export function TextbookView({
           {topicId !== undefined ? (
             <>
               <Text className="my-2 print:hidden">
-                <Link to={whole}>← Весь учебник</Link>
+                <Link to={whole} className={linkClass}>
+                  ← Весь учебник
+                </Link>
               </Text>
               {section && topic ? (
                 <>
@@ -255,7 +260,9 @@ function Entry({
           {entry.seeAlso.map((s, i) => (
             <Fragment key={s.id}>
               {i > 0 && ", "}
-              <Link to={entryPath(s.id)}>{s.title}</Link>
+              <Link to={entryPath(s.id)} className={linkClass}>
+                {s.title}
+              </Link>
             </Fragment>
           ))}
         </Paragraph>

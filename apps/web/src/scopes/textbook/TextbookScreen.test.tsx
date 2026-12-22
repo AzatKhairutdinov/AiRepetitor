@@ -100,6 +100,13 @@ describe("TextbookScreen", () => {
     expect(out).toContain('href="/profiles/p1/textbook/t2#study-e2"');
   });
 
+  it("draws «← Весь учебник» and «См. также» in the link colour of the design", () => {
+    const out = sheets(draw("/profiles/p1/textbook/t1"));
+    const links = [...out.matchAll(/<a ([^>]*)>(← Весь учебник|Артикль the)<\/a>/g)];
+    expect(links.map((m) => m[2])).toEqual(["← Весь учебник", "Артикль the"]);
+    for (const [, attributes] of links) expect(attributes).toContain('class="text-primary"');
+  });
+
   it("says that there is no such Topic, with «← Весь учебник»", () => {
     const out = draw("/profiles/p1/textbook/gone");
     expect(out).toContain("Такой темы в учебнике нет.");
