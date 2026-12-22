@@ -11,7 +11,6 @@ import type {
   ProfileList,
   SourceText,
   Textbook,
-  TextbookEntryIds,
 } from "../../../../libs/contract/src/client/api.schemas.ts";
 
 const CREATED = "2026-03-14T09:30:00Z";
@@ -163,6 +162,7 @@ export const DIGEST: Digest = {
     { word: "walk", translation: "ходить пешком" },
     { word: "dance", translation: "танцевать", note: "глагол и существительное" },
   ],
+  keyPhrases: ["прошедшее время", "окончание -ed"],
 };
 
 export const TEXTBOOK: Textbook = {
@@ -239,9 +239,6 @@ export const TEXTBOOK: Textbook = {
     },
   ],
 };
-
-/** The Entries the Material touched: the card opens these and folds the rest. */
-export const TOUCHED: TextbookEntryIds = { items: ["e1", "e3"] };
 
 export const SOURCE_TEXT: SourceText = {
   sourceId: "s2",

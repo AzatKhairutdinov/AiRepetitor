@@ -1,41 +1,90 @@
 import {
   getMaterialsGetDigestQueryKey,
   getMaterialsGetMaterialQueryKey,
-  getMaterialsGetTextbookEntriesQueryKey,
   getMaterialsListMessagesQueryKey,
-  getProfilesGetTextbookQueryKey,
 } from "@airepetitor/contract/react-query";
-import { expect, it, vi } from "vitest";
-import {
-  DIGEST,
-  MATERIAL,
-  MATERIAL_ID,
-  MESSAGES,
-  PROFILE,
-  TEXTBOOK,
-  TOUCHED,
-} from "../../screenshot/fixtures.ts";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { page } from "vitest/browser";
+import type { Material } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { DIGEST, MATERIAL, MATERIAL_ID, MESSAGES, PROFILE } from "../../screenshot/fixtures.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { MaterialCard } from "./MaterialCard.tsx";
 
-it("shows a Material with its Digest, Chat, Textbook and Sources", async () => {
+const FAILED: Material = {
+  ...MATERIAL,
+  status: "failed",
+  errorReason: "Не получилось написать конспект. Нажмите «Повторить».",
+};
+
+/** The card of a Material; a ready one has its Digest. */
+const card = (material = MATERIAL) =>
   show(<MaterialCard />, {
     at: `/profiles/${PROFILE.id}/materials/${MATERIAL_ID}`,
     route: "/profiles/:profileId/materials/:materialId",
     inProfile: { profile: PROFILE, materials: [] },
-    // The Chat's key ends with the Material's status, the Textbook's keys with its Textbook status.
+    // The Chat's key ends with the Material's status.
     seed: (put) => {
-      put(getMaterialsGetMaterialQueryKey(MATERIAL_ID), MATERIAL);
-      put([...getMaterialsListMessagesQueryKey(MATERIAL_ID), MATERIAL.status], MESSAGES);
-      put(getMaterialsGetDigestQueryKey(MATERIAL_ID), DIGEST);
-      put([...getProfilesGetTextbookQueryKey(PROFILE.id), MATERIAL.textbookStatus], TEXTBOOK);
-      put(
-        [...getMaterialsGetTextbookEntriesQueryKey(MATERIAL_ID), MATERIAL.textbookStatus],
-        TOUCHED,
-      );
+      put(getMaterialsGetMaterialQueryKey(MATERIAL_ID), material);
+      put([...getMaterialsListMessagesQueryKey(MATERIAL_ID), material.status], MESSAGES);
+      if (material.status === "digestReady")
+        put(getMaterialsGetDigestQueryKey(MATERIAL_ID), DIGEST);
     },
   });
+
+it("shows the lesson with its «Содержание» and «О материале» under it", async () => {
+  card();
   await matchScreen("material-card");
+});
+
+it("goes to the part chosen in «Содержание» and highlights it", async () => {
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+  onTestFinished(() => void scroll.mockRestore());
+  card();
+  const item = page.getByRole("link", { name: "Частые ошибки" });
+  await item.click();
+  await expect.element(item).toHaveAttribute("aria-current", "location");
+  expect(scroll.mock.contexts).toContain(document.getElementById("study-mistakes"));
+});
+
+it("keeps «О материале» closed under a ready lesson until the Learner opens it", async () => {
+  card();
+  const about = page.getByRole("button", { name: "О материале" });
+  await expect.element(about).toHaveAttribute("aria-expanded", "false");
+  await expect.element(page.getByText(/lesson-12\.pdf/)).not.toBeInTheDocument();
+  await about.click();
+  await expect.element(page.getByText("Статус: конспект готов")).toBeVisible();
+  await expect.element(page.getByText(MESSAGES.items[0]!.text)).toBeVisible();
+  await expect.element(page.getByText(/lesson-12\.pdf/)).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Удалить материал" })).toBeVisible();
+});
+
+it("opens the whole textbook by «Открыть учебник»", async () => {
+  card();
+  await expect
+    .element(page.getByRole("link", { name: "Открыть учебник" }))
+    .toHaveAttribute("href", `/profiles/${PROFILE.id}/textbook`);
+});
+
+it("shows the status, the reason and «Повторить» at the top after a failure", async () => {
+  card(FAILED);
+  await expect.element(page.getByText("Статус: ошибка")).toBeVisible();
+  await expect.element(page.getByText(FAILED.errorReason!)).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Повторить" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Удалить материал" })).toBeVisible();
+  await matchScreen("material-card-failed");
+});
+
+it("shows «Содержание» above the lesson on a phone 360 px wide, with no sideways scroll", async () => {
+  await page.viewport(360, 800);
+  card();
+  const contents = page.getByRole("navigation", { name: "Содержание" });
+  await expect.element(contents).toBeVisible();
+  const lesson = page.getByRole("article", { name: "Конспект" }).element();
+  expect(contents.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    lesson.getBoundingClientRect().top,
+  );
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+  await matchScreen("material-card-phone", undefined, 360);
 });
 
 it("reads the list of lessons while Processing still runs, so «Конспекты» shows the lesson", async () => {
@@ -50,4 +99,5 @@ it("reads the list of lessons while Processing still runs, so «Конспект
     },
   });
   await expect.poll(() => reload.mock.calls.length).toBe(1);
+  await expect.element(page.getByText("Статус: обрабатывается")).toBeVisible();
 });

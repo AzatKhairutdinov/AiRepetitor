@@ -1117,10 +1117,12 @@ describe("Обработка", () => {
     expect(material.status).toBe("digestReady");
     const saved = await learner.json(`/materials/${materialId}/digest`);
     const { mistakes, ...rest } = JSON.parse(digest());
-    // The null the model sent for a missing optional field is left out.
+    // The null the model sent for a missing optional field is left out. A Digest without main
+    // phrases gets an empty list.
     expect(saved).toEqual({
       ...rest,
       mistakes: [{ wrong: mistakes[0].wrong, right: mistakes[0].right }],
+      keyPhrases: [],
     });
     // The list of the Profile counts the blocks of the Digest.
     const listed = (await learner.json(`/profiles/${profileId}/materials`)) as MaterialList;
@@ -1182,6 +1184,30 @@ describe("Обработка", () => {
     await work();
 
     expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    expect(models.calls.filter((r) => r === "digest")).toHaveLength(1);
+  });
+
+  it("stores the main phrases of a new Digest with no extra model request", async () => {
+    // Longer than a sentence may be: a phrase repeats another field, so no Code Check reads it.
+    const phrases = ["окончание -é", "законченных действий ".repeat(15).trim()];
+    models.queued.digest = [JSON.stringify({ ...JSON.parse(digest()), keyPhrases: phrases })];
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+
+    expect((await learner.json(`/materials/${materialId}/digest`)).keyPhrases).toEqual(phrases);
+    expect(models.calls.filter((r) => r === "digest")).toHaveLength(1);
+    expect(models.calls.filter((r) => r === "revise")).toHaveLength(0);
+  });
+
+  it("stores an empty list when the model marks no main phrase", async () => {
+    // Strict mode sends null for a missing optional field.
+    models.queued.digest = [JSON.stringify({ ...JSON.parse(digest()), keyPhrases: null })];
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+
+    expect((await learner.json(`/materials/${materialId}/digest`)).keyPhrases).toEqual([]);
     expect(models.calls.filter((r) => r === "digest")).toHaveLength(1);
   });
 

@@ -60,15 +60,18 @@ export async function askStructured<T>(
   }
 }
 
-/** Asks the Tutor for a Digest by one of its instructions (a file of content/tutor). */
-const askDigest = (
+/**
+ * Asks the Tutor for a Digest by one of its instructions (a file of content/tutor). A Digest without
+ * main phrases gets an empty list: a missing list marks a Digest written before the marker.
+ */
+async function askDigest(
   env: Env,
   input: MaterialInput,
   step: ModelStep,
   instruction: "digest.md" | "revise.md",
   user: string,
-): Promise<Digest> =>
-  askStructured(
+): Promise<Digest> {
+  const digest = await askStructured(
     env,
     input.materialId,
     step,
@@ -77,6 +80,8 @@ const askDigest = (
     `${fill(input.playbook.file(`content/tutor/${instruction}`), input.language)}\n\n${digestRules(input.playbook, input.language, { agent: "tutor", prompt: instruction })}`,
     user,
   );
+  return { ...digest, keyPhrases: digest.keyPhrases ?? [] };
+}
 
 /** «Черновик Конспекта»: the whole Material from every Source text that was read. */
 export async function writeDraft(env: Env, materialId: string): Promise<MaterialDigestEvent> {

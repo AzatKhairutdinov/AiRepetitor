@@ -89,7 +89,8 @@ export const MaterialsGetDigestResponse = zod.object({
   "word": zod.string().describe('TargetText: text in the target language'),
   "translation": zod.string(),
   "note": zod.string().optional()
-})).describe('«Слова».')
+})).describe('«Слова».'),
+  "keyPhrases": zod.array(zod.string()).optional().describe('A few short main phrases, copied word for word from `about` and the block rules. The lesson page\nputs a yellow marker behind each one.')
 }).describe('The Digest of one Material, by the Template «Карта материала».')
 
 

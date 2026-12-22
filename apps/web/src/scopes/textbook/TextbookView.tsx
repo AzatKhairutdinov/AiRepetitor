@@ -33,30 +33,12 @@ function vocabulary(textbook: Textbook): DigestWord[] {
 }
 
 /**
- * The Textbook of a Profile, drawn like the Digest: the contents lead to the Topics, Entries fold,
- * «см. также» opens the Entry it names. `opened` lists the Entries open at first (all when absent);
- * it is read once, so give the view a new `key` when it changes.
+ * The Textbook of a Profile: the contents lead to the Topics, Entries fold, «см. также» opens the
+ * Entry it names.
  */
-export function TextbookView({
-  textbook,
-  serbian,
-  opened,
-  compact = false,
-}: {
-  textbook: Textbook;
-  serbian: boolean;
-  opened?: readonly string[];
-  /** A smaller title, for the narrow column beside the Digest. */
-  compact?: boolean;
-}) {
-  const entryIds = useMemo(
-    () => textbook.sections.flatMap((s) => s.topics.flatMap((t) => t.entries.map((e) => e.id))),
-    [textbook],
-  );
-  // Which Entries start open: all, or the given ones. To open others later, remount with a key.
-  const [closed, setClosed] = useState<ReadonlySet<string>>(
-    () => new Set(opened ? entryIds.filter((id) => !opened.includes(id)) : []),
-  );
+export function TextbookView({ textbook, serbian }: { textbook: Textbook; serbian: boolean }) {
+  // Every Entry starts open; which ones the Learner folded is not kept.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const [goTo, setGoTo] = useState<string | null>(null);
   const [script, setScript] = useSerbianScript();
 
@@ -95,7 +77,7 @@ export function TextbookView({
             <ScriptToggle script={script} onChange={setScript} />
           </div>
         )}
-        <Text as="h2" variant="title" className={cn("my-5", compact && "mt-0 text-[1.2rem]")}>
+        <Text as="h2" variant="title" className="my-5">
           Учебник
         </Text>
         {textbook.sections.length === 0 ? (
