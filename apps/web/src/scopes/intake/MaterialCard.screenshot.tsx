@@ -2,11 +2,19 @@ import {
   getMaterialsGetDigestQueryKey,
   getMaterialsGetMaterialQueryKey,
   getMaterialsListMessagesQueryKey,
+  getProfileMaterialsListMaterialsQueryKey,
 } from "@airepetitor/contract/react-query";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import type { Material } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { DIGEST, MATERIAL, MATERIAL_ID, MESSAGES, PROFILE } from "../../screenshot/fixtures.ts";
+import {
+  DIGEST,
+  MATERIAL,
+  MATERIAL_ID,
+  MATERIAL_LIST,
+  MESSAGES,
+  PROFILE,
+} from "../../screenshot/fixtures.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { MaterialCard } from "./MaterialCard.tsx";
 
@@ -112,4 +120,68 @@ it("reads the list of lessons while Processing still runs, so «Конспект
   });
   await expect.poll(() => reload.mock.calls.length).toBe(1);
   await expect.element(page.getByText("Статус: обрабатывается")).toBeVisible();
+});
+
+const SECOND: Material = { ...MATERIAL, id: "m3", title: "Present Perfect" };
+
+/** The card of the first of two ready lessons, both in the list of «Конспекты». */
+const twoLessons = () =>
+  show(<MaterialCard />, {
+    at: `/profiles/${PROFILE.id}/materials/${MATERIAL_ID}`,
+    route: "/profiles/:profileId/materials/:materialId",
+    inProfile: { profile: PROFILE, materials: [] },
+    seed: (put) => {
+      put(getProfileMaterialsListMaterialsQueryKey(PROFILE.id), {
+        items: [MATERIAL, SECOND].map(({ id, title }) => ({
+          ...MATERIAL_LIST.items[0]!,
+          id,
+          title,
+        })),
+      });
+      for (const m of [MATERIAL, SECOND]) {
+        put(getMaterialsGetMaterialQueryKey(m.id), m);
+        put([...getMaterialsListMessagesQueryKey(m.id), m.status], MESSAGES);
+        put(getMaterialsGetDigestQueryKey(m.id), DIGEST);
+      }
+    },
+  });
+
+/** Scrolls down, then chooses a lesson in «Конспекты». The menu stays on the screen meanwhile. */
+const chooseFromBelow = async ({ title }: Material) => {
+  window.scrollTo(0, 300);
+  expect(window.scrollY).toBeGreaterThan(0);
+  // From the keyboard, so that no hover of the pointer closes the list that a click opens.
+  (page.getByRole("button", { name: "Конспекты" }).element() as HTMLElement).focus();
+  await userEvent.keyboard("{Enter}");
+  await page.getByRole("link", { name: new RegExp(title!) }).click();
+};
+
+/** Exactly one lesson is on the page, the one of the Material, and the page is at its start. */
+const expectOnly = async ({ title }: Material) => {
+  const lesson = page.getByRole("article", { name: "Конспект" });
+  await expect.element(lesson.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+  expect(lesson.elements()).toHaveLength(1);
+  expect(page.getByRole("button", { name: "О материале" }).elements()).toHaveLength(1);
+  await expect.poll(() => window.scrollY).toBe(0);
+};
+
+it.each([1280, 360])(
+  "shows only the chosen lesson, from its start, after each move, %i px wide",
+  async (width) => {
+    await page.viewport(width, 500);
+    twoLessons();
+    await expectOnly(MATERIAL);
+    for (const lesson of [SECOND, MATERIAL, SECOND]) {
+      await chooseFromBelow(lesson);
+      await expectOnly(lesson);
+    }
+  },
+);
+
+it("moves to the start when the Learner chooses the lesson that is open", async () => {
+  await page.viewport(1280, 500);
+  twoLessons();
+  await expectOnly(MATERIAL);
+  await chooseFromBelow(MATERIAL);
+  await expectOnly(MATERIAL);
 });
