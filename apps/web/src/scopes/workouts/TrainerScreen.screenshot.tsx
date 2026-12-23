@@ -676,10 +676,16 @@ describe("the layout of the start screen", () => {
 });
 
 describe("pictures", () => {
-  // The bar of a session follows the real time, so its width would differ from run to run. With no
-  // tick of the clock, a picture shows 0 seconds.
-  beforeEach(() => void vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] }));
-  afterEach(() => void vi.useRealTimers());
+  // The bar of a session follows the real time, so its width would differ from run to run. The
+  // clock stands here, so a tick shows 0 seconds.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   it("of the start screen", async () => {
     open();

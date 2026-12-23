@@ -1,10 +1,8 @@
 import {
   type MaterialsGetMaterialQueryResult,
   type MaterialsRetryMaterialMutationResult,
-  type ProfileMaterialsListMaterialsQueryResult,
   type RetrySourceMutationResult,
   getMaterialsListMessagesQueryKey,
-  getProfileMaterialsListMaterialsQueryKey,
   useMaterialsDeleteMaterial,
   useMaterialsGetDigest,
   useMaterialsGetMaterial,
@@ -28,6 +26,7 @@ import type { Material } from "../../../../../libs/contract/src/client/api.schem
 import { MATERIAL_STATUS, TEXTBOOK_STATUS, materialTitle } from "@/shared/labels.ts";
 import { DigestView } from "../digest/index.ts";
 import { AboutMaterial } from "./AboutMaterial.tsx";
+import { dropFromLessons } from "./lessonList.ts";
 import { UPLOAD_INTERRUPTED } from "./reasons.ts";
 
 /**
@@ -108,19 +107,18 @@ export function MaterialCard() {
 
   /** Deletes the whole Material with its Digest after a confirmation. */
   const remove = async (current: Material) => {
-    if (!window.confirm("Удалить материал вместе с конспектом?")) return;
+    // The upload of an «загружается» Material may still run elsewhere; the delete stops it.
+    const question =
+      current.status === "uploading"
+        ? "Удалить материал? Если он загружается в другой вкладке, загрузка остановится."
+        : "Удалить материал вместе с конспектом?";
+    if (!window.confirm(question)) return;
     setActionError(null);
     try {
       const res = await deleteMaterial.mutateAsync({ materialId: current.id });
       if (res.status === 204) {
         // The home page picks the next lesson at once, so the removed one leaves the list first.
-        queryClient.setQueryData<ProfileMaterialsListMaterialsQueryResult>(
-          getProfileMaterialsListMaterialsQueryKey(current.profileId),
-          (old) =>
-            old?.status === 200
-              ? { ...old, data: { items: old.data.items.filter((m) => m.id !== current.id) } }
-              : old,
-        );
+        dropFromLessons(queryClient, current.profileId, current.id);
         void navigate(`/profiles/${current.profileId}`);
       } else setActionError({ at: "about", text: res.data.message });
     } catch {

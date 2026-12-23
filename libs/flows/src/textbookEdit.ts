@@ -4,15 +4,25 @@ import { MAX_CODE_FIXES } from "./materialDigest.ts";
 import type { StateMeta } from "./meta.ts";
 import { type ReviewError, pickBest } from "./review.ts";
 
-/** Version 2 keeps the best accepted edit. */
-export const TEXTBOOK_EDIT_VERSION = 2;
+/** Version 3 adds the correct part of an edit that stays not accepted. */
+export const TEXTBOOK_EDIT_VERSION = 3;
 
 export interface TextbookEditInput {
   /** Revision rounds after the Methodologist (setting REVISION_ROUNDS, default 1). */
   revisionRounds: number;
+  /** False for an attempt that started before trimming: it ends as it did then. */
+  trim: boolean;
 }
 
-/** The accepted edit with the lowest score so far. */
+/** A reviewed edit that was not accepted, with the findings of its review. */
+export interface ReviewedEdit {
+  round: number;
+  score: number | null;
+  edit: TextbookEdit;
+  errors: ReviewError[];
+}
+
+/** The edit to apply. */
 export interface BestEdit {
   /** Revision rounds done when it was reviewed; 0 is the first edit. */
   round: number;
@@ -36,8 +46,16 @@ export interface TextbookEditContext {
   errors: ReviewError[];
   rounds: number;
   revisionRounds: number;
-  /** The edit to apply: the accepted one with the lowest score, a tie goes to the later round. */
+  trim: boolean;
+  /** The not accepted edit with the lowest score so far: the one to trim. */
+  reviewed: ReviewedEdit | null;
+  /**
+   * The edit to apply: the accepted one with the lowest score, a tie goes to the later round.
+   * With none accepted, what is left of the reviewed one.
+   */
   best: BestEdit | null;
+  /** The rules and words of which a trim let nothing in. */
+  skipped: string[];
 }
 
 export type TextbookEditEvent =
@@ -47,8 +65,10 @@ export type TextbookEditEvent =
   | { type: "CHECKED"; violations: string[] }
   /** `score` is the weighted error score of the edit (content/weights.yaml); old events have none. */
   | { type: "REVIEWED"; passed: boolean; errors: ReviewError[]; score?: number }
-  /** Applied; `touched` names the Entries it changed, for the Chat. */
-  | { type: "SAVED"; touched: string[] }
+  /** The reviewed edit without its wrong parts; `empty` when nothing is left to add. */
+  | { type: "TRIMMED"; edit: TextbookEdit; skipped: string[]; empty: boolean }
+  /** Applied; `touched` names the Entries it changed, for the Chat; old events skip nothing. */
+  | { type: "SAVED"; touched: string[]; skipped?: string[] }
   | { type: "MODEL_FAILED" };
 
 /** Accepted: the Methodologist found nothing and no Code Check violation is left. */
@@ -58,9 +78,10 @@ const isAccepted = (context: TextbookEditContext, event: TextbookEditEvent) =>
 /**
  * «Правка Учебника» after one Digest: the Tutor's operations on the touched Entries → Code Checks →
  * (fix by checks)* → Methodologist → (revision → Code Checks → Methodologist) × N → applied.
- * An edit the Methodologist did not accept, or one with Code Check violations left, is not applied:
- * the Textbook stays as it was. An accepted edit is applied at once, so today only one can be
- * accepted; the best accepted one is applied all the same.
+ * When no edit was accepted (a finding or a Code Check violation is left), code removes the wrong
+ * parts of the one with the lowest score and applies the rest (ADR 0027). With nothing left the
+ * Textbook stays as it was. An accepted edit is applied at once, so today only one can be accepted;
+ * the best accepted one is applied all the same.
  */
 export const textbookEdit = setup({
   types: {} as {
@@ -79,7 +100,9 @@ export const textbookEdit = setup({
     reviewEdit: () => {},
     /** Workflow: the Tutor revises by the Methodologist's report. */
     reviseByReport: () => {},
-    /** Workflow: apply every operation of the best accepted edit in one D1 batch. */
+    /** Workflow: remove the wrong parts of the reviewed edit; no model is called. */
+    trimEdit: () => {},
+    /** Workflow: apply every operation of the edit to apply in one D1 batch. */
     applyEdit: () => {},
     keepEdit: assign(({ event }) =>
       event.type === "DRAFTED" || event.type === "NEEDS_ENTRIES" ? { edit: event.edit } : {},
@@ -105,6 +128,22 @@ export const textbookEdit = setup({
       const picked = pickBest(kept, { acceptedOnly: true });
       return { best: picked && { round: picked.round, score: picked.score, edit: picked.edit } };
     }),
+    /** Runs before `startRound`: of the edits not accepted, the best one is kept for a trim. */
+    keepReviewed: assign(({ context, event }) => {
+      if (event.type !== "REVIEWED" || !context.edit) return {};
+      const version = {
+        round: context.rounds,
+        score: event.score ?? null,
+        edit: context.edit,
+        errors: event.errors,
+      };
+      return { reviewed: pickBest(context.reviewed ? [context.reviewed, version] : [version]) };
+    }),
+    keepTrimmed: assign(({ context, event }) => {
+      if (event.type !== "TRIMMED" || !context.reviewed) return {};
+      const { round, score } = context.reviewed;
+      return { best: { round, score, edit: event.edit }, skipped: event.skipped };
+    }),
     countCodeFix: assign(({ context }) => ({ codeFixes: context.codeFixes + 1 })),
     startRound: assign(({ context, event }) =>
       event.type === "REVIEWED"
@@ -118,6 +157,8 @@ export const textbookEdit = setup({
     codeFixesLeft: ({ context }) => context.codeFixes < MAX_CODE_FIXES,
     accepted: ({ context, event }) => isAccepted(context, event),
     roundsLeft: ({ context }) => context.rounds < context.revisionRounds,
+    canTrim: ({ context }) => context.trim,
+    somethingLeft: ({ event }) => event.type === "TRIMMED" && !event.empty,
   },
 }).createMachine({
   id: "textbookEdit",
@@ -131,7 +172,10 @@ export const textbookEdit = setup({
     errors: [],
     rounds: 0,
     revisionRounds: input.revisionRounds,
+    trim: input.trim,
+    reviewed: null,
     best: null,
+    skipped: [],
   }),
   states: {
     drafting: {
@@ -199,10 +243,16 @@ export const textbookEdit = setup({
           {
             guard: "roundsLeft",
             target: "revising",
-            actions: ["keepBest", "startRound"],
+            actions: ["keepBest", "keepReviewed", "startRound"],
             description: "есть круг правки",
           },
-          { target: "rejected", description: "круги правки кончились" },
+          {
+            guard: "canTrim",
+            target: "trimming",
+            actions: "keepReviewed",
+            description: "круги правки кончились",
+          },
+          { target: "rejected", description: "попытка начата до отсева неверных частей" },
         ],
         MODEL_FAILED: "failed",
       },
@@ -213,6 +263,21 @@ export const textbookEdit = setup({
       on: {
         DRAFTED: { target: "codeChecks", actions: "keepEdit" },
         MODEL_FAILED: "failed",
+      },
+    },
+    trimming: {
+      meta: { owner: "code", title: "Отсев неверных частей" } satisfies StateMeta,
+      entry: "trimEdit",
+      on: {
+        TRIMMED: [
+          {
+            guard: "somethingLeft",
+            target: "saving",
+            actions: "keepTrimmed",
+            description: "есть что добавить",
+          },
+          { target: "rejected", description: "добавить нечего" },
+        ],
       },
     },
     saving: {

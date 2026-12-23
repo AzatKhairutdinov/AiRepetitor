@@ -58,6 +58,7 @@ import {
   checkEditStep,
   reviewEdit,
   reviseEdit,
+  trimEditStep,
   writeEdit,
 } from "../textbook/index.ts";
 
@@ -304,7 +305,12 @@ export async function runProcessing(
   /** «Правка Учебника» after the Digest, as a child flow of this instance (one per `key`). */
   const editMaterialTextbook = async (rounds: number, key: string) => {
     // Step names repeat when the same Material is processed again; this id does not.
-    const runId = await stepJson(`${key}-textbook-run`, async () => crypto.randomUUID());
+    const stored = await stepJson<string | { runId: string; trim: boolean }>(
+      `${key}-textbook-run`,
+      async () => ({ runId: crypto.randomUUID(), trim: true }),
+    );
+    // An attempt that started before trimming stored the run id alone; it ends as it did then.
+    const { runId, trim } = typeof stored === "string" ? { runId: stored, trim: false } : stored;
     const ctx = (context: unknown) => context as TextbookEditContext;
     /** Every action after the first draft has one; the machine stores it on DRAFTED. */
     const edit = (context: unknown) => {
@@ -312,16 +318,22 @@ export async function runProcessing(
       if (!e) throw new Error("textbookEdit has no edit");
       return e;
     };
-    /** The applied edit: the accepted one with the lowest score. */
+    /** The edit to apply: the accepted one with the lowest score, or a trimmed one. */
     const best = (context: unknown) => {
       const b = ctx(context).best;
-      if (!b) throw new Error("textbookEdit has no accepted edit");
+      if (!b) throw new Error("textbookEdit has no edit to apply");
       return b;
+    };
+    /** The edit a trim starts from: the one not accepted with the lowest score. */
+    const reviewed = (context: unknown) => {
+      const r = ctx(context).reviewed;
+      if (!r) throw new Error("textbookEdit has no reviewed edit");
+      return r;
     };
     return runFlow({
       machine: textbookEdit,
       prefix: `${key}-textbook-`,
-      input: { revisionRounds: rounds },
+      input: { revisionRounds: rounds, trim },
       actions: {
         writeEdit: { step: (c) => writeEdit(env, materialId, ctx(c).extraEntries) },
         runCodeChecks: { step: (c) => checkEditStep(env, materialId, edit(c), ctx(c).rounds) },
@@ -342,7 +354,10 @@ export async function runProcessing(
               ctx(c).extraEntries,
             ),
         },
-        applyEdit: { step: (c) => applyEditStep(env, materialId, best(c), runId) },
+        trimEdit: { step: (c) => trimEditStep(env, materialId, reviewed(c)) },
+        applyEdit: {
+          step: (c) => applyEditStep(env, materialId, best(c), ctx(c).skipped, runId),
+        },
       },
       notify: (_, to, event) => chatPoster(env, materialId, textbookChatEvents(to, event)),
       save: (from, to, eventType) =>

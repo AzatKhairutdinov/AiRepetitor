@@ -20,6 +20,11 @@ export interface ObjectStore {
   readText(key: string): Promise<string | null>;
   /** Deletes the files; a file that is not there is no error. */
   delete(keys: string[]): Promise<void>;
+  /**
+   * Deletes every file under the prefix and aborts every unfinished upload in parts under it. The
+   * R2 binding of dev and tests takes no upload in parts, so it only deletes files.
+   */
+  deletePrefix(prefix: string): Promise<void>;
 }
 
 /**
@@ -108,6 +113,10 @@ const xmlText = (xml: string, name: string) => {
   return found ? unescapeXml(found[1]!) : undefined;
 };
 
+/** Every `<name>` element of a list answer. */
+const xmlElements = (xml: string, name: string) =>
+  xml.match(new RegExp(`<${name}>[\\s\\S]*?</${name}>`, "g")) ?? [];
+
 const encodeKey = (key: string) => key.split("/").map(encodeURIComponent).join("/");
 
 /** The calls of this API go to the internal endpoint; the links point at `linkBase`. */
@@ -120,7 +129,8 @@ function s3Storage(s: S3Settings, linkBase: string): Storage {
     retries: S3_RETRIES,
   });
   const address = (base: string, key: string, query: Record<string, string> = {}) => {
-    const url = new URL(`${base}/${s.bucket}/${encodeKey(key)}`);
+    // An empty key is the bucket itself, for the lists.
+    const url = new URL(`${base}/${s.bucket}${key ? `/${encodeKey(key)}` : ""}`);
     for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
     return url.toString();
   };
@@ -153,6 +163,46 @@ function s3Storage(s: S3Settings, linkBase: string): Storage {
     return `${origin}${prefix}${link.slice(origin.length)}`;
   };
 
+  const remove = async (keys: string[]) => {
+    for (let i = 0; i < keys.length; i += DELETE_CONCURRENCY) {
+      await Promise.all(
+        keys.slice(i, i + DELETE_CONCURRENCY).map(async (key) => {
+          const res = await call(key, { method: "DELETE" });
+          if (!res.ok && res.status !== 404) await fail("delete", res);
+          await res.body?.cancel();
+        }),
+      );
+    }
+  };
+  const list = async (query: Record<string, string>) => {
+    const res = await call("", { method: "GET" }, query);
+    if (!res.ok) return fail("list", res);
+    return res.text();
+  };
+  // An upload that is gone already answers 404: it was aborted or completed meanwhile.
+  const abortUploads = async (prefix: string) => {
+    let marker: Record<string, string> | null = {};
+    while (marker) {
+      const page: string = await list({ uploads: "", prefix, ...marker });
+      for (const upload of xmlElements(page, "Upload")) {
+        const res = await call(
+          xmlText(upload, "Key")!,
+          { method: "DELETE" },
+          { uploadId: xmlText(upload, "UploadId")! },
+        );
+        if (!res.ok && res.status !== 404) await fail("abort", res);
+        await res.body?.cancel();
+      }
+      marker =
+        xmlText(page, "IsTruncated") === "true"
+          ? {
+              "key-marker": xmlText(page, "NextKeyMarker")!,
+              "upload-id-marker": xmlText(page, "NextUploadIdMarker")!,
+            }
+          : null;
+    }
+  };
+
   return {
     async head(key) {
       const res = await call(key, { method: "HEAD" });
@@ -169,15 +219,18 @@ function s3Storage(s: S3Settings, linkBase: string): Storage {
       if (!res.ok) return fail("read", res);
       return res.text();
     },
-    async delete(keys) {
-      for (let i = 0; i < keys.length; i += DELETE_CONCURRENCY) {
-        await Promise.all(
-          keys.slice(i, i + DELETE_CONCURRENCY).map(async (key) => {
-            const res = await call(key, { method: "DELETE" });
-            if (!res.ok && res.status !== 404) await fail("delete", res);
-            await res.body?.cancel();
-          }),
-        );
+    delete: remove,
+    async deletePrefix(prefix) {
+      // Uploads first: one that completes meanwhile leaves a file that the list below finds.
+      await abortUploads(prefix);
+      let next: Record<string, string> | null = {};
+      while (next) {
+        const page: string = await list({ "list-type": "2", prefix, ...next });
+        await remove(xmlElements(page, "Contents").map((found) => xmlText(found, "Key")!));
+        next =
+          xmlText(page, "IsTruncated") === "true"
+            ? { "continuation-token": xmlText(page, "NextContinuationToken")! }
+            : null;
       }
     },
 
@@ -228,6 +281,15 @@ function bindingStore(env: Env): ObjectStore {
     async delete(keys) {
       for (let i = 0; i < keys.length; i += R2_DELETE_BATCH)
         await env.FILES.delete(keys.slice(i, i + R2_DELETE_BATCH));
+    },
+    async deletePrefix(prefix) {
+      let cursor: string | undefined;
+      do {
+        const page = await env.FILES.list({ prefix, ...(cursor ? { cursor } : {}) });
+        // A page holds at most 1000 keys, as many as one delete takes.
+        if (page.objects.length > 0) await env.FILES.delete(page.objects.map((o) => o.key));
+        cursor = page.truncated ? page.cursor : undefined;
+      } while (cursor);
     },
   };
 }

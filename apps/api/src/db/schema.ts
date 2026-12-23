@@ -88,6 +88,19 @@ export const source = sqliteTable("source", {
   originalDeletedAt: integer("original_deleted_at", { mode: "timestamp_ms" }),
 });
 
+/**
+ * A Material deleted before its upload was confirmed: the browser may still send its files, so a
+ * later cleanup deletes what is under `originals/<materialId>/` again. No foreign key: the Material
+ * is gone.
+ */
+export const uploadPurge = sqliteTable("upload_purge", {
+  materialId: text("material_id").primaryKey(),
+  /** When the Material was deleted. */
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .notNull(),
+});
+
 /** Text the system got out of a Source; the Tutor reads it, the Learner does not. */
 export const sourceText = sqliteTable("source_text", {
   sourceId: text("source_id")
