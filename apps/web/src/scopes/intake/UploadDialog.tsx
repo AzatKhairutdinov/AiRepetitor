@@ -5,7 +5,9 @@ import {
   useProfileMaterialsCreateMaterial,
 } from "@airepetitor/contract/react-query";
 import { checkFile } from "@airepetitor/formats";
+import { useQueryClient } from "@tanstack/react-query";
 import { type ClipboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { dropFromLessons } from "./lessonList.ts";
 import { clipboardOf, readPaste } from "./paste.ts";
 import { REASONS } from "./reasons.ts";
 import { detectCapture } from "./recorder.ts";
@@ -44,6 +46,7 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
   const confirmUpload = useMaterialsConfirmUpload();
   const deleteMaterial = useMaterialsDeleteMaterial();
   const signUpload = useMaterialsSignUpload();
+  const queryClient = useQueryClient();
 
   // Uppy loads when the window opens, not with the main code; a failed load is tried again on the next call.
   const load = useCallback(() => {
@@ -141,6 +144,8 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
       const deleted = await deleteMaterial.mutateAsync({ materialId });
       // A Material that is gone already is as good as deleted.
       if (deleted.status !== 204 && deleted.status !== 404) throw new Error(deleted.data.message);
+      // Here, not where the window closes: the removal may end after the window is gone.
+      dropFromLessons(queryClient, profileId, materialId);
     },
   };
 

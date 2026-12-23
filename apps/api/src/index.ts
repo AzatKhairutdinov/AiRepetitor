@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { createAuth } from "./scopes/auth/index.ts";
 import type { Env } from "./shared/env.ts";
 import { workerOnly } from "./scopes/extraction/index.ts";
+import { lookForUploadsToPurge } from "./scopes/lifecycle/index.ts";
 import { lookForOneTimeJobs, lookForProcessingToResume } from "./scopes/orchestration/index.ts";
 import { localStorageRoutes } from "./shared/storage.ts";
 import { teamOnly } from "./scopes/teamAccess/index.ts";
@@ -11,12 +12,14 @@ const app = new Hono<{ Bindings: Env }>();
 
 // A restart kills the Workflow runs that were working. The first request after the start, and then
 // a request every 5 minutes at most, looks for their Materials and starts their Processing again
-// from the saved result. The same requests start the one-time jobs on data from before an update.
+// from the saved result. The same requests start the one-time jobs on data from before an update,
+// and delete the files that arrived after the delete of an uploading Material.
 // Workers have no start hook; an app that serves a page has started.
 app.use(async (c, next) => {
   const looks = [
     c.env?.PROCESSING ? lookForProcessingToResume(c.env) : null,
     c.env?.ONE_TIME_JOBS ? lookForOneTimeJobs(c.env) : null,
+    c.env?.DB ? lookForUploadsToPurge(c.env) : null,
   ];
   for (const look of looks) {
     if (!look) continue;
