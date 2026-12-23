@@ -3287,6 +3287,8 @@ describe("Главные фразы старых уроков", () => {
     const LATER = 5 * 60 * 1000;
     const learner = await reusedLearner();
     const profileId = await profileOf(learner);
+    // A word left by another test has no help yet, which is work of its own.
+    await plainDb.prepare("DELETE FROM dictionary_word").run();
 
     await lookForOneTimeJobs(jobs, Date.now() + LATER);
     expect(create).not.toHaveBeenCalled();
@@ -3324,8 +3326,40 @@ describe("Главные фразы старых уроков", () => {
       .prepare("UPDATE textbook_topic SET section = 'vocabulary' WHERE profile_id = ?")
       .bind(profileId)
       .run();
+    await plainDb.prepare("DELETE FROM dictionary_word").run();
 
     await lookForOneTimeJobs(jobs, Date.now() + 60 * 60 * 1000);
+
+    expect(create).toHaveBeenCalledTimes(1);
+    await plainDb.prepare("DELETE FROM profile WHERE id = ?").bind(profileId).run();
+  });
+
+  it("starts a run for a word of «Словарь» with no description", async () => {
+    const create = vi.fn(async () => ({ status: async () => ({ status: "complete" }) }));
+    const jobs = { ...env, ONE_TIME_JOBS: { create } as unknown as Env["ONE_TIME_JOBS"] };
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [firstEdit];
+    const materialId = await upload(learner, profileId, ["one.txt"]);
+    await work();
+    await plainDb.prepare("DELETE FROM dictionary_word").run();
+    await plainDb.batch([
+      plainDb
+        .prepare(
+          "INSERT INTO dictionary_topic (id, profile_id, title, position) VALUES (?1, ?2, 'Дом', 0)",
+        )
+        .bind(`${materialId}-t`, profileId),
+      plainDb
+        .prepare(
+          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation) VALUES (?1, ?2, ?3, 'manta', 'manta', 'одеяло')",
+        )
+        .bind(`${materialId}-w`, profileId, `${materialId}-t`),
+      plainDb
+        .prepare("INSERT INTO dictionary_word_source (word_id, material_id) VALUES (?1, ?2)")
+        .bind(`${materialId}-w`, materialId),
+    ]);
+
+    await lookForOneTimeJobs(jobs, Date.now() + 2 * 60 * 60 * 1000);
 
     expect(create).toHaveBeenCalledTimes(1);
     await plainDb.prepare("DELETE FROM profile WHERE id = ?").bind(profileId).run();

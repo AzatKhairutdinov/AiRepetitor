@@ -63,6 +63,8 @@ export interface Note {
   /** In Russian. */
   text: string;
   target?: TargetText;
+  /** The Russian of `target`. The screen keeps it closed until the Learner asks for it. */
+  translation?: string;
 }
 
 export interface AnswerVerdict {
@@ -626,6 +628,8 @@ export const ModelStep = {
   writeSentences: 'writeSentences',
   reviewSentences: 'reviewSentences',
   judgeAnswer: 'judgeAnswer',
+  describeWords: 'describeWords',
+  reviewDescriptions: 'reviewDescriptions',
 } as const;
 
 /**

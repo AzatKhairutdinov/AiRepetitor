@@ -1,7 +1,9 @@
-// Starts the Workflow of the one-time jobs on data that was stored before an update.
+// Starts the Workflow of the jobs that do a thing once for each item: on data that was stored before
+// an update, and on new words of «Словарь».
 import type { Env } from "../../shared/env.ts";
 import { hasOldLessons } from "../digest/index.ts";
 import { hasOldVocabulary } from "../textbook/index.ts";
+import { hasWordsWithoutHelp } from "../workouts/index.ts";
 import { runStatusEnded } from "./runs.ts";
 import { throttledLook } from "./throttle.ts";
 
@@ -20,7 +22,11 @@ async function isAlive(run: WorkflowInstance): Promise<boolean> {
 /** Starts a run when there is work and no run is going on. */
 async function startOneTimeJobs(env: Env): Promise<void> {
   if (lastRun && (await isAlive(lastRun))) return;
-  if (!(await hasOldLessons(env)) && !(await hasOldVocabulary(env))) return;
+  const work =
+    (await hasOldLessons(env)) ||
+    (await hasOldVocabulary(env)) ||
+    (await hasWordsWithoutHelp(env));
+  if (!work) return;
   lastRun = await env.ONE_TIME_JOBS.create();
 }
 

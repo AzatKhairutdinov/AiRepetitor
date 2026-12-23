@@ -142,6 +142,7 @@ function api({
   reread = [] as string[],
   minutes = 10,
   preparation = {} as { reason?: string },
+  hint = HINT as object,
 } = {}) {
   const sent: { call: string; body: Record<string, unknown> }[] = [];
   let given = 0;
@@ -158,7 +159,7 @@ function api({
     if (call === "workouts") return reply(201, { id: "w1", minutes });
     if (call === "rules") return reply(200, preparation);
     if (call === "next") return reply(200, { task: tasks[given++] });
-    if (call === "hint") return reply(200, HINT);
+    if (call === "hint") return reply(200, hint);
     if (call === "answer") return reply(200, verdicts[checked++]!);
     if (call === "w1")
       return reply(200, { minutes: 1, tasks: 2, rightFirst: 1, written: 1, returns, reread });
@@ -294,6 +295,28 @@ describe("a session", () => {
       { call: "hint", body: { number: 1 } },
       { call: "answer", body: { number: 1, showAnswer: true } },
     ]);
+  });
+
+  it("opens the Russian of a hint on request, until the next task", async () => {
+    const translation = "Это лежит на кровати.";
+    const hint = { lines: [{ text: "", target: "Está en la cama.", translation }] };
+    const next = { ...WRITE, number: 5 };
+    const sent = await session({ tasks: [WRITE, next], verdicts: [BUILT[3]!], hint });
+    await button("Показать подсказку").click();
+    await expect.element(page.getByText("Está en la cama.")).toBeVisible();
+    await expect.element(page.getByText(translation)).not.toBeInTheDocument();
+
+    const calls = sent.length;
+    await button("Показать перевод").click();
+    await expect.element(page.getByText(translation)).toBeVisible();
+    expect(sent).toHaveLength(calls);
+
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill("la almohada");
+    await button("Проверить").click();
+    await button("Дальше").click();
+    await button("Показать подсказку").click();
+    await expect.element(button("Показать перевод")).toBeVisible();
+    await expect.element(page.getByText(translation)).not.toBeInTheDocument();
   });
 
   it("shows the reason and «Повторить» when the session does not start", async () => {

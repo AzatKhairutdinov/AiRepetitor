@@ -4,7 +4,7 @@ import type {
   WorkoutTask,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { explanation, hint, sharesBeginning } from "./hints.ts";
-import type { BuiltTask, Sentence, Word } from "./tasks.ts";
+import type { BuiltTask, Sentence, Word, WordHelp } from "./tasks.ts";
 
 const WORDS: Word[] = [
   {
@@ -68,9 +68,10 @@ const SENTENCE = about(
 );
 const WRITE = about({ kind: "write", number: 1, translation: "одеяло" }, { accept: ["la manta"] });
 
-const lines = (task: BuiltTask, words = WORDS, stored: string[] = []) => {
+const NONE = new Map<string, WordHelp>();
+const lines = (task: BuiltTask, words = WORDS, stored: string[] = [], help = NONE) => {
   const sentences = stored.map((sentence): Sentence => ({ sentence, translation: "" }));
-  return hint(task, words, "es", sentences).map((n) =>
+  return hint(task, words, "es", sentences, help).map((n) =>
     [n.text, n.target].filter(Boolean).join(" "),
   );
 };
@@ -78,6 +79,21 @@ const why = (task: BuiltTask, answer: Partial<AnswerRequest>) =>
   explanation(task, { number: 1, activeSeconds: 0, ...answer }, WORDS, "es").map((n) =>
     [n.text, n.target].filter(Boolean).join(" "),
   );
+
+/** What is written ahead: the description of a word, and questions about its sentences. */
+const written = (
+  wordId: string,
+  text: string,
+  questions: [string, string][] = [],
+): [string, WordHelp] => [
+  wordId,
+  {
+    ...(text && { description: { text, translation: "Перевод описания." } }),
+    questions: new Map(questions),
+  },
+];
+const DESCRIPTION = "Está en la cama.";
+const QUESTION = "О чём это и какое оно?";
 
 const TOPIC = "Это слово из темы «Дом».";
 const BLANKED = "Слово в предложении: La ___ es suave.";
@@ -118,6 +134,42 @@ describe("«Подсказка»", () => {
   it("keeps the example as it is when the word is on the screen", () => {
     expect(lines(CHOICE)).toEqual(["Слово в предложении: La manta es suave."]);
     expect(lines(TRUE, NO_EXAMPLE)).toEqual([TOPIC]);
+  });
+
+  it("shows the description of the word, with its Russian, and the grammar", () => {
+    const help = new Map([written("1", DESCRIPTION), written("3", "Lo haces de noche.")]);
+    for (const task of [gap("одеяло"), LETTERS, WRITE])
+      expect(hint(task, WORDS, "es", [], help)[0]).toEqual({
+        text: "",
+        target: DESCRIPTION,
+        translation: "Перевод описания.",
+      });
+    expect(lines(gap("одеяло"), WORDS, [], help)).toEqual([DESCRIPTION]);
+    expect(lines(WRITE, WORDS, [], help)).toEqual([DESCRIPTION, "Артикль: la"]);
+    expect(lines({ ...LETTERS, wordIds: ["3"] }, WORDS, [], help)).toEqual([
+      "Lo haces de noche.",
+      "Предлог: con",
+    ]);
+  });
+
+  it("describes one word of the pairs without naming it", () => {
+    const help = new Map([written("1", ""), written("2", "Va en la cama.")]);
+    expect(lines(PAIRS, WORDS, [], help)).toEqual(["Описание одного из слов: Va en la cama."]);
+    expect(lines(PAIRS, WORDS, [], new Map([written("1", "")]))).toEqual([BLANKED]);
+  });
+
+  it("asks a question about a sentence to build, else describes its word", () => {
+    const asked = new Map([written("1", DESCRIPTION, [["La manta es suave.", QUESTION]])]);
+    expect(lines(SENTENCE, WORDS, [], asked)).toEqual([QUESTION]);
+    // The question of another sentence of the word does not fit this one.
+    const other = new Map([written("1", DESCRIPTION, [["La manta es roja.", QUESTION]])]);
+    expect(lines(SENTENCE, WORDS, [], other)).toEqual([DESCRIPTION]);
+  });
+
+  it("keeps the example as it is for a chosen translation, also with a description", () => {
+    const help = new Map([written("1", DESCRIPTION)]);
+    for (const task of [CHOICE, TRUE])
+      expect(lines(task, WORDS, [], help)).toEqual(["Слово в предложении: La manta es suave."]);
   });
 
   it("says that there is no hint when the word is gone", () => {

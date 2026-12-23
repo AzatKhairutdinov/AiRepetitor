@@ -34,6 +34,8 @@ const STEP_ROLE: Readonly<Record<ModelStep, ModelRole>> = {
   writeSentences: "tutor",
   reviewSentences: "methodologist",
   judgeAnswer: "tutor",
+  describeWords: "tutor",
+  reviewDescriptions: "methodologist",
 };
 
 export interface ModelCallRecord {
