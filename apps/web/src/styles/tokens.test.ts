@@ -14,10 +14,10 @@ function declarations(block: string): Map<string, string> {
   return new Map(pairs.map((m): [string, string] => [m[1], m[2].trim()]));
 }
 
-// The first `:root` block holds the light tokens; the one in the dark media query, the dark ones.
+// The first `:root` block holds the light tokens; the one under the dark mark, the dark ones.
 const light = declarations(/^:root \{([^}]*)\}/m.exec(code)![1]);
 const dark = declarations(
-  /@media screen and \(prefers-color-scheme: dark\) \{\s*:root \{([^}]*)\}/.exec(code)![1],
+  /@media screen \{\s*:root:where\(\[data-theme="dark"\]\) \{([^}]*)\}/.exec(code)![1],
 );
 
 /** The parts of an `oklch(L C H)` or an `oklch(L C H / A%)` colour. */
@@ -244,10 +244,12 @@ describe("the page background", () => {
 });
 
 describe("tokens.css", () => {
-  it("binds the dark: variant to the device, with no class and no switch", () => {
-    expect(code).toContain(
-      "@custom-variant dark (@media screen and (prefers-color-scheme: dark));",
+  it("draws the dark scheme by the data-theme mark, on screen only, with no .dark class", () => {
+    expect(code).toMatch(
+      /@custom-variant dark \{\s*@media screen \{\s*&:where\(\[data-theme="dark"\], \[data-theme="dark"\] \*\) \{\s*@slot;/,
     );
+    expect(code).toMatch(/:root:where\(\[data-theme="dark"\]\) \{\s*color-scheme: dark;/);
+    expect(code).not.toContain("prefers-color-scheme");
     expect(code).not.toContain(".dark");
   });
 

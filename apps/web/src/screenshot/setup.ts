@@ -8,6 +8,11 @@ const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
 if (navigator.language !== "ru-RU" || zone !== "UTC")
   throw new Error(`Screenshots need ru-RU and UTC, got ${navigator.language} and ${zone}`);
 
+// The tests load no index.html, so its theme mark comes from the colour scheme of the run.
+document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: dark)").matches
+  ? "dark"
+  : "light";
+
 const style = document.createElement("style");
 style.textContent = `
   *, *::before, *::after {

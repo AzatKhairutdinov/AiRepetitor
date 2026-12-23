@@ -22,7 +22,7 @@ Stop at the first step that gives you what the screen needs.
 
 - A screen imports parts from `@/components/ui` and `@/components/kit` only. It writes no `<button>`, `<input>`, `<table>` or heading of its own look.
 - Colours, radius and fonts come from the tokens through Tailwind names (`bg-background`, `text-muted-foreground`). No raw colour, no Tailwind palette name, no inline `style`.
-- Add a colour as a token in `tokens.css` with a light and a dark value, then a name in `@theme inline`. Dark follows `prefers-color-scheme`; there is no `.dark` class and no switch.
+- Add a colour as a token in `tokens.css` with a light and a dark value, then a name in `@theme inline`. Dark follows the choice of the Learner (the button in the top menu), or the device while there is no choice. The `data-theme` mark on the page root (`light` or `dark`) holds the theme, see `apps/web/src/shared/theme.ts`; there is still no `.dark` class.
 - `mise run check:fast` fails on a class that is not in the theme, an arbitrary value (`p-[7px]`), a colour code, an inline `style` and a raw `<button>`, `<input>`, `<select>`, `<textarea>`, `<table>` or `<dialog>`. It does not check `components/ui` (raw elements and inline style stay there) and `components/kit` (raw elements stay there, inline style does not). Keep a table of classes in a variable named `...Class` or `...Classes`, so the check reads it. See `docs/adr/0010-web-base-and-style-rules.md`.
 - Join classes with `cn` from `@/lib/utils.ts`. Pick a look by a variant, not by a class that overrides the part.
 - Every part opens with a one-line JSDoc: it is the catalog line. After you add or change a part, run `mise run generate` and commit `CATALOG.md`.
