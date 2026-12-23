@@ -22,20 +22,20 @@ function compare(sentence: string, accepted: string, language: string) {
         from[i] === to[j] ? rest[i + 1]![j + 1]! + 1 : Math.max(rest[i + 1]![j]!, rest[i]![j + 1]!);
   /** The places of the words that are not in that sequence: they had to change. */
   const changed = new Set(to.keys());
-  /** A word of the task sentence is removed, and nothing stands in its place. */
+  /** Somewhere fewer words stand than the task sentence had there: a word is only removed. */
   let removes = false;
   let [i, j] = [0, 0];
   // The places after the last common word.
   let [afterI, afterJ] = [0, 0];
   while (i < from.length && j < to.length) {
     if (from[i] === to[j]) {
-      removes ||= i > afterI && j === afterJ;
+      removes ||= i - afterI > j - afterJ;
       changed.delete(j);
       [afterI, afterJ] = [++i, ++j];
     } else if (rest[i + 1]![j]! >= rest[i]![j + 1]!) i++;
     else j++;
   }
-  removes ||= afterI < from.length && afterJ === to.length;
+  removes ||= from.length - afterI > to.length - afterJ;
   return { words, same: compared(words, language), changed, removes };
 }
 
