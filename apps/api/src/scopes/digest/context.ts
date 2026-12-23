@@ -89,7 +89,7 @@ export const fill = (template: string, language: string) =>
   template.replaceAll("{{language}}", language);
 
 /** A practice session that pays for calls, and the most tokens one of its answers gets. */
-export interface SessionPayer {
+interface SessionPayer {
   workoutId: string;
   maxTokens: number;
 }
