@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { Digest, TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { digestText, proveReview, readReview } from "../digest/index.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
+import { wordViolations } from "./dictionary.ts";
 import { EDIT_KINDS, type EditReviewInput, editReviewMessages } from "./index.ts";
-import { buildView, editRequest, editText, sectionTitles } from "./textbook.ts";
+import { buildView, editRequest, editShape, editText, sectionTitles } from "./textbook.ts";
+import { cleanEdit } from "./wordFields.ts";
 
 const digest: Digest = { about: "Про времена.", map: [], blocks: [], mistakes: [], words: [] };
 const edit: TextbookEdit = {
@@ -146,5 +148,34 @@ describe("the Dictionary in the texts of an edit", () => {
       editRequest(view, titles, { ...subject, dictionaryTopics }, []);
     expect(request(["Дом"])).toContain("# Словарь: Темы\n\n- «Дом»");
     expect(request([])).toContain("# Словарь: Темы\n\nТем пока нет.");
+  });
+});
+
+describe("the words of the Tutor's answer", () => {
+  it("are cleaned before the Code Checks read them", () => {
+    const answer = editShape.read(
+      JSON.stringify({
+        ...edit,
+        dictionaryWords: [
+          {
+            topic: "Дом",
+            word: "tostadora",
+            partOfSpeech: "noun",
+            translation: "тостер",
+            article: "de",
+            preposition: null,
+            example: "La cama está al lado.",
+          },
+        ],
+      }),
+    );
+    if (!answer.ok) throw new Error(answer.errors.join("; "));
+    const cleaned = cleanEdit(answer.value, "es", digest);
+
+    expect(cleaned.dictionaryWords).toEqual([
+      { topic: "Дом", word: "tostadora", translation: "тостер" },
+    ]);
+    expect(wordViolations(answer.value, digest)).toHaveLength(1);
+    expect(wordViolations(cleaned, digest)).toEqual([]);
   });
 });
