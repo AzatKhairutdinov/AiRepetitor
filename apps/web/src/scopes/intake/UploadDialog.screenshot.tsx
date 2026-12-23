@@ -1,7 +1,12 @@
+import {
+  getProfileMaterialsListMaterialsQueryKey,
+  useProfileMaterialsListMaterials,
+} from "@airepetitor/contract/react-query";
 import { UNSUPPORTED_FORMAT } from "@airepetitor/formats";
-import { it } from "vitest";
-import { page } from "vitest/browser";
-import { PROFILE } from "../../screenshot/fixtures.ts";
+import { useState } from "react";
+import { expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { MATERIAL, MATERIAL_ID, MATERIAL_LIST, PROFILE } from "../../screenshot/fixtures.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { REASONS } from "./reasons.ts";
 import { UploadDialog } from "./UploadDialog.tsx";
@@ -17,7 +22,7 @@ function Window({
     <UploadWindow
       {...state}
       title=""
-      cancelling={false}
+      cancelled={false}
       cancelError={null}
       onPick={noop}
       onVoiceStart={noop}
@@ -118,4 +123,156 @@ it("tells that links are not loaded yet when the Learner pastes only a link", as
     seed: () => undefined,
   });
   await matchScreen("upload-dialog-link", page.getByRole("dialog"));
+});
+
+/** The upload window as its callers hold it: a close takes it off the page, the lessons stay. */
+function Caller({
+  onClose,
+  onUploaded,
+}: {
+  onClose: () => void;
+  onUploaded: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(true);
+  const list = useProfileMaterialsListMaterials(PROFILE.id);
+  const lessons = list.data?.status === 200 ? list.data.data.items : [];
+  return (
+    <>
+      <p>Уроков: {lessons.length}</p>
+      {open && (
+        <UploadDialog
+          profileId={PROFILE.id}
+          onClose={() => {
+            onClose();
+            setOpen(false);
+          }}
+          onUploaded={onUploaded}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * Sends one file to a storage that never answers, so the file stays on its way. Each removal waits for
+ * the status the test answers it with.
+ */
+async function sendToSilentStorage() {
+  const onClose = vi.fn();
+  const onUploaded = vi.fn();
+  show(<Caller onClose={onClose} onUploaded={onUploaded} />, {
+    seed: (put) =>
+      put(getProfileMaterialsListMaterialsQueryKey(PROFILE.id), {
+        items: [MATERIAL_LIST.items[0]],
+      }),
+  });
+  const sent: string[] = [];
+  vi.stubGlobal(
+    "XMLHttpRequest",
+    class extends XMLHttpRequest {
+      override send() {
+        sent.push("file");
+      }
+    },
+  );
+  const removals: ((status: number) => Response)[] = [];
+  let lessons = [MATERIAL_LIST.items[0]];
+  vi.stubGlobal("fetch", (_url: RequestInfo | URL, init?: RequestInit) => {
+    // The window reads the list again after it changes a Material.
+    if (init?.method === "GET") return Promise.resolve(Response.json({ items: lessons }));
+    if (init?.method === "POST") {
+      const upload = { sourceId: "s1", url: "https://storage.test/a", headers: {} };
+      return Promise.resolve(
+        Response.json(
+          { material: MATERIAL, uploads: [{ ...upload, multipart: false }] },
+          { status: 201 },
+        ),
+      );
+    }
+    return new Promise<Response>((resolve) =>
+      removals.push((status) => {
+        if (status === 204) lessons = [];
+        const response =
+          status === 204
+            ? new Response(null, { status })
+            : Response.json({ message: "Отказ" }, { status });
+        resolve(response);
+        return response;
+      }),
+    );
+  });
+  await userEvent.upload(
+    page.getByLabelText("Выбрать файлы"),
+    new File(["x"], "a.pdf", { type: "application/pdf" }),
+  );
+  await page.getByRole("button", { name: "Отправить репетитору" }).click();
+  await expect.poll(() => sent.length, { timeout: 5000 }).toBe(1);
+  return { removals, onClose, onUploaded };
+}
+
+const cross = () => page.getByRole("button", { name: "Закрыть" });
+const cancelButton = () => page.getByRole("button", { name: "Отмена" });
+
+it("keeps sending on Escape and a click outside, and closes after a refused removal", async () => {
+  const { removals, onClose } = await sendToSilentStorage();
+  const dialog = page.getByRole("dialog");
+
+  // Either of them as «Отмена» would make the cross below the second press, which closes at once.
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(document.querySelector('[data-slot="dialog-overlay"]')!, {
+    position: { x: 5, y: 5 },
+  });
+  await cross().click();
+  await expect.poll(() => removals.length).toBe(1);
+  await expect.element(dialog).toBeVisible();
+
+  removals[0]!(500);
+  await expect.element(page.getByText(REASONS.cancel)).toBeVisible();
+  expect(page.getByRole("button", { name: "Повторить" }).elements()).toHaveLength(0);
+  await expect.element(page.getByRole("button", { name: "Отправить репетитору" })).toBeDisabled();
+
+  await cancelButton().click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(removals).toHaveLength(1);
+});
+
+it("closes while the removal waits, and drops the lesson when it succeeds later", async () => {
+  const { removals, onClose, onUploaded } = await sendToSilentStorage();
+
+  await cancelButton().click();
+  await expect.poll(() => removals.length).toBe(1);
+  await cross().click();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.element(page.getByText("Уроков: 1")).toBeVisible();
+
+  removals[0]!(204);
+  await expect.element(page.getByText("Уроков: 0")).toBeVisible();
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(onUploaded).not.toHaveBeenCalled();
+});
+
+it("opens the material when the server refuses the removal of accepted files", async () => {
+  const { removals, onUploaded } = await sendToSilentStorage();
+
+  await cancelButton().click();
+  await expect.poll(() => removals.length).toBe(1);
+  removals[0]!(409);
+
+  await expect.poll(() => onUploaded.mock.calls).toEqual([[MATERIAL_ID]]);
+});
+
+it("opens nothing when that refusal comes after the window is closed", async () => {
+  const { removals, onUploaded } = await sendToSilentStorage();
+
+  await cancelButton().click();
+  await expect.poll(() => removals.length).toBe(1);
+  await cancelButton().click();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  const refusal = removals[0]!(409);
+
+  // The answer is read, then one turn of the event loop passes it through to the window.
+  await expect.poll(() => refusal.bodyUsed).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(onUploaded).not.toHaveBeenCalled();
 });

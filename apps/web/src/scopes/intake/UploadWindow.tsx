@@ -43,7 +43,8 @@ interface Props {
   picked: Picked[];
   title: string;
   phase: Phase;
-  cancelling: boolean;
+  /** «Отмена» was pressed: nothing is sent again, and the window may always close. */
+  cancelled: boolean;
   /** Why the Material could not be deleted on «Отмена». */
   cancelError: string | null;
   /** Tells the Learner why a paste added nothing. */
@@ -63,19 +64,25 @@ interface Props {
   onSend: () => void;
   onRetry: () => void;
   onCancel: () => void;
-  /** Escape or the cross. */
+  /** The cross, or Escape and a click outside while no file is on its way. */
   onDismiss: () => void;
 }
 
 /** The "Загрузить материал" window: the files with a bar each, the title, the reason of a failure and the buttons. */
 export function UploadWindow(props: Props) {
-  const { picked, title, phase, cancelling, cancelError } = props;
+  const { picked, title, phase, cancelled, cancelError } = props;
   const titleId = useId();
-  const sending = phase.kind === "sending";
+  const sending = phase.kind === "sending" && !cancelled;
+  const failed = phase.kind === "failed" && !cancelled;
   const locked = phase.kind !== "idle";
   const recording = props.capture?.voice?.kind === "recording";
   const canSend = picked.some((p) => !p.problem) && !recording;
   const photoRef = useRef<HTMLInputElement>(null);
+
+  // Escape and a click outside happen by accident too easily to stop the files on their way.
+  const keepWhileSending = (e: Event) => {
+    if (sending) e.preventDefault();
+  };
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -85,9 +92,8 @@ export function UploadWindow(props: Props) {
   return (
     <Dialog
       open
-      // Escape or the cross closes it, but not while the files are on their way.
       onOpenChange={(open) => {
-        if (!open && !sending && !cancelling) props.onDismiss();
+        if (!open) props.onDismiss();
       }}
     >
       <DialogContent
@@ -96,6 +102,8 @@ export function UploadWindow(props: Props) {
         onDragOver={(e) => e.preventDefault()}
         onDrop={onDrop}
         onPaste={props.onPaste}
+        onEscapeKeyDown={keepWhileSending}
+        onInteractOutside={keepWhileSending}
       >
         <DialogHeader>
           <DialogTitle>Загрузить материал</DialogTitle>
@@ -200,20 +208,20 @@ export function UploadWindow(props: Props) {
             onChange={(e) => props.onTitle(e.target.value)}
           />
         </Field>
-        {phase.kind === "failed" && <Banner tone="error">{phase.reason}</Banner>}
+        {failed && <Banner tone="error">{phase.reason}</Banner>}
         {props.notice && <Banner tone="info">{props.notice}</Banner>}
         {cancelError && <Banner tone="error">{cancelError}</Banner>}
         <DialogFooter>
-          {phase.kind === "failed" ? (
+          {failed ? (
             <Button type="button" onClick={props.onRetry}>
               Повторить
             </Button>
           ) : (
-            <Button type="button" disabled={!canSend || sending} onClick={props.onSend}>
+            <Button type="button" disabled={!canSend || locked} onClick={props.onSend}>
               Отправить репетитору
             </Button>
           )}
-          <Button type="button" variant="outline" disabled={cancelling} onClick={props.onCancel}>
+          <Button type="button" variant="outline" onClick={props.onCancel}>
             Отмена
           </Button>
         </DialogFooter>
