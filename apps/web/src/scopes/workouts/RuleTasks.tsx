@@ -1,9 +1,11 @@
-// The tasks about a rule of «Учебник»: «Впиши форму», «Разложи по группам» and «Найди ошибку».
+// The tasks about a rule of «Учебник»: «Впиши форму», «Разложи по группам», «Найди ошибку» and
+// «Измени предложение».
 import { useId, useState } from "react";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import type {
+  ChangeTask,
   FindErrorTask,
   FormTask,
   SortTask,
@@ -15,6 +17,18 @@ export function Form({ task, script, ...props }: TaskProps<FormTask>) {
   return (
     <Typed {...props}>
       <Meaning text={script(task.cue)} />
+    </Typed>
+  );
+}
+
+/** The sentence, what to change in it, and a field for the new sentence. */
+export function Change({ task, script, ...props }: TaskProps<ChangeTask>) {
+  return (
+    <Typed {...props}>
+      <Meaning text={script(task.sentence)} />
+      <div className="flex justify-center">
+        <Badge variant="marker">{task.change}</Badge>
+      </div>
     </Typed>
   );
 }

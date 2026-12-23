@@ -1,6 +1,6 @@
-// The rule tasks of a session: «Впиши форму», «Разложи по группам» and «Найди ошибку». A model
-// writes them (rules.ts). Here are the code checks of a written task and the task the Learner gets
-// from a stored one. No database and no model here.
+// The rule tasks of a session: «Впиши форму», «Разложи по группам», «Найди ошибку» and «Измени
+// предложение». A model writes them (rules.ts). Here are the code checks of a written task and the
+// task the Learner gets from a stored one. No database and no model here.
 import type { CodeChecks } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { plainRussianViolations } from "../../shared/structured.ts";
 import { type BuiltTask, plain, shuffled, tokens } from "./tasks.ts";
@@ -17,6 +17,7 @@ export type RuleTaskBody = Help &
     | { kind: "form"; cue: string; answers: string[]; translation: string }
     | { kind: "sort"; groups: { name: string; words: string[] }[] }
     | { kind: "error"; wrong: string; right: string; translation: string }
+    | { kind: "change"; sentence: string; change: string; answers: string[]; translation: string }
   );
 
 /** A stored task of one rule. */
@@ -93,6 +94,23 @@ function errorPasses(body: RuleTaskBody & { kind: "error" }, language: string): 
   return place !== null && !holds(hint, tokens(right)[place]!, language);
 }
 
+function changePasses(body: RuleTaskBody & { kind: "change" }, language: string): boolean {
+  const { sentence, answers, hint } = body;
+  return (
+    fits(sentence, TARGET_LENGTH) &&
+    plain(sentence, language) !== "" &&
+    answers.length > 0 &&
+    answers.length <= ANSWERS &&
+    answers.every(
+      (a) =>
+        fits(a, TARGET_LENGTH) &&
+        plain(a, language) !== "" &&
+        plain(a, language) !== plain(sentence, language) &&
+        !holds(hint, a, language),
+    )
+  );
+}
+
 /** Whether a task written by the model passes the code checks. One that fails is not shown. */
 export function passesCodeChecks(
   body: RuleTaskBody,
@@ -103,12 +121,14 @@ export function passesCodeChecks(
     body.hint,
     body.explanation,
     ...(body.kind === "sort" ? [] : [body.translation]),
+    ...(body.kind === "change" ? [body.change] : []),
   ];
   if (!russian.every((text) => fits(text, RUSSIAN_LENGTH))) return false;
   const texts = russian.map((text) => ({ text, target: false }));
   if (plainRussianViolations(texts, checks).length > 0) return false;
   if (body.kind === "form") return formPasses(body, language);
   if (body.kind === "sort") return sortPasses(body, language);
+  if (body.kind === "change") return changePasses(body, language);
   return errorPasses(body, language);
 }
 
@@ -133,6 +153,15 @@ export function ruleTaskOf(
       ...built,
       rule,
       task: { kind: "form", number, cue: body.cue },
+      shown: [body.answers[0]!],
+      right: [body.translation],
+      accept: body.answers,
+    };
+  if (body.kind === "change")
+    return {
+      ...built,
+      rule,
+      task: { kind: "change", number, sentence: body.sentence, change: body.change },
       shown: [body.answers[0]!],
       right: [body.translation],
       accept: body.answers,

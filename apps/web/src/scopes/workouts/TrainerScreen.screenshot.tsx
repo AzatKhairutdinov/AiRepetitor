@@ -90,7 +90,19 @@ const SORT = {
   words: ["manta", "radiador", "sábana", "dormitorio"],
 };
 const ERROR = { kind: "error", number: 3, words: ["Me", "gusta", "las", "películas"] };
+const CHANGE = {
+  kind: "change",
+  number: 1,
+  sentence: "Me gusta la película.",
+  change: "много фильмов",
+};
 const RULE = { entryId: "e1", topicId: "t1" };
+/** An answer that nothing checked: the model gave no answer. */
+const UNCHECKED = {
+  correct: false,
+  rightAnswers: [],
+  reason: "Проверка ответа сейчас не работает. Ошибка не засчитана.",
+};
 /** A wrong answer to FORM and to SORT, and a right one to ERROR. */
 const RULED = [
   {
@@ -353,6 +365,28 @@ describe("a session with rule tasks", () => {
     await expect.element(page.getByText("Стоит перечитать")).toBeVisible();
   });
 
+  it("goes on by «Дальше» when nothing could check a changed sentence", async () => {
+    const sent = api({ tasks: [CHANGE, FORM], verdicts: [UNCHECKED] });
+    open();
+    await start();
+    const field = page.getByRole("textbox", { name: "Ваш ответ" });
+    await field.fill("Me gustan las pelis.");
+    await button("Проверить").click();
+    await expect.element(page.getByText(UNCHECKED.reason)).toBeVisible();
+    // It is no mistake: the answer is not struck through and there is no rule to read.
+    expect(getComputedStyle(field.element()).textDecorationLine).toBe("none");
+    await expect
+      .element(page.getByRole("link", { name: "Открыть правило" }))
+      .not.toBeInTheDocument();
+
+    await button("Дальше").click();
+    await expect.element(page.getByText("Впишите форму")).toBeVisible();
+    expect(sent.find((s) => s.call === "answer")!.body).toMatchObject({
+      number: 1,
+      text: "Me gustan las pelis.",
+    });
+  });
+
   it("waits for the preparation when there is no task before it", async () => {
     const sent = api({ tasks: [undefined as unknown as object, FORM] });
     open();
@@ -379,8 +413,9 @@ describe("a phone 360 px wide, with rule tasks", () => {
       tasks: [
         { ...SORT, number: 1, groups: ["der", "die", "das"], words: [word, "Stadt"] },
         { ...ERROR, number: 2, words: ["Die", word] },
+        { ...CHANGE, number: 3, sentence: word },
       ],
-      verdicts: [RULED[0]!, RULED[2]!],
+      verdicts: [RULED[0]!, RULED[2]!, UNCHECKED],
     });
     open();
     await start();
@@ -399,6 +434,13 @@ describe("a phone 360 px wide, with rule tasks", () => {
     await button("Дальше").click();
     await block(word).click();
     await expect.element(button("Дальше")).toBeVisible();
+    phoneFits();
+
+    await button("Дальше").click();
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill(word);
+    phoneFits();
+    await button("Проверить").click();
+    await expect.element(page.getByText(UNCHECKED.reason)).toBeVisible();
     phoneFits();
   });
 });
@@ -738,6 +780,27 @@ describe("pictures", () => {
     await expect.element(button("Дальше")).toBeVisible();
     await parkPointer();
     await matchScreen("trainer-error-right");
+  });
+
+  it("of «Измени предложение» on a phone", async () => {
+    await page.viewport(360, 800);
+    api({ tasks: [CHANGE] });
+    open();
+    await start();
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill("Me gustan las películas.");
+    await parkPointer();
+    await matchScreen("trainer-change-phone", undefined, 360);
+  });
+
+  it("of an answer that nothing checked", async () => {
+    api({ tasks: [CHANGE], verdicts: [UNCHECKED] });
+    open();
+    await start();
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill("Me gustan las pelis.");
+    await button("Проверить").click();
+    await expect.element(button("Дальше")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-unchecked");
   });
 
   const openBreak = async () => {

@@ -1,5 +1,5 @@
 // The HTTP API of «Тренажёр» with a real D1: the test runs inside workerd (apps/api/vitest.config.ts).
-// The models that write and check the rule tasks are faked.
+// The models that write and check the rule tasks, and that judge written answers, are faked.
 import { env as workerEnv } from "cloudflare:workers";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
@@ -32,7 +32,7 @@ import {
 } from "../../db/schema.ts";
 import app from "../../index.ts";
 import type { Env } from "../../shared/env.ts";
-import { TRAINER_NO_RULE_TASKS } from "../../shared/reasons.ts";
+import { TRAINER_NO_JUDGEMENT, TRAINER_NO_RULE_TASKS } from "../../shared/reasons.ts";
 
 const ORIGIN = "http://localhost";
 const MODELS = "https://models.test/v1";
@@ -647,7 +647,14 @@ interface Writing {
   form?: object[];
   sort?: object[];
   error?: object[];
+  change?: object[];
 }
+const CHANGE = {
+  sentence: "Me gusta la manta.",
+  change: "много пледов",
+  answers: ["Me gustan las mantas."],
+  translation: "Мне нравятся пледы.",
+};
 const WRITINGS: Record<string, Writing> = {
   "Глагол tener": {
     form: [form("tener · yo", "tengo"), form("tener · tú", "tienes")],
@@ -674,11 +681,12 @@ function ruleAnswer(task: WorkoutTask, activeSeconds: number, right = true): Ans
     const place = WRONG_AT[task.words.join(" ")]!;
     return { ...base, wrongWord: right ? place : place + 1 };
   }
+  if (task.kind === "change") return { ...base, text: right ? CHANGE.answers[0]! : "x" };
   throw new Error(`${task.kind} is not a rule task`);
 }
 
 interface ModelRequest {
-  role: "tutor" | "methodologist";
+  role: "tutor" | "methodologist" | "judge";
   system: string;
   user: string;
   maxTokens: number;
@@ -692,13 +700,20 @@ const models = {
   write: (title: string): Writing => WRITINGS[title]!,
   /** Whether the Methodologist passes a task, by its text. */
   passes: (_task: string) => true,
+  /** Whether the judge calls an answer right, by the request about it. */
+  right: (_request: string) => false,
 };
 
 function written(request: string) {
-  const out = { form: [] as object[], sort: [] as object[], error: [] as object[] };
+  const out = {
+    form: [] as object[],
+    sort: [] as object[],
+    error: [] as object[],
+    change: [] as object[],
+  };
   for (const [, number, title] of request.matchAll(/## Пункт (\d+)\. (.+?) \(тема/g)) {
     const tasks = models.write(title!);
-    for (const kind of ["form", "sort", "error"] as const)
+    for (const kind of RULE_KINDS)
       for (const task of tasks[kind] ?? [])
         out[kind].push({ rule: Number(number), ...HELP, ...task });
   }
@@ -720,10 +735,19 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
     messages: { content: string }[];
   };
   const [system, user] = body.messages.map((m) => m.content);
-  const role = system!.startsWith("# Методист") ? "methodologist" : "tutor";
+  const role = system!.startsWith("# Методист")
+    ? "methodologist"
+    : system!.startsWith("# Репетитор: проверка ответа")
+      ? "judge"
+      : "tutor";
   models.calls.push({ role, system: system!, user: user!, maxTokens: body.max_tokens });
   if (models.down) return new Response("unavailable", { status: 400 });
-  const answer = role === "tutor" ? written(user!) : reviewed(user!);
+  const answer =
+    role === "tutor"
+      ? written(user!)
+      : role === "judge"
+        ? { right: models.right(user!) }
+        : reviewed(user!);
   return Response.json({
     choices: [{ message: { content: JSON.stringify(answer) } }],
     usage: { prompt_tokens: 1000, completion_tokens: 500 },
@@ -764,15 +788,33 @@ const tasksOf = async (entryIds: string[]) => {
   return rows.filter((r) => entryIds.includes(r.entryId));
 };
 
-const RULE_KINDS = ["form", "sort", "error"];
+const RULE_KINDS = ["form", "sort", "error", "change"] as const;
+
+/** The models as a test finds them: they answer, pass each task and refuse each answer. */
+function resetModels() {
+  models.calls = [];
+  models.down = false;
+  models.write = (title) => WRITINGS[title]!;
+  models.passes = () => true;
+  models.right = () => false;
+}
+
+/** The calls to the judge of written answers. */
+const judgeCalls = () => models.calls.filter((c) => c.role === "judge");
+
+/** Leaves the session almost no money for the models. */
+const spend = (workoutId: string) =>
+  db().insert(workoutModelCall).values({
+    id: crypto.randomUUID(),
+    workoutId,
+    role: "tutor",
+    step: "writeRuleTasks",
+    model: "deepseek-ai/DeepSeek-V4.1-Flash",
+    costMicroUsd: 34_999,
+  });
 
 describe("«Потренировать правило»", () => {
-  beforeEach(() => {
-    models.calls = [];
-    models.down = false;
-    models.write = (title) => WRITINGS[title]!;
-    models.passes = () => true;
-  });
+  beforeEach(resetModels);
 
   it("gives word tasks first and rule tasks after the word steps", async () => {
     const learner = await ruleLearner();
@@ -941,5 +983,120 @@ describe("«Потренировать правило»", () => {
       .set({ dueAt: inDays(-1) })
       .where(eq(ruleProgress.entryId, answered));
     expect(await firstRule(await newSession(learner))).toBe(answered);
+  });
+});
+
+describe("a written answer that code refuses", () => {
+  beforeEach(resetModels);
+
+  /** A Learner without words whose two rules each have one «Измени предложение» task. */
+  async function changeLearner() {
+    models.write = () => ({ change: [CHANGE] });
+    const learner = await ruleLearner({ words: false });
+    const s = await newSession(learner);
+    await s.prepare();
+    models.calls = [];
+    return { learner, s };
+  }
+
+  it("gives «Измени предложение» tasks that passed the checks", async () => {
+    models.write = (title) =>
+      title === "Глагол tener"
+        ? // The second right answer is the sentence itself.
+          { change: [CHANGE, { ...CHANGE, answers: [CHANGE.sentence] }] }
+        : {};
+    const learner = await ruleLearner({ words: false });
+    const s = await newSession(learner);
+    await s.prepare();
+    expect(models.calls[1]!.user).toContain("Измени предложение");
+    expect((await tasksOf(learner.ids)).map((t) => t.kind)).toEqual(["change"]);
+    expect(await s.next(0)).toEqual({
+      kind: "change",
+      number: 1,
+      sentence: CHANGE.sentence,
+      change: CHANGE.change,
+    });
+  });
+
+  it("does not ask the model about an answer that code accepts", async () => {
+    const { s } = await changeLearner();
+    const task = (await s.next(0))!;
+    const given = { number: task.number, activeSeconds: 10, text: "me gustan las mantas" };
+    expect(await s.verdict(given)).toMatchObject({
+      correct: true,
+      rightAnswers: [{ word: CHANGE.answers[0], translation: CHANGE.translation }],
+    });
+    expect(models.calls).toEqual([]);
+  });
+
+  it("counts a changed sentence as the model judges it", async () => {
+    const { s } = await changeLearner();
+    models.right = (request) => request.includes("encantan");
+    const first = (await s.next(0))!;
+    const text = "Me encantan las mantas.";
+    const given = { number: first.number, activeSeconds: 10, text };
+    expect(await s.verdict(given)).toMatchObject({ correct: true });
+    expect(judgeCalls()).toHaveLength(1);
+    for (const part of [CHANGE.sentence, CHANGE.change, CHANGE.answers[0]!, text])
+      expect(judgeCalls()[0]!.user).toContain(part);
+    expect((await callsOf(s.id)).filter((c) => c.step === "judgeAnswer")).toHaveLength(1);
+
+    const second = (await s.next(20))!;
+    expect(await s.verdict(ruleAnswer(second, 30, false))).toMatchObject({
+      correct: false,
+      again: true,
+    });
+  });
+
+  it("asks the model about a refused «Напиши слово», and about no other word exercise", async () => {
+    const { next, verdict, id } = await session();
+    const built = (await next(155))!;
+    expect(built.kind).toBe("letters");
+    await verdict(answerTo(built, 160, false));
+    expect(models.calls).toEqual([]);
+
+    models.right = () => true;
+    const task = (await next(320))!;
+    if (task.kind !== "write") throw new Error(`Got ${task.kind}`);
+    const given = { number: task.number, activeSeconds: 330, text: "una cosa así" };
+    expect(await verdict(given)).toMatchObject({ correct: true });
+    expect(judgeCalls()).toHaveLength(1);
+    expect(judgeCalls()[0]!.user).toContain(task.translation);
+    expect((await callsOf(id)).map((c) => c.step)).toEqual(["judgeAnswer"]);
+  });
+
+  it("counts no mistake when the model does not answer", async () => {
+    const { learner, s } = await changeLearner();
+    models.down = true;
+    const task = (await s.next(0))!;
+    const given = ruleAnswer(task, 10, false);
+    const unjudged = { correct: false, rightAnswers: [], reason: TRAINER_NO_JUDGEMENT };
+    expect(await s.verdict(given)).toEqual(unjudged);
+    // The same answer sent again asks nothing.
+    expect(await s.verdict(given)).toEqual(unjudged);
+    expect(judgeCalls()).toHaveLength(1);
+    expect(
+      await db().select().from(workoutAnswer).where(eq(workoutAnswer.workoutId, s.id)),
+    ).toEqual([]);
+    const progress = await db().select().from(ruleProgress);
+    expect(progress.filter((p) => learner.ids.includes(p.entryId))).toEqual([]);
+    // «Дальше» brings the next task.
+    expect(await s.next(20)).toMatchObject({ kind: "change", number: 2 });
+  });
+
+  it("is judged by code only when the session has no money left", async () => {
+    const { learner, s } = await changeLearner();
+    const task = (await s.next(0))!;
+    await spend(s.id);
+    const verdict = await s.verdict(ruleAnswer(task, 10, false));
+    expect(verdict).toMatchObject({ correct: false, again: true });
+    expect(verdict.reason).toBeUndefined();
+    expect(models.calls).toEqual([]);
+
+    // A session at the limit does not start an exercise that only the model can check fairly.
+    const spent = await newSession(learner);
+    await spend(spent.id);
+    expect(await spent.next(0)).toBeUndefined();
+    expect((await (await newSession(learner)).next(0))!.kind).toBe("change");
   });
 });

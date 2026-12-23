@@ -18,7 +18,7 @@ export interface AnswerRequest {
   isTrue?: boolean;
   /**
      * What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
-     * «Собери предложение», the form of «Впиши форму».
+     * «Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение».
      * @maxLength 1000
      */
   text?: string;
@@ -69,10 +69,16 @@ export interface AnswerVerdict {
   correct: boolean;
   /**
      * The words of the task with their right translations; for «Собери предложение», the sentence. For
-     * «Впиши форму», the form; for «Найди ошибку», the right sentence; for «Разложи по группам», each
-     * word with its group as the translation.
+     * «Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for
+     * «Разложи по группам», each word with its group as the translation. Empty when nothing checked the
+     * answer.
      */
   rightAnswers: RightAnswer[];
+  /**
+     * Why nothing checked the answer: the AI model did not answer. Then `correct` is false, and nothing
+     * counts: no mistake, no level, no date.
+     */
+  reason?: string;
   /** The rule of the task; absent for a task about words. */
   rule?: TaskRule;
   /** Why the answer is wrong. */
@@ -111,6 +117,24 @@ export interface BadRequestError {
 export interface CellSegment {
   text: TargetText;
   changed: boolean;
+}
+
+export type ChangeTaskKind = typeof ChangeTaskKind[keyof typeof ChangeTaskKind];
+
+
+export const ChangeTaskKind = {
+  change: 'change',
+} as const;
+
+/**
+ * «Измени предложение»: the Learner writes a sentence again with one change, by a rule of the Textbook.
+ */
+export interface ChangeTask {
+  kind: ChangeTaskKind;
+  number: number;
+  sentence: TargetText;
+  /** What to change, in Russian: «много фильмов». */
+  change: string;
 }
 
 export type ChoiceTaskKind = typeof ChoiceTaskKind[keyof typeof ChoiceTaskKind];
@@ -569,7 +593,7 @@ export interface LettersTask {
 
 /**
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
- * (writeRuleTasks, reviewRuleTasks). Every call is recorded under one of these.
+ * (writeRuleTasks, reviewRuleTasks, judgeAnswer). Every call is recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -593,6 +617,7 @@ export const ModelStep = {
   moveWords: 'moveWords',
   writeRuleTasks: 'writeRuleTasks',
   reviewRuleTasks: 'reviewRuleTasks',
+  judgeAnswer: 'judgeAnswer',
 } as const;
 
 /**
@@ -814,7 +839,7 @@ export interface SortTask {
   words: TargetText[];
 }
 
-export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | LettersTask | GapTask | SentenceTask | WriteTask | FormTask | SortTask | FindErrorTask;
+export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | LettersTask | GapTask | SentenceTask | WriteTask | FormTask | SortTask | FindErrorTask | ChangeTask;
 
 export interface NextTask {
   /** The task to do now; absent when the session has ended. */

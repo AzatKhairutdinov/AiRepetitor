@@ -65,3 +65,6 @@ export const TRAINER_NO_RULE_TASKS =
 
 /** The answer came for a task that is not the current one, e.g. from another tab. */
 export const TASK_CHANGED = "Это задание уже сменилось.";
+
+/** The model did not answer, and code alone cannot say that the answer is wrong. */
+export const TRAINER_NO_JUDGEMENT = "Проверка ответа сейчас не работает. Ошибка не засчитана.";
