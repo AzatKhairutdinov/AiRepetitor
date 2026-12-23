@@ -44,6 +44,7 @@ import {
   unseenEntries,
   viewStatements,
 } from "./textbook.ts";
+import { shortenedExamples } from "./dictionary.ts";
 import {
   METHODOLOGIST_MAX_TOKENS,
   ask,
@@ -247,6 +248,15 @@ export interface EditReviewInput {
   violations: readonly string[];
 }
 
+/**
+ * Tells the Methodologist which word examples the Code Check let through with the middle of a
+ * sentence left out. It is in code: the Edition of an old Material has no such instruction.
+ */
+const shortenedNote = (examples: readonly string[]) =>
+  examples.length
+    ? `Примеры слов, сокращённые из предложения Конспекта: ${examples.map((x) => `«${x}»`).join(", ")}. Это не «добавлено», если фраза законченная и смысл тот же. Если фраза незаконченная или смысл другой, это «факт».`
+    : "";
+
 /** The messages of the edit review. */
 export function editReviewMessages(input: EditReviewInput): ChatMessage[] {
   return [
@@ -257,6 +267,7 @@ export function editReviewMessages(input: EditReviewInput): ChatMessage[] {
         input.violations.length
           ? `Нарушения Проверок кодом, которые остались:\n${input.violations.join("\n")}`
           : "",
+        shortenedNote(shortenedExamples(input.edit, input.digest)),
         `# Конспект нового материала\n\n${digestText(input.digest)}`,
         previousDigestBlock(input.previous),
         `# Пункты до правки\n\n${entriesBefore(input.view, input.edit, input.materialId)}`,
