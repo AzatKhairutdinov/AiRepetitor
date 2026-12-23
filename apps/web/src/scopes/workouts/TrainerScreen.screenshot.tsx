@@ -169,6 +169,18 @@ function api({
 
 const button = (name: RegExp | string) => page.getByRole("button", { name });
 const start = () => button(/^10 минут/).click();
+/**
+ * A session with the first of these tasks on the screen. A test opens the task it is about and does
+ * not walk to it: a long walk runs out of the time of its test on a busy computer.
+ */
+async function session(replies: Parameters<typeof api>[0]) {
+  const sent = api(replies);
+  open();
+  await start();
+  return sent;
+}
+const answers = (sent: ReturnType<typeof api>) =>
+  sent.filter((s) => s.call === "answer").map((s) => s.body);
 /** A letter or a word of a task, by its whole name. */
 const block = (name: string) => page.getByRole("button", { name, exact: true });
 const phoneFits = () => expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
@@ -184,31 +196,37 @@ async function timed(minutes: number, tasks: object[]) {
 const pass = (minutes: number) => void vi.advanceTimersByTime(minutes * 60_000);
 
 describe("a session", () => {
-  it("gives a task, checks the answer, goes on and shows the result", async () => {
-    const sent = api();
-    open();
-    await start();
+  it("checks an answer and goes on to the next task", async () => {
+    const sent = await session({ tasks: [CHOICE, PAIRS] });
     await expect.element(page.getByText("Выберите перевод")).toBeVisible();
 
     await button(/^простыня/).click();
     await expect.element(page.getByText("Правильно: la manta — одеяло")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 1, choice: "простыня" }]);
 
     await button("Дальше").click();
     await expect.element(page.getByText("Найдите пары")).toBeVisible();
+  });
+
+  it("sends the pairs with the last one", async () => {
+    const sent = await session({ tasks: [PAIRS], verdicts: [VERDICTS[1]!] });
     for (const name of [/^la manta/, /^одеяло/, /^простыня/, /^la sábana/])
       await button(name).click();
     await button(/^la almohada/).click();
     await button(/^подушка/).click();
     await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
-    expect(sent.filter((s) => s.call === "answer").map((s) => s.body)).toMatchObject([
-      { number: 1, choice: "простыня" },
-      { number: 2, pairs: ["одеяло", "простыня", "подушка"] },
-    ]);
+    expect(answers(sent)).toMatchObject([{ number: 2, pairs: ["одеяло", "простыня", "подушка"] }]);
+  });
 
+  it("shows the result when no task is left, and starts again", async () => {
+    const sent = await session({ tasks: [CHOICE], reread: ["Дом"] });
+    await button(/^простыня/).click();
     // No task left: the time is over.
     await button("Дальше").click();
     await expect.element(page.getByRole("heading", { name: "Готово" })).toBeVisible();
     await expect.element(page.getByText("2 задания за 1 минуту.", { exact: false })).toBeVisible();
+    await expect.element(page.getByText("1 слово вы теперь пишете сами.")).toBeVisible();
+    await expect.element(page.getByText("Стоит перечитать")).toBeVisible();
 
     await button("Ещё 10 минут").click();
     await expect
@@ -216,39 +234,38 @@ describe("a session", () => {
       .toEqual([{ minutes: 10 }, { minutes: 10 }]);
   });
 
-  it("builds a word and a sentence, fills a gap and writes a word", async () => {
-    const sent = api({ tasks: [LETTERS, GAP, SENTENCE, WRITE], verdicts: BUILT });
-    open();
-    await start();
+  it("builds a word from its letters", async () => {
+    const sent = await session({ tasks: [LETTERS], verdicts: [BUILT[0]!] });
     // A letter goes back by a tap on it in the answer.
     await block("o").click();
     await page.getByRole("group", { name: "Ваш ответ" }).getByRole("button").click();
     for (const letter of ["g", "a", "t", "o"]) await block(letter).click();
     await button("Проверить").click();
     await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 1, text: "gato" }]);
+  });
 
-    await button("Дальше").click();
+  it("fills a gap", async () => {
+    const sent = await session({ tasks: [GAP], verdicts: [BUILT[1]!] });
     await block("como").click();
     await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 2, choice: "como" }]);
+  });
 
-    await button("Дальше").click();
+  it("builds a sentence from words", async () => {
+    const sent = await session({ tasks: [SENTENCE], verdicts: [BUILT[2]!] });
     for (const word of ["Yo", "como", "el", "pan"]) await block(word).click();
     await button("Проверить").click();
     await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 3, text: "Yo como el pan" }]);
+  });
 
-    await button("Дальше").click();
+  it("writes a word", async () => {
+    const sent = await session({ tasks: [WRITE], verdicts: [BUILT[3]!] });
     await page.getByRole("textbox", { name: "Ваш ответ" }).fill("la almohada");
     await button("Проверить").click();
     await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
-    expect(sent.filter((s) => s.call === "answer").map((s) => s.body)).toMatchObject([
-      { number: 1, text: "gato" },
-      { number: 2, choice: "como" },
-      { number: 3, text: "Yo como el pan" },
-      { number: 4, text: "la almohada" },
-    ]);
-
-    await button("Дальше").click();
-    await expect.element(page.getByText("1 слово вы теперь пишете сами.")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 4, text: "la almohada" }]);
   });
 
   it("shows a hint, then the answer on request", async () => {
@@ -325,10 +342,8 @@ describe("a session", () => {
 });
 
 describe("a session with rule tasks", () => {
-  it("sends each answer and opens the rule after a wrong one", async () => {
-    const sent = api({ tasks: [FORM, SORT, ERROR], verdicts: RULED, reread: ["Дом"] });
-    open();
-    await start();
+  it("opens the rule after a wrong form", async () => {
+    const sent = await session({ tasks: [FORM], verdicts: [RULED[0]!] });
     await page.getByRole("textbox", { name: "Ваш ответ" }).fill("tiene");
     await button("Проверить").click();
     const link = page.getByRole("link", { name: "Открыть правило" });
@@ -341,28 +356,27 @@ describe("a session with rule tasks", () => {
     expect(link.element().getBoundingClientRect().height).toBe(
       button("Дальше").element().getBoundingClientRect().height,
     );
+    expect(answers(sent)).toMatchObject([{ number: 1, text: "tiene" }]);
+  });
 
-    await button("Дальше").click();
+  it("sends the group of each word", async () => {
+    const sent = await session({ tasks: [SORT], verdicts: [RULED[1]!] });
     for (const group of ["la", "el", "el", "el"]) await block(group).click();
     // A group is one button, with its words inside.
     expect(block("la").element().textContent).toBe("lamanta");
     expect(block("el").element().textContent).toBe("elradiadorsábanadormitorio");
     await expect.element(page.getByText("sábana — la")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 2, groups: ["la", "el", "el", "el"] }]);
+  });
 
-    await button("Дальше").click();
+  it("sends the wrong word, with no link to the rule after a right answer", async () => {
+    const sent = await session({ tasks: [ERROR], verdicts: [RULED[2]!] });
     await block("gusta").click();
     await expect.element(page.getByText("Me gustan las películas.")).toBeVisible();
-    await expect.element(link).not.toBeInTheDocument();
-    expect(sent.filter((s) => s.call === "answer").map((s) => s.body)).toMatchObject([
-      { number: 1, text: "tiene" },
-      { number: 2, groups: ["la", "el", "el", "el"] },
-      { number: 3, wrongWord: 1 },
-    ]);
-    // The preparation is asked for once, at the start.
-    expect(sent.filter((s) => s.call === "rules")).toHaveLength(1);
-
-    await button("Дальше").click();
-    await expect.element(page.getByText("Стоит перечитать")).toBeVisible();
+    await expect
+      .element(page.getByRole("link", { name: "Открыть правило" }))
+      .not.toBeInTheDocument();
+    expect(answers(sent)).toMatchObject([{ number: 3, wrongWord: 1 }]);
   });
 
   it("goes on by «Дальше» when nothing could check a changed sentence", async () => {
@@ -385,6 +399,8 @@ describe("a session with rule tasks", () => {
       number: 1,
       text: "Me gustan las pelis.",
     });
+    // The preparation is asked for once, at the start.
+    expect(sent.filter((s) => s.call === "rules")).toHaveLength(1);
   });
 
   it("waits for the preparation when there is no task before it", async () => {
@@ -406,19 +422,15 @@ describe("a session with rule tasks", () => {
 });
 
 describe("a phone 360 px wide, with rule tasks", () => {
-  it("has no sideways scroll", async () => {
+  // A long German word, which has no place to break.
+  const word = "Aufenthaltsgenehmigungsbehörde";
+
+  it("has no sideways scroll in «Разложи по группам»", async () => {
     await page.viewport(360, 800);
-    const word = "Aufenthaltsgenehmigungsbehörde";
-    api({
-      tasks: [
-        { ...SORT, number: 1, groups: ["der", "die", "das"], words: [word, "Stadt"] },
-        { ...ERROR, number: 2, words: ["Die", word] },
-        { ...CHANGE, number: 3, sentence: word },
-      ],
-      verdicts: [RULED[0]!, RULED[2]!, UNCHECKED],
+    await session({
+      tasks: [{ ...SORT, number: 1, groups: ["der", "die", "das"], words: [word, "Stadt"] }],
+      verdicts: [RULED[0]!],
     });
-    open();
-    await start();
     await expect.element(block("die")).toBeVisible();
     phoneFits();
     await block("der").click();
@@ -430,13 +442,22 @@ describe("a phone 360 px wide, with rule tasks", () => {
     // «Открыть правило» and «Дальше» stand under the verdict.
     await expect.element(page.getByRole("link", { name: "Открыть правило" })).toBeVisible();
     phoneFits();
+  });
 
-    await button("Дальше").click();
+  it("has no sideways scroll in «Найди ошибку»", async () => {
+    await page.viewport(360, 800);
+    await session({
+      tasks: [{ ...ERROR, number: 2, words: ["Die", word] }],
+      verdicts: [RULED[2]!],
+    });
     await block(word).click();
     await expect.element(button("Дальше")).toBeVisible();
     phoneFits();
+  });
 
-    await button("Дальше").click();
+  it("has no sideways scroll in «Измени предложение»", async () => {
+    await page.viewport(360, 800);
+    await session({ tasks: [{ ...CHANGE, number: 3, sentence: word }], verdicts: [UNCHECKED] });
     await page.getByRole("textbox", { name: "Ваш ответ" }).fill(word);
     phoneFits();
     await button("Проверить").click();
@@ -541,9 +562,9 @@ describe("a phone 360 px wide, with long words to build and write", () => {
 describe("the break of a session", () => {
   afterEach(() => void vi.useRealTimers());
 
-  it("comes once in 60 minutes, after the current task, and its time does not count", async () => {
+  it("comes in 60 minutes after the current task", async () => {
     await page.viewport(360, 800);
-    const sent = await timed(60, [CHOICE, PAIRS, WRITE]);
+    await timed(60, [CHOICE, PAIRS]);
     pass(30);
     // The task on the screen stays until the Learner goes on.
     await expect.element(page.getByText("30 из 60 мин")).toBeVisible();
@@ -552,14 +573,20 @@ describe("the break of a session", () => {
     await expect.element(page.getByRole("heading", { name: "Перерыв" })).toBeVisible();
     phoneFits();
 
-    pass(10);
     await button("Продолжить").click();
     await expect.element(page.getByText("Найдите пары")).toBeVisible();
-    for (const name of [/^la manta/, /^одеяло/, /^la sábana/, /^простыня/]) {
-      await button(name).click();
-    }
-    await button(/^la almohada/).click();
-    await button(/^подушка/).click();
+  });
+
+  it("comes once, and its time does not count", async () => {
+    const sent = await timed(60, [CHOICE, GAP, WRITE]);
+    pass(30);
+    await button(/^простыня/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByRole("heading", { name: "Перерыв" })).toBeVisible();
+    pass(10);
+    await button("Продолжить").click();
+
+    await block("como").click();
     await button("Дальше").click();
     await expect.element(page.getByText("Напишите слово")).toBeVisible();
     // The ten minutes of the break are not in the time the server gets.
