@@ -3,8 +3,8 @@ import type {
   AnswerRequest,
   WorkoutTask,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { explanation, hint } from "./hints.ts";
-import type { BuiltTask, Word } from "./tasks.ts";
+import { explanation, hint, sharesBeginning } from "./hints.ts";
+import type { BuiltTask, Sentence, Word } from "./tasks.ts";
 
 const WORDS: Word[] = [
   {
@@ -68,27 +68,73 @@ const SENTENCE = about(
 );
 const WRITE = about({ kind: "write", number: 1, translation: "одеяло" }, { accept: ["la manta"] });
 
-const lines = (task: BuiltTask, words = WORDS) =>
-  hint(task, words, "es").map((n) => [n.text, n.target].filter(Boolean).join(" "));
+const lines = (task: BuiltTask, words = WORDS, stored: string[] = []) => {
+  const sentences = stored.map((sentence): Sentence => ({ sentence, translation: "" }));
+  return hint(task, words, "es", sentences).map((n) =>
+    [n.text, n.target].filter(Boolean).join(" "),
+  );
+};
 const why = (task: BuiltTask, answer: Partial<AnswerRequest>) =>
   explanation(task, { number: 1, activeSeconds: 0, ...answer }, WORDS, "es").map((n) =>
     [n.text, n.target].filter(Boolean).join(" "),
   );
 
+const TOPIC = "Это слово из темы «Дом».";
+const BLANKED = "Слово в предложении: La ___ es suave.";
+/** The first word without its example. */
+const NO_EXAMPLE: Word[] = [{ ...WORDS[0]!, example: undefined }];
+
 describe("«Подсказка»", () => {
-  it("fits the question", () => {
-    expect(lines(CHOICE)).toEqual(["Слово в предложении: La manta es suave."]);
-    expect(lines(CHOICE, [{ ...WORDS[0]!, example: undefined }])).toEqual([
-      "Это слово из темы «Дом».",
+  it("shows a sentence with a blank in place of the word, else the topic", () => {
+    expect(lines(PAIRS)).toEqual([BLANKED]);
+    expect(lines(PAIRS, NO_EXAMPLE)).toEqual([TOPIC]);
+    expect(lines(LETTERS)).toEqual([BLANKED, "Артикль: la"]);
+    expect(lines(LETTERS, NO_EXAMPLE)).toEqual([TOPIC, "Артикль: la"]);
+    expect(lines(WRITE)).toEqual([BLANKED, "Артикль: la"]);
+    expect(lines(WRITE, NO_EXAMPLE, ["Manta nueva, manta suave."])).toEqual([
+      "Слово в предложении: ___ nueva, ___ suave.",
+      "Артикль: la",
     ]);
-    expect(lines(PAIRS)).toEqual(["Одна пара уже есть: «одеяло» — это la manta"]);
-    expect(lines(LETTERS)).toEqual(["Первая буква: m", "Артикль: la"]);
-    expect(lines(gap("Одеяло мягкое."))).toEqual(["Пропущено слово со значением «одеяло»."]);
-    expect(lines(gap("одеяло"))).toEqual(["Первая буква: m"]);
-    expect(lines(SENTENCE)).toEqual(["Предложение начинается так: La"]);
-    expect(lines(WRITE)).toEqual(["Первая буква: m", "Букв в слове: 5.", "Артикль: la"]);
     expect(lines({ ...WRITE, wordIds: ["3"] })).toContain("Предлог: con");
-    expect(lines(CHOICE, [])).toEqual(["Для этого задания подсказки нет. Можно открыть ответ."]);
+  });
+
+  it("does not show the sentence on the screen", () => {
+    expect(lines(gap("Одеяло мягкое."))).toEqual([TOPIC]);
+    expect(lines(gap("одеяло"), WORDS, ["la manta es suave", "Mi manta es roja."])).toEqual([
+      "Слово в предложении: Mi ___ es roja.",
+    ]);
+  });
+
+  it("shows no sentence without the word or with a word that begins like it", () => {
+    expect(lines(PAIRS, NO_EXAMPLE, ["Las mantas son suaves."])).toEqual([TOPIC]);
+    const sentences = ["La manta y las mantas.", "La manta es roja."];
+    expect(lines(PAIRS, NO_EXAMPLE, sentences)).toEqual(["Слово в предложении: La ___ es roja."]);
+  });
+
+  it("gives the topic for a sentence to build", () => {
+    expect(lines(SENTENCE, WORDS, ["Mi manta es roja."])).toEqual([TOPIC]);
+  });
+
+  it("keeps the example as it is when the word is on the screen", () => {
+    expect(lines(CHOICE)).toEqual(["Слово в предложении: La manta es suave."]);
+    expect(lines(TRUE, NO_EXAMPLE)).toEqual([TOPIC]);
+  });
+
+  it("says that there is no hint when the word is gone", () => {
+    for (const task of [CHOICE, PAIRS, SENTENCE, WRITE])
+      expect(lines(task, [])).toEqual(["Для этого задания подсказки нет. Можно открыть ответ."]);
+  });
+});
+
+describe("a word with the same beginning", () => {
+  it("has 4 letters of the word or more, and half of it or more", () => {
+    expect(sharesBeginning("Soñamos mucho.", "soñar", "es")).toBe(true);
+    expect(sharesBeginning("Es un sol.", "soles", "es")).toBe(false);
+    expect(sharesBeginning("La mano.", "manta", "es")).toBe(false);
+    expect(sharesBeginning("Una cosa extraordinaria.", "extraterrestre", "es")).toBe(false);
+    expect(sharesBeginning("Gli amici dell’amica.", "amico", "it")).toBe(true);
+    expect(sharesBeginning("Воде нема.", "vodica", "sr")).toBe(false);
+    expect(sharesBeginning("Водицу пијем.", "vodica", "sr")).toBe(true);
   });
 });
 
