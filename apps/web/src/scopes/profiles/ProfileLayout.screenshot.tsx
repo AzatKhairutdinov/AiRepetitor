@@ -45,7 +45,7 @@ it("opens the lesson last opened on this device", async () => {
   home();
   await page.getByRole("button", { name: "Конспекты" }).click();
   await expect
-    .element(page.getByRole("link", { name: /обрабатывается/ }))
+    .element(page.getByRole("link", { name: /идёт обработка/ }))
     .toHaveAttribute("aria-current", "page");
 });
 

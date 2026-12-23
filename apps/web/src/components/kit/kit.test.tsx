@@ -486,18 +486,32 @@ describe("TopMenu", () => {
     expect(link(out, "/profiles/p1/materials/m2")).toContain('aria-current="page"');
   });
 
-  it("shows a ready lesson's number of topics, else its status, and no number of mistakes", () => {
-    const out = draw({ defaultList: "lessons" });
-    const rows = [...out.matchAll(/<a[^>]*href="[^"]*materials[^"]*"[^>]*>(.*?)<\/a>/g)].map((m) =>
+  /** The texts of each lesson's row in the list of «Конспекты». */
+  const lessonRows = (out: string) =>
+    [...out.matchAll(/<a[^>]*href="[^"]*materials[^"]*"[^>]*>(.*?)<\/a>/g)].map((m) =>
       m[1]!
         .replace(/<[^>]*>/g, "|")
         .split("|")
         .filter(Boolean),
     );
-    expect(rows).toEqual([
-      ["Артикли", "обрабатывается"],
+
+  it("shows a ready lesson's number of topics, else its status, and no number of mistakes", () => {
+    const out = draw({ defaultList: "lessons" });
+    expect(lessonRows(out)).toEqual([
+      ["Артикли", "идёт обработка"],
       ["Past Simple", "3 темы"],
       ["Времена", "ошибка"],
+    ]);
+  });
+
+  it("shows one label while a sent lesson is not ready, and «загружается» before that", () => {
+    const statuses = ["uploading", "uploaded", "queued", "processing"] as const;
+    const lessons = statuses.map((status) => ({ ...lesson(status, status), status }));
+    expect(lessonRows(draw({ defaultList: "lessons", lessons }))).toEqual([
+      ["uploading", "загружается"],
+      ["uploaded", "идёт обработка"],
+      ["queued", "идёт обработка"],
+      ["processing", "идёт обработка"],
     ]);
   });
 
