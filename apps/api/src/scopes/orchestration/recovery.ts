@@ -113,11 +113,15 @@ async function readingNotTaken(
   if (reading === "unfinished") return false;
   if (reading === "missing") return minutesSince(await lastProgress(env, row)) >= UNDRIVEN_MINUTES;
   const [ended] = await drizzle(env.DB)
-    .select({ at: max(flowTransition.at) })
+    .select({
+      at: max(flowTransition.at),
+      // The database stamps the transition, so its clock tells the age.
+      now: sql<number>`cast(unixepoch('subsecond') * 1000 as integer)`,
+    })
     .from(flowTransition)
     .where(and(eq(flowTransition.materialId, row.id), eq(flowTransition.sourceId, sourceId)));
   const since = Math.max(row.flow?.updatedAt.getTime() ?? 0, ended?.at?.getTime() ?? 0);
-  return minutesSince(since) >= UNDRIVEN_MINUTES;
+  return ended !== undefined && ended.now - since >= UNDRIVEN_MINUTES * 60_000;
 }
 
 /**
