@@ -73,9 +73,9 @@ const plan = (minutes: WorkoutMinutes, each: number[]) => ({
 
 /** The minutes of each step. «Посмотреть итог» is the result screen. */
 const PLANS: TrainerStart["plans"] = [
-  plan(10, [2, 2, 3, 2, 1]),
-  plan(30, [4, 7, 9, 8, 2]),
-  plan(60, [6, 14, 18, 17, 5]),
+  plan(10, [1, 2, 2, 4, 1]),
+  plan(30, [4, 6, 7, 11, 2]),
+  plan(60, [5, 12, 16, 22, 5]),
 ];
 
 const WORD_STEPS: readonly Step[] = ["recallWords", "buildPhrase", "writeFromMemory"];
@@ -315,12 +315,38 @@ const ENOUGH_TASKS = 2;
 const RULES_PER_SESSION = { min: 2, max: 5 };
 /** Minutes of rule tasks that one rule fills. */
 const MINUTES_PER_RULE = 3;
+/** The stored tasks that fill one minute of rule time. */
+const TASKS_PER_RULE_MINUTE = 3;
+/** The most tasks the Tutor writes about one rule (content/tutor/exercises.md). */
+const TASKS_WRITTEN_PER_RULE = 3;
 
 /**
- * Writes the rule tasks the session still lacks: for its first rules that have too few stored ones.
- * The session asks for this once, as it starts, and word tasks go on meanwhile. A failure leaves
- * the session with the tasks it has; a reason comes back only when it has no task at all. Null when
- * the session is not this Learner's.
+ * The rules that bring the stored tasks up to the rule time, beside the ones already `taken`: those
+ * with the fewest stored tasks first, while one request has room for them.
+ */
+function moreRules(
+  rules: readonly Rule[],
+  taken: readonly Rule[],
+  tasksOf: (rule: Rule) => number,
+  minutes: number,
+): Rule[] {
+  const stored = rules.reduce((sum, r) => sum + tasksOf(r), 0);
+  const short = minutes * TASKS_PER_RULE_MINUTE - stored - taken.length * TASKS_WRITTEN_PER_RULE;
+  const room = RULES_PER_SESSION.max - taken.length;
+  const count = Math.max(0, Math.min(room, Math.ceil(short / TASKS_WRITTEN_PER_RULE)));
+  // The sort is stable: rules with as many tasks stay in the order of the session.
+  return rules
+    .filter((r) => !taken.includes(r))
+    .sort((a, b) => tasksOf(a) - tasksOf(b))
+    .slice(0, count);
+}
+
+/**
+ * Writes the rule tasks the session still lacks, with one request: for its first rules that have too
+ * few stored ones. A Learner with words also gets tasks for more rules, or new ones for the same
+ * rules, while all stored tasks are short for the rule time. The session asks for this once, as it
+ * starts, and word tasks go on meanwhile. A failure leaves the session with the tasks it has; a
+ * reason comes back only when it has no task at all. Null when the session is not this Learner's.
  */
 export async function prepareRules(
   env: Env,
@@ -340,9 +366,9 @@ export async function prepareRules(
     Math.max(RULES_PER_SESSION.min, Math.ceil(minutes / MINUTES_PER_RULE)),
   );
   const stored = await storedRuleTasks(env, d, row.profileId, rules, row.language);
-  const lacking = rules
-    .slice(0, count)
-    .filter((r) => (stored.get(r.id)?.length ?? 0) < ENOUGH_TASKS);
+  const tasksOf = (rule: Rule) => stored.get(rule.id)?.length ?? 0;
+  const lacking = rules.slice(0, count).filter((r) => tasksOf(r) < ENOUGH_TASKS);
+  if (hasWords) lacking.push(...moreRules(rules, lacking, tasksOf, minutes));
   if (lacking.length > 0) {
     try {
       await writeRuleTasks(env, row.id, row.language, lacking);

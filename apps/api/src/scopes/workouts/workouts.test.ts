@@ -15,6 +15,7 @@ import type {
   Profile,
   TrainerStart,
   Workout,
+  WorkoutMinutes,
   WorkoutResult,
   WorkoutTask,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
@@ -162,8 +163,11 @@ async function session(
 }
 
 /** Another session of the same Profile, as the Learner starts it later. */
-async function newSession({ call, base }: { call: Call; base: string }) {
-  const { id } = (await (await call(`${base}/workouts`, { minutes: 10 })).json()) as Workout;
+async function newSession(
+  { call, base }: { call: Call; base: string },
+  minutes: WorkoutMinutes = 10,
+) {
+  const { id } = (await (await call(`${base}/workouts`, { minutes })).json()) as Workout;
   const at = `${base}/workouts/${id}`;
   const prepare = async () => (await call(`${at}/rules`, {})).json<Preparation>();
   const next = async (activeSeconds: number) => {
@@ -247,6 +251,11 @@ describe("«Тренажёр»", () => {
     expect(empty.plans.map((p) => p.minutes)).toEqual([10, 30, 60]);
     for (const p of empty.plans)
       expect(p.steps.reduce((sum, s) => sum + s.minutes, 0)).toBe(p.minutes);
+    expect(empty.plans.map((p) => p.steps.map((s) => s.minutes))).toEqual([
+      [1, 2, 2, 4, 1],
+      [4, 6, 7, 11, 2],
+      [5, 12, 16, 22, 5],
+    ]);
 
     const refused = await call(`${base}/workouts`, { minutes: 10 });
     expect(refused.status).toBe(409);
@@ -268,12 +277,12 @@ describe("«Тренажёр»", () => {
       await answer(answerTo(task, seconds));
       return task.kind;
     };
-    // 10 minutes: 9 for tasks, shared as 2, 2 and 3.
+    // 10 minutes: 9 for tasks, shared as 1, 2 and 2.
     expect(CHOOSE).toContain(await at(0));
-    expect(CHOOSE).toContain(await at(154));
-    expect(await at(155)).toBe("letters");
-    expect(await at(308)).toBe("letters");
-    expect(await at(309)).toBe("write");
+    expect(CHOOSE).toContain(await at(107));
+    expect(await at(108)).toBe("letters");
+    expect(await at(323)).toBe("letters");
+    expect(await at(324)).toBe("write");
     expect(await at(539)).toBe("write");
     expect(await next(540)).toBeUndefined();
     expect((await result()).minutes).toBe(10);
@@ -370,10 +379,10 @@ describe("«Тренажёр»", () => {
     const answers = { вода: ["Водица!", "voda"], "водичка; вода": ["вода", "Vodica."] };
     // One answer in each script; the other word with «вода» is right too.
     for (const i of [0, 1]) {
-      const task = (await next(320 + i))!;
+      const task = (await next(324 + i))!;
       if (task.kind !== "write") throw new Error(`Got ${task.kind}`);
       const text = answers[task.translation as keyof typeof answers][i]!;
-      expect((await verdict({ number: task.number, activeSeconds: 320 + i, text })).correct).toBe(
+      expect((await verdict({ number: task.number, activeSeconds: 324 + i, text })).correct).toBe(
         true,
       );
     }
@@ -793,11 +802,11 @@ async function addRules(profileId: string, rules = RULES) {
 }
 
 /** A Learner with rules in «Учебник», and with words unless the test says otherwise. */
-async function ruleLearner({ words = true } = {}) {
+async function ruleLearner({ words = true, rules = RULES } = {}) {
   const call = await signUp();
   const profileId = await addProfile(call, "es");
   if (words) await addWords(profileId, SPANISH);
-  const { topicId, ids } = await addRules(profileId);
+  const { topicId, ids } = await addRules(profileId, rules);
   const base = `/profiles/${profileId}/trainer`;
   return { call, base, profileId, topicId, ids };
 }
@@ -862,11 +871,14 @@ describe("«Потренировать правило»", () => {
     // Even a whole answer of each call stays within $0.035.
     expect(models.calls[1]!.maxTokens * 3.2).toBeLessThan(35_000);
 
-    // The second session takes the stored tasks: seven minutes are the word steps.
+    // The two rules store 5 tasks, and 4 rule minutes need 12: the next session asks again.
     const second = await newSession(learner);
     expect(await second.prepare()).toEqual({});
-    expect(models.calls).toHaveLength(2);
-    expect(RULE_KINDS).toContain((await second.next(7 * 60))!.kind);
+    expect(models.calls).toHaveLength(4);
+    // Five minutes are the word steps.
+    expect(RULE_KINDS).toContain((await second.next(5 * 60))!.kind);
+    const third = await newSession(learner);
+    expect(RULE_KINDS).not.toContain((await third.next(5 * 60 - 1))!.kind);
   });
 
   it("writes new tasks for a rule that changed", async () => {
@@ -878,8 +890,68 @@ describe("«Потренировать правило»", () => {
       .where(eq(textbookEntry.id, learner.ids[0]!));
     models.calls = [];
     await (await newSession(learner)).prepare();
-    expect(models.calls[0]!.user).toContain("Глагол tener");
-    expect(models.calls[0]!.user).not.toContain("Артикли");
+    // The changed rule has no task and comes first; the other one comes for more tasks.
+    expect(rulesAsked()).toEqual(["Глагол tener", "Артикли el и la"]);
+  });
+
+  /** The titles of the rules in the first request to the Tutor, in its order. */
+  const rulesAsked = () =>
+    [...models.calls[0]!.user.matchAll(/## Пункт \d+\. (.+?) \(тема/g)].map((m) => m[1]!);
+
+  /** Rules by their titles, for a Tutor that writes as many tasks as `tasksFor` says. */
+  const titled = (...titles: string[]) => titles.map((title) => ({ title, rule: ["yo — tengo."] }));
+  const tasksFor = (count: (title: string) => number) => {
+    const tasks = [
+      form("tener · yo", "tengo"),
+      form("tener · tú", "tienes"),
+      form("tener · él", "tiene"),
+    ];
+    models.write = (title) => ({ form: tasks.slice(0, count(title)) });
+  };
+  const SEVEN = ["Один", "Два", "Три", "Четыре", "Пять", "Шесть", "Семь"];
+
+  it.each([
+    [10, 4],
+    [30, 5],
+    [60, 5],
+  ] as const)(
+    "writes tasks for more rules in a session of %i minutes with no stored task: %i",
+    async (minutes, count) => {
+      tasksFor(() => 3);
+      const learner = await ruleLearner({ rules: titled(...SEVEN) });
+      await (await newSession(learner, minutes)).prepare();
+      expect(new Set(rulesAsked()).size).toBe(count);
+      expect(models.calls.map((c) => c.role)).toEqual(["tutor", "methodologist"]);
+    },
+  );
+
+  it("adds the rules with the fewest stored tasks to the preparation", async () => {
+    tasksFor((title) => (title === "Один" ? 3 : 2));
+    const learner = await ruleLearner({ rules: titled("Один", "Два") });
+    await (await newSession(learner)).prepare();
+    // Two rules with 5 stored tasks, and three new rules.
+    await addRules(learner.profileId, titled("Три", "Четыре", "Пять"));
+    models.calls = [];
+    await (await newSession(learner)).prepare();
+    expect(rulesAsked().sort()).toEqual(["Пять", "Три", "Четыре"]);
+  });
+
+  it("calls no model while the stored tasks are enough for the rule time", async () => {
+    tasksFor(() => 3);
+    const learner = await ruleLearner({ rules: titled(...SEVEN.slice(0, 4)) });
+    await (await newSession(learner)).prepare();
+    expect(await tasksOf(learner.ids)).toHaveLength(12);
+    models.calls = [];
+    await (await newSession(learner)).prepare();
+    expect(models.calls).toEqual([]);
+  });
+
+  it("picks the rules of a Learner without words by the first rules only", async () => {
+    tasksFor(() => 3);
+    const learner = await ruleLearner({ words: false, rules: titled(...SEVEN) });
+    await (await newSession(learner)).prepare();
+    // 9 minutes of rules: one rule for each 3 minutes.
+    expect(rulesAsked()).toHaveLength(3);
   });
 
   it("does not keep a task that fails a code check or the review", async () => {
@@ -1156,7 +1228,7 @@ describe("a written answer that code refuses", () => {
     expect(models.calls).toEqual([]);
 
     models.right = () => true;
-    const task = (await next(320))!;
+    const task = (await next(324))!;
     if (task.kind !== "write") throw new Error(`Got ${task.kind}`);
     const given = { number: task.number, activeSeconds: 330, text: "una cosa así" };
     expect(await verdict(given)).toMatchObject({ correct: true });
