@@ -10,7 +10,7 @@ description: Add a basic part from the official shadcn registry to apps/web. Use
    - Start it with a one-line JSDoc that says what the part is for.
    - Import `cn` from `@/lib/utils.ts`, and write the import paths with the `.tsx` or `.ts` ending, as the other parts do.
    - Replace raw colours and Tailwind palette names with the token names. Add a token to `src/styles/tokens.css` with a light and a dark value when none fits.
-   - Remove inline `style` and any `.dark` class. Dark follows `prefers-color-scheme`.
+   - Remove inline `style` and any `.dark` class. Dark follows the `data-theme` mark on the page root.
    - Keep the exports as `export { A, B }` at the end of the file.
 5. If the part needs a package that `apps/web/package.json` does not list, stop and ask a person. Add no dependency alone.
 6. Run `mise run generate` to update `CATALOG.md`. Unused basic parts are fine: knip treats `components/ui` as entry points.
