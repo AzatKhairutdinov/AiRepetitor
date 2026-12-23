@@ -183,6 +183,13 @@ export function Verdict({
   if (verdict.correct)
     return (
       <Banner tone="right" className={noticeClass} title="Верно, запомнили">
+        {/* The answer was a part of the sentence: here is the whole one. */}
+        {verdict.part && (
+          <div>
+            Целиком: {script(verdict.rightAnswers[0]!.word)} —{" "}
+            {verdict.rightAnswers[0]!.translation}
+          </div>
+        )}
         {verdict.days !== undefined &&
           `${rule ? "Правило вернётся" : one ? "Слово вернётся" : "Слова вернутся"} ${whenBack(verdict.days)}.`}
       </Banner>

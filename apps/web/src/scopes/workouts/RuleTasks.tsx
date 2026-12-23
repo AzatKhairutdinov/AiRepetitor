@@ -24,7 +24,7 @@ export function Form({ task, script, ...props }: TaskProps<FormTask>) {
 /** The sentence, what to change in it, and a field for the new sentence. */
 export function Change({ task, script, ...props }: TaskProps<ChangeTask>) {
   return (
-    <Typed {...props}>
+    <Typed {...props} note="Всё предложение или только изменённое">
       <Meaning text={script(task.sentence)} />
       <div className="flex justify-center">
         <Badge variant="marker">{task.change}</Badge>

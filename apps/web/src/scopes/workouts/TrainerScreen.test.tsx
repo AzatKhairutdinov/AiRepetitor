@@ -280,6 +280,23 @@ describe("a task about a rule", () => {
     expect(out).toContain(">Проверить<");
   });
 
+  it("says under the field of «Измените предложение» what to write, until the answer", () => {
+    const note = "Всё предложение или только изменённое";
+    const task = {
+      kind: "change" as const,
+      number: 1,
+      sentence: "Como mucha tapa.",
+      change: "много закусок",
+    };
+    expect(view({ ...base, task })).toContain(note);
+    expect(view({ ...base, task, sent: { text: "muchas tapas" } })).not.toContain(note);
+    const form = { kind: "form" as const, number: 1, cue: "tener · yo" };
+    expect(view({ ...base, task: form })).not.toContain(note);
+    expect(view({ ...base, task: { kind: "write", number: 1, translation: "кот" } })).not.toContain(
+      note,
+    );
+  });
+
   const rule = { entryId: "e1", topicId: "t1" };
 
   it.each([
@@ -370,6 +387,14 @@ describe("Verdict", () => {
         />,
       ),
     );
+
+  it("shows the whole sentence and its translation after a right part only", () => {
+    const out = read({ part: true, days: 3 });
+    expect(out).toContain("Верно, запомнили");
+    expect(out).toContain("|Целиком: W0 — дом|");
+    expect(out.indexOf("Целиком:")).toBeLessThan(out.indexOf("Слово вернётся"));
+    expect(read({ days: 3 })).not.toContain("Целиком:");
+  });
 
   it("shows only the reason when nothing checked the answer", () => {
     const reason = "Проверка ответа сейчас не работает. Ошибка не засчитана.";
