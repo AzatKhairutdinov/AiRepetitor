@@ -214,9 +214,9 @@ export async function runProcessing(
         for (let day = 0; !confirmed; day++) {
           const name = `${spec.prefix}${n}-wait-${type}${day === 0 ? "" : `-${day}`}`;
           let received: FlowEvent | null = null;
-          // A run that goes on after a restart looks at D1 first: the result may have come while
-          // no run was there to take its event.
-          if (spec.resume && n === 0 && day === 0 && confirm) {
+          // A run that goes on after a restart looks at D1 before it waits: the results may have
+          // come while no run was there to take their events.
+          if (spec.resume && day === 0 && confirm) {
             confirmed = await stepJson(`${name}-confirm`, () => confirm(context));
             continue;
           }
