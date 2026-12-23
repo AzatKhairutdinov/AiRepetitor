@@ -1,11 +1,14 @@
 // How code makes the next task of a session from words of the Dictionary. Each word step has its own
 // exercises: «Выбор перевода», «Найди пары» and «Верно или нет» in «Вспомнить слова»; «Слово из
 // букв», «Пропуск в предложении» and «Собери предложение» in «Собрать фразу»; «Напиши слово» in
-// «Написать по памяти». No database and no model here.
+// «Написать по памяти». No database and no model here. The tasks about rules are in ruleTasks.ts.
 import { latinToCyrillic } from "@airepetitor/formats/serbian";
 import type { WorkoutTask } from "../../../../../libs/contract/src/server/api.schemas.ts";
 
 export type Exercise = WorkoutTask["kind"];
+
+/** An exercise about words. The other ones are about a rule of «Учебник». */
+type WordExercise = Exclude<Exercise, "form" | "sort" | "error">;
 
 /** How well the Learner knows a word: recognises it, builds it from parts or writes it. */
 export type Level = "recognise" | "build" | "write";
@@ -45,6 +48,17 @@ export interface BuiltTask {
   accept?: string[];
   /** The level of each word when the task was made. */
   levels: Level[];
+  /** The rule a rule task asks about; a task about words has none. */
+  rule?: {
+    entryId: string;
+    topicId: string;
+    /** The stored task it was made from. */
+    taskId: string;
+    hint: string;
+    explanation: string;
+    /** «Найди ошибку»: the place of the wrong word. */
+    wrong?: number;
+  };
 }
 
 /** One word of one answered task of the session. A list of them has the order of the session. */
@@ -54,14 +68,14 @@ export interface Asked {
 }
 
 /** The exercises where the Learner chooses a translation. A word the Learner writes gets none. */
-const CHOOSE: readonly Exercise[] = ["choice", "pairs", "trueFalse"];
-const BUILD: readonly Exercise[] = ["letters", "gap", "sentence"];
-const WRITE: readonly Exercise[] = ["write"];
+const CHOOSE: readonly WordExercise[] = ["choice", "pairs", "trueFalse"];
+const BUILD: readonly WordExercise[] = ["letters", "gap", "sentence"];
+const WRITE: readonly WordExercise[] = ["write"];
 /**
  * The exercises a step gives, the first group first. A later group fills the time when the words have
  * nothing for an earlier one, and gives a word that comes back another exercise.
  */
-const GROUPS: Record<Step, readonly (readonly Exercise[])[]> = {
+const GROUPS: Record<Step, readonly (readonly WordExercise[])[]> = {
   recallWords: [CHOOSE, ["letters", "gap"], WRITE],
   buildPhrase: [BUILD, WRITE, CHOOSE],
   writeFromMemory: [WRITE, ["letters", "gap"], CHOOSE],
@@ -270,7 +284,7 @@ function writeTask({ target, number, queue }: Draft): BuiltTask {
 }
 
 /** The task of each exercise, or null when the words are not enough for it. */
-const MAKERS: Record<Exercise, (draft: Draft) => BuiltTask | null> = {
+const MAKERS: Record<WordExercise, (draft: Draft) => BuiltTask | null> = {
   choice: (draft) => translationTask("choice", draft),
   pairs: pairsTask,
   trueFalse: (draft) => translationTask("trueFalse", draft),
@@ -288,7 +302,7 @@ const MAKERS: Record<Exercise, (draft: Draft) => BuiltTask | null> = {
  * one, else the same again. With `only`, the task is about that word alone.
  */
 function groupTask(
-  groups: readonly (readonly Exercise[])[],
+  groups: readonly (readonly WordExercise[])[],
   draft: Omit<Draft, "target">,
   asked: readonly Asked[],
   lastIds: ReadonlySet<string>,
@@ -303,7 +317,7 @@ function groupTask(
   const had = new Map<string, Exercise>();
   asked.forEach((a, i) => {
     if (!first.has(a.wordId)) first.set(a.wordId, i);
-    if (group.includes(a.exercise) || a.exercise === "write")
+    if ((group as readonly Exercise[]).includes(a.exercise) || a.exercise === "write")
       counts.set(a.wordId, (counts.get(a.wordId) ?? 0) + 1);
     had.set(a.wordId, a.exercise);
   });
@@ -319,13 +333,13 @@ function groupTask(
   });
   const times = (test: (a: Asked) => boolean) => asked.filter(test).length;
   for (const target of targets) {
-    const used = (exercise: Exercise) =>
+    const used = (exercise: WordExercise) =>
       [
         times((a) => a.exercise === exercise && a.wordId === target.id),
         times((a) => a.exercise === exercise),
       ] as const;
     /** The tasks about the word that fit, the least used exercise first. */
-    const tasksOf = (exercises: readonly Exercise[]) =>
+    const tasksOf = (exercises: readonly WordExercise[]) =>
       exercises
         .filter((e) => target.level !== "write" || !CHOOSE.includes(e))
         // «Найди пары» asks about other words too.

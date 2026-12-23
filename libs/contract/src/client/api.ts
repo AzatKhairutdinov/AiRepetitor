@@ -31,6 +31,7 @@ import type {
   NextTask,
   NextTaskRequest,
   NotFoundError,
+  Preparation,
   Profile,
   ProfileList,
   SaveStandardsRequest,
@@ -1085,7 +1086,7 @@ export const getTrainerStartWorkoutUrl = (profileId: string,) => {
 }
 
 /**
- * Starts a session with words of the Dictionary of the Profile.
+ * Starts a session with words of the Dictionary and rules of the Textbook of the Profile.
  */
 export const trainerStartWorkout = async (profileId: string,
     startWorkoutRequest: StartWorkoutRequest, options?: RequestInit): Promise<trainerStartWorkoutResponse> => {
@@ -1334,6 +1335,64 @@ export const trainerNextTask = async (profileId: string,
 
   const data: trainerNextTaskResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as trainerNextTaskResponse
+}
+
+
+
+export type trainerPrepareRulesResponse200 = {
+  data: Preparation
+  status: 200
+}
+
+export type trainerPrepareRulesResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerPrepareRulesResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerPrepareRulesResponseSuccess = (trainerPrepareRulesResponse200) & {
+  headers: Headers;
+};
+export type trainerPrepareRulesResponseError = (trainerPrepareRulesResponse401 | trainerPrepareRulesResponse404) & {
+  headers: Headers;
+};
+
+export type trainerPrepareRulesResponse = (trainerPrepareRulesResponseSuccess | trainerPrepareRulesResponseError)
+
+export const getTrainerPrepareRulesUrl = (profileId: string,
+    workoutId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer/workouts/${workoutId}/rules`
+}
+
+/**
+ * Prepares the rule tasks of the session: the stored ones are used again, the model writes and
+ * checks the missing ones. The browser sends it once at the start and does not wait for it.
+ */
+export const trainerPrepareRules = async (profileId: string,
+    workoutId: string, options?: RequestInit): Promise<trainerPrepareRulesResponse> => {
+
+  const res = await fetch(getTrainerPrepareRulesUrl(profileId,workoutId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerPrepareRulesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerPrepareRulesResponse
 }
 
 

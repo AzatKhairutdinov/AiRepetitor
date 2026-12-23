@@ -162,9 +162,15 @@ export interface StandardsSource {
 export type StandardsPrompt =
   | {
       agent: "tutor";
-      prompt: "chat.md" | "digest.md" | "textbook.md" | "revise.md" | "textbook-revise.md";
+      prompt:
+        | "chat.md"
+        | "digest.md"
+        | "textbook.md"
+        | "revise.md"
+        | "textbook-revise.md"
+        | "exercises.md";
     }
-  | { agent: "methodologist"; prompt: "digest.md" | "textbook.md" };
+  | { agent: "methodologist"; prompt: "digest.md" | "textbook.md" | "exercises.md" };
 
 export type StandardsCall = StandardsPrompt & {
   /** The Profile's language by its Russian name; a language without a pack adds nothing. */

@@ -15,10 +15,16 @@ import {
   type ChatMessage,
   type ChatOptions,
   type ModelConfig,
+  ModelUnavailable,
   chat,
 } from "../../shared/models/chat.ts";
 import { type Playbook, loadPlaybook, standardsFor } from "../playbook/index.ts";
-import { costMicroUsd, recordCall } from "../economy/index.ts";
+import {
+  costMicroUsd,
+  recordCall,
+  reserveSessionCall,
+  settleSessionCall,
+} from "../economy/index.ts";
 
 export interface SourceInput {
   fileName: string;
@@ -82,17 +88,68 @@ export const sourcesBlock = (sources: SourceInput[]) =>
 export const fill = (template: string, language: string) =>
   template.replaceAll("{{language}}", language);
 
-/** Calls a model, records the call under its step and adds its cost to the Material. */
+/** A practice session that pays for calls, and the most tokens one of its answers gets. */
+interface SessionPayer {
+  workoutId: string;
+  maxTokens: number;
+}
+
+/** Who pays for a call: a Material, by its id, or a practice session. */
+export type Payer = string | SessionPayer;
+
+/** The Learner can wait for a call of a session, so it gets less time than one of a Processing. */
+const SESSION_CALL_TIMEOUT_MS = 2 * 60 * 1000;
+
+/**
+ * A call within the session's limit. It is paid for once: only a refusal is tried again. A call
+ * that fails for another reason may be billed, so what was taken for it stays.
+ */
+async function askInSession(
+  env: Env,
+  model: ModelConfig,
+  session: SessionPayer,
+  step: ModelStep,
+  messages: ChatMessage[],
+  options: ChatOptions,
+): Promise<string> {
+  const call = await reserveSessionCall(env, session.workoutId, {
+    step,
+    model: model.model,
+    // A token is at least one character, so this is never less than what is billed.
+    inputTokens: JSON.stringify([messages, options.json]).length,
+    maxTokens: session.maxTokens,
+  });
+  if (!call) throw new Error(`The session ${session.workoutId} reached its AI cost limit`);
+  try {
+    const result = await chat(model, messages, {
+      ...options,
+      maxTokens: call.maxTokens,
+      timeoutMs: SESSION_CALL_TIMEOUT_MS,
+      retryRefusalsOnly: true,
+    });
+    // An answer without its usage keeps the cost that was taken for it.
+    if (result.inputTokens || result.outputTokens)
+      await settleSessionCall(env, call.id, model.model, result.inputTokens, result.outputTokens);
+    return result.text;
+  } catch (error) {
+    if (error instanceof ModelUnavailable && error.refused)
+      await settleSessionCall(env, call.id, model.model, 0, 0);
+    throw error;
+  }
+}
+
+/** Calls a model, records the call under its step and adds its cost to who pays for it. */
 export async function ask(
   env: Env,
   model: ModelConfig,
-  materialId: string,
+  payer: Payer,
   step: ModelStep,
   messages: ChatMessage[],
   options: ChatOptions = {},
 ): Promise<string> {
+  if (typeof payer !== "string") return askInSession(env, model, payer, step, messages, options);
   const result = await chat(model, messages, options);
-  await recordCall(env, materialId, {
+  await recordCall(env, payer, {
     step,
     model: model.model,
     inputTokens: result.inputTokens,

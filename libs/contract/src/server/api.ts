@@ -32,6 +32,7 @@ import { trainerGetResultHandlers } from '../../../../apps/api/src/handlers/trai
 import { trainerAnswerTaskHandlers } from '../../../../apps/api/src/handlers/trainerAnswerTask';
 import { trainerGetHintHandlers } from '../../../../apps/api/src/handlers/trainerGetHint';
 import { trainerNextTaskHandlers } from '../../../../apps/api/src/handlers/trainerNextTask';
+import { trainerPrepareRulesHandlers } from '../../../../apps/api/src/handlers/trainerPrepareRules';
 import { retrySourceHandlers } from '../../../../apps/api/src/handlers/retrySource';
 import { getSourceTextHandlers } from '../../../../apps/api/src/handlers/getSourceText';
 import { teamGetChecksHandlers } from '../../../../apps/api/src/handlers/teamGetChecks';
@@ -141,7 +142,7 @@ const app = new Hono()
   .get('/profiles/:profileId/trainer', ...trainerGetStartHandlers)
 
 /**
- * Starts a session with words of the Dictionary of the Profile.
+ * Starts a session with words of the Dictionary and rules of the Textbook of the Profile.
  */
 
   .post('/profiles/:profileId/trainer/workouts', ...trainerStartWorkoutHandlers)
@@ -166,6 +167,13 @@ const app = new Hono()
  */
 
   .post('/profiles/:profileId/trainer/workouts/:workoutId/next', ...trainerNextTaskHandlers)
+
+/**
+ * Prepares the rule tasks of the session: the stored ones are used again, the model writes and
+ * checks the missing ones. The browser sends it once at the start and does not wait for it.
+ */
+
+  .post('/profiles/:profileId/trainer/workouts/:workoutId/rules', ...trainerPrepareRulesHandlers)
 
 /**
  * «Повторить» for a Source in «ошибка» while its Material is in «ошибка»: the Source is extracted

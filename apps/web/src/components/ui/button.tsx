@@ -15,7 +15,8 @@ const buttonVariants = cva(
         outline: "border-input bg-card text-foreground hover:bg-accent",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost: "bg-transparent text-foreground hover:bg-accent",
-        tint: "bg-primary/12 font-semibold text-primary hover:bg-primary/20",
+        // On a link too, e.g. «Открыть правило»: no underline, and the height of a button.
+        tint: "box-border bg-primary/12 font-semibold text-primary no-underline hover:bg-primary/20",
         glass: cn(glassClass, "text-foreground hover:bg-glass-strong"),
         link: "bg-transparent text-primary underline underline-offset-4 hover:no-underline",
         // Help on request, e.g. «Показать подсказку».
@@ -35,6 +36,9 @@ const buttonVariants = cva(
         // One of the answers of a task: a long one wraps.
         choice:
           "h-auto min-h-11 max-w-full min-w-0 shrink px-5 py-2 text-base font-semibold whitespace-normal wrap-break-word [font-family:inherit]",
+        // A group of «Разложи по группам»: its name on top, then its words as lines.
+        panel:
+          "h-auto min-h-24 min-w-0 shrink flex-col items-stretch justify-start gap-1 rounded-2xl px-3 py-3 text-left text-base font-normal whitespace-normal wrap-break-word [font-family:inherit] md:px-4",
         // One letter of a word that the Learner builds.
         letter:
           "h-auto min-h-12 min-w-11 rounded-xl px-2 py-2 text-xl font-bold [font-family:inherit]",

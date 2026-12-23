@@ -1,5 +1,5 @@
 // The tasks where the Learner builds or writes the word: «Слово из букв», «Пропуск в предложении»,
-// «Собери предложение» and «Напиши слово».
+// «Собери предложение» and «Напиши слово». «Впиши форму» of RuleTasks.tsx uses the same field.
 import { useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
@@ -12,8 +12,8 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Actions, Option, Stage, type TaskProps, chosenClass } from "./task.tsx";
 
-/** The Russian text the Learner builds or writes in the learned language. */
-function Meaning({ text }: { text: string }) {
+/** The quiet line of a task: what the Learner builds or writes in the learned language. */
+export function Meaning({ text }: { text: string }) {
   return (
     <Text variant="muted" className="text-center wrap-break-word">
       {text}
@@ -151,7 +151,17 @@ export function Gap({ task, sent, verdict, script, onAnswer }: TaskProps<GapTask
   );
 }
 
-export function Write({ task, sent, verdict, onAnswer, hint, help }: TaskProps<WriteTask>) {
+/** A field for what the Learner writes, under its question. «Проверить» or Enter sends it. */
+export function Typed({
+  children,
+  sent,
+  verdict,
+  onAnswer,
+  hint,
+  help,
+}: Pick<TaskProps, "sent" | "verdict" | "onAnswer" | "hint" | "help"> & {
+  children: React.ReactNode;
+}) {
   const [text, setText] = useState("");
   const locked = sent !== undefined;
   return (
@@ -163,9 +173,7 @@ export function Write({ task, sent, verdict, onAnswer, hint, help }: TaskProps<W
       }}
     >
       <Stage>
-        <Text variant="question" className="text-center wrap-break-word">
-          {task.translation}
-        </Text>
+        {children}
         <Input
           variant="answer"
           className={verdict && !verdict.correct ? "line-through" : undefined}
@@ -189,5 +197,15 @@ export function Write({ task, sent, verdict, onAnswer, hint, help }: TaskProps<W
         </Actions>
       )}
     </form>
+  );
+}
+
+export function Write({ task, ...props }: TaskProps<WriteTask>) {
+  return (
+    <Typed {...props}>
+      <Text variant="question" className="text-center wrap-break-word">
+        {task.translation}
+      </Text>
+    </Typed>
   );
 }

@@ -1,5 +1,6 @@
-// The lines of «Подсказка» and of the explanation of a wrong answer. Code builds both from the data of
-// «Словарь», so no model is called. A hint does not give the whole answer.
+// The lines of «Подсказка» and of the explanation of a wrong answer. A rule task brings its own
+// lines. For a task about words code builds them from the data of «Словарь», so no model is called.
+// A hint does not give the whole answer.
 import type { AnswerRequest, Note } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { type BuiltTask, type Word, lettersOf, plain, tokens } from "./tasks.ts";
 
@@ -15,10 +16,11 @@ const grammar = ({ article, preposition }: Word): Note[] => [
 
 /** The hint of a task. `words` are the words of the Dictionary. */
 export function hint(
-  { task, wordIds, right, shown, accept = [] }: BuiltTask,
+  { task, wordIds, right, shown, accept = [], rule }: BuiltTask,
   words: readonly Word[],
   language: string,
 ): Note[] {
+  if (rule) return [{ text: rule.hint }];
   if (task.kind === "pairs")
     return [{ text: `Одна пара уже есть: «${right[0]}» — это`, target: shown[0]! }];
   if (task.kind === "sentence")
@@ -70,11 +72,12 @@ function written(
 
 /** Why an answer is wrong: one line or more. `words` are the words of the Dictionary. */
 export function explanation(
-  { task, wordIds, right, shown, accept = [] }: BuiltTask,
+  { task, wordIds, right, shown, accept = [], rule }: BuiltTask,
   answer: AnswerRequest,
   words: readonly Word[],
   language: string,
 ): Note[] {
+  if (rule) return [{ text: rule.explanation }];
   const word = words.find((w) => w.id === wordIds[0]);
   const again: Note = { text: "Прочитайте слово и перевод ещё раз." };
   if (answer.showAnswer)

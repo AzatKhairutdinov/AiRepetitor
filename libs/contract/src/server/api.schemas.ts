@@ -18,10 +18,17 @@ export interface AnswerRequest {
   isTrue?: boolean;
   /**
      * What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
-     * «Собери предложение».
+     * «Собери предложение», the form of «Впиши форму».
      * @maxLength 1000
      */
   text?: string;
+  /** «Разложи по группам»: the group the Learner gave each word, in the order of the words. */
+  groups?: string[];
+  /**
+     * «Найди ошибку»: the place of the word the Learner chose, from 0.
+     * @minimum 0
+     */
+  wrongWord?: number;
   /** The Learner pressed «Показать ответ». The task counts as a mistake. */
   showAnswer?: boolean;
   /**
@@ -42,6 +49,14 @@ export interface RightAnswer {
 }
 
 /**
+ * A rule of the Textbook: one Entry and its Topic, so that «Открыть правило» can show it.
+ */
+export interface TaskRule {
+  entryId: string;
+  topicId: string;
+}
+
+/**
  * One line of a hint or of an explanation.
  */
 export interface Note {
@@ -52,13 +67,19 @@ export interface Note {
 
 export interface AnswerVerdict {
   correct: boolean;
-  /** The words of the task with their right translations; for «Собери предложение», the sentence. */
+  /**
+     * The words of the task with their right translations; for «Собери предложение», the sentence. For
+     * «Впиши форму», the form; for «Найди ошибку», the right sentence; for «Разложи по группам», each
+     * word with its group as the translation.
+     */
   rightAnswers: RightAnswer[];
+  /** The rule of the task; absent for a task about words. */
+  rule?: TaskRule;
   /** Why the answer is wrong. */
   explanation?: Note[];
-  /** The words with a mistake come back at the end of the session. */
+  /** The words or the rule with a mistake come back at the end of the session. */
   again?: boolean;
-  /** In how many days the words of the task come back, when they all come back on one day. */
+  /** In how many days the words or the rule of the task come back, when it is one day for all. */
   days?: number;
 }
 
@@ -426,6 +447,22 @@ export interface Digest {
   keyPhrases?: string[];
 }
 
+export type FindErrorTaskKind = typeof FindErrorTaskKind[keyof typeof FindErrorTaskKind];
+
+
+export const FindErrorTaskKind = {
+  error: 'error',
+} as const;
+
+/**
+ * «Найди ошибку»: a sentence with one wrong word, by a rule of the Textbook.
+ */
+export interface FindErrorTask {
+  kind: FindErrorTaskKind;
+  number: number;
+  words: TargetText[];
+}
+
 /**
  * One Processing scenario; the diagram itself is drawn from libs/flows.
  */
@@ -442,6 +479,22 @@ export interface FlowList {
 
 export interface ForbiddenError {
   message: string;
+}
+
+export type FormTaskKind = typeof FormTaskKind[keyof typeof FormTaskKind];
+
+
+export const FormTaskKind = {
+  form: 'form',
+} as const;
+
+/**
+ * «Впиши форму»: the Learner writes one form of a word, by a rule of the Textbook.
+ */
+export interface FormTask {
+  kind: FormTaskKind;
+  number: number;
+  cue: TargetText;
 }
 
 export type GapTaskKind = typeof GapTaskKind[keyof typeof GapTaskKind];
@@ -515,7 +568,8 @@ export interface LettersTask {
 }
 
 /**
- * Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.
+ * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
+ * (writeRuleTasks, reviewRuleTasks). Every call is recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -537,6 +591,8 @@ export const ModelStep = {
   vision: 'vision',
   keyPhrases: 'keyPhrases',
   moveWords: 'moveWords',
+  writeRuleTasks: 'writeRuleTasks',
+  reviewRuleTasks: 'reviewRuleTasks',
 } as const;
 
 /**
@@ -741,7 +797,24 @@ export interface WriteTask {
   translation: string;
 }
 
-export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | LettersTask | GapTask | SentenceTask | WriteTask;
+export type SortTaskKind = typeof SortTaskKind[keyof typeof SortTaskKind];
+
+
+export const SortTaskKind = {
+  sort: 'sort',
+} as const;
+
+/**
+ * «Разложи по группам»: the Learner puts each word into its group, by a rule of the Textbook.
+ */
+export interface SortTask {
+  kind: SortTaskKind;
+  number: number;
+  groups: TargetText[];
+  words: TargetText[];
+}
+
+export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | LettersTask | GapTask | SentenceTask | WriteTask | FormTask | SortTask | FindErrorTask;
 
 export interface NextTask {
   /** The task to do now; absent when the session has ended. */
@@ -761,6 +834,14 @@ export interface NotFoundError {
 }
 
 /**
+ * What the preparation of the rule tasks gave.
+ */
+export interface Preparation {
+  /** Why the session has no task at all; absent when it has one. */
+  reason?: string;
+}
+
+/**
  * One Learner studying one language.
  */
 export interface Profile {
@@ -776,13 +857,15 @@ export interface ProfileList {
 }
 
 /**
- * A word of a session and when it comes back.
+ * A word or a rule of a session and when it comes back. A rule has its title and its Topic.
  */
 export interface ReturningWord {
   word: TargetText;
   translation: string;
   /** 0 is today, 1 is tomorrow. */
   days: number;
+  /** True for a rule; absent for a word. */
+  rule?: boolean;
 }
 
 /**
@@ -1139,7 +1222,7 @@ export interface WordLevels {
 }
 
 export interface TrainerStart {
-  /** The words of the Dictionary are enough for at least one task. */
+  /** The words of the Dictionary or the rules of the Textbook can give a task. */
   ready: boolean;
   plans: WorkoutPlan[];
   levels: WordLevels;
@@ -1212,7 +1295,12 @@ export interface WorkoutResult {
   rightFirst: number;
   /** The words that reached the writing level in this session. */
   written: number;
-  /** «Что вернётся»: each word of the session once, the one that comes back first at the start. */
+  /**
+     * «Что вернётся»: each word and each rule of the session once, the one that comes back first at the
+     * start.
+     */
   returns: ReturningWord[];
+  /** «Стоит перечитать»: the Topics of the Textbook with two mistakes or more in this session. */
+  reread: string[];
 }
 

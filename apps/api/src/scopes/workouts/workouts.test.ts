@@ -1,14 +1,16 @@
 // The HTTP API of «Тренажёр» with a real D1: the test runs inside workerd (apps/api/vitest.config.ts).
+// The models that write and check the rule tasks are faked.
 import { env as workerEnv } from "cloudflare:workers";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type {
   AnswerRequest,
   AnswerVerdict,
   Hint,
   LanguageCode,
   NextTask,
+  Preparation,
   Profile,
   TrainerStart,
   Workout,
@@ -20,15 +22,20 @@ import {
   dictionaryTopic,
   dictionaryWord,
   profile,
+  ruleProgress,
+  ruleTask,
   textbookEntry,
   textbookTopic,
   wordProgress,
   workoutAnswer,
+  workoutModelCall,
 } from "../../db/schema.ts";
 import app from "../../index.ts";
 import type { Env } from "../../shared/env.ts";
+import { TRAINER_NO_RULE_TASKS } from "../../shared/reasons.ts";
 
 const ORIGIN = "http://localhost";
+const MODELS = "https://models.test/v1";
 const bindings = workerEnv as unknown as Pick<Env, "DB" | "FILES">;
 const db = () => drizzle(bindings.DB);
 let env: Env;
@@ -40,7 +47,15 @@ beforeAll(() => {
     BETTER_AUTH_SECRET: crypto.randomUUID() + crypto.randomUUID(),
     BETTER_AUTH_URL: ORIGIN,
     TEST_PASSWORD_HASH: cheapPasswordHash,
+    DEEPINFRA_API_KEY: "test",
+    TUTOR_BASE_URL: MODELS,
+    METHODOLOGIST_BASE_URL: MODELS,
   } as Env;
+  globalThis.fetch = fakeFetch as typeof fetch;
+});
+
+afterAll(() => {
+  globalThis.fetch = realFetch;
 });
 
 /** A signed-in Learner: `call` sends a request with the session cookie. */
@@ -135,11 +150,12 @@ async function session(
 async function newSession({ call, base }: { call: Call; base: string }) {
   const { id } = (await (await call(`${base}/workouts`, { minutes: 10 })).json()) as Workout;
   const at = `${base}/workouts/${id}`;
+  const prepare = async () => (await call(`${at}/rules`, {})).json<Preparation>();
   const next = async (activeSeconds: number) =>
     ((await (await call(`${at}/next`, { activeSeconds })).json()) as NextTask).task;
   const verdict = async (body: AnswerRequest) =>
     (await call(`${at}/answer`, body)).json<AnswerVerdict>();
-  return { next, verdict };
+  return { id, at, next, verdict, prepare };
 }
 
 /** What the server keeps about each word of the Profile, by the word without its article. */
@@ -183,8 +199,9 @@ function answerTo(task: WorkoutTask, activeSeconds: number, right = true): Answe
   }
   if (task.kind === "letters") return { ...base, text: right ? bareOf(task.translation) : "x" };
   if (task.kind === "write") return { ...base, text: right ? headwordOf(task.translation) : "x" };
-  // These words have no examples.
-  if (task.kind === "gap" || task.kind === "sentence") throw new Error(`No ${task.kind} task here`);
+  // These words have no examples, and the tasks about rules have their own tests.
+  if (task.kind !== "choice" && task.kind !== "trueFalse")
+    throw new Error(`No ${task.kind} task here`);
   const translation = RIGHT.get(task.word)!;
   if (task.kind === "trueFalse")
     return { ...base, isTrue: (task.translation === translation) === right };
@@ -393,6 +410,7 @@ describe("«Тренажёр»", () => {
       rightFirst: 1,
       written: 0,
       returns: wordsOf(task).map((word) => ({ word, translation: RIGHT.get(word), days: 1 })),
+      reread: [],
     });
   });
 
@@ -598,5 +616,330 @@ describe("«Тренажёр»", () => {
 
     await db().delete(profile).where(eq(profile.id, profileId));
     expect(await next(4)).toBeUndefined();
+  });
+});
+
+// --- Rule tasks ----------------------------------------------------------------------------------
+
+/** Two rules of one topic of «Учебник». */
+const RULES = [
+  { title: "Глагол tener", rule: ["yo — tengo, tú — tienes."] },
+  { title: "Артикли el и la", rule: ["el — мужской род, la — женский род."] },
+];
+
+const HELP = { hint: "Вспомните правило.", explanation: "Так говорит правило." };
+
+const form = (cue: string, answer: string) => ({
+  cue,
+  answers: [answer],
+  translation: "у меня есть",
+});
+
+const error = (wrong: string, right: string) => ({ wrong, right, translation: "У меня плед." });
+
+const GROUPS = [
+  { name: "el", words: ["dormitorio", "radiador"] },
+  { name: "la", words: ["manta", "sábana"] },
+];
+
+/** What the fake Tutor writes for a rule, by its title. */
+interface Writing {
+  form?: object[];
+  sort?: object[];
+  error?: object[];
+}
+const WRITINGS: Record<string, Writing> = {
+  "Глагол tener": {
+    form: [form("tener · yo", "tengo"), form("tener · tú", "tienes")],
+    error: [error("Yo tiene una manta.", "Yo tengo una manta.")],
+  },
+  "Артикли el и la": {
+    sort: [{ groups: GROUPS }],
+    error: [error("El manta es suave.", "La manta es suave.")],
+  },
+};
+
+const FORMS: Record<string, string> = { "tener · yo": "tengo", "tener · tú": "tienes" };
+const GROUP_OF = new Map(GROUPS.flatMap((g) => g.words.map((w) => [w, g.name])));
+/** The place of the wrong word, by the sentence the Learner reads. */
+const WRONG_AT: Record<string, number> = { "Yo tiene una manta": 1, "El manta es suave": 0 };
+
+/** The answer to a rule task: the right one, or a wrong one. */
+function ruleAnswer(task: WorkoutTask, activeSeconds: number, right = true): AnswerRequest {
+  const base = { number: task.number, activeSeconds };
+  if (task.kind === "form") return { ...base, text: right ? FORMS[task.cue]! : "x" };
+  if (task.kind === "sort")
+    return { ...base, groups: task.words.map((w) => (right ? GROUP_OF.get(w)! : "?")) };
+  if (task.kind === "error") {
+    const place = WRONG_AT[task.words.join(" ")]!;
+    return { ...base, wrongWord: right ? place : place + 1 };
+  }
+  throw new Error(`${task.kind} is not a rule task`);
+}
+
+interface ModelRequest {
+  role: "tutor" | "methodologist";
+  system: string;
+  user: string;
+  maxTokens: number;
+}
+
+const realFetch = globalThis.fetch;
+const models = {
+  calls: [] as ModelRequest[],
+  down: false,
+  /** What the Tutor writes about each rule of the request. */
+  write: (title: string): Writing => WRITINGS[title]!,
+  /** Whether the Methodologist passes a task, by its text. */
+  passes: (_task: string) => true,
+};
+
+function written(request: string) {
+  const out = { form: [] as object[], sort: [] as object[], error: [] as object[] };
+  for (const [, number, title] of request.matchAll(/## Пункт (\d+)\. (.+?) \(тема/g)) {
+    const tasks = models.write(title!);
+    for (const kind of ["form", "sort", "error"] as const)
+      for (const task of tasks[kind] ?? [])
+        out[kind].push({ rule: Number(number), ...HELP, ...task });
+  }
+  return out;
+}
+
+const reviewed = (request: string) => ({
+  checks: request
+    .split(/(?=## Задание )/)
+    .slice(1)
+    .map((task, i) => ({ number: i + 1, ok: models.passes(task), problem: "" })),
+});
+
+async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = input instanceof Request ? input.url : String(input);
+  if (!url.startsWith(MODELS)) return realFetch(input, init);
+  const body = JSON.parse(String(init?.body)) as {
+    max_tokens: number;
+    messages: { content: string }[];
+  };
+  const [system, user] = body.messages.map((m) => m.content);
+  const role = system!.startsWith("# Методист") ? "methodologist" : "tutor";
+  models.calls.push({ role, system: system!, user: user!, maxTokens: body.max_tokens });
+  if (models.down) return new Response("unavailable", { status: 400 });
+  const answer = role === "tutor" ? written(user!) : reviewed(user!);
+  return Response.json({
+    choices: [{ message: { content: JSON.stringify(answer) } }],
+    usage: { prompt_tokens: 1000, completion_tokens: 500 },
+  });
+}
+
+async function addRules(profileId: string, rules = RULES) {
+  const topicId = crypto.randomUUID();
+  await db()
+    .insert(textbookTopic)
+    .values({ id: topicId, profileId, section: "grammar", title: "Основы", position: 0 });
+  const ids: string[] = [];
+  for (const [position, { title, rule }] of rules.entries()) {
+    const id = crypto.randomUUID();
+    ids.push(id);
+    await db()
+      .insert(textbookEntry)
+      .values({ id, topicId, title, rule: JSON.stringify(rule), examples: "[]", position });
+  }
+  return { topicId, ids };
+}
+
+/** A Learner with rules in «Учебник», and with words unless the test says otherwise. */
+async function ruleLearner({ words = true } = {}) {
+  const call = await signUp();
+  const profileId = await addProfile(call, "es");
+  if (words) await addWords(profileId, SPANISH);
+  const { topicId, ids } = await addRules(profileId);
+  const base = `/profiles/${profileId}/trainer`;
+  return { call, base, profileId, topicId, ids };
+}
+
+const callsOf = async (workoutId: string) =>
+  db().select().from(workoutModelCall).where(eq(workoutModelCall.workoutId, workoutId));
+
+const tasksOf = async (entryIds: string[]) => {
+  const rows = await db().select().from(ruleTask);
+  return rows.filter((r) => entryIds.includes(r.entryId));
+};
+
+const RULE_KINDS = ["form", "sort", "error"];
+
+describe("«Потренировать правило»", () => {
+  beforeEach(() => {
+    models.calls = [];
+    models.down = false;
+    models.write = (title) => WRITINGS[title]!;
+    models.passes = () => true;
+  });
+
+  it("gives word tasks first and rule tasks after the word steps", async () => {
+    const learner = await ruleLearner();
+    const first = await newSession(learner);
+    expect(RULE_KINDS).not.toContain((await first.next(0))!.kind);
+    // The first word task came before any call of a model.
+    expect(models.calls).toEqual([]);
+    expect(await first.prepare()).toEqual({});
+    expect(models.calls.map((c) => c.role)).toEqual(["tutor", "methodologist"]);
+    expect(models.calls[0]!.system).toContain("# Репетитор: задания по правилам");
+    expect((await tasksOf(learner.ids)).map((t) => t.kind).sort()).toEqual([
+      "error",
+      "error",
+      "form",
+      "form",
+      "sort",
+    ]);
+    const calls = await callsOf(first.id);
+    expect(calls.map((c) => [c.step, c.costMicroUsd]).sort()).toEqual([
+      ["reviewRuleTasks", 1920],
+      ["writeRuleTasks", 500],
+    ]);
+    // Even a whole answer of each call stays within $0.035.
+    expect(models.calls[1]!.maxTokens * 3.2).toBeLessThan(35_000);
+
+    // The second session takes the stored tasks: seven minutes are the word steps.
+    const second = await newSession(learner);
+    expect(await second.prepare()).toEqual({});
+    expect(models.calls).toHaveLength(2);
+    expect(RULE_KINDS).toContain((await second.next(7 * 60))!.kind);
+  });
+
+  it("writes new tasks for a rule that changed", async () => {
+    const learner = await ruleLearner();
+    await (await newSession(learner)).prepare();
+    await db()
+      .update(textbookEntry)
+      .set({ rule: JSON.stringify(["yo — tengo."]) })
+      .where(eq(textbookEntry.id, learner.ids[0]!));
+    models.calls = [];
+    await (await newSession(learner)).prepare();
+    expect(models.calls[0]!.user).toContain("Глагол tener");
+    expect(models.calls[0]!.user).not.toContain("Артикли");
+  });
+
+  it("does not keep a task that fails a code check or the review", async () => {
+    models.write = (title) =>
+      title === "Глагол tener"
+        ? {
+            form: [
+              form("tener · yo", "tengo"),
+              // The cue gives the answer away.
+              form("yo tengo", "tengo"),
+            ],
+            // Two words differ.
+            error: [error("Tú tiene una manta.", "Yo tengo una manta.")],
+          }
+        : { sort: [{ groups: GROUPS }] };
+    models.passes = (task) => !task.includes("Разложи");
+    const learner = await ruleLearner();
+    await (await newSession(learner)).prepare();
+    expect(models.calls[1]!.user.match(/## Задание/g)).toHaveLength(2);
+    expect((await tasksOf(learner.ids)).map((t) => t.kind)).toEqual(["form"]);
+  });
+
+  it("fills the rule minutes with words when the model gives no task", async () => {
+    models.write = () => ({});
+    const learner = await ruleLearner();
+    const s = await newSession(learner);
+    expect(await s.prepare()).toEqual({});
+    expect(models.calls.map((c) => c.role)).toEqual(["tutor"]);
+    const task = (await s.next(8 * 60))!;
+    expect(RULE_KINDS).not.toContain(task.kind);
+  });
+
+  it("calls no model when the session has no money left", async () => {
+    const learner = await ruleLearner();
+    const s = await newSession(learner);
+    await db().insert(workoutModelCall).values({
+      id: crypto.randomUUID(),
+      workoutId: s.id,
+      role: "tutor",
+      step: "writeRuleTasks",
+      model: "deepseek-ai/DeepSeek-V4.1-Flash",
+      costMicroUsd: 34_500,
+    });
+    expect(await s.prepare()).toEqual({});
+    expect(models.calls).toEqual([]);
+    expect(RULE_KINDS).not.toContain((await s.next(8 * 60))!.kind);
+  });
+
+  it("gives all the time to the rules of a Learner without words", async () => {
+    const learner = await ruleLearner({ words: false });
+    expect(((await (await learner.call(learner.base)).json()) as TrainerStart).ready).toBe(true);
+    models.down = true;
+    const failed = await newSession(learner);
+    expect(await failed.prepare()).toEqual({ reason: TRAINER_NO_RULE_TASKS });
+    expect(await failed.next(0)).toBeUndefined();
+
+    models.down = false;
+    const s = await newSession(learner);
+    expect(await s.next(0)).toBeUndefined();
+    expect(await s.prepare()).toEqual({});
+    expect(RULE_KINDS).toContain((await s.next(0))!.kind);
+  });
+
+  it("repeats a wrong rule at the end, returns it tomorrow and names its topic", async () => {
+    const learner = await ruleLearner({ words: false });
+    const s = await newSession(learner);
+    await s.prepare();
+    const task = (await s.next(0))!;
+    const hinted = (await (
+      await learner.call(`${s.at}/hint`, { number: task.number })
+    ).json()) as Hint;
+    expect(hinted.lines).toEqual([{ text: HELP.hint }]);
+
+    const wrong = await s.verdict(ruleAnswer(task, 10, false));
+    // New rules come in any order.
+    const failedId = wrong.rule!.entryId;
+    const otherId = learner.ids.find((id) => id !== failedId)!;
+    expect(wrong).toMatchObject({
+      correct: false,
+      rule: { topicId: learner.topicId },
+      explanation: [{ text: HELP.explanation }],
+      again: true,
+      days: 1,
+    });
+    // The same answer sent again changes nothing.
+    expect(await s.verdict(ruleAnswer(task, 10, false))).toEqual(wrong);
+
+    // The next task is about the other rule.
+    const other = (await s.next(20))!;
+    expect((await s.verdict(ruleAnswer(other, 30))).rule!.entryId).toBe(otherId);
+
+    // The time is over: the wrong rule comes once more, with another task.
+    const repeat = (await s.next(9 * 60))!;
+    expect({ ...repeat, number: 0 }).not.toEqual({ ...task, number: 0 });
+    expect(await s.verdict(ruleAnswer(repeat, 9 * 60, false))).toMatchObject({
+      rule: { entryId: failedId },
+      again: false,
+    });
+    expect(await s.next(9 * 60)).toBeUndefined();
+
+    const result = (await (await learner.call(s.at)).json()) as WorkoutResult;
+    expect(result).toMatchObject({ tasks: 3, rightFirst: 1, written: 0, reread: ["Основы"] });
+    expect(result.returns.map((r) => [r.word, r.translation, r.days]).sort()).toEqual(
+      RULES.map((r) => [r.title, "Основы", 1]).sort(),
+    );
+  });
+
+  it("takes a new rule before one that is not due, and a due one before both", async () => {
+    const learner = await ruleLearner({ words: false });
+    const first = await newSession(learner);
+    await first.prepare();
+    /** The rule of the first task of a session, answered right. */
+    const firstRule = async (s: Awaited<ReturnType<typeof newSession>>) =>
+      (await s.verdict(ruleAnswer((await s.next(0))!, 10))).rule!.entryId;
+    const answered = await firstRule(first);
+    const other = learner.ids.find((id) => id !== answered)!;
+
+    // The other rule is new: it goes before the one that comes back tomorrow.
+    expect(await firstRule(await newSession(learner))).toBe(other);
+
+    await db()
+      .update(ruleProgress)
+      .set({ dueAt: inDays(-1) })
+      .where(eq(ruleProgress.entryId, answered));
+    expect(await firstRule(await newSession(learner))).toBe(answered);
   });
 });

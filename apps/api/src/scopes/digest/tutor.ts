@@ -12,7 +12,15 @@ import type { Env } from "../../shared/env.ts";
 import type { ChatMessage } from "../../shared/models/chat.ts";
 import type { Structured } from "../../shared/structured.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
-import { type MaterialInput, ask, digestRules, fill, loadInput, sourcesBlock } from "./context.ts";
+import {
+  type MaterialInput,
+  type Payer,
+  ask,
+  digestRules,
+  fill,
+  loadInput,
+  sourcesBlock,
+} from "./context.ts";
 
 /**
  * Room for a 1200-word Digest (or a Textbook edit) in JSON plus the model's reasoning. On «Урок 1»
@@ -30,7 +38,7 @@ const SCHEMA_RETRIES = 2;
  */
 export async function askStructured<T>(
   env: Env,
-  materialId: string,
+  payer: Payer,
   step: ModelStep,
   shape: Structured<T>,
   what: string,
@@ -42,7 +50,7 @@ export async function askStructured<T>(
     { role: "user", content: user },
   ];
   for (let attempt = 0; ; attempt++) {
-    const answer = await ask(env, tutorModel(env), materialId, step, messages, {
+    const answer = await ask(env, tutorModel(env), payer, step, messages, {
       json: shape.responseFormat(),
       maxTokens: TUTOR_MAX_TOKENS,
     });

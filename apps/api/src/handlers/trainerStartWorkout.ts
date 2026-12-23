@@ -12,7 +12,7 @@ import {
   TrainerStartWorkoutBody,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { TRAINER_NO_WORDS } from "../shared/reasons.ts";
+import { TRAINER_NO_MATERIAL } from "../shared/reasons.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 import { startWorkout } from "../scopes/workouts/index.ts";
 
@@ -26,7 +26,7 @@ export const trainerStartWorkoutHandlers = factory.createHandlers(
     const { profileId } = c.req.valid("param");
     const started = await startWorkout(c.env, userId, profileId, c.req.valid("json").minutes);
     if (started === "notFound") return c.json({ message: "Профиль не найден" }, 404);
-    if (started === "noWords") return c.json({ message: TRAINER_NO_WORDS }, 409);
+    if (started === "empty") return c.json({ message: TRAINER_NO_MATERIAL }, 409);
     return c.json(started, 201);
   },
 );
