@@ -6,7 +6,8 @@
 // the sentence in «Измени предложение» can be right too, and code decides most parts (parts.ts). A
 // right answer moves a word one level up: it is recognised, then built from parts, then written. A word or
 // a rule with a mistake comes again at the end of the session; progress.ts says when it comes back. A
-// word with no other task gets new sentences from sentences.ts.
+// word with no other task gets new sentences from sentences.ts. A 60-minute session takes the words
+// and the rules of the last lesson first (lesson.ts).
 import { and, desc, eq, getTableColumns, inArray, ne } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
@@ -39,6 +40,7 @@ import { findProfile } from "../profiles/index.ts";
 import { type TextbookRule, exampleTranslations, textbookRules } from "../textbook/index.ts";
 import { explanation, hint } from "./hints.ts";
 import { judgeAnswer, sessionCanJudge } from "./judge.ts";
+import { lastLesson } from "./lesson.ts";
 import { judgePart, partOf } from "./parts.ts";
 import { NEW_WORD, afterAnswer, daysUntil, startOfDay } from "./progress.ts";
 import { storedRuleTasks, writeRuleTasks } from "./rules.ts";
@@ -160,12 +162,14 @@ async function dictionaryWords(d: DrizzleD1Database, profileId: string) {
       topic: dictionaryTopic.title,
       level: wordProgress.level,
       dueAt: wordProgress.dueAt,
+      mistakes: wordProgress.mistakes,
     })
     .from(dictionaryWord)
     .innerJoin(dictionaryTopic, eq(dictionaryTopic.id, dictionaryWord.topicId))
     .leftJoin(wordProgress, eq(wordProgress.wordId, dictionaryWord.id))
     .where(eq(dictionaryWord.profileId, profileId));
-  return rows.map(({ entry, topic, level, dueAt }): Word & { dueAt: Date | null } => ({
+  type Stored = Word & { dueAt: Date | null; mistakes: number };
+  return rows.map(({ entry, topic, level, dueAt, mistakes }): Stored => ({
     id: entry.id,
     word: headword(entry.word, entry.article),
     bare: entry.word,
@@ -173,6 +177,7 @@ async function dictionaryWords(d: DrizzleD1Database, profileId: string) {
     level: level ?? "recognise",
     topic,
     dueAt,
+    mistakes: mistakes ?? 0,
     ...(entry.article && { article: entry.article }),
     ...(entry.preposition && { preposition: entry.preposition }),
     ...(entry.example && { example: entry.example }),
@@ -182,15 +187,23 @@ async function dictionaryWords(d: DrizzleD1Database, profileId: string) {
 /** A session as `ownWorkout` reads it. */
 type Session = NonNullable<Awaited<ReturnType<typeof ownWorkout>>>;
 
+/** The last lesson for a session that takes it first: only a 60-minute one does. */
+const lessonOf = async (d: DrizzleD1Database, { minutes, profileId }: Session) =>
+  minutes === 60 ? await lastLesson(d, profileId) : undefined;
+
 /**
  * Words or rules in the order a session takes them: first what the last session did not reach (the
  * ones due at its start and the mistakes it did not give again), then due ones, then new ones. The
- * ones that are not due yet fill the time after them.
+ * ones that are not due yet fill the time after them. When some of them are in `lesson`, the last
+ * lesson, those come before all others. The hard past ones follow: the first two groups above, and
+ * the words with a wrong last answer or a wrong answer in the last session. Each of these three
+ * parts keeps the order above.
  */
-async function inOrder<T extends { id: string; dueAt: Date | null }>(
+async function inOrder<T extends { id: string; dueAt: Date | null; mistakes?: number }>(
   d: DrizzleD1Database,
   { id, profileId }: Session,
   items: readonly T[],
+  lesson?: ReadonlySet<string>,
 ): Promise<T[]> {
   const rows = await d
     .selectDistinct({ wordId: workoutAnswer.wordId, entryId: workoutAnswer.entryId })
@@ -227,11 +240,20 @@ async function inOrder<T extends { id: string; dueAt: Date | null }>(
     if (!answered.has(item.id)) return [2, 0];
     return [due <= now ? 1 : 3, due];
   };
+  const hasLesson = items.some((item) => lesson?.has(item.id));
+  /** The last lesson, the hard past ones or the rest; all one part without a last lesson. */
+  const part = (item: T, group: number) => {
+    if (!hasLesson) return 0;
+    if (lesson!.has(item.id)) return 1;
+    // Only words count their mistakes.
+    const mistaken = item.mistakes !== undefined && (item.mistakes > 0 || owed.has(item.id));
+    return group <= 1 || mistaken ? 2 : 3;
+  };
   // The sort is stable: the ones of the same rank stay shuffled.
   return shuffled(items, Math.random).sort((a, b) => {
     const [aGroup, aDue] = rank(a);
     const [bGroup, bDue] = rank(b);
-    return aGroup - bGroup || aDue - bDue;
+    return part(a, aGroup) - part(b, bGroup) || aGroup - bGroup || aDue - bDue;
   });
 }
 
@@ -357,7 +379,8 @@ export async function prepareRules(
   const d = drizzle(env.DB);
   const row = await ownWorkout(d, userId, profileId, workoutId);
   if (!row) return null;
-  const rules = await inOrder(d, row, await profileRules(d, row.profileId));
+  const lesson = (await lessonOf(d, row))?.rules;
+  const rules = await inOrder(d, row, await profileRules(d, row.profileId), lesson);
   if (rules.length === 0) return {};
   const hasWords = (await dictionaryWords(d, row.profileId)).length > 0;
   const minutes = hasWords ? minutesOf(row.minutes, ["practiceRule"]) : taskMinutes(row.minutes);
@@ -395,8 +418,13 @@ async function withRussian(
 }
 
 /** The words for a task of this step. «Собрать фразу» also needs the Russian of their examples. */
-async function stepWords(d: DrizzleD1Database, session: Session, step: Step): Promise<Word[]> {
-  const words = await inOrder(d, session, await dictionaryWords(d, session.profileId));
+async function stepWords(
+  d: DrizzleD1Database,
+  session: Session,
+  step: Step,
+  lesson?: ReadonlySet<string>,
+): Promise<Word[]> {
+  const words = await inOrder(d, session, await dictionaryWords(d, session.profileId), lesson);
   return step === "buildPhrase" ? withRussian(d, session.profileId, words) : words;
 }
 
@@ -480,14 +508,16 @@ async function otherTask(
  */
 async function wordTask(turn: Turn, step: Step, only?: string): Promise<BuiltTask | null> {
   const { d, session, asked, last } = turn;
+  const lesson = (await lessonOf(d, session))?.words;
   const built = buildTask({
-    words: await stepWords(d, session, step),
+    words: await stepWords(d, session, step, lesson),
     asked: wordsAsked(asked),
     previous: last,
     step,
     language: session.language,
     number: session.taskNo + 1,
     ...(only && { only }),
+    ...(lesson && { lesson }),
   });
   const had = new Set(last?.had);
   if (!built || !variantsOf(built).every((v) => had.has(v))) return built;
@@ -569,7 +599,8 @@ async function ruleStepTask(
   rules: readonly Rule[],
   hasWords: boolean,
 ): Promise<BuiltTask | null> {
-  const ordered = await inOrder(turn.d, turn.session, rules);
+  const lesson = (await lessonOf(turn.d, turn.session))?.rules;
+  const ordered = await inOrder(turn.d, turn.session, rules, lesson);
   const task = await ruleTask(turn, ordered, !hasWords);
   return task ?? wordTask(turn, "writeFromMemory");
 }

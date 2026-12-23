@@ -160,6 +160,35 @@ describe("tasks of a session", () => {
     expect(before).toContain(next.wordIds[0]);
   });
 
+  it("takes a word of the last lesson with no task before the words the session met", () => {
+    const next = (lesson?: ReadonlySet<string>) =>
+      buildTask({
+        words: WORDS,
+        asked: [{ wordId: "1", exercise: "choice" }],
+        step: "buildPhrase",
+        language: "es",
+        number: 2,
+        random: seeded(1),
+        ...(lesson && { lesson }),
+      })!.wordIds;
+    expect(next()).toEqual(["1"]);
+    expect(next(new Set(["3"]))).toEqual(["3"]);
+  });
+
+  it("gives a word of the last lesson at the writing level in the first step", () => {
+    const built = buildTask({
+      words: [{ ...WORDS[0]!, level: "write" }, ...WORDS.slice(1)],
+      asked: [],
+      step: "recallWords",
+      language: "es",
+      number: 1,
+      random: seeded(1),
+      lesson: new Set(["1"]),
+    })!;
+    expect(built.wordIds).toEqual(["1"]);
+    expect(built.task.kind).toBe("letters");
+  });
+
   it("builds words and sentences, and skips an exercise a word has no data for", () => {
     const tasks = session(PHRASES, 60, { step: "buildPhrase" });
     // «Напиши слово» is the other exercise of a word with no sentence.
