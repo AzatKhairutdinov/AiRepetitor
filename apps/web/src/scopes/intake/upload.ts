@@ -1,5 +1,6 @@
 import { isMedia, kindOf } from "@airepetitor/formats";
 import type {
+  MaterialStatus,
   NewSource,
   SkippedFile,
   SignUploadRequest,
@@ -173,7 +174,8 @@ export interface UploadApi {
   ): Promise<{ id: string; uploads: UploadTarget[] }>;
   /** Signs one call of an upload in parts; a refusal throws. */
   signUpload(materialId: string, sourceId: string, call: SignUploadRequest): Promise<SignedUpload>;
-  confirm(materialId: string): Promise<void>;
+  /** Asks the server to take the Material once every file is stored in full; gives its status. */
+  confirm(materialId: string): Promise<MaterialStatus>;
   deleteMaterial(materialId: string): Promise<void>;
 }
 
@@ -237,7 +239,17 @@ export function createUploadSession(api: UploadApi, loadSender: () => Promise<Se
           );
       started = true;
       if (cancelled) return { kind: "cancelled" };
-      if (failed.length > 0) return { kind: "failed", reason: REASONS.upload };
+      if (failed.length > 0) {
+        // A file reported as failed can be complete: Garage sends no `Location` in the answer to
+        // «complete», so the plugin throws on a finished upload. The server compares the stored size
+        // of each file, so ask it first. It takes a failed Material without that comparison.
+        const status = await api.confirm(materialId).catch(() => undefined);
+        if (cancelled) return { kind: "cancelled" };
+        if (status === undefined || status === "failed") {
+          return { kind: "failed", reason: REASONS.upload };
+        }
+        return { kind: "done", materialId };
+      }
       sent = true;
     }
     try {
