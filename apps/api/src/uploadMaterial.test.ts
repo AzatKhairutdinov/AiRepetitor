@@ -2984,8 +2984,8 @@ describe("Словарь", () => {
       });
 
       expect(
-        await applyEditStep(env, materialId, { round: 0, edit: JSON.parse(late) }, "late"),
-      ).toEqual({ type: "SAVED", touched: ["Предметы"] });
+        await applyEditStep(env, materialId, { round: 0, edit: JSON.parse(late) }, [], "late"),
+      ).toEqual({ type: "SAVED", touched: ["Предметы"], skipped: [] });
       expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
 
       await move();
