@@ -1,10 +1,20 @@
 // The lines of «Подсказка» and of the explanation of a wrong answer. A rule task brings its own
-// lines. For a task about words code builds them from the data of «Словарь» and the stored
-// sentences of the word, so no model is called. A hint does not give the whole answer: for a word to
-// build or to write it leads by meaning and gives none of its letters.
+// lines. For a task about words code builds them from the data of «Словарь», the texts written ahead
+// about the word (wordHelp.ts) and its stored sentences, so no model is called. A hint does not give
+// the whole answer: for a word to build or to write it leads by meaning and gives none of its
+// letters.
 import type { AnswerRequest, Note } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { partOf } from "./parts.ts";
-import { type BuiltTask, type Sentence, type Word, plain, tokens, wholeWord } from "./tasks.ts";
+import {
+  type BuiltTask,
+  type Description,
+  type Sentence,
+  type Word,
+  type WordHelp,
+  plain,
+  tokens,
+  wholeWord,
+} from "./tasks.ts";
 
 const grammar = ({ article, preposition }: Word): Note[] => [
   ...(article ? [{ text: "Артикль:", target: article }] : []),
@@ -17,6 +27,13 @@ const inSentence = (sentence: string): Note => ({
 });
 
 const fromTopic = ({ topic }: Word): Note => ({ text: `Это слово из темы «${topic}».` });
+
+/** A description as a line: the screen keeps its Russian closed. */
+const described = ({ text, translation }: Description, lead = ""): Note => ({
+  text: lead,
+  target: text,
+  translation,
+});
 
 /** The words of a text as beginnings are compared. An elided article is a word of its own. */
 const beginnings = (text: string, language: string) => plain(text, language).split(/[ ']/);
@@ -68,25 +85,38 @@ function byMeaning(
 
 /**
  * The hint of a task. `words` are the words of the Dictionary, `sentences` the stored ones of the
- * first word of the task.
+ * first word of the task, `help` what is written ahead about the words of the task.
  */
 export function hint(
-  { task, wordIds, accept = [], rule }: BuiltTask,
+  { task, wordIds, shown, accept = [], rule }: BuiltTask,
   words: readonly Word[],
   language: string,
   sentences: readonly Sentence[],
+  help: ReadonlyMap<string, WordHelp>,
 ): Note[] {
   if (rule) return [{ text: rule.hint }];
   const word = words.find((w) => w.id === wordIds[0]);
   // A deleted Material can take the word away while its task is on the screen.
   if (!word) return [{ text: "Для этого задания подсказки нет. Можно открыть ответ." }];
-  // Each word of the sentence is a part of the answer.
-  if (task.kind === "sentence") return [fromTopic(word)];
+  const { description, questions } = help.get(word.id) ?? {};
+  // Each word of the sentence is a part of the answer, so the hint does not quote the sentence.
+  if (task.kind === "sentence") {
+    const question = questions?.get(shown[0]!);
+    if (question) return [{ text: question }];
+    return [description ? described(description) : fromTopic(word)];
+  }
+  if (task.kind === "pairs") {
+    // Any of the words can be the hard one, so the line does not name the word it describes.
+    const [first] = wordIds.flatMap((id) => help.get(id)?.description ?? []);
+    if (first) return [described(first, "Описание одного из слов:")];
+  }
   // The word is on the screen, so its example can stand as it is.
   if (task.kind === "choice" || task.kind === "trueFalse")
     return [word.example ? inSentence(word.example) : fromTopic(word)];
   const onScreen = task.kind === "gap" ? `${task.before}${accept[0]}${task.after}` : undefined;
-  const line = byMeaning(word, sentences, language, onScreen);
+  const line = description
+    ? described(description)
+    : byMeaning(word, sentences, language, onScreen);
   return task.kind === "letters" || task.kind === "write" ? [line, ...grammar(word)] : [line];
 }
 

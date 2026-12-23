@@ -6,7 +6,8 @@
 // the sentence in «Измени предложение» can be right too, and code decides most parts (parts.ts). A
 // right answer moves a word one level up: it is recognised, then built from parts, then written. A word or
 // a rule with a mistake comes again at the end of the session; progress.ts says when it comes back. A
-// word with no other task gets new sentences from sentences.ts.
+// word with no other task gets new sentences from sentences.ts. A hint leads by the texts that
+// wordHelp.ts wrote ahead.
 import { and, desc, eq, getTableColumns, inArray, ne } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
@@ -44,6 +45,7 @@ import { NEW_WORD, afterAnswer, daysUntil, startOfDay } from "./progress.ts";
 import { storedRuleTasks, writeRuleTasks } from "./rules.ts";
 import { type RuleTask, ruleTaskOf } from "./ruleTasks.ts";
 import { type Lacking, storedSentences, writeSentences } from "./sentences.ts";
+import { storedHelp } from "./wordHelp.ts";
 import {
   type Asked,
   type BuiltTask,
@@ -52,6 +54,7 @@ import {
   type Step,
   type Word,
   buildTask,
+  headword,
   otherTasks,
   plain,
   shuffled,
@@ -148,10 +151,6 @@ function storedTask(json: string): LastTask {
   last.levels ??= last.wordIds.map(() => "recognise");
   return last;
 }
-
-/** The word with its article: «la manta», «l’amico». */
-const headword = (word: string, article: string | null) =>
-  !article ? word : /['’]$/.test(article) ? `${article}${word}` : `${article} ${word}`;
 
 async function dictionaryWords(d: DrizzleD1Database, profileId: string) {
   const rows = await d
@@ -701,7 +700,8 @@ export async function getHint(
   const words = await dictionaryWords(d, profileId);
   const word = words.find((w) => w.id === last.wordIds[0]);
   const sentences = word ? await storedSentences(env, d, word, row.language) : [];
-  return { lines: hint(last, words, row.language, sentences) };
+  const help = await storedHelp(d, last.wordIds);
+  return { lines: hint(last, words, row.language, sentences, help) };
 }
 
 /** For each word of the task, or for its rule, whether the answer is right. */

@@ -28,7 +28,7 @@ const SENTENCE_LENGTH = 120;
 const TRANSLATION_LENGTH = 300;
 
 /** What `word_task.kind` says about a stored sentence. */
-const KIND = "sentence";
+export const SENTENCE_KIND = "sentence";
 
 const written = structured(
   "WordSentences",
@@ -58,7 +58,7 @@ export async function storedSentences(
     .where(
       and(
         eq(wordTask.wordId, word.id),
-        eq(wordTask.kind, KIND),
+        eq(wordTask.kind, SENTENCE_KIND),
         eq(wordTask.sourceHash, await sourceHash(word, language)),
         eq(wordTask.playbookEdition, await currentEdition(env)),
       ),
@@ -139,7 +139,7 @@ async function writeFor(
       .map(async (body) => ({
         id: await sha256Hex([word.id, hash, edition, body]),
         wordId: word.id,
-        kind: KIND,
+        kind: SENTENCE_KIND,
         body: JSON.stringify(body),
         sourceHash: hash,
         playbookEdition: edition,

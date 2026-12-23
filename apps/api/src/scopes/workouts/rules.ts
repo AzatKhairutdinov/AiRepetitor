@@ -13,7 +13,14 @@ import { ruleTask, textbookEntry, textbookTopic } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { methodologistModel } from "../../shared/models/roles.ts";
 import { structured } from "../../shared/structured.ts";
-import { ask, askStructured, fill, tableLines } from "../digest/index.ts";
+import {
+  METHODOLOGIST_MAX_TOKENS,
+  type Payer,
+  ask,
+  askStructured,
+  fill,
+  tableLines,
+} from "../digest/index.ts";
 import { type Playbook, currentEdition, loadPlaybook, standardsFor } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import type { TextbookRule } from "../textbook/index.ts";
@@ -179,7 +186,7 @@ export const instructions = (p: Playbook, agent: "tutor" | "methodologist", lang
  */
 export async function review(
   env: Env,
-  payer: { workoutId: string; maxTokens: number },
+  payer: Payer,
   step: ModelStep,
   p: Playbook,
   language: string,
@@ -194,7 +201,8 @@ export async function review(
       { role: "system", content: instructions(p, "methodologist", language) },
       { role: "user", content: request },
     ],
-    { json: true },
+    // A session gives its own number of tokens in place of this one.
+    { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS },
   );
   const read = reviewed.read(answer);
   if (!read.ok) throw new Error(`Answer outside the review schema: ${read.errors.join("; ")}`);

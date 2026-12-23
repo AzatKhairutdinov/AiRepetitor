@@ -7,3 +7,4 @@ export {
   prepareRules,
   startWorkout,
 } from "./workouts.ts";
+export { hasWordsWithoutHelp, writeWordHelp } from "./wordHelp.ts";

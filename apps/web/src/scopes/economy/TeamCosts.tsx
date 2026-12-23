@@ -34,6 +34,8 @@ const STEPS: Record<ModelStep, string> = {
   writeSentences: "новые предложения для слов",
   reviewSentences: "проверка новых предложений",
   judgeAnswer: "проверка ответа в Тренажёре",
+  describeWords: "описания слов для подсказок",
+  reviewDescriptions: "проверка описаний слов",
 };
 
 const ROLES: Record<ModelRole, string> = {

@@ -375,6 +375,9 @@ model Note {
 
   // The foreign text after `text`, shown in the script of the Learner.
   target?: TargetText;
+
+  /** The Russian of `target`. The screen keeps it closed until the Learner asks for it. */
+  translation?: string;
 }
 
 model HintRequest {
@@ -1377,6 +1380,8 @@ union ModelStep {
   "writeSentences",
   "reviewSentences",
   "judgeAnswer",
+  "describeWords",
+  "reviewDescriptions",
 }
 
 /** Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts. */

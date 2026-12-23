@@ -74,6 +74,19 @@ export interface Sentence {
   translation: string;
 }
 
+/** A description of a word in the learned language, and its Russian. */
+export interface Description {
+  text: string;
+  translation: string;
+}
+
+/** What is written ahead about one word, for «Подсказка». */
+export interface WordHelp {
+  description?: Description;
+  /** The question about each sentence with the word, by the sentence. */
+  questions: ReadonlyMap<string, string>;
+}
+
 /** The exercises where the Learner chooses a translation. A word the Learner writes gets none. */
 const CHOOSE: readonly WordExercise[] = ["choice", "pairs", "trueFalse"];
 const BUILD: readonly WordExercise[] = ["letters", "gap", "sentence"];
@@ -95,6 +108,8 @@ const PAIRS = 3;
 const OPTIONS = 4;
 /** Words of one «Пропуск в предложении», the right one among them. */
 const GAP_OPTIONS = 3;
+/** The fewest words of a sentence of «Собери предложение». */
+export const SENTENCE_PARTS = 3;
 /** Punctuation that stands before or after a word. */
 const MARK = /[¿¡«»"“”„().…,;:!?—–-]/u;
 
@@ -147,7 +162,12 @@ export function plain(text: string, language: string): string {
   return language === "sr" ? latinToCyrillic(clean) : clean;
 }
 
-const variants = (translation: string) =>
+/** The word with its article: «la manta», «l’amico». */
+export const headword = (word: string, article: string | null) =>
+  !article ? word : /['’]$/.test(article) ? `${article}${word}` : `${article} ${word}`;
+
+/** The translations of a word, as they are compared. */
+export const variants = (translation: string) =>
   translation
     .split(/[;,]/)
     .map((v) => v.trim().toLowerCase().replaceAll("ё", "е"))
@@ -292,7 +312,7 @@ function sentenceTask({ target, number, queue, random }: Draft): BuiltTask | nul
   const { example, exampleTranslation: translation } = target;
   if (!example || !translation) return null;
   const parts = tokens(example);
-  if (parts.length < 3) return null;
+  if (parts.length < SENTENCE_PARTS) return null;
   const inside = new Set(parts.map((p) => p.toLowerCase()));
   const extra = companions(
     target,

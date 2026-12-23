@@ -1,6 +1,7 @@
 // What every task of a session shares: its answer, its props, the room of its question, the button
 // of one of its answers, the row of its actions and the lines of a hint.
 import type * as React from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { counted } from "@/shared/labels.ts";
 import type {
@@ -53,17 +54,34 @@ export function Actions({
   );
 }
 
+/** The Russian of a line of a hint: closed until the Learner asks for it, then open. */
+function Russian({ translation }: { translation: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      {open ? (
+        translation
+      ) : (
+        <Button type="button" variant="link" size="sm" onClick={() => setOpen(true)}>
+          Показать перевод
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /** The lines of a hint or of an explanation, the foreign text of each in bold. */
 export function Notes({ lines, script }: { lines: Note[]; script: (text: string) => string }) {
-  return lines.map(({ text, target }) => (
+  return lines.map(({ text, target, translation }) => (
     <div key={`${text} ${target}`}>
       {text}
       {target && (
         <>
-          {" "}
+          {text && " "}
           <b>{script(target)}</b>
         </>
       )}
+      {translation && <Russian translation={translation} />}
     </div>
   ));
 }
