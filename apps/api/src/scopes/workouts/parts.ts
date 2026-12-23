@@ -14,7 +14,7 @@ function compare(sentence: string, accepted: string, language: string) {
   const to = compared(words, language);
   // The length of the longest common word sequence of what stands from these two places on.
   const rest = Array.from({ length: from.length + 1 }, () =>
-    new Array<number>(to.length + 1).fill(0),
+    Array.from({ length: to.length + 1 }, () => 0),
   );
   for (let i = from.length - 1; i >= 0; i--)
     for (let j = to.length - 1; j >= 0; j--)
