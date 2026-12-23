@@ -1044,11 +1044,89 @@ describe("a written answer that code refuses", () => {
     const { s } = await changeLearner();
     const task = (await s.next(0))!;
     const given = { number: task.number, activeSeconds: 10, text: "me gustan las mantas" };
-    expect(await s.verdict(given)).toMatchObject({
+    const verdict = await s.verdict(given);
+    expect(verdict).toMatchObject({
       correct: true,
       rightAnswers: [{ word: CHANGE.answers[0], translation: CHANGE.translation }],
     });
+    // A whole sentence is no part.
+    expect(verdict.part).toBeUndefined();
     expect(models.calls).toEqual([]);
+  });
+
+  it("counts a right part, shows the whole sentence and does not bring the rule back tomorrow", async () => {
+    const { learner, s } = await changeLearner();
+    // Each rule had one right answer before, so another one moves it past tomorrow.
+    await db()
+      .insert(ruleProgress)
+      .values(learner.ids.map((entryId) => ({ entryId, intervalStep: 1, dueAt: inDays(0) })));
+    const task = (await s.next(0))!;
+    // Code decides it, also with no money left for the model.
+    await spend(s.id);
+    const given = { number: task.number, activeSeconds: 10, text: "gustan las mantas" };
+    expect(await s.verdict(given)).toMatchObject({
+      correct: true,
+      part: true,
+      rightAnswers: [{ word: CHANGE.answers[0], translation: CHANGE.translation }],
+      days: 3,
+    });
+    expect(models.calls).toEqual([]);
+  });
+
+  it("names the changed words that a part does not have", async () => {
+    const { s } = await changeLearner();
+    const task = (await s.next(0))!;
+    const given = { number: task.number, activeSeconds: 10, text: "las mantas" };
+    const verdict = await s.verdict(given);
+    expect(verdict).toMatchObject({
+      correct: false,
+      explanation: [{ text: "Не хватает:", target: "gustan" }, { text: HELP.explanation }],
+    });
+    expect(verdict.part).toBeUndefined();
+    expect(models.calls).toEqual([]);
+
+    const second = (await s.next(20))!;
+    expect(await s.verdict({ number: second.number, activeSeconds: 30, text: "Me" })).toMatchObject(
+      {
+        correct: false,
+        explanation: [
+          { text: "Не хватает:", target: "gustan, las, mantas" },
+          { text: HELP.explanation },
+        ],
+      },
+    );
+  });
+
+  it("asks the model about a part with another word form, with the words that must change", async () => {
+    const { s } = await changeLearner();
+    const task = (await s.next(0))!;
+    const given = { number: task.number, activeSeconds: 10, text: "gustan las manta" };
+    const verdict = await s.verdict(given);
+    expect(verdict).toMatchObject({ correct: false, explanation: [{ text: HELP.explanation }] });
+    expect(verdict.part).toBeUndefined();
+    expect(judgeCalls()).toHaveLength(1);
+    expect(judgeCalls()[0]!.user).toContain("Должны измениться слова: gustan las mantas");
+  });
+
+  it("asks the model about a part without the first word of the sentence", async () => {
+    const we = {
+      ...CHANGE,
+      sentence: "Yo quiero la manta.",
+      change: "мы",
+      answers: ["Nosotros queremos la manta."],
+    };
+    models.write = () => ({ change: [we] });
+    models.right = () => true;
+    const s = await newSession(await ruleLearner({ words: false }));
+    await s.prepare();
+    const task = (await s.next(0))!;
+    const given = { number: task.number, activeSeconds: 10, text: "queremos la manta" };
+    expect(await s.verdict(given)).toMatchObject({
+      correct: true,
+      part: true,
+      rightAnswers: [{ word: we.answers[0], translation: we.translation }],
+    });
+    expect(judgeCalls()).toHaveLength(1);
   });
 
   it("counts a changed sentence as the model judges it", async () => {

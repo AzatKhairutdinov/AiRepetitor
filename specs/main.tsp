@@ -406,6 +406,12 @@ model AnswerVerdict {
   rightAnswers: RightAnswer[];
 
   /**
+   * «Измени предложение»: the answer is right and was only a part of the sentence in
+   * `rightAnswers`.
+   */
+  part?: boolean;
+
+  /**
    * Why nothing checked the answer: the AI model did not answer. Then `correct` is false, and nothing
    * counts: no mistake, no level, no date.
    */

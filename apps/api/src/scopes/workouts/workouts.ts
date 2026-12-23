@@ -2,8 +2,9 @@
 // the result. Every function reads only a Profile of the signed-in Learner. A session takes its
 // words from the Dictionary of that Profile and its rules from the Textbook. The server keeps the
 // right answer of a task, so the browser never gets it before. Code checks each answer; a written one
-// that it refuses in «Напиши слово» or «Измени предложение» goes to the model (judge.ts). A right
-// answer moves a word one level up: it is recognised, then built from parts, then written. A word or
+// that it refuses in «Напиши слово» or «Измени предложение» goes to the model (judge.ts). A part of
+// the sentence in «Измени предложение» can be right too, and code decides most parts (parts.ts). A
+// right answer moves a word one level up: it is recognised, then built from parts, then written. A word or
 // a rule with a mistake comes again at the end of the session; progress.ts says when it comes back. A
 // word with no other task gets new sentences from sentences.ts.
 import { and, desc, eq, getTableColumns, inArray, ne } from "drizzle-orm";
@@ -38,6 +39,7 @@ import { findProfile } from "../profiles/index.ts";
 import { type TextbookRule, exampleTranslations, textbookRules } from "../textbook/index.ts";
 import { explanation, hint } from "./hints.ts";
 import { judgeAnswer, sessionCanJudge } from "./judge.ts";
+import { judgePart, partOf } from "./parts.ts";
 import { NEW_WORD, afterAnswer, daysUntil, startOfDay } from "./progress.ts";
 import { storedRuleTasks, writeRuleTasks } from "./rules.ts";
 import { type RuleTask, ruleTaskOf } from "./ruleTasks.ts";
@@ -738,13 +740,21 @@ export async function answerTask(
   // A written answer of these two exercises can be right in other words than the stored ones.
   const written = last.task.kind === "write" || last.task.kind === "change";
   if (written && !answer.showAnswer && !results[0] && answer.text?.trim()) {
-    const judgement = await judgeAnswer(env, row.id, row.language, last, answer.text);
-    if (judgement === "noReply")
-      return (
-        (await leaveUnjudged(d, row, last, answer)) ??
-        answerTask(env, userId, profileId, workoutId, answer)
-      );
-    results[0] = judgement === "right";
+    // Code takes or refuses most parts of a sentence itself, so they cost the session nothing.
+    const part =
+      last.task.kind === "change"
+        ? judgePart(last.task.sentence, last.accept!, answer.text, row.language)
+        : undefined;
+    if (part !== undefined) results[0] = part;
+    else {
+      const judgement = await judgeAnswer(env, row.id, row.language, last, answer.text);
+      if (judgement === "noReply")
+        return (
+          (await leaveUnjudged(d, row, last, answer)) ??
+          answerTask(env, userId, profileId, workoutId, answer)
+        );
+      results[0] = judgement === "right";
+    }
   }
   if (last.rule) return answerRule(d, row, last, answer, last.rule, Boolean(results[0]));
 
@@ -881,9 +891,16 @@ async function answerRule(
       },
       today,
     );
+  // A right answer that was only a part: the Learner then reads the whole sentence.
+  const part =
+    correct && last.task.kind === "change" && !check(last, answer, row.language)[0]
+      ? partOf(last.task.sentence, last.accept!, answer.text ?? "", row.language)
+      : undefined;
+  const shown = part ? [part.full] : last.shown;
   const verdict: AnswerVerdict = {
     correct,
-    rightAnswers: last.shown.map((word, i) => ({ word, translation: last.right[i]! })),
+    rightAnswers: shown.map((word, i) => ({ word, translation: last.right[i]! })),
+    ...(part && { part: true }),
     rule: { entryId, topicId },
     ...(!correct && {
       explanation: explanation(last, answer, [], row.language),
