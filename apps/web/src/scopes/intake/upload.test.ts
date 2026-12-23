@@ -4,6 +4,7 @@ import { REASONS } from "./reasons.ts";
 import {
   AlreadyAccepted,
   ApiReason,
+  MaterialRemoved,
   type Outgoing,
   type Sender,
   type UploadApi,
@@ -109,6 +110,21 @@ describe("upload session", () => {
     expect(api.confirm).toHaveBeenCalledWith("m1");
     expect(sender.retry).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { sent: "every file", failures: [] },
+    { sent: "a file reported as failed", failures: [["file-0"]] },
+  ])(
+    "ends as removed when the server has no Material at the confirm after $sent",
+    async ({ failures }) => {
+      const confirm = vi.fn(async (): Promise<MaterialStatus> => {
+        throw new MaterialRemoved();
+      });
+      const session = createUploadSession(fakeApi({ confirm }), async () => fakeSender(failures));
+
+      expect(await session.start(FILES)).toEqual({ kind: "removed" });
+    },
+  );
 
   it("goes on from the confirm step without sending the files again", async () => {
     const confirm = vi

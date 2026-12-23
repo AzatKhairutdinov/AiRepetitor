@@ -107,7 +107,12 @@ export function MaterialCard() {
 
   /** Deletes the whole Material with its Digest after a confirmation. */
   const remove = async (current: Material) => {
-    if (!window.confirm("Удалить материал вместе с конспектом?")) return;
+    // The upload of an «загружается» Material may still run elsewhere; the delete stops it.
+    const question =
+      current.status === "uploading"
+        ? "Удалить материал? Если он загружается в другой вкладке, загрузка остановится."
+        : "Удалить материал вместе с конспектом?";
+    if (!window.confirm(question)) return;
     setActionError(null);
     try {
       const res = await deleteMaterial.mutateAsync({ materialId: current.id });

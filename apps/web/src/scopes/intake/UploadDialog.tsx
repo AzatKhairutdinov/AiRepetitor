@@ -14,6 +14,7 @@ import { detectCapture } from "./recorder.ts";
 import {
   AlreadyAccepted,
   ApiReason,
+  MaterialRemoved,
   type Outcome,
   type Outgoing,
   type Sender,
@@ -146,6 +147,10 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
     },
     async confirm(materialId) {
       const confirmed = await confirmUpload.mutateAsync({ materialId });
+      if (confirmed.status === 404) {
+        dropFromLessons(queryClient, profileId, materialId);
+        throw new MaterialRemoved(confirmed.data.message);
+      }
       if (confirmed.status !== 200) throw new ApiReason(confirmed.data.message);
       return confirmed.data.status;
     },
@@ -184,11 +189,13 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
     }
     if (outcome.kind === "done") onUploaded(outcome.materialId);
     else if (outcome.kind === "failed") setPhase({ kind: "failed", reason: outcome.reason });
+    else if (outcome.kind === "removed") setPhase({ kind: "removed", reason: REASONS.removed });
   }
 
   async function cancel() {
     // «Отмена» once more only closes the window: the removal goes on by itself, and one is enough.
-    if (cancelled) return onClose();
+    // A Material removed elsewhere leaves nothing to remove.
+    if (cancelled || phase.kind === "removed") return onClose();
     setCancelled(true);
     let outcome;
     try {

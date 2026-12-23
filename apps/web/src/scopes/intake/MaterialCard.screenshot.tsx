@@ -122,6 +122,37 @@ it("reads the list of lessons while Processing still runs, so «Конспект
   await expect.element(page.getByText("Статус: идёт обработка")).toBeVisible();
 });
 
+it.each([
+  {
+    status: "uploading",
+    question: "Удалить материал? Если он загружается в другой вкладке, загрузка остановится.",
+  },
+  { status: "failed", question: "Удалить материал вместе с конспектом?" },
+] as const)(
+  "removes a material that is $status only after a yes to its question",
+  async ({ status, question }) => {
+    const ask = vi.fn(() => false);
+    const removals: string[] = [];
+    card({ ...MATERIAL, status });
+    vi.stubGlobal("confirm", ask);
+    // Only the removal is answered; a read of the Material waits.
+    vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== "DELETE") return new Promise<Response>(() => undefined);
+      removals.push(String(url));
+      return Promise.resolve(new Response(null, { status: 204 }));
+    });
+    const button = page.getByRole("button", { name: "Удалить материал" });
+
+    await button.click();
+    expect(ask).toHaveBeenCalledWith(question);
+    expect(removals).toEqual([]);
+
+    ask.mockReturnValue(true);
+    await button.click();
+    await expect.poll(() => removals.length).toBe(1);
+  },
+);
+
 const SECOND: Material = { ...MATERIAL, id: "m3", title: "Present Perfect" };
 
 /** The card of the first of two ready lessons, both in the list of «Конспекты». */
