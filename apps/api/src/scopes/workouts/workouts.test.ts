@@ -1395,6 +1395,22 @@ describe("new sentences for a word with no other task", () => {
     expect(kinds).not.toContain("sentence");
   });
 
+  it("gives a stored sentence with a blank as the hint", async () => {
+    const first = await oneWord();
+    await done(first);
+    await done(first);
+    models.calls = [];
+
+    const second = await newSession(first);
+    const { number } = (await second.next(0))!;
+    const shown = await (await first.call(`${second.at}/hint`, { number })).json<Hint>();
+    expect(shown.lines).toEqual([
+      { text: "Слово в предложении:", target: "La ___ es muy suave." },
+      { text: "Артикль:", target: "la" },
+    ]);
+    expect(models.calls).toEqual([]);
+  });
+
   it("shows no sentence that fails a code check or the review", async () => {
     models.sentences = () => [
       // Without the word.

@@ -698,7 +698,10 @@ export async function getHint(
     // The task changed meanwhile: read it again.
     if (marked.length === 0) return getHint(env, userId, profileId, workoutId, number);
   }
-  return { lines: hint(last, await dictionaryWords(d, profileId), row.language) };
+  const words = await dictionaryWords(d, profileId);
+  const word = words.find((w) => w.id === last.wordIds[0]);
+  const sentences = word ? await storedSentences(env, d, word, row.language) : [];
+  return { lines: hint(last, words, row.language, sentences) };
 }
 
 /** For each word of the task, or for its rule, whether the answer is right. */

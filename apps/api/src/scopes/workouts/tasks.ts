@@ -135,7 +135,7 @@ export function wholeWord(text: string, word: string): RegExpExecArray | null {
 }
 
 /** The letters of a word. «lj», «nj» and «dž» of Serbian are one letter each. */
-export const lettersOf = (word: string, language: string): string[] =>
+const lettersOf = (word: string, language: string): string[] =>
   language === "sr" ? (word.match(/dž|lj|nj|./giu) ?? []) : Array.from(word);
 
 /**
