@@ -2,7 +2,7 @@
 
 «Потренировать правило» trains the rules of «Учебник». Its tasks are «Впиши форму», «Разложи по группам», «Найди ошибку» and «Измени предложение». Code cannot make these tasks from a rule, so the Tutor writes them.
 
-**A doubtful task is not shown.** Code checks each written task first: one right answer in the right shape, no answer in the hint, plain Russian. Then the Methodologist reviews the rest. A task stays only if the review says that it is good. Code checks each answer of the Learner. A model reads an answer only as [ADR 0025](0025-model-judges-refused-written-answers.md) says.
+**A doubtful task is not shown.** Code checks each written task first: one right answer in the right shape, no answer in the hint, plain Russian. Then the Methodologist reviews the rest. A task stays only if the review says that it is good. Code checks each answer of the Learner. A model reads an answer only as [ADR 0026](0026-model-judges-refused-written-answers.md) says.
 
 **The app keeps good tasks.** `rule_task` stores a task with a hash of its rule and the edition of the instructions. A changed rule or changed instructions get new tasks. The next session uses the stored tasks and pays nothing.
 

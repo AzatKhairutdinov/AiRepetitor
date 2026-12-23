@@ -6,7 +6,7 @@ A Learner can word a right answer in another way than the stored answers. This i
 
 **No judgement, no mistake.** If the model does not answer, or its answer cannot be read, the task closes. The Learner reads the reason and presses «Дальше». The app saves no answer, so no level and no return date changes.
 
-**Cost limit.** A judgement is a call of the session, within the limit of [ADR 0024](0024-rule-tasks-written-by-the-model.md). The preparation of rule tasks leaves $0.003 of the limit for judgements.
+**Cost limit.** A judgement is a call of the session, within the limit of [ADR 0024](0024-rule-tasks-written-by-the-model.md). The calls that prepare rule tasks and new sentences leave $0.003 of the limit for judgements.
 
 **At the limit.** The check of code stands. The session gives no «Измени предложение», because code alone cannot check it fairly. It still gives «Напиши слово», which has one word to find.
 

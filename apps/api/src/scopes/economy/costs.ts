@@ -31,6 +31,8 @@ const STEP_ROLE: Readonly<Record<ModelStep, ModelRole>> = {
   moveWords: "tutor",
   writeRuleTasks: "tutor",
   reviewRuleTasks: "methodologist",
+  writeSentences: "tutor",
+  reviewSentences: "methodologist",
   judgeAnswer: "tutor",
 };
 
@@ -105,9 +107,25 @@ interface SessionCall {
 }
 
 /** What the session has spent or taken so far, in SQL. */
-const spentOf = (workoutId: string) =>
+const spentBy = (workoutId: string) =>
   sql`(select coalesce(sum(${workoutModelCall.costMicroUsd}), 0)
-    from ${workoutModelCall} where ${workoutModelCall.workoutId} = ${workoutId})`;
+  from ${workoutModelCall} where ${workoutModelCall.workoutId} = ${workoutId})`;
+
+/** The part of the session's limit that calls of this step can take. */
+const limitOf = (step: ModelStep) =>
+  SESSION_LIMIT_MICRO_USD - (step === "judgeAnswer" ? 0 : JUDGEMENT_ROOM_MICRO_USD);
+
+/** What the limit of the session still pays for calls of this step, in millionths of a dollar. */
+export async function sessionMoneyLeft(
+  env: Env,
+  workoutId: string,
+  step: ModelStep,
+): Promise<number> {
+  const [row] = await drizzle(env.DB).all<{ spent: number }>(
+    sql`select ${spentBy(workoutId)} as spent`,
+  );
+  return limitOf(step) - row!.spent;
+}
 
 /**
  * The most tokens the answer of this call can get within the session's limit, up to `maxTokens`, and
@@ -116,14 +134,10 @@ const spentOf = (workoutId: string) =>
 async function sessionRoom(env: Env, workoutId: string, call: SessionCall) {
   const price = tokenPrice(call.model);
   if (!price) return null;
-  const limit =
-    SESSION_LIMIT_MICRO_USD - (call.step === "judgeAnswer" ? 0 : JUDGEMENT_ROOM_MICRO_USD);
-  const [row] = await drizzle(env.DB).all<{ spent: number }>(
-    sql`select ${spentOf(workoutId)} as spent`,
-  );
-  const free = limit - row!.spent - price.input * call.inputTokens;
+  const left = await sessionMoneyLeft(env, workoutId, call.step);
+  const free = left - price.input * call.inputTokens;
   const maxTokens = Math.min(call.maxTokens, Math.floor(free / price.output));
-  return maxTokens < MIN_ANSWER_TOKENS ? null : { maxTokens, limit };
+  return maxTokens < MIN_ANSWER_TOKENS ? null : { maxTokens, limit: limitOf(call.step) };
 }
 
 /** Whether the limit of the session still pays for this call. */
@@ -152,7 +166,7 @@ export async function reserveSessionCall(
       (id, workout_id, role, step, model, input_tokens, output_tokens, cost_micro_usd)
     select ${id}, ${workoutId}, ${STEP_ROLE[call.step]}, ${call.step}, ${call.model},
       ${call.inputTokens}, ${maxTokens}, ${cost}
-    where ${spentOf(workoutId)} + ${cost} <= ${limit}`);
+    where ${spentBy(workoutId)} + ${cost} <= ${limit}`);
   return taken.meta.changes ? { id, maxTokens } : null;
 }
 

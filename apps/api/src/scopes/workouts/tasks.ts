@@ -1,7 +1,8 @@
 // How code makes the next task of a session from words of the Dictionary. Each word step has its own
 // exercises: «Выбор перевода», «Найди пары» and «Верно или нет» in «Вспомнить слова»; «Слово из
 // букв», «Пропуск в предложении» and «Собери предложение» in «Собрать фразу»; «Напиши слово» in
-// «Написать по памяти». No database and no model here. The tasks about rules are in ruleTasks.ts.
+// «Написать по памяти». No database and no model here. The tasks about rules are in ruleTasks.ts;
+// the model writes new sentences for a word with no other task in sentences.ts.
 import { latinToCyrillic } from "@airepetitor/formats/serbian";
 import type { WorkoutTask } from "../../../../../libs/contract/src/server/api.schemas.ts";
 
@@ -67,10 +68,18 @@ export interface Asked {
   exercise: Exercise;
 }
 
+/** A sentence with a word, besides its example, and its Russian. */
+export interface Sentence {
+  sentence: string;
+  translation: string;
+}
+
 /** The exercises where the Learner chooses a translation. A word the Learner writes gets none. */
 const CHOOSE: readonly WordExercise[] = ["choice", "pairs", "trueFalse"];
 const BUILD: readonly WordExercise[] = ["letters", "gap", "sentence"];
 const WRITE: readonly WordExercise[] = ["write"];
+/** The exercises made from a sentence with the word. */
+const FROM_SENTENCE: readonly WordExercise[] = ["gap", "sentence"];
 /**
  * The exercises a step gives, the first group first. A later group fills the time when the words have
  * nothing for an earlier one, and gives a word that comes back another exercise.
@@ -117,6 +126,14 @@ function unmarked(token: string): string {
 export const tokens = (text: string) =>
   text.normalize("NFC").split(/\s+/).map(unmarked).filter(Boolean);
 
+/** Where `word` stands in `text` as a whole word, or null. */
+export function wholeWord(text: string, word: string): RegExpExecArray | null {
+  const escaped = word.normalize("NFC").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${escaped}(?![\\p{L}\\p{M}\\p{N}])`, "iu").exec(
+    text.normalize("NFC"),
+  );
+}
+
 /** The letters of a word. «lj», «nj» and «dž» of Serbian are one letter each. */
 export const lettersOf = (word: string, language: string): string[] =>
   language === "sr" ? (word.match(/dž|lj|nj|./giu) ?? []) : Array.from(word);
@@ -139,6 +156,8 @@ const variants = (translation: string) =>
 /** A word with the parts of its translation, to see whether two words can stand side by side. */
 type Ready = Word & { means: Set<string> };
 
+const ready = (word: Word): Ready => ({ ...word, means: new Set(variants(word.translation)) });
+
 /** The two words share no translation, so only one of them fits a translation. */
 const apart = (a: Ready, b: Ready) => a.id !== b.id && ![...a.means].some((v) => b.means.has(v));
 
@@ -152,11 +171,26 @@ function companions(target: Ready, words: readonly Ready[], count: number): Read
   return picked;
 }
 
+/** The sentence a task is made from, for the exercises that have one. */
+const phrase = (task: WorkoutTask) =>
+  task.kind === "gap"
+    ? `:${task.before}_${task.after}`
+    : task.kind === "sentence"
+      ? `:${task.translation}`
+      : "";
+
+/**
+ * What makes a task about a word another one for the Learner: its exercise, and its sentence when it
+ * is made from one.
+ */
+export const variant = ({ task }: Pick<BuiltTask, "task">, wordId: string) =>
+  `${task.kind}:${wordId}${phrase(task)}`;
+
 /** What the Learner reads in a task. Two tasks with the same wording do not follow each other. */
 export function wording({ task, wordIds }: Pick<BuiltTask, "task" | "wordIds">): string {
   if (task.kind === "pairs") return `pairs:${[...wordIds].sort().join()}`;
   if (task.kind === "trueFalse") return `trueFalse:${wordIds[0]}:${task.translation}`;
-  return `${task.kind}:${wordIds[0]}`;
+  return variant({ task }, wordIds[0]!);
 }
 
 /** What one exercise needs to make a task about `target`. */
@@ -233,11 +267,7 @@ function gapTask({ target, number, queue, random }: Draft): BuiltTask | null {
   const example = target.example?.normalize("NFC");
   if (!example) return null;
   const bare = target.bare.normalize("NFC");
-  const escaped = bare.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const found = new RegExp(
-    `(?<![\\p{L}\\p{M}\\p{N}])${escaped}(?![\\p{L}\\p{M}\\p{N}])`,
-    "iu",
-  ).exec(example);
+  const found = wholeWord(example, bare);
   if (!found) return null;
   const before = example.slice(0, found.index);
   const after = example.slice(found.index + found[0].length);
@@ -390,9 +420,7 @@ export function buildTask({
   const counts = new Map<string, number>();
   for (const a of asked) counts.set(a.wordId, (counts.get(a.wordId) ?? 0) + 1);
   // The words asked about the fewest times come first. The sort is stable.
-  const queue = words
-    .map((w) => ({ ...w, means: new Set(variants(w.translation)) }))
-    .sort((a, b) => (counts.get(a.id) ?? 0) - (counts.get(b.id) ?? 0));
+  const queue = words.map(ready).sort((a, b) => (counts.get(a.id) ?? 0) - (counts.get(b.id) ?? 0));
   const lastIds = new Set(previous?.wordIds);
   const last = previous && wording(previous);
   // What a task must give, the most first. The next one is for words that cannot give it.
@@ -409,4 +437,51 @@ export function buildTask({
     }
   }
   return null;
+}
+
+/**
+ * The tasks about one word that the session has not given: of every exercise, with the example of
+ * the word and with each of `sentences`. The exercises of the step come first.
+ */
+export function otherTasks({
+  words,
+  wordId,
+  sentences,
+  had,
+  step,
+  language,
+  number,
+  random = Math.random,
+}: {
+  /** The words of the Dictionary, with the Russian of their examples. */
+  words: readonly Word[];
+  wordId: string;
+  sentences: readonly Sentence[];
+  /** The `variant` of each word of the tasks the session gave. */
+  had: ReadonlySet<string>;
+  step: Step;
+  language: string;
+  number: number;
+  random?: () => number;
+}): BuiltTask[] {
+  const queue = words.map(ready);
+  const target = queue.find((w) => w.id === wordId);
+  if (!target) return [];
+  const withSentences = [
+    target,
+    ...sentences.map((s) => ({
+      ...target,
+      example: s.sentence,
+      exampleTranslation: s.translation,
+    })),
+  ];
+  // Not each step has «Собери предложение»; BUILD adds it.
+  return [...new Set([...GROUPS[step].flat(), ...BUILD])]
+    .filter((e) => target.level !== "write" || !CHOOSE.includes(e))
+    .flatMap((e) =>
+      (FROM_SENTENCE.includes(e) ? withSentences : [target]).flatMap(
+        (w) => MAKERS[e]({ target: w, number, queue, language, random }) ?? [],
+      ),
+    )
+    .filter((t) => !had.has(variant(t, wordId)));
 }

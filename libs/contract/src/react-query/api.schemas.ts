@@ -593,7 +593,8 @@ export interface LettersTask {
 
 /**
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
- * (writeRuleTasks, reviewRuleTasks, judgeAnswer). Every call is recorded under one of these.
+ * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is
+ * recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -617,6 +618,8 @@ export const ModelStep = {
   moveWords: 'moveWords',
   writeRuleTasks: 'writeRuleTasks',
   reviewRuleTasks: 'reviewRuleTasks',
+  writeSentences: 'writeSentences',
+  reviewSentences: 'reviewSentences',
   judgeAnswer: 'judgeAnswer',
 } as const;
 

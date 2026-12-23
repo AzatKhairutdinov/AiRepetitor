@@ -57,8 +57,8 @@ model {
 
   // Тренажёр
   learnerApp.workouts -> learnerApp.textbook 'берёт правила Учебника'
-  learnerApp.workouts -> deepinfra.tutorModel 'пишет упражнения по правилам, оценивает написанные ответы'
-  learnerApp.workouts -> deepinfra.methodologistModel 'проверяет упражнения'
+  learnerApp.workouts -> deepinfra.tutorModel 'пишет упражнения по правилам и предложения для слов, оценивает написанные ответы'
+  learnerApp.workouts -> deepinfra.methodologistModel 'проверяет упражнения и предложения'
   learnerApp.workouts -> teamConsole.playbook 'берёт инструкции'
 
   // Жизненный цикл данных
@@ -76,7 +76,7 @@ model {
   learnerApp.orchestration -> sharedCore 'берёт машины Обработки'
   learnerApp.digest -> sharedCore 'берёт машину Конспекта'
   learnerApp.textbook -> sharedCore 'берёт машину правки Учебника'
-  learnerApp.workouts -> sharedCore 'берёт слова из Словаря, хранит Тренировки, Ответы и упражнения по правилам'
+  learnerApp.workouts -> sharedCore 'берёт слова из Словаря, хранит Тренировки, Ответы, упражнения по правилам и предложения'
   sharedCore -> cloudflare.d1 'хранит данные'
 
   // Платформа разработки

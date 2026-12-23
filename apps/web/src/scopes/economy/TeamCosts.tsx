@@ -31,6 +31,8 @@ const STEPS: Record<ModelStep, string> = {
   moveWords: "перенос слов в «Словарь»",
   writeRuleTasks: "задания по правилам",
   reviewRuleTasks: "проверка заданий по правилам",
+  writeSentences: "новые предложения для слов",
+  reviewSentences: "проверка новых предложений",
   judgeAnswer: "проверка ответа в Тренажёре",
 };
 

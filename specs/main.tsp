@@ -1346,7 +1346,8 @@ op teamGetTextbookEdit(@path materialId: string): TextbookEdit | UnauthorizedErr
 
 /**
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
- * (writeRuleTasks, reviewRuleTasks, judgeAnswer). Every call is recorded under one of these.
+ * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is
+ * recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -1367,6 +1368,8 @@ union ModelStep {
   "moveWords",
   "writeRuleTasks",
   "reviewRuleTasks",
+  "writeSentences",
+  "reviewSentences",
   "judgeAnswer",
 }
 
