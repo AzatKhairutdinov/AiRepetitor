@@ -106,7 +106,7 @@ const SIMULATION: Record<
     ] as EventObject[],
   },
   [textbookEdit.id]: {
-    input: { revisionRounds: 1 },
+    input: { revisionRounds: 1, trim: true },
     events: [
       { type: "DRAFTED", edit: emptyEdit },
       { type: "NEEDS_ENTRIES", edit: emptyEdit, entries: ["E1"] },
@@ -114,6 +114,8 @@ const SIMULATION: Record<
       { type: "CHECKED", violations: ["Пункт длиннее 200 слов."] },
       { type: "REVIEWED", passed: true, errors: [] },
       { type: "REVIEWED", passed: false, errors: [factError] },
+      { type: "TRIMMED", edit: emptyEdit, skipped: ["traer"], empty: false },
+      { type: "TRIMMED", edit: emptyEdit, skipped: [], empty: true },
       { type: "SAVED", touched: ["Pretérito indefinido"] },
       { type: "MODEL_FAILED" },
     ] as EventObject[],
@@ -597,7 +599,7 @@ describe("«Конспект»: fallback paths", () => {
 });
 
 describe("«Правка Учебника»: fallback paths", () => {
-  const start = () => startFlow(textbookEdit, { revisionRounds: 1 });
+  const start = () => startFlow(textbookEdit, { revisionRounds: 1, trim: true });
   const drafted = { type: "DRAFTED", edit: emptyEdit };
   const clean = { type: "CHECKED", violations: [] };
   const violated = { type: "CHECKED", violations: ["Пункт длиннее 200 слов."] };
@@ -631,30 +633,64 @@ describe("«Правка Учебника»: fallback paths", () => {
     expect(step.snapshot.value).toBe("revising");
   });
 
-  it("refuses to apply an edit not accepted after the revision round", () => {
+  const scored = (passed: boolean, score: number) => ({
+    type: "REVIEWED",
+    passed,
+    errors: passed ? [] : [factError],
+    score,
+  });
+  const other = {
+    ...emptyEdit,
+    upsertAngles: [{ entry: "E1", heading: "Иначе", text: "Иначе." }],
+  };
+  const twiceNotAccepted = [drafted, clean, notAccepted, drafted, clean, notAccepted];
+  const trimmed = { type: "TRIMMED", edit: other, skipped: ["traer"], empty: false };
+
+  it("trims an edit not accepted after the revision round, then applies what is left", () => {
+    const trimming = run(textbookEdit, start(), twiceNotAccepted);
+    expect(trimming.snapshot.value).toBe("trimming");
+    const saving = run(textbookEdit, trimming, [trimmed]);
+    expect(saving.snapshot.value).toBe("saving");
+    expect(saving.snapshot.context).toMatchObject({
+      best: { round: 1, score: null, edit: other },
+      skipped: ["traer"],
+    });
+  });
+
+  it("leaves the Textbook as it was when a trim leaves nothing", () => {
     const step = run(textbookEdit, start(), [
-      drafted,
-      clean,
-      notAccepted,
-      drafted,
-      clean,
-      notAccepted,
+      ...twiceNotAccepted,
+      { ...trimmed, edit: emptyEdit, empty: true },
     ]);
+    expect(step.snapshot.value).toBe("rejected");
+    expect(isFinal(step.snapshot)).toBe(true);
+    expect((step.snapshot.context as TextbookEditContext).skipped).toEqual([]);
+  });
+
+  it("trims the reviewed edit with the lowest score, a tie goes to the later one", () => {
+    const reviewed = (first: number, second: number) =>
+      (
+        run(textbookEdit, start(), [
+          drafted,
+          clean,
+          scored(false, first),
+          { type: "DRAFTED", edit: other },
+          clean,
+          scored(false, second),
+        ]).snapshot.context as TextbookEditContext
+      ).reviewed;
+    expect(reviewed(1, 5)).toMatchObject({ round: 0, score: 1, edit: emptyEdit });
+    expect(reviewed(5, 5)).toMatchObject({ round: 1, score: 5, edit: other, errors: [factError] });
+  });
+
+  it("ends an attempt that started before trimming as it did then", () => {
+    const old = startFlow(textbookEdit, { revisionRounds: 1, trim: false });
+    const step = run(textbookEdit, old, twiceNotAccepted);
     expect(step.snapshot.value).toBe("rejected");
     expect(isFinal(step.snapshot)).toBe(true);
   });
 
   it("applies the accepted edit when an earlier one with a lower score was not accepted", () => {
-    const scored = (passed: boolean, score: number) => ({
-      type: "REVIEWED",
-      passed,
-      errors: passed ? [] : [factError],
-      score,
-    });
-    const other = {
-      ...emptyEdit,
-      upsertAngles: [{ entry: "E1", heading: "Иначе", text: "Иначе." }],
-    };
     const saving = run(textbookEdit, start(), [
       drafted,
       clean,
@@ -671,15 +707,8 @@ describe("«Правка Учебника»: fallback paths", () => {
     });
   });
 
-  it("has no best edit when none is accepted", () => {
-    const step = run(textbookEdit, start(), [
-      drafted,
-      clean,
-      notAccepted,
-      drafted,
-      clean,
-      notAccepted,
-    ]);
+  it("has no edit to apply before the trim when none is accepted", () => {
+    const step = run(textbookEdit, start(), twiceNotAccepted);
     expect((step.snapshot.context as TextbookEditContext).best).toBeNull();
   });
 

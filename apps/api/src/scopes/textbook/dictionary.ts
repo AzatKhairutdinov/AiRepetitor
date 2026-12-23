@@ -41,15 +41,41 @@ import { structured, words } from "../../shared/structured.ts";
 export const dictionaryWordsOf = (edit: TextbookEdit): TextbookDictionaryWord[] =>
   edit.dictionaryWords ?? [];
 
+// --- The parts of an edit -----------------------------------------------------------------------
+
+/**
+ * One part of an edit: a line of the edit text and the piece of the edit it shows. A remark is
+ * about the lines its quote is found in, and `trim.ts` removes their pieces.
+ */
+export interface EditPart {
+  /** Where the piece stands, «createEntries.0.rule.1». Null for a line that shows none. */
+  path: string | null;
+  line: string;
+  /** The values the line shows: a quote equal to one of them names this piece. */
+  values?: readonly string[];
+  /** A value with its word, «la mesa»: it names the piece when no value is the quote. */
+  withWord?: string;
+  /** An edit with only what the line shows, for the plain-Russian check. */
+  own?: object;
+}
+
+/** A Code Check violation of an edit and the piece of the edit it names. */
+export interface Violation {
+  message: string;
+  path: string;
+  /** For a new Topic that repeats another one: the ref or short id of that one. */
+  sameAs?: string;
+}
+
 // --- One spelling of words, Topic titles and translations ---------------------------------------
 
 const spaced = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ");
 
 /** Lower case with one apostrophe, to compare spellings; the length stays. */
-const folded = (s: string) => s.toLowerCase().replaceAll("’", "'");
+export const folded = (s: string) => s.toLowerCase().replaceAll("’", "'");
 
 /** The word without the article written before it: «la mesa» with the article «la» is «mesa». */
-function bareWord(word: string, article = ""): string {
+export function bareWord(word: string, article = ""): string {
   const text = spaced(word);
   const before = spaced(article);
   if (!before) return text;
@@ -175,44 +201,70 @@ export function shortenedExamples(edit: TextbookEdit, digest: Digest): string[] 
 }
 
 /** Code Check violations of the words of an edit in Russian; empty when they pass. */
-export function wordViolations(edit: TextbookEdit, digest: Digest): string[] {
-  const v: string[] = [];
+export function wordViolations(edit: TextbookEdit, digest: Digest): Violation[] {
+  const v: Violation[] = [];
   const find = exampleFinder(digest);
   const seen = new Set<string>();
-  for (const item of dictionaryWordsOf(edit)) {
+  for (const [i, item] of dictionaryWordsOf(edit).entries()) {
     const word = bareWord(item.word, item.article);
     const name = `«${word}»`;
-    if (!word) v.push("В словах для Словаря есть пустое слово: впишите его или уберите запись.");
-    if (!item.translation.trim()) v.push(`У слова ${name} нет перевода.`);
-    if (!item.topic.trim()) v.push(`У слова ${name} не названа тема.`);
+    const path = `dictionaryWords.${i}`;
+    const add = (message: string, at = path) => v.push({ message, path: at });
+    if (!word) add("В словах для Словаря есть пустое слово: впишите его или уберите запись.");
+    if (!item.translation.trim()) add(`У слова ${name} нет перевода.`);
+    if (!item.topic.trim()) add(`У слова ${name} не названа тема.`);
     if (word && seen.has(folded(word)))
-      v.push(`Слово ${name} названо для Словаря дважды: оставьте одну запись.`);
+      add(`Слово ${name} названо для Словаря дважды: оставьте одну запись.`);
     seen.add(folded(word));
     if (item.example && words(item.example).length && !find(item.example))
-      v.push(
+      add(
         `Пример слова ${name} не стоит дословно в Конспекте: «${item.example}». Возьмите фразу из Конспекта или уберите пример.`,
+        `${path}.example`,
       );
   }
   return v;
 }
 
-/** The Dictionary words of an edit as text lines for the Methodologist. */
-export function wordLines(edit: TextbookEdit): string[] {
+/** The Dictionary words of an edit as the parts of its text, for the Methodologist. */
+export function wordParts(edit: TextbookEdit): EditPart[] {
   const added = dictionaryWordsOf(edit);
   if (!added.length) return [];
   return [
-    "",
-    "## Слова для Словаря",
-    ...added.map((w) =>
-      [
-        `- Тема «${w.topic}»: ${w.word} — ${w.translation}`,
-        w.article ? `артикль: ${w.article}` : "",
-        w.preposition ? `предлог: ${w.preposition}` : "",
-        w.example ? `пример: ${w.example}` : "",
-      ]
-        .filter(Boolean)
-        .join("; "),
-    ),
+    { path: null, line: "" },
+    { path: null, line: "## Слова для Словаря" },
+    ...added.flatMap((w, i) => {
+      const path = `dictionaryWords.${i}`;
+      const bare = bareWord(w.word, w.article);
+      const field = (
+        key: "article" | "preposition" | "example",
+        label: string,
+        withWord?: string,
+      ): EditPart[] => {
+        const value = w[key];
+        if (!value) return [];
+        return [
+          {
+            path: `${path}.${key}`,
+            line: `  - ${label} у «${w.word}»: ${value}`,
+            values: [value],
+            ...(withWord ? { withWord } : {}),
+            own: { dictionaryWords: [{ [key]: value, translation: "" }] },
+          },
+        ];
+      };
+      const { topic, word, translation } = w;
+      return [
+        {
+          path,
+          line: `- Тема «${topic}»: ${word} — ${translation}`,
+          values: [topic, word, translation, `${word} — ${translation}`],
+          own: { dictionaryWords: [{ topic, word, translation }] },
+        },
+        ...field("article", "артикль", `${w.article} ${bare}`),
+        ...field("preposition", "предлог", `${bare} ${w.preposition}`),
+        ...field("example", "пример"),
+      ];
+    }),
   ];
 }
 

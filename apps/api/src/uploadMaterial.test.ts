@@ -236,6 +236,12 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
 
 type InstanceState = "running" | "waiting" | "done" | "errored" | "terminated";
 
+/**
+ * Results that steps saved before a release, by the end of the step name. A replay reads each once
+ * and does not run its step.
+ */
+const savedSteps = new Map<string, string>();
+
 class FakeInstance {
   private current: InstanceState = "running";
   /** Names of the sleeps the flow took; they end at once here. */
@@ -276,6 +282,8 @@ class FakeInstance {
   readonly step = {
     do: async (name: string, a: unknown, b?: unknown) => {
       const fn = (typeof a === "function" ? a : b) as () => Promise<unknown>;
+      for (const [end, saved] of savedSteps)
+        if (name.endsWith(end) && savedSteps.delete(end)) return saved;
       this.stepsRunning += 1;
       try {
         return await runningStep.run(name, fn);
@@ -504,7 +512,10 @@ afterAll(() => {
   printD1Calls();
 });
 
-beforeEach(() => models.reset());
+beforeEach(() => {
+  models.reset();
+  savedSteps.clear();
+});
 afterEach(() => vi.useRealTimers());
 
 // --- The Learner --------------------------------------------------------------------------------
@@ -2437,6 +2448,61 @@ describe("Учебник", () => {
     expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
   });
 
+  /** `firstEdit` with two words; the Methodologist finds the translation of one wrong. */
+  const editWithWords = edit({
+    ...JSON.parse(firstEdit),
+    dictionaryWords: [
+      { topic: "Действия", word: "hablar", translation: "говорить" },
+      { topic: "Действия", word: "traer", translation: "принести" },
+    ],
+  });
+  const WRONG_WORD = JSON.stringify({ passed: false, errors: [fact("traer — принести")] });
+  const SKIPPED_LINE = "Не добавил из урока: «traer». Остальное на месте.";
+  const wordsOf = async (learner: Learner, profileId: string) =>
+    (
+      await learner.json<{ topics: { words: { word: string }[] }[] }>(
+        `/profiles/${profileId}/dictionary`,
+      )
+    ).topics.flatMap((t) => t.words.map((w) => w.word));
+
+  it("adds the correct part of an edit that stays not accepted, and names what it skipped", async () => {
+    models.queued.textbookEdit = [editWithWords];
+    models.queued.textbookRevise = [editWithWords];
+    models.queued.reviewTextbookEdit = [WRONG_WORD, WRONG_WORD];
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["lesson.txt"]);
+    await work();
+
+    expect((await materialOf(learner, materialId)).textbookStatus).toBe("done");
+    expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
+    expect(await wordsOf(learner, profileId)).toEqual(["hablar"]);
+    expect((await chatOf(learner, materialId)).slice(-2)).toEqual([
+      "Реплика: Учебник дополнен",
+      SKIPPED_LINE,
+    ]);
+  });
+
+  it("ends an attempt that started before the release as it did then", async () => {
+    // The first attempt replays the run id as a release before trimming saved it.
+    savedSteps.set("-textbook-run", JSON.stringify(crypto.randomUUID()));
+    models.queued.textbookEdit = [editWithWords, editWithWords];
+    models.queued.textbookRevise = [editWithWords, editWithWords];
+    models.queued.reviewTextbookEdit = [WRONG_WORD, WRONG_WORD, WRONG_WORD, WRONG_WORD];
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["lesson.txt"]);
+    await work();
+
+    // It stops; the automatic retry is a new attempt and adds the correct part.
+    expect((await chatOf(learner, materialId)).slice(-3)).toEqual([
+      "Реплика: Учебник, повторю сам",
+      "Реплика: Учебник дополнен",
+      SKIPPED_LINE,
+    ]);
+    expect(await wordsOf(learner, profileId)).toEqual(["hablar"]);
+  });
+
   it("stores every reviewed Textbook edit, and marks none while no edit is accepted", async () => {
     models.queued.textbookEdit = [firstEdit, firstEdit];
     models.queued.reviewTextbookEdit = [NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED];
@@ -2918,8 +2984,8 @@ describe("Словарь", () => {
       });
 
       expect(
-        await applyEditStep(env, materialId, { round: 0, edit: JSON.parse(late) }, "late"),
-      ).toEqual({ type: "SAVED", touched: ["Предметы"] });
+        await applyEditStep(env, materialId, { round: 0, edit: JSON.parse(late) }, [], "late"),
+      ).toEqual({ type: "SAVED", touched: ["Предметы"], skipped: [] });
       expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
 
       await move();
