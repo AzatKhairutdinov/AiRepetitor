@@ -3,6 +3,7 @@ export {
   completeJob,
   confirmSourceDone,
   enqueueExtraction,
+  jobProgress,
   sourcesToRetry,
 } from "./jobs.ts";
 export { getSourceText, reconcileSources } from "./sourceTexts.ts";

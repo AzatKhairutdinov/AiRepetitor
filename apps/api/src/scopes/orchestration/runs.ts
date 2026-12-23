@@ -38,13 +38,19 @@ export async function endRun(env: Env, materialId: string): Promise<void> {
   }
 }
 
-/** The first run of a Material's Processing, with the id of its own. */
+/**
+ * A run of the Material's Processing from the beginning, for a Material with no saved flow. It has
+ * the id of the first run, or a new one when the Material stores an id already: that run saved
+ * nothing, and a Workflow id cannot be used twice.
+ */
 export async function startFirstRun(env: Env, materialId: string): Promise<void> {
-  const runId = instanceId(materialId);
-  await drizzle(env.DB)
-    .update(material)
-    .set({ processingRunId: runId })
+  const d = drizzle(env.DB);
+  const [row] = await d
+    .select({ runId: material.processingRunId })
+    .from(material)
     .where(eq(material.id, materialId));
+  const runId = row?.runId ? newRunId(materialId) : instanceId(materialId);
+  await d.update(material).set({ processingRunId: runId }).where(eq(material.id, materialId));
   await env.PROCESSING.create({ id: runId, params: { materialId } });
 }
 

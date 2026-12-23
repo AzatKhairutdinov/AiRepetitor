@@ -88,29 +88,37 @@ export async function takeTextbookTurn(env: Env, profileId: string): Promise<voi
   if (!next || next.status !== "digestReady") return;
 
   // Taken only while `next` still waits: its edit may have ended since it was read.
-  const taken = await d
-    .update(profile)
-    .set({ activeMaterialId: next.id })
-    .where(
-      and(
-        eq(profile.id, profileId),
-        isNull(profile.activeMaterialId),
-        exists(
-          d
-            .select({ id: material.id })
-            .from(material)
-            .where(
-              and(
-                eq(material.id, next.id),
-                eq(material.textbookStatus, "pending"),
-                eq(material.status, "digestReady"),
-              ),
-            ),
+  const free = and(
+    eq(profile.id, profileId),
+    isNull(profile.activeMaterialId),
+    exists(
+      d
+        .select({ id: material.id })
+        .from(material)
+        .where(
+          and(
+            eq(material.id, next.id),
+            eq(material.textbookStatus, "pending"),
+            eq(material.status, "digestReady"),
+          ),
+        ),
+    ),
+  );
+  // The turn is progress of `next`: after a long wait it must not look quiet to restart recovery.
+  // The mark goes first, in the same call, since the take ends the condition of both.
+  const [, taken] = await d.batch([
+    d
+      .update(materialFlow)
+      .set({ updatedAt: new Date() })
+      .where(
+        and(
+          eq(materialFlow.materialId, next.id),
+          exists(d.select({ id: profile.id }).from(profile).where(free)),
         ),
       ),
-    )
-    .run();
-  if (taken.meta.changes !== 1) return; // A Textbook edit is running.
+    d.update(profile).set({ activeMaterialId: next.id }).where(free).returning({ id: profile.id }),
+  ]);
+  if (taken.length !== 1) return; // A Textbook edit is running.
 
   try {
     const instance = await processingInstance(env, next.id);

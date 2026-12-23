@@ -406,9 +406,24 @@ async function waitingFlow(d: DrizzleD1Database, row: MaterialRow) {
 }
 
 /**
+ * Whether the Processing of the Material stopped before its first saved step: there is no flow to
+ * go on from, so «Повторить» starts it from the beginning. An upload that stopped halfway has no
+ * file to read.
+ */
+async function neverStarted(d: DrizzleD1Database, row: MaterialRow) {
+  if (row.errorReason === UPLOAD_INTERRUPTED) return false;
+  const [flow] = await d
+    .select({ materialId: materialFlow.materialId })
+    .from(materialFlow)
+    .where(eq(materialFlow.materialId, row.id));
+  return !flow;
+}
+
+/**
  * Asks the machine what «Повторить» does and, if it goes on, marks the Sources it re-extracts,
  * queues the Material again and wakes its waiting Workflow. The Material takes its place in the
  * Textbook queue again. The Workflow sends the same RETRY again, with the Sources marked here.
+ * A Material that never started has no machine to ask: it is queued to start from the beginning.
  */
 async function retry(
   env: Env,
@@ -416,6 +431,9 @@ async function retry(
   row: MaterialRow,
   sourceIds: string[] | undefined,
 ): Promise<RetryResult> {
+  if (row.status === "failed" && !sourceIds && (await neverStarted(d, row))) {
+    return queueAgain(env, d, row, []);
+  }
   const flow = row.status === "failed" ? await waitingFlow(d, row) : null;
   if (!flow) return { ok: false, error: "conflict", message: NOT_FAILED };
   const preview = advanceFlow(materialProcessing, flow, { type: "RETRY", sourceIds });
@@ -434,6 +452,16 @@ async function retry(
         "Конспект уже пишется по прочитанным файлам, этот в него не попадёт. Нажмите «Повторить» у Материала",
     };
   }
+  return queueAgain(env, d, row, reextract);
+}
+
+/** Queues a Material in «Ошибка» again, with the Sources to read again, and starts the queue. */
+async function queueAgain(
+  env: Env,
+  d: DrizzleD1Database,
+  row: MaterialRow,
+  reextract: string[],
+): Promise<RetryResult> {
   await d.batch([
     d
       .update(material)
@@ -472,7 +500,7 @@ export async function retryMaterial(
   const row = await ownedMaterial(d, userId, materialId);
   if (!row) return { ok: false, error: "notFound" };
   // A second press while the Material waits to be started again changes nothing.
-  if (row.status === "queued" && (await waitingFlow(d, row))) {
+  if (row.status === "queued" && ((await waitingFlow(d, row)) || (await neverStarted(d, row)))) {
     return { ok: true, material: await withSources(d, row) };
   }
   if (row.status === "digestReady") return retryTextbook(env, d, row);

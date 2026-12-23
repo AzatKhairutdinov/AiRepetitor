@@ -1,5 +1,6 @@
 // After an app restart the Workflow runs that were working are dead, and their Materials hang.
-// Once per start, every such Material gets a new run that goes on from its saved flow (ADR 0004).
+// The app looks for them: every Material whose run will not do the work it still has to do gets
+// a new run that goes on from its saved flow, or from the beginning when none is saved (ADR 0004).
 import {
   type FlowStep,
   MATERIAL_PROCESSING_VERSION,
@@ -10,17 +11,25 @@ import {
   materialProcessing,
   rebuildProcessing,
 } from "@airepetitor/flows";
-import { eq, max, or } from "drizzle-orm";
+import { and, eq, max, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { checkReport, material, materialFlow, modelCall } from "../../db/schema.ts";
+import {
+  checkReport,
+  flowTransition,
+  material,
+  materialFlow,
+  modelCall,
+  profile,
+} from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { revisionRounds } from "../../shared/models/roles.ts";
 import { FAILURE_REASON, RESTART_INTERRUPTED } from "../../shared/reasons.ts";
 import { postMessages } from "../chat/index.ts";
 import { saveMaterialFlow } from "../observability/index.ts";
-import { reconcileSources, sourcesToRetry } from "../extraction/index.ts";
-import { finishTextbookEdit } from "./queue.ts";
-import { endRun, runStatus, runStatusEnded, startResumedRun } from "./runs.ts";
+import { jobProgress, reconcileSources, sourcesToRetry } from "../extraction/index.ts";
+import { finishProcessing } from "./finish.ts";
+import { finishTextbookEdit, takeTextbookTurn } from "./queue.ts";
+import { endRun, runStatus, runStatusEnded, startFirstRun, startResumedRun } from "./runs.ts";
 import { throttledLook } from "./throttle.ts";
 
 type Saved = PersistedFlow<MaterialProcessingContext>;
@@ -28,35 +37,134 @@ type Saved = PersistedFlow<MaterialProcessingContext>;
 /** States whose run a restart kills: a step or a pause is going on. */
 const WORKING = new Set(["extracting", "digest", "retrying", "textbook", "textbookRetrying"]);
 
-/**
- * States whose run is also judged by progress, since the engine may call a run alive that nobody
- * drives. Extraction and the Textbook wait for days with no marker: the engine's status stays
- * their only signal.
- */
-const STALL_CHECKED = new Set(["digest", "retrying"]);
+/** The working states of the Textbook edit: the Digest is written, only the edit is left. */
+const EDITING = new Set(["textbook", "textbookRetrying"]);
 
-/** A run in a checked state with no progress for this long is ended, whatever the engine says. */
+/** States that no run leaves by itself: an edit still pending there has nothing to drive it. */
+const EDIT_OVER = new Set(["textbookFailed", "done"]);
+
+/** A run at long work with no progress for this long is ended, whatever the engine says. */
 const STALL_MINUTES = 30;
 
 /**
- * Minutes since the Material's last progress: the newest of the last change of its flow, its last
- * model call and its last check report. The Digest is a child flow, so only the last two show
- * its work.
+ * A quick step that is owed (a pending edit that nothing drives, a file read that the run did not
+ * take) is picked up after this long with no progress.
  */
-async function idleMinutes(env: Env, materialId: string, flowAt: Date, now: number) {
+const UNDRIVEN_MINUTES = 5;
+
+/**
+ * The Materials in «processing» with no saved flow at the last look. A run saves its flow in its
+ * first steps, so one that has none at the next look too was stopped before that.
+ */
+let unsaved = new Set<string>();
+
+/** A Material that recovery looks at, with what tells whether its run still has work to do. */
+interface Looked {
+  id: string;
+  status: string;
+  textbookStatus: string | null;
+  textbookQueuedAt: Date | null;
+  /** The Material that holds the Textbook queue of this one's Profile. */
+  activeMaterialId: string | null;
+  /** Null before the first saved step of its Processing. */
+  flow: { snapshot: string; version: number; updatedAt: Date } | null;
+}
+
+/**
+ * The time of the Material's last progress: the newest of the last change of its flow, its last
+ * transition, its place in the Textbook queue, its last model call and its last check report. The
+ * Digest and the Textbook edit are child flows: their work shows only in the last three.
+ */
+async function lastProgress(env: Env, row: Looked): Promise<number> {
   const d = drizzle(env.DB);
-  const [[call], [report]] = await Promise.all([
+  const [[transition], [call], [report]] = await Promise.all([
+    d
+      .select({ at: max(flowTransition.at) })
+      .from(flowTransition)
+      .where(eq(flowTransition.materialId, row.id)),
     d
       .select({ at: max(modelCall.createdAt) })
       .from(modelCall)
-      .where(eq(modelCall.materialId, materialId)),
+      .where(eq(modelCall.materialId, row.id)),
     d
       .select({ at: max(checkReport.createdAt) })
       .from(checkReport)
-      .where(eq(checkReport.materialId, materialId)),
+      .where(eq(checkReport.materialId, row.id)),
   ]);
-  const last = Math.max(flowAt.getTime(), call?.at?.getTime() ?? 0, report?.at?.getTime() ?? 0);
-  return Math.floor((now - last) / 60_000);
+  const marks = [row.flow?.updatedAt, row.textbookQueuedAt, transition?.at, call?.at, report?.at];
+  return Math.max(...marks.map((at) => at?.getTime() ?? 0));
+}
+
+const minutesSince = (at: number) => Math.floor((Date.now() - at) / 60_000);
+
+/**
+ * Whether the reading of the awaited Source is over or lost and the run did not go on. A file that
+ * is queued or being read may take hours with no progress mark, so it never ends a run. A result is
+ * left to the run for 5 minutes after the job ended and after the flow last moved. A missing job is
+ * queued by a new run, after 5 quiet minutes.
+ */
+async function readingNotTaken(
+  env: Env,
+  row: Looked,
+  sourceId: string | undefined,
+): Promise<boolean> {
+  if (sourceId === undefined) return false;
+  const reading = await jobProgress(env, sourceId);
+  if (reading === "unfinished") return false;
+  if (reading === "missing") return minutesSince(await lastProgress(env, row)) >= UNDRIVEN_MINUTES;
+  const [ended] = await drizzle(env.DB)
+    .select({
+      at: max(flowTransition.at),
+      // The database stamps the transition, so its clock tells the age.
+      now: sql<number>`cast(unixepoch('subsecond') * 1000 as integer)`,
+    })
+    .from(flowTransition)
+    .where(and(eq(flowTransition.materialId, row.id), eq(flowTransition.sourceId, sourceId)));
+  const since = Math.max(row.flow?.updatedAt.getTime() ?? 0, ended?.at?.getTime() ?? 0);
+  return ended !== undefined && ended.now - since >= UNDRIVEN_MINUTES * 60_000;
+}
+
+/**
+ * Whether the Material's run will not do the work it still has to do. `saved` is its saved flow,
+ * null for a flow of an older machine.
+ *
+ * - A pending edit whose flow is over: nothing drives it, after 5 quiet minutes.
+ * - A working state whose run the engine says has ended: dead.
+ * - The reading of the Sources: dead when the run did not take what there is to take
+ *   (`readingNotTaken`).
+ * - An edit that waits for its turn may record no progress for days, so the engine's status is its
+ *   only signal.
+ * - Every other working state, and a flow of an older machine, is long work. The engine may call a
+ *   run alive that nobody drives, so it is also dead with no progress since the app start, or for
+ *   30 minutes.
+ */
+async function isStuck(env: Env, row: Looked, saved: Saved | null): Promise<boolean> {
+  const value = saved?.value;
+  if (value !== undefined && EDIT_OVER.has(value))
+    return (
+      row.textbookStatus === "pending" &&
+      minutesSince(await lastProgress(env, row)) >= UNDRIVEN_MINUTES
+    );
+  if (value !== undefined && !WORKING.has(value)) return false;
+  const status = await runStatus(env, row.id);
+  if (runStatusEnded(status)) return true;
+  if (saved?.value === "extracting") return readingNotTaken(env, row, saved.context.awaiting[0]);
+  const waitsForTurn =
+    value !== undefined &&
+    EDITING.has(value) &&
+    row.status === "digestReady" &&
+    row.activeMaterialId !== row.id;
+  if (waitsForTurn) return false;
+  const last = await lastProgress(env, row);
+  const idle = minutesSince(last);
+  const startedAt = Number(env.APP_STARTED_AT ?? 0) * 1000;
+  if (last >= startedAt && idle < STALL_MINUTES) return false;
+  console.warn("Ending a run that looks alive but made no progress", {
+    materialId: row.id,
+    status,
+    idleMinutes: idle,
+  });
+  return true;
 }
 
 /** The Processing snapshot saved for the Material, or null: none, or one of an older machine. */
@@ -120,13 +228,13 @@ export async function resumeFlow(env: Env, materialId: string): Promise<FlowStep
 }
 
 /**
- * The new run could not start: the Material fails with the reason of the restart, and the saved
- * flow waits for «Повторить» (which starts a run again). Once the Digest is shown, only the
- * Textbook edit is lost and the Material stays readable.
+ * The new run could not start. When only the Textbook edit was left, the edit fails and the
+ * Material stays readable. Otherwise the Material fails with the reason of the restart. Either way
+ * «Повторить» starts a run again: from the saved flow, or from the beginning when none is saved.
  */
 async function failAfterRestart(env: Env, materialId: string): Promise<void> {
   const saved = await savedFlow(env, materialId);
-  let digestShown = false;
+  const editLost = !!saved && (EDITING.has(saved.value) || saved.value === "textbookFailed");
   if (saved && WORKING.has(saved.value)) {
     // Break the step with no retry left, so the machine goes to «Ошибка».
     const working: Saved =
@@ -139,22 +247,28 @@ async function failAfterRestart(env: Env, materialId: string): Promise<void> {
     };
     const to = advanceFlow(materialProcessing, exhausted, { type: "PROCESSING_BROKE" });
     await moveFlow(env, materialId, saved, to, "PROCESSING_BROKE");
-    digestShown = to.snapshot.value === "textbookFailed";
   }
   const d = drizzle(env.DB);
   await d
     .update(material)
     .set(
-      digestShown
-        ? { textbookStatus: "failed" }
+      editLost
+        ? {
+            // The restart may have come before the run showed the Digest.
+            status: "digestReady",
+            errorReason: null,
+            processedAt: sql`coalesce(${material.processedAt}, ${Date.now()})`,
+            textbookStatus: "failed",
+          }
         : { status: "failed", errorReason: RESTART_INTERRUPTED, textbookStatus: null },
     )
     .where(eq(material.id, materialId));
+  // An id of its own each time: the line is said again when «Повторить» meets the same trouble.
   await postMessages(
     env,
     materialId,
-    "restart-failed",
-    digestShown
+    `restart-failed-${crypto.randomUUID()}`,
+    editLost
       ? [{ kind: "Учебник не дополнен" }]
       : [{ kind: "Ошибка материала", reason: RESTART_INTERRUPTED }],
   );
@@ -224,62 +338,104 @@ async function upgradeFlow(env: Env, materialId: string, version: number): Promi
 }
 
 /**
- * Looks once for Materials whose Processing was working when the app stopped. Each one that has
- * no live run (a run in the Digest or an automatic retry also counts as dead after 30 minutes
- * with no progress, whatever the engine says) gets its dead run ended and a new run that goes on from the saved flow, silently.
- * A Material whose saved flow is of an older machine is upgraded first, after the same test, which
- * for it always includes the 30 minutes (`upgradeFlow`).
- * A Material whose new run cannot start fails with the reason of the restart. A run that works
- * is left as it is. One Material's trouble does not stop the others.
+ * Gives the Textbook turn in every Profile with a pending edit, so a hand-over that a restart cut
+ * is made. A Profile whose turn is taken stays as it is.
+ */
+async function giveTextbookTurns(env: Env): Promise<void> {
+  const rows = await drizzle(env.DB)
+    .selectDistinct({ profileId: material.profileId })
+    .from(material)
+    .where(eq(material.textbookStatus, "pending"));
+  for (const { profileId } of rows) {
+    try {
+      await takeTextbookTurn(env, profileId);
+    } catch (error) {
+      console.error("Could not give the Textbook turn after a restart", profileId, error);
+    }
+  }
+}
+
+/**
+ * Ends the Material's run and starts a new one with `start`. A Material whose new run cannot start
+ * fails (`failAfterRestart`).
+ */
+async function replaceRun(
+  env: Env,
+  materialId: string,
+  start: (env: Env, materialId: string) => Promise<unknown>,
+): Promise<void> {
+  await endRun(env, materialId);
+  try {
+    await start(env, materialId);
+  } catch (error) {
+    console.error("Could not start Processing again after a restart", materialId, error);
+    await failAfterRestart(env, materialId);
+  }
+}
+
+/**
+ * Looks once for Materials whose Processing or Textbook edit is not over. Each one whose run will
+ * not finish it (`isStuck`) gets that run ended and a new run that goes on from the saved flow,
+ * silently. A flow that is done with its edit still pending only misses the last write, which is
+ * made with no new run.
+ * A Material whose saved flow is of an older machine is upgraded first (`upgradeFlow`).
+ * A Material in «processing» with no saved flow at two looks in a row starts from the beginning.
+ * A Material whose new run cannot start fails (`failAfterRestart`). A run that works is left as it
+ * is. One Material's trouble does not stop the others. At the end the Textbook queues move on.
  */
 export async function recoverProcessing(env: Env): Promise<void> {
   const rows = await drizzle(env.DB)
     .select({
       id: material.id,
-      snapshot: materialFlow.snapshot,
-      version: materialFlow.machineVersion,
-      flowAt: materialFlow.updatedAt,
+      status: material.status,
+      textbookStatus: material.textbookStatus,
+      textbookQueuedAt: material.textbookQueuedAt,
+      activeMaterialId: profile.activeMaterialId,
+      flow: {
+        snapshot: materialFlow.snapshot,
+        version: materialFlow.machineVersion,
+        updatedAt: materialFlow.updatedAt,
+      },
     })
     .from(material)
-    .innerJoin(materialFlow, eq(materialFlow.materialId, material.id))
+    .leftJoin(materialFlow, eq(materialFlow.materialId, material.id))
+    .innerJoin(profile, eq(profile.id, material.profileId))
     // The Textbook edit goes on after the Digest is shown: the Material is «digestReady» then.
     .where(or(eq(material.status, "processing"), eq(material.textbookStatus, "pending")));
+  const unsavedNow = new Set<string>();
   for (const row of rows) {
-    // A flow of an older machine has states we do not know: it is always judged by progress.
-    const older = row.version !== MATERIAL_PROCESSING_VERSION;
-    const value = older ? undefined : (JSON.parse(row.snapshot) as Saved).value;
-    if (value !== undefined && !WORKING.has(value)) continue;
+    const { flow } = row;
     try {
-      const status = await runStatus(env, row.id);
-      if (!runStatusEnded(status)) {
-        // The engine calls the run alive. In a checked state, a run with no progress is dead too.
-        if (value !== undefined && !STALL_CHECKED.has(value)) continue;
-        const idle = await idleMinutes(env, row.id, row.flowAt, Date.now());
-        if (idle < STALL_MINUTES) continue;
-        console.warn("Ending a run that looks alive but made no progress", {
-          materialId: row.id,
-          status,
-          idleMinutes: idle,
-        });
+      if (!flow) {
+        // A queued Material has no run yet.
+        if (row.status !== "processing") continue;
+        if (unsaved.has(row.id)) await replaceRun(env, row.id, startFirstRun);
+        else unsavedNow.add(row.id);
+        continue;
+      }
+      // A flow of an older machine has states we do not know: its snapshot is not read.
+      const older = flow.version !== MATERIAL_PROCESSING_VERSION;
+      const saved = older ? null : (JSON.parse(flow.snapshot) as Saved);
+      if (!(await isStuck(env, row, saved))) continue;
+      if (saved?.value === "done") {
+        await endRun(env, row.id);
+        await finishProcessing(env, row.id, saved);
+        continue;
       }
       if (older) {
-        const upgraded = await upgradeFlow(env, row.id, row.version);
+        const upgraded = await upgradeFlow(env, row.id, flow.version);
         if (upgraded.value === "failed") {
           await endRun(env, row.id);
           continue;
         }
       }
-      await endRun(env, row.id);
-      try {
-        await startResumedRun(env, row.id);
-      } catch (error) {
-        console.error("Could not start Processing again after a restart", row.id, error);
-        await failAfterRestart(env, row.id);
-      }
+      await replaceRun(env, row.id, startResumedRun);
     } catch (error) {
       console.error("Could not recover Processing after a restart", row.id, error);
     }
   }
+  unsaved = unsavedNow;
+  await giveTextbookTurns(env);
 }
 
 /**
