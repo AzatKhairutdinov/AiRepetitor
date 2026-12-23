@@ -410,6 +410,7 @@ describe("«Тренажёр»", () => {
       rightFirst: 1,
       written: 0,
       returns: wordsOf(task).map((word) => ({ word, translation: RIGHT.get(word), days: 1 })),
+      reread: [],
     });
   });
 
