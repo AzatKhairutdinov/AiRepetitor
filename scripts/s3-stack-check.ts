@@ -227,6 +227,27 @@ async function main() {
     assert((await objects.head(key)) === null, "abort: a file exists");
   });
 
+  // The delete of an uploading Material: only the real store shows whether it lists and aborts.
+  await step("a delete by prefix removes the files and the unfinished uploads", async () => {
+    const stored = "check/removed/stored.bin";
+    const other = "check/removed-not.bin";
+    for (const key of [stored, other]) {
+      const { url, headers } = await browser.writeLink(key, OCTETS, TTL);
+      await assertOk("put", await fetch(url, { method: "PUT", headers, body: "kept or removed" }));
+    }
+    const key = "check/removed/unfinished.bin";
+    const uploadId = await createUpload(key);
+    await uploadPart(key, uploadId, 1, parts[1]!);
+
+    await objects.deletePrefix("check/removed/");
+
+    const list = await browser.signUpload(key, { operation: "listParts", uploadId }, TTL);
+    const res = await fetch(list.url);
+    assert(res.status === 404, `delete by prefix: the upload answers ${res.status}, not 404`);
+    assert((await objects.head(stored)) === null, "delete by prefix: a file is left");
+    assert((await objects.head(other)) !== null, "delete by prefix: a file outside it is gone");
+  });
+
   await step("the worker read link returns the same bytes", async () => {
     const read = await bytesOf("worker read", await fetch(await worker.readLink(partsKey, TTL)));
     assert(read.equals(Buffer.concat(parts)), "worker read: the bytes differ from the parts sent");

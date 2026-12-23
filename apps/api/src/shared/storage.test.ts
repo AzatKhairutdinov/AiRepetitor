@@ -226,6 +226,47 @@ describe("files on the S3 server", () => {
     expect(s3.requests.map((r) => r.method)).toEqual(keys.map(() => "DELETE"));
   });
 
+  it("deletes the files and aborts the unfinished uploads under a prefix, page by page", async () => {
+    s3.pageSize = 2;
+    for (const i of [1, 2, 3, 4, 5]) {
+      s3.objects.set(`originals/m/${i}`, "x");
+      s3.uploads.set(`up&${i}`, `originals/m/${i}`);
+    }
+    s3.objects.set("originals/mm/1", "x");
+    s3.uploads.set("other", "originals/mm/1");
+
+    await objectStoreFor(s3Env()).deletePrefix("originals/m/");
+
+    expect([...s3.objects.keys()]).toEqual(["originals/mm/1"]);
+    expect([...s3.uploads.keys()]).toEqual(["other"]);
+    const [first] = s3.requests;
+    expect(new URL(first!.url).pathname).toBe("/files");
+    expect(new URL(first!.url).searchParams.get("prefix")).toBe("originals/m/");
+  });
+
+  it("takes an upload that is gone already as aborted", async () => {
+    s3.uploads.set("u", "originals/m/1");
+    // Aborted or completed between the list and the abort.
+    vi.stubGlobal("fetch", async (request: Request) => {
+      if (request.method === "DELETE") s3.uploads.clear();
+      return s3.handle(request);
+    });
+    await objectStoreFor(s3Env()).deletePrefix("originals/m/");
+    expect(s3.requests.map((r) => r.method)).toEqual(["GET", "DELETE", "GET"]);
+  });
+
+  it("fails when a list or an abort of a prefix answers with an error", async () => {
+    const store = objectStoreFor(s3Env());
+    s3.failWith = [403];
+    await expect(store.deletePrefix("originals/m/")).rejects.toThrow("S3 list failed: 403 Busy");
+    s3.uploads.set("u", "originals/m/1");
+    vi.stubGlobal("fetch", async (request: Request) => {
+      if (request.method === "DELETE") s3.failWith = [403];
+      return s3.handle(request);
+    });
+    await expect(store.deletePrefix("originals/m/")).rejects.toThrow("S3 abort failed: 403 Busy");
+  });
+
   it("fails when the server answers with an error", async () => {
     s3.failWith = [403];
     await expect(objectStoreFor(s3Env()).head("k")).rejects.toThrow("S3 head failed: 403");
@@ -253,6 +294,16 @@ function fakeBucket() {
     delete: async (keys: string[]) => {
       deletes.push(keys);
       for (const key of keys) objects.delete(key);
+    },
+    // Pages of 2 keys; the cursor is the last key of the page before.
+    list: async ({ prefix, cursor = "" }: { prefix: string; cursor?: string }) => {
+      const keys = [...objects.keys()].filter((k) => k.startsWith(prefix) && k > cursor).sort();
+      const page = keys.slice(0, 2);
+      return {
+        objects: page.map((key) => ({ key })),
+        truncated: keys.length > page.length,
+        cursor: page.at(-1),
+      };
     },
   };
   return { bucket: bucket as unknown as R2Bucket, objects, deletes };
@@ -285,6 +336,15 @@ describe("without S3 settings", () => {
     await store.delete(keys);
     expect(deletes.map((batch) => batch.length)).toEqual([1000, 1000, 500]);
     expect(s3.requests).toHaveLength(0);
+  });
+
+  it("deletes the files under a prefix through the R2 binding, page by page", async () => {
+    const { bucket, objects } = fakeBucket();
+    for (const i of [1, 2, 3, 4, 5]) objects.set(`originals/m/${i}`, "x");
+    objects.set("originals/mm/1", "x");
+    const store = objectStoreFor({ BETTER_AUTH_SECRET: "secret", FILES: bucket } as Env);
+    await store.deletePrefix("originals/m/");
+    expect([...objects.keys()]).toEqual(["originals/mm/1"]);
   });
 
   it("needs S3 settings for an upload in parts", async () => {

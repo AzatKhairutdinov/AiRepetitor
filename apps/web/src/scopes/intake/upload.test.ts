@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { MaterialStatus } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { REASONS } from "./reasons.ts";
 import {
+  AlreadyAccepted,
   ApiReason,
+  MaterialRemoved,
   type Outgoing,
   type Sender,
   type UploadApi,
@@ -108,6 +110,21 @@ describe("upload session", () => {
     expect(api.confirm).toHaveBeenCalledWith("m1");
     expect(sender.retry).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { sent: "every file", failures: [] },
+    { sent: "a file reported as failed", failures: [["file-0"]] },
+  ])(
+    "ends as removed when the server has no Material at the confirm after $sent",
+    async ({ failures }) => {
+      const confirm = vi.fn(async (): Promise<MaterialStatus> => {
+        throw new MaterialRemoved();
+      });
+      const session = createUploadSession(fakeApi({ confirm }), async () => fakeSender(failures));
+
+      expect(await session.start(FILES)).toEqual({ kind: "removed" });
+    },
+  );
 
   it("goes on from the confirm step without sending the files again", async () => {
     const confirm = vi
@@ -227,21 +244,76 @@ describe("upload session", () => {
       expect(api.deleteMaterial).toHaveBeenCalledWith("m1");
     });
 
-    it("reports cancelled when the Learner cancels while the server is asked about a failed file", async () => {
-      let accept!: (status: MaterialStatus) => void;
+    /** A session whose confirm is on its way; the test gives the answer. */
+    async function confirmingSession(failures: string[][] = []) {
+      let answer!: (status: MaterialStatus) => void;
+      let refuse!: (error: Error) => void;
       const api = fakeApi({
-        confirm: vi.fn(() => new Promise<MaterialStatus>((resolve) => (accept = resolve))),
+        confirm: vi.fn(
+          () =>
+            new Promise<MaterialStatus>((resolve, reject) => {
+              answer = resolve;
+              refuse = reject;
+            }),
+        ),
       });
-      const session = createUploadSession(api, async () => fakeSender([["file-0"]]));
+      const session = createUploadSession(api, async () => fakeSender(failures));
       const running = session.start(FILES);
       await vi.waitFor(() => expect(api.confirm).toHaveBeenCalled());
+      return { api, session, running, answer, refuse };
+    }
+
+    it.each([
+      { sent: "every file", failures: [] },
+      { sent: "a file reported as failed", failures: [["file-0"]] },
+    ])(
+      "waits for the confirm after $sent, and keeps the Material that the server accepts",
+      async ({ failures }) => {
+        const { api, session, running, answer } = await confirmingSession(failures);
+
+        const cancelling = session.cancel();
+        answer("queued");
+
+        expect(await cancelling).toEqual({ kind: "done", materialId: "m1" });
+        // Only `cancel` says what to open.
+        expect(await running).toEqual({ kind: "cancelled" });
+        expect(api.deleteMaterial).not.toHaveBeenCalled();
+      },
+    );
+
+    it("deletes the Material when the confirm on its way fails, and reports no failure", async () => {
+      const { api, session, running, refuse } = await confirmingSession();
 
       const cancelling = session.cancel();
-      accept("queued");
-      await cancelling;
+      refuse(incomplete());
 
+      expect(await cancelling).toEqual({ kind: "cancelled" });
       expect(await running).toEqual({ kind: "cancelled" });
       expect(api.deleteMaterial).toHaveBeenCalledWith("m1");
+    });
+
+    it("deletes the Material when the confirm on its way says it failed", async () => {
+      const { api, session, answer } = await confirmingSession();
+
+      const cancelling = session.cancel();
+      answer("failed");
+
+      expect(await cancelling).toEqual({ kind: "cancelled" });
+      expect(api.deleteMaterial).toHaveBeenCalledWith("m1");
+    });
+
+    it("keeps the Material when the server refuses the delete because it has the files", async () => {
+      // The answer to confirm was lost, though the server took the files.
+      const api = fakeApi({
+        confirm: refuses(),
+        deleteMaterial: vi.fn(async () => {
+          throw new AlreadyAccepted();
+        }),
+      });
+      const session = createUploadSession(api, async () => fakeSender());
+      await session.start(FILES);
+
+      expect(await session.cancel()).toEqual({ kind: "done", materialId: "m1" });
     });
 
     it("keeps the Material to delete when the delete fails, and deletes it on the next cancel", async () => {

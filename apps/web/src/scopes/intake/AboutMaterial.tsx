@@ -106,8 +106,8 @@ export function AboutMaterial({
           </ul>
         </div>
         {error && <Banner tone="error">{error}</Banner>}
-        {/* The API deletes only after Processing ended (409 otherwise). */}
-        {FINAL_STATUSES.has(material.status) && (
+        {/* The API deletes while uploading and after Processing ended (409 in between). */}
+        {(material.status === "uploading" || FINAL_STATUSES.has(material.status)) && (
           <Button type="button" variant="outline" disabled={deleting} onClick={onDelete}>
             Удалить материал
           </Button>

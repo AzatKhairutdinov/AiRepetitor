@@ -8,7 +8,13 @@ The «Загрузить материал» window sent each file with its own `
 
 **Retry:** the plugin tries a failed request 3 more times, after 150, 300 and 600 ms, on a network error, 429 and 5xx. A 4xx error other than 429 is not tried again. Then the window shows one reason and one «Повторить». «Повторить» calls `retryAll` and goes on from the step that failed. It reuses the Material that exists, so no second Material is made ([fallbacks](../../.claude/rules/fallbacks.md)).
 
-**Cancel:** «Отмена» calls `cancelAll` and, if the Material was already made, deletes it with the existing delete call. If the Learner cancels while the Material is being made, it is deleted when it arrives. No half-made Material stays in the list. If the delete fails, the window says so and «Отмена» tries again.
+**Cancel:** «Отмена» calls `cancelAll` and, if the Material was already made, deletes it with the existing delete call. The cross does the same during an upload; Escape and a click outside the window do not stop the files. If the Learner cancels while the Material is being made, it is deleted when it arrives. After the first «Отмена» the cross and «Отмена» only close the window, and the delete goes on without it, so a refused or a waiting delete never holds the Learner. The window then offers no «Повторить» and sends no second delete. If the delete fails, the window says that the material stays in the list.
+
+**Cancel after the files are sent:** a Material whose files the server accepted is not deleted. While `confirm` is on its way, «Отмена» waits for it and sends no delete. If the server accepts, the window closes and the product opens the material. If `confirm` fails or gives `failed`, the Material is deleted. A delete that the server refuses with 409 means that it has the files, so the material opens too. When the Learner has closed the window meanwhile, nothing opens.
+
+**Removed elsewhere:** the material page deletes an uploading material too, after a warning that an upload in another tab stops. That tab learns it from `confirm`, which gives 404, also after a failed file. The window then says that the material is removed and offers only «Отмена» and the cross.
+
+**Cleanup on the server:** a delete also removes the files of the Material. When the upload was never confirmed, it removes everything under the prefix of the originals, unfinished uploads in parts too. A file can still arrive later: a part on its way, or a link signed before the delete. So the server notes the removal and cleans the prefix again for a day.
 
 **The check of a file:** `checkFile` runs when the file is picked, in the window, not in Uppy's `onBeforeFileAdded`. A file that fails stays in the list with its reason and «Загрузить другой файл», and the other files still go. A hook that refuses the file would drop it from the list. Uppy gets only the files that passed.
 
