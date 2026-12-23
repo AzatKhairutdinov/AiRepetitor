@@ -155,9 +155,10 @@ function Caller({
 
 /**
  * Sends one file to a storage that never answers, so the file stays on its way. Each removal waits for
- * the status the test answers it with.
+ * the status the test answers it with. With `removedElsewhere` the storage takes the file, and the
+ * server no longer has the Material at the confirm.
  */
-async function sendToSilentStorage() {
+async function sendOneFile({ removedElsewhere = false } = {}) {
   const onClose = vi.fn();
   const onUploaded = vi.fn();
   show(<Caller onClose={onClose} onUploaded={onUploaded} />, {
@@ -172,14 +173,24 @@ async function sendToSilentStorage() {
     class extends XMLHttpRequest {
       override send() {
         sent.push("file");
+        if (!removedElsewhere) return;
+        setTimeout(() => {
+          Object.defineProperties(this, { readyState: { value: 4 }, status: { value: 200 } });
+          this.getResponseHeader = () => '"etag"';
+          this.onload?.(new ProgressEvent("load"));
+        });
       }
     },
   );
   const removals: ((status: number) => Response)[] = [];
   let lessons = [MATERIAL_LIST.items[0]];
-  vi.stubGlobal("fetch", (_url: RequestInfo | URL, init?: RequestInit) => {
+  vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) => {
     // The window reads the list again after it changes a Material.
     if (init?.method === "GET") return Promise.resolve(Response.json({ items: lessons }));
+    if (String(url).endsWith("/uploaded")) {
+      lessons = [];
+      return Promise.resolve(Response.json({ message: "Не найдено" }, { status: 404 }));
+    }
     if (init?.method === "POST") {
       const upload = { sourceId: "s1", url: "https://storage.test/a", headers: {} };
       return Promise.resolve(
@@ -214,7 +225,7 @@ const cross = () => page.getByRole("button", { name: "Закрыть" });
 const cancelButton = () => page.getByRole("button", { name: "Отмена" });
 
 it("keeps sending on Escape and a click outside, and closes after a refused removal", async () => {
-  const { removals, onClose } = await sendToSilentStorage();
+  const { removals, onClose } = await sendOneFile();
   const dialog = page.getByRole("dialog");
 
   // Either of them as «Отмена» would make the cross below the second press, which closes at once.
@@ -238,7 +249,7 @@ it("keeps sending on Escape and a click outside, and closes after a refused remo
 });
 
 it("closes while the removal waits, and drops the lesson when it succeeds later", async () => {
-  const { removals, onClose, onUploaded } = await sendToSilentStorage();
+  const { removals, onClose, onUploaded } = await sendOneFile();
 
   await cancelButton().click();
   await expect.poll(() => removals.length).toBe(1);
@@ -253,7 +264,7 @@ it("closes while the removal waits, and drops the lesson when it succeeds later"
 });
 
 it("opens the material when the server refuses the removal of accepted files", async () => {
-  const { removals, onUploaded } = await sendToSilentStorage();
+  const { removals, onUploaded } = await sendOneFile();
 
   await cancelButton().click();
   await expect.poll(() => removals.length).toBe(1);
@@ -263,7 +274,7 @@ it("opens the material when the server refuses the removal of accepted files", a
 });
 
 it("opens nothing when that refusal comes after the window is closed", async () => {
-  const { removals, onUploaded } = await sendToSilentStorage();
+  const { removals, onUploaded } = await sendOneFile();
 
   await cancelButton().click();
   await expect.poll(() => removals.length).toBe(1);
@@ -274,5 +285,30 @@ it("opens nothing when that refusal comes after the window is closed", async () 
   // The answer is read, then one turn of the event loop passes it through to the window.
   await expect.poll(() => refusal.bodyUsed).toBe(true);
   await new Promise((resolve) => setTimeout(resolve));
+  expect(onUploaded).not.toHaveBeenCalled();
+});
+
+it.each([
+  { way: "«Отмена»", button: cancelButton },
+  { way: "the cross", button: cross },
+])("says that the material removed elsewhere is gone, and closes by $way", async ({ button }) => {
+  const { removals, onClose, onUploaded } = await sendOneFile({ removedElsewhere: true });
+  const dialog = page.getByRole("dialog");
+
+  await expect.element(page.getByText(REASONS.removed)).toBeVisible();
+  await expect.element(page.getByText("Уроков: 0")).toBeVisible();
+  // Only «Отмена» and the cross are left to press.
+  const enabled = dialog
+    .getByRole("button")
+    .elements()
+    .filter((e) => !e.matches(":disabled"));
+  expect(enabled).toHaveLength(2);
+  await expect.element(cancelButton()).toBeEnabled();
+  await expect.element(cross()).toBeEnabled();
+
+  await button().click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(removals).toHaveLength(0);
   expect(onUploaded).not.toHaveBeenCalled();
 });

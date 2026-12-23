@@ -185,16 +185,21 @@ export class ApiReason extends Error {}
 /** The server keeps the Material: it took its files already, so it refuses the delete. */
 export class AlreadyAccepted extends Error {}
 
+/** The server has no such Material at confirm: the Learner removed it while its files were sent. */
+export class MaterialRemoved extends Error {}
+
 export type Outcome =
   | { kind: "done"; materialId: string }
   | { kind: "failed"; reason: string }
+  | { kind: "removed" }
   | { kind: "cancelled" };
 
 /**
  * One upload of one batch: make the Material, send the files, confirm. `retry` goes on from the step that
  * failed and keeps what is done, so the same Material is used and no second one is made. `cancel` stops
  * the files and deletes the Material, if one was made, so no half-made Material stays in the list. A
- * Material whose files the server accepted stays.
+ * Material whose files the server accepted stays. A Material removed elsewhere ends the upload as
+ * `removed`: no step is left to try again.
  */
 export function createUploadSession(api: UploadApi, loadSender: () => Promise<Sender>) {
   let batch: { files: Outgoing[]; title?: string; skipped: SkippedFile[] } | undefined;
@@ -250,8 +255,11 @@ export function createUploadSession(api: UploadApi, loadSender: () => Promise<Se
         // A file reported as failed can be complete: Garage sends no `Location` in the answer to
         // «complete», so the plugin throws on a finished upload. The server compares the stored size
         // of each file, so ask it first. It takes a failed Material without that comparison.
-        const status = await confirm(materialId).catch(() => undefined);
+        const status = await confirm(materialId).catch((e: unknown) =>
+          e instanceof MaterialRemoved ? ("removed" as const) : undefined,
+        );
         if (cancelled) return { kind: "cancelled" };
+        if (status === "removed") return { kind: "removed" };
         if (status === undefined || status === "failed") {
           return { kind: "failed", reason: REASONS.upload };
         }
@@ -262,12 +270,14 @@ export function createUploadSession(api: UploadApi, loadSender: () => Promise<Se
     const materialId = material!.id;
     const failure = await confirm(materialId).then(
       () => undefined,
-      (e: unknown) => reasonOf(e, REASONS.confirm),
+      (e: unknown): Outcome =>
+        e instanceof MaterialRemoved
+          ? { kind: "removed" }
+          : { kind: "failed", reason: reasonOf(e, REASONS.confirm) },
     );
     // After «Отмена», `cancel` reads the same answer and says what becomes of the Material.
     if (cancelled) return { kind: "cancelled" };
-    if (failure !== undefined) return { kind: "failed", reason: failure };
-    return { kind: "done", materialId };
+    return failure ?? { kind: "done", materialId };
   }
 
   return {
@@ -280,7 +290,7 @@ export function createUploadSession(api: UploadApi, loadSender: () => Promise<Se
      * Gives `done` when the server accepted the files: the Material stays, for the window to open.
      * Throws when the Material could not be deleted; call it again to try again.
      */
-    async cancel(): Promise<Exclude<Outcome, { kind: "failed" }>> {
+    async cancel(): Promise<Extract<Outcome, { kind: "done" | "cancelled" }>> {
       cancelled = true;
       sender?.cancel();
       await creating?.catch(() => undefined);

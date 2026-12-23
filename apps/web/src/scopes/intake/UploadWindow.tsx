@@ -25,8 +25,14 @@ export interface Picked {
   progress: number;
 }
 
-/** idle: the Learner picks files; sending: files are on their way; failed: waits for «Повторить» or «Отмена». */
-export type Phase = { kind: "idle" } | { kind: "sending" } | { kind: "failed"; reason: string };
+/**
+ * idle: the Learner picks files; sending: files are on their way; failed: waits for «Повторить» or
+ * «Отмена»; removed: the Material was removed elsewhere, so only «Отмена» and the cross are left.
+ */
+export type Phase =
+  | { kind: "idle" }
+  | { kind: "sending" }
+  | { kind: "failed" | "removed"; reason: string };
 
 /** What a phone or a tablet offers besides the files: the camera always, the voice when the device can record. */
 export interface Capture {
@@ -74,6 +80,7 @@ export function UploadWindow(props: Props) {
   const titleId = useId();
   const sending = phase.kind === "sending" && !cancelled;
   const failed = phase.kind === "failed" && !cancelled;
+  const removed = phase.kind === "removed";
   const locked = phase.kind !== "idle";
   const recording = props.capture?.voice?.kind === "recording";
   const canSend = picked.some((p) => !p.problem) && !recording;
@@ -208,19 +215,20 @@ export function UploadWindow(props: Props) {
             onChange={(e) => props.onTitle(e.target.value)}
           />
         </Field>
-        {failed && <Banner tone="error">{phase.reason}</Banner>}
+        {(failed || removed) && <Banner tone="error">{phase.reason}</Banner>}
         {props.notice && <Banner tone="info">{props.notice}</Banner>}
         {cancelError && <Banner tone="error">{cancelError}</Banner>}
         <DialogFooter>
-          {failed ? (
-            <Button type="button" onClick={props.onRetry}>
-              Повторить
-            </Button>
-          ) : (
-            <Button type="button" disabled={!canSend || locked} onClick={props.onSend}>
-              Отправить репетитору
-            </Button>
-          )}
+          {!removed &&
+            (failed ? (
+              <Button type="button" onClick={props.onRetry}>
+                Повторить
+              </Button>
+            ) : (
+              <Button type="button" disabled={!canSend || locked} onClick={props.onSend}>
+                Отправить репетитору
+              </Button>
+            ))}
           <Button type="button" variant="outline" onClick={props.onCancel}>
             Отмена
           </Button>

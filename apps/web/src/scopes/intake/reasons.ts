@@ -1,4 +1,7 @@
-/** What the upload window tells the Learner. A failed step comes with one button: «Повторить». */
+/**
+ * What the upload window tells the Learner. A failed step comes with one button: «Повторить»; a
+ * removed Material leaves only «Отмена» and the cross.
+ */
 export const REASONS = {
   start: "Не удалось начать загрузку: нет связи с сервером. Нажмите «Повторить».",
   library: "Не удалось открыть загрузку: не пришёл нужный код страницы. Нажмите «Повторить».",
@@ -7,6 +10,7 @@ export const REASONS = {
   confirm: "Файлы загружены, но не удалось передать их репетитору. Нажмите «Повторить».",
   cancel:
     "Не удалось удалить материал: он остался в списке. Закройте окно и удалите его кнопкой «Удалить материал».",
+  removed: "Материал удалён. Закройте окно и загрузите файлы снова.",
   microphone:
     "Не удалось записать голос: нет доступа к микрофону. Разрешите доступ в настройках браузера и нажмите «Повторить».",
   recording:
