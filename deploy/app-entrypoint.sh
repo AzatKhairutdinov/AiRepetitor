@@ -44,6 +44,8 @@ for name in "${required[@]}" "${optional[@]}"; do
     printf '%s=%s\n' "$name" "${!name}" >>"$vars"
   fi
 done
+# When this start was: the app replaces at once the runs that did nothing since.
+printf 'APP_STARTED_AT=%s\n' "$(date +%s)" >>"$vars"
 
 cd "$app"
 echo "app: updating the database"

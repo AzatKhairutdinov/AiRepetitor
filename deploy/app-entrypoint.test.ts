@@ -53,8 +53,8 @@ describe("app-entrypoint.sh", () => {
     const result = run({ ...secrets, DEEPINFRA_API_KEY: "key-1" }, folders);
     expect(result.status).toBe(0);
     const file = join(folders.api, ".dev.vars");
-    expect(readFileSync(file, "utf8")).toBe(
-      "BETTER_AUTH_SECRET=secret-1\nBETTER_AUTH_URL=http://localhost:8080\nWORKER_TOKEN=token-1\nDEEPINFRA_API_KEY=key-1\n",
+    expect(readFileSync(file, "utf8")).toMatch(
+      /^BETTER_AUTH_SECRET=secret-1\nBETTER_AUTH_URL=http:\/\/localhost:8080\nWORKER_TOKEN=token-1\nDEEPINFRA_API_KEY=key-1\nAPP_STARTED_AT=\d+\n$/,
     );
     expect(statSync(file).mode & 0o777).toBe(0o600);
   });
