@@ -26,6 +26,8 @@ export type ChatEvent =
   | { kind: "Взята лучшая версия" }
   /** Titles of the Entries the Textbook edit touched. */
   | { kind: "Учебник дополнен"; entries: string[] }
+  /** The rules and words of which a trim of the Textbook edit let nothing in. */
+  | { kind: "Пропущено из урока"; names: string[] }
   | { kind: "Ошибка материала"; reason: string }
   /** The first PROCESSING_BROKE in a row: the system tries again by itself. */
   | { kind: "Сбой, повторю сам" }
@@ -49,6 +51,7 @@ type Event = {
   sourceId?: string;
   ok?: boolean;
   touched?: string[];
+  skipped?: string[];
   pickedRound?: number;
   lastRound?: number;
 };
@@ -61,6 +64,7 @@ const FIXED_WORDING: readonly ChatEvent["kind"][] = [
   "Речь прочитана запасным способом",
   "Пропущен файл",
   "Взята лучшая версия",
+  "Пропущено из урока",
 ];
 
 /**
@@ -104,11 +108,16 @@ export function digestChatEvents(to: FlowStep, event: Event): ChatEvent[] {
     : [{ kind: "Конспект готов" }];
 }
 
-/** The Chat event of one «Правка Учебника» transition: the edit is applied and not empty. Pure. */
+/**
+ * The Chat events of one «Правка Учебника» transition: the edit is applied. It names the Entries
+ * the edit touched, then what was left out of it. Pure.
+ */
 export function textbookChatEvents(to: FlowStep, event: Event): ChatEvent[] {
-  return event.type === "SAVED" && to.snapshot.value === "saved" && event.touched?.length
-    ? [{ kind: "Учебник дополнен", entries: event.touched }]
-    : [];
+  if (event.type !== "SAVED" || to.snapshot.value !== "saved") return [];
+  const events: ChatEvent[] = [];
+  if (event.touched?.length) events.push({ kind: "Учебник дополнен", entries: event.touched });
+  if (event.skipped?.length) events.push({ kind: "Пропущено из урока", names: event.skipped });
+  return events;
 }
 
 /** The Source rows the facts of an event come from; none for the other events. */
@@ -148,6 +157,8 @@ function factsOf(event: ChatEvent, rows: SourceFacts[]): Record<string, string> 
       return {};
     case "Учебник дополнен":
       return { entries: event.entries.map((t) => `«${t}»`).join(", ") };
+    case "Пропущено из урока":
+      return { names: event.names.map((t) => `«${t}»`).join(", ") };
     case "Ошибка материала":
     case "Сбой обработки":
       return { reason: event.reason };
@@ -183,8 +194,10 @@ async function compose(
   row: { edition: string | null; language: string } | undefined,
   storedDigest: string | undefined,
 ): Promise<string> {
-  // A Material without its edition still gets a line, by the Playbook built into this API.
-  const p = await loadPlaybook(env, row?.edition ?? (await currentEdition(env)));
+  // A Material without its edition still gets a line, by the Playbook built into this API. So
+  // does a line about what was skipped: the edition of an older Material does not have it.
+  const own = event.kind === "Пропущено из урока" ? null : row?.edition;
+  const p = await loadPlaybook(env, own ?? (await currentEdition(env)));
   const fallback = fallbackLine(p, event.kind, facts);
   if (FIXED_WORDING.includes(event.kind)) return fallback;
   if (!row) return fallback;

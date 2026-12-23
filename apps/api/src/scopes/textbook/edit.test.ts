@@ -137,7 +137,7 @@ describe("the Dictionary in the texts of an edit", () => {
       { topic: "Общение", word: "hablar", preposition: "con", translation: "говорить" },
     ];
     expect(editText(view, titles, { ...edit, dictionaryWords: words })).toBe(
-      "## Слова для Словаря\n- Тема «Дом»: mesa — стол; артикль: la; пример: La mesa.\n- Тема «Общение»: hablar — говорить; предлог: con",
+      "## Слова для Словаря\n- Тема «Дом»: mesa — стол\n  - артикль у «mesa»: la\n  - пример у «mesa»: La mesa.\n- Тема «Общение»: hablar — говорить\n  - предлог у «hablar»: con",
     );
   });
 

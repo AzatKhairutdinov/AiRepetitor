@@ -45,6 +45,7 @@ import {
   viewStatements,
 } from "./textbook.ts";
 import { shortenedExamples } from "./dictionary.ts";
+import { trimEdit } from "./trim.ts";
 import {
   METHODOLOGIST_MAX_TOKENS,
   ask,
@@ -338,14 +339,31 @@ export async function reviewEdit(
   }
 }
 
+/** Removes what the remarks and the Code Checks find wrong in an edit that was not accepted. */
+export async function trimEditStep(
+  env: Env,
+  materialId: string,
+  reviewed: { edit: TextbookEdit; errors: readonly ReviewError[] },
+): Promise<TextbookEditEvent> {
+  const input = await loadEditInput(env, materialId);
+  const trimmed = trimEdit(
+    { ...input, checks: input.playbook.checks },
+    reviewed.edit,
+    reviewed.errors,
+  );
+  return { type: "TRIMMED", ...trimmed };
+}
+
 /**
- * Applies the best accepted edit; the event names the Entries it touched, for the Chat. The
- * edit's version is marked as chosen in the batch of the edit. `flowKey` is the one of its review.
+ * Applies the edit to save: the best accepted one, or a trimmed one. The event names the Entries it
+ * touched and what was skipped, for the Chat. The version of its round is marked as chosen in the
+ * batch of the edit. `flowKey` is the one of its review.
  */
 export async function applyEditStep(
   env: Env,
   materialId: string,
   best: { round: number; edit: TextbookEdit },
+  skipped: string[],
   flowKey: string,
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
@@ -355,5 +373,5 @@ export async function applyEditStep(
     applyKey: flowKey,
     chosenVersion: versionId(run, "textbook", best.round),
   });
-  return { type: "SAVED", touched };
+  return { type: "SAVED", touched, skipped };
 }
