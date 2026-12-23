@@ -135,6 +135,7 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
     async confirm(materialId) {
       const confirmed = await confirmUpload.mutateAsync({ materialId });
       if (confirmed.status !== 200) throw new ApiReason(confirmed.data.message);
+      return confirmed.data.status;
     },
     async deleteMaterial(materialId) {
       const deleted = await deleteMaterial.mutateAsync({ materialId });

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { MaterialStatus } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { REASONS } from "./reasons.ts";
 import {
   ApiReason,
@@ -34,11 +35,20 @@ function fakeSender(failures: string[][] = []): Sender {
   };
 }
 
+/** What the server answers to a confirm while a file is not stored in full. */
+const incomplete = () => new ApiReason("Файл a.pdf не загрузился до конца");
+
+/** The confirm of a Material whose file did not arrive. */
+const refuses = () =>
+  vi.fn<UploadApi["confirm"]>(async () => {
+    throw incomplete();
+  });
+
 function fakeApi(over: Partial<UploadApi> = {}): UploadApi {
   return {
     createMaterial: vi.fn(async () => ({ id: "m1", uploads: UPLOADS })),
     signUpload: vi.fn(async () => ({ url: "https://storage/signed", headers: {} })),
-    confirm: vi.fn(async () => undefined),
+    confirm: vi.fn(async (): Promise<MaterialStatus> => "queued"),
     deleteMaterial: vi.fn(async () => undefined),
     ...over,
   };
@@ -73,12 +83,16 @@ describe("upload session", () => {
   });
 
   it("retries the files on the Material that exists and makes no second one", async () => {
-    const api = fakeApi();
+    const confirm = vi
+      .fn<UploadApi["confirm"]>()
+      .mockRejectedValueOnce(incomplete())
+      .mockResolvedValue("queued");
+    const api = fakeApi({ confirm });
     const sender = fakeSender([["file-0"]]);
     const session = createUploadSession(api, async () => sender);
 
+    // The window keeps its own reason, not the one of the server.
     expect(await session.start(FILES)).toEqual({ kind: "failed", reason: REASONS.upload });
-    expect(api.confirm).not.toHaveBeenCalled();
 
     expect(await session.retry()).toEqual({ kind: "done", materialId: "m1" });
     expect(api.createMaterial).toHaveBeenCalledTimes(1);
@@ -86,11 +100,20 @@ describe("upload session", () => {
     expect(sender.retry).toHaveBeenCalledTimes(1);
   });
 
+  it("takes a file reported as failed as sent when the server accepts the Material", async () => {
+    const api = fakeApi();
+    const sender = fakeSender([["file-0"]]);
+    const outcome = await createUploadSession(api, async () => sender).start(FILES);
+    expect(outcome).toEqual({ kind: "done", materialId: "m1" });
+    expect(api.confirm).toHaveBeenCalledWith("m1");
+    expect(sender.retry).not.toHaveBeenCalled();
+  });
+
   it("goes on from the confirm step without sending the files again", async () => {
     const confirm = vi
       .fn<UploadApi["confirm"]>()
       .mockRejectedValueOnce(new Error("network"))
-      .mockResolvedValue(undefined);
+      .mockResolvedValue("queued");
     const api = fakeApi({ confirm });
     const sender = fakeSender();
     const session = createUploadSession(api, async () => sender);
@@ -146,7 +169,7 @@ describe("upload session", () => {
 
   describe("cancel", () => {
     it("stops the files and deletes the Material that was made", async () => {
-      const api = fakeApi();
+      const api = fakeApi({ confirm: refuses() });
       const sender = fakeSender([["file-0"]]);
       const session = createUploadSession(api, async () => sender);
       await session.start(FILES);
@@ -204,14 +227,30 @@ describe("upload session", () => {
       expect(api.deleteMaterial).toHaveBeenCalledWith("m1");
     });
 
+    it("reports cancelled when the Learner cancels while the server is asked about a failed file", async () => {
+      let accept!: (status: MaterialStatus) => void;
+      const api = fakeApi({
+        confirm: vi.fn(() => new Promise<MaterialStatus>((resolve) => (accept = resolve))),
+      });
+      const session = createUploadSession(api, async () => fakeSender([["file-0"]]));
+      const running = session.start(FILES);
+      await vi.waitFor(() => expect(api.confirm).toHaveBeenCalled());
+
+      const cancelling = session.cancel();
+      accept("queued");
+      await cancelling;
+
+      expect(await running).toEqual({ kind: "cancelled" });
+      expect(api.deleteMaterial).toHaveBeenCalledWith("m1");
+    });
+
     it("keeps the Material to delete when the delete fails, and deletes it on the next cancel", async () => {
       const deleteMaterial = vi
         .fn<UploadApi["deleteMaterial"]>()
         .mockRejectedValueOnce(new Error("network"))
         .mockResolvedValue(undefined);
-      const session = createUploadSession(fakeApi({ deleteMaterial }), async () =>
-        fakeSender([["file-0"]]),
-      );
+      const api = fakeApi({ confirm: refuses(), deleteMaterial });
+      const session = createUploadSession(api, async () => fakeSender([["file-0"]]));
       await session.start(FILES);
 
       await expect(session.cancel()).rejects.toThrow("network");
