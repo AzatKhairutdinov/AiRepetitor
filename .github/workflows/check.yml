@@ -69,4 +69,8 @@ jobs:
           echo "running: mise run $CHECK"
           devcontainer up --workspace-folder .
           devcontainer exec --workspace-folder . --remote-env "GITHUB_TOKEN=$GITHUB_TOKEN" --remote-env CI=true \
-            bash -lc "pnpm install --frozen-lockfile && mise run $CHECK"
+            bash -lc "set -o pipefail; pnpm install --frozen-lockfile && mise run $CHECK 2>&1 | tee .git/check.log"
+      # `devcontainer exec` can exit before it passes on the last lines, the ones with the reason.
+      - name: The end of the check
+        if: failure()
+        run: tail -n 300 .git/check.log
