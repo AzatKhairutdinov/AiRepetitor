@@ -53,3 +53,18 @@ export const standardsReason = {
   longStopWord: (word: string) =>
     `Стоп-слово «${word}» длиннее ${STOP_WORD_MAX_LENGTH} знаков. Сократите его.`,
 };
+
+// Reasons the Learner sees in «Тренажёр».
+
+/** A session was asked for while the Profile has no words and no rules. */
+export const TRAINER_NO_MATERIAL = "Загрузите урок, и здесь появятся задания.";
+
+/** A Learner with rules only, and no task of them could be prepared. */
+export const TRAINER_NO_RULE_TASKS =
+  "Не получилось подготовить задания по правилам. Попробуйте ещё раз.";
+
+/** The answer came for a task that is not the current one, e.g. from another tab. */
+export const TASK_CHANGED = "Это задание уже сменилось.";
+
+/** The model did not answer, and code alone cannot say that the answer is wrong. */
+export const TRAINER_NO_JUDGEMENT = "Проверка ответа сейчас не работает. Ошибка не засчитана.";

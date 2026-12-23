@@ -48,13 +48,18 @@ let root: Root | undefined;
 let host: HTMLElement | undefined;
 let network: string[] = [];
 
-beforeEach(async () => {
-  // The pointer stays where the last test clicked, also a test of another file, and a part under it
-  // would show its hover look in the picture. Each test starts with the pointer in the empty corner.
+/** Moves the pointer to the empty corner, so that no part shows its hover look in a picture. */
+export async function parkPointer() {
   const corner = document.body.appendChild(document.createElement("div"));
-  corner.className = "fixed top-0 left-0 size-px";
+  // Above the sticky top menu, which would take the pointer from the corner.
+  corner.className = "fixed top-0 left-0 z-50 size-px";
   await userEvent.hover(corner);
   corner.remove();
+}
+
+beforeEach(async () => {
+  // The pointer stays where the last test clicked, also a test of another file.
+  await parkPointer();
   network = [];
   // What one test opened must not change what the next one shows.
   localStorage.clear();

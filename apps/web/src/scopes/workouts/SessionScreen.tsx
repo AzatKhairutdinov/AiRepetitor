@@ -1,0 +1,252 @@
+// A session of «Тренажёр»: one task at a time until the chosen time is over, then «Готово». A
+// session of 60 minutes offers one break in the middle.
+import {
+  useTrainerAnswerTask,
+  useTrainerGetHint,
+  useTrainerNextTask,
+} from "@airepetitor/contract/react-query";
+import { useState } from "react";
+import { Link } from "react-router";
+import { Banner } from "@/components/kit/banner.tsx";
+import { Button } from "@/components/ui/button.tsx";
+import { Card } from "@/components/ui/card.tsx";
+import { Progress } from "@/components/ui/progress.tsx";
+import { Text } from "@/components/ui/text.tsx";
+import { cn } from "@/lib/utils.ts";
+import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
+import { blockDomId } from "@/shared/study/parts.tsx";
+import { latinToCyrillic } from "@airepetitor/formats/serbian";
+import type {
+  AnswerVerdict,
+  LanguageCode,
+  Note,
+  Workout,
+  WorkoutTask,
+} from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { breakDue, useSessionClock } from "./clock.ts";
+import { FAILED, Failure, NO_LINK, type Problem } from "./Failure.tsx";
+import { ResultScreen } from "./ResultView.tsx";
+import { type Answer, noticeClass, Notes } from "./task.tsx";
+import { TaskView, Verdict } from "./TaskView.tsx";
+
+/** Sending a task request, a hint request or an answer twice does no harm, so a lost one is sent again. */
+export const SEND_AGAIN = { mutation: { retry: 2, networkMode: "always" } } as const;
+
+export function SessionScreen({
+  profileId,
+  language,
+  workout,
+  first,
+  onAgain,
+  onLeave,
+}: {
+  profileId: string;
+  language: LanguageCode;
+  workout: Workout;
+  /** The task the session starts with. */
+  first: WorkoutTask;
+  onAgain: () => void;
+  /** Back to the start screen. */
+  onLeave: () => void;
+}) {
+  const [task, setTask] = useState(first);
+  const [sent, setSent] = useState<Answer>();
+  const [verdict, setVerdict] = useState<AnswerVerdict>();
+  const [ended, setEnded] = useState(false);
+  // The break of the session: it opens once, and stays until the next task arrives.
+  const [rest, setRest] = useState<"ahead" | "open" | "over">("ahead");
+  const [hint, setHint] = useState<{ number: number; lines: Note[] }>();
+  const [problem, setProblem] = useState<Problem>();
+  const clock = useSessionClock();
+  const answerTask = useTrainerAnswerTask(SEND_AGAIN);
+  const nextTask = useTrainerNextTask(SEND_AGAIN);
+  const getHint = useTrainerGetHint(SEND_AGAIN);
+  // A late reply for an earlier task opens nothing.
+  const lines = hint?.number === task.number ? hint.lines : undefined;
+  const [chosenScript, setScript] = useSerbianScript();
+  const script = (text: string) =>
+    language === "sr" && chosenScript === "cyrillic" ? latinToCyrillic(text) : text;
+  const ids = { profileId, workoutId: workout.id };
+
+  const fail = (status: number, reason: string | undefined, retry: () => void) =>
+    setProblem(
+      // The session is gone, e.g. with its language: a new try cannot bring it back.
+      status === 404
+        ? { reason: reason || FAILED, action: "Выбрать время", run: onLeave }
+        : { reason: reason || FAILED, action: "Повторить", run: retry },
+    );
+
+  const next = async () => {
+    setProblem(undefined);
+    const retry = () => void next();
+    try {
+      const res = await nextTask.mutateAsync({ ...ids, data: { activeSeconds: clock.read() } });
+      if (res.status !== 200) return fail(res.status, res.data.message, retry);
+      if (!res.data.task) return setEnded(true);
+      setTask(res.data.task);
+      setSent(undefined);
+      setVerdict(undefined);
+      // The break screen is on until here, so its time does not count.
+      clock.resume();
+      setRest((r) => (r === "open" ? "over" : r));
+    } catch {
+      setProblem({ reason: NO_LINK, action: "Повторить", run: retry });
+    }
+  };
+
+  // «Дальше» after an answer, or «Продолжить» at the end of the break.
+  const goOn = () => {
+    if (rest === "ahead" && breakDue(workout.minutes, clock.read())) {
+      clock.pause();
+      return setRest("open");
+    }
+    void next();
+  };
+
+  const answer = async (given: Answer) => {
+    setSent(given);
+    setProblem(undefined);
+    const retry = () => void answer(given);
+    try {
+      const res = await answerTask.mutateAsync({
+        ...ids,
+        data: { ...given, number: task.number, activeSeconds: clock.read() },
+      });
+      if (res.status === 200) return setVerdict(res.data);
+      // The session is at another task, e.g. it went on in a second window.
+      if (res.status === 409) return await next();
+      fail(res.status, res.data.message, retry);
+    } catch {
+      setProblem({ reason: NO_LINK, action: "Повторить", run: retry });
+    }
+  };
+
+  const showHint = async () => {
+    setProblem(undefined);
+    const retry = () => void showHint();
+    const { number } = task;
+    try {
+      const res = await getHint.mutateAsync({ ...ids, data: { number } });
+      if (res.status === 200) return setHint({ number, lines: res.data.lines });
+      if (res.status === 409) return await next();
+      fail(res.status, res.data.message, retry);
+    } catch {
+      setProblem({ reason: NO_LINK, action: "Повторить", run: retry });
+    }
+  };
+
+  // With no answer at all there is nothing to show as a result.
+  const close = () => (verdict || task.number > 1 ? setEnded(true) : onLeave());
+  const passed = Math.min(workout.minutes, Math.floor(clock.seconds / 60));
+
+  return (
+    <main
+      aria-label="Тренажёр"
+      // The result takes the whole width, a task stands in the middle.
+      className={cn("flex w-full min-w-0 flex-col pt-3", !ended && "mx-auto max-w-2xl")}
+    >
+      {ended ? (
+        <ResultScreen {...ids} script={script} onAgain={onAgain} onLeave={onLeave} />
+      ) : (
+        <Card className="gap-4 px-5 pt-6 pb-7 shadow-glass md:px-8">
+          <div className="flex items-center gap-4">
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon"
+              aria-label="Закончить"
+              onClick={close}
+            >
+              ×
+            </Button>
+            <Progress
+              aria-label="Время занятия"
+              className="h-2.5 min-w-0 flex-1"
+              value={Math.min(100, (clock.seconds / (workout.minutes * 60)) * 100)}
+            />
+            <Text as="span" variant="muted" className="shrink-0">
+              {passed} из {workout.minutes} мин
+            </Text>
+          </div>
+          {rest === "open" ? (
+            <div className="flex flex-col items-center gap-3 py-6 text-center">
+              <Text as="h2" variant="title">
+                Перерыв
+              </Text>
+              <Text variant="muted">
+                Половина занятия позади. Пока идёт перерыв, время не считается.
+              </Text>
+            </div>
+          ) : (
+            <>
+              {language === "sr" && <ScriptToggle script={chosenScript} onChange={setScript} />}
+              <TaskView
+                key={task.number}
+                task={task}
+                sent={sent}
+                verdict={verdict}
+                script={script}
+                onAnswer={(given) => void answer(given)}
+                hint={
+                  lines && (
+                    <Banner tone="hint" className={noticeClass} title="Подсказка">
+                      <Notes lines={lines} script={script} />
+                    </Banner>
+                  )
+                }
+                help={
+                  lines ? (
+                    <Button
+                      type="button"
+                      variant="tint"
+                      size="xl"
+                      onClick={() => void answer({ showAnswer: true })}
+                    >
+                      Показать ответ
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="marker"
+                      size="xl"
+                      disabled={getHint.isPending}
+                      onClick={() => void showHint()}
+                    >
+                      Показать подсказку
+                    </Button>
+                  )
+                }
+              />
+              {verdict && <Verdict verdict={verdict} script={script} task={task} />}
+            </>
+          )}
+          {problem && <Failure {...problem} />}
+          {verdict && !problem && (
+            <div className="flex flex-wrap items-center gap-3">
+              {verdict.rule && !verdict.correct && rest !== "open" && (
+                <Button asChild variant="tint" size="xl">
+                  {/* A new tab, so the session stays as it is. */}
+                  <Link
+                    to={`/profiles/${profileId}/textbook/${verdict.rule.topicId}#${blockDomId(verdict.rule.entryId)}`}
+                    target="_blank"
+                  >
+                    Открыть правило
+                  </Link>
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="xl"
+                className={rest === "open" ? "mx-auto" : "ml-auto"}
+                disabled={nextTask.isPending}
+                onClick={goOn}
+              >
+                {rest === "open" ? "Продолжить" : "Дальше"}
+              </Button>
+            </div>
+          )}
+        </Card>
+      )}
+    </main>
+  );
+}

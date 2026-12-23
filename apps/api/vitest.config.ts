@@ -23,6 +23,7 @@ export default defineConfig(async () => {
         "src/auth.test.ts",
         "src/uploadMaterial.test.ts",
         "src/scopes/playbook/playbook.test.ts",
+        "src/scopes/workouts/workouts.test.ts",
       ],
       setupFiles: ["src/test-setup.ts"],
     },

@@ -26,6 +26,13 @@ import { profilesGetDictionaryHandlers } from '../../../../apps/api/src/handlers
 import { profileMaterialsListMaterialsHandlers } from '../../../../apps/api/src/handlers/profileMaterialsListMaterials';
 import { profileMaterialsCreateMaterialHandlers } from '../../../../apps/api/src/handlers/profileMaterialsCreateMaterial';
 import { profilesGetTextbookHandlers } from '../../../../apps/api/src/handlers/profilesGetTextbook';
+import { trainerGetStartHandlers } from '../../../../apps/api/src/handlers/trainerGetStart';
+import { trainerStartWorkoutHandlers } from '../../../../apps/api/src/handlers/trainerStartWorkout';
+import { trainerGetResultHandlers } from '../../../../apps/api/src/handlers/trainerGetResult';
+import { trainerAnswerTaskHandlers } from '../../../../apps/api/src/handlers/trainerAnswerTask';
+import { trainerGetHintHandlers } from '../../../../apps/api/src/handlers/trainerGetHint';
+import { trainerNextTaskHandlers } from '../../../../apps/api/src/handlers/trainerNextTask';
+import { trainerPrepareRulesHandlers } from '../../../../apps/api/src/handlers/trainerPrepareRules';
 import { retrySourceHandlers } from '../../../../apps/api/src/handlers/retrySource';
 import { getSourceTextHandlers } from '../../../../apps/api/src/handlers/getSourceText';
 import { teamGetChecksHandlers } from '../../../../apps/api/src/handlers/teamGetChecks';
@@ -130,6 +137,43 @@ const app = new Hono()
  */
 
   .get('/profiles/:profileId/textbook', ...profilesGetTextbookHandlers)
+
+
+  .get('/profiles/:profileId/trainer', ...trainerGetStartHandlers)
+
+/**
+ * Starts a session with words of the Dictionary and rules of the Textbook of the Profile.
+ */
+
+  .post('/profiles/:profileId/trainer/workouts', ...trainerStartWorkoutHandlers)
+
+
+  .get('/profiles/:profileId/trainer/workouts/:workoutId', ...trainerGetResultHandlers)
+
+/**
+ * Checks and saves the answer. The first answer to a task stays.
+ */
+
+  .post('/profiles/:profileId/trainer/workouts/:workoutId/answer', ...trainerAnswerTaskHandlers)
+
+/**
+ * The hint of the current task. A right answer after it keeps the level of the word.
+ */
+
+  .post('/profiles/:profileId/trainer/workouts/:workoutId/hint', ...trainerGetHintHandlers)
+
+/**
+ * The task the Learner does now. A task stays the same until it has an answer.
+ */
+
+  .post('/profiles/:profileId/trainer/workouts/:workoutId/next', ...trainerNextTaskHandlers)
+
+/**
+ * Prepares the rule tasks of the session: the stored ones are used again, the model writes and
+ * checks the missing ones. The browser sends it once at the start and does not wait for it.
+ */
+
+  .post('/profiles/:profileId/trainer/workouts/:workoutId/rules', ...trainerPrepareRulesHandlers)
 
 /**
  * «Повторить» for a Source in «ошибка» while its Material is in «ошибка»: the Source is extracted

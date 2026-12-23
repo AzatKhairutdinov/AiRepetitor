@@ -1,0 +1,1307 @@
+// The HTTP API of «Тренажёр» with a real D1: the test runs inside workerd (apps/api/vitest.config.ts).
+// The models that write and check the rule tasks and the new sentences, and that judge written
+// answers, are faked.
+import { env as workerEnv } from "cloudflare:workers";
+import { and, eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/d1";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type {
+  AnswerRequest,
+  AnswerVerdict,
+  Hint,
+  LanguageCode,
+  NextTask,
+  Preparation,
+  Profile,
+  TrainerStart,
+  Workout,
+  WorkoutResult,
+  WorkoutTask,
+} from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { cheapPasswordHash } from "../../auth.testing.ts";
+import {
+  dictionaryTopic,
+  dictionaryWord,
+  profile,
+  ruleProgress,
+  ruleTask,
+  textbookEntry,
+  textbookTopic,
+  wordProgress,
+  wordTask,
+  workoutAnswer,
+  workoutModelCall,
+} from "../../db/schema.ts";
+import app from "../../index.ts";
+import type { Env } from "../../shared/env.ts";
+import { TRAINER_NO_JUDGEMENT, TRAINER_NO_RULE_TASKS } from "../../shared/reasons.ts";
+
+const ORIGIN = "http://localhost";
+const MODELS = "https://models.test/v1";
+const bindings = workerEnv as unknown as Pick<Env, "DB" | "FILES">;
+const db = () => drizzle(bindings.DB);
+let env: Env;
+
+beforeAll(() => {
+  env = {
+    DB: bindings.DB,
+    FILES: bindings.FILES,
+    BETTER_AUTH_SECRET: crypto.randomUUID() + crypto.randomUUID(),
+    BETTER_AUTH_URL: ORIGIN,
+    TEST_PASSWORD_HASH: cheapPasswordHash,
+    DEEPINFRA_API_KEY: "test",
+    TUTOR_BASE_URL: MODELS,
+    METHODOLOGIST_BASE_URL: MODELS,
+  } as Env;
+  globalThis.fetch = fakeFetch as typeof fetch;
+});
+
+afterAll(() => {
+  globalThis.fetch = realFetch;
+});
+
+/** What the requests left to do after their answers: the writing of new sentences. */
+const later: Promise<unknown>[] = [];
+const settled = () => Promise.all(later.splice(0));
+const context = {
+  waitUntil: (work: Promise<unknown>) => void later.push(work),
+  passThroughOnException: () => {},
+  props: {},
+};
+
+/** A signed-in Learner: `call` sends a request with the session cookie. */
+async function signUp() {
+  const res = await app.request(
+    "/api/auth/sign-up/email",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: ORIGIN },
+      body: JSON.stringify({
+        email: `${crypto.randomUUID()}@example.com`,
+        password: crypto.randomUUID(),
+        name: "Ученик",
+      }),
+    },
+    env,
+  );
+  expect(res.status).toBe(200);
+  const cookie = res.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+  const call = async (path: string, body?: unknown) =>
+    app.request(
+      path,
+      {
+        method: body === undefined ? "GET" : "POST",
+        headers: { cookie, origin: ORIGIN, "content-type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      },
+      env,
+      context,
+    );
+  return call;
+}
+type Call = Awaited<ReturnType<typeof signUp>>;
+
+const SPANISH = [
+  { word: "manta", article: "la", translation: "одеяло; плед" },
+  { word: "sábana", article: "la", translation: "простыня" },
+  { word: "edredón", article: "el", translation: "пуховое одеяло" },
+  { word: "almohada", article: "la", translation: "подушка" },
+];
+/** The right translation of each word a task can show. */
+const RIGHT = new Map(SPANISH.map((w) => [`${w.article} ${w.word}`, w.translation]));
+/** The word, with its article, that a task asks for by its translation. */
+const headwordOf = (translation: string) =>
+  [...RIGHT].find(([, right]) => right === translation)![0];
+const bareOf = (translation: string) => SPANISH.find((w) => w.translation === translation)!.word;
+
+async function addProfile(call: Call, language: LanguageCode) {
+  const res = await call("/profiles", { language });
+  expect(res.status).toBe(201);
+  return ((await res.json()) as Profile).id;
+}
+
+async function addWords(
+  profileId: string,
+  words: { word: string; article?: string; translation: string; example?: string }[],
+) {
+  const topicId = crypto.randomUUID();
+  await db().insert(dictionaryTopic).values({ id: topicId, profileId, title: "Дом", position: 0 });
+  for (const w of words)
+    await db()
+      .insert(dictionaryWord)
+      .values({ id: crypto.randomUUID(), profileId, topicId, wordKey: w.word, ...w });
+}
+
+/** A Learner with a Profile, its words and a started session of 10 minutes. */
+async function session(
+  words: Parameters<typeof addWords>[1] = SPANISH,
+  language: LanguageCode = "es",
+) {
+  const call = await signUp();
+  const profileId = await addProfile(call, language);
+  await addWords(profileId, words);
+  const base = `/profiles/${profileId}/trainer`;
+  const res = await call(`${base}/workouts`, { minutes: 10 });
+  expect(res.status).toBe(201);
+  const { id } = (await res.json()) as Workout;
+  const at = `${base}/workouts/${id}`;
+  const next = async (activeSeconds: number) => {
+    const { task } = (await (await call(`${at}/next`, { activeSeconds })).json()) as NextTask;
+    await settled();
+    return task;
+  };
+  const answer = async (body: AnswerRequest) => call(`${at}/answer`, body);
+  const verdict = async (body: AnswerRequest) => (await answer(body)).json<AnswerVerdict>();
+  const result = async () => (await call(at)).json<WorkoutResult>();
+  const start = async () => (await call(base)).json<TrainerStart>();
+  const hint = async (number: number) => call(`${at}/hint`, { number });
+  return { call, profileId, base, at, id, next, answer, verdict, result, start, hint };
+}
+
+/** Another session of the same Profile, as the Learner starts it later. */
+async function newSession({ call, base }: { call: Call; base: string }) {
+  const { id } = (await (await call(`${base}/workouts`, { minutes: 10 })).json()) as Workout;
+  const at = `${base}/workouts/${id}`;
+  const prepare = async () => (await call(`${at}/rules`, {})).json<Preparation>();
+  const next = async (activeSeconds: number) => {
+    const { task } = (await (await call(`${at}/next`, { activeSeconds })).json()) as NextTask;
+    await settled();
+    return task;
+  };
+  const verdict = async (body: AnswerRequest) =>
+    (await call(`${at}/answer`, body)).json<AnswerVerdict>();
+  return { id, at, next, verdict, prepare };
+}
+
+/** What the server keeps about each word of the Profile, by the word without its article. */
+async function progressOf(profileId: string) {
+  const rows = await db()
+    .select({ word: dictionaryWord.word, progress: wordProgress })
+    .from(dictionaryWord)
+    .innerJoin(wordProgress, eq(wordProgress.wordId, dictionaryWord.id))
+    .where(eq(dictionaryWord.profileId, profileId));
+  return new Map(rows.map((r) => [r.word, r.progress]));
+}
+
+/** Changes what the server keeps about a word: a test cannot wait for days. */
+async function setProgress(
+  profileId: string,
+  word: string,
+  progress: Omit<typeof wordProgress.$inferInsert, "wordId">,
+) {
+  const [row] = await db()
+    .select({ id: dictionaryWord.id })
+    .from(dictionaryWord)
+    .where(and(eq(dictionaryWord.profileId, profileId), eq(dictionaryWord.word, word)));
+  await db()
+    .insert(wordProgress)
+    .values({ wordId: row!.id, ...progress })
+    .onConflictDoUpdate({ target: wordProgress.wordId, set: progress });
+}
+
+const DAY = 86_400_000;
+/** The start of the day this many days from today, in UTC. */
+const inDays = (days: number) => new Date(Math.floor(Date.now() / DAY + days) * DAY);
+/** The word without its article that a task with one word asks about. */
+const bareIn = (task: WorkoutTask) => bareOf(RIGHT.get(wordsOf(task)[0]!)!);
+
+/** The answer to a task: the right one, or a wrong one. */
+function answerTo(task: WorkoutTask, activeSeconds: number, right = true): AnswerRequest {
+  const base = { number: task.number, activeSeconds };
+  if (task.kind === "pairs") {
+    const pairs = task.words.map((w) => RIGHT.get(w)!);
+    return { ...base, pairs: right ? pairs : [...pairs.slice(1), pairs[0]!] };
+  }
+  if (task.kind === "letters") return { ...base, text: right ? bareOf(task.translation) : "x" };
+  if (task.kind === "write") return { ...base, text: right ? headwordOf(task.translation) : "x" };
+  // These words have no examples, and the tasks about rules have their own tests.
+  if (task.kind !== "choice" && task.kind !== "trueFalse")
+    throw new Error(`No ${task.kind} task here`);
+  const translation = RIGHT.get(task.word)!;
+  if (task.kind === "trueFalse")
+    return { ...base, isTrue: (task.translation === translation) === right };
+  return { ...base, choice: right ? translation : task.options.find((o) => o !== translation)! };
+}
+
+/** The words a task asks about, with their articles. */
+function wordsOf(task: WorkoutTask): string[] {
+  if (task.kind === "pairs") return task.words;
+  if (task.kind === "choice" || task.kind === "trueFalse") return [task.word];
+  if (task.kind === "letters" || task.kind === "write") return [headwordOf(task.translation)];
+  throw new Error(`No ${task.kind} task here`);
+}
+
+const CHOOSE = ["choice", "pairs", "trueFalse"];
+
+describe("«Тренажёр»", () => {
+  it("offers three times with their steps, and no session without words", async () => {
+    const call = await signUp();
+    const profileId = await addProfile(call, "es");
+    const base = `/profiles/${profileId}/trainer`;
+
+    const empty = (await (await call(base)).json()) as TrainerStart;
+    expect(empty.ready).toBe(false);
+    expect(empty.plans.map((p) => p.minutes)).toEqual([10, 30, 60]);
+    for (const p of empty.plans)
+      expect(p.steps.reduce((sum, s) => sum + s.minutes, 0)).toBe(p.minutes);
+
+    const refused = await call(`${base}/workouts`, { minutes: 10 });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({
+      message: "Загрузите урок, и здесь появятся задания.",
+    });
+
+    await addWords(profileId, SPANISH);
+    const ready = (await (await call(base)).json()) as TrainerStart;
+    expect(ready.ready).toBe(true);
+    expect(ready.levels).toEqual({ recognise: 4, build: 0, write: 0 });
+  });
+
+  it("goes through the word steps in order, each for its share of the chosen time", async () => {
+    const { next, answer, result } = await session();
+    /** The exercise at this second, answered so that the next call gets a new task. */
+    const at = async (seconds: number) => {
+      const task = (await next(seconds))!;
+      await answer(answerTo(task, seconds));
+      return task.kind;
+    };
+    // 10 minutes: 9 for tasks, shared as 2, 2 and 3.
+    expect(CHOOSE).toContain(await at(0));
+    expect(CHOOSE).toContain(await at(154));
+    expect(await at(155)).toBe("letters");
+    expect(await at(308)).toBe("letters");
+    expect(await at(309)).toBe("write");
+    expect(await at(539)).toBe("write");
+    expect(await next(540)).toBeUndefined();
+    expect((await result()).minutes).toBe(10);
+  });
+
+  it.each([1, 3])("fills the chosen time with %i words, each repeat another way", async (count) => {
+    const { next, verdict, result } = await session(SPANISH.slice(0, count));
+    const had = new Map<string, string>();
+    let tasks = 0;
+    // A task every 20 seconds, through the 9 minutes for tasks.
+    for (let seconds = 0; seconds < 540; seconds += 20, tasks++) {
+      const task = (await next(seconds))!;
+      // So the same task never comes twice in a row.
+      for (const word of wordsOf(task)) {
+        expect(task.kind).not.toBe(had.get(word));
+        had.set(word, task.kind);
+      }
+      expect((await verdict(answerTo(task, seconds))).correct).toBe(true);
+    }
+    expect(had.size).toBe(count);
+    expect(await next(540)).toBeUndefined();
+    expect(await result()).toMatchObject({ minutes: 10, tasks });
+  });
+
+  it("moves a word one level up with each right answer, until the Learner writes it", async () => {
+    const { next, answer, verdict, result, start } = await session();
+    const wrong = (await next(0))!;
+    await answer(answerTo(wrong, 0, false));
+    expect((await start()).levels).toEqual({ recognise: 4, build: 0, write: 0 });
+
+    const first = (await next(0))!;
+    await answer(answerTo(first, 0));
+    // Sent again: the word does not move twice.
+    await answer(answerTo(first, 0));
+    const moved = wordsOf(first).length;
+    expect((await start()).levels).toEqual({ recognise: 4 - moved, build: moved, write: 0 });
+    expect((await result()).written).toBe(0);
+
+    for (let i = 0; i < 20 && (await start()).levels.write < 4; i++) {
+      const task = (await next(0))!;
+      expect((await verdict(answerTo(task, 0))).correct).toBe(true);
+    }
+    expect((await start()).levels).toEqual({ recognise: 0, build: 0, write: 4 });
+    expect((await result()).written).toBe(4);
+    // No word is left for a choice exercise.
+    expect(CHOOSE).not.toContain((await next(0))!.kind);
+  });
+
+  it("builds a sentence with the Russian of the same phrase in the Textbook", async () => {
+    const example = "La manta es muy suave.";
+    const { profileId, next, verdict } = await session([{ ...SPANISH[0]!, example }]);
+    const topicId = crypto.randomUUID();
+    await db()
+      .insert(textbookTopic)
+      .values({ id: topicId, profileId, section: "grammar", title: "Дом", position: 0 });
+    await db()
+      .insert(textbookEntry)
+      .values({
+        id: crypto.randomUUID(),
+        topicId,
+        title: "Прилагательные",
+        rule: "[]",
+        examples: JSON.stringify([{ target: example, translation: "Одеяло очень мягкое." }]),
+        position: 0,
+      });
+
+    // One word: «Слово из букв» and «Собери предложение» take turns.
+    const letters = (await next(200))!;
+    expect(letters.kind).toBe("letters");
+    await verdict({ number: letters.number, activeSeconds: 200, text: "manta" });
+    const task = (await next(201))!;
+    expect(task).toMatchObject({ kind: "sentence", translation: "Одеяло очень мягкое." });
+    expect(
+      await verdict({
+        number: task.number,
+        activeSeconds: 202,
+        text: "la manta  es MUY suave",
+      }),
+    ).toEqual({
+      correct: true,
+      rightAnswers: [{ word: example, translation: "Одеяло очень мягкое." }],
+      days: 1,
+    });
+  });
+
+  it("takes a Serbian answer in Latin or Cyrillic letters, and another right word", async () => {
+    const { next, verdict } = await session(
+      [
+        { word: "voda", translation: "вода" },
+        { word: "vodica", translation: "водичка; вода" },
+      ],
+      "sr",
+    );
+    const answers = { вода: ["Водица!", "voda"], "водичка; вода": ["вода", "Vodica."] };
+    // One answer in each script; the other word with «вода» is right too.
+    for (const i of [0, 1]) {
+      const task = (await next(320 + i))!;
+      if (task.kind !== "write") throw new Error(`Got ${task.kind}`);
+      const text = answers[task.translation as keyof typeof answers][i]!;
+      expect((await verdict({ number: task.number, activeSeconds: 320 + i, text })).correct).toBe(
+        true,
+      );
+    }
+  });
+
+  it("takes the words of the language of the Profile only", async () => {
+    const { call, next, answer } = await session();
+    const english = await addProfile(call, "en");
+    await addWords(english, [
+      { word: "blanket", translation: "одеяло" },
+      { word: "pillow", translation: "подушка" },
+    ]);
+
+    for (let i = 0; i < 12; i++) {
+      const task = (await next(i))!;
+      for (const word of wordsOf(task)) expect(RIGHT.has(word)).toBe(true);
+      await answer(answerTo(task, i));
+    }
+  });
+
+  it("keeps a task until it has an answer, then keeps the first answer", async () => {
+    const { next, answer, verdict, result } = await session();
+    const task = (await next(0))!;
+    expect(task.number).toBe(1);
+    expect(await next(3)).toEqual(task);
+
+    const wrong = await verdict(answerTo(task, 5, false));
+    expect(wrong.correct).toBe(false);
+    expect(wrong.rightAnswers).toEqual(
+      wordsOf(task).map((word) => ({ word, translation: RIGHT.get(word) })),
+    );
+    // Sent again, also with another answer: the first one stays.
+    expect(await verdict(answerTo(task, 6))).toEqual(wrong);
+
+    const second = (await next(8))!;
+    expect(second.number).toBe(2);
+    expect((await answer(answerTo(task, 9))).status).toBe(409);
+    expect((await verdict(answerTo(second, 20))).correct).toBe(true);
+    // Left early: both answers are kept.
+    expect(await result()).toMatchObject({ minutes: 1, tasks: 2, rightFirst: 1, written: 0 });
+  });
+
+  it("finishes the current task after the time is over, then gives no more", async () => {
+    const { next, verdict, result } = await session();
+    const task = (await next(539))!;
+    expect(await next(640)).toEqual(task);
+    expect((await verdict(answerTo(task, 650))).correct).toBe(true);
+    expect(await next(650)).toBeUndefined();
+    expect(await result()).toEqual({
+      minutes: 10,
+      tasks: 1,
+      rightFirst: 1,
+      written: 0,
+      returns: wordsOf(task).map((word) => ({ word, translation: RIGHT.get(word), days: 1 })),
+      reread: [],
+    });
+  });
+
+  it("starts the next session with the words the last one did not reach", async () => {
+    const { call, base, next, answer } = await session();
+    const first = (await next(0))!;
+    await answer(answerTo(first, 1));
+
+    const started = (await (await call(`${base}/workouts`, { minutes: 10 })).json()) as Workout;
+    const task = (
+      (await (
+        await call(`${base}/workouts/${started.id}/next`, { activeSeconds: 0 })
+      ).json()) as NextTask
+    ).task!;
+    expect(wordsOf(task)).not.toContain(wordsOf(first)[0]);
+  });
+
+  it("keeps the level of a word answered right after its hint, and returns it tomorrow", async () => {
+    const { profileId, id, next, hint, answer, verdict, result, start } = await session();
+    const task = (await next(0))!;
+    const shown = (await (await hint(task.number)).json()) as Hint;
+    expect(shown.lines).toEqual([{ text: "Это слово из темы «Дом»." }]);
+    expect(await (await hint(task.number)).json()).toEqual(shown);
+
+    expect(await verdict(answerTo(task, 1))).toMatchObject({ correct: true, days: 1 });
+    expect((await start()).levels).toEqual({ recognise: 4, build: 0, write: 0 });
+    const kept = (await progressOf(profileId)).get(bareIn(task))!;
+    expect(kept).toMatchObject({ level: "recognise", mistakes: 0, intervalStep: 0 });
+    expect(kept.dueAt).toEqual(inDays(1));
+    const rows = await db().select().from(workoutAnswer).where(eq(workoutAnswer.workoutId, id));
+    expect(rows).toMatchObject([{ correct: true, hintUsed: true }]);
+    expect(await result()).toMatchObject({ tasks: 1, rightFirst: 1 });
+    // The task has its answer: it gives no hint and takes no other answer.
+    expect((await hint(task.number)).status).toBe(409);
+    await next(2);
+    expect((await answer(answerTo(task, 3))).status).toBe(409);
+    expect((await hint(task.number)).status).toBe(409);
+  });
+
+  it("counts a shown answer as a mistake, also when the right one comes with it", async () => {
+    const { profileId, next, hint, verdict, result } = await session();
+    const task = (await next(0))!;
+    await hint(task.number);
+    const shown = await verdict({ ...answerTo(task, 1), showAnswer: true });
+    expect(shown).toMatchObject({ correct: false, again: true, days: 1 });
+    expect(shown.explanation).toEqual([{ text: "Прочитайте слово и перевод ещё раз." }]);
+    expect((await progressOf(profileId)).get(bareIn(task))).toMatchObject({ mistakes: 1 });
+    expect(await result()).toMatchObject({ tasks: 1, rightFirst: 0 });
+  });
+
+  it("explains a mistake, and gives the word again at the end of the session", async () => {
+    const { profileId, next, verdict, result } = await session();
+    const task = (await next(0))!;
+    const wrong = await verdict(answerTo(task, 0, false));
+    expect(wrong).toMatchObject({ correct: false, again: true, days: 1 });
+    expect(wrong.explanation![0]!.target).toBeDefined();
+    expect((await progressOf(profileId)).get(bareIn(task))!.dueAt).toEqual(inDays(1));
+
+    // The time is over: the word comes back once, then the session has no more.
+    const repeat = (await next(540))!;
+    expect(repeat.kind).not.toBe("pairs");
+    expect(wordsOf(repeat)).toEqual(wordsOf(task));
+    expect(await next(541)).toEqual(repeat);
+    const right = await verdict(answerTo(repeat, 542));
+    expect(right).toEqual({ correct: true, rightAnswers: right.rightAnswers, days: 1 });
+    expect(await next(543)).toBeUndefined();
+    // Every task counts; the word stands in the list once.
+    expect(await result()).toMatchObject({
+      tasks: 2,
+      rightFirst: 0,
+      returns: [{ word: wordsOf(task)[0], days: 1 }],
+    });
+  });
+
+  it("asks the translation again after two mistakes in a row on a written word", async () => {
+    const first = await session();
+    const { profileId, next, verdict } = first;
+    for (const w of SPANISH)
+      await setProgress(profileId, w.word, { level: "write", intervalStep: 3 });
+
+    const task = (await next(0))!;
+    expect(CHOOSE).not.toContain(task.kind);
+    await verdict(answerTo(task, 0, false));
+    const word = bareIn(task);
+    // One mistake keeps the word at writing.
+    expect((await progressOf(profileId)).get(word)).toMatchObject({
+      level: "write",
+      mistakes: 1,
+      intervalStep: 0,
+    });
+
+    const repeat = (await next(540))!;
+    expect(CHOOSE).not.toContain(repeat.kind);
+    // A wrong repeat does not come a third time.
+    expect(await verdict(answerTo(repeat, 541, false))).toMatchObject({ again: false });
+    expect(await next(542)).toBeUndefined();
+    expect((await progressOf(profileId)).get(word)).toMatchObject({
+      level: "recognise",
+      mistakes: 2,
+    });
+
+    await setProgress(profileId, word, { level: "recognise", mistakes: 2, dueAt: inDays(0) });
+    const later = await newSession(first);
+    const chosen = (await later.next(0))!;
+    expect(chosen.kind).toBe("choice");
+    expect(bareIn(chosen)).toBe(word);
+    await later.verdict(answerTo(chosen, 1));
+    expect((await progressOf(profileId)).get(word)).toMatchObject({ level: "build", mistakes: 0 });
+  });
+
+  it("returns a known word after 1, 3, 7, 14 and 30 days, one step in a session", async () => {
+    const first = await session([SPANISH[0]!]);
+    let current: Pick<typeof first, "next" | "verdict"> = first;
+    for (const days of [1, 3, 7, 14, 30, 30]) {
+      const task = (await current.next(0))!;
+      expect(await current.verdict(answerTo(task, 0))).toMatchObject({ days });
+      // A second right answer of the same session does not move the date.
+      const second = (await current.next(1))!;
+      expect(await current.verdict(answerTo(second, 1))).toMatchObject({ days });
+      expect((await progressOf(first.profileId)).get("manta")!.dueAt).toEqual(inDays(days));
+      current = await newSession(first);
+    }
+    expect(await first.result()).toMatchObject({
+      tasks: 2,
+      returns: [{ word: "la manta", days: 30 }],
+    });
+  });
+
+  it("takes what the last session did not reach, then due words, then new words", async () => {
+    const first = await session();
+    const { profileId } = first;
+    const one = (await first.next(0))!;
+    await first.verdict(answerTo(one, 0));
+    const w1 = bareIn(one);
+    await setProgress(profileId, w1, { level: "build", dueAt: new Date(1) });
+
+    // Due before new.
+    const second = await newSession(first);
+    expect(bareIn((await second.next(0))!)).toBe(w1);
+
+    // The second session left w1 open: a new word comes first only after it.
+    const third = await newSession(first);
+    const again = (await third.next(0))!;
+    expect(bareIn(again)).toBe(w1);
+    await third.verdict(answerTo(again, 0));
+
+    // w1 is not due now: a new word comes.
+    const fourth = await newSession(first);
+    const two = (await fourth.next(0))!;
+    const w2 = bareIn(two);
+    expect(w2).not.toBe(w1);
+    await fourth.verdict(answerTo(two, 0));
+
+    // w1 was due when the fourth session started, w2 is due since: w1 was not reached.
+    await setProgress(profileId, w1, { level: "build", dueAt: new Date(2) });
+    await setProgress(profileId, w2, { level: "build", dueAt: new Date(1) });
+    const fifth = await newSession(first);
+    expect(bareIn((await fifth.next(0))!)).toBe(w1);
+  });
+
+  it("starts with a mistake that the last session did not give again", async () => {
+    const first = await session();
+    const task = (await first.next(0))!;
+    await first.verdict(answerTo(task, 0, false));
+    const later = await newSession(first);
+    expect(bareIn((await later.next(0))!)).toBe(bareIn(task));
+  });
+
+  it("gives another Learner no data of the Profile", async () => {
+    const owner = await session();
+    const task = (await owner.next(0))!;
+    const stranger = await signUp();
+
+    const calls = [
+      stranger(owner.base),
+      stranger(`${owner.base}/workouts`, { minutes: 10 }),
+      stranger(`${owner.at}/next`, { activeSeconds: 0 }),
+      stranger(`${owner.at}/hint`, { number: task.number }),
+      stranger(`${owner.at}/answer`, answerTo(task, 1)),
+      stranger(owner.at),
+    ];
+    for (const res of await Promise.all(calls)) expect(res.status).toBe(404);
+
+    // Nor through a Profile of their own.
+    const own = await addProfile(stranger, "es");
+    const through = `/profiles/${own}/trainer/workouts/${owner.id}`;
+    expect((await stranger(through)).status).toBe(404);
+    expect((await stranger(`${through}/next`, { activeSeconds: 0 })).status).toBe(404);
+  });
+
+  it("drops the answers with their word and with the Profile", async () => {
+    const { profileId, id, next, answer } = await session();
+    const task = (await next(0))!;
+    await answer(answerTo(task, 1));
+    const rows = () => db().select().from(workoutAnswer).where(eq(workoutAnswer.workoutId, id));
+    expect((await rows()).length).toBe(wordsOf(task).length);
+
+    // A word goes away while its task is on the screen: the answer still gets a verdict.
+    const current = (await next(2))!;
+    await db().delete(dictionaryWord).where(eq(dictionaryWord.profileId, profileId));
+    expect((await answer(answerTo(current, 3))).status).toBe(200);
+    expect(await rows()).toEqual([]);
+
+    await db().delete(profile).where(eq(profile.id, profileId));
+    expect(await next(4)).toBeUndefined();
+  });
+});
+
+// --- Rule tasks ----------------------------------------------------------------------------------
+
+/** Two rules of one topic of «Учебник». */
+const RULES = [
+  { title: "Глагол tener", rule: ["yo — tengo, tú — tienes."] },
+  { title: "Артикли el и la", rule: ["el — мужской род, la — женский род."] },
+];
+
+const HELP = { hint: "Вспомните правило.", explanation: "Так говорит правило." };
+
+const form = (cue: string, answer: string) => ({
+  cue,
+  answers: [answer],
+  translation: "у меня есть",
+});
+
+const error = (wrong: string, right: string) => ({ wrong, right, translation: "У меня плед." });
+
+const GROUPS = [
+  { name: "el", words: ["dormitorio", "radiador"] },
+  { name: "la", words: ["manta", "sábana"] },
+];
+
+/** What the fake Tutor writes for a rule, by its title. */
+interface Writing {
+  form?: object[];
+  sort?: object[];
+  error?: object[];
+  change?: object[];
+}
+const CHANGE = {
+  sentence: "Me gusta la manta.",
+  change: "много пледов",
+  answers: ["Me gustan las mantas."],
+  translation: "Мне нравятся пледы.",
+};
+const WRITINGS: Record<string, Writing> = {
+  "Глагол tener": {
+    form: [form("tener · yo", "tengo"), form("tener · tú", "tienes")],
+    error: [error("Yo tiene una manta.", "Yo tengo una manta.")],
+  },
+  "Артикли el и la": {
+    sort: [{ groups: GROUPS }],
+    error: [error("El manta es suave.", "La manta es suave.")],
+  },
+};
+
+const FORMS: Record<string, string> = { "tener · yo": "tengo", "tener · tú": "tienes" };
+const GROUP_OF = new Map(GROUPS.flatMap((g) => g.words.map((w) => [w, g.name])));
+/** The place of the wrong word, by the sentence the Learner reads. */
+const WRONG_AT: Record<string, number> = { "Yo tiene una manta": 1, "El manta es suave": 0 };
+
+/** The answer to a rule task: the right one, or a wrong one. */
+function ruleAnswer(task: WorkoutTask, activeSeconds: number, right = true): AnswerRequest {
+  const base = { number: task.number, activeSeconds };
+  if (task.kind === "form") return { ...base, text: right ? FORMS[task.cue]! : "x" };
+  if (task.kind === "sort")
+    return { ...base, groups: task.words.map((w) => (right ? GROUP_OF.get(w)! : "?")) };
+  if (task.kind === "error") {
+    const place = WRONG_AT[task.words.join(" ")]!;
+    return { ...base, wrongWord: right ? place : place + 1 };
+  }
+  if (task.kind === "change") return { ...base, text: right ? CHANGE.answers[0]! : "x" };
+  throw new Error(`${task.kind} is not a rule task`);
+}
+
+interface ModelRequest {
+  role: "tutor" | "methodologist" | "judge";
+  system: string;
+  user: string;
+  maxTokens: number;
+}
+
+const realFetch = globalThis.fetch;
+const models = {
+  calls: [] as ModelRequest[],
+  down: false,
+  /** What the Tutor writes about each rule of the request. */
+  write: (title: string): Writing => WRITINGS[title]!,
+  /** Whether the Methodologist passes a task or a sentence, by its text. */
+  passes: (_task: string) => true,
+  /** The new sentences the Tutor writes for a word. */
+  sentences: (): object[] | Promise<object[]> => [],
+  /** Whether the judge calls an answer right, by the request about it. */
+  right: (_request: string) => false,
+};
+
+function written(request: string) {
+  const out = {
+    form: [] as object[],
+    sort: [] as object[],
+    error: [] as object[],
+    change: [] as object[],
+  };
+  for (const [, number, title] of request.matchAll(/## Пункт (\d+)\. (.+?) \(тема/g)) {
+    const tasks = models.write(title!);
+    for (const kind of RULE_KINDS)
+      for (const task of tasks[kind] ?? [])
+        out[kind].push({ rule: Number(number), ...HELP, ...task });
+  }
+  return out;
+}
+
+const reviewed = (request: string) => ({
+  checks: request
+    .split(/(?=## (?:Задание|Предложение) )/)
+    .slice(1)
+    .map((task, i) => ({ number: i + 1, ok: models.passes(task), problem: "" })),
+});
+
+async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = input instanceof Request ? input.url : String(input);
+  if (!url.startsWith(MODELS)) return realFetch(input, init);
+  const body = JSON.parse(String(init?.body)) as {
+    max_tokens: number;
+    messages: { content: string }[];
+  };
+  const [system, user] = body.messages.map((m) => m.content);
+  const role = system!.startsWith("# Методист")
+    ? "methodologist"
+    : system!.startsWith("# Репетитор: проверка ответа")
+      ? "judge"
+      : "tutor";
+  models.calls.push({ role, system: system!, user: user!, maxTokens: body.max_tokens });
+  if (models.down) return new Response("unavailable", { status: 400 });
+  const answer =
+    role === "judge"
+      ? { right: models.right(user!) }
+      : role === "methodologist"
+        ? reviewed(user!)
+        : user!.startsWith("Слово:")
+          ? { sentences: await models.sentences() }
+          : written(user!);
+  return Response.json({
+    choices: [{ message: { content: JSON.stringify(answer) } }],
+    usage: { prompt_tokens: 1000, completion_tokens: 500 },
+  });
+}
+
+async function addRules(profileId: string, rules = RULES) {
+  const topicId = crypto.randomUUID();
+  await db()
+    .insert(textbookTopic)
+    .values({ id: topicId, profileId, section: "grammar", title: "Основы", position: 0 });
+  const ids: string[] = [];
+  for (const [position, { title, rule }] of rules.entries()) {
+    const id = crypto.randomUUID();
+    ids.push(id);
+    await db()
+      .insert(textbookEntry)
+      .values({ id, topicId, title, rule: JSON.stringify(rule), examples: "[]", position });
+  }
+  return { topicId, ids };
+}
+
+/** A Learner with rules in «Учебник», and with words unless the test says otherwise. */
+async function ruleLearner({ words = true } = {}) {
+  const call = await signUp();
+  const profileId = await addProfile(call, "es");
+  if (words) await addWords(profileId, SPANISH);
+  const { topicId, ids } = await addRules(profileId);
+  const base = `/profiles/${profileId}/trainer`;
+  return { call, base, profileId, topicId, ids };
+}
+
+const callsOf = async (workoutId: string) =>
+  db().select().from(workoutModelCall).where(eq(workoutModelCall.workoutId, workoutId));
+
+const tasksOf = async (entryIds: string[]) => {
+  const rows = await db().select().from(ruleTask);
+  return rows.filter((r) => entryIds.includes(r.entryId));
+};
+
+const RULE_KINDS = ["form", "sort", "error", "change"] as const;
+
+/** The models as a test finds them: they answer, pass each task and refuse each answer. */
+function resetModels() {
+  models.calls = [];
+  models.down = false;
+  models.write = (title) => WRITINGS[title]!;
+  models.passes = () => true;
+  models.right = () => false;
+}
+
+/** The calls to the judge of written answers. */
+const judgeCalls = () => models.calls.filter((c) => c.role === "judge");
+
+/** Leaves the session almost no money for the models. */
+const spend = (workoutId: string) =>
+  db().insert(workoutModelCall).values({
+    id: crypto.randomUUID(),
+    workoutId,
+    role: "tutor",
+    step: "writeRuleTasks",
+    model: "deepseek-ai/DeepSeek-V4.1-Flash",
+    costMicroUsd: 34_999,
+  });
+
+describe("«Потренировать правило»", () => {
+  beforeEach(resetModels);
+
+  it("gives word tasks first and rule tasks after the word steps", async () => {
+    const learner = await ruleLearner();
+    const first = await newSession(learner);
+    expect(RULE_KINDS).not.toContain((await first.next(0))!.kind);
+    // The first word task came before any call of a model.
+    expect(models.calls).toEqual([]);
+    expect(await first.prepare()).toEqual({});
+    expect(models.calls.map((c) => c.role)).toEqual(["tutor", "methodologist"]);
+    expect(models.calls[0]!.system).toContain("# Репетитор: задания по правилам");
+    expect((await tasksOf(learner.ids)).map((t) => t.kind).sort()).toEqual([
+      "error",
+      "error",
+      "form",
+      "form",
+      "sort",
+    ]);
+    const calls = await callsOf(first.id);
+    expect(calls.map((c) => [c.step, c.costMicroUsd]).sort()).toEqual([
+      ["reviewRuleTasks", 1920],
+      ["writeRuleTasks", 500],
+    ]);
+    // Even a whole answer of each call stays within $0.035.
+    expect(models.calls[1]!.maxTokens * 3.2).toBeLessThan(35_000);
+
+    // The second session takes the stored tasks: seven minutes are the word steps.
+    const second = await newSession(learner);
+    expect(await second.prepare()).toEqual({});
+    expect(models.calls).toHaveLength(2);
+    expect(RULE_KINDS).toContain((await second.next(7 * 60))!.kind);
+  });
+
+  it("writes new tasks for a rule that changed", async () => {
+    const learner = await ruleLearner();
+    await (await newSession(learner)).prepare();
+    await db()
+      .update(textbookEntry)
+      .set({ rule: JSON.stringify(["yo — tengo."]) })
+      .where(eq(textbookEntry.id, learner.ids[0]!));
+    models.calls = [];
+    await (await newSession(learner)).prepare();
+    expect(models.calls[0]!.user).toContain("Глагол tener");
+    expect(models.calls[0]!.user).not.toContain("Артикли");
+  });
+
+  it("does not keep a task that fails a code check or the review", async () => {
+    models.write = (title) =>
+      title === "Глагол tener"
+        ? {
+            form: [
+              form("tener · yo", "tengo"),
+              // The cue gives the answer away.
+              form("yo tengo", "tengo"),
+            ],
+            // Two words differ.
+            error: [error("Tú tiene una manta.", "Yo tengo una manta.")],
+          }
+        : { sort: [{ groups: GROUPS }] };
+    models.passes = (task) => !task.includes("Разложи");
+    const learner = await ruleLearner();
+    await (await newSession(learner)).prepare();
+    expect(models.calls[1]!.user.match(/## Задание/g)).toHaveLength(2);
+    expect((await tasksOf(learner.ids)).map((t) => t.kind)).toEqual(["form"]);
+  });
+
+  it("fills the rule minutes with words when the model gives no task", async () => {
+    models.write = () => ({});
+    const learner = await ruleLearner();
+    const s = await newSession(learner);
+    expect(await s.prepare()).toEqual({});
+    expect(models.calls.map((c) => c.role)).toEqual(["tutor"]);
+    const task = (await s.next(8 * 60))!;
+    expect(RULE_KINDS).not.toContain(task.kind);
+  });
+
+  it("calls no model when the session has no money left", async () => {
+    const learner = await ruleLearner();
+    const s = await newSession(learner);
+    await db().insert(workoutModelCall).values({
+      id: crypto.randomUUID(),
+      workoutId: s.id,
+      role: "tutor",
+      step: "writeRuleTasks",
+      model: "deepseek-ai/DeepSeek-V4.1-Flash",
+      costMicroUsd: 34_500,
+    });
+    expect(await s.prepare()).toEqual({});
+    expect(models.calls).toEqual([]);
+    expect(RULE_KINDS).not.toContain((await s.next(8 * 60))!.kind);
+  });
+
+  it("gives all the time to the rules of a Learner without words", async () => {
+    const learner = await ruleLearner({ words: false });
+    expect(((await (await learner.call(learner.base)).json()) as TrainerStart).ready).toBe(true);
+    models.down = true;
+    const failed = await newSession(learner);
+    expect(await failed.prepare()).toEqual({ reason: TRAINER_NO_RULE_TASKS });
+    expect(await failed.next(0)).toBeUndefined();
+
+    models.down = false;
+    const s = await newSession(learner);
+    expect(await s.next(0)).toBeUndefined();
+    expect(await s.prepare()).toEqual({});
+    expect(RULE_KINDS).toContain((await s.next(0))!.kind);
+  });
+
+  it("repeats a wrong rule at the end, returns it tomorrow and names its topic", async () => {
+    const learner = await ruleLearner({ words: false });
+    const s = await newSession(learner);
+    await s.prepare();
+    const task = (await s.next(0))!;
+    const hinted = (await (
+      await learner.call(`${s.at}/hint`, { number: task.number })
+    ).json()) as Hint;
+    expect(hinted.lines).toEqual([{ text: HELP.hint }]);
+
+    const wrong = await s.verdict(ruleAnswer(task, 10, false));
+    // New rules come in any order.
+    const failedId = wrong.rule!.entryId;
+    const otherId = learner.ids.find((id) => id !== failedId)!;
+    expect(wrong).toMatchObject({
+      correct: false,
+      rule: { topicId: learner.topicId },
+      explanation: [{ text: HELP.explanation }],
+      again: true,
+      days: 1,
+    });
+    // The same answer sent again changes nothing.
+    expect(await s.verdict(ruleAnswer(task, 10, false))).toEqual(wrong);
+
+    // The next task is about the other rule.
+    const other = (await s.next(20))!;
+    expect((await s.verdict(ruleAnswer(other, 30))).rule!.entryId).toBe(otherId);
+
+    // The time is over: the wrong rule comes once more, with another task.
+    const repeat = (await s.next(9 * 60))!;
+    expect({ ...repeat, number: 0 }).not.toEqual({ ...task, number: 0 });
+    expect(await s.verdict(ruleAnswer(repeat, 9 * 60, false))).toMatchObject({
+      rule: { entryId: failedId },
+      again: false,
+    });
+    expect(await s.next(9 * 60)).toBeUndefined();
+
+    const result = (await (await learner.call(s.at)).json()) as WorkoutResult;
+    expect(result).toMatchObject({ tasks: 3, rightFirst: 1, written: 0, reread: ["Основы"] });
+    expect(result.returns.map((r) => [r.word, r.translation, r.days]).sort()).toEqual(
+      RULES.map((r) => [r.title, "Основы", 1]).sort(),
+    );
+  });
+
+  it("takes a new rule before one that is not due, and a due one before both", async () => {
+    const learner = await ruleLearner({ words: false });
+    const first = await newSession(learner);
+    await first.prepare();
+    /** The rule of the first task of a session, answered right. */
+    const firstRule = async (s: Awaited<ReturnType<typeof newSession>>) =>
+      (await s.verdict(ruleAnswer((await s.next(0))!, 10))).rule!.entryId;
+    const answered = await firstRule(first);
+    const other = learner.ids.find((id) => id !== answered)!;
+
+    // The other rule is new: it goes before the one that comes back tomorrow.
+    expect(await firstRule(await newSession(learner))).toBe(other);
+
+    await db()
+      .update(ruleProgress)
+      .set({ dueAt: inDays(-1) })
+      .where(eq(ruleProgress.entryId, answered));
+    expect(await firstRule(await newSession(learner))).toBe(answered);
+  });
+});
+
+describe("a written answer that code refuses", () => {
+  beforeEach(resetModels);
+
+  /** A Learner without words whose two rules each have one «Измени предложение» task. */
+  async function changeLearner() {
+    models.write = () => ({ change: [CHANGE] });
+    const learner = await ruleLearner({ words: false });
+    const s = await newSession(learner);
+    await s.prepare();
+    models.calls = [];
+    return { learner, s };
+  }
+
+  it("gives «Измени предложение» tasks that passed the checks", async () => {
+    models.write = (title) =>
+      title === "Глагол tener"
+        ? // The second right answer is the sentence itself.
+          { change: [CHANGE, { ...CHANGE, answers: [CHANGE.sentence] }] }
+        : {};
+    const learner = await ruleLearner({ words: false });
+    const s = await newSession(learner);
+    await s.prepare();
+    expect(models.calls[1]!.user).toContain("Измени предложение");
+    expect((await tasksOf(learner.ids)).map((t) => t.kind)).toEqual(["change"]);
+    expect(await s.next(0)).toEqual({
+      kind: "change",
+      number: 1,
+      sentence: CHANGE.sentence,
+      change: CHANGE.change,
+    });
+  });
+
+  it("does not ask the model about an answer that code accepts", async () => {
+    const { s } = await changeLearner();
+    const task = (await s.next(0))!;
+    const given = { number: task.number, activeSeconds: 10, text: "me gustan las mantas" };
+    expect(await s.verdict(given)).toMatchObject({
+      correct: true,
+      rightAnswers: [{ word: CHANGE.answers[0], translation: CHANGE.translation }],
+    });
+    expect(models.calls).toEqual([]);
+  });
+
+  it("counts a changed sentence as the model judges it", async () => {
+    const { s } = await changeLearner();
+    models.right = (request) => request.includes("encantan");
+    const first = (await s.next(0))!;
+    const text = "Me encantan las mantas.";
+    const given = { number: first.number, activeSeconds: 10, text };
+    expect(await s.verdict(given)).toMatchObject({ correct: true });
+    expect(judgeCalls()).toHaveLength(1);
+    for (const part of [CHANGE.sentence, CHANGE.change, CHANGE.answers[0]!, text])
+      expect(judgeCalls()[0]!.user).toContain(part);
+    expect((await callsOf(s.id)).filter((c) => c.step === "judgeAnswer")).toHaveLength(1);
+
+    const second = (await s.next(20))!;
+    expect(await s.verdict(ruleAnswer(second, 30, false))).toMatchObject({
+      correct: false,
+      again: true,
+    });
+  });
+
+  it("asks the model about a refused «Напиши слово», and about no other word exercise", async () => {
+    const { next, verdict, id } = await session();
+    const built = (await next(155))!;
+    expect(built.kind).toBe("letters");
+    await verdict(answerTo(built, 160, false));
+    expect(models.calls).toEqual([]);
+
+    models.right = () => true;
+    const task = (await next(320))!;
+    if (task.kind !== "write") throw new Error(`Got ${task.kind}`);
+    const given = { number: task.number, activeSeconds: 330, text: "una cosa así" };
+    expect(await verdict(given)).toMatchObject({ correct: true });
+    expect(judgeCalls()).toHaveLength(1);
+    expect(judgeCalls()[0]!.user).toContain(task.translation);
+    expect((await callsOf(id)).map((c) => c.step)).toEqual(["judgeAnswer"]);
+  });
+
+  it("counts no mistake when the model does not answer", async () => {
+    const { learner, s } = await changeLearner();
+    models.down = true;
+    const task = (await s.next(0))!;
+    const given = ruleAnswer(task, 10, false);
+    const unjudged = { correct: false, rightAnswers: [], reason: TRAINER_NO_JUDGEMENT };
+    expect(await s.verdict(given)).toEqual(unjudged);
+    // The same answer sent again asks nothing.
+    expect(await s.verdict(given)).toEqual(unjudged);
+    expect(judgeCalls()).toHaveLength(1);
+    expect(
+      await db().select().from(workoutAnswer).where(eq(workoutAnswer.workoutId, s.id)),
+    ).toEqual([]);
+    const progress = await db().select().from(ruleProgress);
+    expect(progress.filter((p) => learner.ids.includes(p.entryId))).toEqual([]);
+    // «Дальше» brings the next task.
+    expect(await s.next(20)).toMatchObject({ kind: "change", number: 2 });
+  });
+
+  it("is judged by code only when the session has no money left", async () => {
+    const { learner, s } = await changeLearner();
+    const task = (await s.next(0))!;
+    await spend(s.id);
+    const verdict = await s.verdict(ruleAnswer(task, 10, false));
+    expect(verdict).toMatchObject({ correct: false, again: true });
+    expect(verdict.reason).toBeUndefined();
+    expect(models.calls).toEqual([]);
+
+    // A session at the limit does not start an exercise that only the model can check fairly.
+    const spent = await newSession(learner);
+    await spend(spent.id);
+    expect(await spent.next(0)).toBeUndefined();
+    expect((await (await newSession(learner)).next(0))!.kind).toBe("change");
+  });
+});
+
+// --- New sentences -------------------------------------------------------------------------------
+
+const SOFT = { sentence: "La manta es muy suave.", translation: "Одеяло очень мягкое." };
+const RED = { sentence: "Mi manta es roja.", translation: "Мой плед красный." };
+
+/** A session of one word with no example: code has «Слово из букв» and «Напиши слово» for it. */
+const oneWord = () => session(SPANISH.slice(0, 1));
+
+/** Gives the next task and answers it right. */
+async function done({
+  next,
+  verdict,
+}: Pick<Awaited<ReturnType<typeof newSession>>, "next" | "verdict">) {
+  const task = (await next(0))!;
+  const base = { number: task.number, activeSeconds: 0 };
+  const answer =
+    task.kind === "sentence"
+      ? { ...base, text: task.translation === RED.translation ? RED.sentence : SOFT.sentence }
+      : answerTo(task, 0);
+  expect((await verdict(answer)).correct).toBe(true);
+  return task;
+}
+
+const storedFor = async (profileId: string) => {
+  const rows = await db()
+    .select({ body: wordTask.body })
+    .from(wordTask)
+    .innerJoin(dictionaryWord, eq(dictionaryWord.id, wordTask.wordId))
+    .where(eq(dictionaryWord.profileId, profileId));
+  return rows.map((r) => JSON.parse(r.body) as typeof SOFT);
+};
+
+describe("new sentences for a word with no other task", () => {
+  beforeEach(() => {
+    models.calls = [];
+    models.down = false;
+    models.passes = () => true;
+    models.sentences = () => [SOFT];
+  });
+
+  it("asks the model only when the session has given every task of the word", async () => {
+    const s = await oneWord();
+    expect((await done(s)).kind).toBe("letters");
+    // «Напиши слово» is left, so no sentence is needed.
+    expect(models.calls).toEqual([]);
+
+    expect((await done(s)).kind).toBe("write");
+    expect(models.calls.map((c) => c.role)).toEqual(["tutor", "methodologist"]);
+    expect(models.calls[0]!.system).toContain("## Новые предложения для слова");
+    expect(models.calls[0]!.user).toBe("Слово: la manta\nПеревод: одеяло; плед");
+    expect(await storedFor(s.profileId)).toEqual([SOFT]);
+    expect((await callsOf(s.id)).map((c) => [c.step, c.costMicroUsd]).sort()).toEqual([
+      ["reviewSentences", 1920],
+      ["writeSentences", 500],
+    ]);
+
+    // The new sentence comes instead of a task the session gave before.
+    models.calls = [];
+    models.sentences = () => [RED];
+    expect(await done(s)).toMatchObject({ kind: "sentence", translation: SOFT.translation });
+    // It was the last task of the word, so the model writes again, and not the same sentences.
+    expect(models.calls[0]!.user).toContain(`Уже есть:\n- ${SOFT.sentence}`);
+    expect(await done(s)).toMatchObject({ kind: "sentence", translation: RED.translation });
+  });
+
+  it("asks only after the sentence task of the word's own example", async () => {
+    const s = await session([{ ...SPANISH[0]!, example: SOFT.sentence }]);
+    const topicId = crypto.randomUUID();
+    await db().insert(textbookTopic).values({
+      id: topicId,
+      profileId: s.profileId,
+      section: "grammar",
+      title: "Дом",
+      position: 0,
+    });
+    await db()
+      .insert(textbookEntry)
+      .values({
+        id: crypto.randomUUID(),
+        topicId,
+        title: "Прилагательные",
+        rule: "[]",
+        examples: JSON.stringify([{ target: SOFT.sentence, translation: SOFT.translation }]),
+        position: 0,
+      });
+    models.sentences = () => [RED];
+
+    expect((await done(s)).kind).toBe("letters");
+    expect((await done(s)).kind).toBe("write");
+    expect(models.calls).toEqual([]);
+    expect(await done(s)).toMatchObject({ kind: "sentence", translation: SOFT.translation });
+    expect(models.calls.map((c) => c.role)).toEqual(["tutor", "methodologist"]);
+  });
+
+  it("uses a stored sentence again, until the word changes", async () => {
+    const first = await oneWord();
+    await done(first);
+    await done(first);
+    models.calls = [];
+
+    const second = await newSession(first);
+    await done(second);
+    await done(second);
+    // The stored sentence is still left, so no model is called.
+    expect(models.calls).toEqual([]);
+    expect(await done(second)).toMatchObject({ kind: "sentence", translation: SOFT.translation });
+
+    await db()
+      .update(dictionaryWord)
+      .set({ translation: "плед" })
+      .where(eq(dictionaryWord.profileId, first.profileId));
+    models.sentences = () => [];
+    const third = await newSession(first);
+    const kinds = [];
+    for (let i = 0; i < 3; i++) {
+      const task = (await third.next(0))!;
+      kinds.push(task.kind);
+      await third.verdict({ number: task.number, activeSeconds: 0, showAnswer: true });
+    }
+    expect(kinds).not.toContain("sentence");
+  });
+
+  it("shows no sentence that fails a code check or the review", async () => {
+    models.sentences = () => [
+      // Without the word.
+      { sentence: "La sábana es blanca.", translation: "Простыня белая." },
+      // Too short.
+      { sentence: "La manta.", translation: "Плед." },
+      // Not Russian.
+      { sentence: "La manta es nueva.", translation: "The blanket is new." },
+      RED,
+    ];
+    models.passes = () => false;
+    const s = await oneWord();
+    await done(s);
+    await done(s);
+    expect(models.calls[1]!.user.match(/## Предложение/g)).toHaveLength(1);
+    expect(models.calls[1]!.user).toContain(RED.sentence);
+    expect(await storedFor(s.profileId)).toEqual([]);
+    // The session goes on with its tasks, and does not pay for the same request again.
+    expect(["letters", "write"]).toContain((await done(s)).kind);
+    expect(["letters", "write"]).toContain((await done(s)).kind);
+    expect(models.calls).toHaveLength(2);
+  });
+
+  it("calls no model for a sentence when the session has no money left", async () => {
+    const s = await oneWord();
+    await db().insert(workoutModelCall).values({
+      id: crypto.randomUUID(),
+      workoutId: s.id,
+      role: "tutor",
+      step: "writeRuleTasks",
+      model: "deepseek-ai/DeepSeek-V4.1-Flash",
+      costMicroUsd: 34_500,
+    });
+    for (let i = 0; i < 3; i++) expect(["letters", "write"]).toContain((await done(s)).kind);
+    expect(models.calls).toEqual([]);
+  });
+
+  it("gives tasks while the model writes the sentence", async () => {
+    let write = (_sentences: object[]) => {};
+    models.sentences = () => new Promise((resolve) => (write = resolve));
+    const s = await oneWord();
+    await done(s);
+    /** The next task, without a wait for what the request left to do. */
+    const next = async () =>
+      ((await (await s.call(`${s.at}/next`, { activeSeconds: 0 })).json()) as NextTask).task!;
+    for (let i = 0; i < 2; i++) {
+      const task = await next();
+      expect(["letters", "write"]).toContain(task.kind);
+      await s.verdict(answerTo(task, 0));
+    }
+    await vi.waitFor(() => expect(models.calls).toHaveLength(1));
+    write([SOFT]);
+    await settled();
+    // One request for the word, however many tasks came meanwhile.
+    expect(models.calls.map((c) => c.role)).toEqual(["tutor", "methodologist"]);
+    models.sentences = () => [];
+    expect((await next()).kind).toBe("sentence");
+    await settled();
+  });
+});

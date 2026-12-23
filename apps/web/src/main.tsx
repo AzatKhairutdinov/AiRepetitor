@@ -12,6 +12,7 @@ import { observabilityRoutes, preloadTeamMap } from "./scopes/observability/inde
 import { playbookRoutes } from "./scopes/playbook/index.ts";
 import { languageRoutes, profileRoute, profileStartRoutes } from "./scopes/profiles/index.ts";
 import { textbookRoutes } from "./scopes/textbook/index.ts";
+import { workoutsRoutes } from "./scopes/workouts/index.ts";
 import "./styles/tokens.css";
 
 // The Team menu and the link «Карта системы» start loading the map before its page opens.
@@ -39,7 +40,7 @@ const routes: RouteObject[] = [
       ...economyRoutes,
       ...extractionTeamRoutes,
       ...playbookRoutes,
-      profileRoute([...textbookRoutes, ...intakeRoutes, ...extractionRoutes]),
+      profileRoute([...textbookRoutes, ...intakeRoutes, ...extractionRoutes, ...workoutsRoutes]),
     ],
   },
 ];

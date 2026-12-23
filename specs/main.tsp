@@ -128,6 +128,411 @@ interface Profiles {
   getDictionary(@path profileId: string): Dictionary | UnauthorizedError | NotFoundError;
 }
 
+// --- Trainer -----------------------------------------------------------------
+
+/** The time the Learner gives to one session of «Тренажёр», in minutes. */
+union WorkoutMinutes {
+  10,
+  30,
+  60,
+}
+
+/** The steps of a session; they are always the same. */
+union WorkoutStepName {
+  "recallWords",
+  "buildPhrase",
+  "writeFromMemory",
+  "practiceRule",
+  "showResult",
+}
+
+model WorkoutStep {
+  step: WorkoutStepName;
+  minutes: int32;
+}
+
+/** The steps of a session of one length, in order. */
+model WorkoutPlan {
+  minutes: WorkoutMinutes;
+  steps: WorkoutStep[];
+}
+
+/** How many words of the Dictionary are at each level. */
+model WordLevels {
+  /** The Learner recognises the word. A word with no right answer yet is here. */
+  recognise: int32;
+
+  /** The Learner builds the word from parts. */
+  build: int32;
+
+  /** The Learner writes the word. */
+  write: int32;
+}
+
+model TrainerStart {
+  /** The words of the Dictionary or the rules of the Textbook can give a task. */
+  ready: boolean;
+
+  plans: WorkoutPlan[];
+  levels: WordLevels;
+}
+
+model StartWorkoutRequest {
+  minutes: WorkoutMinutes;
+}
+
+/** One session of «Тренажёр». */
+model Workout {
+  id: string;
+  minutes: WorkoutMinutes;
+}
+
+/** «Выбор перевода»: one word and translations to choose from. */
+model ChoiceTask {
+  kind: "choice";
+
+  /** The number of the task in its session, from 1. */
+  number: int32;
+
+  // With its article, if it has one.
+  word: TargetText;
+
+  options: string[];
+}
+
+/** «Найди пары»: words and their translations in another order. */
+model PairsTask {
+  kind: "pairs";
+  number: int32;
+
+  // Each with its article, if it has one.
+  words: TargetText[];
+
+  translations: string[];
+}
+
+/** «Верно или нет»: a word and a translation that is right or wrong. */
+model TrueFalseTask {
+  kind: "trueFalse";
+  number: int32;
+
+  // With its article, if it has one.
+  word: TargetText;
+
+  translation: string;
+}
+
+/** «Слово из букв»: a translation and the letters of the word, mixed. */
+model LettersTask {
+  kind: "letters";
+  number: int32;
+  translation: string;
+
+  // Without the article. In Serbian, «lj», «nj» and «dž» are one letter each.
+  letters: TargetText[];
+}
+
+/** «Пропуск в предложении»: a sentence without the word, and words to choose from. */
+model GapTask {
+  kind: "gap";
+  number: int32;
+
+  // The sentence before and after the gap.
+  before: TargetText;
+  after: TargetText;
+
+  options: TargetText[];
+
+  /** The translation of the sentence; of the word when the sentence has none. */
+  translation: string;
+}
+
+/** «Собери предложение»: a translation and the words of the sentence, mixed. */
+model SentenceTask {
+  kind: "sentence";
+  number: int32;
+  translation: string;
+
+  // Can hold one word that the sentence does not have.
+  blocks: TargetText[];
+}
+
+/** «Напиши слово»: a translation; the Learner writes the word. */
+model WriteTask {
+  kind: "write";
+  number: int32;
+  translation: string;
+}
+
+/** «Впиши форму»: the Learner writes one form of a word, by a rule of the Textbook. */
+model FormTask {
+  kind: "form";
+  number: int32;
+
+  // The base word and what the form is for, e.g. «tener · yo».
+  cue: TargetText;
+}
+
+/** «Разложи по группам»: the Learner puts each word into its group, by a rule of the Textbook. */
+model SortTask {
+  kind: "sort";
+  number: int32;
+
+  // The names of the groups.
+  groups: TargetText[];
+
+  words: TargetText[];
+}
+
+/** «Найди ошибку»: a sentence with one wrong word, by a rule of the Textbook. */
+model FindErrorTask {
+  kind: "error";
+  number: int32;
+
+  // The words of the sentence, in order.
+  words: TargetText[];
+}
+
+/** «Измени предложение»: the Learner writes a sentence again with one change, by a rule of the Textbook. */
+model ChangeTask {
+  kind: "change";
+  number: int32;
+
+  // The sentence before the change.
+  sentence: TargetText;
+
+  /** What to change, in Russian: «много фильмов». */
+  change: string;
+}
+
+union WorkoutTask {
+  ChoiceTask,
+  PairsTask,
+  TrueFalseTask,
+  LettersTask,
+  GapTask,
+  SentenceTask,
+  WriteTask,
+  FormTask,
+  SortTask,
+  FindErrorTask,
+  ChangeTask,
+}
+
+model NextTaskRequest {
+  /** Seconds the session screen was visible from the start of the session. */
+  @minValue(0)
+  activeSeconds: int32;
+}
+
+model NextTask {
+  /** The task to do now; absent when the session has ended. */
+  task?: WorkoutTask;
+}
+
+/** The answer to one task: the field that fits its kind. */
+model AnswerRequest {
+  /** The number of the task. */
+  number: int32;
+
+  /**
+   * «Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word.
+   */
+  choice?: string;
+
+  /** «Найди пары»: the translation the Learner gave each word, in the order of the words. */
+  pairs?: string[];
+
+  /** «Верно или нет»: what the Learner said. */
+  isTrue?: boolean;
+
+  /**
+   * What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
+   * «Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение».
+   */
+  @maxLength(1000)
+  text?: string;
+
+  /** «Разложи по группам»: the group the Learner gave each word, in the order of the words. */
+  groups?: string[];
+
+  /** «Найди ошибку»: the place of the word the Learner chose, from 0. */
+  @minValue(0)
+  wrongWord?: int32;
+
+  /** The Learner pressed «Показать ответ». The task counts as a mistake. */
+  showAnswer?: boolean;
+
+  /** Seconds the session screen was visible from the start of the session. */
+  @minValue(0)
+  activeSeconds: int32;
+}
+
+/** One line of a hint or of an explanation. */
+model Note {
+  /** In Russian. */
+  text: string;
+
+  // The foreign text after `text`, shown in the script of the Learner.
+  target?: TargetText;
+}
+
+model HintRequest {
+  /** The number of the task. */
+  number: int32;
+}
+
+/** «Подсказка» for one task. */
+model Hint {
+  lines: Note[];
+}
+
+model RightAnswer {
+  // With its article, if it has one.
+  word: TargetText;
+
+  translation: string;
+}
+
+model AnswerVerdict {
+  correct: boolean;
+
+  /**
+   * The words of the task with their right translations; for «Собери предложение», the sentence. For
+   * «Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for
+   * «Разложи по группам», each word with its group as the translation. Empty when nothing checked the
+   * answer.
+   */
+  rightAnswers: RightAnswer[];
+
+  /**
+   * Why nothing checked the answer: the AI model did not answer. Then `correct` is false, and nothing
+   * counts: no mistake, no level, no date.
+   */
+  reason?: string;
+
+  /** The rule of the task; absent for a task about words. */
+  rule?: TaskRule;
+
+  /** Why the answer is wrong. */
+  explanation?: Note[];
+
+  /** The words or the rule with a mistake come back at the end of the session. */
+  again?: boolean;
+
+  /** In how many days the words or the rule of the task come back, when it is one day for all. */
+  days?: int32;
+}
+
+/** A rule of the Textbook: one Entry and its Topic, so that «Открыть правило» can show it. */
+model TaskRule {
+  entryId: string;
+  topicId: string;
+}
+
+model WorkoutResult {
+  /** The minutes the session took, from 1 to the chosen time. */
+  minutes: int32;
+
+  /** The answered tasks. */
+  tasks: int32;
+
+  /** The tasks answered right at the first try. */
+  rightFirst: int32;
+
+  /** The words that reached the writing level in this session. */
+  written: int32;
+
+  /**
+   * «Что вернётся»: each word and each rule of the session once, the one that comes back first at the
+   * start.
+   */
+  returns: ReturningWord[];
+
+  /** «Стоит перечитать»: the Topics of the Textbook with two mistakes or more in this session. */
+  reread: string[];
+}
+
+/** A word or a rule of a session and when it comes back. A rule has its title and its Topic. */
+model ReturningWord {
+  // With its article, if it has one.
+  word: TargetText;
+
+  translation: string;
+
+  /** 0 is today, 1 is tomorrow. */
+  days: int32;
+
+  /** True for a rule; absent for a word. */
+  rule?: boolean;
+}
+
+/** What the preparation of the rule tasks gave. */
+model Preparation {
+  /** Why the session has no task at all; absent when it has one. */
+  reason?: string;
+}
+
+/** Each operation reads only a Profile of the signed-in Learner. */
+@route("/profiles/{profileId}/trainer")
+interface Trainer {
+  @get
+  getStart(@path profileId: string): TrainerStart | UnauthorizedError | NotFoundError;
+
+  /** Starts a session with words of the Dictionary and rules of the Textbook of the Profile. */
+  @route("/workouts")
+  @post
+  startWorkout(@path profileId: string, @body body: StartWorkoutRequest): {
+    @statusCode _: 201;
+    @body body: Workout;
+  } | UnauthorizedError | NotFoundError | ConflictError;
+
+  /**
+   * Prepares the rule tasks of the session: the stored ones are used again, the model writes and
+   * checks the missing ones. The browser sends it once at the start and does not wait for it.
+   */
+  @route("/workouts/{workoutId}/rules")
+  @post
+  prepareRules(
+    @path profileId: string,
+    @path workoutId: string,
+  ): Preparation | UnauthorizedError | NotFoundError;
+
+  /** The task the Learner does now. A task stays the same until it has an answer. */
+  @route("/workouts/{workoutId}/next")
+  @post
+  nextTask(
+    @path profileId: string,
+    @path workoutId: string,
+    @body body: NextTaskRequest,
+  ): NextTask | UnauthorizedError | NotFoundError;
+
+  /** The hint of the current task. A right answer after it keeps the level of the word. */
+  @route("/workouts/{workoutId}/hint")
+  @post
+  getHint(
+    @path profileId: string,
+    @path workoutId: string,
+    @body body: HintRequest,
+  ): Hint | UnauthorizedError | NotFoundError | ConflictError;
+
+  /** Checks and saves the answer. The first answer to a task stays. */
+  @route("/workouts/{workoutId}/answer")
+  @post
+  answerTask(
+    @path profileId: string,
+    @path workoutId: string,
+    @body body: AnswerRequest,
+  ): AnswerVerdict | UnauthorizedError | NotFoundError | ConflictError;
+
+  @route("/workouts/{workoutId}")
+  @get
+  getResult(
+    @path profileId: string,
+    @path workoutId: string,
+  ): WorkoutResult | UnauthorizedError | NotFoundError;
+}
+
 // --- Materials ---------------------------------------------------------------
 
 union SourceKind {
@@ -940,7 +1345,9 @@ op teamSaveStandards(@body body: SaveStandardsRequest):
 op teamGetTextbookEdit(@path materialId: string): TextbookEdit | UnauthorizedError | ForbiddenError | NotFoundError;
 
 /**
- * Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.
+ * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
+ * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is
+ * recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -959,6 +1366,11 @@ union ModelStep {
   "vision",
   "keyPhrases",
   "moveWords",
+  "writeRuleTasks",
+  "reviewRuleTasks",
+  "writeSentences",
+  "reviewSentences",
+  "judgeAnswer",
 }
 
 /** Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts. */

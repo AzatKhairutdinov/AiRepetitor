@@ -1,0 +1,214 @@
+// One task of a session and the check of its answer. «Выбор перевода», «Найди пары» and «Верно или
+// нет» are here, the tasks where the Learner builds or writes the word are in BuildTasks.tsx and the
+// tasks about rules are in RuleTasks.tsx.
+import { useState } from "react";
+import { Banner } from "@/components/kit/banner.tsx";
+import { Badge } from "@/components/ui/badge.tsx";
+import { Button } from "@/components/ui/button.tsx";
+import { Text } from "@/components/ui/text.tsx";
+import type {
+  AnswerVerdict,
+  ChoiceTask,
+  PairsTask,
+  TrueFalseTask,
+  WorkoutTask,
+} from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { Gap, Letters, Sentence, Write } from "./BuildTasks.tsx";
+import { type Pairing, type Side, tapPair } from "./pairs.ts";
+import { Change, Corrected, FindError, Form, Sort } from "./RuleTasks.tsx";
+import { Actions, noticeClass, Notes, Option, Stage, type TaskProps, whenBack } from "./task.tsx";
+
+const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
+  choice: "Выберите перевод",
+  pairs: "Найдите пары",
+  trueFalse: "Верно или нет?",
+  letters: "Соберите слово из букв",
+  gap: "Вставьте слово",
+  sentence: "Соберите предложение",
+  write: "Напишите слово",
+  form: "Впишите форму",
+  sort: "Разложите по группам",
+  error: "Нажмите на слово с ошибкой",
+  change: "Измените предложение",
+};
+
+function Choice({ task, sent, verdict, script, onAnswer }: TaskProps<ChoiceTask>) {
+  const right = verdict?.rightAnswers[0]?.translation;
+  return (
+    <Stage>
+      <Text variant="question" className="text-center wrap-break-word">
+        {script(task.word)}
+      </Text>
+      {/* Two answers in a row, in the middle. */}
+      <div className="flex flex-col gap-3">
+        {[0, 2].map((from) => (
+          <div key={from} className="flex flex-wrap justify-center gap-3">
+            {task.options.slice(from, from + 2).map((option) => (
+              <Option
+                key={option}
+                label={option}
+                chosen={option === sent?.choice}
+                right={option === right}
+                locked={sent !== undefined}
+                verdict={verdict}
+                onPick={() => onAnswer({ choice: option })}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    </Stage>
+  );
+}
+
+function TrueFalse({ task, sent, verdict, script, onAnswer }: TaskProps<TrueFalseTask>) {
+  return (
+    <Stage>
+      <Text variant="question" className="text-center wrap-break-word">
+        {script(task.word)} = {task.translation}
+      </Text>
+      <div className="flex flex-wrap justify-center gap-3">
+        {[true, false].map((isTrue) => (
+          <Option
+            key={String(isTrue)}
+            label={isTrue ? "Верно" : "Неверно"}
+            chosen={sent?.isTrue === isTrue}
+            locked={sent !== undefined}
+            verdict={verdict}
+            onPick={() => onAnswer({ isTrue })}
+          />
+        ))}
+      </div>
+    </Stage>
+  );
+}
+
+function Pairs({ task, sent, verdict, script, onAnswer }: TaskProps<PairsTask>) {
+  const [{ pairs, picked }, setPairing] = useState<Pairing>({ pairs: {} });
+
+  const tap = (side: Side, index: number) => {
+    if (sent) return;
+    const next = tapPair({ pairs, picked }, side, index);
+    setPairing(next);
+    // The last pair is the answer: the translation of each word, in the order of the words.
+    if (Object.keys(next.pairs).length === task.words.length)
+      onAnswer({ pairs: task.words.map((_, word) => task.translations[next.pairs[word]!]!) });
+  };
+
+  const option = (side: Side, index: number, text: string) => {
+    const word =
+      side === "word"
+        ? index in pairs
+          ? index
+          : undefined
+        : task.words.findIndex((_, i) => pairs[i] === index);
+    const paired = word !== undefined && word >= 0;
+    const chosen = paired || (picked?.side === side && picked.index === index);
+    const right = paired && sent?.pairs?.[word] === verdict?.rightAnswers[word]?.translation;
+    return (
+      <Button
+        type="button"
+        size="choice"
+        // A shown answer checks no pair.
+        variant={
+          !chosen ? "secondary" : sent?.pairs && verdict && !right ? "destructive" : "default"
+        }
+        aria-pressed={chosen}
+        aria-disabled={sent !== undefined}
+        onClick={() => tap(side, index)}
+      >
+        <span className="min-w-0">{text}</span>
+        {/* The same number on a word and on a translation shows the pair. */}
+        {paired && <Badge variant="secondary">{word + 1}</Badge>}
+      </Button>
+    );
+  };
+
+  return (
+    <Stage>
+      <div className="flex flex-col gap-3">
+        {task.words.map((word, i) => (
+          <div key={word} className="flex justify-center gap-3">
+            {option("word", i, script(word))}
+            {option("translation", i, task.translations[i]!)}
+          </div>
+        ))}
+      </div>
+    </Stage>
+  );
+}
+
+export function TaskView(props: TaskProps) {
+  const { task } = props;
+  return (
+    <>
+      <Text as="h1" variant="muted" className="font-normal">
+        {INSTRUCTIONS[task.kind]}
+      </Text>
+      {task.kind === "choice" && <Choice {...props} task={task} />}
+      {task.kind === "trueFalse" && <TrueFalse {...props} task={task} />}
+      {task.kind === "pairs" && <Pairs {...props} task={task} />}
+      {task.kind === "letters" && <Letters {...props} task={task} />}
+      {task.kind === "gap" && <Gap {...props} task={task} />}
+      {task.kind === "sentence" && <Sentence {...props} task={task} />}
+      {task.kind === "write" && <Write {...props} task={task} />}
+      {task.kind === "form" && <Form {...props} task={task} />}
+      {task.kind === "sort" && <Sort {...props} task={task} />}
+      {task.kind === "error" && <FindError {...props} task={task} />}
+      {task.kind === "change" && <Change {...props} task={task} />}
+      {/* The other tasks put these rows beside their «Проверить». */}
+      {["choice", "trueFalse", "pairs", "gap", "sort", "error"].includes(task.kind) &&
+        !props.sent && <Actions hint={props.hint} help={props.help} />}
+    </>
+  );
+}
+
+/**
+ * Whether the answer is right and when the words or the rule come back; after a wrong one, the right
+ * answer and why. For an answer that nothing could check, the reason only.
+ */
+export function Verdict({
+  verdict,
+  script,
+  task,
+}: {
+  verdict: AnswerVerdict;
+  script: (text: string) => string;
+  /** The task of the verdict: «Найди ошибку» marks the corrected letters of its sentence. */
+  task?: WorkoutTask;
+}) {
+  const one = verdict.rightAnswers.length === 1;
+  const { rule } = verdict;
+  if (verdict.reason) return <Banner tone="hint" className={noticeClass} title={verdict.reason} />;
+  if (verdict.correct)
+    return (
+      <Banner tone="right" className={noticeClass} title="Верно, запомнили">
+        {verdict.days !== undefined &&
+          `${rule ? "Правило вернётся" : one ? "Слово вернётся" : "Слова вернутся"} ${whenBack(verdict.days)}.`}
+      </Banner>
+    );
+  // «Разложи по группам» gives each word its group, a name in the learned language.
+  const lines = verdict.rightAnswers.map((r) =>
+    task?.kind === "error" ? (
+      <>
+        <Corrected words={task.words} right={r.word} script={script} /> — {r.translation}
+      </>
+    ) : (
+      `${script(r.word)} — ${rule && !one ? script(r.translation) : r.translation}`
+    ),
+  );
+  return (
+    <Banner
+      tone="wrong"
+      className={noticeClass}
+      title={one ? <>Правильно: {lines[0]}</> : "Правильно:"}
+    >
+      {!one && lines.map((line, i) => <div key={verdict.rightAnswers[i]!.word}>{line}</div>)}
+      <div className="mt-2">
+        <Notes lines={verdict.explanation ?? []} script={script} />
+        {rule ? "Правило вернётся" : one ? "Слово вернётся" : "Слова с ошибкой вернутся"}
+        {verdict.again ? " в конце тренировки и завтра." : " завтра."}
+      </div>
+    </Banner>
+  );
+}

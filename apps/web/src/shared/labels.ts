@@ -37,7 +37,7 @@ export const materialTitle = (m: MaterialSummary) =>
 const plural = new Intl.PluralRules("ru");
 
 /** The number with the Russian form of its noun: «1 тема», «2 темы», «5 тем». */
-const counted = (count: number, one: string, few: string, many: string) => {
+export const counted = (count: number, one: string, few: string, many: string) => {
   const form = plural.select(count);
   return `${count} ${form === "one" ? one : form === "few" ? few : many}`;
 };

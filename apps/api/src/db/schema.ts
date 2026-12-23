@@ -481,3 +481,144 @@ export const setting = sqliteTable("setting", {
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
     .notNull(),
 });
+
+// --- «Тренажёр»: the sessions of a Profile, their answers and what the Learner knows --------------
+
+/** One session of «Тренажёр». */
+export const workout = sqliteTable(
+  "workout",
+  {
+    id: text("id").primaryKey(),
+    profileId: text("profile_id")
+      .notNull()
+      .references(() => profile.id, { onDelete: "cascade" }),
+    /** The time the Learner chose: 10, 30 or 60. */
+    minutes: integer("minutes").notNull(),
+    /** Seconds the session screen was visible, as the browser last said. */
+    activeSeconds: integer("active_seconds").default(0).notNull(),
+    /** The number of the last task given. */
+    taskNo: integer("task_no").default(0).notNull(),
+    /** JSON of the last task given, with its right answer and, once answered, the verdict. */
+    task: text("task"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [index("workout_profile_idx").on(table.profileId)],
+);
+
+/** One answer: what the Learner did with one word or one rule of one task. */
+export const workoutAnswer = sqliteTable(
+  "workout_answer",
+  {
+    id: text("id").primaryKey(),
+    workoutId: text("workout_id")
+      .notNull()
+      .references(() => workout.id, { onDelete: "cascade" }),
+    /** The word the answer is about; null for a rule task. */
+    wordId: text("word_id").references(() => dictionaryWord.id, { onDelete: "cascade" }),
+    /** The Entry the answer is about; null for a word task. */
+    entryId: text("entry_id").references(() => textbookEntry.id, { onDelete: "cascade" }),
+    /** The number of the task in its session. «Найди пары» has one row for each word. */
+    taskNo: integer("task_no").notNull(),
+    exercise: text("exercise").notNull(),
+    correct: integer("correct", { mode: "boolean" }).notNull(),
+    hintUsed: integer("hint_used", { mode: "boolean" }).default(false).notNull(),
+    /** This right answer moved the word to the writing level. */
+    reachedWriting: integer("reached_writing", { mode: "boolean" }).default(false).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("workout_answer_task_word_uq").on(table.workoutId, table.taskNo, table.wordId),
+    index("workout_answer_word_idx").on(table.wordId),
+    index("workout_answer_entry_idx").on(table.entryId),
+  ],
+);
+
+/** One model call made for a session, for the Team to see what the money went on. */
+export const workoutModelCall = sqliteTable(
+  "workout_model_call",
+  {
+    id: text("id").primaryKey(),
+    workoutId: text("workout_id")
+      .notNull()
+      .references(() => workout.id, { onDelete: "cascade" }),
+    role: text("role").notNull(),
+    step: text("step").notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").default(0).notNull(),
+    outputTokens: integer("output_tokens").default(0).notNull(),
+    /** Millionths of a dollar. */
+    costMicroUsd: integer("cost_micro_usd").default(0).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [index("workout_model_call_workout_idx").on(table.workoutId)],
+);
+
+/** How well the Learner knows one word. */
+export const wordProgress = sqliteTable("word_progress", {
+  wordId: text("word_id")
+    .primaryKey()
+    .references(() => dictionaryWord.id, { onDelete: "cascade" }),
+  /** «recognise», «build» or «write». A word with no row is at «recognise». */
+  level: text("level", { enum: ["recognise", "build", "write"] }).notNull(),
+  /** When the word is due again: the start of a day in UTC. */
+  dueAt: integer("due_at", { mode: "timestamp_ms" }),
+  /** Mistakes in a row. After two the Learner chooses the translation again. */
+  mistakes: integer("mistakes").default(0).notNull(),
+  /** How far the word is on the way of 1, 3, 7, 14 and 30 days: 0 before its first right answer. */
+  intervalStep: integer("interval_step").default(0).notNull(),
+});
+
+/** When one rule of the Textbook is due again. */
+export const ruleProgress = sqliteTable("rule_progress", {
+  entryId: text("entry_id")
+    .primaryKey()
+    .references(() => textbookEntry.id, { onDelete: "cascade" }),
+  /** How many steps of the return dates the rule has passed. */
+  intervalStep: integer("interval_step").default(0).notNull(),
+  dueAt: integer("due_at", { mode: "timestamp_ms" }),
+});
+
+/**
+ * What the model wrote for tasks about one word, kept to use it again: of kind «sentence», a new
+ * sentence with the word and its Russian. Code makes the tasks from it.
+ */
+export const wordTask = sqliteTable(
+  "word_task",
+  {
+    id: text("id").primaryKey(),
+    wordId: text("word_id")
+      .notNull()
+      .references(() => dictionaryWord.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    /** JSON of the task. */
+    body: text("body").notNull(),
+    /** Hash of the word the task was written from. */
+    sourceHash: text("source_hash").notNull(),
+    playbookEdition: text("playbook_edition").notNull(),
+  },
+  (table) => [index("word_task_word_idx").on(table.wordId)],
+);
+
+/** A written task about one rule, kept to use it again. */
+export const ruleTask = sqliteTable(
+  "rule_task",
+  {
+    id: text("id").primaryKey(),
+    entryId: text("entry_id")
+      .notNull()
+      .references(() => textbookEntry.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    /** JSON of the task. */
+    body: text("body").notNull(),
+    /** Hash of the Entry the task was written from. */
+    sourceHash: text("source_hash").notNull(),
+    playbookEdition: text("playbook_edition").notNull(),
+  },
+  (table) => [index("rule_task_entry_idx").on(table.entryId)],
+);

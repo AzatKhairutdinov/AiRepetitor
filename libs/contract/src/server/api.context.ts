@@ -7,13 +7,17 @@
 import type { Context, Env } from 'hono';
 
 import type {
-AsrProviderSetting,
+AnswerRequest,
+  AsrProviderSetting,
   ClaimJobRequest,
   CompleteJobRequest,
   CreateMaterialRequest,
   CreateProfileRequest,
+  HintRequest,
+  NextTaskRequest,
   SaveStandardsRequest,
-  SignUploadRequest
+  SignUploadRequest,
+  StartWorkoutRequest
 } from './api.schemas.ts';
 
 export type HealthContext<E extends Env = any> = Context<E, '/health'>
@@ -86,6 +90,51 @@ export type ProfilesGetTextbookContext<E extends Env = any> = Context<E, '/profi
  profileId: string,
  }, }, out: { param: {
  profileId: string,
+ }, } }>
+export type TrainerGetStartContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer', { in: { param: {
+ profileId: string,
+ }, }, out: { param: {
+ profileId: string,
+ }, } }>
+export type TrainerStartWorkoutContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/workouts', { in: { param: {
+ profileId: string,
+ },json: StartWorkoutRequest, }, out: { param: {
+ profileId: string,
+ },json: StartWorkoutRequest, } }>
+export type TrainerGetResultContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/workouts/:workoutId', { in: { param: {
+ profileId: string,
+    workoutId: string,
+ }, }, out: { param: {
+ profileId: string,
+    workoutId: string,
+ }, } }>
+export type TrainerAnswerTaskContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/workouts/:workoutId/answer', { in: { param: {
+ profileId: string,
+    workoutId: string,
+ },json: AnswerRequest, }, out: { param: {
+ profileId: string,
+    workoutId: string,
+ },json: AnswerRequest, } }>
+export type TrainerGetHintContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/workouts/:workoutId/hint', { in: { param: {
+ profileId: string,
+    workoutId: string,
+ },json: HintRequest, }, out: { param: {
+ profileId: string,
+    workoutId: string,
+ },json: HintRequest, } }>
+export type TrainerNextTaskContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/workouts/:workoutId/next', { in: { param: {
+ profileId: string,
+    workoutId: string,
+ },json: NextTaskRequest, }, out: { param: {
+ profileId: string,
+    workoutId: string,
+ },json: NextTaskRequest, } }>
+export type TrainerPrepareRulesContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/workouts/:workoutId/rules', { in: { param: {
+ profileId: string,
+    workoutId: string,
+ }, }, out: { param: {
+ profileId: string,
+    workoutId: string,
  }, } }>
 export type RetrySourceContext<E extends Env = any> = Context<E, '/sources/:sourceId/retry', { in: { param: {
  sourceId: string,

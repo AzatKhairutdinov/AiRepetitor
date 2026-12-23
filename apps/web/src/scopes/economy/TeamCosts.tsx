@@ -29,6 +29,11 @@ const STEPS: Record<ModelStep, string> = {
   vision: "распознавание картинок",
   keyPhrases: "выделение главных фраз",
   moveWords: "перенос слов в «Словарь»",
+  writeRuleTasks: "задания по правилам",
+  reviewRuleTasks: "проверка заданий по правилам",
+  writeSentences: "новые предложения для слов",
+  reviewSentences: "проверка новых предложений",
+  judgeAnswer: "проверка ответа в Тренажёре",
 };
 
 const ROLES: Record<ModelRole, string> = {

@@ -5,6 +5,91 @@
  * OpenAPI spec version: 0.0.0
  */
 /**
+ * The answer to one task: the field that fits its kind.
+ */
+export interface AnswerRequest {
+  /** The number of the task. */
+  number: number;
+  /** «Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word. */
+  choice?: string;
+  /** «Найди пары»: the translation the Learner gave each word, in the order of the words. */
+  pairs?: string[];
+  /** «Верно или нет»: what the Learner said. */
+  isTrue?: boolean;
+  /**
+     * What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
+     * «Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение».
+     * @maxLength 1000
+     */
+  text?: string;
+  /** «Разложи по группам»: the group the Learner gave each word, in the order of the words. */
+  groups?: string[];
+  /**
+     * «Найди ошибку»: the place of the word the Learner chose, from 0.
+     * @minimum 0
+     */
+  wrongWord?: number;
+  /** The Learner pressed «Показать ответ». The task counts as a mistake. */
+  showAnswer?: boolean;
+  /**
+     * Seconds the session screen was visible from the start of the session.
+     * @minimum 0
+     */
+  activeSeconds: number;
+}
+
+/**
+ * TargetText: text in the target language
+ */
+export type TargetText = string;
+
+export interface RightAnswer {
+  word: TargetText;
+  translation: string;
+}
+
+/**
+ * A rule of the Textbook: one Entry and its Topic, so that «Открыть правило» can show it.
+ */
+export interface TaskRule {
+  entryId: string;
+  topicId: string;
+}
+
+/**
+ * One line of a hint or of an explanation.
+ */
+export interface Note {
+  /** In Russian. */
+  text: string;
+  target?: TargetText;
+}
+
+export interface AnswerVerdict {
+  correct: boolean;
+  /**
+     * The words of the task with their right translations; for «Собери предложение», the sentence. For
+     * «Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for
+     * «Разложи по группам», each word with its group as the translation. Empty when nothing checked the
+     * answer.
+     */
+  rightAnswers: RightAnswer[];
+  /**
+     * Why nothing checked the answer: the AI model did not answer. Then `correct` is false, and nothing
+     * counts: no mistake, no level, no date.
+     */
+  reason?: string;
+  /** The rule of the task; absent for a task about words. */
+  rule?: TaskRule;
+  /** Why the answer is wrong. */
+  explanation?: Note[];
+  /** The words or the rule with a mistake come back at the end of the session. */
+  again?: boolean;
+  /** In how many days the words or the rule of the task come back, when it is one day for all. */
+  days?: number;
+}
+
+/**
  * Which engine turns recordings into text.
  */
 export type AsrProvider = typeof AsrProvider[keyof typeof AsrProvider];
@@ -27,16 +112,47 @@ export interface BadRequestError {
 }
 
 /**
- * TargetText: text in the target language
- */
-export type TargetText = string;
-
-/**
  * A part of a table cell; `changed` marks the part of the stem that changes.
  */
 export interface CellSegment {
   text: TargetText;
   changed: boolean;
+}
+
+export type ChangeTaskKind = typeof ChangeTaskKind[keyof typeof ChangeTaskKind];
+
+
+export const ChangeTaskKind = {
+  change: 'change',
+} as const;
+
+/**
+ * «Измени предложение»: the Learner writes a sentence again with one change, by a rule of the Textbook.
+ */
+export interface ChangeTask {
+  kind: ChangeTaskKind;
+  number: number;
+  sentence: TargetText;
+  /** What to change, in Russian: «много фильмов». */
+  change: string;
+}
+
+export type ChoiceTaskKind = typeof ChoiceTaskKind[keyof typeof ChoiceTaskKind];
+
+
+export const ChoiceTaskKind = {
+  choice: 'choice',
+} as const;
+
+/**
+ * «Выбор перевода»: one word and translations to choose from.
+ */
+export interface ChoiceTask {
+  kind: ChoiceTaskKind;
+  /** The number of the task in its session, from 1. */
+  number: number;
+  word: TargetText;
+  options: string[];
 }
 
 export type SourceKind = typeof SourceKind[keyof typeof SourceKind];
@@ -355,6 +471,22 @@ export interface Digest {
   keyPhrases?: string[];
 }
 
+export type FindErrorTaskKind = typeof FindErrorTaskKind[keyof typeof FindErrorTaskKind];
+
+
+export const FindErrorTaskKind = {
+  error: 'error',
+} as const;
+
+/**
+ * «Найди ошибку»: a sentence with one wrong word, by a rule of the Textbook.
+ */
+export interface FindErrorTask {
+  kind: FindErrorTaskKind;
+  number: number;
+  words: TargetText[];
+}
+
 /**
  * One Processing scenario; the diagram itself is drawn from libs/flows.
  */
@@ -373,6 +505,42 @@ export interface ForbiddenError {
   message: string;
 }
 
+export type FormTaskKind = typeof FormTaskKind[keyof typeof FormTaskKind];
+
+
+export const FormTaskKind = {
+  form: 'form',
+} as const;
+
+/**
+ * «Впиши форму»: the Learner writes one form of a word, by a rule of the Textbook.
+ */
+export interface FormTask {
+  kind: FormTaskKind;
+  number: number;
+  cue: TargetText;
+}
+
+export type GapTaskKind = typeof GapTaskKind[keyof typeof GapTaskKind];
+
+
+export const GapTaskKind = {
+  gap: 'gap',
+} as const;
+
+/**
+ * «Пропуск в предложении»: a sentence without the word, and words to choose from.
+ */
+export interface GapTask {
+  kind: GapTaskKind;
+  number: number;
+  before: TargetText;
+  after: TargetText;
+  options: TargetText[];
+  /** The translation of the sentence; of the word when the sentence has none. */
+  translation: string;
+}
+
 export type HealthStatus = typeof HealthStatus[keyof typeof HealthStatus];
 
 
@@ -382,6 +550,18 @@ export const HealthStatus = {
 
 export interface Health {
   status: HealthStatus;
+}
+
+/**
+ * «Подсказка» for one task.
+ */
+export interface Hint {
+  lines: Note[];
+}
+
+export interface HintRequest {
+  /** The number of the task. */
+  number: number;
 }
 
 export interface Language {
@@ -394,8 +574,27 @@ export interface LanguageList {
   items: Language[];
 }
 
+export type LettersTaskKind = typeof LettersTaskKind[keyof typeof LettersTaskKind];
+
+
+export const LettersTaskKind = {
+  letters: 'letters',
+} as const;
+
 /**
- * Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.
+ * «Слово из букв»: a translation and the letters of the word, mixed.
+ */
+export interface LettersTask {
+  kind: LettersTaskKind;
+  number: number;
+  translation: string;
+  letters: TargetText[];
+}
+
+/**
+ * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
+ * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is
+ * recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -417,6 +616,11 @@ export const ModelStep = {
   vision: 'vision',
   keyPhrases: 'keyPhrases',
   moveWords: 'moveWords',
+  writeRuleTasks: 'writeRuleTasks',
+  reviewRuleTasks: 'reviewRuleTasks',
+  writeSentences: 'writeSentences',
+  reviewSentences: 'reviewSentences',
+  judgeAnswer: 'judgeAnswer',
 } as const;
 
 /**
@@ -554,8 +758,115 @@ export interface MessageList {
   items: Message[];
 }
 
+export type PairsTaskKind = typeof PairsTaskKind[keyof typeof PairsTaskKind];
+
+
+export const PairsTaskKind = {
+  pairs: 'pairs',
+} as const;
+
+/**
+ * «Найди пары»: words and their translations in another order.
+ */
+export interface PairsTask {
+  kind: PairsTaskKind;
+  number: number;
+  words: TargetText[];
+  translations: string[];
+}
+
+export type TrueFalseTaskKind = typeof TrueFalseTaskKind[keyof typeof TrueFalseTaskKind];
+
+
+export const TrueFalseTaskKind = {
+  trueFalse: 'trueFalse',
+} as const;
+
+/**
+ * «Верно или нет»: a word and a translation that is right or wrong.
+ */
+export interface TrueFalseTask {
+  kind: TrueFalseTaskKind;
+  number: number;
+  word: TargetText;
+  translation: string;
+}
+
+export type SentenceTaskKind = typeof SentenceTaskKind[keyof typeof SentenceTaskKind];
+
+
+export const SentenceTaskKind = {
+  sentence: 'sentence',
+} as const;
+
+/**
+ * «Собери предложение»: a translation and the words of the sentence, mixed.
+ */
+export interface SentenceTask {
+  kind: SentenceTaskKind;
+  number: number;
+  translation: string;
+  blocks: TargetText[];
+}
+
+export type WriteTaskKind = typeof WriteTaskKind[keyof typeof WriteTaskKind];
+
+
+export const WriteTaskKind = {
+  write: 'write',
+} as const;
+
+/**
+ * «Напиши слово»: a translation; the Learner writes the word.
+ */
+export interface WriteTask {
+  kind: WriteTaskKind;
+  number: number;
+  translation: string;
+}
+
+export type SortTaskKind = typeof SortTaskKind[keyof typeof SortTaskKind];
+
+
+export const SortTaskKind = {
+  sort: 'sort',
+} as const;
+
+/**
+ * «Разложи по группам»: the Learner puts each word into its group, by a rule of the Textbook.
+ */
+export interface SortTask {
+  kind: SortTaskKind;
+  number: number;
+  groups: TargetText[];
+  words: TargetText[];
+}
+
+export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | LettersTask | GapTask | SentenceTask | WriteTask | FormTask | SortTask | FindErrorTask | ChangeTask;
+
+export interface NextTask {
+  /** The task to do now; absent when the session has ended. */
+  task?: WorkoutTask;
+}
+
+export interface NextTaskRequest {
+  /**
+     * Seconds the session screen was visible from the start of the session.
+     * @minimum 0
+     */
+  activeSeconds: number;
+}
+
 export interface NotFoundError {
   message: string;
+}
+
+/**
+ * What the preparation of the rule tasks gave.
+ */
+export interface Preparation {
+  /** Why the session has no task at all; absent when it has one. */
+  reason?: string;
 }
 
 /**
@@ -571,6 +882,18 @@ export interface Profile {
 
 export interface ProfileList {
   items: Profile[];
+}
+
+/**
+ * A word or a rule of a session and when it comes back. A rule has its title and its Topic.
+ */
+export interface ReturningWord {
+  word: TargetText;
+  translation: string;
+  /** 0 is today, 1 is tomorrow. */
+  days: number;
+  /** True for a rule; absent for a word. */
+  rule?: boolean;
 }
 
 /**
@@ -726,6 +1049,22 @@ export interface Standards {
 }
 
 /**
+ * The time the Learner gives to one session of «Тренажёр», in minutes.
+ */
+export type WorkoutMinutes = typeof WorkoutMinutes[keyof typeof WorkoutMinutes];
+
+
+export const WorkoutMinutes = {
+  NUMBER_10: 10,
+  NUMBER_30: 30,
+  NUMBER_60: 60,
+} as const;
+
+export interface StartWorkoutRequest {
+  minutes: WorkoutMinutes;
+}
+
+/**
  * Section keys; their names are in the Playbook (content/templates/textbook.md).
  */
 export type TextbookSectionKey = typeof TextbookSectionKey[keyof typeof TextbookSectionKey];
@@ -871,6 +1210,52 @@ export interface TextbookEntryIds {
   items: string[];
 }
 
+/**
+ * The steps of a session; they are always the same.
+ */
+export type WorkoutStepName = typeof WorkoutStepName[keyof typeof WorkoutStepName];
+
+
+export const WorkoutStepName = {
+  recallWords: 'recallWords',
+  buildPhrase: 'buildPhrase',
+  writeFromMemory: 'writeFromMemory',
+  practiceRule: 'practiceRule',
+  showResult: 'showResult',
+} as const;
+
+export interface WorkoutStep {
+  step: WorkoutStepName;
+  minutes: number;
+}
+
+/**
+ * The steps of a session of one length, in order.
+ */
+export interface WorkoutPlan {
+  minutes: WorkoutMinutes;
+  steps: WorkoutStep[];
+}
+
+/**
+ * How many words of the Dictionary are at each level.
+ */
+export interface WordLevels {
+  /** The Learner recognises the word. A word with no right answer yet is here. */
+  recognise: number;
+  /** The Learner builds the word from parts. */
+  build: number;
+  /** The Learner writes the word. */
+  write: number;
+}
+
+export interface TrainerStart {
+  /** The words of the Dictionary or the rules of the Textbook can give a task. */
+  ready: boolean;
+  plans: WorkoutPlan[];
+  levels: WordLevels;
+}
+
 export interface UnauthorizedError {
   message: string;
 }
@@ -919,5 +1304,31 @@ export interface WorkerJob {
   language?: LanguageCode;
   /** Audio and video only: the speech-recognition provider the Team chose when the job was claimed. */
   asrProvider?: AsrProvider;
+}
+
+/**
+ * One session of «Тренажёр».
+ */
+export interface Workout {
+  id: string;
+  minutes: WorkoutMinutes;
+}
+
+export interface WorkoutResult {
+  /** The minutes the session took, from 1 to the chosen time. */
+  minutes: number;
+  /** The answered tasks. */
+  tasks: number;
+  /** The tasks answered right at the first try. */
+  rightFirst: number;
+  /** The words that reached the writing level in this session. */
+  written: number;
+  /**
+     * «Что вернётся»: each word and each rule of the session once, the one that comes back first at the
+     * start.
+     */
+  returns: ReturningWord[];
+  /** «Стоит перечитать»: the Topics of the Textbook with two mistakes or more in this session. */
+  reread: string[];
 }
 

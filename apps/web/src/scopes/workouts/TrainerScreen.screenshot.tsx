@@ -1,0 +1,852 @@
+import { getTrainerGetStartQueryKey } from "@airepetitor/contract/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
+import type {
+  LanguageCode,
+  WordLevels,
+} from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { PROFILE, TRAINER_START } from "../../screenshot/fixtures.ts";
+import { matchScreen, parkPointer, show } from "../../screenshot/harness.tsx";
+import { TrainerScreen } from "./TrainerScreen.tsx";
+
+const open = ({
+  language = PROFILE.language,
+  ready = true,
+  levels = TRAINER_START.levels,
+}: { language?: LanguageCode; ready?: boolean; levels?: WordLevels } = {}) =>
+  show(<TrainerScreen />, {
+    at: `/profiles/${PROFILE.id}/trainer`,
+    route: "/profiles/:profileId/trainer",
+    inProfile: { profile: { ...PROFILE, language }, materials: [] },
+    seed: (put) => put(getTrainerGetStartQueryKey(PROFILE.id), { ...TRAINER_START, ready, levels }),
+  });
+
+const CHOICE = {
+  kind: "choice",
+  number: 1,
+  word: "la manta",
+  options: ["простыня", "одеяло", "подушка", "пуховое одеяло"],
+};
+const PAIRS = {
+  kind: "pairs",
+  number: 2,
+  words: ["la manta", "la sábana", "la almohada"],
+  translations: ["подушка", "одеяло", "простыня"],
+};
+const LETTERS = { kind: "letters", number: 1, translation: "кот", letters: ["t", "a", "o", "g"] };
+const GAP = {
+  kind: "gap",
+  number: 2,
+  before: "Yo ",
+  after: " el pan.",
+  options: ["bebo", "como", "vivo"],
+  translation: "Я ем хлеб.",
+};
+const SENTENCE = {
+  kind: "sentence",
+  number: 3,
+  translation: "Я ем хлеб.",
+  blocks: ["pan", "como", "leche", "Yo", "el"],
+};
+const WRITE = { kind: "write", number: 4, translation: "подушка" };
+/** A right answer to each of LETTERS, GAP, SENTENCE and WRITE. */
+const BUILT = [
+  { word: "el gato", translation: "кот" },
+  { word: "como", translation: "есть" },
+  { word: "Yo como el pan.", translation: "Я ем хлеб." },
+  { word: "la almohada", translation: "подушка" },
+].map((right) => ({ correct: true, rightAnswers: [right] }));
+const WRONG = {
+  correct: false,
+  rightAnswers: [{ word: "la manta", translation: "одеяло" }],
+  explanation: [{ text: "«простыня» — это", target: "la sábana" }],
+  again: true,
+  days: 1,
+};
+const HINT = { lines: [{ text: "Слово в предложении:", target: "La manta es muy suave." }] };
+/** The words of a session, as «Что вернётся» lists them. */
+const RETURNS = [
+  { word: "la manta", translation: "одеяло", days: 1 },
+  { word: "la sábana", translation: "простыня", days: 3 },
+  { word: "la almohada", translation: "подушка", days: 7 },
+];
+const VERDICTS = [
+  WRONG,
+  {
+    correct: true,
+    rightAnswers: [
+      { word: "la manta", translation: "одеяло" },
+      { word: "la sábana", translation: "простыня" },
+      { word: "la almohada", translation: "подушка" },
+    ],
+  },
+];
+
+const FORM = { kind: "form", number: 1, cue: "tener · yo" };
+const SORT = {
+  kind: "sort",
+  number: 2,
+  groups: ["el", "la"],
+  words: ["manta", "radiador", "sábana", "dormitorio"],
+};
+const ERROR = { kind: "error", number: 3, words: ["Me", "gusta", "las", "películas"] };
+const CHANGE = {
+  kind: "change",
+  number: 1,
+  sentence: "Me gusta la película.",
+  change: "много фильмов",
+};
+const RULE = { entryId: "e1", topicId: "t1" };
+/** An answer that nothing checked: the model gave no answer. */
+const UNCHECKED = {
+  correct: false,
+  rightAnswers: [],
+  reason: "Проверка ответа сейчас не работает. Ошибка не засчитана.",
+};
+/** A wrong answer to FORM and to SORT, and a right one to ERROR. */
+const RULED = [
+  {
+    correct: false,
+    rule: RULE,
+    rightAnswers: [{ word: "tengo", translation: "у меня есть" }],
+    explanation: [{ text: "У «tener» в первом лице своя форма." }],
+    again: true,
+    days: 1,
+  },
+  {
+    correct: false,
+    rule: RULE,
+    rightAnswers: [
+      { word: "manta", translation: "la" },
+      { word: "radiador", translation: "el" },
+      { word: "sábana", translation: "la" },
+      { word: "dormitorio", translation: "el" },
+    ],
+    again: true,
+    days: 1,
+  },
+  {
+    correct: true,
+    rule: RULE,
+    rightAnswers: [{ word: "Me gustan las películas.", translation: "Мне нравятся фильмы." }],
+    days: 3,
+  },
+];
+
+/** Answers the calls of a session in place of the API, and keeps what the screen sent. */
+function api({
+  tasks = [CHOICE, PAIRS] as object[],
+  verdicts = VERDICTS,
+  failures = {} as Record<string, number>,
+  returns = RETURNS,
+  reread = [] as string[],
+  minutes = 10,
+  preparation = {} as { reason?: string },
+} = {}) {
+  const sent: { call: string; body: Record<string, unknown> }[] = [];
+  let given = 0;
+  let checked = 0;
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    const call = String(input).split("/trainer")[1]!.split("/").at(-1) || "start";
+    sent.push({ call, body: init?.body ? JSON.parse(String(init.body)) : {} });
+    const reply = (status: number, data: object) =>
+      Promise.resolve(new Response(JSON.stringify(data), { status }));
+    if (failures[call]) {
+      failures[call]--;
+      return reply(500, {});
+    }
+    if (call === "workouts") return reply(201, { id: "w1", minutes });
+    if (call === "rules") return reply(200, preparation);
+    if (call === "next") return reply(200, { task: tasks[given++] });
+    if (call === "hint") return reply(200, HINT);
+    if (call === "answer") return reply(200, verdicts[checked++]!);
+    if (call === "w1")
+      return reply(200, { minutes: 1, tasks: 2, rightFirst: 1, written: 1, returns, reread });
+    return reply(200, TRAINER_START);
+  });
+  return sent;
+}
+
+const button = (name: RegExp | string) => page.getByRole("button", { name });
+const start = () => button(/^10 минут/).click();
+/**
+ * A session with the first of these tasks on the screen. A test opens the task it is about and does
+ * not walk to it: a long walk runs out of the time of its test on a busy computer.
+ */
+async function session(replies: Parameters<typeof api>[0]) {
+  const sent = api(replies);
+  open();
+  await start();
+  return sent;
+}
+const answers = (sent: ReturnType<typeof api>) =>
+  sent.filter((s) => s.call === "answer").map((s) => s.body);
+/** A letter or a word of a task, by its whole name. */
+const block = (name: string) => page.getByRole("button", { name, exact: true });
+const phoneFits = () => expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+/** A session whose clock moves only by `pass`, with its first task on the screen. */
+async function timed(minutes: number, tasks: object[]) {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+  const sent = api({ minutes, tasks });
+  open();
+  await button(new RegExp(`^${minutes} минут`)).click();
+  await expect.element(page.getByText("Выберите перевод")).toBeVisible();
+  return sent;
+}
+const pass = (minutes: number) => void vi.advanceTimersByTime(minutes * 60_000);
+
+describe("a session", () => {
+  it("checks an answer and goes on to the next task", async () => {
+    const sent = await session({ tasks: [CHOICE, PAIRS] });
+    await expect.element(page.getByText("Выберите перевод")).toBeVisible();
+
+    await button(/^простыня/).click();
+    await expect.element(page.getByText("Правильно: la manta — одеяло")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 1, choice: "простыня" }]);
+
+    await button("Дальше").click();
+    await expect.element(page.getByText("Найдите пары")).toBeVisible();
+  });
+
+  it("sends the pairs with the last one", async () => {
+    const sent = await session({ tasks: [PAIRS], verdicts: [VERDICTS[1]!] });
+    for (const name of [/^la manta/, /^одеяло/, /^простыня/, /^la sábana/])
+      await button(name).click();
+    await button(/^la almohada/).click();
+    await button(/^подушка/).click();
+    await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 2, pairs: ["одеяло", "простыня", "подушка"] }]);
+  });
+
+  it("shows the result when no task is left, and starts again", async () => {
+    const sent = await session({ tasks: [CHOICE], reread: ["Дом"] });
+    await button(/^простыня/).click();
+    // No task left: the time is over.
+    await button("Дальше").click();
+    await expect.element(page.getByRole("heading", { name: "Готово" })).toBeVisible();
+    await expect.element(page.getByText("2 задания за 1 минуту.", { exact: false })).toBeVisible();
+    await expect.element(page.getByText("1 слово вы теперь пишете сами.")).toBeVisible();
+    await expect.element(page.getByText("Стоит перечитать")).toBeVisible();
+
+    await button("Ещё 10 минут").click();
+    await expect
+      .poll(() => sent.filter((s) => s.call === "workouts").map((s) => s.body))
+      .toEqual([{ minutes: 10 }, { minutes: 10 }]);
+  });
+
+  it("builds a word from its letters", async () => {
+    const sent = await session({ tasks: [LETTERS], verdicts: [BUILT[0]!] });
+    // A letter goes back by a tap on it in the answer.
+    await block("o").click();
+    await page.getByRole("group", { name: "Ваш ответ" }).getByRole("button").click();
+    for (const letter of ["g", "a", "t", "o"]) await block(letter).click();
+    await button("Проверить").click();
+    await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 1, text: "gato" }]);
+  });
+
+  it("fills a gap", async () => {
+    const sent = await session({ tasks: [GAP], verdicts: [BUILT[1]!] });
+    await block("como").click();
+    await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 2, choice: "como" }]);
+  });
+
+  it("builds a sentence from words", async () => {
+    const sent = await session({ tasks: [SENTENCE], verdicts: [BUILT[2]!] });
+    for (const word of ["Yo", "como", "el", "pan"]) await block(word).click();
+    await button("Проверить").click();
+    await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 3, text: "Yo como el pan" }]);
+  });
+
+  it("writes a word", async () => {
+    const sent = await session({ tasks: [WRITE], verdicts: [BUILT[3]!] });
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill("la almohada");
+    await button("Проверить").click();
+    await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 4, text: "la almohada" }]);
+  });
+
+  it("shows a hint, then the answer on request", async () => {
+    const sent = api({ failures: { hint: 1 }, verdicts: [WRONG] });
+    open();
+    await start();
+    await button("Показать подсказку").click();
+    await expect.element(page.getByText("Что-то пошло не так на сервере.")).toBeVisible();
+    await button("Повторить").click();
+    await expect.element(page.getByText("La manta es muy suave.")).toBeVisible();
+
+    await button("Показать ответ").click();
+    await expect.element(page.getByText("Правильно: la manta — одеяло")).toBeVisible();
+    await expect.element(page.getByText("La manta es muy suave.")).not.toBeInTheDocument();
+    await expect.element(button("Показать ответ")).not.toBeInTheDocument();
+    expect(sent.filter((s) => s.call === "hint" || s.call === "answer")).toMatchObject([
+      { call: "hint", body: { number: 1 } },
+      { call: "hint", body: { number: 1 } },
+      { call: "answer", body: { number: 1, showAnswer: true } },
+    ]);
+  });
+
+  it("shows the reason and «Повторить» when the session does not start", async () => {
+    api({ failures: { workouts: 1 } });
+    open();
+    await start();
+    await expect.element(page.getByText("Что-то пошло не так на сервере.")).toBeVisible();
+    await button("Повторить").click();
+    await expect.element(page.getByText("Выберите перевод")).toBeVisible();
+  });
+
+  it("sends the same answer again by «Повторить»", async () => {
+    const sent = api({ failures: { answer: 1 } });
+    open();
+    await start();
+    await button(/^простыня/).click();
+    await expect.element(page.getByText("Что-то пошло не так на сервере.")).toBeVisible();
+    await button("Повторить").click();
+    await expect.element(page.getByText("Правильно: la manta — одеяло")).toBeVisible();
+    expect(sent.filter((s) => s.call === "answer").map((s) => s.body["choice"])).toEqual([
+      "простыня",
+      "простыня",
+    ]);
+  });
+
+  it("goes back to the start when it is closed with no answer", async () => {
+    api();
+    open();
+    await start();
+    await button("Закончить").click();
+    await expect.element(page.getByText("Сколько у вас есть времени?")).toBeVisible();
+  });
+
+  it("shows Serbian words in Cyrillic by the switch", async () => {
+    api({ tasks: [{ ...CHOICE, word: "voda" }] });
+    open({ language: "sr" });
+    await start();
+    await button("Ћирилица").click();
+    await expect.element(page.getByText("вода", { exact: true })).toBeVisible();
+  });
+
+  it("shows Serbian letters in Cyrillic and sends the answer as the task has it", async () => {
+    const sent = api({ tasks: [{ ...LETTERS, letters: ["a", "lj"] }], verdicts: BUILT });
+    open({ language: "sr" });
+    await start();
+    await button("Ћирилица").click();
+    await block("љ").click();
+    await block("а").click();
+    await button("Проверить").click();
+    await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
+    // The server takes both scripts.
+    expect(sent.find((s) => s.call === "answer")!.body["text"]).toBe("lja");
+  });
+});
+
+describe("a session with rule tasks", () => {
+  it("opens the rule after a wrong form", async () => {
+    const sent = await session({ tasks: [FORM], verdicts: [RULED[0]!] });
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill("tiene");
+    await button("Проверить").click();
+    const link = page.getByRole("link", { name: "Открыть правило" });
+    await expect.element(link).toHaveAttribute("target", "_blank");
+    await expect
+      .element(link)
+      .toHaveAttribute("href", `/profiles/${PROFILE.id}/textbook/t1#study-e1`);
+    // The link looks as the round button beside it.
+    expect(getComputedStyle(link.element()).textDecorationLine).toBe("none");
+    expect(link.element().getBoundingClientRect().height).toBe(
+      button("Дальше").element().getBoundingClientRect().height,
+    );
+    expect(answers(sent)).toMatchObject([{ number: 1, text: "tiene" }]);
+  });
+
+  it("sends the group of each word", async () => {
+    const sent = await session({ tasks: [SORT], verdicts: [RULED[1]!] });
+    for (const group of ["la", "el", "el", "el"]) await block(group).click();
+    // A group is one button, with its words inside.
+    expect(block("la").element().textContent).toBe("lamanta");
+    expect(block("el").element().textContent).toBe("elradiadorsábanadormitorio");
+    await expect.element(page.getByText("sábana — la")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 2, groups: ["la", "el", "el", "el"] }]);
+  });
+
+  it("sends the wrong word, with no link to the rule after a right answer", async () => {
+    const sent = await session({ tasks: [ERROR], verdicts: [RULED[2]!] });
+    await block("gusta").click();
+    await expect.element(page.getByText("Me gustan las películas.")).toBeVisible();
+    await expect
+      .element(page.getByRole("link", { name: "Открыть правило" }))
+      .not.toBeInTheDocument();
+    expect(answers(sent)).toMatchObject([{ number: 3, wrongWord: 1 }]);
+  });
+
+  it("goes on by «Дальше» when nothing could check a changed sentence", async () => {
+    const sent = api({ tasks: [CHANGE, FORM], verdicts: [UNCHECKED] });
+    open();
+    await start();
+    const field = page.getByRole("textbox", { name: "Ваш ответ" });
+    await field.fill("Me gustan las pelis.");
+    await button("Проверить").click();
+    await expect.element(page.getByText(UNCHECKED.reason)).toBeVisible();
+    // It is no mistake: the answer is not struck through and there is no rule to read.
+    expect(getComputedStyle(field.element()).textDecorationLine).toBe("none");
+    await expect
+      .element(page.getByRole("link", { name: "Открыть правило" }))
+      .not.toBeInTheDocument();
+
+    await button("Дальше").click();
+    await expect.element(page.getByText("Впишите форму")).toBeVisible();
+    expect(sent.find((s) => s.call === "answer")!.body).toMatchObject({
+      number: 1,
+      text: "Me gustan las pelis.",
+    });
+    // The preparation is asked for once, at the start.
+    expect(sent.filter((s) => s.call === "rules")).toHaveLength(1);
+  });
+
+  it("waits for the preparation when there is no task before it", async () => {
+    const sent = api({ tasks: [undefined as unknown as object, FORM] });
+    open();
+    await start();
+    await expect.element(page.getByText("Впишите форму")).toBeVisible();
+    expect(sent.map((s) => s.call)).toEqual(["workouts", "rules", "next", "next"]);
+  });
+
+  it("shows the reason and «Повторить» when no task can be prepared", async () => {
+    const reason = "Не получилось подготовить задания по правилам. Попробуйте ещё раз.";
+    api({ tasks: [], preparation: { reason } });
+    open();
+    await start();
+    await expect.element(page.getByText(reason)).toBeVisible();
+    await expect.element(button("Повторить")).toBeVisible();
+  });
+});
+
+describe("a phone 360 px wide, with rule tasks", () => {
+  // A long German word, which has no place to break.
+  const word = "Aufenthaltsgenehmigungsbehörde";
+
+  it("has no sideways scroll in «Разложи по группам»", async () => {
+    await page.viewport(360, 800);
+    await session({
+      tasks: [{ ...SORT, number: 1, groups: ["der", "die", "das"], words: [word, "Stadt"] }],
+      verdicts: [RULED[0]!],
+    });
+    await expect.element(block("die")).toBeVisible();
+    phoneFits();
+    await block("der").click();
+    // The groups stand side by side with one size, also when one holds a long word.
+    const boxes = ["der", "die", "das"].map((g) => block(g).element().getBoundingClientRect());
+    expect(new Set(boxes.map((box) => `${box.top} ${box.height} ${box.width}`)).size).toBe(1);
+    phoneFits();
+    await block("die").click();
+    // «Открыть правило» and «Дальше» stand under the verdict.
+    await expect.element(page.getByRole("link", { name: "Открыть правило" })).toBeVisible();
+    phoneFits();
+  });
+
+  it("has no sideways scroll in «Найди ошибку»", async () => {
+    await page.viewport(360, 800);
+    await session({
+      tasks: [{ ...ERROR, number: 2, words: ["Die", word] }],
+      verdicts: [RULED[2]!],
+    });
+    await block(word).click();
+    await expect.element(button("Дальше")).toBeVisible();
+    phoneFits();
+  });
+
+  it("has no sideways scroll in «Измени предложение»", async () => {
+    await page.viewport(360, 800);
+    await session({ tasks: [{ ...CHANGE, number: 3, sentence: word }], verdicts: [UNCHECKED] });
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill(word);
+    phoneFits();
+    await button("Проверить").click();
+    await expect.element(page.getByText(UNCHECKED.reason)).toBeVisible();
+    phoneFits();
+  });
+});
+
+describe("a phone 360 px wide", () => {
+  it("shows every screen of a session with no sideways scroll", async () => {
+    await page.viewport(360, 800);
+    // A long German word, which has no place to break.
+    const word = "Aufenthaltsgenehmigungsbehörde";
+    api({
+      tasks: [
+        { ...CHOICE, word, options: [word, "одеяло"] },
+        { ...PAIRS, words: [word, "la sábana", "la almohada"] },
+      ],
+      verdicts: [{ ...WRONG, rightAnswers: [{ word, translation: "одеяло" }] }, VERDICTS[1]!],
+      returns: [{ word, translation: "разрешение на пребывание", days: 14 }],
+    });
+    open();
+    await expect.element(button(/^60 минут/)).toBeVisible();
+    phoneFits();
+
+    await start();
+    await button("Показать подсказку").click();
+    await expect.element(button("Показать ответ")).toBeVisible();
+    phoneFits();
+    await button(/^Aufenthalts/).click();
+    await expect.element(button("Дальше")).toBeVisible();
+    phoneFits();
+
+    await button("Дальше").click();
+    for (const name of [/^Aufenthalts/, /^одеяло/, /^la sábana/, /^простыня/]) {
+      await button(name).click();
+    }
+    await button(/^la almohada/).click();
+    await button(/^подушка/).click();
+    await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
+    phoneFits();
+
+    await button("Дальше").click();
+    await expect.element(page.getByRole("heading", { name: "Готово" })).toBeVisible();
+    phoneFits();
+  });
+
+  it("keeps each word of «Что вернётся» whole", async () => {
+    await page.viewport(360, 800);
+    api({ tasks: [CHOICE] });
+    open();
+    await start();
+    await button(/^простыня/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByRole("heading", { name: "Что вернётся" })).toBeVisible();
+    for (const text of RETURNS.flatMap((r) => [r.word, r.translation])) {
+      // A range has one box for each line of its text.
+      const lines = document.createRange();
+      lines.selectNodeContents(page.getByText(text, { exact: true }).element());
+      expect(lines.getClientRects(), text).toHaveLength(1);
+    }
+  });
+});
+
+describe("a phone 360 px wide, with long words to build and write", () => {
+  it("has no sideways scroll", async () => {
+    await page.viewport(360, 800);
+    const word = "Aufenthaltsgenehmigungsbehörde";
+    api({
+      tasks: [
+        { ...GAP, before: "Die ", options: [word, "Stadt"] },
+        { ...SENTENCE, blocks: [word, "die"] },
+        { ...WRITE, translation: "разрешительный".repeat(3) },
+        { ...LETTERS, letters: [...word] },
+      ],
+      verdicts: BUILT,
+    });
+    open();
+    await start();
+    await expect.element(block(word)).toBeVisible();
+    phoneFits();
+
+    await block("Stadt").click();
+    await button("Дальше").click();
+    await block(word).click();
+    await expect.element(button("Проверить")).toBeVisible();
+    phoneFits();
+
+    await button("Проверить").click();
+    await button("Дальше").click();
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill(word);
+    phoneFits();
+
+    await button("Проверить").click();
+    await button("Дальше").click();
+    // Thirty letters and their places wrap.
+    await block("f").click();
+    phoneFits();
+  });
+});
+
+describe("the break of a session", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it("comes in 60 minutes after the current task", async () => {
+    await page.viewport(360, 800);
+    await timed(60, [CHOICE, PAIRS]);
+    pass(30);
+    // The task on the screen stays until the Learner goes on.
+    await expect.element(page.getByText("30 из 60 мин")).toBeVisible();
+    await button(/^простыня/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByRole("heading", { name: "Перерыв" })).toBeVisible();
+    phoneFits();
+
+    await button("Продолжить").click();
+    await expect.element(page.getByText("Найдите пары")).toBeVisible();
+  });
+
+  it("comes once, and its time does not count", async () => {
+    const sent = await timed(60, [CHOICE, GAP, WRITE]);
+    pass(30);
+    await button(/^простыня/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByRole("heading", { name: "Перерыв" })).toBeVisible();
+    pass(10);
+    await button("Продолжить").click();
+
+    await block("como").click();
+    await button("Дальше").click();
+    await expect.element(page.getByText("Напишите слово")).toBeVisible();
+    // The ten minutes of the break are not in the time the server gets.
+    expect(sent.filter((s) => s.call === "next").map((s) => s.body["activeSeconds"])).toEqual([
+      0, 1800, 1800,
+    ]);
+  });
+
+  it.each([10, 30])("does not come in a session of %i minutes", async (minutes) => {
+    await timed(minutes, [CHOICE, PAIRS]);
+    pass(minutes - 1);
+    await button(/^простыня/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByText("Найдите пары")).toBeVisible();
+  });
+});
+
+describe("the layout of the start screen", () => {
+  /** Where the elements of the bar of the words start, from the left. */
+  const lefts = (selector: string) =>
+    [...document.querySelectorAll(`[data-slot="share-bar"] ${selector}`)].map((element) =>
+      Math.round(element.getBoundingClientRect().left),
+    );
+
+  it("has the steps of the three cards at the same height", async () => {
+    open();
+    await expect.element(button(/^60 минут/)).toBeVisible();
+    const tops = page
+      .getByText("Вспомнить слова")
+      .elements()
+      .map((element) => element.getBoundingClientRect().top);
+    expect(tops).toHaveLength(3);
+    expect(new Set(tops).size).toBe(1);
+  });
+
+  it("puts each number of the words under the start of its part of the bar", async () => {
+    open();
+    await expect.element(button(/^60 минут/)).toBeVisible();
+    await expect.poll(() => lefts("li")).toEqual(lefts("[aria-hidden] > div"));
+    expect(new Set(lefts("li")).size).toBe(3);
+  });
+
+  it.each([
+    ["on a phone", 360, TRAINER_START.levels],
+    ["when a part is too narrow for its words", 1280, { recognise: 40, build: 3, write: 2 }],
+  ])("puts the numbers one under another %s", async (_, width, levels) => {
+    await page.viewport(width, 800);
+    open({ levels });
+    await expect.element(button(/^60 минут/)).toBeVisible();
+    await expect.poll(() => new Set(lefts("li")).size).toBe(1);
+    expect(lefts("li")).toHaveLength(3);
+  });
+});
+
+describe("pictures", () => {
+  // The bar of a session follows the real time, so its width would differ from run to run. With no
+  // tick of the clock, a picture shows 0 seconds.
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] }));
+  afterEach(() => void vi.useRealTimers());
+
+  it("of the start screen", async () => {
+    open();
+    await expect.element(button(/^60 минут/)).toBeVisible();
+    await matchScreen("trainer");
+  });
+
+  it("of the start screen on a phone", async () => {
+    await page.viewport(360, 800);
+    open();
+    await expect.element(button(/^60 минут/)).toBeVisible();
+    await matchScreen("trainer-phone", undefined, 360);
+  });
+
+  it("of the start screen with no words", async () => {
+    open({ ready: false });
+    await expect.element(page.getByText("Загрузите урок, и здесь появятся задания.")).toBeVisible();
+    await matchScreen("trainer-empty");
+  });
+
+  it("of a wrong answer", async () => {
+    api();
+    open();
+    await start();
+    await button(/^простыня/).click();
+    await expect.element(button("Дальше")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-wrong");
+  });
+
+  it("of an open hint", async () => {
+    api();
+    open();
+    await start();
+    await button("Показать подсказку").click();
+    await expect.element(button("Показать ответ")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-hint");
+  });
+
+  it("of a right answer", async () => {
+    api({ verdicts: [{ ...VERDICTS[1]!, rightAnswers: WRONG.rightAnswers, days: 3 }] });
+    open();
+    await start();
+    await button(/^одеяло/).click();
+    await expect.element(button("Дальше")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-right");
+  });
+
+  it("of «Найди пары» on a phone", async () => {
+    await page.viewport(360, 800);
+    api({ tasks: [{ ...PAIRS, number: 1 }] });
+    open();
+    await start();
+    await button(/^la manta/).click();
+    await button(/^одеяло/).click();
+    await parkPointer();
+    await matchScreen("trainer-pairs-phone", undefined, 360);
+  });
+
+  it("of «Слово из букв»", async () => {
+    api({ tasks: [LETTERS] });
+    open();
+    await start();
+    await block("g").click();
+    await block("a").click();
+    await parkPointer();
+    await matchScreen("trainer-letters");
+  });
+
+  it("of a wrong word in «Пропуск в предложении»", async () => {
+    api({
+      tasks: [{ ...GAP, number: 1 }],
+      verdicts: [
+        {
+          ...WRONG,
+          rightAnswers: [{ word: "como", translation: "есть" }],
+          explanation: [{ text: "«пить» — это", target: "bebo" }],
+        },
+      ],
+    });
+    open();
+    await start();
+    await block("bebo").click();
+    await expect.element(button("Дальше")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-gap-wrong");
+  });
+
+  it("of «Собери предложение» on a phone", async () => {
+    await page.viewport(360, 800);
+    api({ tasks: [{ ...SENTENCE, number: 1 }] });
+    open();
+    await start();
+    await block("Yo").click();
+    await block("como").click();
+    await parkPointer();
+    await matchScreen("trainer-sentence-phone", undefined, 360);
+  });
+
+  it("of «Напиши слово»", async () => {
+    api({ tasks: [{ ...WRITE, number: 1 }] });
+    open();
+    await start();
+    await expect.element(button("Проверить")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-write");
+  });
+
+  it("of the result", async () => {
+    api({ tasks: [CHOICE] });
+    open();
+    await start();
+    await button(/^простыня/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByRole("heading", { name: "Готово" })).toBeVisible();
+    await matchScreen("trainer-result");
+  });
+
+  it("of the result on a phone", async () => {
+    await page.viewport(360, 800);
+    api({ tasks: [CHOICE] });
+    open();
+    await start();
+    await button(/^простыня/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByRole("heading", { name: "Готово" })).toBeVisible();
+    await matchScreen("trainer-result-phone", undefined, 360);
+  });
+
+  it("of «Разложи по группам» on a phone", async () => {
+    await page.viewport(360, 800);
+    api({ tasks: [{ ...SORT, number: 1 }] });
+    open();
+    await start();
+    await block("la").click();
+    await block("el").click();
+    await parkPointer();
+    await matchScreen("trainer-sort-phone", undefined, 360);
+  });
+
+  it("of a wrong form with «Открыть правило»", async () => {
+    api({ tasks: [FORM], verdicts: RULED });
+    open();
+    await start();
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill("tiene");
+    await button("Проверить").click();
+    await expect.element(page.getByRole("link", { name: "Открыть правило" })).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-form-wrong");
+  });
+
+  it("of a found error", async () => {
+    api({ tasks: [{ ...ERROR, number: 1 }], verdicts: [RULED[2]!] });
+    open();
+    await start();
+    await block("gusta").click();
+    await expect.element(button("Дальше")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-error-right");
+  });
+
+  it("of «Измени предложение» on a phone", async () => {
+    await page.viewport(360, 800);
+    api({ tasks: [CHANGE] });
+    open();
+    await start();
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill("Me gustan las películas.");
+    await parkPointer();
+    await matchScreen("trainer-change-phone", undefined, 360);
+  });
+
+  it("of an answer that nothing checked", async () => {
+    api({ tasks: [CHANGE], verdicts: [UNCHECKED] });
+    open();
+    await start();
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill("Me gustan las pelis.");
+    await button("Проверить").click();
+    await expect.element(button("Дальше")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-unchecked");
+  });
+
+  const openBreak = async () => {
+    await timed(60, [CHOICE]);
+    pass(30);
+    await button(/^простыня/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByRole("heading", { name: "Перерыв" })).toBeVisible();
+    await parkPointer();
+  };
+
+  it("of the break", async () => {
+    await openBreak();
+    await matchScreen("trainer-break");
+  });
+
+  it("of the break on a phone", async () => {
+    await page.viewport(360, 800);
+    await openBreak();
+    await matchScreen("trainer-break-phone", undefined, 360);
+  });
+});

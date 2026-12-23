@@ -5,6 +5,8 @@
  * OpenAPI spec version: 0.0.0
  */
 import type {
+  AnswerRequest,
+  AnswerVerdict,
   AsrProviderSetting,
   BadRequestError,
   ClaimJobRequest,
@@ -19,12 +21,17 @@ import type {
   FlowList,
   ForbiddenError,
   Health,
+  Hint,
+  HintRequest,
   LanguageList,
   Material,
   MaterialCostList,
   MaterialList,
   MessageList,
+  NextTask,
+  NextTaskRequest,
   NotFoundError,
+  Preparation,
   Profile,
   ProfileList,
   SaveStandardsRequest,
@@ -32,12 +39,16 @@ import type {
   SignedUpload,
   SourceText,
   Standards,
+  StartWorkoutRequest,
   Textbook,
   TextbookEdit,
   TextbookEntryIds,
+  TrainerStart,
   UnauthorizedError,
   UpgradeRequiredError,
-  WorkerJob
+  WorkerJob,
+  Workout,
+  WorkoutResult
 } from './api.schemas.ts';
 
 
@@ -981,6 +992,407 @@ export const profilesGetTextbook = async (profileId: string, options?: RequestIn
 
   const data: profilesGetTextbookResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as profilesGetTextbookResponse
+}
+
+
+
+export type trainerGetStartResponse200 = {
+  data: TrainerStart
+  status: 200
+}
+
+export type trainerGetStartResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerGetStartResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerGetStartResponseSuccess = (trainerGetStartResponse200) & {
+  headers: Headers;
+};
+export type trainerGetStartResponseError = (trainerGetStartResponse401 | trainerGetStartResponse404) & {
+  headers: Headers;
+};
+
+export type trainerGetStartResponse = (trainerGetStartResponseSuccess | trainerGetStartResponseError)
+
+export const getTrainerGetStartUrl = (profileId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer`
+}
+
+export const trainerGetStart = async (profileId: string, options?: RequestInit): Promise<trainerGetStartResponse> => {
+
+  const res = await fetch(getTrainerGetStartUrl(profileId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerGetStartResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerGetStartResponse
+}
+
+
+
+export type trainerStartWorkoutResponse201 = {
+  data: Workout
+  status: 201
+}
+
+export type trainerStartWorkoutResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerStartWorkoutResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerStartWorkoutResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type trainerStartWorkoutResponseSuccess = (trainerStartWorkoutResponse201) & {
+  headers: Headers;
+};
+export type trainerStartWorkoutResponseError = (trainerStartWorkoutResponse401 | trainerStartWorkoutResponse404 | trainerStartWorkoutResponse409) & {
+  headers: Headers;
+};
+
+export type trainerStartWorkoutResponse = (trainerStartWorkoutResponseSuccess | trainerStartWorkoutResponseError)
+
+export const getTrainerStartWorkoutUrl = (profileId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer/workouts`
+}
+
+/**
+ * Starts a session with words of the Dictionary and rules of the Textbook of the Profile.
+ */
+export const trainerStartWorkout = async (profileId: string,
+    startWorkoutRequest: StartWorkoutRequest, options?: RequestInit): Promise<trainerStartWorkoutResponse> => {
+
+  const res = await fetch(getTrainerStartWorkoutUrl(profileId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', startWorkoutRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerStartWorkoutResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerStartWorkoutResponse
+}
+
+
+
+export type trainerGetResultResponse200 = {
+  data: WorkoutResult
+  status: 200
+}
+
+export type trainerGetResultResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerGetResultResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerGetResultResponseSuccess = (trainerGetResultResponse200) & {
+  headers: Headers;
+};
+export type trainerGetResultResponseError = (trainerGetResultResponse401 | trainerGetResultResponse404) & {
+  headers: Headers;
+};
+
+export type trainerGetResultResponse = (trainerGetResultResponseSuccess | trainerGetResultResponseError)
+
+export const getTrainerGetResultUrl = (profileId: string,
+    workoutId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer/workouts/${workoutId}`
+}
+
+export const trainerGetResult = async (profileId: string,
+    workoutId: string, options?: RequestInit): Promise<trainerGetResultResponse> => {
+
+  const res = await fetch(getTrainerGetResultUrl(profileId,workoutId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerGetResultResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerGetResultResponse
+}
+
+
+
+export type trainerAnswerTaskResponse200 = {
+  data: AnswerVerdict
+  status: 200
+}
+
+export type trainerAnswerTaskResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerAnswerTaskResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerAnswerTaskResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type trainerAnswerTaskResponseSuccess = (trainerAnswerTaskResponse200) & {
+  headers: Headers;
+};
+export type trainerAnswerTaskResponseError = (trainerAnswerTaskResponse401 | trainerAnswerTaskResponse404 | trainerAnswerTaskResponse409) & {
+  headers: Headers;
+};
+
+export type trainerAnswerTaskResponse = (trainerAnswerTaskResponseSuccess | trainerAnswerTaskResponseError)
+
+export const getTrainerAnswerTaskUrl = (profileId: string,
+    workoutId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer/workouts/${workoutId}/answer`
+}
+
+/**
+ * Checks and saves the answer. The first answer to a task stays.
+ */
+export const trainerAnswerTask = async (profileId: string,
+    workoutId: string,
+    answerRequest: AnswerRequest, options?: RequestInit): Promise<trainerAnswerTaskResponse> => {
+
+  const res = await fetch(getTrainerAnswerTaskUrl(profileId,workoutId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', answerRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerAnswerTaskResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerAnswerTaskResponse
+}
+
+
+
+export type trainerGetHintResponse200 = {
+  data: Hint
+  status: 200
+}
+
+export type trainerGetHintResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerGetHintResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerGetHintResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type trainerGetHintResponseSuccess = (trainerGetHintResponse200) & {
+  headers: Headers;
+};
+export type trainerGetHintResponseError = (trainerGetHintResponse401 | trainerGetHintResponse404 | trainerGetHintResponse409) & {
+  headers: Headers;
+};
+
+export type trainerGetHintResponse = (trainerGetHintResponseSuccess | trainerGetHintResponseError)
+
+export const getTrainerGetHintUrl = (profileId: string,
+    workoutId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer/workouts/${workoutId}/hint`
+}
+
+/**
+ * The hint of the current task. A right answer after it keeps the level of the word.
+ */
+export const trainerGetHint = async (profileId: string,
+    workoutId: string,
+    hintRequest: HintRequest, options?: RequestInit): Promise<trainerGetHintResponse> => {
+
+  const res = await fetch(getTrainerGetHintUrl(profileId,workoutId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', hintRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerGetHintResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerGetHintResponse
+}
+
+
+
+export type trainerNextTaskResponse200 = {
+  data: NextTask
+  status: 200
+}
+
+export type trainerNextTaskResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerNextTaskResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerNextTaskResponseSuccess = (trainerNextTaskResponse200) & {
+  headers: Headers;
+};
+export type trainerNextTaskResponseError = (trainerNextTaskResponse401 | trainerNextTaskResponse404) & {
+  headers: Headers;
+};
+
+export type trainerNextTaskResponse = (trainerNextTaskResponseSuccess | trainerNextTaskResponseError)
+
+export const getTrainerNextTaskUrl = (profileId: string,
+    workoutId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer/workouts/${workoutId}/next`
+}
+
+/**
+ * The task the Learner does now. A task stays the same until it has an answer.
+ */
+export const trainerNextTask = async (profileId: string,
+    workoutId: string,
+    nextTaskRequest: NextTaskRequest, options?: RequestInit): Promise<trainerNextTaskResponse> => {
+
+  const res = await fetch(getTrainerNextTaskUrl(profileId,workoutId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', nextTaskRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerNextTaskResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerNextTaskResponse
+}
+
+
+
+export type trainerPrepareRulesResponse200 = {
+  data: Preparation
+  status: 200
+}
+
+export type trainerPrepareRulesResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerPrepareRulesResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerPrepareRulesResponseSuccess = (trainerPrepareRulesResponse200) & {
+  headers: Headers;
+};
+export type trainerPrepareRulesResponseError = (trainerPrepareRulesResponse401 | trainerPrepareRulesResponse404) & {
+  headers: Headers;
+};
+
+export type trainerPrepareRulesResponse = (trainerPrepareRulesResponseSuccess | trainerPrepareRulesResponseError)
+
+export const getTrainerPrepareRulesUrl = (profileId: string,
+    workoutId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer/workouts/${workoutId}/rules`
+}
+
+/**
+ * Prepares the rule tasks of the session: the stored ones are used again, the model writes and
+ * checks the missing ones. The browser sends it once at the start and does not wait for it.
+ */
+export const trainerPrepareRules = async (profileId: string,
+    workoutId: string, options?: RequestInit): Promise<trainerPrepareRulesResponse> => {
+
+  const res = await fetch(getTrainerPrepareRulesUrl(profileId,workoutId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerPrepareRulesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerPrepareRulesResponse
 }
 
 

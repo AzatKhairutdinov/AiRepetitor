@@ -1,0 +1,1 @@
+ALTER TABLE `rule_progress` ADD `interval_step` integer DEFAULT 0 NOT NULL;

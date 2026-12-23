@@ -9,6 +9,7 @@ model {
   learner -> learnerApp.textbook 'читает Учебник'
   learner -> learnerApp.chat 'читает Чат'
   learner -> learnerApp.lifecycle 'удаляет Материал'
+  learner -> learnerApp.workouts 'занимается в Тренажёре'
 
   // Команда
   team -> teamConsole.observability 'смотрит схемы процессов'
@@ -54,6 +55,12 @@ model {
   learnerApp.chat -> deepinfra.tutorModel 'пишет реплики'
   learnerApp.chat -> teamConsole.playbook 'берёт инструкции и готовые реплики'
 
+  // Тренажёр
+  learnerApp.workouts -> learnerApp.textbook 'берёт правила Учебника'
+  learnerApp.workouts -> deepinfra.tutorModel 'пишет упражнения по правилам и предложения для слов, оценивает написанные ответы'
+  learnerApp.workouts -> deepinfra.methodologistModel 'проверяет упражнения и предложения'
+  learnerApp.workouts -> teamConsole.playbook 'берёт инструкции'
+
   // Жизненный цикл данных
   learnerApp.lifecycle -> s3Storage 'стирает оригиналы'
 
@@ -69,6 +76,7 @@ model {
   learnerApp.orchestration -> sharedCore 'берёт машины Обработки'
   learnerApp.digest -> sharedCore 'берёт машину Конспекта'
   learnerApp.textbook -> sharedCore 'берёт машину правки Учебника'
+  learnerApp.workouts -> sharedCore 'берёт слова из Словаря, хранит Тренировки, Ответы, упражнения по правилам и предложения'
   sharedCore -> cloudflare.d1 'хранит данные'
 
   // Платформа разработки

@@ -1,0 +1,273 @@
+// The rule tasks a Profile has. The Tutor writes them from the rules of «Учебник», code checks
+// them and the Methodologist reviews them; a doubtful one is dropped. A good one is stored and used
+// again while the rule and the instructions stay the same. The calls are paid for by the session
+// that asks, within its cost limit.
+import { eq } from "drizzle-orm";
+import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
+import { z } from "zod";
+import type {
+  LanguageCode,
+  ModelStep,
+} from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { ruleTask, textbookEntry, textbookTopic } from "../../db/schema.ts";
+import type { Env } from "../../shared/env.ts";
+import { methodologistModel } from "../../shared/models/roles.ts";
+import { structured } from "../../shared/structured.ts";
+import { ask, askStructured, fill, tableLines } from "../digest/index.ts";
+import { type Playbook, currentEdition, loadPlaybook, standardsFor } from "../playbook/index.ts";
+import { languageName } from "../profiles/index.ts";
+import type { TextbookRule } from "../textbook/index.ts";
+import { type RuleTask, type RuleTaskBody, passesCodeChecks } from "./ruleTasks.ts";
+
+/**
+ * The most tokens one answer of each call gets; the limit of the session can give it fewer. The
+ * Methodologist's model costs five times more for a token, so it gets the rest of the money.
+ */
+const WRITER_MAX_TOKENS = 8_000;
+const CHECKER_MAX_TOKENS = 16_000;
+
+/** A rule of one task and what the Learner reads about an answer. */
+const about = { rule: z.number().int(), hint: z.string(), explanation: z.string() };
+
+/** The Tutor's answer. `rule` is the number of a rule in the request. */
+const written = structured(
+  "RuleTasks",
+  z.object({
+    form: z.array(
+      z.object({
+        ...about,
+        cue: z.string(),
+        answers: z.array(z.string()),
+        translation: z.string(),
+      }),
+    ),
+    sort: z.array(
+      z.object({
+        ...about,
+        groups: z.array(z.object({ name: z.string(), words: z.array(z.string()) })),
+      }),
+    ),
+    error: z.array(
+      z.object({ ...about, right: z.string(), wrong: z.string(), translation: z.string() }),
+    ),
+    change: z.array(
+      z.object({
+        ...about,
+        sentence: z.string(),
+        change: z.string(),
+        answers: z.array(z.string()),
+        translation: z.string(),
+      }),
+    ),
+  }),
+);
+
+const reviewed = structured(
+  "TaskChecks",
+  z.object({
+    checks: z.array(
+      z.object({ number: z.number().int(), ok: z.boolean(), problem: z.string().optional() }),
+    ),
+  }),
+);
+
+export async function sha256Hex(value: unknown): Promise<string> {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** What a task is written from. A rule that changes gets new tasks. */
+const sourceHash = ({ title, rule, table, examples }: TextbookRule, language: string) =>
+  sha256Hex([language, title, rule, table ?? null, examples]);
+
+/** The stored tasks of these rules that fit what each rule says now and the current instructions. */
+export async function storedRuleTasks(
+  env: Env,
+  d: DrizzleD1Database,
+  profileId: string,
+  rules: readonly TextbookRule[],
+  language: string,
+): Promise<Map<string, RuleTask[]>> {
+  const out = new Map<string, RuleTask[]>();
+  if (rules.length === 0) return out;
+  const edition = await currentEdition(env);
+  const rows = await d
+    .select({ task: ruleTask })
+    .from(ruleTask)
+    .innerJoin(textbookEntry, eq(textbookEntry.id, ruleTask.entryId))
+    .innerJoin(textbookTopic, eq(textbookTopic.id, textbookEntry.topicId))
+    .where(eq(textbookTopic.profileId, profileId))
+    .orderBy(ruleTask.id);
+  const hashes = new Map(
+    await Promise.all(rules.map(async (r) => [r.id, await sourceHash(r, language)] as const)),
+  );
+  for (const { task } of rows) {
+    if (task.playbookEdition !== edition || task.sourceHash !== hashes.get(task.entryId)) continue;
+    const list = out.get(task.entryId) ?? [];
+    list.push({
+      id: task.id,
+      entryId: task.entryId,
+      body: JSON.parse(task.body) as RuleTaskBody,
+    });
+    out.set(task.entryId, list);
+  }
+  return out;
+}
+
+const ruleText = (r: TextbookRule, number: number) =>
+  [
+    `## Пункт ${number}. ${r.title} (тема «${r.topic}»)`,
+    ...r.rule.map((line) => `- ${line}`),
+    ...(r.table ? tableLines(r.table) : []),
+    ...(r.examples.length > 0 ? ["Примеры:"] : []),
+    ...r.examples.map((e) => `- ${e.target} — ${e.translation}`),
+  ].join("\n");
+
+const rulesBlock = (rules: readonly TextbookRule[]) =>
+  `Пункты Учебника:\n\n${rules.map((r, i) => ruleText(r, i + 1)).join("\n\n")}`;
+
+/** A written task with the number of its rule in the request. */
+interface Candidate {
+  rule: number;
+  body: RuleTaskBody;
+}
+
+const candidateText = ({ rule, body }: Candidate, number: number) => {
+  const lines =
+    body.kind === "form"
+      ? [
+          `Впиши форму: ${body.cue}`,
+          `Верные ответы: ${body.answers.join(", ")}`,
+          `Перевод: ${body.translation}`,
+        ]
+      : body.kind === "sort"
+        ? [
+            "Разложи по группам.",
+            ...body.groups.map((g) => `Группа «${g.name}»: ${g.words.join(", ")}`),
+          ]
+        : body.kind === "change"
+          ? [
+              `Измени предложение: ${body.sentence}`,
+              `Что изменить: ${body.change}`,
+              `Верные ответы: ${body.answers.join(" / ")}`,
+              `Перевод: ${body.translation}`,
+            ]
+          : [
+              `Найди ошибку: ${body.wrong}`,
+              `Верное предложение: ${body.right}`,
+              `Перевод: ${body.translation}`,
+            ];
+  return [
+    `## Задание ${number} (Пункт ${rule})`,
+    ...lines,
+    `Подсказка: ${body.hint}`,
+    `Объяснение: ${body.explanation}`,
+  ].join("\n");
+};
+
+export const instructions = (p: Playbook, agent: "tutor" | "methodologist", language: string) =>
+  [
+    fill(p.file(`content/${agent}/exercises.md`), language),
+    standardsFor(p, { agent, prompt: "exercises.md", learnedLanguage: language }),
+    `# Запретные слова\n\n${p.checks.forbiddenWords.join(", ")}`,
+  ].join("\n\n");
+
+/**
+ * Asks the Methodologist about the numbered tasks of `request`. Returns the numbers of the ones that
+ * passed: each has a check that is fine and none that is not.
+ */
+export async function review(
+  env: Env,
+  payer: { workoutId: string; maxTokens: number },
+  step: ModelStep,
+  p: Playbook,
+  language: string,
+  request: string,
+): Promise<Set<number>> {
+  const answer = await ask(
+    env,
+    methodologistModel(env),
+    payer,
+    step,
+    [
+      { role: "system", content: instructions(p, "methodologist", language) },
+      { role: "user", content: request },
+    ],
+    { json: true },
+  );
+  const read = reviewed.read(answer);
+  if (!read.ok) throw new Error(`Answer outside the review schema: ${read.errors.join("; ")}`);
+  const passed = new Set(read.value.checks.filter((c) => c.ok).map((c) => c.number));
+  for (const check of read.value.checks) if (!check.ok) passed.delete(check.number);
+  return passed;
+}
+
+/**
+ * Writes tasks for these rules with one call of the Tutor and one of the Methodologist, and stores
+ * the good ones. Throws when a model gives no answer or the session has no money left.
+ */
+export async function writeRuleTasks(
+  env: Env,
+  workoutId: string,
+  language: string,
+  rules: readonly TextbookRule[],
+): Promise<void> {
+  const edition = await currentEdition(env);
+  const p = await loadPlaybook(env, edition);
+  const name = languageName(language as LanguageCode);
+  const answer = await askStructured(
+    env,
+    { workoutId, maxTokens: WRITER_MAX_TOKENS },
+    "writeRuleTasks",
+    written,
+    "заданий",
+    instructions(p, "tutor", name),
+    rulesBlock(rules),
+  );
+  const candidates: Candidate[] = [
+    ...answer.form.map(({ rule, ...body }) => ({
+      rule,
+      body: { kind: "form" as const, ...body },
+    })),
+    ...answer.sort.map(({ rule, ...body }) => ({
+      rule,
+      body: { kind: "sort" as const, ...body },
+    })),
+    ...answer.error.map(({ rule, ...body }) => ({
+      rule,
+      body: { kind: "error" as const, ...body },
+    })),
+    ...answer.change.map(({ rule, ...body }) => ({
+      rule,
+      body: { kind: "change" as const, ...body },
+    })),
+  ].filter((c) => rules[c.rule - 1] && passesCodeChecks(c.body, language, p.checks));
+  if (candidates.length === 0) return;
+  const passed = await review(
+    env,
+    { workoutId, maxTokens: CHECKER_MAX_TOKENS },
+    "reviewRuleTasks",
+    p,
+    name,
+    `${rulesBlock(rules)}\n\nЗадания:\n\n${candidates.map((c, i) => candidateText(c, i + 1)).join("\n\n")}`,
+  );
+  const good = candidates.filter((_, i) => passed.has(i + 1));
+  const rows = await Promise.all(
+    good.map(async ({ rule, body }) => {
+      const entry = rules[rule - 1]!;
+      const hash = await sourceHash(entry, language);
+      return {
+        id: await sha256Hex([entry.id, hash, edition, body]),
+        entryId: entry.id,
+        kind: body.kind,
+        body: JSON.stringify(body),
+        sourceHash: hash,
+        playbookEdition: edition,
+      };
+    }),
+  );
+  const d = drizzle(env.DB);
+  const [first, ...rest] = rows.map((row) => d.insert(ruleTask).values(row).onConflictDoNothing());
+  if (first) await d.batch([first, ...rest]);
+}

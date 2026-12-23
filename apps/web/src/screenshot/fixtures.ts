@@ -12,6 +12,8 @@ import type {
   ProfileList,
   SourceText,
   Textbook,
+  TrainerStart,
+  WorkoutMinutes,
 } from "../../../../libs/contract/src/client/api.schemas.ts";
 
 const CREATED = "2026-03-14T09:30:00Z";
@@ -239,6 +241,19 @@ export const TEXTBOOK: Textbook = {
       ],
     },
   ],
+};
+
+const plan = (minutes: WorkoutMinutes, each: number[]) => ({
+  minutes,
+  steps: (
+    ["recallWords", "buildPhrase", "writeFromMemory", "practiceRule", "showResult"] as const
+  ).map((step, i) => ({ step, minutes: each[i]! })),
+});
+
+export const TRAINER_START: TrainerStart = {
+  ready: true,
+  plans: [plan(10, [2, 2, 3, 2, 1]), plan(30, [4, 7, 9, 8, 2]), plan(60, [6, 14, 18, 17, 5])],
+  levels: { recognise: 20, build: 14, write: 11 },
 };
 
 export const DICTIONARY: Dictionary = {

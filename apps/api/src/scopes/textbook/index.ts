@@ -8,8 +8,14 @@ export {
   reviseEdit,
   writeEdit,
 } from "./edit.ts";
-export { convertOldVocabulary, getDictionary, hasOldVocabulary } from "./dictionary.ts";
 export {
+  convertOldVocabulary,
+  exampleTranslations,
+  getDictionary,
+  hasOldVocabulary,
+} from "./dictionary.ts";
+export {
+  type TextbookRule,
   buildView,
   checkEdit,
   editText,
@@ -18,4 +24,5 @@ export {
   materialEntryIds,
   sectionTitles,
   storedEdit,
+  textbookRules,
 } from "./textbook.ts";

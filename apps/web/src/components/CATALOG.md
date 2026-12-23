@@ -6,7 +6,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 
 ## Basic parts (`components/ui`)
 
-- `Alert`, `AlertDescription`, `AlertTitle` (`ui/alert.tsx`): A notice with an optional title and text, in a normal or an error look.
+- `Alert`, `AlertDescription`, `AlertTitle` (`ui/alert.tsx`): A notice with an optional title and text, in a normal, error, right-answer, wrong-answer or hint look.
 - `Badge`, `badgeVariants` (`ui/badge.tsx`): A small label for a short status or tag.
 - `Button`, `buttonVariants` (`ui/button.tsx`): A button with a fixed look and size; it can also wrap a link.
 - `Card`, `CardContent`, `CardDescription`, `CardFooter`, `CardHeader`, `CardTitle` (`ui/card.tsx`): A bordered box that groups related content, with a header, a body and a footer.
@@ -19,6 +19,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `Progress` (`ui/progress.tsx`): A progress bar for a value from 0 to 100.
 - `Select`, `SelectContent`, `SelectGroup`, `SelectItem`, `SelectLabel`, `SelectSeparator`, `SelectTrigger`, `SelectValue` (`ui/select.tsx`): A drop-down list that lets the reader pick one option.
 - `Separator` (`ui/separator.tsx`): A thin line that splits content, horizontal or vertical.
+- `ShareBar` (`ui/share-bar.tsx`): A bar cut into parts by their shares, with a label under the start of each part.
 - `Table`, `TableBody`, `TableCaption`, `TableCell`, `TableFooter`, `TableHead`, `TableHeader`, `TableRow` (`ui/table.tsx`): A table with a header, rows and cells in a fixed look.
 - `Text`, `textVariants` (`ui/text.tsx`): Text with one of the fixed looks, as a paragraph, a span or a heading.
 - `Textarea` (`ui/textarea.tsx`): A multi-line text input.
@@ -27,7 +28,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 ## Own parts (`components/kit`)
 
 - `AppShell` (`kit/app-shell.tsx`): The frame of the screens with a language: the top menu, which stays on scroll, then the screen.
-- `Banner` (`kit/banner.tsx`): A notice above or inside a screen, with an optional title, in an info or an error look.
+- `Banner` (`kit/banner.tsx`): A notice above or inside a screen, with an optional title, in an info, error, right, wrong or hint look.
 - `CentredPage` (`kit/centred-page.tsx`): A screen in the middle of the page: the logo and the product line above a card with the content.
 - `Combobox`, `comboboxKey` (`kit/combobox.tsx`): A search field that suggests rows while the reader types; a key, a click or a tap chooses one.
 - `DataTable` (`kit/data-table.tsx`): A table of rows from a list of columns; with no rows it shows an empty state instead.

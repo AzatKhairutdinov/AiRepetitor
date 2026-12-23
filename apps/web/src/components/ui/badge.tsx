@@ -13,6 +13,10 @@ const badgeVariants = cva(
         secondary: "bg-secondary text-secondary-foreground",
         destructive: "bg-destructive text-destructive-foreground",
         outline: "border-border text-foreground",
+        // Something that needs the person soon, without the weight of `destructive`.
+        warn: "bg-destructive/10 text-destructive",
+        // The thing the Learner places now, e.g. the word of «Разложи по группам».
+        marker: "bg-marker px-4 py-1 text-lg whitespace-normal wrap-break-word text-foreground",
       },
     },
     defaultVariants: { variant: "default" },
