@@ -6,6 +6,7 @@ export {
   editReviewMessages,
   reviewEdit,
   reviseEdit,
+  trimEditStep,
   writeEdit,
 } from "./edit.ts";
 export {
