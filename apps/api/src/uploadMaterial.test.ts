@@ -1934,6 +1934,128 @@ describe("Перезапуск приложения", () => {
     expect((await materialOf(learner, materialId)).status).toBe("digestReady");
   });
 
+  describe("a run that the engine calls alive while the files are read", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    /** A lesson whose files wait for the worker, its run gone though the engine says "running". */
+    async function reading(files = ["lesson.txt"]) {
+      const learner = await reusedLearner();
+      const materialId = await upload(learner, await profileOf(learner), files);
+      const first = await workflows.get(`material-${materialId}`);
+      first.kill();
+      vi.spyOn(first, "status").mockResolvedValue({ status: "running" });
+      return { learner, materialId };
+    }
+
+    it.each(["queued", "leased"])("is kept while the file is %s, however long", async (state) => {
+      const { materialId } = await reading();
+      if (state === "leased") expect(await claim()).not.toBeNull();
+      await age(materialId, 600);
+      const runs = runsOf(materialId);
+
+      await recoverProcessing(env);
+
+      expect(runsOf(materialId)).toEqual(runs);
+    });
+
+    it("is replaced 5 minutes after a file was read that it did not take", async () => {
+      const { learner, materialId } = await reading();
+      await work();
+      const runs = runsOf(materialId);
+
+      await recoverProcessing(env);
+      expect(runsOf(materialId)).toEqual(runs);
+
+      await age(materialId, 6);
+      await recoverProcessing(env);
+      await workflows.settle();
+
+      expect(runsOf(materialId)).toHaveLength(2);
+      expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    });
+
+    it("is replaced after 5 quiet minutes when the job of the file is lost", async () => {
+      const { learner, materialId } = await reading();
+      const sourceId = (await materialOf(learner, materialId)).sources[0].id as string;
+      await plainDb.prepare("DELETE FROM job WHERE id = ?").bind(sourceId).run();
+      const runs = runsOf(materialId);
+
+      await recoverProcessing(env);
+      expect(runsOf(materialId)).toEqual(runs);
+
+      await age(materialId, 6);
+      await recoverProcessing(env);
+      await workflows.settle();
+      expect(runsOf(materialId)).toHaveLength(2);
+
+      // The new run queued the file again.
+      await work();
+      expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    });
+
+    it("gives way to one run that takes every file read meanwhile", async () => {
+      const { learner, materialId } = await reading(["lesson.txt", "words.txt"]);
+      await work();
+      await age(materialId, 6);
+
+      await recoverProcessing(env);
+      await workflows.settle();
+
+      expect(runsOf(materialId)).toHaveLength(2);
+      expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    });
+  });
+
+  describe("a lesson with no saved flow", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    /** A lesson that a restart stopped before its run saved anything. */
+    async function unstarted() {
+      const learner = await reusedLearner();
+      const profileId = await profileOf(learner);
+      const create = vi
+        .spyOn(workflows, "create")
+        .mockResolvedValueOnce(undefined as unknown as FakeInstance);
+      const materialId = await upload(learner, profileId, ["lesson.txt"]);
+      create.mockRestore();
+      return { learner, materialId };
+    }
+
+    it("starts from the beginning at the second look", async () => {
+      const { learner, materialId } = await unstarted();
+
+      await recoverProcessing(env);
+      expect(runsOf(materialId)).toEqual([]);
+
+      await recoverProcessing(env);
+      await workflows.settle();
+      expect(runsOf(materialId)).toHaveLength(1);
+      expect(await runOf(materialId)).not.toBe(`material-${materialId}`);
+
+      await work();
+      expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    });
+
+    it("fails with the reason of the restart when it cannot start, then «Повторить» starts it", async () => {
+      const { learner, materialId } = await unstarted();
+      await recoverProcessing(env);
+      vi.spyOn(workflows, "create").mockRejectedValueOnce(new Error("no Workflows"));
+
+      await recoverProcessing(env);
+
+      expect(await materialOf(learner, materialId)).toMatchObject({
+        status: "failed",
+        errorReason: "Обработка прервалась из-за перезапуска",
+      });
+
+      const retried = await learner.call(`/materials/${materialId}/retry`, post());
+      expect(retried.status).toBe(200);
+      await workflows.settle();
+      await work();
+      expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    });
+  });
+
   describe("a flow of an older machine", () => {
     const OLD_VERSION = 4;
     afterEach(() => vi.restoreAllMocks());
@@ -2541,13 +2663,14 @@ describe("Перезапуск приложения", () => {
       expect(runsOf(materialId)).toEqual(runs);
     });
 
-    it("is judged by the engine's status alone while the Sources are read", async () => {
-      const { materialId } = await zombie("extracting", 600);
-      const runs = runsOf(materialId);
+    it("is replaced while the Sources are read once their result has waited for long", async () => {
+      const { learner, materialId } = await zombie("extracting", 600);
 
       await recoverProcessing(env);
+      await workflows.settle();
 
-      expect(runsOf(materialId)).toEqual(runs);
+      expect(await runOf(materialId)).not.toBe(`material-${materialId}`);
+      expect((await materialOf(learner, materialId)).status).toBe("digestReady");
     });
 
     it("fails the Material with the reason of the restart when the new run cannot start", async () => {

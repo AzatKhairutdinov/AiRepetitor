@@ -159,6 +159,19 @@ export async function confirmSourceDone(
   return null;
 }
 
+/** Where the job of a Source stands: there is none, it waits or runs, or it has its result. */
+export async function jobProgress(
+  env: Env,
+  sourceId: string,
+): Promise<"missing" | "unfinished" | "finished"> {
+  const [row] = await drizzle(env.DB)
+    .select({ state: job.state })
+    .from(job)
+    .where(eq(job.id, sourceId));
+  if (!row) return "missing";
+  return row.state === "queued" || row.state === "leased" ? "unfinished" : "finished";
+}
+
 /** Wakes the Material's Workflow with one Source's result. */
 async function wakeWorkflow(
   env: Env,
