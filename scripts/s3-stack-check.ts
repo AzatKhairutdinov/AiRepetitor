@@ -2,10 +2,16 @@
 // deploy/compose.s3-check.yaml (`mise run check:s3-stack`), next to the real Caddy and the real Garage.
 // The storage service of the API signs the links; the requests go to the proxy address with the "/s3"
 // prefix, as the browser sends them. The unit tests use a fake S3 server and cannot see a signature
-// that Garage refuses: this check can.
+// that Garage refuses, or an answer that the upload plugin of the browser cannot take: this check can.
 import { randomBytes } from "node:crypto";
 import type { Env } from "../apps/api/src/shared/env.ts";
-import { objectStoreFor, storageFor } from "../apps/api/src/shared/storage.ts";
+import { type UploadCall, objectStoreFor, storageFor } from "../apps/api/src/shared/storage.ts";
+// Not through the scope's index.ts: that one exports the screens, which Node cannot load.
+import {
+  type UploadApi,
+  createUploadSession,
+  loadSender,
+} from "../apps/web/src/scopes/intake/upload.ts";
 import { presignGet } from "./s3-presign.ts";
 
 const need = (name: string) => {
@@ -103,6 +109,58 @@ async function uploadPart(key: string, uploadId: string, partNumber: number, bod
   return etag;
 }
 
+/** The part of the browser's XMLHttpRequest that the upload plugin uses, over `fetch`. */
+class FetchXhr {
+  static readonly DONE = 4;
+  readyState = 0;
+  status = 0;
+  statusText = "";
+  responseText = "";
+  withCredentials = false;
+  upload = {};
+  onload?: () => void;
+  onerror?: () => void;
+  private method = "GET";
+  private url = "";
+  private readonly headers = new Headers();
+  private answered = new Headers();
+  private readonly aborter = new AbortController();
+
+  open(method: string, url: string) {
+    this.method = method;
+    this.url = url;
+  }
+  setRequestHeader(name: string, value: string) {
+    this.headers.set(name, value);
+  }
+  getResponseHeader(name: string) {
+    return this.answered.get(name);
+  }
+  abort() {
+    this.aborter.abort();
+  }
+  send(body?: Blob | string | null) {
+    void fetch(this.url, {
+      method: this.method,
+      headers: this.headers,
+      body: body ?? null,
+      signal: this.aborter.signal,
+    })
+      .then(async (res) => {
+        this.responseText = await res.text();
+        this.answered = res.headers;
+        this.status = res.status;
+        this.statusText = res.statusText;
+        this.readyState = FetchXhr.DONE;
+        this.onload?.();
+      })
+      .catch(() => {
+        this.readyState = FetchXhr.DONE;
+        this.onerror?.();
+      });
+  }
+}
+
 async function main() {
   await waitUntil("the file store", async () => (await objects.head("probe")) === null);
   await waitUntil("the proxy", async () => {
@@ -172,6 +230,45 @@ async function main() {
   await step("the worker read link returns the same bytes", async () => {
     const read = await bytesOf("worker read", await fetch(await worker.readLink(partsKey, TTL)));
     assert(read.equals(Buffer.concat(parts)), "worker read: the bytes differ from the parts sent");
+  });
+
+  // The upload code of the window, with its plugin. Garage sends no `Location` in the answer to
+  // «complete», so the plugin reports a finished file as failed: only the real store shows whether
+  // the window still ends the upload as done.
+  await step("an upload through the plugin of the upload window ends as done", async () => {
+    Object.assign(globalThis, { XMLHttpRequest: FetchXhr });
+    const key = "check/upload-through-plugin.bin";
+    const body = randomBytes(20 * MIB);
+    const video = new File([new Uint8Array(body)], "video.mp4", { type: "video/mp4" });
+    // The stack has no API: this one signs with the storage service and confirms by the stored size.
+    const api: UploadApi = {
+      async createMaterial() {
+        const link = await browser.writeLink(key, video.type, TTL);
+        return { id: "material", uploads: [{ sourceId: "source", ...link, multipart: true }] };
+      },
+      signUpload: (_materialId, _sourceId, call) =>
+        browser.signUpload(
+          key,
+          call.operation === "create"
+            ? { operation: "create", contentType: video.type }
+            : (call as UploadCall),
+          TTL,
+        ),
+      async confirm() {
+        const size = (await objects.head(key))?.size;
+        assert(size === video.size, `confirm: ${size} of ${video.size} bytes are stored`);
+        return "queued";
+      },
+      async deleteMaterial() {},
+    };
+
+    const session = createUploadSession(api, () => loadSender(() => {}));
+    const source = { fileName: video.name, mimeType: video.type, size: video.size };
+    const outcome = await session.start([{ id: "file", file: video, source }]);
+    assert(outcome.kind === "done", `upload: ${JSON.stringify(outcome)}`);
+
+    const read = await bytesOf("read", await fetch(await browser.readLink(key, TTL)));
+    assert(read.equals(body), "read: the bytes differ from the bytes of the file");
   });
 
   // The control: a link signed by hand. Signed for the path that Garage sees, it opens the file through
