@@ -48,6 +48,9 @@ const UPLOAD_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 /** S3 numbers the parts of an upload from 1 to 10 000. */
 const MAX_PART_NUMBER = 10_000;
 
+/** Where the originals of a Material are stored, each under the id of its Source. */
+export const originalsPrefix = (materialId: string) => `originals/${materialId}/`;
+
 type MaterialRow = typeof material.$inferSelect;
 type SourceRow = typeof source.$inferSelect;
 
@@ -247,7 +250,7 @@ export async function createMaterial(
       size: file.size,
       durationSeconds: file.durationSeconds ?? null,
       status: "uploading",
-      originalKey: `originals/${materialId}/${id}`,
+      originalKey: `${originalsPrefix(materialId)}${id}`,
     });
   }
 
@@ -347,6 +350,8 @@ export async function confirmUpload(
   const store = objectStoreFor(env);
   for (const s of sources) {
     if ((await store.head(s.originalKey))?.size !== s.size) {
+      // A delete meanwhile takes the files away: then the Material is gone, not short of a file.
+      if (!(await ownedMaterial(d, userId, materialId))) return { ok: false, error: "notFound" };
       return {
         ok: false,
         error: "badRequest",
@@ -354,22 +359,31 @@ export async function confirmUpload(
       };
     }
   }
-  // Uploaded, then Processing starts; the Material takes its place in the Textbook queue now.
-  await d.batch([
-    d.update(source).set({ status: "uploaded" }).where(eq(source.materialId, materialId)),
+  // Uploaded, then Processing starts; the Material takes its place in the Textbook queue now. Only
+  // a Material still «загружается» moves: a delete or another confirm may have come first.
+  const uploading = and(eq(material.id, materialId), eq(material.status, "uploading"));
+  const [, moved] = await d.batch([
+    d
+      .update(source)
+      .set({ status: "uploaded" })
+      .where(
+        inArray(source.materialId, d.select({ id: material.id }).from(material).where(uploading)),
+      ),
     d
       .update(material)
       .set({ status: "queued", textbookStatus: "pending", textbookQueuedAt: new Date() })
-      .where(eq(material.id, materialId)),
+      .where(uploading)
+      .returning({ id: material.id }),
   ]);
-  try {
-    await startQueuedMaterials(env, row.profileId);
-  } catch (error) {
-    // The Material stays queued; the next upload or finish in this Profile starts it.
-    console.error("Could not start processing", row.id, error);
+  if (moved.length === 1) {
+    try {
+      await startQueuedMaterials(env, row.profileId);
+    } catch (error) {
+      // The Material stays queued; the next upload or finish in this Profile starts it.
+      console.error("Could not start processing", row.id, error);
+    }
   }
-  const [current] = await d.select().from(material).where(eq(material.id, materialId));
-  return { ok: true, material: await withSources(d, current!) };
+  return currentMaterial(d, materialId);
 }
 
 export type RetryResult =
@@ -531,7 +545,10 @@ async function retryTextbook(
 }
 
 /** The Material as it is now; it may have been deleted meanwhile. */
-async function currentMaterial(d: DrizzleD1Database, id: string): Promise<RetryResult> {
+async function currentMaterial(
+  d: DrizzleD1Database,
+  id: string,
+): Promise<{ ok: true; material: Material } | { ok: false; error: "notFound" }> {
   const [current] = await d.select().from(material).where(eq(material.id, id));
   return current
     ? { ok: true, material: await withSources(d, current) }

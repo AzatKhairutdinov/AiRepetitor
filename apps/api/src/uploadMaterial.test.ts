@@ -29,7 +29,7 @@ import {
   runProcessing,
   takeTextbookTurn,
 } from "./scopes/orchestration/index.ts";
-import { purgeOriginals } from "./scopes/lifecycle/index.ts";
+import { purgeDeletedUploads, purgeOriginals } from "./scopes/lifecycle/index.ts";
 import { markOldLessons, saveReport } from "./scopes/digest/index.ts";
 import { applyEditStep, convertOldVocabulary } from "./scopes/textbook/index.ts";
 
@@ -766,47 +766,47 @@ describe("Загрузка", () => {
   });
 });
 
+/** Runs `run` with S3 settings in the Env and an empty S3 server. */
+async function withS3(run: () => Promise<void>) {
+  const before = env;
+  fakeS3 = new FakeS3();
+  env = {
+    ...env,
+    S3_ENDPOINT,
+    S3_PUBLIC_ENDPOINT,
+    S3_REGION: "garage",
+    S3_BUCKET: "files",
+    S3_ACCESS_KEY_ID: "key-id",
+    S3_SECRET_ACCESS_KEY: "key-secret",
+  };
+  try {
+    await run();
+  } finally {
+    env = before;
+  }
+}
+
+/** A Material with one file of this size; the upload is started, not sent. */
+async function register(learner: Learner, size: number, profile?: string) {
+  const profileId = profile ?? (await profileOf(learner));
+  const res = await learner.call(
+    `/profiles/${profileId}/materials`,
+    post({ sources: [{ fileName: "lesson.txt", mimeType: "text/plain", size }] }),
+  );
+  expect(res.status).toBe(201);
+  const created = (await res.json()) as CreatedMaterial;
+  return {
+    profileId,
+    materialId: created.material.id,
+    sourceId: created.material.sources[0]!.id,
+    uploads: created.uploads,
+  };
+}
+
 describe("Загрузка по частям", () => {
   const PART = 8 * 1024 * 1024;
   const signPath = (materialId: string, sourceId: string) =>
     `/materials/${materialId}/sources/${sourceId}/sign`;
-
-  /** Runs `run` with S3 settings in the Env and an empty S3 server. */
-  async function withS3(run: () => Promise<void>) {
-    const before = env;
-    fakeS3 = new FakeS3();
-    env = {
-      ...env,
-      S3_ENDPOINT,
-      S3_PUBLIC_ENDPOINT,
-      S3_REGION: "garage",
-      S3_BUCKET: "files",
-      S3_ACCESS_KEY_ID: "key-id",
-      S3_SECRET_ACCESS_KEY: "key-secret",
-    };
-    try {
-      await run();
-    } finally {
-      env = before;
-    }
-  }
-
-  /** A Material with one file of this size; the upload is started, not sent. */
-  async function register(learner: Learner, size: number, profile?: string) {
-    const profileId = profile ?? (await profileOf(learner));
-    const res = await learner.call(
-      `/profiles/${profileId}/materials`,
-      post({ sources: [{ fileName: "lesson.txt", mimeType: "text/plain", size }] }),
-    );
-    expect(res.status).toBe(201);
-    const created = (await res.json()) as CreatedMaterial;
-    return {
-      profileId,
-      materialId: created.material.id,
-      sourceId: created.material.sources[0]!.id,
-      uploads: created.uploads,
-    };
-  }
 
   const sign = (
     learner: Learner,
@@ -1603,7 +1603,9 @@ describe("Удаление и хранение", () => {
     // A Material with no Digest has no block count.
     const list = (await learner.json(`/profiles/${profileId}/materials`)) as MaterialList;
     expect(list.items.find((m) => m.id === materialId)).not.toHaveProperty("blockCount");
-    expect((await learner.call(`/materials/${materialId}`, { method: "DELETE" })).status).toBe(409);
+    // A Material that is uploading can be deleted; another one, so that this one stays.
+    const { materialId: cancelled } = await register(learner, BODY_BYTES, profileId);
+    expect((await learner.call(`/materials/${cancelled}`, { method: "DELETE" })).status).toBe(204);
 
     // 2 h 01 min later the list read fails it.
     vi.setSystemTime(created + (2 * 60 + 1) * 60 * 1000);
@@ -1654,6 +1656,136 @@ describe("Удаление и хранение", () => {
     expect((await app.request(pathOf(job.readUrl), {}, env)).status).toBe(404);
     expect((await learner.call(`/sources/${material.sources[0].id}/text`)).status).toBe(200);
   });
+});
+
+describe("Отмена загрузки", () => {
+  /** Later than the day for which a removal is kept. */
+  const afterADay = () => new Date(Date.now() + 25 * 60 * 60 * 1000);
+  const remove = async (learner: Learner, materialId: string) =>
+    (await learner.call(`/materials/${materialId}`, { method: "DELETE" })).status;
+  /** How many later cleanups the removal of this Material still has noted: 0 or 1. */
+  const removalsOf = async (materialId: string) =>
+    (await plainDb
+      .prepare("SELECT COUNT(*) AS count FROM upload_purge WHERE material_id = ?")
+      .bind(materialId)
+      .first<{ count: number }>())!.count;
+
+  /** An upload of one file through the local storage link; `send` PUTs the file. */
+  async function startUpload() {
+    const learner = await reusedLearner();
+    const { profileId, materialId, sourceId, uploads } = await register(learner, BODY_BYTES);
+    const send = async () => {
+      const { url, headers } = uploads[0]!;
+      expect((await app.request(pathOf(url), putInit(headers), env)).status).toBe(200);
+    };
+    return { learner, profileId, materialId, key: `originals/${materialId}/${sourceId}`, send };
+  }
+
+  it("removes an uploading Material and its file, and later the files that arrive after it", async () => {
+    const { learner, profileId, materialId, key, send } = await startUpload();
+    await send();
+
+    expect(await remove(learner, materialId)).toBe(204);
+    expect((await learner.call(`/materials/${materialId}`)).status).toBe(404);
+    const { items } = await learner.json<MaterialList>(`/profiles/${profileId}/materials`);
+    expect(items.map((m) => m.id)).not.toContain(materialId);
+    expect(await env.FILES.head(key)).toBeNull();
+
+    // The link signed before the removal still takes the file. A request some minutes later
+    // starts the cleanup.
+    await send();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 10 * 60 * 1000);
+    await app.request("/health", {}, env);
+    await vi.waitFor(async () => expect(await env.FILES.head(key)).toBeNull());
+    vi.useRealTimers();
+    expect(await removalsOf(materialId)).toBe(1);
+
+    // After a day the cleanup is made for the last time.
+    await send();
+    await purgeDeletedUploads(env, afterADay());
+    expect(await env.FILES.head(key)).toBeNull();
+    expect(await removalsOf(materialId)).toBe(0);
+  });
+
+  it("keeps the files of a Material that exists, however old the noted removal", async () => {
+    const { materialId, key, send } = await startUpload();
+    await send();
+    await plainDb
+      .prepare("INSERT INTO upload_purge (material_id) VALUES (?)")
+      .bind(materialId)
+      .run();
+
+    await purgeDeletedUploads(env, afterADay());
+    expect(await env.FILES.head(key)).not.toBeNull();
+    expect(await removalsOf(materialId)).toBe(1);
+  });
+
+  it("notes a later cleanup for an interrupted upload, not for a finished lesson", async () => {
+    const { learner, materialId } = await startUpload();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 3 * 60 * 60 * 1000);
+    expect((await materialOf(learner, materialId)).status).toBe("failed");
+    expect(await remove(learner, materialId)).toBe(204);
+    expect(await removalsOf(materialId)).toBe(1);
+    vi.useRealTimers();
+
+    const finished = await upload(learner, await profileOf(learner, "en"), ["lesson.txt"]);
+    await work();
+    expect(await remove(learner, finished)).toBe(204);
+    expect(await removalsOf(finished)).toBe(0);
+  });
+
+  it("aborts an unfinished upload in parts, and still removes the Material when storage fails", async () => {
+    await withS3(async () => {
+      const learner = await reusedLearner();
+      const { materialId, sourceId } = await register(learner, 5);
+      fakeS3.uploads.set("up1", `originals/${materialId}/${sourceId}`);
+      // The server refuses every call about the files of this Material while it is broken.
+      const handle = fakeS3.handle;
+      let broken = true;
+      fakeS3.handle = async (input) => {
+        const request = new Request(input);
+        if (broken && request.url.includes(materialId)) return new Response(null, { status: 403 });
+        return handle(request);
+      };
+
+      expect(await remove(learner, materialId)).toBe(204);
+      expect((await learner.call(`/materials/${materialId}`)).status).toBe(404);
+      // A cleanup that fails is made again, however old the removal.
+      await purgeDeletedUploads(env, afterADay());
+      expect([...fakeS3.uploads.keys()]).toEqual(["up1"]);
+      expect(await removalsOf(materialId)).toBe(1);
+
+      broken = false;
+      await purgeDeletedUploads(env, afterADay());
+      expect(fakeS3.uploads.size).toBe(0);
+      expect(await removalsOf(materialId)).toBe(0);
+    });
+  });
+
+  it.each(["before", "after"])(
+    "answers a confirm with 404 when the Material is removed %s the server checks the file",
+    async (moment) => {
+      await withS3(async () => {
+        const learner = await reusedLearner();
+        const { materialId, sourceId } = await register(learner, 5);
+        fakeS3.objects.set(`originals/${materialId}/${sourceId}`, "hello");
+        const handle = fakeS3.handle;
+        fakeS3.handle = async (input) => {
+          const request = new Request(input);
+          if (request.method !== "HEAD") return handle(request);
+          const early = moment === "after" ? await handle(request) : null;
+          expect(await remove(learner, materialId)).toBe(204);
+          return early ?? handle(request);
+        };
+
+        const res = await learner.call(`/materials/${materialId}/uploaded`, post());
+        expect(res.status).toBe(404);
+        expect(fakeS3.objects.size).toBe(0);
+      });
+    },
+  );
 });
 
 describe("Перезапуск приложения", () => {

@@ -72,9 +72,10 @@ model {
       link ../content/templates/chat.md 'Готовые реплики'
     }
     lifecycle = scope 'Жизненный цикл данных' {
-      description 'Оригиналы файлов стираются через 7 дней после успешной Обработки. Ученик может удалить Материал целиком.'
+      description 'Оригиналы файлов стираются через 7 дней после успешной Обработки. Ученик может удалить Материал целиком, в том числе отменить загрузку: тогда не остаётся ни одного файла.'
       link ../apps/api/src/scopes/lifecycle/retention.ts 'Срок хранения оригиналов'
       link ../apps/api/src/scopes/lifecycle/deleteMaterial.ts 'Удаление Материала: данные и файлы'
+      link ../apps/api/src/scopes/lifecycle/uploadPurge.ts 'Файлы, пришедшие после отмены загрузки'
       link ../apps/api/src/handlers/materialsDeleteMaterial.ts 'Удаление Материала'
       link ../apps/api/wrangler.toml 'Расписание очистки'
       link ../docs/domain/model.md 'Доменная модель'

@@ -5,6 +5,7 @@ export {
   getMaterial,
   listMaterials,
   listMessages,
+  originalsPrefix,
   ownedMaterial,
   retryMaterial,
   retrySource,
