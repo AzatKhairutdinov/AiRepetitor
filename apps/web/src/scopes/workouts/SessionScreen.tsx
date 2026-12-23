@@ -217,7 +217,7 @@ export function SessionScreen({
                   )
                 }
               />
-              {verdict && <Verdict verdict={verdict} script={script} />}
+              {verdict && <Verdict verdict={verdict} script={script} task={task} />}
             </>
           )}
           {problem && <Failure {...problem} />}

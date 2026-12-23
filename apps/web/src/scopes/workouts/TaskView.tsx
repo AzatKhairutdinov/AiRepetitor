@@ -15,7 +15,7 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Gap, Letters, Sentence, Write } from "./BuildTasks.tsx";
 import { type Pairing, type Side, tapPair } from "./pairs.ts";
-import { FindError, Form, Sort } from "./RuleTasks.tsx";
+import { Corrected, FindError, Form, Sort } from "./RuleTasks.tsx";
 import { Actions, noticeClass, Notes, Option, Stage, type TaskProps, whenBack } from "./task.tsx";
 
 const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
@@ -168,9 +168,12 @@ export function TaskView(props: TaskProps) {
 export function Verdict({
   verdict,
   script,
+  task,
 }: {
   verdict: AnswerVerdict;
   script: (text: string) => string;
+  /** The task of the verdict: «Найди ошибку» marks the corrected letters of its sentence. */
+  task?: WorkoutTask;
 }) {
   const one = verdict.rightAnswers.length === 1;
   const { rule } = verdict;
@@ -182,16 +185,22 @@ export function Verdict({
       </Banner>
     );
   // «Разложи по группам» gives each word its group, a name in the learned language.
-  const lines = verdict.rightAnswers.map(
-    (r) => `${script(r.word)} — ${rule && !one ? script(r.translation) : r.translation}`,
+  const lines = verdict.rightAnswers.map((r) =>
+    task?.kind === "error" ? (
+      <>
+        <Corrected words={task.words} right={r.word} script={script} /> — {r.translation}
+      </>
+    ) : (
+      `${script(r.word)} — ${rule && !one ? script(r.translation) : r.translation}`
+    ),
   );
   return (
     <Banner
       tone="wrong"
       className={noticeClass}
-      title={one ? `Правильно: ${lines[0]}` : "Правильно:"}
+      title={one ? <>Правильно: {lines[0]}</> : "Правильно:"}
     >
-      {!one && lines.map((line) => <div key={line}>{line}</div>)}
+      {!one && lines.map((line, i) => <div key={verdict.rightAnswers[i]!.word}>{line}</div>)}
       <div className="mt-2">
         <Notes lines={verdict.explanation ?? []} script={script} />
         {rule ? "Правило вернётся" : one ? "Слово вернётся" : "Слова с ошибкой вернутся"}

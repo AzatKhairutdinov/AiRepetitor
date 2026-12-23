@@ -1,5 +1,5 @@
 // The tasks about a rule of «Учебник»: «Впиши форму», «Разложи по группам» and «Найди ошибку».
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -19,69 +19,121 @@ export function Form({ task, script, ...props }: TaskProps<FormTask>) {
   );
 }
 
-/**
- * One word at a time goes into a group by a tap on the group; a tap on a placed word takes it back.
- * The last word sends the answer.
- */
+/** One word at a time goes into a group by a tap on the group. The last word sends the answer. */
 export function Sort({ task, sent, verdict, script, onAnswer }: TaskProps<SortTask>) {
-  // The group of each word, in the order of the words.
-  const [given, setGiven] = useState<(string | undefined)[]>([]);
+  const id = useId();
+  // The group of each placed word. The words are placed in their order.
+  const [given, setGiven] = useState<string[]>([]);
   const locked = sent !== undefined;
-  const current = task.words.findIndex((_, i) => given[i] === undefined);
+  const current = task.words[given.length];
 
-  const place = (word: number, group: string | undefined) => {
-    if (locked || word < 0) return;
-    const next = task.words.map((_, i) => (i === word ? group : given[i]));
+  const place = (group: string) => {
+    if (locked || current === undefined) return;
+    const next = [...given, group];
     setGiven(next);
-    if (next.every((g) => g !== undefined)) onAnswer({ groups: next });
+    if (next.length === task.words.length) onAnswer({ groups: next });
   };
 
   return (
     <Stage>
-      {current >= 0 && !locked && (
+      {current !== undefined && !locked && (
         <div className="flex justify-center">
-          <Badge variant="marker">{script(task.words[current]!)}</Badge>
+          <Badge variant="marker">{script(current)}</Badge>
         </div>
       )}
-      <div className="flex flex-wrap items-start justify-center gap-3">
-        {task.groups.map((group) => (
-          <div
+      {/* The groups stand side by side, all as high as the fullest one. */}
+      <div className="flex items-stretch justify-center gap-3">
+        {task.groups.map((group, g) => (
+          <Button
             key={group}
-            role="group"
+            type="button"
+            size="panel"
+            variant="secondary"
+            className="max-w-48 flex-1 basis-0"
+            // The name is that of the group; its words describe it.
             aria-label={script(group)}
-            className="flex min-w-0 flex-1 basis-32 flex-col gap-2"
+            aria-describedby={`${id}-${g}`}
+            aria-disabled={locked}
+            onClick={() => place(group)}
           >
-            <Button
-              type="button"
-              size="choice"
-              variant="tint"
-              aria-disabled={locked}
-              onClick={() => place(current, group)}
-            >
-              <span className="min-w-0">{script(group)}</span>
-            </Button>
-            {task.words.map((word, i) =>
-              given[i] !== group ? null : (
-                <Button
-                  key={word}
-                  type="button"
-                  size="choice"
-                  variant={
-                    verdict && sent?.groups && group !== verdict.rightAnswers[i]?.translation
-                      ? "destructive"
-                      : "secondary"
-                  }
-                  aria-disabled={locked}
-                  onClick={() => place(i, undefined)}
-                >
-                  <span className="min-w-0">{script(word)}</span>
-                </Button>
-              ),
-            )}
-          </div>
+            <span className="font-bold">{script(group)}</span>
+            <span id={`${id}-${g}`} className="flex flex-col">
+              {task.words.map((word, i) =>
+                given[i] !== group ? null : (
+                  <span
+                    key={word}
+                    className={
+                      verdict && sent?.groups && group !== verdict.rightAnswers[i]?.translation
+                        ? "text-destructive"
+                        : undefined
+                    }
+                  >
+                    {script(word)}
+                  </span>
+                ),
+              )}
+            </span>
+          </Button>
         ))}
       </div>
     </Stage>
+  );
+}
+
+/** The punctuation around a word of a sentence, which is no part of the word. */
+const AROUND = /^[¿¡«»"“”„().…,;:!?—–-]+|[¿¡«»"“”„().…,;:!?—–-]+$/gu;
+
+const comparable = (word: string) => word.normalize("NFC").toLowerCase().replaceAll("’", "'");
+
+/**
+ * The right sentence in three parts: what stands before the corrected letters, those letters and the
+ * rest. `words` are the words of the sentence with the mistake. A word that only lost letters is
+ * marked whole.
+ */
+function correction(words: readonly string[], right: string): [string, string, string] {
+  const sentence = right.normalize("NFC");
+  let at = 0;
+  let place = 0;
+  // The words and the spaces between them.
+  for (const part of sentence.split(/(\s+)/)) {
+    const word = part.replace(AROUND, "");
+    if (word.trim()) {
+      const given = comparable(words[place++] ?? "");
+      const good = comparable(word);
+      if (given !== good) {
+        const shorter = Math.min(given.length, good.length);
+        let start = 0;
+        while (start < shorter && given[start] === good[start]) start++;
+        let end = 0;
+        while (end < shorter - start && given.at(-1 - end) === good.at(-1 - end)) end++;
+        if (start + end >= good.length) start = end = 0;
+        const first = at + part.indexOf(word);
+        const [from, to] = [first + start, first + word.length - end];
+        return [sentence.slice(0, from), sentence.slice(from, to), sentence.slice(to)];
+      }
+    }
+    at += part.length;
+  }
+  return [sentence, "", ""];
+}
+
+/** The right sentence of «Найди ошибку», the letters that changed in red. */
+export function Corrected({
+  words,
+  right,
+  script,
+}: {
+  words: readonly string[];
+  right: string;
+  script: (text: string) => string;
+}) {
+  const [before, changed, after] = correction(words.map(script), script(right));
+  return (
+    <>
+      {before}
+      <span className="text-changed">{changed}</span>
+      {after}
+    </>
   );
 }
 
@@ -110,7 +162,12 @@ export function FindError({ task, sent, verdict, script, onAnswer }: TaskProps<F
       </div>
       {/* After a wrong answer the verdict shows the right sentence. */}
       {verdict?.correct && (
-        <Banner className={noticeClass} title={script(verdict.rightAnswers[0]!.word)}>
+        <Banner
+          className={noticeClass}
+          title={
+            <Corrected words={task.words} right={verdict.rightAnswers[0]!.word} script={script} />
+          }
+        >
           {verdict.rightAnswers[0]!.translation}
         </Banner>
       )}

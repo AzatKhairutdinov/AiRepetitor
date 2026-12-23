@@ -260,11 +260,29 @@ describe("a task about a rule", () => {
       },
     });
     expect(after).toMatch(/<button[^>]*bg-destructive[^>]*><span[^>]*>gusta</);
-    expect(text(after)).toContain("Me gustan las películas.");
+    expect(after).toContain('Me gusta<span class="text-changed">n</span> las películas.');
     expect(text(after)).toContain("Мне нравятся фильмы.");
   });
 
   const rule = { entryId: "e1", topicId: "t1" };
+
+  it.each([
+    ["an added letter", "Me gusta las.", "Me gustan las.", "Me gusta[n] las."],
+    ["another ending", "Yo tiene pan.", "Yo tengo pan.", "Yo t[engo] pan."],
+    ["another letter inside", "Veo los casas.", "Veo las casas.", "Veo l[a]s casas."],
+    ["a removed letter", "Ella gustan leer.", "Ella gusta leer.", "Ella [gusta] leer."],
+    ["marks around the words", "Dónde esta él", "¿Dónde está él?", "¿Dónde est[á] él?"],
+  ])("marks the corrected letters after a wrong answer: %s", (_, wrong, right, marked) => {
+    const out = renderToStaticMarkup(
+      <Verdict
+        task={{ kind: "error", number: 1, words: wrong.replaceAll(".", "").split(" ") }}
+        verdict={{ correct: false, rule, rightAnswers: [{ word: right, translation: "Перевод" }] }}
+        script={same}
+      />,
+    );
+    const shown = marked.replace("[", '<span class="text-changed">').replace("]", "</span>");
+    expect(out.replaceAll("<!-- -->", "")).toContain(`Правильно: ${shown} — Перевод`);
+  });
 
   it("says when the rule comes back", () => {
     const verdict = (correct: boolean) => ({

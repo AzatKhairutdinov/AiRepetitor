@@ -324,12 +324,17 @@ describe("a session with rule tasks", () => {
     await expect
       .element(link)
       .toHaveAttribute("href", `/profiles/${PROFILE.id}/textbook/t1#study-e1`);
+    // The link looks as the round button beside it.
+    expect(getComputedStyle(link.element()).textDecorationLine).toBe("none");
+    expect(link.element().getBoundingClientRect().height).toBe(
+      button("Дальше").element().getBoundingClientRect().height,
+    );
 
     await button("Дальше").click();
-    // A placed word goes back by a tap on it.
-    await block("la").click();
-    await block("manta").click();
     for (const group of ["la", "el", "el", "el"]) await block(group).click();
+    // A group is one button, with its words inside.
+    expect(block("la").element().textContent).toBe("lamanta");
+    expect(block("el").element().textContent).toBe("elradiadorsábanadormitorio");
     await expect.element(page.getByText("sábana — la")).toBeVisible();
 
     await button("Дальше").click();
@@ -381,7 +386,11 @@ describe("a phone 360 px wide, with rule tasks", () => {
     await start();
     await expect.element(block("die")).toBeVisible();
     phoneFits();
-    await block("die").click();
+    await block("der").click();
+    // The groups stand side by side with one size, also when one holds a long word.
+    const boxes = ["der", "die", "das"].map((g) => block(g).element().getBoundingClientRect());
+    expect(new Set(boxes.map((box) => `${box.top} ${box.height} ${box.width}`)).size).toBe(1);
+    phoneFits();
     await block("die").click();
     // «Открыть правило» and «Дальше» stand under the verdict.
     await expect.element(page.getByRole("link", { name: "Открыть правило" })).toBeVisible();
