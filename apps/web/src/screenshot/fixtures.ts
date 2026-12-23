@@ -252,7 +252,7 @@ const plan = (minutes: WorkoutMinutes, each: number[]) => ({
 
 export const TRAINER_START: TrainerStart = {
   ready: true,
-  plans: [plan(10, [2, 2, 3, 2, 1]), plan(30, [4, 7, 9, 8, 2]), plan(60, [6, 14, 18, 17, 5])],
+  plans: [plan(10, [1, 2, 2, 4, 1]), plan(30, [4, 6, 7, 11, 2]), plan(60, [5, 12, 16, 22, 5])],
   levels: { recognise: 20, build: 14, write: 11 },
 };
 
