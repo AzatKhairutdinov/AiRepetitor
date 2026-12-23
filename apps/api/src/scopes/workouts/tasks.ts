@@ -349,7 +349,8 @@ const MAKERS: Record<WordExercise, (draft: Draft) => BuiltTask | null> = {
  * fewest times, and of those the word the session met first, so a few words go through the steps one
  * after another. «Напиши слово» counts in each group: a word takes it when the group has no other
  * exercise for it. The word gets another exercise than the last time: of this group, else of a later
- * one, else the same again. With `only`, the task is about that word alone.
+ * one, else the same again. With `only`, the task is about that word alone. A word of `lesson` with
+ * no task yet goes before the words the session met, also with an exercise of a later group.
  */
 function groupTask(
   groups: readonly (readonly WordExercise[])[],
@@ -358,6 +359,7 @@ function groupTask(
   lastIds: ReadonlySet<string>,
   fits: (task: BuiltTask) => boolean,
   only?: string,
+  lesson?: ReadonlySet<string>,
 ): BuiltTask | null {
   const group = groups[0]!;
   const later = groups.slice(1);
@@ -372,14 +374,20 @@ function groupTask(
     had.set(a.wordId, a.exercise);
   });
   const fresh = (t: BuiltTask) => t.wordIds.every((id) => had.get(id) !== t.task.kind);
+  const unmet = (w: Ready) => Boolean(lesson?.has(w.id)) && !first.has(w.id);
   const rank = (w: Ready) =>
-    [Number(lastIds.has(w.id)), counts.get(w.id) ?? 0, first.get(w.id) ?? asked.length] as const;
+    [
+      Number(lastIds.has(w.id)),
+      Number(!unmet(w)),
+      counts.get(w.id) ?? 0,
+      first.get(w.id) ?? asked.length,
+    ] as const;
   // The sort is stable: words of the same rank keep their order.
   const asks = draft.queue.filter((w) => !only || w.id === only);
   const targets = asks.sort((a, b) => {
-    const [aLast, aCount, aFirst] = rank(a);
-    const [bLast, bCount, bFirst] = rank(b);
-    return aLast - bLast || aCount - bCount || aFirst - bFirst;
+    const [aLast, aMet, aCount, aFirst] = rank(a);
+    const [bLast, bMet, bCount, bFirst] = rank(b);
+    return aLast - bLast || aMet - bMet || aCount - bCount || aFirst - bFirst;
   });
   const times = (test: (a: Asked) => boolean) => asked.filter(test).length;
   for (const target of targets) {
@@ -401,7 +409,9 @@ function groupTask(
         })
         .flatMap((exercise) => MAKERS[exercise]({ ...draft, target }) ?? [])
         .filter(fits);
-    const own = tasksOf(group);
+    let own = tasksOf(group);
+    // Such a word does not wait for a step that has an exercise for its level.
+    if (own.length === 0 && unmet(target)) own = later.flatMap(tasksOf);
     if (own.length > 0) return own.find(fresh) ?? later.flatMap(tasksOf).find(fresh) ?? own[0]!;
   }
   return null;
@@ -411,7 +421,7 @@ function groupTask(
  * The next task of a step, or null when there is no word. The words come again until the time ends.
  * A word is not in two tasks in a row, and the same wording is not either. A word that comes back
  * gets another exercise than the last time. Each of these gives way only when the words give nothing
- * else.
+ * else. Each word of `lesson` gets its first task before the session takes a word again.
  */
 export function buildTask({
   words,
@@ -422,6 +432,7 @@ export function buildTask({
   number,
   random = Math.random,
   only,
+  lesson,
 }: {
   /** The words of the Dictionary, the one to take first at the start. */
   words: readonly Word[];
@@ -436,6 +447,8 @@ export function buildTask({
   random?: () => number;
   /** The one word to ask about; the other words still give the wrong answers. */
   only?: string;
+  /** The words of the last lesson, when the session takes it first. */
+  lesson?: ReadonlySet<string>;
 }): BuiltTask | null {
   const counts = new Map<string, number>();
   for (const a of asked) counts.set(a.wordId, (counts.get(a.wordId) ?? 0) + 1);
@@ -452,7 +465,7 @@ export function buildTask({
   for (const fits of wanted) {
     for (const i of GROUPS[step].keys()) {
       const draft = { number, queue, language, random };
-      const task = groupTask(GROUPS[step].slice(i), draft, asked, lastIds, fits, only);
+      const task = groupTask(GROUPS[step].slice(i), draft, asked, lastIds, fits, only, lesson);
       if (task) return task;
     }
   }
