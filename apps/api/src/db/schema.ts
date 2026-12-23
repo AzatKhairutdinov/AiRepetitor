@@ -483,7 +483,7 @@ export const setting = sqliteTable("setting", {
 });
 
 // --- «Тренажёр»: the sessions of a Profile, their answers and what the Learner knows --------------
-// `workout`, `workout_answer` and `word_progress` are in use. The other tables are for the next steps.
+// `word_task` is for the next steps. The other tables are in use.
 
 /** One session of «Тренажёр». */
 export const workout = sqliteTable(
@@ -580,6 +580,8 @@ export const ruleProgress = sqliteTable("rule_progress", {
   entryId: text("entry_id")
     .primaryKey()
     .references(() => textbookEntry.id, { onDelete: "cascade" }),
+  /** How many steps of the return dates the rule has passed. */
+  intervalStep: integer("interval_step").default(0).notNull(),
   dueAt: integer("due_at", { mode: "timestamp_ms" }),
 });
 

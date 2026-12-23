@@ -531,7 +531,7 @@ paths:
   /profiles/{profileId}/trainer/workouts:
     post:
       operationId: Trainer_startWorkout
-      description: Starts a session with words of the Dictionary of the Profile.
+      description: Starts a session with words of the Dictionary and rules of the Textbook of the Profile.
       parameters:
         - name: profileId
           in: path
@@ -734,6 +734,42 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/NextTaskRequest'
+  /profiles/{profileId}/trainer/workouts/{workoutId}/rules:
+    post:
+      operationId: Trainer_prepareRules
+      description: |-
+        Prepares the rule tasks of the session: the stored ones are used again, the model writes and
+        checks the missing ones. The browser sends it once at the start and does not wait for it.
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: workoutId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preparation'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
   /sources/{sourceId}/retry:
     post:
       operationId: retrySource
@@ -1143,7 +1179,17 @@ components:
           maxLength: 1000
           description: |-
             What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
-            «Собери предложение».
+            «Собери предложение», the form of «Впиши форму».
+        groups:
+          type: array
+          items:
+            type: string
+          description: '«Разложи по группам»: the group the Learner gave each word, in the order of the words.'
+        wrongWord:
+          type: integer
+          format: int32
+          minimum: 0
+          description: '«Найди ошибку»: the place of the word the Learner chose, from 0.'
         showAnswer:
           type: boolean
           description: The Learner pressed «Показать ответ». The task counts as a mistake.
@@ -1165,7 +1211,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RightAnswer'
-          description: The words of the task with their right translations; for «Собери предложение», the sentence.
+          description: |-
+            The words of the task with their right translations; for «Собери предложение», the sentence. For
+            «Впиши форму», the form; for «Найди ошибку», the right sentence; for «Разложи по группам», each
+            word with its group as the translation.
+        rule:
+          allOf:
+            - $ref: '#/components/schemas/TaskRule'
+          description: The rule of the task; absent for a task about words.
         explanation:
           type: array
           items:
@@ -1173,11 +1226,11 @@ components:
           description: Why the answer is wrong.
         again:
           type: boolean
-          description: The words with a mistake come back at the end of the session.
+          description: The words or the rule with a mistake come back at the end of the session.
         days:
           type: integer
           format: int32
-          description: In how many days the words of the task come back, when they all come back on one day.
+          description: In how many days the words or the rule of the task come back, when it is one day for all.
     AsrProvider:
       type: string
       enum:
@@ -1521,6 +1574,25 @@ components:
           type: string
         note:
           type: string
+    FindErrorTask:
+      type: object
+      required:
+        - kind
+        - number
+        - words
+      properties:
+        kind:
+          type: string
+          enum:
+            - error
+        number:
+          type: integer
+          format: int32
+        words:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+      description: '«Найди ошибку»: a sentence with one wrong word, by a rule of the Textbook.'
     FlowList:
       type: object
       required:
@@ -1553,6 +1625,23 @@ components:
       properties:
         message:
           type: string
+    FormTask:
+      type: object
+      required:
+        - kind
+        - number
+        - cue
+      properties:
+        kind:
+          type: string
+          enum:
+            - form
+        number:
+          type: integer
+          format: int32
+        cue:
+          $ref: '#/components/schemas/TargetText'
+      description: '«Впиши форму»: the Learner writes one form of a word, by a rule of the Textbook.'
     GapTask:
       type: object
       required:
@@ -1893,8 +1982,11 @@ components:
         - vision
         - keyPhrases
         - moveWords
+        - writeRuleTasks
+        - reviewRuleTasks
       description: |-
-        Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.
+        Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
+        (writeRuleTasks, reviewRuleTasks). Every call is recorded under one of these.
         split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
         before #58 carry them, and the Team costs page still shows those.
     ModelUsage:
@@ -1994,6 +2086,13 @@ components:
           items:
             type: string
       description: '«Найди пары»: words and their translations in another order.'
+    Preparation:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: Why the session has no task at all; absent when it has one.
+      description: What the preparation of the rule tasks gave.
     ProcessingFlow:
       type: string
       enum:
@@ -2069,7 +2168,10 @@ components:
           type: integer
           format: int32
           description: 0 is today, 1 is tomorrow.
-      description: A word of a session and when it comes back.
+        rule:
+          type: boolean
+          description: True for a rule; absent for a word.
+      description: A word or a rule of a session and when it comes back. A rule has its title and its Topic.
     RightAnswer:
       type: object
       required:
@@ -2172,6 +2274,30 @@ components:
           type: string
           description: The reason as the window showed it, for example «Этот формат пока не поддерживается».
       description: A file the upload window did not send, with the reason the Learner saw.
+    SortTask:
+      type: object
+      required:
+        - kind
+        - number
+        - groups
+        - words
+      properties:
+        kind:
+          type: string
+          enum:
+            - sort
+        number:
+          type: integer
+          format: int32
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+        words:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+      description: '«Разложи по группам»: the Learner puts each word into its group, by a rule of the Textbook.'
     Source:
       type: object
       required:
@@ -2504,6 +2630,17 @@ components:
     TargetText:
       type: string
       description: 'TargetText: text in the target language'
+    TaskRule:
+      type: object
+      required:
+        - entryId
+        - topicId
+      properties:
+        entryId:
+          type: string
+        topicId:
+          type: string
+      description: 'A rule of the Textbook: one Entry and its Topic, so that «Открыть правило» can show it.'
     Textbook:
       type: object
       required:
@@ -2790,7 +2927,7 @@ components:
       properties:
         ready:
           type: boolean
-          description: The words of the Dictionary are enough for at least one task.
+          description: The words of the Dictionary or the rules of the Textbook can give a task.
         plans:
           type: array
           items:
@@ -2959,6 +3096,7 @@ components:
         - rightFirst
         - written
         - returns
+        - reread
       properties:
         minutes:
           type: integer
@@ -2980,7 +3118,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ReturningWord'
-          description: '«Что вернётся»: each word of the session once, the one that comes back first at the start.'
+          description: |-
+            «Что вернётся»: each word and each rule of the session once, the one that comes back first at the
+            start.
+        reread:
+          type: array
+          items:
+            type: string
+          description: '«Стоит перечитать»: the Topics of the Textbook with two mistakes or more in this session.'
     WorkoutStep:
       type: object
       required:
@@ -3010,6 +3155,9 @@ components:
         - $ref: '#/components/schemas/GapTask'
         - $ref: '#/components/schemas/SentenceTask'
         - $ref: '#/components/schemas/WriteTask'
+        - $ref: '#/components/schemas/FormTask'
+        - $ref: '#/components/schemas/SortTask'
+        - $ref: '#/components/schemas/FindErrorTask'
     WriteLink:
       type: object
       required:

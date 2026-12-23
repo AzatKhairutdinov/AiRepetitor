@@ -1,5 +1,6 @@
 // One task of a session and the check of its answer. «Выбор перевода», «Найди пары» and «Верно или
-// нет» are here, the tasks where the Learner builds or writes the word are in BuildTasks.tsx.
+// нет» are here, the tasks where the Learner builds or writes the word are in BuildTasks.tsx and the
+// tasks about rules are in RuleTasks.tsx.
 import { useState } from "react";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
@@ -14,6 +15,7 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Gap, Letters, Sentence, Write } from "./BuildTasks.tsx";
 import { type Pairing, type Side, tapPair } from "./pairs.ts";
+import { FindError, Form, Sort } from "./RuleTasks.tsx";
 import { Actions, noticeClass, Notes, Option, Stage, type TaskProps, whenBack } from "./task.tsx";
 
 const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
@@ -24,6 +26,9 @@ const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
   gap: "Вставьте слово",
   sentence: "Соберите предложение",
   write: "Напишите слово",
+  form: "Впишите форму",
+  sort: "Разложите по группам",
+  error: "Нажмите на слово с ошибкой",
 };
 
 function Choice({ task, sent, verdict, script, onAnswer }: TaskProps<ChoiceTask>) {
@@ -146,17 +151,19 @@ export function TaskView(props: TaskProps) {
       {task.kind === "gap" && <Gap {...props} task={task} />}
       {task.kind === "sentence" && <Sentence {...props} task={task} />}
       {task.kind === "write" && <Write {...props} task={task} />}
+      {task.kind === "form" && <Form {...props} task={task} />}
+      {task.kind === "sort" && <Sort {...props} task={task} />}
+      {task.kind === "error" && <FindError {...props} task={task} />}
       {/* The other tasks put these rows beside their «Проверить». */}
-      {["choice", "trueFalse", "pairs", "gap"].includes(task.kind) && !props.sent && (
-        <Actions hint={props.hint} help={props.help} />
-      )}
+      {["choice", "trueFalse", "pairs", "gap", "sort", "error"].includes(task.kind) &&
+        !props.sent && <Actions hint={props.hint} help={props.help} />}
     </>
   );
 }
 
 /**
- * Whether the answer is right and when the words come back; after a wrong one, the right answer and
- * why.
+ * Whether the answer is right and when the words or the rule come back; after a wrong one, the right
+ * answer and why.
  */
 export function Verdict({
   verdict,
@@ -166,14 +173,18 @@ export function Verdict({
   script: (text: string) => string;
 }) {
   const one = verdict.rightAnswers.length === 1;
+  const { rule } = verdict;
   if (verdict.correct)
     return (
       <Banner tone="right" className={noticeClass} title="Верно, запомнили">
         {verdict.days !== undefined &&
-          `${one ? "Слово вернётся" : "Слова вернутся"} ${whenBack(verdict.days)}.`}
+          `${rule ? "Правило вернётся" : one ? "Слово вернётся" : "Слова вернутся"} ${whenBack(verdict.days)}.`}
       </Banner>
     );
-  const lines = verdict.rightAnswers.map((r) => `${script(r.word)} — ${r.translation}`);
+  // «Разложи по группам» gives each word its group, a name in the learned language.
+  const lines = verdict.rightAnswers.map(
+    (r) => `${script(r.word)} — ${rule && !one ? script(r.translation) : r.translation}`,
+  );
   return (
     <Banner
       tone="wrong"
@@ -183,7 +194,7 @@ export function Verdict({
       {!one && lines.map((line) => <div key={line}>{line}</div>)}
       <div className="mt-2">
         <Notes lines={verdict.explanation ?? []} script={script} />
-        {one ? "Слово вернётся" : "Слова с ошибкой вернутся"}
+        {rule ? "Правило вернётся" : one ? "Слово вернётся" : "Слова с ошибкой вернутся"}
         {verdict.again ? " в конце тренировки и завтра." : " завтра."}
       </div>
     </Banner>

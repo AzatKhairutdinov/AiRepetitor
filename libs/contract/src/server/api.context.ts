@@ -129,6 +129,13 @@ export type TrainerNextTaskContext<E extends Env = any> = Context<E, '/profiles/
  profileId: string,
     workoutId: string,
  },json: NextTaskRequest, } }>
+export type TrainerPrepareRulesContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/workouts/:workoutId/rules', { in: { param: {
+ profileId: string,
+    workoutId: string,
+ }, }, out: { param: {
+ profileId: string,
+    workoutId: string,
+ }, } }>
 export type RetrySourceContext<E extends Env = any> = Context<E, '/sources/:sourceId/retry', { in: { param: {
  sourceId: string,
  }, }, out: { param: {

@@ -2,6 +2,7 @@
 import {
   useTrainerGetStart,
   useTrainerNextTask,
+  useTrainerPrepareRules,
   useTrainerStartWorkout,
 } from "@airepetitor/contract/react-query";
 import { useState } from "react";
@@ -28,6 +29,7 @@ function Trainer({ profile, openUpload }: { profile: Profile; openUpload: () => 
   } = useTrainerGetStart(profile.id, { query: { enabled: supported } });
   const startWorkout = useTrainerStartWorkout();
   const firstTask = useTrainerNextTask(SEND_AGAIN);
+  const prepareRules = useTrainerPrepareRules(SEND_AGAIN);
   const [session, setSession] = useState<{ workout: Workout; first: WorkoutTask }>();
   const [problem, setProblem] = useState<Problem>();
   const [starting, setStarting] = useState(false);
@@ -48,13 +50,21 @@ function Trainer({ profile, openUpload }: { profile: Profile; openUpload: () => 
       // The words can be gone since the screen opened: read again what it offers.
       if (started.status === 409) return leave();
       if (started.status !== 201) return failed(started.data.message || FAILED);
-      const first = await firstTask.mutateAsync({
-        profileId: profile.id,
-        workoutId: started.data.id,
-        data: { activeSeconds: 0 },
-      });
+      const ids = { profileId: profile.id, workoutId: started.data.id };
+      // The rule tasks are prepared while the Learner does the first tasks.
+      const preparing = prepareRules.mutateAsync(ids).catch(() => undefined);
+      const askFirst = () => firstTask.mutateAsync({ ...ids, data: { activeSeconds: 0 } });
+      let first = await askFirst();
       if (first.status !== 200) return failed(first.data.message || FAILED);
-      if (!first.data.task) return leave();
+      if (!first.data.task) {
+        // With rules and no words, the first task waits for the preparation.
+        const prepared = await preparing;
+        if (!prepared) return failed(NO_LINK);
+        if (prepared.status !== 200) return failed(prepared.data.message || FAILED);
+        first = await askFirst();
+        if (first.status !== 200) return failed(first.data.message || FAILED);
+        if (!first.data.task) return prepared.data.reason ? failed(prepared.data.reason) : leave();
+      }
       setSession({ workout: started.data, first: first.data.task });
     } catch {
       failed(NO_LINK);

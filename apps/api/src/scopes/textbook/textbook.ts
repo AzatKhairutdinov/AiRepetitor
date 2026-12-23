@@ -149,6 +149,38 @@ async function loadView(d: DrizzleD1Database, profileId: string): Promise<Textbo
   return buildView({ topics, entries, angles, links, sources });
 }
 
+/** One rule of the Textbook, with what «Тренажёр» writes tasks from. */
+export interface TextbookRule {
+  /** The id of its Entry. */
+  id: string;
+  topicId: string;
+  /** The title of its Topic. */
+  topic: string;
+  title: string;
+  rule: string[];
+  table?: DigestTable;
+  examples: DigestExample[];
+}
+
+/** The rules of the Textbook of a Profile, in Textbook order. */
+export async function textbookRules(
+  d: DrizzleD1Database,
+  profileId: string,
+): Promise<TextbookRule[]> {
+  const view = await loadView(d, profileId);
+  return view.topics.flatMap((topic) =>
+    topic.entries.map(({ id, topicId, title, rule, table, examples }) => ({
+      id,
+      topicId,
+      topic: topic.title,
+      title,
+      rule,
+      ...(table && { table }),
+      examples,
+    })),
+  );
+}
+
 /** The view of the rows `viewStatements` read. */
 export function buildView({
   topics: topicRows,

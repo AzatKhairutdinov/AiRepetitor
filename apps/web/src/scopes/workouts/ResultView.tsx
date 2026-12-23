@@ -1,5 +1,6 @@
 // «Готово»: what the session gave and «Что вернётся».
 import { useTrainerGetResult } from "@airepetitor/contract/react-query";
+import { Banner } from "@/components/kit/banner.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -8,7 +9,7 @@ import { Text } from "@/components/ui/text.tsx";
 import { counted } from "@/shared/labels.ts";
 import type { WorkoutResult } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Failure } from "./Failure.tsx";
-import { whenBack } from "./task.tsx";
+import { noticeClass, whenBack } from "./task.tsx";
 
 interface Actions {
   /** «Ещё 10 минут». */
@@ -23,10 +24,11 @@ export const resultText = ({ tasks, minutes, rightFirst }: WorkoutResult) =>
   `${counted(rightFirst, "верное", "верных", "верных")} с первого раза.`;
 
 /**
- * Each word of the session once: its translation and when it comes back. On a narrow screen the
- * translation stands under the word, so that a word has room to stay whole.
+ * Each word and rule of the session once: its translation, or the Topic of the rule, and when it
+ * comes back. On a narrow screen the translation stands under the word, so that a word has room to
+ * stay whole. Under them, the Topics to read again.
  */
-function Returns({ words }: { words: WorkoutResult["returns"] }) {
+function Returns({ words, reread }: { words: WorkoutResult["returns"]; reread: string[] }) {
   return (
     <Card className="min-w-0 gap-3 p-6 shadow-glass md:p-11 lg:col-span-6">
       <Text as="h2" variant="heading">
@@ -34,7 +36,10 @@ function Returns({ words }: { words: WorkoutResult["returns"] }) {
       </Text>
       <ul className="m-0 flex list-none flex-col p-0">
         {words.map(({ word, translation, days }) => (
-          <li key={word} className="flex items-center gap-3 border-t border-border py-3">
+          <li
+            key={`${word}:${translation}`}
+            className="flex items-center gap-3 border-t border-border py-3"
+          >
             <div className="flex min-w-0 flex-1 flex-col md:flex-row md:items-center md:gap-3">
               <b className="min-w-0 wrap-break-word md:flex-1">{word}</b>
               <span className="min-w-0 wrap-break-word md:flex-1">{translation}</span>
@@ -45,6 +50,13 @@ function Returns({ words }: { words: WorkoutResult["returns"] }) {
           </li>
         ))}
       </ul>
+      {reread.length > 0 && (
+        <Banner tone="hint" className={noticeClass} title="Стоит перечитать">
+          {reread.map((topic) => (
+            <div key={topic}>Две ошибки или больше в теме «{topic}» в учебнике.</div>
+          ))}
+        </Banner>
+      )}
     </Card>
   );
 }
@@ -59,7 +71,7 @@ export function ResultView({
   /** Shows a text of the learned language in the chosen script. */
   script?: (text: string) => string;
 }) {
-  const tomorrow = result.returns.filter((w) => w.days <= 1).length;
+  const tomorrow = result.returns.filter((w) => !w.rule && w.days <= 1).length;
   return (
     <div className="grid gap-6 lg:grid-cols-11">
       <Card className="min-w-0 p-6 shadow-glass md:p-11 lg:col-span-5">
@@ -88,7 +100,10 @@ export function ResultView({
         </div>
       </Card>
       {result.returns.length > 0 && (
-        <Returns words={result.returns.map((w) => ({ ...w, word: script(w.word) }))} />
+        <Returns
+          words={result.returns.map((w) => ({ ...w, word: script(w.word) }))}
+          reread={result.reread}
+        />
       )}
     </div>
   );

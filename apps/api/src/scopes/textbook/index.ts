@@ -15,6 +15,7 @@ export {
   hasOldVocabulary,
 } from "./dictionary.ts";
 export {
+  type TextbookRule,
   buildView,
   checkEdit,
   editText,
@@ -23,4 +24,5 @@ export {
   materialEntryIds,
   sectionTitles,
   storedEdit,
+  textbookRules,
 } from "./textbook.ts";

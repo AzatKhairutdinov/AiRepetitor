@@ -6,6 +6,7 @@ import {
   useTrainerNextTask,
 } from "@airepetitor/contract/react-query";
 import { useState } from "react";
+import { Link } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Card } from "@/components/ui/card.tsx";
@@ -13,6 +14,7 @@ import { Progress } from "@/components/ui/progress.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
+import { blockDomId } from "@/shared/study/parts.tsx";
 import { latinToCyrillic } from "@airepetitor/formats/serbian";
 import type {
   AnswerVerdict,
@@ -220,15 +222,28 @@ export function SessionScreen({
           )}
           {problem && <Failure {...problem} />}
           {verdict && !problem && (
-            <Button
-              type="button"
-              size="xl"
-              className={rest === "open" ? "self-center" : "self-end"}
-              disabled={nextTask.isPending}
-              onClick={goOn}
-            >
-              {rest === "open" ? "Продолжить" : "Дальше"}
-            </Button>
+            <div className="flex flex-wrap items-center gap-3">
+              {verdict.rule && !verdict.correct && rest !== "open" && (
+                <Button asChild variant="tint" size="xl">
+                  {/* A new tab, so the session stays as it is. */}
+                  <Link
+                    to={`/profiles/${profileId}/textbook/${verdict.rule.topicId}#${blockDomId(verdict.rule.entryId)}`}
+                    target="_blank"
+                  >
+                    Открыть правило
+                  </Link>
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="xl"
+                className={rest === "open" ? "mx-auto" : "ml-auto"}
+                disabled={nextTask.isPending}
+                onClick={goOn}
+              >
+                {rest === "open" ? "Продолжить" : "Дальше"}
+              </Button>
+            </div>
           )}
         </Card>
       )}

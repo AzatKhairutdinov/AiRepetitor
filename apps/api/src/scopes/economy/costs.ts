@@ -1,5 +1,6 @@
 // Every model call of a Processing is recorded as a model_call row and added to the Material's
-// running total in the same batch, so the two never disagree.
+// running total in the same batch, so the two never disagree. A call of a practice session is
+// recorded as a workout_model_call row, before it is made, so a session never passes its limit.
 import { asc, desc, eq, inArray, min, sql } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
@@ -8,8 +9,9 @@ import type {
   ModelStep,
   ProcessingVersion,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { material, modelCall, processingVersion } from "../../db/schema.ts";
+import { material, modelCall, processingVersion, workoutModelCall } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
+import { costMicroUsd, tokenPrice } from "./prices.ts";
 
 /** Who calls the model in each step. */
 const STEP_ROLE: Readonly<Record<ModelStep, ModelRole>> = {
@@ -27,6 +29,8 @@ const STEP_ROLE: Readonly<Record<ModelStep, ModelRole>> = {
   vision: "worker",
   keyPhrases: "tutor",
   moveWords: "tutor",
+  writeRuleTasks: "tutor",
+  reviewRuleTasks: "methodologist",
 };
 
 export interface ModelCallRecord {
@@ -77,6 +81,62 @@ export async function recordCall(env: Env, materialId: string, call: ModelCallRe
   const d = drizzle(env.DB);
   const [first, ...rest] = costStatements(d, materialId, [call]);
   await d.batch([first!, ...rest]);
+}
+
+/** The AI work of one practice session stays within $0.035, whatever its length. */
+const SESSION_LIMIT_MICRO_USD = 35_000;
+
+/** Fewer tokens than this hold no answer, so the model is not called. */
+const MIN_ANSWER_TOKENS = 1_000;
+
+/**
+ * Takes the most a call of a session can cost out of the session's limit, before the call. The
+ * answer gets as much room as the limit still pays for, up to `maxTokens`. Returns nothing when
+ * the limit pays for no answer, or when the model has no price. `settleSessionCall` then writes
+ * what the call really cost.
+ */
+export async function reserveSessionCall(
+  env: Env,
+  workoutId: string,
+  call: { step: ModelStep; model: string; inputTokens: number; maxTokens: number },
+): Promise<{ id: string; maxTokens: number } | null> {
+  const price = tokenPrice(call.model);
+  if (!price) return null;
+  const d = drizzle(env.DB);
+  const spent = sql`(select coalesce(sum(${workoutModelCall.costMicroUsd}), 0)
+    from ${workoutModelCall} where ${workoutModelCall.workoutId} = ${workoutId})`;
+  const [row] = await d.all<{ spent: number }>(sql`select ${spent} as spent`);
+  const free = SESSION_LIMIT_MICRO_USD - row!.spent - price.input * call.inputTokens;
+  const maxTokens = Math.min(call.maxTokens, Math.floor(free / price.output));
+  if (maxTokens < MIN_ANSWER_TOKENS) return null;
+  const id = crypto.randomUUID();
+  const cost = costMicroUsd(call.model, call.inputTokens, maxTokens);
+  // One statement checks and takes, so two calls at once cannot share the same money.
+  const taken = await d.run(sql`
+    insert into ${workoutModelCall}
+      (id, workout_id, role, step, model, input_tokens, output_tokens, cost_micro_usd)
+    select ${id}, ${workoutId}, ${STEP_ROLE[call.step]}, ${call.step}, ${call.model},
+      ${call.inputTokens}, ${maxTokens}, ${cost}
+    where ${spent} + ${cost} <= ${SESSION_LIMIT_MICRO_USD}`);
+  return taken.meta.changes ? { id, maxTokens } : null;
+}
+
+/** Writes the tokens and the cost of a call of a session in place of what was taken for it. */
+export async function settleSessionCall(
+  env: Env,
+  id: string,
+  model: string,
+  inputTokens: number,
+  outputTokens: number,
+) {
+  await drizzle(env.DB)
+    .update(workoutModelCall)
+    .set({
+      inputTokens,
+      outputTokens,
+      costMicroUsd: costMicroUsd(model, inputTokens, outputTokens),
+    })
+    .where(eq(workoutModelCall.id, id));
 }
 
 /** How many of the latest Materials the Team sees; their ids are bound parameters, and D1 takes 100. */

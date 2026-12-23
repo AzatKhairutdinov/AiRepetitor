@@ -82,13 +82,54 @@ const VERDICTS = [
   },
 ];
 
+const FORM = { kind: "form", number: 1, cue: "tener · yo" };
+const SORT = {
+  kind: "sort",
+  number: 2,
+  groups: ["el", "la"],
+  words: ["manta", "radiador", "sábana", "dormitorio"],
+};
+const ERROR = { kind: "error", number: 3, words: ["Me", "gusta", "las", "películas"] };
+const RULE = { entryId: "e1", topicId: "t1" };
+/** A wrong answer to FORM and to SORT, and a right one to ERROR. */
+const RULED = [
+  {
+    correct: false,
+    rule: RULE,
+    rightAnswers: [{ word: "tengo", translation: "у меня есть" }],
+    explanation: [{ text: "У «tener» в первом лице своя форма." }],
+    again: true,
+    days: 1,
+  },
+  {
+    correct: false,
+    rule: RULE,
+    rightAnswers: [
+      { word: "manta", translation: "la" },
+      { word: "radiador", translation: "el" },
+      { word: "sábana", translation: "la" },
+      { word: "dormitorio", translation: "el" },
+    ],
+    again: true,
+    days: 1,
+  },
+  {
+    correct: true,
+    rule: RULE,
+    rightAnswers: [{ word: "Me gustan las películas.", translation: "Мне нравятся фильмы." }],
+    days: 3,
+  },
+];
+
 /** Answers the calls of a session in place of the API, and keeps what the screen sent. */
 function api({
   tasks = [CHOICE, PAIRS] as object[],
   verdicts = VERDICTS,
   failures = {} as Record<string, number>,
   returns = RETURNS,
+  reread = [] as string[],
   minutes = 10,
+  preparation = {} as { reason?: string },
 } = {}) {
   const sent: { call: string; body: Record<string, unknown> }[] = [];
   let given = 0;
@@ -103,11 +144,12 @@ function api({
       return reply(500, {});
     }
     if (call === "workouts") return reply(201, { id: "w1", minutes });
+    if (call === "rules") return reply(200, preparation);
     if (call === "next") return reply(200, { task: tasks[given++] });
     if (call === "hint") return reply(200, HINT);
     if (call === "answer") return reply(200, verdicts[checked++]!);
     if (call === "w1")
-      return reply(200, { minutes: 1, tasks: 2, rightFirst: 1, written: 1, returns });
+      return reply(200, { minutes: 1, tasks: 2, rightFirst: 1, written: 1, returns, reread });
     return reply(200, TRAINER_START);
   });
   return sent;
@@ -267,6 +309,88 @@ describe("a session", () => {
     await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
     // The server takes both scripts.
     expect(sent.find((s) => s.call === "answer")!.body["text"]).toBe("lja");
+  });
+});
+
+describe("a session with rule tasks", () => {
+  it("sends each answer and opens the rule after a wrong one", async () => {
+    const sent = api({ tasks: [FORM, SORT, ERROR], verdicts: RULED, reread: ["Дом"] });
+    open();
+    await start();
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill("tiene");
+    await button("Проверить").click();
+    const link = page.getByRole("link", { name: "Открыть правило" });
+    await expect.element(link).toHaveAttribute("target", "_blank");
+    await expect
+      .element(link)
+      .toHaveAttribute("href", `/profiles/${PROFILE.id}/textbook/t1#study-e1`);
+
+    await button("Дальше").click();
+    // A placed word goes back by a tap on it.
+    await block("la").click();
+    await block("manta").click();
+    for (const group of ["la", "el", "el", "el"]) await block(group).click();
+    await expect.element(page.getByText("sábana — la")).toBeVisible();
+
+    await button("Дальше").click();
+    await block("gusta").click();
+    await expect.element(page.getByText("Me gustan las películas.")).toBeVisible();
+    await expect.element(link).not.toBeInTheDocument();
+    expect(sent.filter((s) => s.call === "answer").map((s) => s.body)).toMatchObject([
+      { number: 1, text: "tiene" },
+      { number: 2, groups: ["la", "el", "el", "el"] },
+      { number: 3, wrongWord: 1 },
+    ]);
+    // The preparation is asked for once, at the start.
+    expect(sent.filter((s) => s.call === "rules")).toHaveLength(1);
+
+    await button("Дальше").click();
+    await expect.element(page.getByText("Стоит перечитать")).toBeVisible();
+  });
+
+  it("waits for the preparation when there is no task before it", async () => {
+    const sent = api({ tasks: [undefined as unknown as object, FORM] });
+    open();
+    await start();
+    await expect.element(page.getByText("Впишите форму")).toBeVisible();
+    expect(sent.map((s) => s.call)).toEqual(["workouts", "rules", "next", "next"]);
+  });
+
+  it("shows the reason and «Повторить» when no task can be prepared", async () => {
+    const reason = "Не получилось подготовить задания по правилам. Попробуйте ещё раз.";
+    api({ tasks: [], preparation: { reason } });
+    open();
+    await start();
+    await expect.element(page.getByText(reason)).toBeVisible();
+    await expect.element(button("Повторить")).toBeVisible();
+  });
+});
+
+describe("a phone 360 px wide, with rule tasks", () => {
+  it("has no sideways scroll", async () => {
+    await page.viewport(360, 800);
+    const word = "Aufenthaltsgenehmigungsbehörde";
+    api({
+      tasks: [
+        { ...SORT, number: 1, groups: ["der", "die", "das"], words: [word, "Stadt"] },
+        { ...ERROR, number: 2, words: ["Die", word] },
+      ],
+      verdicts: [RULED[0]!, RULED[2]!],
+    });
+    open();
+    await start();
+    await expect.element(block("die")).toBeVisible();
+    phoneFits();
+    await block("die").click();
+    await block("die").click();
+    // «Открыть правило» and «Дальше» stand under the verdict.
+    await expect.element(page.getByRole("link", { name: "Открыть правило" })).toBeVisible();
+    phoneFits();
+
+    await button("Дальше").click();
+    await block(word).click();
+    await expect.element(button("Дальше")).toBeVisible();
+    phoneFits();
   });
 });
 
@@ -573,6 +697,38 @@ describe("pictures", () => {
     await button("Дальше").click();
     await expect.element(page.getByRole("heading", { name: "Готово" })).toBeVisible();
     await matchScreen("trainer-result-phone", undefined, 360);
+  });
+
+  it("of «Разложи по группам» on a phone", async () => {
+    await page.viewport(360, 800);
+    api({ tasks: [{ ...SORT, number: 1 }] });
+    open();
+    await start();
+    await block("la").click();
+    await block("el").click();
+    await parkPointer();
+    await matchScreen("trainer-sort-phone", undefined, 360);
+  });
+
+  it("of a wrong form with «Открыть правило»", async () => {
+    api({ tasks: [FORM], verdicts: RULED });
+    open();
+    await start();
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill("tiene");
+    await button("Проверить").click();
+    await expect.element(page.getByRole("link", { name: "Открыть правило" })).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-form-wrong");
+  });
+
+  it("of a found error", async () => {
+    api({ tasks: [{ ...ERROR, number: 1 }], verdicts: [RULED[2]!] });
+    open();
+    await start();
+    await block("gusta").click();
+    await expect.element(button("Дальше")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-error-right");
   });
 
   const openBreak = async () => {

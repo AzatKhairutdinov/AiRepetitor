@@ -177,7 +177,8 @@ export function StartView({
           </Card>
         ))}
       </div>
-      {ready && <Levels levels={levels} />}
+      {/* A Learner with rules and no words has no levels to show. */}
+      {ready && LEVELS.some((level) => levels[level] > 0) && <Levels levels={levels} />}
     </main>
   );
 }

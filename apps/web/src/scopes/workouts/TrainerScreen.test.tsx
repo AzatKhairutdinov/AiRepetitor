@@ -88,6 +88,13 @@ describe("TrainerScreen", () => {
     expect(out).toContain("Слов мало, это не страшно");
   });
 
+  it("shows no levels to a Learner with rules and no words", () => {
+    const levels = { recognise: 0, build: 0, write: 0 };
+    const out = text(draw({ status: 200, data: { ...TRAINER_START, levels } }));
+    expect(out).toContain("Вспомнить слова");
+    expect(out).not.toContain("Как закрепил");
+  });
+
   it("shows the reason and «Повторить» when the screen cannot be read", () => {
     const out = draw({ status: 404, data: { message: "Профиль не найден" } });
     expect(out).toContain("Не удалось открыть Тренажёр.");
@@ -209,6 +216,89 @@ describe("TaskView", () => {
   });
 });
 
+describe("a task about a rule", () => {
+  const view = (props: Parameters<typeof TaskView>[0]) =>
+    renderToStaticMarkup(<TaskView {...props} />);
+  const base = { script: same, onAnswer: nothing };
+  const sort = {
+    kind: "sort" as const,
+    number: 1,
+    groups: ["el", "la"],
+    words: ["manta", "radiador", "sábana", "dormitorio"],
+  };
+
+  it("asks to write a form, with the word and what the form is for", () => {
+    const out = view({ ...base, task: { kind: "form", number: 1, cue: "tener · yo" } });
+    expect(out).toContain("Впишите форму");
+    expect(text(out)).toContain("|tener · yo|");
+    expect(out).toContain('aria-label="Ваш ответ"');
+    expect(out).toContain(">Проверить<");
+  });
+
+  it("asks to put the words into groups, one word at a time", () => {
+    const out = view({ ...base, task: sort, help: <button>помощь</button> });
+    expect(out).toContain("Разложите по группам");
+    for (const group of sort.groups) expect(out).toContain(`aria-label="${group}"`);
+    expect(out).toContain(">manta<");
+    expect(out).not.toContain("radiador");
+    expect(out).toContain("<button>помощь</button>");
+  });
+
+  it("asks to tap the wrong word, then marks the chosen one", () => {
+    const task = { kind: "error" as const, number: 1, words: ["Me", "gusta", "las", "películas"] };
+    const out = view({ ...base, task });
+    expect(out).toContain("Нажмите на слово с ошибкой");
+    for (const word of task.words) expect(out).toContain(`>${word}</span>`);
+    expect(out).not.toContain("bg-destructive");
+    const after = view({
+      ...base,
+      task,
+      sent: { wrongWord: 1 },
+      verdict: {
+        correct: true,
+        rightAnswers: [{ word: "Me gustan las películas.", translation: "Мне нравятся фильмы." }],
+      },
+    });
+    expect(after).toMatch(/<button[^>]*bg-destructive[^>]*><span[^>]*>gusta</);
+    expect(text(after)).toContain("Me gustan las películas.");
+    expect(text(after)).toContain("Мне нравятся фильмы.");
+  });
+
+  const rule = { entryId: "e1", topicId: "t1" };
+
+  it("says when the rule comes back", () => {
+    const verdict = (correct: boolean) => ({
+      correct,
+      rule,
+      rightAnswers: [{ word: "tengo", translation: "у меня есть" }],
+      again: !correct,
+      days: 3,
+    });
+    const out = (correct: boolean) =>
+      text(renderToStaticMarkup(<Verdict verdict={verdict(correct)} script={same} />));
+    expect(out(true)).toContain("Правило вернётся через 3 дня.");
+    expect(out(false)).toContain("Правильно: tengo — у меня есть");
+    expect(out(false)).toContain("Правило вернётся в конце тренировки и завтра.");
+  });
+
+  it("shows each word with its group, both in the chosen script", () => {
+    const rightAnswers = [
+      { word: "manta", translation: "la" },
+      { word: "radiador", translation: "el" },
+    ];
+    const out = text(
+      renderToStaticMarkup(
+        <Verdict
+          verdict={{ correct: false, rule, rightAnswers }}
+          script={(value) => value.toUpperCase()}
+        />,
+      ),
+    );
+    expect(out).toContain("MANTA — LA");
+    expect(out).toContain("RADIADOR — EL");
+  });
+});
+
 describe("Verdict", () => {
   const show = (correct: boolean, words: string[]) =>
     renderToStaticMarkup(
@@ -272,7 +362,7 @@ describe("ResultView", () => {
     const out = text(
       renderToStaticMarkup(
         <ResultView
-          result={{ minutes: 10, tasks: 14, rightFirst: 12, written: 4, returns: [] }}
+          result={{ minutes: 10, tasks: 14, rightFirst: 12, written: 4, returns: [], reread: [] }}
           onAgain={nothing}
           onLeave={nothing}
         />,
@@ -285,7 +375,7 @@ describe("ResultView", () => {
   });
 
   it("says nothing of written words when no word reached writing", () => {
-    const result = { minutes: 10, tasks: 14, rightFirst: 12, written: 0, returns: [] };
+    const result = { minutes: 10, tasks: 14, rightFirst: 12, written: 0, returns: [], reread: [] };
     const out = renderToStaticMarkup(
       <ResultView result={result} onAgain={nothing} onLeave={nothing} />,
     );
@@ -303,7 +393,7 @@ describe("ResultView", () => {
     const out = text(
       renderToStaticMarkup(
         <ResultView
-          result={{ minutes: 10, tasks: 4, rightFirst: 2, written: 0, returns }}
+          result={{ minutes: 10, tasks: 4, rightFirst: 2, written: 0, returns, reread: [] }}
           onAgain={nothing}
           onLeave={nothing}
         />,
@@ -315,8 +405,29 @@ describe("ResultView", () => {
       expect(out).toContain(`|${part}|`);
   });
 
+  it("lists a rule with its Topic and the Topics to read again", () => {
+    const returns = [
+      { word: "Род существительных", translation: "Дом", days: 1, rule: true },
+      { word: "la manta", translation: "одеяло", days: 1 },
+    ];
+    const out = text(
+      renderToStaticMarkup(
+        <ResultView
+          result={{ minutes: 10, tasks: 4, rightFirst: 2, written: 0, returns, reread: ["Дом"] }}
+          onAgain={nothing}
+          onLeave={nothing}
+        />,
+      ),
+    );
+    expect(out).toContain("|Род существительных|");
+    // The rule is not counted as a word.
+    expect(out).toContain("|1 слово| вернётся завтра.|");
+    expect(out).toContain("|Стоит перечитать|");
+    expect(out).toContain("Две ошибки или больше в теме «Дом» в учебнике.");
+  });
+
   it("uses the Russian forms of the numbers", () => {
-    const rest = { written: 0, returns: [] };
+    const rest = { written: 0, returns: [], reread: [] };
     expect(resultText({ tasks: 1, minutes: 1, rightFirst: 1, ...rest })).toBe(
       "1 задание за 1 минуту. 1 верное с первого раза.",
     );

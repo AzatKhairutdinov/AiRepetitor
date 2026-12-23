@@ -17,6 +17,8 @@ const MINUTE_PRICES: Readonly<Record<string, number>> = {
   tinyasr: 0,
 };
 
+export const tokenPrice = (model: string) => TOKEN_PRICES[model];
+
 /** Cost of one token-priced call in millionths of a dollar. Unknown models cost 0 and are logged. */
 export function costMicroUsd(model: string, inputTokens: number, outputTokens: number): number {
   const price = TOKEN_PRICES[model];

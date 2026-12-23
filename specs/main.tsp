@@ -170,7 +170,7 @@ model WordLevels {
 }
 
 model TrainerStart {
-  /** The words of the Dictionary are enough for at least one task. */
+  /** The words of the Dictionary or the rules of the Textbook can give a task. */
   ready: boolean;
 
   plans: WorkoutPlan[];
@@ -264,6 +264,35 @@ model WriteTask {
   translation: string;
 }
 
+/** «Впиши форму»: the Learner writes one form of a word, by a rule of the Textbook. */
+model FormTask {
+  kind: "form";
+  number: int32;
+
+  // The base word and what the form is for, e.g. «tener · yo».
+  cue: TargetText;
+}
+
+/** «Разложи по группам»: the Learner puts each word into its group, by a rule of the Textbook. */
+model SortTask {
+  kind: "sort";
+  number: int32;
+
+  // The names of the groups.
+  groups: TargetText[];
+
+  words: TargetText[];
+}
+
+/** «Найди ошибку»: a sentence with one wrong word, by a rule of the Textbook. */
+model FindErrorTask {
+  kind: "error";
+  number: int32;
+
+  // The words of the sentence, in order.
+  words: TargetText[];
+}
+
 union WorkoutTask {
   ChoiceTask,
   PairsTask,
@@ -272,6 +301,9 @@ union WorkoutTask {
   GapTask,
   SentenceTask,
   WriteTask,
+  FormTask,
+  SortTask,
+  FindErrorTask,
 }
 
 model NextTaskRequest {
@@ -303,10 +335,17 @@ model AnswerRequest {
 
   /**
    * What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
-   * «Собери предложение».
+   * «Собери предложение», the form of «Впиши форму».
    */
   @maxLength(1000)
   text?: string;
+
+  /** «Разложи по группам»: the group the Learner gave each word, in the order of the words. */
+  groups?: string[];
+
+  /** «Найди ошибку»: the place of the word the Learner chose, from 0. */
+  @minValue(0)
+  wrongWord?: int32;
 
   /** The Learner pressed «Показать ответ». The task counts as a mistake. */
   showAnswer?: boolean;
@@ -346,18 +385,29 @@ model AnswerVerdict {
   correct: boolean;
 
   /**
-   * The words of the task with their right translations; for «Собери предложение», the sentence.
+   * The words of the task with their right translations; for «Собери предложение», the sentence. For
+   * «Впиши форму», the form; for «Найди ошибку», the right sentence; for «Разложи по группам», each
+   * word with its group as the translation.
    */
   rightAnswers: RightAnswer[];
+
+  /** The rule of the task; absent for a task about words. */
+  rule?: TaskRule;
 
   /** Why the answer is wrong. */
   explanation?: Note[];
 
-  /** The words with a mistake come back at the end of the session. */
+  /** The words or the rule with a mistake come back at the end of the session. */
   again?: boolean;
 
-  /** In how many days the words of the task come back, when they all come back on one day. */
+  /** In how many days the words or the rule of the task come back, when it is one day for all. */
   days?: int32;
+}
+
+/** A rule of the Textbook: one Entry and its Topic, so that «Открыть правило» can show it. */
+model TaskRule {
+  entryId: string;
+  topicId: string;
 }
 
 model WorkoutResult {
@@ -373,11 +423,17 @@ model WorkoutResult {
   /** The words that reached the writing level in this session. */
   written: int32;
 
-  /** «Что вернётся»: each word of the session once, the one that comes back first at the start. */
+  /**
+   * «Что вернётся»: each word and each rule of the session once, the one that comes back first at the
+   * start.
+   */
   returns: ReturningWord[];
+
+  /** «Стоит перечитать»: the Topics of the Textbook with two mistakes or more in this session. */
+  reread: string[];
 }
 
-/** A word of a session and when it comes back. */
+/** A word or a rule of a session and when it comes back. A rule has its title and its Topic. */
 model ReturningWord {
   // With its article, if it has one.
   word: TargetText;
@@ -386,6 +442,15 @@ model ReturningWord {
 
   /** 0 is today, 1 is tomorrow. */
   days: int32;
+
+  /** True for a rule; absent for a word. */
+  rule?: boolean;
+}
+
+/** What the preparation of the rule tasks gave. */
+model Preparation {
+  /** Why the session has no task at all; absent when it has one. */
+  reason?: string;
 }
 
 /** Each operation reads only a Profile of the signed-in Learner. */
@@ -394,13 +459,24 @@ interface Trainer {
   @get
   getStart(@path profileId: string): TrainerStart | UnauthorizedError | NotFoundError;
 
-  /** Starts a session with words of the Dictionary of the Profile. */
+  /** Starts a session with words of the Dictionary and rules of the Textbook of the Profile. */
   @route("/workouts")
   @post
   startWorkout(@path profileId: string, @body body: StartWorkoutRequest): {
     @statusCode _: 201;
     @body body: Workout;
   } | UnauthorizedError | NotFoundError | ConflictError;
+
+  /**
+   * Prepares the rule tasks of the session: the stored ones are used again, the model writes and
+   * checks the missing ones. The browser sends it once at the start and does not wait for it.
+   */
+  @route("/workouts/{workoutId}/rules")
+  @post
+  prepareRules(
+    @path profileId: string,
+    @path workoutId: string,
+  ): Preparation | UnauthorizedError | NotFoundError;
 
   /** The task the Learner does now. A task stays the same until it has an answer. */
   @route("/workouts/{workoutId}/next")
@@ -1249,7 +1325,8 @@ op teamSaveStandards(@body body: SaveStandardsRequest):
 op teamGetTextbookEdit(@path materialId: string): TextbookEdit | UnauthorizedError | ForbiddenError | NotFoundError;
 
 /**
- * Work on a Material that calls a model (Processing or its Chat); every call is recorded under one of these.
+ * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
+ * (writeRuleTasks, reviewRuleTasks). Every call is recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -1268,6 +1345,8 @@ union ModelStep {
   "vision",
   "keyPhrases",
   "moveWords",
+  "writeRuleTasks",
+  "reviewRuleTasks",
 }
 
 /** Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts. */

@@ -10,7 +10,7 @@ import type {
   WorkoutTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 
-export type Answer = Pick<AnswerRequest, "choice" | "pairs" | "isTrue" | "text" | "showAnswer">;
+export type Answer = Omit<AnswerRequest, "number" | "activeSeconds">;
 
 export interface TaskProps<T extends WorkoutTask = WorkoutTask> {
   task: T;
