@@ -2,6 +2,7 @@
 // lines. For a task about words code builds them from the data of «Словарь», so no model is called.
 // A hint does not give the whole answer.
 import type { AnswerRequest, Note } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { partOf } from "./parts.ts";
 import { type BuiltTask, type Word, lettersOf, plain, tokens } from "./tasks.ts";
 
 const firstLetter = (word: string, language: string): Note => ({
@@ -70,14 +71,26 @@ function written(
   return other ? means(other.translation, other.word) : { text: "Проверьте буквы." };
 }
 
+/** The words that had to change and that a part of a sentence does not have. */
+function leftOut(
+  { task, accept = [] }: BuiltTask,
+  { text = "", showAnswer }: AnswerRequest,
+  language: string,
+): Note[] {
+  if (task.kind !== "change" || showAnswer) return [];
+  const { missing = [] } = partOf(task.sentence, accept, text, language) ?? {};
+  return missing.length > 0 ? [{ text: "Не хватает:", target: missing.join(", ") }] : [];
+}
+
 /** Why an answer is wrong: one line or more. `words` are the words of the Dictionary. */
 export function explanation(
-  { task, wordIds, right, shown, accept = [], rule }: BuiltTask,
+  built: BuiltTask,
   answer: AnswerRequest,
   words: readonly Word[],
   language: string,
 ): Note[] {
-  if (rule) return [{ text: rule.explanation }];
+  const { task, wordIds, right, shown, accept = [], rule } = built;
+  if (rule) return [...leftOut(built, answer, language), { text: rule.explanation }];
   const word = words.find((w) => w.id === wordIds[0]);
   const again: Note = { text: "Прочитайте слово и перевод ещё раз." };
   if (answer.showAnswer)
@@ -111,7 +124,7 @@ export function explanation(
     return [extra ? { text: "Лишнее слово:", target: extra } : { text: "Проверьте порядок слов." }];
   }
   if (task.kind === "write") return [written(word, answer.text ?? "", words, language)];
-  const built = plain(answer.text ?? "", language);
-  const other = words.find((w) => plain(w.bare, language) === built);
+  const spelled = plain(answer.text ?? "", language);
+  const other = words.find((w) => plain(w.bare, language) === spelled);
   return [other ? means(other.translation, other.word) : { text: "Проверьте буквы и их порядок." }];
 }
