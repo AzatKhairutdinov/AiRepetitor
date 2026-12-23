@@ -135,11 +135,49 @@ export async function getDictionary(
 /** The words of a text in a row, to find a phrase in it word for word. */
 const phrase = (s: string) => ` ${words(s.normalize("NFC")).join(" ").toLowerCase()} `;
 
+/**
+ * Where a sentence of the Digest text ends: at its marks, and between the fields that the text puts
+ * in one line (a phrase and its Russian, a mistake and its correction, the cells of a row).
+ */
+const SENTENCE_END = /[.!?…]| [—→|] /;
+
+/** The example is the sentence without one run of words between its start and its end. */
+function shortens(example: readonly string[], sentence: readonly string[]): boolean {
+  if (example.length < 2 || example.length >= sentence.length) return false;
+  let start = 0;
+  while (start < example.length && example[start] === sentence[start]) start++;
+  let end = 0;
+  while (end < example.length && example.at(-1 - end) === sentence.at(-1 - end)) end++;
+  return start > 0 && end > 0 && start + end >= example.length;
+}
+
+/**
+ * Finds how the Digest has an example: `whole`, as an unbroken piece of a line, or `shortened`, as
+ * one of its sentences with the middle left out. Null when it has neither.
+ */
+function exampleFinder(digest: Digest): (example: string) => "whole" | "shortened" | null {
+  // Stars mark the changing part of a table cell, inside a word.
+  const lines = digestText(digest).replaceAll("*", "").split("\n");
+  const whole = lines.map(phrase);
+  const sentences = lines.flatMap((line) => line.split(SENTENCE_END)).map((s) => words(phrase(s)));
+  return (example) => {
+    const wanted = phrase(example);
+    if (whole.some((line) => line.includes(wanted))) return "whole";
+    return sentences.some((s) => shortens(words(wanted), s)) ? "shortened" : null;
+  };
+}
+
+/** The word examples of an edit that leave out the middle of a sentence of the Digest. */
+export function shortenedExamples(edit: TextbookEdit, digest: Digest): string[] {
+  const find = exampleFinder(digest);
+  const examples = dictionaryWordsOf(edit).flatMap((w) => w.example ?? []);
+  return [...new Set(examples)].filter((example) => find(example) === "shortened");
+}
+
 /** Code Check violations of the words of an edit in Russian; empty when they pass. */
 export function wordViolations(edit: TextbookEdit, digest: Digest): string[] {
   const v: string[] = [];
-  // Stars mark the changing part of a table cell, inside a word.
-  const lines = digestText(digest).replaceAll("*", "").split("\n").map(phrase);
+  const find = exampleFinder(digest);
   const seen = new Set<string>();
   for (const item of dictionaryWordsOf(edit)) {
     const word = bareWord(item.word, item.article);
@@ -150,8 +188,7 @@ export function wordViolations(edit: TextbookEdit, digest: Digest): string[] {
     if (word && seen.has(folded(word)))
       v.push(`Слово ${name} названо для Словаря дважды: оставьте одну запись.`);
     seen.add(folded(word));
-    const example = phrase(item.example ?? "");
-    if (example.trim() && !lines.some((line) => line.includes(example)))
+    if (item.example && words(item.example).length && !find(item.example))
       v.push(
         `Пример слова ${name} не стоит дословно в Конспекте: «${item.example}». Возьмите фразу из Конспекта или уберите пример.`,
       );
