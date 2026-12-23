@@ -154,8 +154,7 @@ afterAll(() => {
 /** Runs the job as the Workflow does, each step once. */
 const run = () =>
   writeWordHelp(env, {
-    do: ((_name: string, a: unknown, b?: () => unknown) =>
-      (b ?? (a as () => unknown))()) as never,
+    do: ((_name: string, a: unknown, b?: () => unknown) => (b ?? (a as () => unknown))()) as never,
   });
 
 const EXAMPLE = "La manta es muy suave.";
@@ -166,7 +165,9 @@ async function learner() {
   const id = crypto.randomUUID();
   const [userId, profileId, materialId, topicId] = [`${id}-u`, `${id}-p`, `${id}-m`, `${id}-t`];
   const [manta, sabana] = [`${id}-1`, `${id}-2`];
-  await db().insert(user).values({ id: userId, name: "Ученик", email: `${id}@example.com` });
+  await db()
+    .insert(user)
+    .values({ id: userId, name: "Ученик", email: `${id}@example.com` });
   await db().insert(profile).values({ id: profileId, userId, language: "es" });
   await db().insert(material).values({ id: materialId, profileId, status: "ready" });
   await db().insert(dictionaryTopic).values({ id: topicId, profileId, title: "Дом", position: 0 });

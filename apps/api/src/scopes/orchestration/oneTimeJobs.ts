@@ -23,9 +23,7 @@ async function isAlive(run: WorkflowInstance): Promise<boolean> {
 async function startOneTimeJobs(env: Env): Promise<void> {
   if (lastRun && (await isAlive(lastRun))) return;
   const work =
-    (await hasOldLessons(env)) ||
-    (await hasOldVocabulary(env)) ||
-    (await hasWordsWithoutHelp(env));
+    (await hasOldLessons(env)) || (await hasOldVocabulary(env)) || (await hasWordsWithoutHelp(env));
   if (!work) return;
   lastRun = await env.ONE_TIME_JOBS.create();
 }
