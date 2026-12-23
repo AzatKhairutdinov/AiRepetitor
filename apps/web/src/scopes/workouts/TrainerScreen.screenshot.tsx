@@ -88,6 +88,7 @@ function api({
   verdicts = VERDICTS,
   failures = {} as Record<string, number>,
   returns = RETURNS,
+  minutes = 10,
 } = {}) {
   const sent: { call: string; body: Record<string, unknown> }[] = [];
   let given = 0;
@@ -101,7 +102,7 @@ function api({
       failures[call]--;
       return reply(500, {});
     }
-    if (call === "workouts") return reply(201, { id: "w1", minutes: 10 });
+    if (call === "workouts") return reply(201, { id: "w1", minutes });
     if (call === "next") return reply(200, { task: tasks[given++] });
     if (call === "hint") return reply(200, HINT);
     if (call === "answer") return reply(200, verdicts[checked++]!);
@@ -117,6 +118,16 @@ const start = () => button(/^10 минут/).click();
 /** A letter or a word of a task, by its whole name. */
 const block = (name: string) => page.getByRole("button", { name, exact: true });
 const phoneFits = () => expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+/** A session whose clock moves only by `pass`, with its first task on the screen. */
+async function timed(minutes: number, tasks: object[]) {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+  const sent = api({ minutes, tasks });
+  open();
+  await button(new RegExp(`^${minutes} минут`)).click();
+  await expect.element(page.getByText("Выберите перевод")).toBeVisible();
+  return sent;
+}
+const pass = (minutes: number) => void vi.advanceTimersByTime(minutes * 60_000);
 
 describe("a session", () => {
   it("gives a task, checks the answer, goes on and shows the result", async () => {
@@ -352,6 +363,45 @@ describe("a phone 360 px wide, with long words to build and write", () => {
   });
 });
 
+describe("the break of a session", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it("comes once in 60 minutes, after the current task, and its time does not count", async () => {
+    await page.viewport(360, 800);
+    const sent = await timed(60, [CHOICE, PAIRS, WRITE]);
+    pass(30);
+    // The task on the screen stays until the Learner goes on.
+    await expect.element(page.getByText("30 из 60 мин")).toBeVisible();
+    await button(/^простыня/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByRole("heading", { name: "Перерыв" })).toBeVisible();
+    phoneFits();
+
+    pass(10);
+    await button("Продолжить").click();
+    await expect.element(page.getByText("Найдите пары")).toBeVisible();
+    for (const name of [/^la manta/, /^одеяло/, /^la sábana/, /^простыня/]) {
+      await button(name).click();
+    }
+    await button(/^la almohada/).click();
+    await button(/^подушка/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByText("Напишите слово")).toBeVisible();
+    // The ten minutes of the break are not in the time the server gets.
+    expect(sent.filter((s) => s.call === "next").map((s) => s.body["activeSeconds"])).toEqual([
+      0, 1800, 1800,
+    ]);
+  });
+
+  it.each([10, 30])("does not come in a session of %i minutes", async (minutes) => {
+    await timed(minutes, [CHOICE, PAIRS]);
+    pass(minutes - 1);
+    await button(/^простыня/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByText("Найдите пары")).toBeVisible();
+  });
+});
+
 describe("the layout of the start screen", () => {
   /** Where the elements of the bar of the words start, from the left. */
   const lefts = (selector: string) =>
@@ -523,5 +573,25 @@ describe("pictures", () => {
     await button("Дальше").click();
     await expect.element(page.getByRole("heading", { name: "Готово" })).toBeVisible();
     await matchScreen("trainer-result-phone", undefined, 360);
+  });
+
+  const openBreak = async () => {
+    await timed(60, [CHOICE]);
+    pass(30);
+    await button(/^простыня/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByRole("heading", { name: "Перерыв" })).toBeVisible();
+    await parkPointer();
+  };
+
+  it("of the break", async () => {
+    await openBreak();
+    await matchScreen("trainer-break");
+  });
+
+  it("of the break on a phone", async () => {
+    await page.viewport(360, 800);
+    await openBreak();
+    await matchScreen("trainer-break-phone", undefined, 360);
   });
 });

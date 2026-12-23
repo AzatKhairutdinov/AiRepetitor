@@ -47,7 +47,7 @@ export interface BuiltTask {
   levels: Level[];
 }
 
-/** One word of one answered task of the session. */
+/** One word of one answered task of the session. A list of them has the order of the session. */
 export interface Asked {
   wordId: string;
   exercise: Exercise;
@@ -59,7 +59,7 @@ const BUILD: readonly Exercise[] = ["letters", "gap", "sentence"];
 const WRITE: readonly Exercise[] = ["write"];
 /**
  * The exercises a step gives, the first group first. A later group fills the time when the words have
- * nothing for an earlier one.
+ * nothing for an earlier one, and gives a word that comes back another exercise.
  */
 const GROUPS: Record<Step, readonly (readonly Exercise[])[]> = {
   recallWords: [CHOOSE, ["letters", "gap"], WRITE],
@@ -281,25 +281,33 @@ const MAKERS: Record<Exercise, (draft: Draft) => BuiltTask | null> = {
 };
 
 /**
- * The task of one group of exercises. It takes the word the group asked about the fewest times, and
- * of those the word the session met first, so a few words go through the steps one after another.
- * For that word it takes another exercise than before, when there is one. With `only`, the task is
- * about that word alone.
+ * The task of the first group of `groups` that fits. It takes the word the group asked about the
+ * fewest times, and of those the word the session met first, so a few words go through the steps one
+ * after another. «Напиши слово» counts in each group: a word takes it when the group has no other
+ * exercise for it. The word gets another exercise than the last time: of this group, else of a later
+ * one, else the same again. With `only`, the task is about that word alone.
  */
 function groupTask(
-  group: readonly Exercise[],
+  groups: readonly (readonly Exercise[])[],
   draft: Omit<Draft, "target">,
   asked: readonly Asked[],
   lastIds: ReadonlySet<string>,
   fits: (task: BuiltTask) => boolean,
   only?: string,
 ): BuiltTask | null {
+  const group = groups[0]!;
+  const later = groups.slice(1);
   const counts = new Map<string, number>();
   const first = new Map<string, number>();
+  // The exercise each word had the last time.
+  const had = new Map<string, Exercise>();
   asked.forEach((a, i) => {
     if (!first.has(a.wordId)) first.set(a.wordId, i);
-    if (group.includes(a.exercise)) counts.set(a.wordId, (counts.get(a.wordId) ?? 0) + 1);
+    if (group.includes(a.exercise) || a.exercise === "write")
+      counts.set(a.wordId, (counts.get(a.wordId) ?? 0) + 1);
+    had.set(a.wordId, a.exercise);
   });
+  const fresh = (t: BuiltTask) => t.wordIds.every((id) => had.get(id) !== t.task.kind);
   const rank = (w: Ready) =>
     [Number(lastIds.has(w.id)), counts.get(w.id) ?? 0, first.get(w.id) ?? asked.length] as const;
   // The sort is stable: words of the same rank keep their order.
@@ -316,26 +324,30 @@ function groupTask(
         times((a) => a.exercise === exercise && a.wordId === target.id),
         times((a) => a.exercise === exercise),
       ] as const;
-    const exercises = group
-      .filter((e) => target.level !== "write" || !CHOOSE.includes(e))
-      // «Найди пары» asks about other words too.
-      .filter((e) => !only || e !== "pairs")
-      .sort((a, b) => {
-        const [aWord, aAll] = used(a);
-        const [bWord, bAll] = used(b);
-        return aWord - bWord || aAll - bAll;
-      });
-    for (const exercise of exercises) {
-      const task = MAKERS[exercise]({ ...draft, target });
-      if (task && fits(task)) return task;
-    }
+    /** The tasks about the word that fit, the least used exercise first. */
+    const tasksOf = (exercises: readonly Exercise[]) =>
+      exercises
+        .filter((e) => target.level !== "write" || !CHOOSE.includes(e))
+        // «Найди пары» asks about other words too.
+        .filter((e) => !only || e !== "pairs")
+        .sort((a, b) => {
+          const [aWord, aAll] = used(a);
+          const [bWord, bAll] = used(b);
+          return aWord - bWord || aAll - bAll;
+        })
+        .flatMap((exercise) => MAKERS[exercise]({ ...draft, target }) ?? [])
+        .filter(fits);
+    const own = tasksOf(group);
+    if (own.length > 0) return own.find(fresh) ?? later.flatMap(tasksOf).find(fresh) ?? own[0]!;
   }
   return null;
 }
 
 /**
  * The next task of a step, or null when there is no word. The words come again until the time ends.
- * The same task comes twice in a row only when the words give no other.
+ * A word is not in two tasks in a row, and the same wording is not either. A word that comes back
+ * gets another exercise than the last time. Each of these gives way only when the words give nothing
+ * else.
  */
 export function buildTask({
   words,
@@ -349,6 +361,7 @@ export function buildTask({
 }: {
   /** The words of the Dictionary, the one to take first at the start. */
   words: readonly Word[];
+  /** The words of the answered tasks. */
   asked: readonly Asked[];
   /** The task just answered. */
   previous?: Pick<BuiltTask, "task" | "wordIds">;
@@ -368,16 +381,16 @@ export function buildTask({
     .sort((a, b) => (counts.get(a.id) ?? 0) - (counts.get(b.id) ?? 0));
   const lastIds = new Set(previous?.wordIds);
   const last = previous && wording(previous);
-  for (const repeat of [false, true]) {
-    for (const group of GROUPS[step]) {
-      const task = groupTask(
-        group,
-        { number, queue, language, random },
-        asked,
-        lastIds,
-        (t) => repeat || wording(t) !== last,
-        only,
-      );
+  // What a task must give, the most first. The next one is for words that cannot give it.
+  const wanted: ((t: BuiltTask) => boolean)[] = [
+    (t) => t.wordIds.every((id) => !lastIds.has(id)),
+    (t) => wording(t) !== last,
+    () => true,
+  ];
+  for (const fits of wanted) {
+    for (const i of GROUPS[step].keys()) {
+      const draft = { number, queue, language, random };
+      const task = groupTask(GROUPS[step].slice(i), draft, asked, lastIds, fits, only);
       if (task) return task;
     }
   }

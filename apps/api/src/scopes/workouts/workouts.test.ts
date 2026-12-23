@@ -244,6 +244,25 @@ describe("«Тренажёр»", () => {
     expect((await result()).minutes).toBe(10);
   });
 
+  it.each([1, 3])("fills the chosen time with %i words, each repeat another way", async (count) => {
+    const { next, verdict, result } = await session(SPANISH.slice(0, count));
+    const had = new Map<string, string>();
+    let tasks = 0;
+    // A task every 20 seconds, through the 9 minutes for tasks.
+    for (let seconds = 0; seconds < 540; seconds += 20, tasks++) {
+      const task = (await next(seconds))!;
+      // So the same task never comes twice in a row.
+      for (const word of wordsOf(task)) {
+        expect(task.kind).not.toBe(had.get(word));
+        had.set(word, task.kind);
+      }
+      expect((await verdict(answerTo(task, seconds))).correct).toBe(true);
+    }
+    expect(had.size).toBe(count);
+    expect(await next(540)).toBeUndefined();
+    expect(await result()).toMatchObject({ minutes: 10, tasks });
+  });
+
   it("moves a word one level up with each right answer, until the Learner writes it", async () => {
     const { next, answer, verdict, result, start } = await session();
     const wrong = (await next(0))!;
@@ -265,7 +284,7 @@ describe("«Тренажёр»", () => {
     expect((await start()).levels).toEqual({ recognise: 0, build: 0, write: 4 });
     expect((await result()).written).toBe(4);
     // No word is left for a choice exercise.
-    expect((await next(0))!.kind).toBe("letters");
+    expect(CHOOSE).not.toContain((await next(0))!.kind);
   });
 
   it("builds a sentence with the Russian of the same phrase in the Textbook", async () => {
