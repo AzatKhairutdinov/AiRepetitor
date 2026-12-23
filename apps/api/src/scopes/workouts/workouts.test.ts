@@ -350,15 +350,15 @@ describe("«Тренажёр»", () => {
       });
 
     // One word: «Слово из букв» and «Собери предложение» take turns.
-    const letters = (await next(200))!;
+    const letters = (await next(150))!;
     expect(letters.kind).toBe("letters");
-    await verdict({ number: letters.number, activeSeconds: 200, text: "manta" });
-    const task = (await next(201))!;
+    await verdict({ number: letters.number, activeSeconds: 150, text: "manta" });
+    const task = (await next(151))!;
     expect(task).toMatchObject({ kind: "sentence", translation: "Одеяло очень мягкое." });
     expect(
       await verdict({
         number: task.number,
-        activeSeconds: 202,
+        activeSeconds: 152,
         text: "la manta  es MUY suave",
       }),
     ).toEqual({
