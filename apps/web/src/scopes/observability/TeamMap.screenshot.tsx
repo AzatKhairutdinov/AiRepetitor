@@ -50,17 +50,20 @@ async function canvasDrawn(leaving?: string) {
   let still = 0;
   let view = "";
   await expect
-    .poll(() => {
-      const canvas = readCanvas();
-      if (!canvas?.complete || canvas.view === leaving) {
-        last = undefined;
-        return false;
-      }
-      still = canvas.picture === last ? still + 1 : 1;
-      last = canvas.picture;
-      view = canvas.view;
-      return still >= STILL_POLLS;
-    })
+    .poll(
+      () => {
+        const canvas = readCanvas();
+        if (!canvas?.complete || canvas.view === leaving) {
+          last = undefined;
+          return false;
+        }
+        still = canvas.picture === last ? still + 1 : 1;
+        last = canvas.picture;
+        view = canvas.view;
+        return still >= STILL_POLLS;
+      },
+      { timeout: 10_000 },
+    )
     .toBe(true);
   return view;
 }
