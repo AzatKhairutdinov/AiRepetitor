@@ -2,7 +2,7 @@
 // The models that write and check the rule tasks and the new sentences, and that judge written
 // answers, are faked.
 import { env as workerEnv } from "cloudflare:workers";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -23,13 +23,17 @@ import { cheapPasswordHash } from "../../auth.testing.ts";
 import {
   dictionaryTopic,
   dictionaryWord,
+  dictionaryWordSource,
+  material,
   profile,
   ruleProgress,
   ruleTask,
   textbookEntry,
+  textbookEntrySource,
   textbookTopic,
   wordProgress,
   wordTask,
+  workout,
   workoutAnswer,
   workoutModelCall,
 } from "../../db/schema.ts";
@@ -134,6 +138,26 @@ async function addWords(
     await db()
       .insert(dictionaryWord)
       .values({ id: crypto.randomUUID(), profileId, topicId, wordKey: w.word, ...w });
+}
+
+/** A Material uploaded this many days from today, with its words and rules. */
+async function addLesson(
+  profileId: string,
+  day: number,
+  { words = [], rules = [] }: { words?: string[]; rules?: string[] },
+) {
+  const materialId = crypto.randomUUID();
+  await db()
+    .insert(material)
+    .values({ id: materialId, profileId, status: "digestReady", createdAt: inDays(day) });
+  const rows = await db()
+    .select({ wordId: dictionaryWord.id })
+    .from(dictionaryWord)
+    .where(and(eq(dictionaryWord.profileId, profileId), inArray(dictionaryWord.word, words)));
+  for (const { wordId } of rows)
+    await db().insert(dictionaryWordSource).values({ wordId, materialId });
+  for (const entryId of rules)
+    await db().insert(textbookEntrySource).values({ entryId, materialId });
 }
 
 /** A Learner with a Profile, its words and a started session of 10 minutes. */
@@ -646,6 +670,75 @@ describe("«Тренажёр»", () => {
   });
 });
 
+// --- The last lesson -----------------------------------------------------------------------------
+
+describe("the words of a 60-minute session", () => {
+  /**
+   * A Learner with four words. The last session had «edredón» wrong and then right, «sábana» has a
+   * wrong last answer, and the other two are new.
+   */
+  async function learner() {
+    const first = await session([SPANISH[2]!]);
+    await first.verdict(answerTo((await first.next(0))!, 0, false));
+    await first.verdict(answerTo((await first.next(540))!, 540));
+    await addWords(first.profileId, [SPANISH[0]!, SPANISH[1]!, SPANISH[3]!]);
+    await setProgress(first.profileId, "sábana", {
+      level: "recognise",
+      mistakes: 1,
+      dueAt: inDays(1),
+    });
+    return first;
+  }
+
+  /** The words in the order «Напиши слово» asks for them, at this second of the session. */
+  async function writingOrder(
+    { next, verdict }: Awaited<ReturnType<typeof newSession>>,
+    seconds: number,
+  ) {
+    const words: string[] = [];
+    for (let i = 0; i < SPANISH.length; i++) {
+      const task = (await next(seconds))!;
+      expect(task.kind).toBe("write");
+      words.push(bareIn(task));
+      await verdict(answerTo(task, seconds));
+    }
+    return words;
+  }
+
+  it("takes the last lesson first, then the hard earlier words, then the others", async () => {
+    const first = await learner();
+    // The upload time decides, and a Material with no words is no last lesson.
+    await addLesson(first.profileId, -1, { words: ["almohada"] });
+    await addLesson(first.profileId, -2, { words: SPANISH.map((w) => w.word) });
+    await addLesson(first.profileId, 0, {});
+    expect(await writingOrder(await newSession(first, 60), 2000)).toEqual([
+      "almohada",
+      "sábana",
+      "edredón",
+      "manta",
+    ]);
+  });
+
+  it.each([
+    ["a 10-minute session", 10, 400, ["manta"]],
+    ["a 60-minute session with no lesson", 60, 2000, []],
+  ] as const)("takes the words as before in %s", async (_, minutes, seconds, words) => {
+    const first = await learner();
+    await addLesson(first.profileId, -1, { words: [...words] });
+    // «edredón» is the one word that is not new and not due.
+    expect((await writingOrder(await newSession(first, minutes), seconds))[3]).toBe("edredón");
+  });
+
+  it("gives a word of the last lesson that the Learner writes in the first step", async () => {
+    const first = await session();
+    await setProgress(first.profileId, "manta", { level: "write" });
+    await addLesson(first.profileId, -1, { words: ["manta"] });
+    const task = (await (await newSession(first, 60)).next(0))!;
+    expect(task.kind).toBe("letters");
+    expect(bareIn(task)).toBe("manta");
+  });
+});
+
 // --- Rule tasks ----------------------------------------------------------------------------------
 
 /** Two rules of one topic of «Учебник». */
@@ -952,6 +1045,52 @@ describe("«Потренировать правило»", () => {
     await (await newSession(learner)).prepare();
     // 9 minutes of rules: one rule for each 3 minutes.
     expect(rulesAsked()).toHaveLength(3);
+  });
+
+  /** A Learner with words and three rules. «Два» had an answer before and is due. */
+  async function dueRuleLearner() {
+    tasksFor(() => 1);
+    const learner = await ruleLearner({ rules: titled("Один", "Два", "Три") });
+    const workoutId = crypto.randomUUID();
+    const entryId = learner.ids[1]!;
+    await db()
+      .insert(workout)
+      .values({ id: workoutId, profileId: learner.profileId, minutes: 10, createdAt: inDays(-1) });
+    await db().insert(workoutAnswer).values({
+      id: crypto.randomUUID(),
+      workoutId,
+      entryId,
+      taskNo: 1,
+      exercise: "form",
+      correct: true,
+      hintUsed: false,
+    });
+    await db()
+      .insert(ruleProgress)
+      .values({ entryId, intervalStep: 1, dueAt: inDays(-1) });
+    return learner;
+  }
+
+  it("takes the rules of the last lesson first in a 60-minute session, then the due ones", async () => {
+    const learner = await dueRuleLearner();
+    await addLesson(learner.profileId, -1, { words: ["manta"], rules: [learner.ids[2]!] });
+    const s = await newSession(learner, 60);
+    await s.prepare();
+    expect(rulesAsked()).toEqual(["Три", "Два", "Один"]);
+    // The word steps take 33 minutes.
+    const task = (await s.next(33 * 60))!;
+    expect((await s.verdict(ruleAnswer(task, 33 * 60))).rule!.entryId).toBe(learner.ids[2]);
+  });
+
+  it.each([
+    ["a 10-minute session", 10, true],
+    ["a 60-minute session whose last lesson has no rules", 60, false],
+  ] as const)("takes the rules as before in %s", async (_, minutes, hasRules) => {
+    const learner = await dueRuleLearner();
+    const rules = hasRules ? [learner.ids[2]!] : [];
+    await addLesson(learner.profileId, -1, { words: ["manta"], rules });
+    await (await newSession(learner, minutes)).prepare();
+    expect(rulesAsked()[0]).toBe("Два");
   });
 
   it("does not keep a task that fails a code check or the review", async () => {
