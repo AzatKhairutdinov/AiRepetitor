@@ -188,6 +188,7 @@ async function sendOneFile({ removedElsewhere = false } = {}) {
     // The window reads the list again after it changes a Material.
     if (init?.method === "GET") return Promise.resolve(Response.json({ items: lessons }));
     if (String(url).endsWith("/uploaded")) {
+      lessons = [];
       return Promise.resolve(Response.json({ message: "Не найдено" }, { status: 404 }));
     }
     if (init?.method === "POST") {
