@@ -1216,6 +1216,11 @@ components:
             «Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for
             «Разложи по группам», each word with its group as the translation. Empty when nothing checked the
             answer.
+        part:
+          type: boolean
+          description: |-
+            «Измени предложение»: the answer is right and was only a part of the sentence in
+            `rightAnswers`.
         reason:
           type: string
           description: |-

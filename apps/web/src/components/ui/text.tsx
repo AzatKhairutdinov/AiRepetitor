@@ -9,6 +9,8 @@ const textVariants = cva("m-0", {
       body: "text-base text-foreground",
       small: "text-sm text-foreground",
       muted: "text-sm text-muted-foreground",
+      // A short line under a field that stays on one line on a phone.
+      caption: "text-xs text-muted-foreground",
       title: "text-2xl font-bold tracking-tight text-foreground",
       heading: "text-xl font-bold tracking-tight text-foreground",
       subheading: "text-lg font-bold tracking-tight text-foreground",

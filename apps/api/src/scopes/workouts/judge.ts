@@ -10,6 +10,7 @@ import { SessionLimitReached, ask, fill } from "../digest/index.ts";
 import { sessionPays } from "../economy/index.ts";
 import { currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
+import { changedWords } from "./parts.ts";
 import type { BuiltTask } from "./tasks.ts";
 
 /** Room for one judgement, the reasoning of the model included. */
@@ -37,8 +38,14 @@ export async function sessionCanJudge(env: Env, workoutId: string, language: str
   });
 }
 
+/** The words that must change in «Измени предложение», those of each right answer. */
+function mustChange(sentence: string, accept: readonly string[], language: string): string[] {
+  const each = accept.map((a) => changedWords(sentence, a, language).join(" ")).filter(Boolean);
+  return each.length > 0 ? [`Должны измениться слова: ${[...new Set(each)].join(" / ")}`] : [];
+}
+
 /** The task, its right answers and the answer of the Learner, for the model. */
-function request({ task, shown, accept = [] }: BuiltTask, text: string): string {
+function request({ task, shown, accept = [] }: BuiltTask, text: string, language: string): string {
   return [
     ...(task.kind === "change"
       ? [
@@ -46,6 +53,7 @@ function request({ task, shown, accept = [] }: BuiltTask, text: string): string 
           `Предложение: ${task.sentence}`,
           `Что изменить: ${task.change}`,
           `Верные ответы: ${accept.join(" / ")}`,
+          ...mustChange(task.sentence, accept, language),
         ]
       : [
           "Задание «Напиши слово».",
@@ -77,7 +85,7 @@ export async function judgeAnswer(
       "judgeAnswer",
       [
         { role: "system", content: system },
-        { role: "user", content: request(task, text) },
+        { role: "user", content: request(task, text, language) },
       ],
       { json: judged.responseFormat(), temperature: 0, timeoutMs: JUDGE_TIMEOUT_MS },
     );

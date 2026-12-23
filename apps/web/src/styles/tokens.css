@@ -3,8 +3,9 @@
  * coloured spots, see-through glass panels and opaque sheets, with the blue of the logo as --brand.
  * The branch, status and owner colours keep their hue and meaning. Dark values keep each hue and change
  * the brightness. Text keeps a contrast of 4.5 or more (WCAG AA); tokens.test.ts checks the dark
- * scheme, the spots and the glass. Dark applies only when the device asks for it, on screen: paper
- * stays light.
+ * scheme, the spots and the glass. Dark applies when the page root has the mark data-theme="dark",
+ * on screen: paper stays light. The mark follows the choice of the Learner, or the device while
+ * there is none (index.html, shared/theme.ts).
  *
  * Tailwind here has no base reset (preflight), so importing it changes no screen. Only the theme
  * and the utilities load.
@@ -17,8 +18,14 @@
 /* The diagram of TeamFlows. It sits in its own layer below the utilities, so a class on a node wins. */
 @import "@xyflow/react/dist/style.css";
 
-/* `dark:` follows the device, like the tokens below. There is no `.dark` class and no switch. */
-@custom-variant dark (@media screen and (prefers-color-scheme: dark));
+/* `dark:` follows the `data-theme` mark, like the tokens below. There is no `.dark` class. */
+@custom-variant dark {
+  @media screen {
+    &:where([data-theme="dark"], [data-theme="dark"] *) {
+      @slot;
+    }
+  }
+}
 
 :root {
   --surface: oklch(0.95 0.011 252.1);
@@ -63,8 +70,9 @@
   --owner-learner: oklch(0.96 0.08 99);
 }
 
-@media screen and (prefers-color-scheme: dark) {
-  :root {
+/* `:where` adds no weight, so the solid glass rules below still win over these values. */
+@media screen {
+  :root:where([data-theme="dark"]) {
     --surface: oklch(0.2 0.04 258);
     --card-surface: oklch(0.255 0.04 258);
     --ink: oklch(0.95 0.01 250);
@@ -109,7 +117,7 @@
 /*
  * The page uses Onest, form controls too. On screen it lies on a fixed layer of soft spots, which
  * stays in place while the page scrolls. The browser's page margin goes, so the glass header
- * reaches the edges. In the dark scheme the browser's own controls and links follow the device too.
+ * reaches the edges. In the dark scheme the browser's own controls and links turn dark too.
  */
 @layer base {
   body {
@@ -152,10 +160,8 @@
           transparent 40rem
         );
     }
-  }
 
-  @media screen and (prefers-color-scheme: dark) {
-    :root {
+    :root:where([data-theme="dark"]) {
       color-scheme: dark;
     }
   }

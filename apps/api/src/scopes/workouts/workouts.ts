@@ -2,8 +2,9 @@
 // the result. Every function reads only a Profile of the signed-in Learner. A session takes its
 // words from the Dictionary of that Profile and its rules from the Textbook. The server keeps the
 // right answer of a task, so the browser never gets it before. Code checks each answer; a written one
-// that it refuses in «Напиши слово» or «Измени предложение» goes to the model (judge.ts). A right
-// answer moves a word one level up: it is recognised, then built from parts, then written. A word or
+// that it refuses in «Напиши слово» or «Измени предложение» goes to the model (judge.ts). A part of
+// the sentence in «Измени предложение» can be right too, and code decides most parts (parts.ts). A
+// right answer moves a word one level up: it is recognised, then built from parts, then written. A word or
 // a rule with a mistake comes again at the end of the session; progress.ts says when it comes back. A
 // word with no other task gets new sentences from sentences.ts.
 import { and, desc, eq, getTableColumns, inArray, ne } from "drizzle-orm";
@@ -38,6 +39,7 @@ import { findProfile } from "../profiles/index.ts";
 import { type TextbookRule, exampleTranslations, textbookRules } from "../textbook/index.ts";
 import { explanation, hint } from "./hints.ts";
 import { judgeAnswer, sessionCanJudge } from "./judge.ts";
+import { judgePart, partOf } from "./parts.ts";
 import { NEW_WORD, afterAnswer, daysUntil, startOfDay } from "./progress.ts";
 import { storedRuleTasks, writeRuleTasks } from "./rules.ts";
 import { type RuleTask, ruleTaskOf } from "./ruleTasks.ts";
@@ -71,9 +73,9 @@ const plan = (minutes: WorkoutMinutes, each: number[]) => ({
 
 /** The minutes of each step. «Посмотреть итог» is the result screen. */
 const PLANS: TrainerStart["plans"] = [
-  plan(10, [2, 2, 3, 2, 1]),
-  plan(30, [4, 7, 9, 8, 2]),
-  plan(60, [6, 14, 18, 17, 5]),
+  plan(10, [1, 2, 2, 4, 1]),
+  plan(30, [4, 6, 7, 11, 2]),
+  plan(60, [5, 12, 16, 22, 5]),
 ];
 
 const WORD_STEPS: readonly Step[] = ["recallWords", "buildPhrase", "writeFromMemory"];
@@ -313,12 +315,38 @@ const ENOUGH_TASKS = 2;
 const RULES_PER_SESSION = { min: 2, max: 5 };
 /** Minutes of rule tasks that one rule fills. */
 const MINUTES_PER_RULE = 3;
+/** The stored tasks that fill one minute of rule time. */
+const TASKS_PER_RULE_MINUTE = 3;
+/** The most tasks the Tutor writes about one rule (content/tutor/exercises.md). */
+const TASKS_WRITTEN_PER_RULE = 3;
 
 /**
- * Writes the rule tasks the session still lacks: for its first rules that have too few stored ones.
- * The session asks for this once, as it starts, and word tasks go on meanwhile. A failure leaves
- * the session with the tasks it has; a reason comes back only when it has no task at all. Null when
- * the session is not this Learner's.
+ * The rules that bring the stored tasks up to the rule time, beside the ones already `taken`: those
+ * with the fewest stored tasks first, while one request has room for them.
+ */
+function moreRules(
+  rules: readonly Rule[],
+  taken: readonly Rule[],
+  tasksOf: (rule: Rule) => number,
+  minutes: number,
+): Rule[] {
+  const stored = rules.reduce((sum, r) => sum + tasksOf(r), 0);
+  const short = minutes * TASKS_PER_RULE_MINUTE - stored - taken.length * TASKS_WRITTEN_PER_RULE;
+  const room = RULES_PER_SESSION.max - taken.length;
+  const count = Math.max(0, Math.min(room, Math.ceil(short / TASKS_WRITTEN_PER_RULE)));
+  // The sort is stable: rules with as many tasks stay in the order of the session.
+  return rules
+    .filter((r) => !taken.includes(r))
+    .sort((a, b) => tasksOf(a) - tasksOf(b))
+    .slice(0, count);
+}
+
+/**
+ * Writes the rule tasks the session still lacks, with one request: for its first rules that have too
+ * few stored ones. A Learner with words also gets tasks for more rules, or new ones for the same
+ * rules, while all stored tasks are short for the rule time. The session asks for this once, as it
+ * starts, and word tasks go on meanwhile. A failure leaves the session with the tasks it has; a
+ * reason comes back only when it has no task at all. Null when the session is not this Learner's.
  */
 export async function prepareRules(
   env: Env,
@@ -338,9 +366,9 @@ export async function prepareRules(
     Math.max(RULES_PER_SESSION.min, Math.ceil(minutes / MINUTES_PER_RULE)),
   );
   const stored = await storedRuleTasks(env, d, row.profileId, rules, row.language);
-  const lacking = rules
-    .slice(0, count)
-    .filter((r) => (stored.get(r.id)?.length ?? 0) < ENOUGH_TASKS);
+  const tasksOf = (rule: Rule) => stored.get(rule.id)?.length ?? 0;
+  const lacking = rules.slice(0, count).filter((r) => tasksOf(r) < ENOUGH_TASKS);
+  if (hasWords) lacking.push(...moreRules(rules, lacking, tasksOf, minutes));
   if (lacking.length > 0) {
     try {
       await writeRuleTasks(env, row.id, row.language, lacking);
@@ -738,13 +766,21 @@ export async function answerTask(
   // A written answer of these two exercises can be right in other words than the stored ones.
   const written = last.task.kind === "write" || last.task.kind === "change";
   if (written && !answer.showAnswer && !results[0] && answer.text?.trim()) {
-    const judgement = await judgeAnswer(env, row.id, row.language, last, answer.text);
-    if (judgement === "noReply")
-      return (
-        (await leaveUnjudged(d, row, last, answer)) ??
-        answerTask(env, userId, profileId, workoutId, answer)
-      );
-    results[0] = judgement === "right";
+    // Code takes or refuses most parts of a sentence itself, so they cost the session nothing.
+    const part =
+      last.task.kind === "change"
+        ? judgePart(last.task.sentence, last.accept!, answer.text, row.language)
+        : undefined;
+    if (part !== undefined) results[0] = part;
+    else {
+      const judgement = await judgeAnswer(env, row.id, row.language, last, answer.text);
+      if (judgement === "noReply")
+        return (
+          (await leaveUnjudged(d, row, last, answer)) ??
+          answerTask(env, userId, profileId, workoutId, answer)
+        );
+      results[0] = judgement === "right";
+    }
   }
   if (last.rule) return answerRule(d, row, last, answer, last.rule, Boolean(results[0]));
 
@@ -881,9 +917,16 @@ async function answerRule(
       },
       today,
     );
+  // A right answer that was only a part: the Learner then reads the whole sentence.
+  const part =
+    correct && last.task.kind === "change" && !check(last, answer, row.language)[0]
+      ? partOf(last.task.sentence, last.accept!, answer.text ?? "", row.language)
+      : undefined;
+  const shown = part ? [part.full] : last.shown;
   const verdict: AnswerVerdict = {
     correct,
-    rightAnswers: last.shown.map((word, i) => ({ word, translation: last.right[i]! })),
+    rightAnswers: shown.map((word, i) => ({ word, translation: last.right[i]! })),
+    ...(part && { part: true }),
     rule: { entryId, topicId },
     ...(!correct && {
       explanation: explanation(last, answer, [], row.language),

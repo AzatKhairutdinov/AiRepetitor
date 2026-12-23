@@ -184,16 +184,24 @@ const answers = (sent: ReturnType<typeof api>) =>
 /** A letter or a word of a task, by its whole name. */
 const block = (name: string) => page.getByRole("button", { name, exact: true });
 const phoneFits = () => expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+// The time the session's clock reads in a timed test. It is not the time of the fake timers: the
+// library moves those on its own while a click waits, so a busy computer added seconds to a session.
+let now = 0;
 /** A session whose clock moves only by `pass`, with its first task on the screen. */
 async function timed(minutes: number, tasks: object[]) {
-  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  vi.spyOn(performance, "now").mockImplementation(() => now);
   const sent = api({ minutes, tasks });
   open();
   await button(new RegExp(`^${minutes} минут`)).click();
   await expect.element(page.getByText("Выберите перевод")).toBeVisible();
   return sent;
 }
-const pass = (minutes: number) => void vi.advanceTimersByTime(minutes * 60_000);
+const pass = (minutes: number) => {
+  now += minutes * 60_000;
+  // The screen shows the new time at its next tick.
+  vi.advanceTimersByTime(minutes * 60_000);
+};
 
 describe("a session", () => {
   it("checks an answer and goes on to the next task", async () => {
@@ -560,7 +568,10 @@ describe("a phone 360 px wide, with long words to build and write", () => {
 });
 
 describe("the break of a session", () => {
-  afterEach(() => void vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   it("comes in 60 minutes after the current task", async () => {
     await page.viewport(360, 800);

@@ -13,6 +13,7 @@ import { playbookRoutes } from "./scopes/playbook/index.ts";
 import { languageRoutes, profileRoute, profileStartRoutes } from "./scopes/profiles/index.ts";
 import { textbookRoutes } from "./scopes/textbook/index.ts";
 import { workoutsRoutes } from "./scopes/workouts/index.ts";
+import { startTheme } from "./shared/theme.ts";
 import "./styles/tokens.css";
 
 // The Team menu and the link «Карта системы» start loading the map before its page opens.
@@ -44,6 +45,9 @@ const routes: RouteObject[] = [
     ],
   },
 ];
+
+// Here and not in the menu, so the screens without it follow other tabs and the device too.
+startTheme();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { ListPage } from "@/components/kit/list-page.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
+import { useTheme } from "@/shared/theme.ts";
 
 type MapProps = ComponentProps<typeof ReactLikeC4>;
 
@@ -24,6 +25,8 @@ const SECTIONS = [
 export function TeamMap() {
   const { data: res, isError } = useTeamListFlows();
   const [viewId, setViewId] = useState<string>(BUSINESS_VIEW);
+  // Without it the map follows the device, not the choice of the Learner.
+  const [theme] = useTheme();
   // The cards open from a click on the canvas, through the diagram's own interface.
   const diagram = useRef<DiagramApi | null>(null);
   // The callbacks keep their identity between renders, so a switch of the section does not make the
@@ -96,6 +99,7 @@ export function TeamMap() {
           showNavigationButtons
           controls
           background="transparent"
+          colorScheme={theme}
         />
       </div>
     </ListPage>

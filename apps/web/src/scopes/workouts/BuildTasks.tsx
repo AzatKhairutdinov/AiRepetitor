@@ -155,6 +155,7 @@ export function Gap({ task, sent, verdict, script, onAnswer }: TaskProps<GapTask
 /** A field for what the Learner writes, under its question. «Проверить» or Enter sends it. */
 export function Typed({
   children,
+  note,
   sent,
   verdict,
   onAnswer,
@@ -162,6 +163,8 @@ export function Typed({
   help,
 }: Pick<TaskProps, "sent" | "verdict" | "onAnswer" | "hint" | "help"> & {
   children: React.ReactNode;
+  /** A quiet line under the field: what to write. It goes away with the answer. */
+  note?: string;
 }) {
   const [text, setText] = useState("");
   const locked = sent !== undefined;
@@ -175,21 +178,28 @@ export function Typed({
     >
       <Stage>
         {children}
-        <Input
-          variant="answer"
-          // An answer that nothing checked is not struck through as a wrong one.
-          className={verdict && !verdict.correct && !verdict.reason ? "line-through" : undefined}
-          aria-label="Ваш ответ"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          readOnly={locked}
-          maxLength={1000}
-          // The phone does not change the word that the Learner writes.
-          autoCapitalize="none"
-          autoCorrect="off"
-          autoComplete="off"
-          spellCheck={false}
-        />
+        <div className="flex flex-col gap-2">
+          <Input
+            variant="answer"
+            // An answer that nothing checked is not struck through as a wrong one.
+            className={verdict && !verdict.correct && !verdict.reason ? "line-through" : undefined}
+            aria-label="Ваш ответ"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            readOnly={locked}
+            maxLength={1000}
+            // The phone does not change the word that the Learner writes.
+            autoCapitalize="none"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          {note && !locked && (
+            <Text variant="caption" className="text-center">
+              {note}
+            </Text>
+          )}
+        </div>
       </Stage>
       {!locked && (
         <Actions hint={hint} help={help}>

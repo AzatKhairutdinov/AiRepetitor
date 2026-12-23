@@ -433,6 +433,7 @@ export const TrainerAnswerTaskResponse = zod.object({
   "word": zod.string().describe('TargetText: text in the target language'),
   "translation": zod.string()
 })).describe('The words of the task with their right translations; for «Собери предложение», the sentence. For\n«Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for\n«Разложи по группам», each word with its group as the translation. Empty when nothing checked the\nanswer.'),
+  "part": zod.boolean().optional().describe('«Измени предложение»: the answer is right and was only a part of the sentence in\n`rightAnswers`.'),
   "reason": zod.string().optional().describe('Why nothing checked the answer: the AI model did not answer. Then `correct` is false, and nothing\ncounts: no mistake, no level, no date.'),
   "rule": zod.object({
   "entryId": zod.string(),
