@@ -7,6 +7,7 @@ import { TRAINER_START } from "../../screenshot/fixtures.ts";
 import { ResultView, resultText } from "./ResultView.tsx";
 import { workoutsRoutes } from "./routes.tsx";
 import { TaskView, Verdict } from "./TaskView.tsx";
+import { Notes } from "./task.tsx";
 import { TrainerScreen } from "./TrainerScreen.tsx";
 
 const draw = (answer?: object, language = "es") => {
@@ -213,6 +214,17 @@ describe("TaskView", () => {
     expect(out).toContain('aria-label="Ваш ответ"');
     expect(out).toContain('spellCheck="false"');
     expect(out).toContain('autoCapitalize="none"');
+  });
+});
+
+describe("Notes", () => {
+  const lines = [{ text: "", target: "Está en la cama.", translation: "Это лежит на кровати." }];
+
+  it("keeps the Russian of a line closed behind «Показать перевод»", () => {
+    const out = renderToStaticMarkup(<Notes lines={lines} script={same} />);
+    expect(text(out)).toContain("|Показать перевод|");
+    expect(out).toContain("<b>Está en la cama.</b>");
+    expect(out).not.toContain("Это лежит на кровати.");
   });
 });
 

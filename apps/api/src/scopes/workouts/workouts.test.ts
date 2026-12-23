@@ -1534,6 +1534,47 @@ describe("new sentences for a word with no other task", () => {
     expect(kinds).not.toContain("sentence");
   });
 
+  it("gives a stored sentence with a blank as the hint", async () => {
+    const first = await oneWord();
+    await done(first);
+    await done(first);
+    models.calls = [];
+
+    const second = await newSession(first);
+    const { number } = (await second.next(0))!;
+    const shown = await (await first.call(`${second.at}/hint`, { number })).json<Hint>();
+    expect(shown.lines).toEqual([
+      { text: "Слово в предложении:", target: "La ___ es muy suave." },
+      { text: "Артикль:", target: "la" },
+    ]);
+    expect(models.calls).toEqual([]);
+  });
+
+  it("gives the stored description of the word as the hint, with its Russian", async () => {
+    const s = await oneWord();
+    const [word] = await db()
+      .select({ id: dictionaryWord.id })
+      .from(dictionaryWord)
+      .where(eq(dictionaryWord.profileId, s.profileId));
+    const description = { text: "Está en la cama.", translation: "Это лежит на кровати." };
+    await db()
+      .insert(wordTask)
+      .values({
+        id: crypto.randomUUID(),
+        wordId: word!.id,
+        kind: "description",
+        body: JSON.stringify(description),
+        sourceHash: "h",
+        playbookEdition: "e",
+      });
+    const { number } = (await s.next(0))!;
+    expect((await (await s.hint(number)).json<Hint>()).lines).toEqual([
+      { text: "", target: description.text, translation: description.translation },
+      { text: "Артикль:", target: "la" },
+    ]);
+    expect(models.calls).toEqual([]);
+  });
+
   it("shows no sentence that fails a code check or the review", async () => {
     models.sentences = () => [
       // Without the word.

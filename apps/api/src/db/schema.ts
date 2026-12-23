@@ -598,8 +598,9 @@ export const ruleProgress = sqliteTable("rule_progress", {
 });
 
 /**
- * What the model wrote for tasks about one word, kept to use it again: of kind «sentence», a new
- * sentence with the word and its Russian. Code makes the tasks from it.
+ * What the model wrote about one word, kept to use it again. Of kind «sentence»: a new sentence with
+ * the word and its Russian, from which code makes tasks. Of kind «description» and «question»: the
+ * texts that «Подсказка» shows, see scopes/workouts/wordHelp.ts.
  */
 export const wordTask = sqliteTable(
   "word_task",
@@ -609,9 +610,9 @@ export const wordTask = sqliteTable(
       .notNull()
       .references(() => dictionaryWord.id, { onDelete: "cascade" }),
     kind: text("kind").notNull(),
-    /** JSON of the task. */
+    /** JSON of what `kind` says. */
     body: text("body").notNull(),
-    /** Hash of the word the task was written from. */
+    /** Hash of what the text was written from. */
     sourceHash: text("source_hash").notNull(),
     playbookEdition: text("playbook_edition").notNull(),
   },

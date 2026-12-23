@@ -2019,6 +2019,8 @@ components:
         - writeSentences
         - reviewSentences
         - judgeAnswer
+        - describeWords
+        - reviewDescriptions
       description: |-
         Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
         (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is
@@ -2097,6 +2099,9 @@ components:
           description: In Russian.
         target:
           $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+          description: The Russian of `target`. The screen keeps it closed until the Learner asks for it.
       description: One line of a hint or of an explanation.
     PairsTask:
       type: object
