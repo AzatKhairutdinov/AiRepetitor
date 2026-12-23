@@ -26,7 +26,14 @@ export const trainerNextTaskHandlers = factory.createHandlers(
     if (!userId) return unauthorized(c);
     const { profileId, workoutId } = c.req.valid("param");
     const { activeSeconds } = c.req.valid("json");
-    const next = await nextTask(c.env, userId, profileId, workoutId, activeSeconds);
+    const later = (work: Promise<void>) => {
+      try {
+        c.executionCtx.waitUntil(work);
+      } catch {
+        // Without an execution context (Node tests) the promise runs on its own.
+      }
+    };
+    const next = await nextTask(c.env, userId, profileId, workoutId, activeSeconds, later);
     if (!next) return c.json({ message: "Занятие не найдено" }, 404);
     return c.json(next, 200);
   },

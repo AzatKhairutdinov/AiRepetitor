@@ -31,6 +31,8 @@ const STEP_ROLE: Readonly<Record<ModelStep, ModelRole>> = {
   moveWords: "tutor",
   writeRuleTasks: "tutor",
   reviewRuleTasks: "methodologist",
+  writeSentences: "tutor",
+  reviewSentences: "methodologist",
 };
 
 export interface ModelCallRecord {
@@ -89,6 +91,18 @@ const SESSION_LIMIT_MICRO_USD = 35_000;
 /** Fewer tokens than this hold no answer, so the model is not called. */
 const MIN_ANSWER_TOKENS = 1_000;
 
+const spentBy = (workoutId: string) =>
+  sql`(select coalesce(sum(${workoutModelCall.costMicroUsd}), 0)
+  from ${workoutModelCall} where ${workoutModelCall.workoutId} = ${workoutId})`;
+
+/** What the limit of the session still pays for, in millionths of a dollar. */
+export async function sessionMoneyLeft(env: Env, workoutId: string): Promise<number> {
+  const [row] = await drizzle(env.DB).all<{ spent: number }>(
+    sql`select ${spentBy(workoutId)} as spent`,
+  );
+  return SESSION_LIMIT_MICRO_USD - row!.spent;
+}
+
 /**
  * Takes the most a call of a session can cost out of the session's limit, before the call. The
  * answer gets as much room as the limit still pays for, up to `maxTokens`. Returns nothing when
@@ -103,10 +117,9 @@ export async function reserveSessionCall(
   const price = tokenPrice(call.model);
   if (!price) return null;
   const d = drizzle(env.DB);
-  const spent = sql`(select coalesce(sum(${workoutModelCall.costMicroUsd}), 0)
-    from ${workoutModelCall} where ${workoutModelCall.workoutId} = ${workoutId})`;
-  const [row] = await d.all<{ spent: number }>(sql`select ${spent} as spent`);
-  const free = SESSION_LIMIT_MICRO_USD - row!.spent - price.input * call.inputTokens;
+  const spent = spentBy(workoutId);
+  const left = await sessionMoneyLeft(env, workoutId);
+  const free = left - price.input * call.inputTokens;
   const maxTokens = Math.min(call.maxTokens, Math.floor(free / price.output));
   if (maxTokens < MIN_ANSWER_TOKENS) return null;
   const id = crypto.randomUUID();

@@ -5,7 +5,10 @@
 import { eq } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
-import type { LanguageCode } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import type {
+  LanguageCode,
+  ModelStep,
+} from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { ruleTask, textbookEntry, textbookTopic } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { methodologistModel } from "../../shared/models/roles.ts";
@@ -51,7 +54,7 @@ const written = structured(
 );
 
 const reviewed = structured(
-  "RuleTaskChecks",
+  "TaskChecks",
   z.object({
     checks: z.array(
       z.object({ number: z.number().int(), ok: z.boolean(), problem: z.string().optional() }),
@@ -59,7 +62,7 @@ const reviewed = structured(
   }),
 );
 
-async function sha256Hex(value: unknown): Promise<string> {
+export async function sha256Hex(value: unknown): Promise<string> {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -147,33 +150,33 @@ const candidateText = ({ rule, body }: Candidate, number: number) => {
   ].join("\n");
 };
 
-const instructions = (p: Playbook, agent: "tutor" | "methodologist", language: string) =>
+export const instructions = (p: Playbook, agent: "tutor" | "methodologist", language: string) =>
   [
     fill(p.file(`content/${agent}/exercises.md`), language),
     standardsFor(p, { agent, prompt: "exercises.md", learnedLanguage: language }),
     `# Запретные слова\n\n${p.checks.forbiddenWords.join(", ")}`,
   ].join("\n\n");
 
-/** The tasks the Methodologist passed: each has a check that is fine and none that is not. */
-async function review(
+/**
+ * Asks the Methodologist about the numbered tasks of `request`. Returns the numbers of the ones that
+ * passed: each has a check that is fine and none that is not.
+ */
+export async function review(
   env: Env,
-  workoutId: string,
+  payer: { workoutId: string; maxTokens: number },
+  step: ModelStep,
   p: Playbook,
   language: string,
-  rules: readonly TextbookRule[],
-  candidates: readonly Candidate[],
-): Promise<Candidate[]> {
+  request: string,
+): Promise<Set<number>> {
   const answer = await ask(
     env,
     methodologistModel(env),
-    { workoutId, maxTokens: CHECKER_MAX_TOKENS },
-    "reviewRuleTasks",
+    payer,
+    step,
     [
       { role: "system", content: instructions(p, "methodologist", language) },
-      {
-        role: "user",
-        content: `${rulesBlock(rules)}\n\nЗадания:\n\n${candidates.map((c, i) => candidateText(c, i + 1)).join("\n\n")}`,
-      },
+      { role: "user", content: request },
     ],
     { json: true },
   );
@@ -181,7 +184,7 @@ async function review(
   if (!read.ok) throw new Error(`Answer outside the review schema: ${read.errors.join("; ")}`);
   const passed = new Set(read.value.checks.filter((c) => c.ok).map((c) => c.number));
   for (const check of read.value.checks) if (!check.ok) passed.delete(check.number);
-  return candidates.filter((_, i) => passed.has(i + 1));
+  return passed;
 }
 
 /**
@@ -221,7 +224,15 @@ export async function writeRuleTasks(
     })),
   ].filter((c) => rules[c.rule - 1] && passesCodeChecks(c.body, language, p.checks));
   if (candidates.length === 0) return;
-  const good = await review(env, workoutId, p, name, rules, candidates);
+  const passed = await review(
+    env,
+    { workoutId, maxTokens: CHECKER_MAX_TOKENS },
+    "reviewRuleTasks",
+    p,
+    name,
+    `${rulesBlock(rules)}\n\nЗадания:\n\n${candidates.map((c, i) => candidateText(c, i + 1)).join("\n\n")}`,
+  );
+  const good = candidates.filter((_, i) => passed.has(i + 1));
   const rows = await Promise.all(
     good.map(async ({ rule, body }) => {
       const entry = rules[rule - 1]!;

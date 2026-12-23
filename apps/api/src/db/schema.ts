@@ -483,7 +483,6 @@ export const setting = sqliteTable("setting", {
 });
 
 // --- «Тренажёр»: the sessions of a Profile, their answers and what the Learner knows --------------
-// `word_task` is for the next steps. The other tables are in use.
 
 /** One session of «Тренажёр». */
 export const workout = sqliteTable(
@@ -585,7 +584,10 @@ export const ruleProgress = sqliteTable("rule_progress", {
   dueAt: integer("due_at", { mode: "timestamp_ms" }),
 });
 
-/** A written task about one word, kept to use it again. */
+/**
+ * What the model wrote for tasks about one word, kept to use it again: of kind «sentence», a new
+ * sentence with the word and its Russian. Code makes the tasks from it.
+ */
 export const wordTask = sqliteTable(
   "word_task",
   {
