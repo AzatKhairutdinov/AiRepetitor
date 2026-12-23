@@ -2313,7 +2313,13 @@ describe("Перезапуск приложения", () => {
 
       expect(await runOf(materialId)).not.toBe(`material-${materialId}`);
       expect((await materialOf(learner, materialId)).textbookStatus).toBe("done");
-      expect(await chatOf(learner, materialId)).toContain("Реплика: Учебник, повторю сам");
+      const retries = await plainDb
+        .prepare(
+          "SELECT COUNT(*) AS n FROM flow_transition WHERE material_id = ? AND to_state = 'textbookRetrying'",
+        )
+        .bind(materialId)
+        .first<{ n: number }>();
+      expect(retries!.n).toBe(1);
       expect((await materialOf(learner, next)).textbookStatus).toBe("done");
       expect(runsOf(next)).toEqual(nextRuns);
       expect(await holderOf(profileId)).toBeNull();
