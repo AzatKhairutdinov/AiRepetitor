@@ -182,6 +182,9 @@ export interface UploadApi {
 /** A failure the API explained to the Learner in Russian. */
 export class ApiReason extends Error {}
 
+/** The server keeps the Material: it took its files already, so it refuses the delete. */
+export class AlreadyAccepted extends Error {}
+
 export type Outcome =
   | { kind: "done"; materialId: string }
   | { kind: "failed"; reason: string }
@@ -190,12 +193,14 @@ export type Outcome =
 /**
  * One upload of one batch: make the Material, send the files, confirm. `retry` goes on from the step that
  * failed and keeps what is done, so the same Material is used and no second one is made. `cancel` stops
- * the files and deletes the Material, if one was made, so no half-made Material stays in the list.
+ * the files and deletes the Material, if one was made, so no half-made Material stays in the list. A
+ * Material whose files the server accepted stays.
  */
 export function createUploadSession(api: UploadApi, loadSender: () => Promise<Sender>) {
   let batch: { files: Outgoing[]; title?: string; skipped: SkippedFile[] } | undefined;
   let material: { id: string; uploads: UploadTarget[] } | undefined;
   let creating: Promise<unknown> | undefined;
+  let confirming: Promise<MaterialStatus> | undefined;
   let sender: Sender | undefined;
   let sent = false;
   let started = false;
@@ -203,6 +208,8 @@ export function createUploadSession(api: UploadApi, loadSender: () => Promise<Se
 
   const reasonOf = (e: unknown, fallback: string) =>
     e instanceof ApiReason ? e.message : fallback;
+  // Kept for `cancel`, which needs the answer before it deletes anything.
+  const confirm = (materialId: string) => (confirming = api.confirm(materialId));
 
   async function go(): Promise<Outcome> {
     if (!batch || cancelled) return { kind: "cancelled" };
@@ -243,7 +250,7 @@ export function createUploadSession(api: UploadApi, loadSender: () => Promise<Se
         // A file reported as failed can be complete: Garage sends no `Location` in the answer to
         // «complete», so the plugin throws on a finished upload. The server compares the stored size
         // of each file, so ask it first. It takes a failed Material without that comparison.
-        const status = await api.confirm(materialId).catch(() => undefined);
+        const status = await confirm(materialId).catch(() => undefined);
         if (cancelled) return { kind: "cancelled" };
         if (status === undefined || status === "failed") {
           return { kind: "failed", reason: REASONS.upload };
@@ -252,12 +259,15 @@ export function createUploadSession(api: UploadApi, loadSender: () => Promise<Se
       }
       sent = true;
     }
-    try {
-      await api.confirm(material!.id);
-    } catch (e) {
-      return { kind: "failed", reason: reasonOf(e, REASONS.confirm) };
-    }
-    return { kind: "done", materialId: material!.id };
+    const materialId = material!.id;
+    const failure = await confirm(materialId).then(
+      () => undefined,
+      (e: unknown) => reasonOf(e, REASONS.confirm),
+    );
+    // After «Отмена», `cancel` reads the same answer and says what becomes of the Material.
+    if (cancelled) return { kind: "cancelled" };
+    if (failure !== undefined) return { kind: "failed", reason: failure };
+    return { kind: "done", materialId };
   }
 
   return {
@@ -266,15 +276,27 @@ export function createUploadSession(api: UploadApi, loadSender: () => Promise<Se
       return go();
     },
     retry: go,
-    /** Throws when the Material could not be deleted; call it again to try again. */
-    async cancel() {
+    /**
+     * Gives `done` when the server accepted the files: the Material stays, for the window to open.
+     * Throws when the Material could not be deleted; call it again to try again.
+     */
+    async cancel(): Promise<Exclude<Outcome, { kind: "failed" }>> {
       cancelled = true;
       sender?.cancel();
       await creating?.catch(() => undefined);
-      if (material) {
-        await api.deleteMaterial(material.id);
-        material = undefined;
+      if (!material) return { kind: "cancelled" };
+      const materialId = material.id;
+      // A confirm on its way decides first: no delete goes while the server may take the files.
+      const status = await confirming?.catch(() => undefined);
+      if (status !== undefined && status !== "failed") return { kind: "done", materialId };
+      try {
+        await api.deleteMaterial(materialId);
+      } catch (e) {
+        if (e instanceof AlreadyAccepted) return { kind: "done", materialId };
+        throw e;
       }
+      material = undefined;
+      return { kind: "cancelled" };
     },
   };
 }

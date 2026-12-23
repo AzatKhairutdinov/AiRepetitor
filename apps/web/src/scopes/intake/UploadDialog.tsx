@@ -12,6 +12,7 @@ import { clipboardOf, readPaste } from "./paste.ts";
 import { REASONS } from "./reasons.ts";
 import { detectCapture } from "./recorder.ts";
 import {
+  AlreadyAccepted,
   ApiReason,
   type Outcome,
   type Outgoing,
@@ -35,7 +36,7 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
   const [picked, setPicked] = useState<Picked[]>([]);
   const [title, setTitle] = useState("");
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
-  const [cancelling, setCancelling] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -47,6 +48,14 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
   const deleteMaterial = useMaterialsDeleteMaterial();
   const signUpload = useMaterialsSignUpload();
   const queryClient = useQueryClient();
+  // False once the window is gone: an answer that comes later opens and closes nothing.
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
 
   // Uppy loads when the window opens, not with the main code; a failed load is tried again on the next call.
   const load = useCallback(() => {
@@ -142,6 +151,7 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
     },
     async deleteMaterial(materialId) {
       const deleted = await deleteMaterial.mutateAsync({ materialId });
+      if (deleted.status === 409) throw new AlreadyAccepted(deleted.data.message);
       // A Material that is gone already is as good as deleted.
       if (deleted.status !== 204 && deleted.status !== 404) throw new Error(deleted.data.message);
       // Here, not where the window closes: the removal may end after the window is gone.
@@ -177,16 +187,19 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
   }
 
   async function cancel() {
-    setCancelling(true);
-    setCancelError(null);
+    // «Отмена» once more only closes the window: the removal goes on by itself, and one is enough.
+    if (cancelled) return onClose();
+    setCancelled(true);
+    let outcome;
     try {
-      await session.current?.cancel();
+      outcome = await session.current?.cancel();
     } catch {
       setCancelError(REASONS.cancel);
-      setCancelling(false);
       return;
     }
-    onClose();
+    if (!shown.current) return;
+    if (outcome?.kind === "done") onUploaded(outcome.materialId);
+    else onClose();
   }
 
   return (
@@ -194,7 +207,7 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
       picked={picked}
       title={title}
       phase={phase}
-      cancelling={cancelling}
+      cancelled={cancelled}
       cancelError={cancelError}
       notice={notice}
       pickerRef={picker}
@@ -209,8 +222,8 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
       onSend={() => void run("start")}
       onRetry={() => void run("retry")}
       onCancel={() => void cancel()}
-      // After a failure the Material exists, so closing the window cancels it.
-      onDismiss={() => (phase.kind === "failed" ? void cancel() : onClose())}
+      // Once the files were sent the Material may exist, so closing the window cancels it.
+      onDismiss={() => (phase.kind === "idle" ? onClose() : void cancel())}
     />
   );
 }
