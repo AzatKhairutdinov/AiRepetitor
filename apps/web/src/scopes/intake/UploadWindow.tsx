@@ -30,7 +30,9 @@ export interface Picked {
  * «Отмена»; removed: the Material was removed elsewhere, so only «Отмена» and the cross are left.
  */
 export type Phase =
-  { kind: "idle" } | { kind: "sending" } | { kind: "failed" | "removed"; reason: string };
+  | { kind: "idle" }
+  | { kind: "sending" }
+  | { kind: "failed" | "removed"; reason: string };
 
 /** What a phone or a tablet offers besides the files: the camera always, the voice when the device can record. */
 export interface Capture {

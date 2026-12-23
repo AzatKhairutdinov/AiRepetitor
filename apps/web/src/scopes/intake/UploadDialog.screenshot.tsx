@@ -290,27 +290,24 @@ it("opens nothing when that refusal comes after the window is closed", async () 
 it.each([
   { way: "«Отмена»", button: cancelButton },
   { way: "the cross", button: cross },
-])(
-  "says that the material removed elsewhere is gone, and closes by $way",
-  async ({ button }) => {
-    const { removals, onClose, onUploaded } = await sendOneFile({ removedElsewhere: true });
-    const dialog = page.getByRole("dialog");
+])("says that the material removed elsewhere is gone, and closes by $way", async ({ button }) => {
+  const { removals, onClose, onUploaded } = await sendOneFile({ removedElsewhere: true });
+  const dialog = page.getByRole("dialog");
 
-    await expect.element(page.getByText(REASONS.removed)).toBeVisible();
-    await expect.element(page.getByText("Уроков: 0")).toBeVisible();
-    // Only «Отмена» and the cross are left to press.
-    const enabled = dialog
-      .getByRole("button")
-      .elements()
-      .filter((e) => !e.matches(":disabled"));
-    expect(enabled).toHaveLength(2);
-    await expect.element(cancelButton()).toBeEnabled();
-    await expect.element(cross()).toBeEnabled();
+  await expect.element(page.getByText(REASONS.removed)).toBeVisible();
+  await expect.element(page.getByText("Уроков: 0")).toBeVisible();
+  // Only «Отмена» and the cross are left to press.
+  const enabled = dialog
+    .getByRole("button")
+    .elements()
+    .filter((e) => !e.matches(":disabled"));
+  expect(enabled).toHaveLength(2);
+  await expect.element(cancelButton()).toBeEnabled();
+  await expect.element(cross()).toBeEnabled();
 
-    await button().click();
-    await expect.element(dialog).not.toBeInTheDocument();
-    expect(onClose).toHaveBeenCalledOnce();
-    expect(removals).toHaveLength(0);
-    expect(onUploaded).not.toHaveBeenCalled();
-  },
-);
+  await button().click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(removals).toHaveLength(0);
+  expect(onUploaded).not.toHaveBeenCalled();
+});
