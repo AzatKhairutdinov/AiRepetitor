@@ -119,7 +119,7 @@ it("reads the list of lessons while Processing still runs, so «Конспект
     },
   });
   await expect.poll(() => reload.mock.calls.length).toBe(1);
-  await expect.element(page.getByText("Статус: обрабатывается")).toBeVisible();
+  await expect.element(page.getByText("Статус: идёт обработка")).toBeVisible();
 });
 
 const SECOND: Material = { ...MATERIAL, id: "m3", title: "Present Perfect" };

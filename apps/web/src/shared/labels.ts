@@ -7,9 +7,9 @@ import type {
 
 export const MATERIAL_STATUS: Record<MaterialStatus, string> = {
   uploading: "загружается",
-  uploaded: "загружен",
-  queued: "в очереди",
-  processing: "обрабатывается",
+  uploaded: "идёт обработка",
+  queued: "идёт обработка",
+  processing: "идёт обработка",
   digestReady: "конспект готов",
   failed: "ошибка",
 };
