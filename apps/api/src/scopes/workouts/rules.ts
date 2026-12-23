@@ -50,6 +50,15 @@ const written = structured(
     error: z.array(
       z.object({ ...about, right: z.string(), wrong: z.string(), translation: z.string() }),
     ),
+    change: z.array(
+      z.object({
+        ...about,
+        sentence: z.string(),
+        change: z.string(),
+        answers: z.array(z.string()),
+        translation: z.string(),
+      }),
+    ),
   }),
 );
 
@@ -137,11 +146,18 @@ const candidateText = ({ rule, body }: Candidate, number: number) => {
             "Разложи по группам.",
             ...body.groups.map((g) => `Группа «${g.name}»: ${g.words.join(", ")}`),
           ]
-        : [
-            `Найди ошибку: ${body.wrong}`,
-            `Верное предложение: ${body.right}`,
-            `Перевод: ${body.translation}`,
-          ];
+        : body.kind === "change"
+          ? [
+              `Измени предложение: ${body.sentence}`,
+              `Что изменить: ${body.change}`,
+              `Верные ответы: ${body.answers.join(" / ")}`,
+              `Перевод: ${body.translation}`,
+            ]
+          : [
+              `Найди ошибку: ${body.wrong}`,
+              `Верное предложение: ${body.right}`,
+              `Перевод: ${body.translation}`,
+            ];
   return [
     `## Задание ${number} (Пункт ${rule})`,
     ...lines,
@@ -221,6 +237,10 @@ export async function writeRuleTasks(
     ...answer.error.map(({ rule, ...body }) => ({
       rule,
       body: { kind: "error" as const, ...body },
+    })),
+    ...answer.change.map(({ rule, ...body }) => ({
+      rule,
+      body: { kind: "change" as const, ...body },
     })),
   ].filter((c) => rules[c.rule - 1] && passesCodeChecks(c.body, language, p.checks));
   if (candidates.length === 0) return;

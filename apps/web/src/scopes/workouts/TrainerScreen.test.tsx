@@ -264,6 +264,22 @@ describe("a task about a rule", () => {
     expect(text(after)).toContain("Мне нравятся фильмы.");
   });
 
+  it("asks to change a sentence, with what to change and a field", () => {
+    const task = {
+      kind: "change" as const,
+      number: 1,
+      sentence: "Me gusta la película.",
+      change: "много фильмов",
+    };
+    const out = view({ ...base, task, script: (value) => value.toUpperCase() });
+    expect(out).toContain("Измените предложение");
+    expect(text(out)).toContain("|ME GUSTA LA PELÍCULA.|");
+    // What to change is Russian, so the chosen script does not touch it.
+    expect(text(out)).toContain("|много фильмов|");
+    expect(out).toContain('aria-label="Ваш ответ"');
+    expect(out).toContain(">Проверить<");
+  });
+
   const rule = { entryId: "e1", topicId: "t1" };
 
   it.each([
@@ -354,6 +370,14 @@ describe("Verdict", () => {
         />,
       ),
     );
+
+  it("shows only the reason when nothing checked the answer", () => {
+    const reason = "Проверка ответа сейчас не работает. Ошибка не засчитана.";
+    const out = read({ correct: false, rightAnswers: [], reason });
+    expect(out).toContain(reason);
+    expect(out).not.toContain("Правильно");
+    expect(out).not.toContain("верн");
+  });
 
   it("says when a word with a right answer comes back", () => {
     expect(read({ days: 1 })).toContain("Слово вернётся завтра.");

@@ -1,10 +1,11 @@
 // The sessions of «Тренажёр»: start, the preparation of rule tasks, the next task, the answer and
 // the result. Every function reads only a Profile of the signed-in Learner. A session takes its
 // words from the Dictionary of that Profile and its rules from the Textbook. The server keeps the
-// right answer of a task, so the browser never gets it before. A right answer moves a word one level
-// up: it is recognised, then built from parts, then written. A word or a rule with a mistake comes
-// again at the end of the session; progress.ts says when it comes back. A word with no other task
-// gets new sentences from sentences.ts.
+// right answer of a task, so the browser never gets it before. Code checks each answer; a written one
+// that it refuses in «Напиши слово» or «Измени предложение» goes to the model (judge.ts). A right
+// answer moves a word one level up: it is recognised, then built from parts, then written. A word or
+// a rule with a mistake comes again at the end of the session; progress.ts says when it comes back. A
+// word with no other task gets new sentences from sentences.ts.
 import { and, desc, eq, getTableColumns, inArray, ne } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
@@ -31,11 +32,12 @@ import {
   workoutAnswer,
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
-import { TRAINER_NO_RULE_TASKS } from "../../shared/reasons.ts";
+import { TRAINER_NO_JUDGEMENT, TRAINER_NO_RULE_TASKS } from "../../shared/reasons.ts";
 import { sessionMoneyLeft } from "../economy/index.ts";
 import { findProfile } from "../profiles/index.ts";
 import { type TextbookRule, exampleTranslations, textbookRules } from "../textbook/index.ts";
 import { explanation, hint } from "./hints.ts";
+import { judgeAnswer, sessionCanJudge } from "./judge.ts";
 import { NEW_WORD, afterAnswer, daysUntil, startOfDay } from "./progress.ts";
 import { storedRuleTasks, writeRuleTasks } from "./rules.ts";
 import { type RuleTask, ruleTaskOf } from "./ruleTasks.ts";
@@ -484,7 +486,7 @@ async function lackingWords(
     if (tasks.length === 0 && sentences.length > before) out.push({ word, known: sentences });
   }
   if (out.length === 0) return out;
-  const left = await sessionMoneyLeft(turn.env, turn.session.id);
+  const left = await sessionMoneyLeft(turn.env, turn.session.id, "writeSentences");
   return left < SENTENCES_MICRO_USD ? [] : out;
 }
 
@@ -510,9 +512,15 @@ async function ruleTask(
   const given = tally(last?.rules ?? []);
   const rank = ({ entryId, id }: RuleTask) =>
     [Number(entryId === last?.rule?.entryId), times(entryId), given(id)] as const;
+  const all = rules.flatMap((r) => stored.get(r.id) ?? []);
+  // «Измени предложение» has many right wordings, so code alone cannot check it fairly: a session
+  // gives it only while it can pay the model.
+  const judges =
+    all.some((t) => t.body.kind === "change") &&
+    (await sessionCanJudge(env, session.id, session.language));
   // The sort is stable: tasks of the same rank keep the order of their rules.
-  const tasks = rules
-    .flatMap((r) => stored.get(r.id) ?? [])
+  const tasks = all
+    .filter((t) => judges || t.body.kind !== "change")
     .sort((a, b) => {
       const [aLast, aTimes, aGiven] = rank(a);
       const [bLast, bTimes, bGiven] = rank(b);
@@ -681,6 +689,32 @@ function check(
 }
 
 /**
+ * Closes a task that nothing could check: the Learner reads why and goes on. No mistake is counted,
+ * and no level or date changes. Null when the task changed meanwhile.
+ */
+async function leaveUnjudged(
+  d: DrizzleD1Database,
+  row: Session,
+  last: LastTask,
+  { activeSeconds }: AnswerRequest,
+): Promise<AnswerVerdict | null> {
+  const verdict: AnswerVerdict = {
+    correct: false,
+    rightAnswers: [],
+    reason: TRAINER_NO_JUDGEMENT,
+  };
+  const saved = await d
+    .update(workout)
+    .set({
+      task: JSON.stringify({ ...last, verdict }),
+      activeSeconds: Math.max(row.activeSeconds, activeSeconds),
+    })
+    .where(and(eq(workout.id, row.id), eq(workout.task, row.task!)))
+    .returning({ id: workout.id });
+  return saved.length > 0 ? verdict : null;
+}
+
+/**
  * Checks the answer to the current task and saves it. The first answer stays: a request sent again
  * gets the same verdict. "stale" when the session is at another task.
  */
@@ -697,7 +731,22 @@ export async function answerTask(
   const last = row.task ? storedTask(row.task) : undefined;
   if (!last || last.task.number !== answer.number) return "stale";
   if (last.verdict) return last.verdict;
-  if (last.rule) return answerRule(d, row, last, answer, last.rule);
+
+  const results = answer.showAnswer
+    ? last.wordIds.map(() => false)
+    : check(last, answer, row.language);
+  // A written answer of these two exercises can be right in other words than the stored ones.
+  const written = last.task.kind === "write" || last.task.kind === "change";
+  if (written && !answer.showAnswer && !results[0] && answer.text?.trim()) {
+    const judgement = await judgeAnswer(env, row.id, row.language, last, answer.text);
+    if (judgement === "noReply")
+      return (
+        (await leaveUnjudged(d, row, last, answer)) ??
+        answerTask(env, userId, profileId, workoutId, answer)
+      );
+    results[0] = judgement === "right";
+  }
+  if (last.rule) return answerRule(d, row, last, answer, last.rule, Boolean(results[0]));
 
   // One transaction: the words and the earlier answers are those of the task before its answer, so a
   // request sent twice does not count a mistake twice.
@@ -719,9 +768,6 @@ export async function answerTask(
   ]);
   if (current?.task !== row.task) return answerTask(env, userId, profileId, workoutId, answer);
 
-  const results = answer.showAnswer
-    ? last.wordIds.map(() => false)
-    : check(last, answer, row.language);
   const hinted = Boolean(last.hinted);
   const today = startOfDay(Date.now());
   // A deleted Material can take a word away while its task is on the screen.
@@ -797,6 +843,7 @@ async function answerRule(
   last: LastTask,
   answer: AnswerRequest,
   { entryId, topicId }: NonNullable<BuiltTask["rule"]>,
+  correct: boolean,
 ): Promise<AnswerVerdict | "stale"> {
   const [[current], [entry], earlier] = await d.batch([
     d.select({ task: workout.task }).from(workout).where(eq(workout.id, row.id)),
@@ -816,7 +863,6 @@ async function answerRule(
     return now?.task.number === answer.number && now.verdict ? now.verdict : "stale";
   }
 
-  const correct = !answer.showAnswer && check(last, answer, row.language)[0]!;
   const hinted = Boolean(last.hinted);
   const today = startOfDay(Date.now());
   // A deleted Material can take the rule away while its task is on the screen.

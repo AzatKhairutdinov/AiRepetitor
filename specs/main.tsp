@@ -293,6 +293,18 @@ model FindErrorTask {
   words: TargetText[];
 }
 
+/** «Измени предложение»: the Learner writes a sentence again with one change, by a rule of the Textbook. */
+model ChangeTask {
+  kind: "change";
+  number: int32;
+
+  // The sentence before the change.
+  sentence: TargetText;
+
+  /** What to change, in Russian: «много фильмов». */
+  change: string;
+}
+
 union WorkoutTask {
   ChoiceTask,
   PairsTask,
@@ -304,6 +316,7 @@ union WorkoutTask {
   FormTask,
   SortTask,
   FindErrorTask,
+  ChangeTask,
 }
 
 model NextTaskRequest {
@@ -335,7 +348,7 @@ model AnswerRequest {
 
   /**
    * What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
-   * «Собери предложение», the form of «Впиши форму».
+   * «Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение».
    */
   @maxLength(1000)
   text?: string;
@@ -386,10 +399,17 @@ model AnswerVerdict {
 
   /**
    * The words of the task with their right translations; for «Собери предложение», the sentence. For
-   * «Впиши форму», the form; for «Найди ошибку», the right sentence; for «Разложи по группам», each
-   * word with its group as the translation.
+   * «Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for
+   * «Разложи по группам», each word with its group as the translation. Empty when nothing checked the
+   * answer.
    */
   rightAnswers: RightAnswer[];
+
+  /**
+   * Why nothing checked the answer: the AI model did not answer. Then `correct` is false, and nothing
+   * counts: no mistake, no level, no date.
+   */
+  reason?: string;
 
   /** The rule of the task; absent for a task about words. */
   rule?: TaskRule;
@@ -1326,7 +1346,8 @@ op teamGetTextbookEdit(@path materialId: string): TextbookEdit | UnauthorizedErr
 
 /**
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
- * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences). Every call is recorded under one of these.
+ * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is
+ * recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -1349,6 +1370,7 @@ union ModelStep {
   "reviewRuleTasks",
   "writeSentences",
   "reviewSentences",
+  "judgeAnswer",
 }
 
 /** Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts. */

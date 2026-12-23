@@ -33,6 +33,7 @@ const STEPS: Record<ModelStep, string> = {
   reviewRuleTasks: "проверка заданий по правилам",
   writeSentences: "новые предложения для слов",
   reviewSentences: "проверка новых предложений",
+  judgeAnswer: "проверка ответа в Тренажёре",
 };
 
 const ROLES: Record<ModelRole, string> = {

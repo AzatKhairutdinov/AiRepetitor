@@ -9,7 +9,7 @@ import type { WorkoutTask } from "../../../../../libs/contract/src/server/api.sc
 export type Exercise = WorkoutTask["kind"];
 
 /** An exercise about words. The other ones are about a rule of «Учебник». */
-type WordExercise = Exclude<Exercise, "form" | "sort" | "error">;
+type WordExercise = Exclude<Exercise, "form" | "sort" | "error" | "change">;
 
 /** How well the Learner knows a word: recognises it, builds it from parts or writes it. */
 export type Level = "recognise" | "build" | "write";

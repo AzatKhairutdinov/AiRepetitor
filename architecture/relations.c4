@@ -57,7 +57,7 @@ model {
 
   // Тренажёр
   learnerApp.workouts -> learnerApp.textbook 'берёт правила Учебника'
-  learnerApp.workouts -> deepinfra.tutorModel 'пишет упражнения по правилам и предложения для слов'
+  learnerApp.workouts -> deepinfra.tutorModel 'пишет упражнения по правилам и предложения для слов, оценивает написанные ответы'
   learnerApp.workouts -> deepinfra.methodologistModel 'проверяет упражнения и предложения'
   learnerApp.workouts -> teamConsole.playbook 'берёт инструкции'
 

@@ -33,6 +33,7 @@ const STEP_ROLE: Readonly<Record<ModelStep, ModelRole>> = {
   reviewRuleTasks: "methodologist",
   writeSentences: "tutor",
   reviewSentences: "methodologist",
+  judgeAnswer: "tutor",
 };
 
 export interface ModelCallRecord {
@@ -91,17 +92,57 @@ const SESSION_LIMIT_MICRO_USD = 35_000;
 /** Fewer tokens than this hold no answer, so the model is not called. */
 const MIN_ANSWER_TOKENS = 1_000;
 
+/**
+ * Room of the limit that only the judgement of an answer can take. So a preparation that runs does
+ * not leave the Learner who answers meanwhile without the model.
+ */
+const JUDGEMENT_ROOM_MICRO_USD = 3_000;
+
+/** A call of a session before it is made. */
+interface SessionCall {
+  step: ModelStep;
+  model: string;
+  inputTokens: number;
+  maxTokens: number;
+}
+
+/** What the session has spent or taken so far, in SQL. */
 const spentBy = (workoutId: string) =>
   sql`(select coalesce(sum(${workoutModelCall.costMicroUsd}), 0)
   from ${workoutModelCall} where ${workoutModelCall.workoutId} = ${workoutId})`;
 
-/** What the limit of the session still pays for, in millionths of a dollar. */
-export async function sessionMoneyLeft(env: Env, workoutId: string): Promise<number> {
+/** The part of the session's limit that calls of this step can take. */
+const limitOf = (step: ModelStep) =>
+  SESSION_LIMIT_MICRO_USD - (step === "judgeAnswer" ? 0 : JUDGEMENT_ROOM_MICRO_USD);
+
+/** What the limit of the session still pays for calls of this step, in millionths of a dollar. */
+export async function sessionMoneyLeft(
+  env: Env,
+  workoutId: string,
+  step: ModelStep,
+): Promise<number> {
   const [row] = await drizzle(env.DB).all<{ spent: number }>(
     sql`select ${spentBy(workoutId)} as spent`,
   );
-  return SESSION_LIMIT_MICRO_USD - row!.spent;
+  return limitOf(step) - row!.spent;
 }
+
+/**
+ * The most tokens the answer of this call can get within the session's limit, up to `maxTokens`, and
+ * the limit of its step. Nothing when the limit pays for no answer, or when the model has no price.
+ */
+async function sessionRoom(env: Env, workoutId: string, call: SessionCall) {
+  const price = tokenPrice(call.model);
+  if (!price) return null;
+  const left = await sessionMoneyLeft(env, workoutId, call.step);
+  const free = left - price.input * call.inputTokens;
+  const maxTokens = Math.min(call.maxTokens, Math.floor(free / price.output));
+  return maxTokens < MIN_ANSWER_TOKENS ? null : { maxTokens, limit: limitOf(call.step) };
+}
+
+/** Whether the limit of the session still pays for this call. */
+export const sessionPays = async (env: Env, workoutId: string, call: SessionCall) =>
+  (await sessionRoom(env, workoutId, call)) !== null;
 
 /**
  * Takes the most a call of a session can cost out of the session's limit, before the call. The
@@ -112,25 +153,20 @@ export async function sessionMoneyLeft(env: Env, workoutId: string): Promise<num
 export async function reserveSessionCall(
   env: Env,
   workoutId: string,
-  call: { step: ModelStep; model: string; inputTokens: number; maxTokens: number },
+  call: SessionCall,
 ): Promise<{ id: string; maxTokens: number } | null> {
-  const price = tokenPrice(call.model);
-  if (!price) return null;
-  const d = drizzle(env.DB);
-  const spent = spentBy(workoutId);
-  const left = await sessionMoneyLeft(env, workoutId);
-  const free = left - price.input * call.inputTokens;
-  const maxTokens = Math.min(call.maxTokens, Math.floor(free / price.output));
-  if (maxTokens < MIN_ANSWER_TOKENS) return null;
+  const room = await sessionRoom(env, workoutId, call);
+  if (!room) return null;
+  const { maxTokens, limit } = room;
   const id = crypto.randomUUID();
   const cost = costMicroUsd(call.model, call.inputTokens, maxTokens);
   // One statement checks and takes, so two calls at once cannot share the same money.
-  const taken = await d.run(sql`
+  const taken = await drizzle(env.DB).run(sql`
     insert into ${workoutModelCall}
       (id, workout_id, role, step, model, input_tokens, output_tokens, cost_micro_usd)
     select ${id}, ${workoutId}, ${STEP_ROLE[call.step]}, ${call.step}, ${call.model},
       ${call.inputTokens}, ${maxTokens}, ${cost}
-    where ${spent} + ${cost} <= ${SESSION_LIMIT_MICRO_USD}`);
+    where ${spentBy(workoutId)} + ${cost} <= ${limit}`);
   return taken.meta.changes ? { id, maxTokens } : null;
 }
 

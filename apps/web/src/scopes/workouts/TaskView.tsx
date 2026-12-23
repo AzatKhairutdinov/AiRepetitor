@@ -15,7 +15,7 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Gap, Letters, Sentence, Write } from "./BuildTasks.tsx";
 import { type Pairing, type Side, tapPair } from "./pairs.ts";
-import { Corrected, FindError, Form, Sort } from "./RuleTasks.tsx";
+import { Change, Corrected, FindError, Form, Sort } from "./RuleTasks.tsx";
 import { Actions, noticeClass, Notes, Option, Stage, type TaskProps, whenBack } from "./task.tsx";
 
 const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
@@ -29,6 +29,7 @@ const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
   form: "Впишите форму",
   sort: "Разложите по группам",
   error: "Нажмите на слово с ошибкой",
+  change: "Измените предложение",
 };
 
 function Choice({ task, sent, verdict, script, onAnswer }: TaskProps<ChoiceTask>) {
@@ -154,6 +155,7 @@ export function TaskView(props: TaskProps) {
       {task.kind === "form" && <Form {...props} task={task} />}
       {task.kind === "sort" && <Sort {...props} task={task} />}
       {task.kind === "error" && <FindError {...props} task={task} />}
+      {task.kind === "change" && <Change {...props} task={task} />}
       {/* The other tasks put these rows beside their «Проверить». */}
       {["choice", "trueFalse", "pairs", "gap", "sort", "error"].includes(task.kind) &&
         !props.sent && <Actions hint={props.hint} help={props.help} />}
@@ -163,7 +165,7 @@ export function TaskView(props: TaskProps) {
 
 /**
  * Whether the answer is right and when the words or the rule come back; after a wrong one, the right
- * answer and why.
+ * answer and why. For an answer that nothing could check, the reason only.
  */
 export function Verdict({
   verdict,
@@ -177,6 +179,7 @@ export function Verdict({
 }) {
   const one = verdict.rightAnswers.length === 1;
   const { rule } = verdict;
+  if (verdict.reason) return <Banner tone="hint" className={noticeClass} title={verdict.reason} />;
   if (verdict.correct)
     return (
       <Banner tone="right" className={noticeClass} title="Верно, запомнили">

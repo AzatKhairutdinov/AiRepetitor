@@ -1,5 +1,6 @@
 // The tasks where the Learner builds or writes the word: «Слово из букв», «Пропуск в предложении»,
-// «Собери предложение» and «Напиши слово». «Впиши форму» of RuleTasks.tsx uses the same field.
+// «Собери предложение» and «Напиши слово». «Впиши форму» and «Измени предложение» of RuleTasks.tsx use
+// the same field.
 import { useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
@@ -176,7 +177,8 @@ export function Typed({
         {children}
         <Input
           variant="answer"
-          className={verdict && !verdict.correct ? "line-through" : undefined}
+          // An answer that nothing checked is not struck through as a wrong one.
+          className={verdict && !verdict.correct && !verdict.reason ? "line-through" : undefined}
           aria-label="Ваш ответ"
           value={text}
           onChange={(event) => setText(event.target.value)}

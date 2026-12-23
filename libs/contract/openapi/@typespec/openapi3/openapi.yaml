@@ -1179,7 +1179,7 @@ components:
           maxLength: 1000
           description: |-
             What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
-            «Собери предложение», the form of «Впиши форму».
+            «Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение».
         groups:
           type: array
           items:
@@ -1213,8 +1213,14 @@ components:
             $ref: '#/components/schemas/RightAnswer'
           description: |-
             The words of the task with their right translations; for «Собери предложение», the sentence. For
-            «Впиши форму», the form; for «Найди ошибку», the right sentence; for «Разложи по группам», each
-            word with its group as the translation.
+            «Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for
+            «Разложи по группам», each word with its group as the translation. Empty when nothing checked the
+            answer.
+        reason:
+          type: string
+          description: |-
+            Why nothing checked the answer: the AI model did not answer. Then `correct` is false, and nothing
+            counts: no mistake, no level, no date.
         rule:
           allOf:
             - $ref: '#/components/schemas/TaskRule'
@@ -1263,6 +1269,27 @@ components:
         changed:
           type: boolean
       description: A part of a table cell; `changed` marks the part of the stem that changes.
+    ChangeTask:
+      type: object
+      required:
+        - kind
+        - number
+        - sentence
+        - change
+      properties:
+        kind:
+          type: string
+          enum:
+            - change
+        number:
+          type: integer
+          format: int32
+        sentence:
+          $ref: '#/components/schemas/TargetText'
+        change:
+          type: string
+          description: 'What to change, in Russian: «много фильмов».'
+      description: '«Измени предложение»: the Learner writes a sentence again with one change, by a rule of the Textbook.'
     ChoiceTask:
       type: object
       required:
@@ -1986,9 +2013,11 @@ components:
         - reviewRuleTasks
         - writeSentences
         - reviewSentences
+        - judgeAnswer
       description: |-
         Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
-        (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences). Every call is recorded under one of these.
+        (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is
+        recorded under one of these.
         split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
         before #58 carry them, and the Team costs page still shows those.
     ModelUsage:
@@ -3160,6 +3189,7 @@ components:
         - $ref: '#/components/schemas/FormTask'
         - $ref: '#/components/schemas/SortTask'
         - $ref: '#/components/schemas/FindErrorTask'
+        - $ref: '#/components/schemas/ChangeTask'
     WriteLink:
       type: object
       required:

@@ -94,6 +94,9 @@ interface SessionPayer {
   maxTokens: number;
 }
 
+/** The limit of a practice session pays for no answer to the call, so no model was asked. */
+export class SessionLimitReached extends Error {}
+
 /** Who pays for a call: a Material, by its id, or a practice session. */
 export type Payer = string | SessionPayer;
 
@@ -119,12 +122,13 @@ async function askInSession(
     inputTokens: JSON.stringify([messages, options.json]).length,
     maxTokens: session.maxTokens,
   });
-  if (!call) throw new Error(`The session ${session.workoutId} reached its AI cost limit`);
+  if (!call)
+    throw new SessionLimitReached(`The session ${session.workoutId} reached its AI cost limit`);
   try {
     const result = await chat(model, messages, {
       ...options,
       maxTokens: call.maxTokens,
-      timeoutMs: SESSION_CALL_TIMEOUT_MS,
+      timeoutMs: options.timeoutMs ?? SESSION_CALL_TIMEOUT_MS,
       retryRefusalsOnly: true,
     });
     // An answer without its usage keeps the cost that was taken for it.
