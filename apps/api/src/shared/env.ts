@@ -40,6 +40,11 @@ export interface Env {
   /** More browser origins allowed to sign in, comma-separated (e.g. the dev server on the LAN). */
   BETTER_AUTH_TRUSTED_ORIGINS?: string;
   /**
+   * When the app started, in seconds since 1970. Only production sets it
+   * (deploy/app-entrypoint.sh): restart recovery replaces at once a run that did nothing since.
+   */
+  APP_STARTED_AT?: string;
+  /**
    * A password hash that tests hand in with the Env. Functions cannot come from a Workers binding or
    * a variable, so a deployment cannot set it. Without it, the real slow hash runs.
    */

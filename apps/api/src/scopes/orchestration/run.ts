@@ -28,6 +28,7 @@ import type { Env } from "../../shared/env.ts";
 import { fixCurrentEdition, repinMissingFiles } from "../playbook/index.ts";
 import { logTransition, saveMaterialFlow } from "../observability/index.ts";
 import { confirmSourceDone, enqueueExtraction, sourcesToRetry } from "../extraction/index.ts";
+import { finishProcessing } from "./finish.ts";
 import { resumeFlow } from "./recovery.ts";
 import {
   finishTextbookEdit,
@@ -75,9 +76,6 @@ const LEARNER_TIMEOUT = "365 days";
  * looks at D1 itself, so a lost turn event does not hold it.
  */
 const TURN_LOOK = "1 day";
-
-/** Material status for each final state. */
-const FINAL_STATUS: Record<string, "digestReady"> = { done: "digestReady" };
 
 interface FlowSpec {
   machine: FlowMachine;
@@ -596,18 +594,5 @@ export async function runProcessing(
 
   const ended = final;
   if (!ended) throw new Error(`Processing of ${materialId} ended without a final state`);
-  await step.do("finish", async () => {
-    // Only the final states reach here; anything else would be a machine bug.
-    const status = FINAL_STATUS[ended.snapshot.value];
-    const textbook = mp(ended.snapshot.context).textbook;
-    await drizzle(env.DB)
-      .update(material)
-      .set(
-        status
-          ? { status, errorReason: null, textbookStatus: textbook }
-          : { status: "failed", errorReason: PROCESSING_BROKE, textbookStatus: null },
-      )
-      .where(eq(material.id, materialId));
-    await finishTextbookEdit(env, materialId);
-  });
+  await step.do("finish", () => finishProcessing(env, materialId, ended.snapshot));
 }

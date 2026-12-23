@@ -1808,6 +1808,20 @@ describe("Перезапуск приложения", () => {
       .first<{ id: string | null }>())!.id;
   const runsOf = (materialId: string) =>
     [...workflows.instances.keys()].filter((id) => id.startsWith(`material-${materialId}`));
+  /** Moves every progress mark of the Material back to `minutes` ago. */
+  async function age(materialId: string, minutes: number) {
+    const at = Date.now() - minutes * 60_000;
+    const marks = [
+      "material_flow SET updated_at = ? WHERE material_id = ?",
+      "flow_transition SET at = ? WHERE material_id = ?",
+      "material SET textbook_queued_at = ? WHERE id = ?",
+      "model_call SET created_at = ? WHERE material_id = ?",
+      "check_report SET created_at = ? WHERE material_id = ?",
+    ];
+    await plainDb.batch(
+      marks.map((mark) => plainDb.prepare(`UPDATE ${mark}`).bind(at, materialId)),
+    );
+  }
 
   it("starts a new run for a dead one, and the Learner sees no line about it", async () => {
     const learner = await reusedLearner();
@@ -2002,13 +2016,9 @@ describe("Перезапуск приложения", () => {
       const learner = await reusedLearner();
       const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
       const first = await workflows.get(`material-${materialId}`);
-      await saveOlderFlow(materialId, 31);
-      // The upload left marks of progress (the Chat lines are model calls): this run shows none.
-      await plainDb.prepare("DELETE FROM model_call WHERE material_id = ?").bind(materialId).run();
-      await plainDb
-        .prepare("DELETE FROM check_report WHERE material_id = ?")
-        .bind(materialId)
-        .run();
+      await saveOlderFlow(materialId);
+      // The upload left marks of progress (the Chat lines are model calls): all are old now.
+      await age(materialId, 31);
       vi.spyOn(first, "status").mockResolvedValue({ status: "running" });
       vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -2217,6 +2227,216 @@ describe("Перезапуск приложения", () => {
     });
   });
 
+  describe("an addition to «Учебник»", () => {
+    afterEach(() => {
+      delete env.APP_STARTED_AT;
+      vi.restoreAllMocks();
+    });
+
+    const startedMinutesAgo = (minutes: number) =>
+      String(Math.floor((Date.now() - minutes * 60_000) / 1000));
+    const holderOf = async (profileId: string) =>
+      (await plainDb
+        .prepare("SELECT active_material_id AS id FROM profile WHERE id = ?")
+        .bind(profileId)
+        .first<{ id: string | null }>())!.id;
+    const setHolder = (profileId: string, materialId: string | null) =>
+      plainDb
+        .prepare("UPDATE profile SET active_material_id = ? WHERE id = ?")
+        .bind(materialId, profileId)
+        .run();
+    const setEdit = (materialId: string, status: "pending" | "done") =>
+      plainDb
+        .prepare("UPDATE material SET textbook_status = ? WHERE id = ?")
+        .bind(status, materialId)
+        .run();
+    const flowContextOf = async (materialId: string) =>
+      (
+        JSON.parse(
+          (await plainDb
+            .prepare("SELECT snapshot FROM material_flow WHERE material_id = ?")
+            .bind(materialId)
+            .first<{ snapshot: string }>())!.snapshot,
+        ) as { context: { autoRetries: number } }
+      ).context;
+
+    async function lesson(learner: Learner, profileId: string, file: string) {
+      const materialId = await upload(learner, profileId, [file]);
+      await work();
+      return materialId;
+    }
+
+    /**
+     * A lesson whose addition waits for its turn, behind a finished lesson that stands for a long
+     * addition: it holds the queue and is still pending.
+     */
+    async function waitingLesson() {
+      const learner = await reusedLearner();
+      const profileId = await profileOf(learner);
+      const before = await lesson(learner, profileId, "before.txt");
+      await setEdit(before, "pending");
+      await setHolder(profileId, before);
+      const materialId = await lesson(learner, profileId, "lesson.txt");
+      const run = await workflows.get(`material-${materialId}`);
+      return { learner, profileId, before, materialId, run };
+    }
+
+    /** The app restarted and left a run that the engine calls alive, while nobody drives it. */
+    function abandon(run: FakeInstance) {
+      run.kill();
+      vi.spyOn(run, "status").mockResolvedValue({ status: "running" });
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+    }
+
+    /** A lesson that holds the queue with such a run, and the next lesson that waits. */
+    async function abandonedHolder() {
+      const { learner, profileId, before, materialId, run } = await waitingLesson();
+      const next = await lesson(learner, profileId, "next.txt");
+      abandon(run);
+      await setEdit(before, "done");
+      await setHolder(profileId, materialId);
+      return { learner, profileId, materialId, next };
+    }
+
+    it("gets a new run at the first look when nothing happened since the app start, and the next lesson follows", async () => {
+      const { learner, profileId, materialId, next } = await abandonedHolder();
+      await age(materialId, 10);
+      env.APP_STARTED_AT = startedMinutesAgo(5);
+      const nextRuns = runsOf(next);
+      // The new run is not accepted once: the automatic retry is still there for it.
+      models.queued.textbookEdit = [firstEdit];
+      models.queued.reviewTextbookEdit = [NOT_ACCEPTED, NOT_ACCEPTED];
+      models.queued.textbookRevise = [firstEdit];
+
+      await recoverProcessing(env);
+      await workflows.settle();
+
+      expect(await runOf(materialId)).not.toBe(`material-${materialId}`);
+      expect((await materialOf(learner, materialId)).textbookStatus).toBe("done");
+      expect(await chatOf(learner, materialId)).toContain("Реплика: Учебник, повторю сам");
+      expect((await materialOf(learner, next)).textbookStatus).toBe("done");
+      expect(runsOf(next)).toEqual(nextRuns);
+      expect(await holderOf(profileId)).toBeNull();
+    });
+
+    it("keeps a run with progress since the app start until it is quiet for 30 minutes", async () => {
+      const { learner, materialId } = await abandonedHolder();
+      env.APP_STARTED_AT = startedMinutesAgo(40);
+      await age(materialId, 29);
+
+      await recoverProcessing(env);
+      expect(await runOf(materialId)).toBe(`material-${materialId}`);
+
+      await age(materialId, 31);
+      await recoverProcessing(env);
+      await workflows.settle();
+      expect(await runOf(materialId)).not.toBe(`material-${materialId}`);
+      expect((await materialOf(learner, materialId)).textbookStatus).toBe("done");
+    });
+
+    it("keeps the run of a waiting lesson with old marks, and does not end it right after its turn", async () => {
+      const { before, materialId, run } = await waitingLesson();
+      abandon(run);
+      await age(materialId, 600);
+      env.APP_STARTED_AT = startedMinutesAgo(1);
+      const runs = runsOf(materialId);
+
+      await recoverProcessing(env);
+      expect(runsOf(materialId)).toEqual(runs);
+
+      await setEdit(before, "done");
+      await finishTextbookEdit(env, before);
+      await recoverProcessing(env);
+      expect(runsOf(materialId)).toEqual(runs);
+      expect(await runOf(materialId)).toBe(runs[0]);
+    });
+
+    it("starts a failed addition that is still pending again after 5 quiet minutes", async () => {
+      models.queued.textbookEdit = [firstEdit, firstEdit];
+      models.queued.reviewTextbookEdit = [NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED];
+      models.queued.textbookRevise = [firstEdit, firstEdit];
+      const learner = await reusedLearner();
+      const materialId = await lesson(learner, await profileOf(learner), "lesson.txt");
+      expect((await materialOf(learner, materialId)).textbookStatus).toBe("failed");
+      // The restart came before the edit was marked failed.
+      await setEdit(materialId, "pending");
+      const runs = runsOf(materialId);
+
+      await age(materialId, 4);
+      await recoverProcessing(env);
+      expect(runsOf(materialId)).toEqual(runs);
+
+      await age(materialId, 6);
+      await recoverProcessing(env);
+      await workflows.settle();
+      expect(runsOf(materialId)).toHaveLength(2);
+      expect((await materialOf(learner, materialId)).textbookStatus).toBe("done");
+      expect((await flowContextOf(materialId)).autoRetries).toBe(0);
+    });
+
+    it("closes a finished addition that is still pending with no new run, and the next lesson follows", async () => {
+      const learner = await reusedLearner();
+      const profileId = await profileOf(learner);
+      const materialId = await lesson(learner, profileId, "lesson.txt");
+      // The restart came before the end of the run was written.
+      await setEdit(materialId, "pending");
+      await setHolder(profileId, materialId);
+      const next = await lesson(learner, profileId, "next.txt");
+      const runs = runsOf(materialId);
+
+      await age(materialId, 4);
+      await recoverProcessing(env);
+      expect((await materialOf(learner, materialId)).textbookStatus).toBe("pending");
+
+      await age(materialId, 6);
+      await recoverProcessing(env);
+      await workflows.settle();
+      expect(await materialOf(learner, materialId)).toMatchObject({
+        status: "digestReady",
+        textbookStatus: "done",
+      });
+      expect(runsOf(materialId)).toEqual(runs);
+      expect((await materialOf(learner, next)).textbookStatus).toBe("done");
+      expect(await holderOf(profileId)).toBeNull();
+    });
+
+    it("is marked failed when the new run cannot start, and the queue is free", async () => {
+      const { learner, profileId, materialId, next } = await abandonedHolder();
+      await age(materialId, 31);
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(workflows, "create").mockRejectedValueOnce(new Error("no Workflows"));
+
+      await recoverProcessing(env);
+      await workflows.settle();
+
+      expect(await materialOf(learner, materialId)).toMatchObject({
+        status: "digestReady",
+        textbookStatus: "failed",
+      });
+      expect((await chatOf(learner, materialId)).at(-1)).toBe("Реплика: Учебник не дополнен");
+      expect((await materialOf(learner, next)).textbookStatus).toBe("done");
+      expect(await holderOf(profileId)).toBeNull();
+
+      expect((await learner.call(`/materials/${materialId}/retry`, post())).status).toBe(200);
+      await workflows.settle();
+      expect((await materialOf(learner, materialId)).textbookStatus).toBe("done");
+    });
+
+    it("gets its turn when a restart cut the hand-over", async () => {
+      const { learner, profileId, before, materialId } = await waitingLesson();
+      // The holder is done and the queue is free, but the waiting run got no word.
+      await setEdit(before, "done");
+      await setHolder(profileId, null);
+      const runs = runsOf(materialId);
+
+      await recoverProcessing(env);
+      await workflows.settle();
+
+      expect((await materialOf(learner, materialId)).textbookStatus).toBe("done");
+      expect(runsOf(materialId)).toEqual(runs);
+    });
+  });
+
   describe("a run that the engine calls alive", () => {
     /**
      * A Material in the Digest whose run the engine reports as "running" while nobody drives it,
@@ -2244,15 +2464,11 @@ describe("Перезапуск приложения", () => {
         },
       };
       await plainDb
-        .prepare("UPDATE material_flow SET snapshot = ?, updated_at = ? WHERE material_id = ?")
-        .bind(JSON.stringify(snapshot), Date.now() - idleMinutes * 60_000, materialId)
+        .prepare("UPDATE material_flow SET snapshot = ? WHERE material_id = ?")
+        .bind(JSON.stringify(snapshot), materialId)
         .run();
-      // Earlier steps of the test may have left progress marks: this run shows none.
-      await plainDb.prepare("DELETE FROM model_call WHERE material_id = ?").bind(materialId).run();
-      await plainDb
-        .prepare("DELETE FROM check_report WHERE material_id = ?")
-        .bind(materialId)
-        .run();
+      // The upload left progress marks too: the run is quiet since `idleMinutes` ago.
+      await age(materialId, idleMinutes);
       vi.spyOn(first, "status").mockResolvedValue({ status: "running" });
       return { learner, materialId, first };
     }
