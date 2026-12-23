@@ -52,6 +52,30 @@ describe("editReviewMessages", () => {
     );
   });
 
+  it("names the word examples with the middle of a sentence left out", () => {
+    const words = [
+      { topic: "Дом", word: "mesa", translation: "стол", example: "La mesa en la cocina." },
+      { topic: "Дом", word: "cocina", translation: "кухня", example: "está en la cocina" },
+    ];
+    const kitchen: Digest = {
+      ...digest,
+      blocks: [
+        {
+          id: "b1",
+          title: "Дом",
+          rules: ["La mesa está en la cocina."],
+          examples: [],
+        },
+      ],
+    };
+    const input = { ...reviewInput([], null), digest: kitchen };
+    const user = editReviewMessages({ ...input, edit: { ...edit, dictionaryWords: words } })[1];
+    expect(user?.content).toMatch(
+      /^Примеры слов, сокращённые из предложения Конспекта: «La mesa en la cocina\.»\. Это не «добавлено», если фраза законченная и смысл тот же\. Если фраза незаконченная или смысл другой, это «факт»\.\n\n# Конспект/,
+    );
+    expect(editReviewMessages(input)[1]?.content).not.toContain("сокращённые");
+  });
+
   it("shows the previous Digest when the Material is processed again", () => {
     const again = messages([], { ...digest, about: "Старый конспект." })[1]?.content;
     expect(again).toContain("Старый конспект.");
@@ -113,7 +137,7 @@ describe("the Dictionary in the texts of an edit", () => {
       { topic: "Общение", word: "hablar", preposition: "con", translation: "говорить" },
     ];
     expect(editText(view, titles, { ...edit, dictionaryWords: words })).toBe(
-      "## Слова для Словаря\n- Тема «Дом»: mesa — стол; артикль: la; пример: La mesa.\n- Тема «Общение»: hablar — говорить; предлог: con",
+      "## Слова для Словаря\n- Тема «Дом»: mesa — стол\n  - артикль у «mesa»: la\n  - пример у «mesa»: La mesa.\n- Тема «Общение»: hablar — говорить\n  - предлог у «hablar»: con",
     );
   });
 

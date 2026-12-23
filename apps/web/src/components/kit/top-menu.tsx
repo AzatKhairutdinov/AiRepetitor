@@ -3,6 +3,7 @@ import { type ComponentProps, Fragment, type ReactNode, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { MATERIAL_STATUS, materialTitle, rulesLabel, topicsLabel } from "@/shared/labels.ts";
 import { cn } from "@/lib/utils.ts";
+import { useTheme } from "@/shared/theme.ts";
 import { hasTrainer } from "@/shared/trainer.ts";
 import type {
   MaterialSummary,
@@ -10,6 +11,7 @@ import type {
   TextbookSection,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Badge } from "../ui/badge.tsx";
+import { Button } from "../ui/button.tsx";
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -20,6 +22,7 @@ import {
 } from "../ui/navigation-menu.tsx";
 import { Separator } from "../ui/separator.tsx";
 import { Text } from "../ui/text.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip.tsx";
 import { glassClass } from "./glass.tsx";
 import { Logo } from "./logo.tsx";
 
@@ -227,6 +230,41 @@ function AccountList({
   );
 }
 
+/** The round button that switches the theme. Its icon shows where a press leads: a sun or a moon. */
+function ThemeButton() {
+  const [theme, switchTheme] = useTheme();
+  const dark = theme === "dark";
+  const label = dark ? "Включить светлую тему" : "Включить тёмную тему";
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button type="button" variant="ghost" size="icon" aria-label={label} onClick={switchTheme}>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="size-5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            {dark ? (
+              <>
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4" />
+              </>
+            ) : (
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            )}
+          </svg>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 type TopMenuProps = Omit<ComponentProps<typeof AccountList>, "currentId" | "onMyData"> & {
   /**
    * The language the menu shows. Without it the menu has no «Конспекты», no «Учебник» and no
@@ -358,9 +396,13 @@ function TopMenu({
           </li>
         )}
         <li aria-hidden="true" className="order-3 basis-full md:hidden" />
+        {/* Just left of «Мой профиль», at the right edge; on a phone in the first row. */}
+        <li className="order-2 ml-auto flex md:order-3">
+          <ThemeButton />
+        </li>
         <NavigationMenuItem
           value="account"
-          className={cn("order-2 ml-auto flex md:order-3", inAccount && selectedItemClass)}
+          className={cn("order-2 flex md:order-3", inAccount && selectedItemClass)}
         >
           <NavigationMenuTrigger
             variant="bar"

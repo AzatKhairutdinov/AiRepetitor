@@ -168,14 +168,60 @@ describe("checkEdit: the words for the Dictionary", () => {
   });
 
   it("finds an example that the Digest does not have word for word", () => {
-    for (const example of [
-      "La mesa está en la sala.",
-      "La mesa en la cocina.",
-      "mesa está en la coc",
-    ])
+    for (const example of ["La mesa está en la sala.", "mesa está en la coc"])
       expect(checkWords(word({ example }))).toEqual([
         `Пример слова «mesa» не стоит дословно в Конспекте: «${example}». Возьмите фразу из Конспекта или уберите пример.`,
       ]);
+  });
+
+  /** A long sentence, a mistake and a phrase with no final mark, which its Russian follows. */
+  const room: Digest = {
+    ...digest,
+    blocks: [
+      {
+        id: "b1",
+        title: "Спальня",
+        rules: [
+          "En la cama hay una sábana, una manta rosada, hay 2 almohadas blancas y unos cojines rosados, uno amarillo de forma redonda y uno de lunares. Al lado está la mesita.",
+        ],
+        examples: [{ target: "Pon el cojín en el sofá", translation: "Положи подушку на диван" }],
+      },
+    ],
+    mistakes: [{ wrong: "Yo gusta el té", right: "Me gusta el té" }],
+  };
+  const inRoom = (example: string) =>
+    checkEdit(view, edit({ dictionaryWords: [word({ example })] }), checks, "m1", room);
+
+  it("lets an example that leaves out the middle of one sentence pass", () => {
+    for (const example of [
+      "En la cama hay unos cojines rosados, uno amarillo de forma redonda y uno de lunares.",
+      "En la cama hay una sábana y uno de lunares.",
+      "Pon el sofá.",
+    ])
+      expect(inRoom(example)).toEqual([]);
+    expect(checkWords(word({ example: "La mesa en la cocina." }))).toEqual([]);
+  });
+
+  it.each([
+    ["joins two sentences", "En la cama hay la mesita."],
+    ["joins a phrase and its Russian", "Pon el cojín на диван"],
+    ["joins a mistake and its correction", "Yo gusta me gusta el té"],
+    [
+      "does not keep the start of its sentence",
+      "La cama hay unos cojines rosados y uno de lunares.",
+    ],
+    ["does not keep the end of its sentence", "En la cama hay unos cojines rosados."],
+    ["leaves out two runs of words", "En la cama hay unos cojines, uno amarillo y uno de lunares."],
+    [
+      "has a word that its sentence does not have",
+      "En la cama hay unos cojines rojos y uno de lunares.",
+    ],
+    [
+      "repeats a word of its sentence",
+      "En la cama hay una sábana, una manta rosada, hay 2 almohadas blancas y unos cojines rosados, uno amarillo de forma redonda y uno de de lunares.",
+    ],
+  ])("refuses an example that %s", (_, example) => {
+    expect(inRoom(example)).toEqual([expect.stringContaining("не стоит дословно")]);
   });
 
   it("finds an empty word, translation and Topic", () => {

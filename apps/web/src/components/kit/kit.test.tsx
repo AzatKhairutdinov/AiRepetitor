@@ -4,6 +4,7 @@ import type * as ReactRouter from "react-router";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/lib/product.ts";
+import { Button } from "../ui/button.tsx";
 import { AppShell } from "./app-shell.tsx";
 import { Banner } from "./banner.tsx";
 import { CentredPage } from "./centred-page.tsx";
@@ -580,6 +581,56 @@ describe("TopMenu", () => {
     const tree = called({});
     expect(tree.filter((e) => e.type === NavigationMenuTrigger)).toHaveLength(3);
     expect(tree.filter((e) => e.type === NavigationMenuContent)).toHaveLength(3);
+  });
+
+  it("has the theme button just left of «Мой профиль», with a moon in the light theme", () => {
+    for (const props of [{}, { profileId: undefined, profiles: [] }]) {
+      const out = draw(props);
+      const [button] = out.match(
+        /<button[^>]*aria-label="Включить тёмную тему"[^>]*>.*?<\/button>/,
+      )!;
+      expect(button).toContain("rounded-full");
+      expect(button).toContain("<path");
+      expect(button).not.toContain("<circle");
+      const after = out.slice(out.indexOf(button) + button.length);
+      expect(after).toContain("Мой профиль");
+      expect(after).not.toContain(">Тренажёр");
+    }
+  });
+
+  it("switches the theme on a press, and then shows a sun or a moon that leads back", () => {
+    const dataset: { theme?: string } = {};
+    vi.stubGlobal("document", { documentElement: { dataset } });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
+    // The menu draws the button as a part of its own, so the test calls that part too.
+    const part = called({}).find(
+      (e) => typeof e.type === "function" && e.type.name === "ThemeButton",
+    )!;
+    const button = () => {
+      let tree: ReactElement<Record<string, unknown>>[] = [];
+      function Probe() {
+        tree = elements((part.type as () => ReactNode)());
+        return null;
+      }
+      html(<Probe />);
+      return tree.find((e) => e.type === Button)!.props as {
+        "aria-label": string;
+        onClick: () => void;
+        children: ReactNode;
+      };
+    };
+    const sun = () => elements(button().children).some((e) => e.type === "circle");
+
+    expect(button()["aria-label"]).toBe("Включить тёмную тему");
+    button().onClick();
+    expect(dataset.theme).toBe("dark");
+    expect(button()["aria-label"]).toBe("Включить светлую тему");
+    expect(sun()).toBe(true);
+    button().onClick();
+    expect(dataset.theme).toBe("light");
+    expect(button()["aria-label"]).toBe("Включить тёмную тему");
+    expect(sun()).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   // Only «Учебник» does something on a click.

@@ -29,11 +29,13 @@ import {
 import { digestText, markChosenStatement, tableLines } from "../digest/index.ts";
 import type { Env } from "../../shared/env.ts";
 import {
+  type EditPart,
+  type Violation,
   addWordStatements,
   dictionaryStatements,
   dictionaryWordsOf,
   forgetWordStatements,
-  wordLines,
+  wordParts,
   wordViolations,
 } from "./dictionary.ts";
 import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
@@ -483,85 +485,149 @@ export function checkEdit(
   materialId: string,
   digest: Digest,
 ): string[] {
-  const v: string[] = [];
+  const v = editViolations(view, edit, checks, materialId, digest).map((x) => x.message);
+  return [...new Set([...v, ...russianViolations(edit, checks)])];
+}
+
+/**
+ * The violations of `checkEdit` that name a piece of the edit: all but the plain-Russian ones.
+ * `noExampleNeeded` holds the refs of new Entries that may stay without an example.
+ */
+export function editViolations(
+  view: TextbookView,
+  edit: TextbookEdit,
+  checks: CodeChecks,
+  materialId: string,
+  digest: Digest,
+  noExampleNeeded: ReadonlySet<string> = new Set(),
+): Violation[] {
+  const v: Violation[] = [];
+  const add = (path: string, message: string, sameAs?: string) =>
+    v.push({ path, message, ...(sameAs ? { sameAs } : {}) });
   const newTopics = new Map(edit.createTopics.map((t) => [t.ref, t]));
   const newEntries = new Map(edit.createEntries.map((e) => [e.ref, e]));
 
   // (1) References: new refs are new, every reference leads somewhere.
-  for (const ref of [
-    ...edit.createTopics.map((t) => t.ref),
-    ...edit.createEntries.map((e) => e.ref),
+  for (const { ref, path } of [
+    ...edit.createTopics.map((t, i) => ({ ref: t.ref, path: `createTopics.${i}` })),
+    ...edit.createEntries.map((e, i) => ({ ref: e.ref, path: `createEntries.${i}` })),
   ])
     if (view.topicByKey.has(ref) || view.entryByKey.has(ref))
-      v.push(`Новый id ${ref} уже занят в Учебнике: дайте новый вида nt1 или ne1.`);
-  if (newTopics.size !== edit.createTopics.length) v.push("У новых Тем повторяется ref.");
-  if (newEntries.size !== edit.createEntries.length) v.push("У новых Пунктов повторяется ref.");
+      add(path, `Новый id ${ref} уже занят в Учебнике: дайте новый вида nt1 или ne1.`);
+  for (const [i, t] of edit.createTopics.entries())
+    if (edit.createTopics.findIndex((x) => x.ref === t.ref) < i)
+      add(`createTopics.${i}`, "У новых Тем повторяется ref.");
+  for (const [i, e] of edit.createEntries.entries())
+    if (edit.createEntries.findIndex((x) => x.ref === e.ref) < i)
+      add(`createEntries.${i}`, "У новых Пунктов повторяется ref.");
   const isEntry = (ref: string) => view.entryByKey.has(ref) || newEntries.has(ref);
-  for (const e of edit.createEntries)
+  for (const [i, e] of edit.createEntries.entries())
     if (!view.topicByKey.has(e.topic) && !newTopics.has(e.topic))
-      v.push(`Пункт ${quote(e.title)} ссылается на Тему ${e.topic}, которой нет.`);
-  for (const u of edit.updateEntries)
+      add(
+        `createEntries.${i}`,
+        `Пункт ${quote(e.title)} ссылается на Тему ${e.topic}, которой нет.`,
+      );
+  for (const [i, u] of edit.updateEntries.entries())
     if (!view.entryByKey.has(u.entry))
-      v.push(`Обновление ссылается на Пункт ${u.entry}, которого нет в Учебнике.`);
-  for (const a of edit.upsertAngles)
+      add(
+        `updateEntries.${i}`,
+        `Обновление ссылается на Пункт ${u.entry}, которого нет в Учебнике.`,
+      );
+  for (const [i, a] of edit.upsertAngles.entries())
     if (!isEntry(a.entry))
-      v.push(`Ракурс ${quote(a.heading)} ссылается на Пункт ${a.entry}, которого нет.`);
-  for (const r of edit.removeAngles) {
+      add(
+        `upsertAngles.${i}`,
+        `Ракурс ${quote(a.heading)} ссылается на Пункт ${a.entry}, которого нет.`,
+      );
+  for (const [i, r] of edit.removeAngles.entries()) {
     const entry = view.entryByKey.get(r.entry);
     if (!entry?.angles.some((a) => a.materialId === materialId))
-      v.push(`У Пункта ${r.entry} нет Ракурса этого материала: убирать нечего.`);
+      add(`removeAngles.${i}`, `У Пункта ${r.entry} нет Ракурса этого материала: убирать нечего.`);
     if (edit.upsertAngles.some((a) => a.entry === r.entry))
-      v.push(`Ракурс Пункта ${r.entry} и заменён, и убран: оставьте что-то одно.`);
+      add(
+        `removeAngles.${i}`,
+        `Ракурс Пункта ${r.entry} и заменён, и убран: оставьте что-то одно.`,
+      );
   }
-  for (const l of edit.links) {
+  for (const [i, l] of edit.links.entries()) {
     if (!isEntry(l.entry) || !isEntry(l.seeAlso))
-      v.push(`Ссылка «см. также» ${l.entry} → ${l.seeAlso} ведёт к Пункту, которого нет.`);
-    if (l.entry === l.seeAlso) v.push(`Пункт ${l.entry} ссылается сам на себя.`);
+      add(
+        `links.${i}`,
+        `Ссылка «см. также» ${l.entry} → ${l.seeAlso} ведёт к Пункту, которого нет.`,
+      );
+    if (l.entry === l.seeAlso) add(`links.${i}`, `Пункт ${l.entry} ссылается сам на себя.`);
   }
-  for (const t of edit.createTopics)
+  for (const [i, t] of edit.createTopics.entries())
     if (!edit.createEntries.some((e) => e.topic === t.ref))
-      v.push(`В новой Теме ${quote(t.title)} нет ни одного Пункта.`);
+      add(`createTopics.${i}`, `В новой Теме ${quote(t.title)} нет ни одного Пункта.`);
 
   // (2) No second Topic or Entry with a known title, or one that has the same stems.
-  for (const t of edit.createTopics) {
+  for (const [i, t] of edit.createTopics.entries()) {
     const same = view.topics.find((x) => x.section === t.section && repeatsTopic(x.title, t.title));
-    if (same) v.push(`Тема ${quote(t.title)} уже есть (${same.key}): дополните её.`);
+    if (same)
+      add(
+        `createTopics.${i}`,
+        `Тема ${quote(t.title)} уже есть (${same.key}): дополните её.`,
+        same.key,
+      );
   }
-  for (const e of edit.createEntries) {
+  for (const [i, e] of edit.createEntries.entries()) {
     const same = [...view.entryById.values()].find((x) => repeatsEntry(x.title, e.title));
-    if (same) v.push(`Пункт ${quote(e.title)} уже есть (${same.key}): обновите его.`);
+    if (same)
+      add(`createEntries.${i}`, `Пункт ${quote(e.title)} уже есть (${same.key}): обновите его.`);
   }
   for (const [i, t] of edit.createTopics.entries()) {
     const first = edit.createTopics
       .slice(0, i)
       .find((x) => x.section === t.section && repeatsTopic(x.title, t.title));
     if (first)
-      v.push(`Тема ${quote(t.title)} повторяет новую Тему ${quote(first.title)}: оставьте одну.`);
+      add(
+        `createTopics.${i}`,
+        `Тема ${quote(t.title)} повторяет новую Тему ${quote(first.title)}: оставьте одну.`,
+        first.ref,
+      );
   }
   for (const [i, e] of edit.createEntries.entries()) {
     const first = edit.createEntries.slice(0, i).find((x) => repeatsEntry(x.title, e.title));
     if (first)
-      v.push(`Пункт ${quote(e.title)} повторяет новый Пункт ${quote(first.title)}: оставьте один.`);
+      add(
+        `createEntries.${i}`,
+        `Пункт ${quote(e.title)} повторяет новый Пункт ${quote(first.title)}: оставьте один.`,
+      );
   }
 
-  // (3) One or two examples per Entry.
-  for (const e of edit.createEntries)
-    if (e.examples.length < 1 || e.examples.length > 2)
-      v.push(`У Пункта ${quote(e.title)} ${e.examples.length} примеров: нужен один или два.`);
-  for (const u of edit.updateEntries)
-    if (u.examples && (u.examples.length < 1 || u.examples.length > 2))
-      v.push(
-        `У Пункта ${quote(entryTitle(view, edit, u.entry))} ${u.examples.length} примеров: нужен один или два.`,
+  // (3) One or two examples per Entry. The piece to remove: each example after the second, or
+  // the whole of what has none.
+  const counted = (list: string, none: string, title: string, count: number) => {
+    const message = `У Пункта ${quote(title)} ${count} примеров: нужен один или два.`;
+    if (count < 1) add(none, message);
+    for (let j = 2; j < count; j++) add(`${list}.examples.${j}`, message);
+  };
+  for (const [i, e] of edit.createEntries.entries())
+    if (e.examples.length || !noExampleNeeded.has(e.ref))
+      counted(`createEntries.${i}`, `createEntries.${i}`, e.title, e.examples.length);
+  for (const [i, u] of edit.updateEntries.entries())
+    if (u.examples)
+      counted(
+        `updateEntries.${i}`,
+        `updateEntries.${i}.examples`,
+        entryTitle(view, edit, u.entry),
+        u.examples.length,
       );
 
   // (4) Size of each new or changed Entry.
   const sized = [
-    ...edit.createEntries.map((e) => ({ title: e.title, entry: e })),
-    ...edit.updateEntries.flatMap((u) => {
+    ...edit.createEntries.map((e, i) => ({
+      path: `createEntries.${i}`,
+      title: e.title,
+      entry: e,
+    })),
+    ...edit.updateEntries.flatMap((u, i) => {
       const old = view.entryByKey.get(u.entry);
       if (!old) return [];
       return [
         {
+          path: `updateEntries.${i}`,
           title: old.title,
           entry: {
             rule: u.rule ?? old.rule,
@@ -572,30 +638,35 @@ export function checkEdit(
       ];
     }),
   ];
-  for (const { title, entry } of sized) {
+  for (const { path, title, entry } of sized) {
     const count = entryWords(entry);
     if (count > checks.maxEntryWords)
-      v.push(
+      add(
+        path,
         `Пункт ${quote(title)} длиннее ${checks.maxEntryWords} слов (${count}). Сожмите его или разделите на два Пункта.`,
       );
   }
 
   // (5) The words for the Dictionary.
   v.push(...wordViolations(edit, digest));
+  return v;
+}
 
-  // (6) Plain Russian, in Russian fields only. The translation of a word is a meaning, not the
-  // Tutor's own prose: «pregunta — вопрос» passes, though the glossary avoids «вопрос». A violation
-  // left would hold back the whole edit, so only the sentence limit covers a translation.
+/**
+ * (6) Plain Russian, in Russian fields only. The translation of a word is a meaning, not the
+ * Tutor's own prose: «pregunta — вопрос» passes, though the glossary avoids «вопрос». A violation
+ * left would hold back the whole edit, so only the sentence limit covers a translation.
+ */
+export function russianViolations(edit: TextbookEdit, checks: CodeChecks): string[] {
   const added = dictionaryWordsOf(edit);
   const prose = { ...edit, dictionaryWords: added.map((w) => ({ ...w, translation: "" })) };
-  v.push(
+  return [
     ...plainRussianViolations(editShape.texts(prose), checks),
     ...plainRussianViolations(
       added.map((w) => ({ text: w.translation, target: false })),
       { ...checks, forbiddenWords: [], stopWords: [] },
     ),
-  );
-  return [...new Set(v)];
+  ];
 }
 
 /** Title of an Entry the edit refers to: existing by short id, or new by ref. */
@@ -611,37 +682,111 @@ export function editText(
   titles: Record<TextbookSectionKey, string>,
   edit: TextbookEdit,
 ): string {
-  const lines: string[] = [];
-  const entryBody = (e: { rule?: string[]; table?: DigestTable; examples?: DigestExample[] }) => [
-    ...(e.rule ?? []),
-    ...(e.table ? tableLines(e.table) : []),
-    ...(e.examples ?? []).map((x) => `- ${x.target} — ${x.translation}`),
-  ];
-  for (const t of edit.createTopics)
-    lines.push(`## Новая Тема ${quote(t.title)} в Разделе ${quote(titles[t.section])}`, "");
-  for (const e of edit.createEntries) {
-    const topic = view.topicByKey.get(e.topic)?.title ?? newTopicTitle(edit, e.topic);
-    lines.push(`## Новый Пункт ${quote(e.title)} в Теме ${quote(topic)}`, ...entryBody(e), "");
-  }
-  for (const u of edit.updateEntries)
-    lines.push(`## Обновлён Пункт ${quote(entryTitle(view, edit, u.entry))}`, ...entryBody(u), "");
-  for (const a of edit.upsertAngles)
-    lines.push(
-      `## Ракурс к Пункту ${quote(entryTitle(view, edit, a.entry))}: ${quote(a.heading)}`,
-      a.text,
-      "",
-    );
-  for (const r of edit.removeAngles)
-    lines.push(
-      `## Убран Ракурс этого материала у Пункта ${quote(entryTitle(view, edit, r.entry))}`,
-      "",
-    );
-  for (const l of edit.links)
-    lines.push(
-      `- См. также: ${quote(entryTitle(view, edit, l.entry))} → ${quote(entryTitle(view, edit, l.seeAlso))}`,
-    );
-  lines.push(...wordLines(edit));
+  const lines = editParts(view, titles, edit).map((p) => p.line);
   return lines.join("\n").trim() || "Правка пустая: добавить нечего.";
+}
+
+/** The text of an edit line by line, each line with the piece of the edit it shows. */
+export function editParts(
+  view: TextbookView,
+  titles: Record<TextbookSectionKey, string>,
+  edit: TextbookEdit,
+): EditPart[] {
+  const parts: EditPart[] = [];
+  const gap = () => parts.push({ path: null, line: "" });
+  const entryBody = (
+    list: "createEntries" | "updateEntries",
+    i: number,
+    e: { rule?: string[]; table?: DigestTable; examples?: DigestExample[] },
+  ) => {
+    const path = `${list}.${i}`;
+    for (const [j, line] of (e.rule ?? []).entries())
+      parts.push({
+        path: `${path}.rule.${j}`,
+        line,
+        values: [line],
+        own: { [list]: [{ rule: [line] }] },
+      });
+    if (e.table) {
+      const [head = "", ...rows] = tableLines(e.table);
+      const { columns } = e.table;
+      parts.push({ path: `${path}.table`, line: head, own: { [list]: [{ table: { columns } }] } });
+      for (const [j, row] of e.table.rows.entries())
+        parts.push({
+          path: `${path}.table.rows.${j}`,
+          line: rows[j] ?? "",
+          own: { [list]: [{ table: { rows: [row] } }] },
+        });
+    }
+    for (const [j, x] of (e.examples ?? []).entries()) {
+      const both = `${x.target} — ${x.translation}`;
+      parts.push({
+        path: `${path}.examples.${j}`,
+        line: `- ${both}`,
+        values: [x.target, x.translation, both],
+        own: { [list]: [{ examples: [x] }] },
+      });
+    }
+  };
+  for (const [i, t] of edit.createTopics.entries()) {
+    parts.push({
+      path: `createTopics.${i}`,
+      line: `## Новая Тема ${quote(t.title)} в Разделе ${quote(titles[t.section])}`,
+      values: [t.title],
+      own: { createTopics: [{ title: t.title }] },
+    });
+    gap();
+  }
+  for (const [i, e] of edit.createEntries.entries()) {
+    const topic = view.topicByKey.get(e.topic)?.title ?? newTopicTitle(edit, e.topic);
+    parts.push({
+      path: `createEntries.${i}`,
+      line: `## Новый Пункт ${quote(e.title)} в Теме ${quote(topic)}`,
+      values: [e.title],
+      own: { createEntries: [{ title: e.title }] },
+    });
+    entryBody("createEntries", i, e);
+    gap();
+  }
+  for (const [i, u] of edit.updateEntries.entries()) {
+    const title = entryTitle(view, edit, u.entry);
+    parts.push({
+      path: `updateEntries.${i}`,
+      line: `## Обновлён Пункт ${quote(title)}`,
+      values: [title],
+    });
+    entryBody("updateEntries", i, u);
+    gap();
+  }
+  for (const [i, a] of edit.upsertAngles.entries()) {
+    const path = `upsertAngles.${i}`;
+    const own = { upsertAngles: [{ heading: a.heading, text: a.text }] };
+    const title = quote(entryTitle(view, edit, a.entry));
+    parts.push(
+      {
+        path,
+        line: `## Ракурс к Пункту ${title}: ${quote(a.heading)}`,
+        values: [a.heading],
+        own,
+      },
+      { path, line: a.text, values: [a.text], own },
+    );
+    gap();
+  }
+  for (const [i, r] of edit.removeAngles.entries()) {
+    parts.push({
+      path: `removeAngles.${i}`,
+      line: `## Убран Ракурс этого материала у Пункта ${quote(entryTitle(view, edit, r.entry))}`,
+    });
+    gap();
+  }
+  for (const [i, l] of edit.links.entries())
+    parts.push({
+      path: `links.${i}`,
+      line: `- См. также: ${quote(entryTitle(view, edit, l.entry))} → ${quote(entryTitle(view, edit, l.seeAlso))}`,
+    });
+  parts.push(...wordParts(edit));
+  return parts;
 }
 
 const newTopicTitle = (edit: TextbookEdit, ref: string) =>
