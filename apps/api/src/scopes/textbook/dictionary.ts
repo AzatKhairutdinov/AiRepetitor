@@ -397,6 +397,8 @@ export function addWordStatements(
       word: old?.word ?? word,
       wordKey: key,
       ...filled,
+      // A later lesson keeps the mark «Знаю»: a conflict writes only `filled`.
+      knownAt: old?.knownAt ?? null,
     };
     known.set(key, row);
     if (sorted)
