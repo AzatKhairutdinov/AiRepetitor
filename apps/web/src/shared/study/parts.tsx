@@ -294,17 +294,38 @@ export function Mistakes({ mistakes }: { mistakes: readonly DigestMistake[] }) {
   );
 }
 
-export function Words({ words }: { words: readonly DigestWord[] }) {
+/**
+ * Each word with its translation, in columns. The words under the heading of a group take
+ * `grouped`: a short dash, written in the text.
+ */
+export function Words({
+  words,
+  grouped = false,
+}: {
+  words: readonly DigestWord[];
+  grouped?: boolean;
+}) {
   return (
     <dl className="my-2 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-6 gap-y-1 print:my-[0.2em] print:gap-y-0 print:gap-x-[1.5em]">
       {words.map((w, i) => (
         <div key={i}>
-          <dt className="inline font-semibold after:font-normal after:content-['_—_']">
+          <dt
+            className={cn(
+              "inline font-semibold",
+              !grouped && "after:font-normal after:content-['_—_']",
+            )}
+          >
             <Target text={w.word} hints={false} />
           </dt>
           <dd className="m-0 inline">
+            {grouped && " – "}
             {w.translation}
-            {w.note && <span className="text-muted-foreground"> — {w.note}</span>}
+            {w.note && (
+              <span className="text-muted-foreground">
+                {grouped ? " – " : " — "}
+                {w.note}
+              </span>
+            )}
           </dd>
         </div>
       ))}

@@ -5,12 +5,14 @@
 import type { ReviewError } from "@airepetitor/flows";
 import { pointPieces, pointStarts } from "@airepetitor/formats/phrases";
 import { PICTURE_PLACES } from "@airepetitor/formats/pictures";
+import { wordGroups } from "@airepetitor/formats/words";
 import type {
   CodeChecks,
   Digest,
   DigestBlock,
   DigestExample,
   DigestTable,
+  DigestWord,
   RuleFormula,
   RuleView,
   RuleViewKind,
@@ -150,6 +152,18 @@ function ruleFaults(block: DigestBlock): string[] {
   return faults;
 }
 
+/** The headings of the topics of words, each once. */
+const wordTopics = (words: readonly DigestWord[]) => [
+  ...new Set(words.flatMap((w) => (w.group?.topic ? [w.group.topic] : []))),
+];
+
+/** A word without its group. */
+const ungrouped = ({ word, translation, note }: DigestWord): DigestWord => ({
+  word,
+  translation,
+  ...(note ? { note } : {}),
+});
+
 /** The checks of a lesson with rule views: it shows captions, not paragraphs. */
 function viewViolations(digest: Digest, max: number): string[] {
   return [
@@ -157,6 +171,9 @@ function viewViolations(digest: Digest, max: number): string[] {
     ...digest.words
       .filter((w) => w.note && tooLong(w.note, max))
       .map((w) => `Пояснение к слову «${w.word}» длиннее ${max} слов. Сократите подпись.`),
+    ...wordTopics(digest.words)
+      .filter((topic) => tooLong(topic, max))
+      .map((topic) => `Название темы слов «${topic}» длиннее ${max} слов. Сократите подпись.`),
   ];
 }
 
@@ -176,12 +193,16 @@ export function runCodeChecks(digest: Digest, checks: CodeChecks): string[] {
     violations.push("У блоков повторяется id: у каждого блока свой id.");
 
   // The main phrases and the marked parts repeat words of other fields: they are not counted and
-  // not checked again.
-  const texts = digestShape.texts({
-    ...digest,
-    keyPhrases: [],
-    blocks: digest.blocks.map((b) => ({ ...b, examples: b.examples.map(unmarked) })),
-  });
+  // not checked again. The words of one topic repeat its heading, which counts once.
+  const texts = [
+    ...digestShape.texts({
+      ...digest,
+      keyPhrases: [],
+      blocks: digest.blocks.map((b) => ({ ...b, examples: b.examples.map(unmarked) })),
+      words: digest.words.map(ungrouped),
+    }),
+    ...wordTopics(digest.words).map((text) => ({ text, target: false })),
+  ];
   // (2) Length of the whole Digest.
   const total = texts.reduce((sum, t) => sum + words(t.text).length, 0);
   if (total > checks.maxWords)
@@ -197,7 +218,10 @@ export function runCodeChecks(digest: Digest, checks: CodeChecks): string[] {
   return [...new Set(violations)];
 }
 
-/** A lesson whose instructions ask for no views gets none, whatever the model answers. */
+/**
+ * A lesson whose instructions ask for no views gets none, and no groups of words, whatever the
+ * model answers.
+ */
 export function withoutViews(digest: Digest): Digest {
   return {
     ...digest,
@@ -208,6 +232,7 @@ export function withoutViews(digest: Digest): Digest {
       ...(table ? { table } : {}),
       examples: examples.map(unmarked),
     })),
+    words: digest.words.map(ungrouped),
   };
 }
 
@@ -360,8 +385,11 @@ export function digestText(digest: Digest): string {
   for (const m of digest.mistakes)
     lines.push(`- ${m.wrong} → ${m.right}${m.note ? ` (${m.note})` : ""}`);
   lines.push("", "# Слова", "");
-  for (const w of digest.words)
-    lines.push(`- ${w.word} — ${w.translation}${w.note ? ` (${w.note})` : ""}`);
+  const wordLine = (w: DigestWord) =>
+    `- ${w.word} — ${w.translation}${w.note ? ` (${w.note})` : ""}`;
+  const groups = wordGroups(digest.words);
+  if (groups.length === 0) lines.push(...digest.words.map(wordLine));
+  for (const group of groups) lines.push("", `## ${group.title}`, "", ...group.words.map(wordLine));
   return lines
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
