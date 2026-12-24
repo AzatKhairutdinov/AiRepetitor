@@ -1,0 +1,1 @@
+ALTER TABLE `dictionary_word` ADD `known_at` integer;

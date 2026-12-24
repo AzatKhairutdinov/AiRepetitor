@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "89e9577e-94c2-44b7-95c7-7d81b18caab7",
+  "id": "5860368f-62b9-4638-8884-67270f28ba37",
   "prevId": "77c4bb0e-2c1b-4a89-85c1-e5c1a0e4b7ae",
   "tables": {
     "check_report": {
@@ -206,9 +206,9 @@
           "notNull": false,
           "autoincrement": false
         },
-        "form": {
-          "name": "form",
-          "type": "text",
+        "known_at": {
+          "name": "known_at",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

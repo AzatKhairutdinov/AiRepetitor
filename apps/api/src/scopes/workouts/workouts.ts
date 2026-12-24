@@ -191,7 +191,19 @@ async function dictionaryWords(d: DrizzleD1Database, profileId: string) {
     ...(entry.article && { article: entry.article }),
     ...(entry.preposition && { preposition: entry.preposition }),
     ...(entry.example && { example: entry.example }),
+    ...(entry.knownAt && { known: true }),
   }));
+}
+
+/** Whether a word is left to ask: one without the mark «Знаю». */
+async function hasWordsToAsk(d: DrizzleD1Database, profileId: string): Promise<boolean> {
+  return (await dictionaryWords(d, profileId)).some((w) => !w.known);
+}
+
+/** Whether the task asks about a word that got the mark «Знаю» after the task was made. */
+async function asksKnownWord(d: DrizzleD1Database, profileId: string, { wordIds }: BuiltTask) {
+  const words = await dictionaryWords(d, profileId);
+  return words.some((w) => w.known && wordIds.includes(w.id));
 }
 
 /** A session as `ownWorkout` reads it. */
@@ -316,10 +328,12 @@ export async function getTrainerStart(
   if (!(await findProfile(env, userId, profileId))) return null;
   const d = drizzle(env.DB);
   const words = await dictionaryWords(d, profileId);
+  const toAsk = words.filter((w) => !w.known);
   const levels = { recognise: 0, build: 0, write: 0 };
-  for (const word of words) levels[word.level]++;
-  const ready = words.length > 0 || (await textbookRules(d, profileId)).length > 0;
-  return { ready, plans: PLANS, levels };
+  for (const word of toAsk) levels[word.level]++;
+  const ready = toAsk.length > 0 || (await textbookRules(d, profileId)).length > 0;
+  const allKnown = words.length > 0 && toAsk.length === 0;
+  return { ready, plans: PLANS, levels, ...(allKnown && { allKnown }) };
 }
 
 /** A new session, or why there is none. */
@@ -331,10 +345,7 @@ export async function startWorkout(
 ): Promise<Workout | "notFound" | "empty"> {
   if (!(await findProfile(env, userId, profileId))) return "notFound";
   const d = drizzle(env.DB);
-  if (
-    (await dictionaryWords(d, profileId)).length === 0 &&
-    (await textbookRules(d, profileId)).length === 0
-  )
+  if (!(await hasWordsToAsk(d, profileId)) && (await textbookRules(d, profileId)).length === 0)
     return "empty";
   const id = crypto.randomUUID();
   await d.insert(workout).values({ id, profileId, minutes });
@@ -392,7 +403,7 @@ export async function prepareRules(
   const lesson = (await lessonOf(d, row))?.rules;
   const rules = await inOrder(d, row, await profileRules(d, row.profileId), lesson);
   if (rules.length === 0) return {};
-  const hasWords = (await dictionaryWords(d, row.profileId)).length > 0;
+  const hasWords = await hasWordsToAsk(d, row.profileId);
   const minutes = hasWords ? minutesOf(row.minutes, ["practiceRule"]) : taskMinutes(row.minutes);
   const count = Math.min(
     RULES_PER_SESSION.max,
@@ -660,13 +671,20 @@ async function repeatTask(turn: Turn, rules: readonly Rule[]): Promise<LastTask 
 /** A link of a picture works this long: a task can wait on the screen. */
 const PICTURE_LINK_SECONDS = 60 * 60;
 
-/** The task as the browser gets it: «Выберите картинку» with a signed read link for each picture. */
-async function asGiven(env: Env, { task, pictures }: BuiltTask): Promise<WorkoutTask> {
-  if (task.kind !== "picture") return task;
+/**
+ * The task as the browser gets it: a task about one word names it, for «Уже знаю», and «Выберите
+ * картинку» has a signed read link for each picture.
+ */
+async function asGiven(env: Env, built: BuiltTask): Promise<WorkoutTask> {
+  const { task, pictures, wordIds, rule } = built;
+  if (rule || task.kind === "pairs") return task;
+  const wordId = wordIds[0]!;
+  if (task.kind !== "picture") return { ...task, wordId } as WorkoutTask;
   // The address the Learner uses: behind a proxy, the request has another one.
   const storage = storageFor(env, new URL(env.BETTER_AUTH_URL).origin);
   return {
     ...task,
+    wordId,
     pictures: await Promise.all(
       pictures!.map(async ({ id, fileKey }) => ({
         id,
@@ -686,9 +704,10 @@ const notRepeated = (last: LastTask): LastTask =>
  * The task the Learner does now: the last one while it has no answer, else a new one of the step of
  * this second. When the time for tasks is over, the words and rules with a mistake come once more;
  * then there is no task. So the Learner always finishes the current task. But a picture task whose
- * picture did not load, which `skipPictures` says, makes way for another one and counts for nothing.
- * Null when the session is not this Learner's. When a word of the new task has no other one, `later`
- * gets the writing of new sentences, so the Learner does not wait for it.
+ * picture did not load, which `skipPictures` says, or a task about a word now marked «Знаю» makes
+ * way for another one and counts for nothing. Null when the session is not this Learner's. When a
+ * word of the new task has no other one, `later` gets the writing of new sentences, so the Learner
+ * does not wait for it.
  */
 export async function nextTask(
   env: Env,
@@ -707,7 +726,8 @@ export async function nextTask(
     d.update(workout).set({ activeSeconds: seconds }).where(eq(workout.id, row.id));
   let last = row.task ? storedTask(row.task) : undefined;
   if (last && !last.verdict) {
-    if (!skipPictures || last.task.kind !== "picture") {
+    const broken = skipPictures && last.task.kind === "picture";
+    if (!broken && !(await asksKnownWord(d, row.profileId, last))) {
       await saveTime();
       return { task: await asGiven(env, last) };
     }
@@ -726,7 +746,7 @@ export async function nextTask(
   const asked = rows.map((a) => ({ ...a, exercise: a.exercise as Exercise }));
   const turn: Turn = { env, d, session: row, asked, last, skipPictures };
   const rules = await profileRules(d, row.profileId);
-  const hasWords = (await dictionaryWords(d, row.profileId)).length > 0;
+  const hasWords = await hasWordsToAsk(d, row.profileId);
   const step = stepAt(row.minutes, seconds, { words: hasWords, rules: rules.length > 0 });
   const built: LastTask | null =
     step === null
@@ -1104,6 +1124,8 @@ export async function getWorkoutResult(
   const returns = [...new Set(answers.map(subject))].flatMap((id) => {
     const word = words.get(id);
     if (word) {
+      // «Тренажёр» does not bring a known word back.
+      if (word.known) return [];
       const { word: text, translation, dueAt } = word;
       return [{ word: text, translation, days: daysUntil(today, dueAt) }];
     }

@@ -24,6 +24,7 @@ import { profilesListProfilesHandlers } from '../../../../apps/api/src/handlers/
 import { profilesCreateProfileHandlers } from '../../../../apps/api/src/handlers/profilesCreateProfile';
 import { profilesGetProfileHandlers } from '../../../../apps/api/src/handlers/profilesGetProfile';
 import { profilesGetDictionaryHandlers } from '../../../../apps/api/src/handlers/profilesGetDictionary';
+import { profilesSetDictionaryWordKnownHandlers } from '../../../../apps/api/src/handlers/profilesSetDictionaryWordKnown';
 import { profilesMoveDictionaryWordHandlers } from '../../../../apps/api/src/handlers/profilesMoveDictionaryWord';
 import { profileMaterialsListMaterialsHandlers } from '../../../../apps/api/src/handlers/profileMaterialsListMaterials';
 import { profileMaterialsCreateMaterialHandlers } from '../../../../apps/api/src/handlers/profileMaterialsCreateMaterial';
@@ -133,6 +134,12 @@ const app = new Hono()
  */
 
   .get('/profiles/:profileId/dictionary', ...profilesGetDictionaryHandlers)
+
+/**
+ * Marks a word of the Profile's Dictionary as known, or removes the mark.
+ */
+
+  .put('/profiles/:profileId/dictionary/words/:wordId/known', ...profilesSetDictionaryWordKnownHandlers)
 
 /**
  * Puts a word of the Profile's Dictionary into the Topic the Learner chose, or back.

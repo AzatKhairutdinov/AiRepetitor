@@ -221,6 +221,29 @@ describe("the pictures of word meanings", () => {
     expect(await costs(banco.materialId)).toHaveLength(5);
   });
 
+  it("makes no picture of a word marked «Знаю», until the mark is removed", async () => {
+    const gato = await learner("gato", "кот");
+    const mark = (knownAt: Date | null) =>
+      db().update(dictionaryWord).set({ knownAt }).where(eq(dictionaryWord.id, gato.wordId));
+    await mark(new Date());
+    expect(await hasPicturesToDraw(env)).toBe(false);
+    await run();
+    expect(models.naming).toEqual([]);
+    expect(await pictures()).toEqual([]);
+
+    // A picture named before the mark waits for its drawing.
+    await mark(null);
+    models.draw = () => new Response("busy", { status: 503 });
+    await run();
+    models.draw = () => undefined;
+    await mark(new Date());
+    expect(await hasPicturesToDraw(env)).toBe(false);
+    await mark(null);
+    expect(await hasPicturesToDraw(env)).toBe(true);
+    await run();
+    expect((await pictures())[0]).toMatchObject({ state: "passed" });
+  });
+
   it("makes no picture of a word that cannot be drawn, or in a language with no «Тренажёр»", async () => {
     models.meanings = async () => [];
     const word = await learner("libertad", "свобода");

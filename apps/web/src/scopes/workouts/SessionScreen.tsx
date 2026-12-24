@@ -1,5 +1,5 @@
 // A session of «Тренажёр»: one task at a time until the chosen time is over, then «Готово». A
-// session of 60 minutes offers one break in the middle.
+// session of 60 minutes offers one break in the middle. «Уже знаю» marks the word of a task.
 import {
   useTrainerAnswerTask,
   useTrainerGetHint,
@@ -8,6 +8,8 @@ import {
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
+import { Toast } from "@/components/kit/toast.tsx";
+import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Card } from "@/components/ui/card.tsx";
 import { Progress } from "@/components/ui/progress.tsx";
@@ -23,6 +25,7 @@ import type {
   Workout,
   WorkoutTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { useKnownMark } from "../textbook/index.ts";
 import { breakDue, useSessionClock } from "./clock.ts";
 import { FAILED, Failure, NO_LINK, type Problem } from "./Failure.tsx";
 import { ResultScreen } from "./ResultView.tsx";
@@ -60,6 +63,10 @@ export function SessionScreen({
   // Set once a picture did not load: the session then asks for no more picture tasks. `skipped` says
   // that the task of that picture had no answer, so it went and counts for nothing.
   const broken = useRef<{ skipped: boolean }>(undefined);
+  // The number of the task on the screen while it has no answer.
+  const unanswered = useRef<number | undefined>(first.number);
+  const answered = useRef(false);
+  const known = useKnownMark(profileId);
   const clock = useSessionClock();
   const answerTask = useTrainerAnswerTask(SEND_AGAIN);
   const nextTask = useTrainerNextTask(SEND_AGAIN);
@@ -70,6 +77,10 @@ export function SessionScreen({
   const script = (text: string) =>
     language === "sr" && chosenScript === "cyrillic" ? latinToCyrillic(text) : text;
   const ids = { profileId, workoutId: workout.id };
+  const wordId = "wordId" in task ? task.wordId : undefined;
+  const isKnown = wordId !== undefined && known.marks[wordId] === true;
+  // Marked before its answer: the task goes, so it takes no answer.
+  const going = isKnown && sent === undefined;
 
   const fail = (status: number, reason: string | undefined, retry: () => void) =>
     setProblem(
@@ -89,6 +100,7 @@ export function SessionScreen({
       });
       if (res.status !== 200) return fail(res.status, res.data.message, retry);
       if (!res.data.task) return setEnded(true);
+      unanswered.current = res.data.task.number;
       setTask(res.data.task);
       setSent(undefined);
       setVerdict(undefined);
@@ -118,7 +130,8 @@ export function SessionScreen({
 
   const answer = async (given: Answer) => {
     // Its task goes, so it takes no answer while the next one is on its way.
-    if (broken.current?.skipped && task.kind === "picture") return;
+    if (going || (broken.current?.skipped && task.kind === "picture")) return;
+    unanswered.current = undefined;
     setSent(given);
     setProblem(undefined);
     const retry = () => void answer(given);
@@ -127,7 +140,10 @@ export function SessionScreen({
         ...ids,
         data: { ...given, number: task.number, activeSeconds: clock.read() },
       });
-      if (res.status === 200) return setVerdict(res.data);
+      if (res.status === 200) {
+        answered.current = true;
+        return setVerdict(res.data);
+      }
       // The session is at another task, e.g. it went on in a second window.
       if (res.status === 409) return await next();
       fail(res.status, res.data.message, retry);
@@ -150,9 +166,18 @@ export function SessionScreen({
     }
   };
 
+  // A task with no answer goes at once, and counts no mistake.
+  const markKnown = (id: string) => {
+    const { number } = task;
+    // A task that hides its word keeps it hidden in the message.
+    const name = "word" in task ? script(task.word) : undefined;
+    known.mark({ id, ...(name && { name }) }, true, () => {
+      if (unanswered.current === number) void next();
+    });
+  };
+
   // With no answer at all there is nothing to show as a result.
-  const close = () =>
-    verdict || task.number > (broken.current?.skipped ? 2 : 1) ? setEnded(true) : onLeave();
+  const close = () => (answered.current ? setEnded(true) : onLeave());
   const passed = Math.min(workout.minutes, Math.floor(clock.seconds / 60));
 
   return (
@@ -204,6 +229,23 @@ export function SessionScreen({
                 script={script}
                 onAnswer={(given) => void answer(given)}
                 onBroken={onBroken}
+                mark={
+                  wordId &&
+                  (isKnown ? (
+                    <Badge variant="secondary">Знаю</Badge>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="plain"
+                      size="inline"
+                      // The answer is on its way.
+                      disabled={sent !== undefined && !verdict}
+                      onClick={() => markKnown(wordId)}
+                    >
+                      Уже знаю
+                    </Button>
+                  ))
+                }
                 hint={
                   lines && (
                     <Banner tone="hint" className={noticeClass} title="Подсказка">
@@ -234,7 +276,7 @@ export function SessionScreen({
                   )
                 }
               />
-              {verdict && <Verdict verdict={verdict} script={script} task={task} />}
+              {verdict && <Verdict verdict={verdict} script={script} task={task} known={isKnown} />}
             </>
           )}
           {problem && <Failure {...problem} />}
@@ -264,6 +306,8 @@ export function SessionScreen({
           )}
         </Card>
       )}
+      {/* Also over the result, so the last mark can be taken back. */}
+      <Toast {...known.notice} />
     </main>
   );
 }

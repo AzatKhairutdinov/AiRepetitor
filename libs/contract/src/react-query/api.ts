@@ -59,6 +59,8 @@ import type {
   Profile,
   ProfileList,
   SaveStandardsRequest,
+  SetDictionaryWordKnownRequest,
+  SetDictionaryWordKnownResponse,
   SignUploadRequest,
   SignedUpload,
   SourceText,
@@ -1963,6 +1965,117 @@ export function useProfilesGetDictionary<TData = Awaited<ReturnType<typeof profi
 
 
 
+
+export type profilesSetDictionaryWordKnownResponse200 = {
+  data: SetDictionaryWordKnownResponse
+  status: 200
+}
+
+export type profilesSetDictionaryWordKnownResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type profilesSetDictionaryWordKnownResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesSetDictionaryWordKnownResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type profilesSetDictionaryWordKnownResponseSuccess = (profilesSetDictionaryWordKnownResponse200) & {
+  headers: Headers;
+};
+export type profilesSetDictionaryWordKnownResponseError = (profilesSetDictionaryWordKnownResponse400 | profilesSetDictionaryWordKnownResponse401 | profilesSetDictionaryWordKnownResponse404) & {
+  headers: Headers;
+};
+
+export type profilesSetDictionaryWordKnownResponse = (profilesSetDictionaryWordKnownResponseSuccess | profilesSetDictionaryWordKnownResponseError)
+
+export const getProfilesSetDictionaryWordKnownUrl = (profileId: string,
+    wordId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/dictionary/words/${wordId}/known`
+}
+
+/**
+ * Marks a word of the Profile's Dictionary as known, or removes the mark.
+ */
+export const profilesSetDictionaryWordKnown = async (profileId: string,
+    wordId: string,
+    setDictionaryWordKnownRequest: SetDictionaryWordKnownRequest, options?: RequestInit): Promise<profilesSetDictionaryWordKnownResponse> => {
+
+  const res = await fetch(getProfilesSetDictionaryWordKnownUrl(profileId,wordId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setDictionaryWordKnownRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesSetDictionaryWordKnownResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesSetDictionaryWordKnownResponse
+}
+
+
+
+
+
+export const getProfilesSetDictionaryWordKnownMutationKey = () => ['profilesSetDictionaryWordKnown'] as const;
+
+export const getProfilesSetDictionaryWordKnownMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesSetDictionaryWordKnown>>, TError,ProfilesSetDictionaryWordKnownMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof profilesSetDictionaryWordKnown>>, TError,ProfilesSetDictionaryWordKnownMutationVariables, TContext> => {
+
+const mutationKey = getProfilesSetDictionaryWordKnownMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof profilesSetDictionaryWordKnown>>, ProfilesSetDictionaryWordKnownMutationVariables> = (props) => {
+          const {profileId,wordId,data} = props ?? {};
+
+          return  profilesSetDictionaryWordKnown(profileId,wordId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProfilesSetDictionaryWordKnownMutationResult = NonNullable<Awaited<ReturnType<typeof profilesSetDictionaryWordKnown>>>
+    export type ProfilesSetDictionaryWordKnownMutationBody = SetDictionaryWordKnownRequest
+    export type ProfilesSetDictionaryWordKnownMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type ProfilesSetDictionaryWordKnownMutationVariables = {profileId: string;wordId: string;data: SetDictionaryWordKnownRequest}
+
+    /** Marks a word of the Profile's Dictionary as known, or removes the mark. */
+export const useProfilesSetDictionaryWordKnown = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesSetDictionaryWordKnown>>, TError,ProfilesSetDictionaryWordKnownMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof profilesSetDictionaryWordKnown>>,
+        TError,
+        ProfilesSetDictionaryWordKnownMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProfilesSetDictionaryWordKnownMutationOptions(options), queryClient);
+    }
 
 export type profilesMoveDictionaryWordResponse200 = {
   data: MoveDictionaryWordResponse

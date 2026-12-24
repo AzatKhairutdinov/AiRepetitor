@@ -48,9 +48,9 @@ const dialog = () => page.getByRole("dialog");
 const choice = (topic: string) => dialog().getByRole("button", { name: topic, exact: true });
 
 /**
- * A stand-in for the API of the moves: each save gets the next status, 200 when none is left. Reading
- * the Dictionary again never ends, so the page shows what the move made of it. Gives back the bodies
- * of the saves.
+ * A stand-in for the API of the moves and the marks: each save gets the next status, 200 when none is
+ * left. Reading the Dictionary again never ends, so the page shows what the change made of it. Gives
+ * back the bodies of the saves.
  */
 const moves = (...statuses: number[]) => {
   const sent: unknown[] = [];
@@ -63,6 +63,32 @@ const moves = (...statuses: number[]) => {
   });
   return sent;
 };
+
+it("marks a word «Знаю», and removes the mark by «Отменить» or «Вернуть в тренировки»", async () => {
+  open();
+  const sent = moves();
+  await button("Уже знаю: la manta").click();
+  await expect.element(page.getByText("Слово «manta» отмечено «Знаю»")).toBeVisible();
+  await button("Отменить").click();
+  await button("Уже знаю: la manta").click();
+  await button("Вернуть в тренировки: la manta").click();
+  await expect.element(button("Уже знаю: la manta")).toBeVisible();
+  await vi.waitFor(() =>
+    expect(sent).toEqual([{ known: true }, { known: false }, { known: true }, { known: false }]),
+  );
+});
+
+it("says that a mark was not saved, and saves it by «Повторить»", async () => {
+  open();
+  moves(500);
+  await button("Уже знаю: la manta").click();
+  await expect
+    .element(page.getByText("Не получилось отметить «manta». Отметки «Знаю» нет."))
+    .toBeVisible();
+  await expect.element(button("Уже знаю: la manta")).toBeVisible();
+  await button("Повторить").click();
+  await expect.element(button("Вернуть в тренировки: la manta")).toBeVisible();
+});
 
 it("shows «Словарь» with its Topics and the words under letter headings", async () => {
   open();

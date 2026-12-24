@@ -126,6 +126,22 @@ describe("DictionaryScreen", () => {
     expect(out).toContain('aria-label="Тема слова la manta: Дом и быт. Изменить"');
   });
 
+  it("shows «Уже знаю», and on a known word the mark «Знаю» with «Вернуть в тренировки»", () => {
+    const [home, feelings] = DICTIONARY.topics;
+    const words = home!.words.map((w) => (w.id === "w1" ? { ...w, known: true } : w));
+    const topics = [{ ...home!, words }, feelings!];
+    const out = draw({ status: 200, data: { choices: [], topics } });
+    const names = [...out.matchAll(/aria-label="((?:Уже знаю|Вернуть в тренировки)[^"]*)"/g)];
+    expect(names.map((m) => m[1])).toEqual([
+      "Уже знаю: la almohada",
+      "Вернуть в тренировки: la manta",
+      "Уже знаю: soñar",
+    ]);
+    expect(out.match(/>Знаю</g)).toHaveLength(1);
+    // The known word keeps its place in the list and in the number of its Topic.
+    expect(tags(out)).toEqual(["Все · 3", "Дом и быт · 2", "Чувства · 1"]);
+  });
+
   /** The Dictionary of one Topic with these words. */
   const only = (...words: { word: string; form?: string }[]) => ({
     status: 200,

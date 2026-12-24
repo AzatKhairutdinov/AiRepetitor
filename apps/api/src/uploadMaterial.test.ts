@@ -4424,6 +4424,24 @@ describe("Словарь", () => {
     ]);
   });
 
+  it("keeps the mark «Знаю» when a later lesson brings the word again", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [lesson(["mesa", "Дом и быт"])];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+    const { wordId } = await placeOf(learner, profileId, "mesa");
+    const path = `/profiles/${profileId}/dictionary/words/${wordId}/known`;
+    expect((await learner.call(path, put({ known: true }))).status).toBe(200);
+
+    models.queued.textbookEdit = [lesson(["mesa", "Дом и быт"])];
+    await upload(learner, profileId, ["two.txt"]);
+    await work();
+    expect((await topicsOf(learner, profileId))[0]!.words).toMatchObject([
+      { word: "mesa", known: true },
+    ]);
+  });
+
   it("refuses to move the word of another Learner, or to a Topic that is not a choice", async () => {
     const learner = await reusedLearner();
     const profileId = await profileOf(learner);

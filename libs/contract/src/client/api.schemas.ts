@@ -160,6 +160,8 @@ export const ChoiceTaskKind = {
  * «Выбор перевода»: one word and translations to choose from.
  */
 export interface ChoiceTask {
+  /** The word the task is about, for «Уже знаю». A task about a rule has none. */
+  wordId?: string;
   kind: ChoiceTaskKind;
   /** The number of the task in its session, from 1. */
   number: number;
@@ -405,6 +407,8 @@ export interface DictionaryWord {
   article?: TargetText;
   preposition?: TargetText;
   example?: TargetText;
+  /** True for a word with the mark «Знаю»: «Тренажёр» does not ask it. */
+  known?: boolean;
   form?: TargetText;
 }
 
@@ -704,6 +708,8 @@ export const GapTaskKind = {
  * «Пропуск в предложении»: a sentence without the word, and words to choose from.
  */
 export interface GapTask {
+  /** The word the task is about, for «Уже знаю». A task about a rule has none. */
+  wordId?: string;
   kind: GapTaskKind;
   number: number;
   before: TargetText;
@@ -757,6 +763,8 @@ export const LettersTaskKind = {
  * «Слово из букв»: a translation and the letters of the word, mixed.
  */
 export interface LettersTask {
+  /** The word the task is about, for «Уже знаю». A task about a rule has none. */
+  wordId?: string;
   kind: LettersTaskKind;
   number: number;
   translation: string;
@@ -981,6 +989,8 @@ export const TrueFalseTaskKind = {
  * «Верно или нет»: a word and a translation that is right or wrong.
  */
 export interface TrueFalseTask {
+  /** The word the task is about, for «Уже знаю». A task about a rule has none. */
+  wordId?: string;
   kind: TrueFalseTaskKind;
   number: number;
   word: TargetText;
@@ -1007,6 +1017,8 @@ export interface PictureOption {
  * «Выберите картинку»: a word and four pictures to choose from.
  */
 export interface PictureTask {
+  /** The word the task is about, for «Уже знаю». A task about a rule has none. */
+  wordId?: string;
   kind: PictureTaskKind;
   number: number;
   word: TargetText;
@@ -1024,6 +1036,8 @@ export const SentenceTaskKind = {
  * «Собери предложение»: a translation and the words of the sentence, mixed.
  */
 export interface SentenceTask {
+  /** The word the task is about, for «Уже знаю». A task about a rule has none. */
+  wordId?: string;
   kind: SentenceTaskKind;
   number: number;
   translation: string;
@@ -1041,6 +1055,8 @@ export const WriteTaskKind = {
  * «Напиши слово»: a translation; the Learner writes the word.
  */
 export interface WriteTask {
+  /** The word the task is about, for «Уже знаю». A task about a rule has none. */
+  wordId?: string;
   kind: WriteTaskKind;
   number: number;
   translation: string;
@@ -1085,6 +1101,14 @@ export interface NextTaskRequest {
 
 export interface NotFoundError {
   message: string;
+}
+
+/**
+ * A task about one word of the Dictionary.
+ */
+export interface OneWordTask {
+  /** The word the task is about, for «Уже знаю». A task about a rule has none. */
+  wordId?: string;
 }
 
 /**
@@ -1192,6 +1216,15 @@ export interface SaveStandardsRequest {
   learnedPacks: StandardsLearnedPackInput[];
   /** Template phrases for the code check; the API drops empty ones, lower-cases them and removes repeats. */
   stopWords: string[];
+}
+
+export interface SetDictionaryWordKnownRequest {
+  /** True puts the mark «Знаю» on the word, false removes it. */
+  known: boolean;
+}
+
+export interface SetDictionaryWordKnownResponse {
+  known: boolean;
 }
 
 /**
@@ -1487,7 +1520,10 @@ export interface TrainerStart {
   /** The words of the Dictionary or the rules of the Textbook can give a task. */
   ready: boolean;
   plans: WorkoutPlan[];
+  /** Without the words marked «Знаю». */
   levels: WordLevels;
+  /** True when the Dictionary has words and each one is marked «Знаю». */
+  allKnown?: boolean;
 }
 
 export interface UnauthorizedError {

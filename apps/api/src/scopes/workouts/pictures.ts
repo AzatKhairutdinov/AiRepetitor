@@ -7,7 +7,7 @@
 //
 // A `word_task` of the kind `picture` links a word to its pictures. An ADR says why (docs/adr/0030).
 import type { WorkflowStep } from "cloudflare:workers";
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
 import type { LanguageCode } from "../../../../../libs/contract/src/server/api.schemas.ts";
@@ -126,6 +126,8 @@ async function wordsToRead(env: Env, ids?: readonly string[]): Promise<Unread[]>
     .where(
       and(
         inArray(profile.language, TRAINER_LANGUAGES),
+        // «Тренажёр» does not ask a word marked «Знаю».
+        isNull(dictionaryWord.knownAt),
         ids && inArray(dictionaryWord.id, [...ids]),
       ),
     )
@@ -411,7 +413,7 @@ async function picturesDue(env: Env): Promise<string[]> {
     from word_task w, json_each(w.body, '$.pictures') j
     join dictionary_word d on d.id = w.word_id
     join profile p on p.id = d.profile_id
-    where w.kind = ${KIND} and p.language in ${TRAINER_LANGUAGES}
+    where w.kind = ${KIND} and p.language in ${TRAINER_LANGUAGES} and d.known_at is null
       and exists (select 1 from dictionary_word_source s where s.word_id = w.word_id)`);
   const byWord = new Map<string, string[]>();
   const byPicture = new Map<string, string[]>();

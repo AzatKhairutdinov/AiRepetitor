@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Combobox } from "@/components/kit/combobox.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { Toast } from "@/components/kit/toast.tsx";
+import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
@@ -20,6 +21,7 @@ import {
   searchWords,
 } from "./dictionary.ts";
 import { TopicDialog } from "./TopicDialog.tsx";
+import { useKnownMark } from "./useKnownMark.ts";
 import { useWordMoves } from "./useWordMoves.ts";
 
 const rowId = (id: string) => `word-${id}`;
@@ -37,8 +39,8 @@ const topicsClass =
 
 /**
  * «Словарь» on one sheet: the search, which marks the word the Learner chooses, the Topics to filter
- * by and the words in one alphabetical list with letter headings. The button under a word moves it
- * to another Topic.
+ * by and the words in one alphabetical list with letter headings. The buttons under a word mark it
+ * as known and move it to another Topic.
  */
 export function DictionaryView({
   profileId,
@@ -63,7 +65,8 @@ export function DictionaryView({
   const [chosen, setChosen] = useState<{ id: string }>();
   // The word whose window of Topics is open, with the button that opened it.
   const [picking, setPicking] = useState<{ id: string; opener: HTMLElement }>();
-  const { message, move } = useWordMoves(profileId);
+  const { message, move, dismiss: dismissMove } = useWordMoves(profileId);
+  const known = useKnownMark(profileId);
 
   const words = useMemo(
     () => alphabetical(dictionary, language, cyrillic),
@@ -175,6 +178,10 @@ export function DictionaryView({
                       unsorted={w.topicId === unsortedId}
                       marked={w.id === chosen?.id || w.id === moved}
                       show={show}
+                      onKnown={(on) => {
+                        dismissMove();
+                        known.mark({ id: w.id, name: show(w.word) }, on);
+                      }}
                       onTopic={(opener) => setPicking({ id: w.id, opener })}
                     />
                   ))}
@@ -192,7 +199,8 @@ export function DictionaryView({
           groups={dictionary.choices}
           opener={picking.opener}
           onClose={() => setPicking(undefined)}
-          onChoose={(choice) =>
+          onChoose={(choice) => {
+            known.dismiss();
             move({
               wordId: picked.id,
               word: show(picked.word),
@@ -203,33 +211,35 @@ export function DictionaryView({
               },
               to: { title: choice.title },
               request: { topic: choice.key },
-            })
-          }
+            });
+          }}
         />
       )}
+      {/* One bar for both changes: the later one takes it. */}
       <Toast
-        message={
-          message &&
-          (message.failed
-            ? `Не получилось перенести «${message.move.word}». Слово осталось в теме «${message.move.from.title}».`
-            : `«${message.move.word}» теперь в теме «${message.move.to.title}»`)
-        }
-        action={message?.failed ? "Повторить" : "Отменить"}
-        onAction={message?.onAction}
+        {...(known.notice ??
+          (message && {
+            message: message.failed
+              ? `Не получилось перенести «${message.move.word}». Слово осталось в теме «${message.move.from.title}».`
+              : `«${message.move.word}» теперь в теме «${message.move.to.title}»`,
+            action: message.failed ? "Повторить" : "Отменить",
+            onAction: message.onAction,
+          }))}
       />
     </main>
   );
 }
 
 /**
- * One word: with its article and preposition, the translation, the form of a verb, the example and
- * the button of its Topic.
+ * One word: with its article and preposition, the translation, the form of a verb, the example,
+ * the mark «Знаю» with its button and the button of its Topic.
  */
 function Row({
   word,
   unsorted,
   marked,
   show,
+  onKnown,
   onTopic,
 }: {
   word: Entry;
@@ -239,6 +249,8 @@ function Row({
   marked: boolean;
   /** Puts a target-language text into the script on the screen. */
   show: (text: string) => string;
+  /** Puts the mark «Знаю» on the word or removes it. */
+  onKnown: (known: boolean) => void;
   /** Opens the window of Topics; gets the button. */
   onTopic: (opener: HTMLElement) => void;
 }) {
@@ -278,16 +290,27 @@ function Row({
             {show(word.example)}
           </Text>
         )}
-        <Button
-          type="button"
-          size="inline"
-          variant={marked ? "ghost" : "plain"}
-          className="-mr-2.5 ml-auto"
-          aria-label={`Тема слова ${show(headword(word))}: ${unsorted ? "не выбрана" : word.topic}. Изменить`}
-          onClick={(event) => onTopic(event.currentTarget)}
-        >
-          {unsorted ? "Выбрать тему" : word.topic} ▾
-        </Button>
+        <div className="-mr-2.5 ml-auto flex flex-wrap items-baseline justify-end gap-x-1">
+          {word.known && <Badge variant="secondary">Знаю</Badge>}
+          <Button
+            type="button"
+            size="inline"
+            variant={marked ? "ghost" : "plain"}
+            aria-label={`${word.known ? "Вернуть в тренировки" : "Уже знаю"}: ${show(headword(word))}`}
+            onClick={() => onKnown(!word.known)}
+          >
+            {word.known ? "Вернуть в тренировки" : "Уже знаю"}
+          </Button>
+          <Button
+            type="button"
+            size="inline"
+            variant={marked ? "ghost" : "plain"}
+            aria-label={`Тема слова ${show(headword(word))}: ${unsorted ? "не выбрана" : word.topic}. Изменить`}
+            onClick={(event) => onTopic(event.currentTarget)}
+          >
+            {unsorted ? "Выбрать тему" : word.topic} ▾
+          </Button>
+        </div>
       </div>
     </li>
   );
