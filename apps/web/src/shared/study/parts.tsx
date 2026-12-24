@@ -5,8 +5,15 @@ import type {
   DigestMistake,
   DigestTable,
   DigestWord,
+  RuleView,
   RuleViewKind,
+  TableCell as Cell,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { Correction } from "@/components/kit/correction.tsx";
+import { Fork } from "@/components/kit/fork.tsx";
+import { Formula } from "@/components/kit/formula.tsx";
+import { Picture } from "@/components/kit/picture.tsx";
+import { Scale } from "@/components/kit/scale.tsx";
 import {
   Table,
   TableBody,
@@ -17,7 +24,7 @@ import {
 } from "@/components/ui/table.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
-import { Target } from "./target.tsx";
+import { Target, useScript } from "./target.tsx";
 
 export const blockDomId = (blockId: string) => `study-${blockId}`;
 
@@ -69,6 +76,29 @@ export function Mark({ className, ...props }: React.ComponentProps<"mark">) {
 }
 
 /**
+ * The text of a cell. Its changing part is coloured and underlined, so it reads without colour too;
+ * with `point` it has the yellow marker instead.
+ */
+function Segments({ cell, point = false }: { cell: Cell; point?: boolean }) {
+  return cell.segments.map((s, i) =>
+    s.changed && point ? (
+      <Mark key={i}>
+        <Target text={s.text} />
+      </Mark>
+    ) : s.changed ? (
+      <mark
+        key={i}
+        className="bg-transparent font-bold text-changed underline decoration-2 underline-offset-2"
+      >
+        <Target text={s.text} />
+      </mark>
+    ) : (
+      <Target key={i} text={s.text} />
+    ),
+  );
+}
+
+/**
  * A table whose changing part of the stem is marked by colour and underline. `view` is for the
  * table of a rule view: its headings follow the script of the study text, and in a `simple` one
  * the marked part is the point of an example, with the yellow marker.
@@ -103,23 +133,7 @@ export function RuleTable({
           <TableRow key={r}>
             {row.map((cell, c) => (
               <TableCell key={c} className={cn(CELL, "align-middle")}>
-                {cell.segments.map((s, i) =>
-                  s.changed && view === "simple" ? (
-                    <Mark key={i}>
-                      <Target text={s.text} />
-                    </Mark>
-                  ) : s.changed ? (
-                    // The changed part is coloured and underlined, so it reads without colour too.
-                    <mark
-                      key={i}
-                      className="bg-transparent font-bold text-changed underline decoration-2 underline-offset-2"
-                    >
-                      <Target text={s.text} />
-                    </mark>
-                  ) : (
-                    <Target key={i} text={s.text} />
-                  ),
-                )}
+                <Segments cell={cell} point={view === "simple"} />
               </TableCell>
             ))}
           </TableRow>
@@ -132,24 +146,26 @@ export function RuleTable({
 /** The list of examples or short lines of a block. */
 const LIST = "my-2 pl-5 print:my-[0.2em]";
 
+/** The phrase of an example; `point` puts the marker on its point. */
+function Phrase({ example, point }: { example: DigestExample; point: boolean }) {
+  if (!point) return <Target text={example.target} />;
+  return pointPieces(example.target, example.marked ?? []).map((piece, i) =>
+    piece.marked ? (
+      <Mark key={i}>
+        <Target text={piece.text} />
+      </Mark>
+    ) : (
+      <Target key={i} text={piece.text} />
+    ),
+  );
+}
+
 /** «изучаемый язык → перевод». `point` puts the marker on the point of the example. */
 function Example({ example, point }: { example: DigestExample; point: boolean }) {
   return (
     <li className="mb-1 print:m-0 print:break-inside-avoid">
       <span className="font-semibold">
-        {point ? (
-          pointPieces(example.target, example.marked ?? []).map((piece, i) =>
-            piece.marked ? (
-              <Mark key={i}>
-                <Target text={piece.text} />
-              </Mark>
-            ) : (
-              <Target key={i} text={piece.text} />
-            ),
-          )
-        ) : (
-          <Target text={example.target} />
-        )}
+        <Phrase example={example} point={point} />
       </span>
       <span className="mx-[0.4rem] text-muted-foreground" aria-hidden="true">
         →
@@ -173,6 +189,88 @@ export function Examples({
         <Example key={i} example={e} point={point} />
       ))}
     </ul>
+  );
+}
+
+/** The example in a branch of a fork: that of the rule with this phrase, if there is one. */
+function BranchExample({
+  target,
+  examples,
+}: {
+  target: string;
+  examples: readonly DigestExample[];
+}) {
+  const example = examples.find((e) => e.target === target);
+  if (!example) return <Target text={target} />;
+  return (
+    <>
+      <Phrase example={example} point />
+      <span className="block text-sm text-muted-foreground">{example.translation}</span>
+    </>
+  );
+}
+
+/**
+ * The view of a rule: each part that it has. A table and its formulas stand in one frame.
+ * `examples` are those of the rule, which a fork shows in its branches.
+ */
+export function RuleViewParts({
+  view,
+  examples,
+}: {
+  view: RuleView;
+  examples: readonly DigestExample[];
+}) {
+  const script = useScript();
+  const { kind, table, formulas, fork, picture, scale, corrections } = view;
+  return (
+    <div className={table && formulas ? "my-2 rounded-lg border border-border px-2" : undefined}>
+      {/* A plain ground, so the grid does not cross the table. */}
+      {table && <RuleTable table={table} view={kind} className="bg-sheet" />}
+      {formulas?.map((formula, i) => (
+        <Formula
+          key={i}
+          parts={formula.parts.map((p) => ({ text: <Target text={p.text} />, main: p.changed }))}
+          result={formula.result && <Target text={formula.result} />}
+        />
+      ))}
+      {fork && (
+        <Fork
+          question={<Target text={fork.question} hints={false} />}
+          branches={fork.branches.map((b) => ({
+            label: <Target text={b.label} hints={false} />,
+            form: <Target text={b.form} />,
+            example: <BranchExample target={b.example} examples={examples} />,
+          }))}
+        />
+      )}
+      {/* The drawing and its description take plain text, so a picture has no word hints. */}
+      {picture && (
+        <Picture
+          marks={picture.map((m) => ({
+            place: m.place,
+            form: script(m.form),
+            caption: script(m.caption),
+          }))}
+        />
+      )}
+      {scale && (
+        <Scale
+          steps={scale.map((s) => ({
+            form: <Target text={s.form} />,
+            caption: <Target text={s.caption} hints={false} />,
+          }))}
+        />
+      )}
+      {corrections && (
+        <Correction
+          pairs={corrections.map((c) => ({
+            wrong: <Target text={c.wrong} hints={false} />,
+            right: <Segments cell={c.right} />,
+          }))}
+        />
+      )}
+    </div>
   );
 }
 

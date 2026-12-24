@@ -39,6 +39,9 @@ export function TargetLanguageProvider({
   return <TargetContext.Provider value={value}>{children}</TargetContext.Provider>;
 }
 
+/** The script of the target language, for a text that a part shows with no hints. */
+export const useScript = () => useContext(TargetContext).script;
+
 /**
  * A TargetText field. Words found in «Слова» get a hint; `hints={false}` shows the text only,
  * e.g. in the list of words itself.

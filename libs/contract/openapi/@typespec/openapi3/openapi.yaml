@@ -1320,7 +1320,7 @@ components:
           $ref: '#/components/schemas/TargetText'
         changed:
           type: boolean
-      description: A part of a table cell; `changed` marks the part of the stem that changes.
+      description: A part of a table cell or of a formula; `changed` marks the part that the rule is about.
     ChangeTask:
       type: object
       required:
@@ -1733,6 +1733,21 @@ components:
       properties:
         message:
           type: string
+    ForkBranch:
+      type: object
+      required:
+        - label
+        - form
+        - example
+      properties:
+        label:
+          type: string
+          description: In Russian, e.g. «что есть».
+        form:
+          $ref: '#/components/schemas/TargetText'
+        example:
+          $ref: '#/components/schemas/TargetText'
+      description: 'One branch of a fork: when to take it, the form and a sentence with it.'
     FormTask:
       type: object
       required:
@@ -2216,6 +2231,21 @@ components:
           items:
             type: string
       description: '«Найди пары»: words and their translations in another order.'
+    PictureMark:
+      type: object
+      required:
+        - place
+        - form
+        - caption
+      properties:
+        place:
+          $ref: '#/components/schemas/PicturePlace'
+        form:
+          $ref: '#/components/schemas/TargetText'
+        caption:
+          type: string
+          description: In Russian.
+      description: One part of a picture of a place or a direction, with its words.
     PictureOption:
       type: object
       required:
@@ -2228,6 +2258,27 @@ components:
           type: string
           description: A signed link that reads the picture.
       description: One picture of «Выберите картинку». Nothing in it says which word it shows.
+    PicturePlace:
+      type: string
+      enum:
+        - 'on'
+        - above
+        - below
+        - inside
+        - left
+        - right
+        - near
+        - far
+        - between
+        - front
+        - behind
+        - opposite
+        - corner
+        - towards
+        - away
+      description: |-
+        What a picture draws: a dot at a place of a thing, or an arrow to a person or from one. The names
+        in Russian are in libs/formats/src/pictures.ts.
     PictureTask:
       type: object
       required:
@@ -2349,6 +2400,46 @@ components:
         picture:
           type: string
           description: '«Выберите картинку»: the id of the right picture.'
+    RuleCorrection:
+      type: object
+      required:
+        - wrong
+        - right
+      properties:
+        wrong:
+          $ref: '#/components/schemas/TargetText'
+        right:
+          $ref: '#/components/schemas/TableCell'
+      description: '«Было → надо»: a common mistake and the right phrase.'
+    RuleFork:
+      type: object
+      required:
+        - question
+        - branches
+      properties:
+        question:
+          type: string
+          description: 'In Russian: what the reader asks before the choice.'
+        branches:
+          type: array
+          items:
+            $ref: '#/components/schemas/ForkBranch'
+      description: A choice between forms.
+    RuleFormula:
+      type: object
+      required:
+        - parts
+      properties:
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/CellSegment'
+          description: In the order of the phrase; the page puts «+» between them.
+        result:
+          allOf:
+            - $ref: '#/components/schemas/TargetText'
+          description: What the parts make; the page puts it after «→».
+      description: 'How to build a phrase: «llevo + время», «-ar → -ado».'
     RuleView:
       type: object
       required:
@@ -2357,22 +2448,50 @@ components:
         kind:
           $ref: '#/components/schemas/RuleViewKind'
         table:
-          $ref: '#/components/schemas/DigestTable'
+          allOf:
+            - $ref: '#/components/schemas/DigestTable'
+          description: Of a `table` or a `simple` view.
+        formulas:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleFormula'
+          description: Of a `formula` view; a `table` view may carry formulas too.
+        fork:
+          $ref: '#/components/schemas/RuleFork'
+        picture:
+          type: array
+          items:
+            $ref: '#/components/schemas/PictureMark'
+        scale:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScaleStep'
+          description: From the most to the least.
+        corrections:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleCorrection'
         lines:
           type: array
           items:
             type: string
           description: The short lines of a retelling, in Russian.
-      description: 'A rule as a picture: its kind and the parts that the kind needs.'
+      description: 'A rule as a view: its kind and the parts that the kind needs.'
     RuleViewKind:
       type: string
       enum:
         - table
+        - fork
+        - formula
+        - picture
+        - scale
+        - correction
         - simple
         - lines
       description: |-
-        The kinds of picture a rule can have; the app draws each one. The Tutor writes a `table`; the app
-        builds a `simple` one from the examples in place of a wrong view, and `lines` for a retelling.
+        The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of
+        the rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`
+        for a retelling.
     SaveStandardsRequest:
       type: object
       required:
@@ -2404,6 +2523,18 @@ components:
             type: string
           description: Template phrases for the code check; the API drops empty ones, lower-cases them and removes repeats.
       description: The text standards to save as the next revision.
+    ScaleStep:
+      type: object
+      required:
+        - form
+        - caption
+      properties:
+        form:
+          $ref: '#/components/schemas/TargetText'
+        caption:
+          type: string
+          description: In Russian.
+      description: One step of a scale of «how often» or «how much».
     SentenceTask:
       type: object
       required:

@@ -12,6 +12,7 @@ import {
   asksForViews,
   digestShape,
   retellingOnly,
+  trimViews,
   withSimpleViews,
   withoutViews,
 } from "./digest.ts";
@@ -106,7 +107,7 @@ async function askDigest(
 ): Promise<Digest> {
   const { materialId } = input;
   const answer = await askStructured(env, materialId, step, digestShape, "Конспекта", system, user);
-  const digest = asksForViews(input.playbook.checks) ? answer : withoutViews(answer);
+  const digest = asksForViews(input.playbook.checks) ? trimViews(answer) : withoutViews(answer);
   return { ...digest, keyPhrases: digest.keyPhrases ?? [] };
 }
 

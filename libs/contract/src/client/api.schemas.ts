@@ -124,7 +124,7 @@ export interface BadRequestError {
 }
 
 /**
- * A part of a table cell; `changed` marks the part of the stem that changes.
+ * A part of a table cell or of a formula; `changed` marks the part that the rule is about.
  */
 export interface CellSegment {
   text: TargetText;
@@ -435,24 +435,119 @@ export interface DigestTable {
 }
 
 /**
- * The kinds of picture a rule can have; the app draws each one. The Tutor writes a `table`; the app
- * builds a `simple` one from the examples in place of a wrong view, and `lines` for a retelling.
+ * The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of
+ * the rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`
+ * for a retelling.
  */
 export type RuleViewKind = typeof RuleViewKind[keyof typeof RuleViewKind];
 
 
 export const RuleViewKind = {
   table: 'table',
+  fork: 'fork',
+  formula: 'formula',
+  picture: 'picture',
+  scale: 'scale',
+  correction: 'correction',
   simple: 'simple',
   lines: 'lines',
 } as const;
 
 /**
- * A rule as a picture: its kind and the parts that the kind needs.
+ * How to build a phrase: «llevo + время», «-ar → -ado».
+ */
+export interface RuleFormula {
+  /** In the order of the phrase; the page puts «+» between them. */
+  parts: CellSegment[];
+  /** What the parts make; the page puts it after «→». */
+  result?: TargetText;
+}
+
+/**
+ * One branch of a fork: when to take it, the form and a sentence with it.
+ */
+export interface ForkBranch {
+  /** In Russian, e.g. «что есть». */
+  label: string;
+  form: TargetText;
+  example: TargetText;
+}
+
+/**
+ * A choice between forms.
+ */
+export interface RuleFork {
+  /** In Russian: what the reader asks before the choice. */
+  question: string;
+  branches: ForkBranch[];
+}
+
+/**
+ * What a picture draws: a dot at a place of a thing, or an arrow to a person or from one. The names
+ * in Russian are in libs/formats/src/pictures.ts.
+ */
+export type PicturePlace = typeof PicturePlace[keyof typeof PicturePlace];
+
+
+export const PicturePlace = {
+  on: 'on',
+  above: 'above',
+  below: 'below',
+  inside: 'inside',
+  left: 'left',
+  right: 'right',
+  near: 'near',
+  far: 'far',
+  between: 'between',
+  front: 'front',
+  behind: 'behind',
+  opposite: 'opposite',
+  corner: 'corner',
+  towards: 'towards',
+  away: 'away',
+} as const;
+
+/**
+ * One part of a picture of a place or a direction, with its words.
+ */
+export interface PictureMark {
+  place: PicturePlace;
+  form: TargetText;
+  /** In Russian. */
+  caption: string;
+}
+
+/**
+ * One step of a scale of «how often» or «how much».
+ */
+export interface ScaleStep {
+  form: TargetText;
+  /** In Russian. */
+  caption: string;
+}
+
+/**
+ * «Было → надо»: a common mistake and the right phrase.
+ */
+export interface RuleCorrection {
+  wrong: TargetText;
+  right: TableCell;
+}
+
+/**
+ * A rule as a view: its kind and the parts that the kind needs.
  */
 export interface RuleView {
   kind: RuleViewKind;
+  /** Of a `table` or a `simple` view. */
   table?: DigestTable;
+  /** Of a `formula` view; a `table` view may carry formulas too. */
+  formulas?: RuleFormula[];
+  fork?: RuleFork;
+  picture?: PictureMark[];
+  /** From the most to the least. */
+  scale?: ScaleStep[];
+  corrections?: RuleCorrection[];
   /** The short lines of a retelling, in Russian. */
   lines?: string[];
 }

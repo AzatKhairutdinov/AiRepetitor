@@ -9,7 +9,7 @@ import type {
   TextbookEdit,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { TeamGetTextbookEditResponse as TextbookEditSchema } from "../../../../../libs/contract/src/server/api.zod.ts";
-import { ruleTable } from "../digest/index.ts";
+import { ruleTable, viewForms } from "../digest/index.ts";
 
 const PARTS_OF_SPEECH = ["noun", "verb", "adjective", "adverb", "preposition", "phrase"] as const;
 
@@ -170,8 +170,9 @@ const follows = (
 const PHRASE_END = /[.!?…;,—→|]| [-–] /;
 
 /**
- * The phrases of a Digest that can give a word with its preposition: its word list, rules and
- * tables. A row of a table is one phrase. Examples and mistakes are not searched.
+ * The phrases of a Digest that can give a word with its preposition: its word list, rules, tables
+ * and the right forms of its views. A row of a table is one phrase. Examples and mistakes are not
+ * searched.
  */
 const phrasesOf = (digest: Digest) =>
   [
@@ -184,6 +185,7 @@ const phrasesOf = (digest: Digest) =>
         ...(table?.rows ?? []).map((row) =>
           row.map((cell) => cell.segments.map((s) => s.text).join("")).join(" "),
         ),
+        ...viewForms(b.view ?? {}).map((f) => f.form),
       ];
     }),
   ]

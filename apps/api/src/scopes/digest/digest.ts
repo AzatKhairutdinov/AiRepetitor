@@ -4,6 +4,7 @@
 // shape comes from the TypeSpec model `Digest`; nothing here restates it.
 import type { ReviewError } from "@airepetitor/flows";
 import { pointPieces, pointStarts } from "@airepetitor/formats/phrases";
+import { PICTURE_PLACES } from "@airepetitor/formats/pictures";
 import { wordGroups } from "@airepetitor/formats/words";
 import type {
   CodeChecks,
@@ -12,6 +13,9 @@ import type {
   DigestExample,
   DigestTable,
   DigestWord,
+  RuleFormula,
+  RuleView,
+  RuleViewKind,
   TableCell,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { MaterialsGetDigestResponse as DigestSchema } from "../../../../../libs/contract/src/server/api.zod.ts";
@@ -45,16 +49,82 @@ const unmarked = ({ target, translation }: DigestExample) => ({ target, translat
 const tooLong = (caption: string, max: number) =>
   RUSSIAN.test(caption) && words(caption).length > max;
 
+/** For each kind that the Tutor writes: its part of the view, and what that part must hold. */
+const VIEW_KINDS: Record<
+  Exclude<RuleViewKind, "simple" | "lines">,
+  { part: keyof RuleView; needs: string; drawn: (view: RuleView) => boolean }
+> = {
+  table: { part: "table", needs: "таблицу со строками", drawn: (v) => !!v.table?.rows.length },
+  fork: {
+    part: "fork",
+    needs: "вопрос и хотя бы две ветки",
+    drawn: (v) => (v.fork?.branches.length ?? 0) > 1,
+  },
+  formula: {
+    part: "formulas",
+    needs: "формулы с частями",
+    drawn: (v) => !!v.formulas?.length && v.formulas.every((f) => f.parts.length),
+  },
+  picture: { part: "picture", needs: "части картинки", drawn: (v) => !!v.picture?.length },
+  scale: {
+    part: "scale",
+    needs: "хотя бы две ступени",
+    drawn: (v) => (v.scale?.length ?? 0) > 1,
+  },
+  correction: {
+    part: "corrections",
+    needs: "пары «было → надо»",
+    drawn: (v) => !!v.corrections?.length,
+  },
+};
+
+/** The kind of a view; none for a kind that only code makes. */
+const writtenKind = ({ kind }: RuleView) =>
+  kind === "simple" || kind === "lines" ? undefined : VIEW_KINDS[kind];
+
+const formulaText = ({ parts, result }: RuleFormula) =>
+  [parts.map((p) => p.text).join(" + "), ...(result ? [result] : [])].join(" → ");
+
+/** Every short text of a view, which the page shows as a caption. */
+const viewCaptions = ({ table, formulas, fork, picture, scale, corrections }: RuleView) => [
+  ...(table ? [...table.columns, ...table.rows.flat().map(cellText)] : []),
+  ...(formulas ?? []).flatMap((f) => [...f.parts.map((p) => p.text), f.result ?? ""]),
+  ...(fork ? [fork.question, ...fork.branches.flatMap((b) => [b.label, b.form])] : []),
+  ...[...(picture ?? []), ...(scale ?? [])].flatMap((m) => [m.form, m.caption]),
+  ...(corrections ?? []).flatMap((c) => [c.wrong, cellText(c.right)]),
+];
+
+/** The right forms of a view outside its table, each with its Russian caption if it has one. */
+export function viewForms({ formulas, fork, picture, scale, corrections }: Partial<RuleView>): {
+  form: string;
+  caption?: string;
+}[] {
+  return [
+    ...(formulas ?? []).map((f) => ({ form: formulaText(f) })),
+    ...(fork?.branches ?? []).map((b) => ({ form: b.form, caption: b.label })),
+    ...[...(picture ?? []), ...(scale ?? [])].map(({ form, caption }) => ({ form, caption })),
+    ...(corrections ?? []).map((c) => ({ form: cellText(c.right) })),
+  ];
+}
+
 /** What is wrong with the view of a rule. A view that stays wrong becomes a simple table. */
 function viewFaults(block: DigestBlock, max: number): string[] {
-  const table = block.view?.table;
-  if (block.view?.kind !== "table" || !table?.rows.length)
-    return [`В блоке «${block.title}» нет вида правила: заполните view с kind "table" и таблицей.`];
+  const { view } = block;
+  const kind = view && writtenKind(view);
+  if (!view || !kind)
+    return [
+      `В блоке «${block.title}» нет вида правила: заполните view — kind по типу правила и часть этого вида.`,
+    ];
+  if (!kind.drawn(view))
+    return [
+      `В блоке «${block.title}» нет вида правила: у kind "${view.kind}" заполните view.${kind.part} — ${kind.needs}.`,
+    ];
   return [
-    ...(block.examples.length
+    // Only a picture may stand with no example sentence.
+    ...(block.examples.length || view.kind === "picture"
       ? []
-      : [`В блоке «${block.title}» таблица без примеров: добавьте в examples примеры правила.`]),
-    ...[...table.columns, ...table.rows.flat().map(cellText)]
+      : [`В блоке «${block.title}» вид без примеров: добавьте в examples примеры правила.`]),
+    ...viewCaptions(view)
       .filter((caption) => tooLong(caption, max))
       .map(
         (caption) =>
@@ -62,6 +132,9 @@ function viewFaults(block: DigestBlock, max: number): string[] {
       ),
   ];
 }
+
+/** The examples that the branches of a fork name. */
+const branchExamples = ({ view }: DigestBlock) => view?.fork?.branches.map((b) => b.example) ?? [];
 
 /** What is wrong with the explanation and the examples of a rule. */
 function ruleFaults(block: DigestBlock): string[] {
@@ -71,6 +144,11 @@ function ruleFaults(block: DigestBlock): string[] {
     faults.push(
       `В блоке «${block.title}» объяснение длиннее трёх предложений (${count}). Оставьте в rules два-три.`,
     );
+  for (const named of branchExamples(block))
+    if (!block.examples.some((e) => e.target === named))
+      faults.push(
+        `В блоке «${block.title}» примера ветки «${named}» нет в examples: впишите в ветку target примера, буква в букву.`,
+      );
   for (const example of block.examples) {
     const points = pointsOf(example);
     if (!example.marked?.length || points.length < example.marked.length)
@@ -137,8 +215,9 @@ export function runCodeChecks(digest: Digest, checks: CodeChecks): string[] {
     }),
     ...wordTopics(digest.words).map((text) => ({ text, target: false })),
   ];
-  // (2) Length of the whole Digest.
-  const total = texts.reduce((sum, t) => sum + words(t.text).length, 0);
+  // (2) Length of the whole Digest. A branch of a fork repeats an example, which counts once.
+  const repeated = digest.blocks.flatMap(branchExamples).join(" ");
+  const total = texts.reduce((sum, t) => sum + words(t.text).length, -words(repeated).length);
   if (total > checks.maxWords)
     violations.push(
       `Конспект длиннее ${checks.maxWords} слов (${total}). Сократите: оставьте главное.`,
@@ -170,6 +249,25 @@ export function withoutViews(digest: Digest): Digest {
   };
 }
 
+/**
+ * Each view that can be drawn keeps only the parts of its kind; a table may carry formulas too. Its
+ * rule then has no table of its own. A wrong view stays as written, for the fix.
+ */
+export function trimViews(digest: Digest): Digest {
+  return {
+    ...digest,
+    blocks: digest.blocks.map((block) => {
+      const { view, table: _, ...rest } = block;
+      const kind = view && writtenKind(view);
+      if (!view || !kind?.drawn(view)) return block;
+      const { part } = kind;
+      const formulas =
+        view.kind === "table" && view.formulas?.length ? { formulas: view.formulas } : {};
+      return { ...rest, view: { kind: view.kind, [part]: view[part], ...formulas } };
+    }),
+  };
+}
+
 /** The findings that make a view wrong. A «пропуск» is about what is not in it. */
 const WRONG_VIEW: ReadonlySet<ReviewError["kind"]> = new Set(["факт", "шаблон", "простой русский"]);
 
@@ -177,7 +275,7 @@ const cell = (text: string): TableCell => ({ segments: [{ text, changed: false }
 
 /**
  * The forms and examples of a rule, the point of each example marked. With no example, the forms of
- * its table; none when the report faults that table.
+ * its view; none when the report faults that view.
  */
 function simpleTable(block: DigestBlock, reported: boolean): DigestTable | undefined {
   if (block.examples.length) {
@@ -197,13 +295,22 @@ function simpleTable(block: DigestBlock, reported: boolean): DigestTable | undef
       ]),
     };
   }
-  const table = ruleTable(block);
-  if (!table || reported) return undefined;
-  const forms = table.rows
-    .flat()
-    .map(cellText)
-    .filter((text) => text && !RUSSIAN.test(text));
-  return forms.length ? { columns: ["Форма"], rows: forms.map((f) => [cell(f)]) } : undefined;
+  if (reported) return undefined;
+  const forms = [
+    ...(ruleTable(block)?.rows.flat().map(cellText) ?? [])
+      .filter((text) => text && !RUSSIAN.test(text))
+      .map((form) => ({ form, caption: undefined })),
+    ...viewForms(block.view ?? {}),
+  ];
+  if (!forms.length) return undefined;
+  const captioned = forms.some((f) => f.caption);
+  return {
+    columns: ["Форма", ...(captioned ? ["Подпись"] : [])],
+    rows: forms.map(({ form, caption }) => [
+      cell(form),
+      ...(captioned ? [cell(caption ?? "")] : []),
+    ]),
+  };
 }
 
 /**
@@ -219,8 +326,7 @@ export function withSimpleViews(
   return {
     ...digest,
     blocks: digest.blocks.map((block) => {
-      const table = block.view?.table;
-      const text = table && proofText(tableLines(table).join("\n"));
+      const text = block.view && proofText(viewLines(block).join("\n"));
       const reported = !!text && quotes.some((quote) => quoteFound(text, quote));
       if (!reported && !viewFaults(block, maxCaptionWords).length) return block;
       const simple = simpleTable(block, reported);
@@ -288,15 +394,35 @@ export function retellingOnly(digest: Digest, views: boolean): Digest {
   };
 }
 
-/** A table as text lines; the changing part of a cell is in *stars*. */
+/** The text of a cell; its changing part is in *stars*. */
+const starred = (cell: TableCell) =>
+  cell.segments.map((s) => (s.changed ? `*${s.text}*` : s.text)).join("");
+
+/** A table as text lines. */
 export function tableLines(table: DigestTable): string[] {
   return [
     `Таблица: ${table.columns.join(" | ")}`,
-    ...table.rows.map((row) =>
-      row
-        .map((cell) => cell.segments.map((s) => (s.changed ? `*${s.text}*` : s.text)).join(""))
-        .join(" | "),
-    ),
+    ...table.rows.map((row) => row.map(starred).join(" | ")),
+  ];
+}
+
+/** The view of a rule as text lines, each under the name of its kind. */
+function viewLines(block: DigestBlock): string[] {
+  const table = ruleTable(block);
+  const view: Partial<RuleView> = block.view ?? {};
+  const { formulas = [], fork, picture = [], scale = [], corrections = [] } = view;
+  return [
+    ...(table ? tableLines(table) : []),
+    ...formulas.map((f) => `Формула: ${formulaText(f)}`),
+    ...(fork
+      ? [
+          `Развилка: ${fork.question}`,
+          ...fork.branches.map((b) => `${b.label}: ${b.form} — ${b.example}`),
+        ]
+      : []),
+    ...picture.map((m) => `Схема, ${PICTURE_PLACES[m.place]}: ${m.form} — ${m.caption}`),
+    ...(scale.length ? [`Шкала: ${scale.map((s) => `${s.form} — ${s.caption}`).join(" | ")}`] : []),
+    ...corrections.map((c) => `Было → надо: ${c.wrong} → ${starred(c.right)}`),
   ];
 }
 
@@ -307,8 +433,8 @@ export function digestText(digest: Digest): string {
   for (const block of digest.blocks) {
     lines.push("", `## Блок «${block.title}»`, "", ...block.rules.flatMap((r) => [r, ""]));
     for (const line of block.view?.lines ?? []) lines.push(`- ${line}`);
-    const table = ruleTable(block);
-    if (table) lines.push(...tableLines(table), "");
+    const view = viewLines(block);
+    if (view.length) lines.push(...view, "");
     for (const example of block.examples)
       lines.push(`- ${example.target} — ${example.translation}`);
   }

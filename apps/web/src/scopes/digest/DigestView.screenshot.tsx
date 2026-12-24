@@ -213,6 +213,128 @@ it("keeps the marker on the same phrases while a Serbian lesson shows in Cyrilli
   expect(marked()).toEqual(["glagol biti", "краткие формы"]);
 });
 
+const cell = (text: string) => ({ segments: [{ text, changed: false }] });
+
+/** A lesson with one rule of each other view. */
+const KINDS: Digest = {
+  about: "Урок.",
+  map: [],
+  blocks: [
+    {
+      id: "b1",
+      title: "Sam или jesam",
+      rules: [],
+      view: {
+        kind: "fork",
+        fork: {
+          question: "Что говорю?",
+          branches: [
+            { label: "рассказ", form: "sam", example: "Ja sam ovde." },
+            { label: "ответ", form: "jesam", example: "Jesam." },
+          ],
+        },
+      },
+      examples: [
+        { target: "Ja sam ovde.", translation: "Я здесь.", marked: ["sam"] },
+        { target: "Jesam.", translation: "Да.", marked: ["Jesam"] },
+        { target: "Ti si tu.", translation: "Ты тут.", marked: ["si"] },
+      ],
+    },
+    {
+      id: "b2",
+      title: "Прошедшее время",
+      rules: [],
+      view: {
+        kind: "table",
+        table: { columns: ["Форма"], rows: [[cell("bio")]] },
+        formulas: [
+          {
+            parts: [
+              { text: "sam", changed: false },
+              { text: "bio", changed: true },
+            ],
+            result: "sam bio",
+          },
+        ],
+      },
+      examples: [],
+    },
+    {
+      id: "b3",
+      title: "Место",
+      rules: [],
+      view: { kind: "picture", picture: [{ place: "on", form: "na", caption: "на" }] },
+      examples: [],
+    },
+    {
+      id: "b4",
+      title: "Как часто",
+      rules: [],
+      view: {
+        kind: "scale",
+        scale: [
+          { form: "uvek", caption: "всегда" },
+          { form: "nikad", caption: "никогда" },
+        ],
+      },
+      examples: [],
+    },
+    {
+      id: "b5",
+      title: "Ошибка",
+      rules: [],
+      view: {
+        kind: "correction",
+        corrections: [
+          {
+            wrong: "Ja je ovde.",
+            right: {
+              segments: [
+                { text: "Ja ", changed: false },
+                { text: "sam", changed: true },
+                { text: " ovde.", changed: false },
+              ],
+            },
+          },
+        ],
+      },
+      examples: [],
+    },
+  ],
+  mistakes: [],
+  words: [],
+};
+
+it("shows each kind of view, and a fork with its examples in its branches", async () => {
+  lesson(KINDS);
+  await expect.element(page.getByText("Что говорю?")).toBeVisible();
+  // Two examples stand in the branches; the third one is listed under the fork.
+  expect(marked()).toEqual(["sam", "Jesam", "si"]);
+  await expect.element(page.getByText("sam bio")).toBeVisible();
+  await expect.element(page.getByRole("figure")).toMatchTextContent("na — на: точка на предмете");
+  await expect.element(page.getByText("никогда")).toBeVisible();
+  await expect.element(page.getByText("Ja je ovde.")).toBeVisible();
+  await expect.element(page.getByText("Я здесь.")).toBeVisible();
+  expect(document.querySelectorAll("[data-slot=fork] li")).toHaveLength(2);
+});
+
+it("shows the study text of each view of a Serbian lesson in Cyrillic", async () => {
+  lesson(KINDS, true);
+  await page.getByRole("button", { name: "Ћирилица" }).click();
+  await expect.element(page.getByText("сам био")).toBeVisible();
+  const text = document.querySelector("article")!.textContent;
+  for (const word of ["јесам", "увек", "Ја је овде.", "на — на: точка на предмете"])
+    expect(text).toContain(word);
+});
+
+it("fits each view to the screen of a phone", async () => {
+  await page.viewport(360, 740);
+  lesson(KINDS);
+  await expect.element(page.getByText("Что говорю?")).toBeVisible();
+  const root = document.documentElement;
+  expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+});
+
 /** A retelling: short lines under short headings, and nothing else to show. */
 const RETELLING: Digest = {
   about: "Письмо о квартире в Мадриде.",

@@ -17,6 +17,7 @@ import {
   Mistakes,
   Paragraph,
   RuleTable,
+  RuleViewParts,
   StudyArticle,
   StudyHeading,
   Words,
@@ -71,20 +72,23 @@ function Contents({ items }: { items: readonly { id: string; title: string }[] }
 }
 
 /**
- * A rule of a lesson with rule views: its table, its examples with the marker on their point, and
- * its explanation behind «Почему?». The examples of a `simple` table are its rows. A block of a
- * retelling has its short lines only.
+ * A rule of a lesson with rule views: its view, its examples with the marker on their point, and
+ * its explanation behind «Почему?». The examples of a `simple` table are its rows, and those in the
+ * branches of a fork are not listed again. A block of a retelling has its short lines only.
  */
 function Rule({ block }: { block: DigestBlock }) {
-  const table = block.view?.table;
-  const inTable = block.view?.kind === "simple" && !!table;
+  const { view } = block;
+  const inView = new Set(view?.fork?.branches.map((b) => b.example));
+  const examples =
+    view?.kind === "simple" && view.table
+      ? []
+      : block.examples.filter((e) => !inView.has(e.target));
   return (
     <>
       <div className="print:break-inside-avoid">
-        {/* A plain ground, so the grid does not cross the table. */}
-        {table && <RuleTable table={table} view={block.view?.kind} className="bg-sheet" />}
-        {!inTable && <Examples examples={block.examples} point />}
-        <Lines lines={block.view?.lines ?? []} />
+        {view && <RuleViewParts view={view} examples={block.examples} />}
+        <Examples examples={examples} point />
+        <Lines lines={view?.lines ?? []} />
       </div>
       {block.rules.length > 0 && (
         <Collapsible>
