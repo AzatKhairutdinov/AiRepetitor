@@ -1410,6 +1410,7 @@ union ModelStep {
   "vision",
   "keyPhrases",
   "moveWords",
+  "sortWords",
   "writeRuleTasks",
   "reviewRuleTasks",
   "writeSentences",

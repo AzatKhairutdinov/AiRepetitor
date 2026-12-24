@@ -630,6 +630,7 @@ export const ModelStep = {
   vision: 'vision',
   keyPhrases: 'keyPhrases',
   moveWords: 'moveWords',
+  sortWords: 'sortWords',
   writeRuleTasks: 'writeRuleTasks',
   reviewRuleTasks: 'reviewRuleTasks',
   writeSentences: 'writeSentences',

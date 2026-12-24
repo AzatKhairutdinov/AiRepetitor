@@ -20,6 +20,7 @@ export {
   hasOldVocabulary,
   hasUncleanedWords,
 } from "./dictionary.ts";
+export { hasUnsortedWords, sortOldWords } from "./sortWords.ts";
 export {
   type TextbookRule,
   buildView,

@@ -10,7 +10,17 @@ Before, the Tutor named the Topic of a new word freely. It often took the theme 
 
 **A known word keeps its Topic.** Only a word in «Разобрать» can get a Topic from a later lesson.
 
-**Older Topics have no key.** They keep their titles and words. «Словарь» shows them after the fixed Topics, and two stored Topics with one title as one. The move of the old word Topics of the Textbook (ADR 0023) makes such Topics too. A later change sorts them.
+**Older Topics have no key.** They keep their titles and words. «Словарь» shows them after the fixed Topics, and two stored Topics with one title as one. The move of the old word Topics of the Textbook (ADR 0023) makes such Topics too. The app sorts their words once.
+
+**The sort of older Topics.** The Workflow `OneTimeJobs` runs `sortOldWords` after the move of ADR 0023, so no person starts it. A request to the app starts the Workflow while a word is in a Topic with no key.
+
+- One Profile is one question to the Tutor (`content/tutor/dictionary-sort.md`), with each word, its article, translation and example. The instruction has the same Topic rules as `textbook.md`; a test compares them.
+- The Tutor chooses a name of the list or none. None, and a name outside the list, is «Разобрать».
+- The app accepts an answer only if it names each word once. Otherwise it writes nothing.
+- One D1 batch moves the words of the Profile. It changes only the Topic of a word, and only of a word that is still in its old Topic.
+- The emptied Topics stay stored. «Словарь» does not show an empty Topic.
+- The sort costs at most $0.02 for a Learner, all Profiles and tries together. Before a call, the app adds the recorded cost to the highest price of the call. A call with no usage in the answer counts at that price.
+- A failed Profile is tried again, at most three times after each start of the app.
 
 **In «Тренажёр»** the name «Разобрать» says nothing about a word, so no hint gives it.
 
@@ -24,5 +34,7 @@ Before, the Tutor named the Topic of a new word freely. It often took the theme 
 
 **Consequences:**
 
-- A wrong choice stays: nobody can move a word by hand yet.
+- A wrong choice stays: nobody can move a word by hand yet. No person checks the sorted words.
+- A Profile with so many words that one question costs more than the limit keeps its old Topics. This starts at about a thousand words.
+- The recorded cost goes away with a deleted Material, so the limit can then count too little.
 - A change of the list is a change of code and of the instructions.
