@@ -221,7 +221,7 @@ const models = {
   down: false,
   calls: [] as Role[],
   /** Every request, as the provider saw it. */
-  requests: [] as { role: Role; model: string; user: string }[],
+  requests: [] as { role: Role; model: string; system: string; user: string }[],
   reset() {
     this.queued = {};
     this.answers = {};
@@ -253,6 +253,7 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   models.requests.push({
     role,
     model: body.model,
+    system,
     user: body.messages
       .filter((m) => m.role !== "system")
       .map((m) => m.content)
@@ -727,6 +728,23 @@ const materialOf = (learner: Learner, id: string) => learner.json(`/materials/${
 const chatOf = async (learner: Learner, id: string): Promise<string[]> =>
   (await learner.json(`/materials/${id}/messages`)).items.map((m: { text: string }) => m.text);
 
+/** «Всё равно разобрать». */
+const analyzeAnyway = (learner: Learner, materialId: string) =>
+  learner.call(`/materials/${materialId}/analyze-anyway`, post());
+
+/** A Material of which the check of the files found nothing about the language. */
+async function materialWithNothing(learner: Learner, profileId: string, files = ["sums.txt"]) {
+  models.answers.relevance = () => verdict("doesNotFit");
+  const materialId = await upload(learner, profileId, files);
+  await work();
+  expect((await materialOf(learner, materialId)).status).toBe("noLanguage");
+  return materialId;
+}
+
+/** The line of the Chat that says there is no Digest. */
+const noDigestLine = (language: string) =>
+  `Не нашли здесь ничего по ${language}. Конспекта нет, в «Словарь» и «Учебник» ничего не добавили.`;
+
 // --- Scenarios ----------------------------------------------------------------------------------
 
 describe("Профили", () => {
@@ -757,6 +775,7 @@ describe("Проверка файлов", () => {
   const skippedLines = async (learner: Learner, materialId: string) =>
     (await chatOf(learner, materialId)).filter((t) => t.startsWith("Пропущен файл"));
   const requestOf = (role: Role) => models.requests.find((r) => r.role === role)!.user;
+  const systemOf = (role: Role) => models.requests.find((r) => r.role === role)!.system;
 
   it.each([
     ["es", "в нём нет ничего по испанскому"],
@@ -778,6 +797,7 @@ describe("Проверка файлов", () => {
       for (const role of ["digest", "reviewDigest"] as const) {
         expect(requestOf(role)).toContain("### lesson.txt");
         expect(requestOf(role)).not.toContain("bill.txt");
+        expect(systemOf(role)).not.toContain("# Только из материала");
       }
       expect(await skippedLines(learner, materialId)).toEqual([
         `Пропущен файл bill.txt: ${reason}`,
@@ -804,17 +824,113 @@ describe("Проверка файлов", () => {
     vi.restoreAllMocks();
   });
 
-  it("analyses all files and skips none when no file fits", async () => {
+  it.each([
+    ["es", "испанскому"],
+    ["sr", "сербскому"],
+  ])(
+    "writes no Digest when no file fits, says so once and adds nothing (%s)",
+    async (language, dative) => {
+      const learner = await reusedLearner();
+      const profileId = await profileOf(learner, language);
+      const materialId = await materialWithNothing(learner, profileId, ["one.txt", "two.txt"]);
+
+      const material = await materialOf(learner, materialId);
+      expect(material.errorReason).toBeFalsy();
+      expect(material.textbookStatus).toBeFalsy();
+      const chat = await chatOf(learner, materialId);
+      expect(chat.filter((line) => line === noDigestLine(dative))).toHaveLength(1);
+      expect(await skippedLines(learner, materialId)).toEqual([]);
+      expect(models.calls.filter((r) => r !== "relevance" && r !== "chat")).toEqual([]);
+      expect((await learner.call(`/materials/${materialId}/digest`)).status).toBe(404);
+      expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
+      expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual({ topics: [] });
+    },
+  );
+
+  it("still names a file that could not be read when no other file fits", async () => {
     models.answers.relevance = () => verdict("doesNotFit");
     const learner = await reusedLearner();
-    const materialId = await upload(learner, await profileOf(learner), ["one.txt", "two.txt"]);
+    const materialId = await upload(learner, await profileOf(learner), ["one.txt", "bad.txt"]);
+    await work({ "bad.txt": "не удалось прочитать" });
+
+    expect((await materialOf(learner, materialId)).status).toBe("noLanguage");
+    const chat = await chatOf(learner, materialId);
+    expect(chat).toContain("Реплика: Исходник не прочитан");
+    expect(chat).toContain(noDigestLine("испанскому"));
+  });
+
+  it("puts the next Material of the Profile into «Учебник»", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    const first = await materialWithNothing(learner, profileId);
+
+    models.answers = {};
+    const next = await upload(learner, profileId, ["lesson.txt"]);
     await work();
 
-    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    expect(await materialOf(learner, next)).toMatchObject({
+      status: "digestReady",
+      textbookStatus: "done",
+    });
+    expect((await materialOf(learner, first)).status).toBe("noLanguage");
+  });
+
+  it("analyses all files on «Всё равно разобрать», by what they hold only", async () => {
+    // A Material with no word and no mistake of its own.
+    models.answers.digest = () =>
+      JSON.stringify({ ...JSON.parse(digest()), words: [], mistakes: [] });
+    const learner = await reusedLearner();
+    const materialId = await materialWithNothing(learner, await profileOf(learner), [
+      "one.txt",
+      "two.txt",
+    ]);
+    expect((await analyzeAnyway(await signUp(), materialId)).status).toBe(404);
+
+    expect((await analyzeAnyway(learner, materialId)).status).toBe(200);
+    await workflows.settle();
+
+    expect(await materialOf(learner, materialId)).toMatchObject({
+      status: "digestReady",
+      textbookStatus: "done",
+    });
+    expect(await learner.json(`/materials/${materialId}/digest`)).toMatchObject({
+      words: [],
+      mistakes: [],
+    });
+    // No second check, and no file stays skipped.
+    expect(models.calls.filter((r) => r === "relevance")).toHaveLength(2);
     expect(await marksOf(materialId)).toMatchObject([{ relevance: null }, { relevance: null }]);
-    expect(requestOf("digest")).toContain("### one.txt");
-    expect(requestOf("digest")).toContain("### two.txt");
-    expect(await skippedLines(learner, materialId)).toEqual([]);
+    for (const role of ["digest", "reviewDigest"] as const) {
+      expect(requestOf(role)).toContain("### one.txt");
+      expect(requestOf(role)).toContain("### two.txt");
+      expect(systemOf(role)).toContain("# Только из материала");
+    }
+    const chat = await chatOf(learner, materialId);
+    expect(chat.filter((line) => line === noDigestLine("испанскому"))).toHaveLength(1);
+  });
+
+  it("refuses «Всё равно разобрать» for a Material with another result", async () => {
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+
+    const refused = await analyzeAnyway(learner, materialId);
+
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({
+      message: "Разобрать всё равно можно, только когда по языку ничего не нашли",
+    });
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+  });
+
+  it("deletes a Material with no Digest", async () => {
+    const learner = await reusedLearner();
+    const materialId = await materialWithNothing(learner, await profileOf(learner));
+
+    const res = await learner.call(`/materials/${materialId}`, { method: "DELETE" });
+
+    expect(res.status).toBe(204);
+    expect((await learner.call(`/materials/${materialId}`)).status).toBe(404);
   });
 
   it("goes on after a restart during the check, without a second check of a judged file", async () => {
@@ -843,6 +959,7 @@ describe("Проверка файлов", () => {
         failedAt: null,
         textbook: null,
         autoRetries: 0,
+        forced: false,
       },
     };
     await plainDb
@@ -2144,6 +2261,7 @@ describe("Перезапуск приложения", () => {
         failedAt: null,
         textbook: null,
         autoRetries: 0,
+        forced: false,
       },
     };
     await plainDb
@@ -2160,6 +2278,57 @@ describe("Перезапуск приложения", () => {
       .bind(materialId)
       .first<{ snapshot: string }>();
     expect(JSON.parse(saved!.snapshot)).toMatchObject({ value: "done" });
+  });
+
+  it("analyses a Material with no Digest on a press after the restart", async () => {
+    const learner = await reusedLearner();
+    const materialId = await materialWithNothing(learner, await profileOf(learner));
+    const first = `material-${materialId}`;
+    (await workflows.get(first)).kill();
+    await age(materialId, 60);
+
+    // Nothing to do for the restart: the Material waits for the Learner.
+    await recoverProcessing(env);
+    await workflows.settle();
+    expect(runsOf(materialId)).toEqual([first]);
+
+    expect((await analyzeAnyway(learner, materialId)).status).toBe(200);
+    await workflows.settle();
+
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    expect(runsOf(materialId)).toHaveLength(2);
+  });
+
+  it("analyses on a press a Material with no Digest whose flow is of an older machine", async () => {
+    const learner = await reusedLearner();
+    const materialId = await materialWithNothing(learner, await profileOf(learner));
+    (await workflows.get(`material-${materialId}`)).kill();
+    await plainDb
+      .prepare("UPDATE material_flow SET machine_version = 9 WHERE material_id = ?")
+      .bind(materialId)
+      .run();
+
+    expect((await analyzeAnyway(learner, materialId)).status).toBe(200);
+    await workflows.settle();
+
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    expect(models.calls.filter((r) => r === "relevance")).toHaveLength(1);
+  });
+
+  it("starts a new run for a press of «Всё равно разобрать» that no run took", async () => {
+    const learner = await reusedLearner();
+    const materialId = await materialWithNothing(learner, await profileOf(learner));
+    const waiting = await workflows.get(`material-${materialId}`);
+    vi.spyOn(waiting, "sendEvent").mockResolvedValueOnce();
+    expect((await analyzeAnyway(learner, materialId)).status).toBe(200);
+    await workflows.settle();
+    expect((await materialOf(learner, materialId)).status).toBe("processing");
+    await age(materialId, 6);
+
+    await recoverProcessing(env);
+    await workflows.settle();
+
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
   });
 
   it("leaves a run that works as it is", async () => {

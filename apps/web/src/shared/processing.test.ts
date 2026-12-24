@@ -14,8 +14,8 @@ describe("lessonsPollInterval", () => {
     },
   );
 
-  it("stops when every lesson is ready or failed, or there is none", () => {
-    expect(lessonsPollInterval(answer(200, "digestReady", "failed"))).toBe(false);
+  it("stops when every lesson is ready, failed or has no «конспект», or there is none", () => {
+    expect(lessonsPollInterval(answer(200, "digestReady", "failed", "noLanguage"))).toBe(false);
     expect(lessonsPollInterval(answer(200))).toBe(false);
   });
 

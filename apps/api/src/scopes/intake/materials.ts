@@ -480,6 +480,11 @@ async function queueAgain(
         ]
       : []),
   ]);
+  return startAgain(env, d, row);
+}
+
+/** Starts the queue of a Material that waited for the Learner and was just queued again. */
+async function startAgain(env: Env, d: DrizzleD1Database, row: MaterialRow): Promise<RetryResult> {
   try {
     await startQueuedMaterials(env, row.profileId);
   } catch (error) {
@@ -505,6 +510,44 @@ export async function retryMaterial(
   }
   if (row.status === "digestReady") return retryTextbook(env, d, row);
   return retry(env, d, row, undefined);
+}
+
+const NOT_WAITING = "Разобрать всё равно можно, только когда по языку ничего не нашли";
+
+/**
+ * «Всё равно разобрать»: all files are analysed, though the check found nothing about the language.
+ * The skip marks go, the forced mark is set and the Material is queued, as after «Повторить»; the
+ * queue wakes its waiting Workflow, or starts a new run when that one is gone.
+ */
+export async function analyzeAnyway(
+  env: Env,
+  userId: string,
+  materialId: string,
+): Promise<RetryResult> {
+  const d = db(env);
+  const row = await ownedMaterial(d, userId, materialId);
+  if (!row) return { ok: false, error: "notFound" };
+  // Every write takes only a Material that still waits, so a second press changes nothing.
+  const waiting = and(eq(material.id, row.id), eq(material.status, "noLanguage"));
+  const stillWaiting = d.select({ id: material.id }).from(material).where(waiting);
+  const [, , queued] = await d.batch([
+    d
+      .update(source)
+      .set({ relevance: null })
+      .where(and(inArray(source.materialId, stillWaiting), eq(source.relevance, "skipped"))),
+    // The press is progress: after a long wait it must not look quiet to restart recovery.
+    d
+      .update(materialFlow)
+      .set({ updatedAt: new Date() })
+      .where(inArray(materialFlow.materialId, stillWaiting)),
+    d
+      .update(material)
+      .set({ status: "queued", forced: true, textbookStatus: "pending" })
+      .where(waiting)
+      .returning({ id: material.id }),
+  ]);
+  if (queued.length !== 1) return { ok: false, error: "conflict", message: NOT_WAITING };
+  return startAgain(env, d, row);
 }
 
 /**

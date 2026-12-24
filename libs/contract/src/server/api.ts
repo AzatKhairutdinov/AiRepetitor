@@ -13,6 +13,7 @@ import { healthHandlers } from '../../../../apps/api/src/handlers/health';
 import { listLanguagesHandlers } from '../../../../apps/api/src/handlers/listLanguages';
 import { materialsGetMaterialHandlers } from '../../../../apps/api/src/handlers/materialsGetMaterial';
 import { materialsDeleteMaterialHandlers } from '../../../../apps/api/src/handlers/materialsDeleteMaterial';
+import { materialsAnalyzeAnywayHandlers } from '../../../../apps/api/src/handlers/materialsAnalyzeAnyway';
 import { materialsGetDigestHandlers } from '../../../../apps/api/src/handlers/materialsGetDigest';
 import { materialsListMessagesHandlers } from '../../../../apps/api/src/handlers/materialsListMessages';
 import { materialsRetryMaterialHandlers } from '../../../../apps/api/src/handlers/materialsRetryMaterial';
@@ -64,6 +65,14 @@ const app = new Hono()
  */
 
   .delete('/materials/:materialId', ...materialsDeleteMaterialHandlers)
+
+/**
+ * «Всё равно разобрать» for a Material with no Digest because no file fits its language: all its
+ * files are analysed, and the Digest holds only what they hold.
+ * 409 unless the status is noLanguage.
+ */
+
+  .post('/materials/:materialId/analyze-anyway', ...materialsAnalyzeAnywayHandlers)
 
 /**
  * The Digest of the Material; 404 until Processing saved one.

@@ -18,7 +18,15 @@ import { methodologistModel } from "../../shared/models/roles.ts";
 import type { ChatMessage } from "../../shared/models/chat.ts";
 import type { Playbook } from "../playbook/index.ts";
 import { type DroppedError, type ProofSubject, proveFindings } from "./proof.ts";
-import { type SourceInput, ask, digestRules, fill, loadInput, sourcesBlock } from "./context.ts";
+import {
+  type SourceInput,
+  ask,
+  digestRules,
+  fill,
+  loadInput,
+  onlyMaterialRule,
+  sourcesBlock,
+} from "./context.ts";
 
 /**
  * Room for Qwen's reasoning and answer. On «Урок 1» it reasoned 7.5k tokens over a Digest and ran
@@ -108,6 +116,8 @@ export interface DigestReviewInput {
   /** The Code Check violations that are still there. */
   violations: readonly string[];
   sources: readonly SourceInput[];
+  /** The Learner pressed «Всё равно разобрать»: nothing that the Source texts do not hold. */
+  forced?: boolean;
 }
 
 /** The messages of the Digest review. */
@@ -115,7 +125,14 @@ export function digestReviewMessages(input: DigestReviewInput): ChatMessage[] {
   return [
     {
       role: "system",
-      content: `${fill(input.playbook.file("content/methodologist/digest.md"), input.language)}\n\n${digestRules(input.playbook, input.language, { agent: "methodologist", prompt: "digest.md" })}`,
+      content: [
+        fill(input.playbook.file("content/methodologist/digest.md"), input.language),
+        digestRules(input.playbook, input.language, {
+          agent: "methodologist",
+          prompt: "digest.md",
+        }),
+        ...(input.forced ? [onlyMaterialRule(input.language)] : []),
+      ].join("\n\n"),
     },
     {
       role: "user",
@@ -157,6 +174,7 @@ export async function reviewDigest(
         draft,
         violations,
         sources: input.sources,
+        forced: input.forced,
       }),
       { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS },
     );

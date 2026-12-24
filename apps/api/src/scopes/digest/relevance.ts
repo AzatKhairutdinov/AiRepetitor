@@ -1,6 +1,6 @@
 // The check of each file after the reading: the Tutor model says whether the file is about the
 // language of the Profile. Only «doesNotFit» skips a file; in every doubt the file is analysed.
-import { and, asc, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { MaterialProcessingEvent } from "@airepetitor/flows";
 import { z } from "zod";
@@ -156,12 +156,4 @@ export async function judgeFiles(env: Env, materialId: string): Promise<Material
       .filter((f) => f.relevance === "skipped")
       .map((f) => ({ sourceId: f.id, fileName: f.fileName, reason })),
   };
-}
-
-/** No file fits: the marks of the skipped files go, so all files are analysed. */
-export async function clearSkipMarks(env: Env, materialId: string): Promise<void> {
-  await drizzle(env.DB)
-    .update(source)
-    .set({ relevance: null })
-    .where(and(eq(source.materialId, materialId), eq(source.relevance, "skipped")));
 }

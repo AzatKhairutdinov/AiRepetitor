@@ -42,6 +42,11 @@ export const material = sqliteTable("material", {
     .references(() => profile.id, { onDelete: "cascade" }),
   title: text("title"),
   status: text("status").notNull(),
+  /**
+   * The Learner pressed «Всё равно разобрать»: all files are analysed, though none has anything
+   * about the language, and the Digest holds only what they hold.
+   */
+  forced: integer("forced", { mode: "boolean" }).default(false).notNull(),
   /** Russian reason shown to the Learner when status is failed. */
   errorReason: text("error_reason"),
   /**
