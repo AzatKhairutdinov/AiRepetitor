@@ -244,7 +244,8 @@ function Row({
 }) {
   // The form is red, its pronoun is not: the pronoun is the same for every verb.
   const pronoun = word.form?.match(PRONOUN)?.[0] ?? "";
-  // Grey and blue text are not for the marker: a marked row takes the main colour.
+  // Grey and blue text are not for the marker: a marked row takes the main colour. So does the red
+  // form in the dark scheme, where red on the marker is hard to read.
   return (
     <li
       id={rowId(word.id)}
@@ -266,7 +267,9 @@ function Row({
       {word.form && (
         <Text>
           {show(pronoun)}
-          <span className="font-bold text-changed">{show(word.form.slice(pronoun.length))}</span>
+          <span className={cn("font-bold text-changed", marked && "dark:text-foreground")}>
+            {show(word.form.slice(pronoun.length))}
+          </span>
         </Text>
       )}
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
