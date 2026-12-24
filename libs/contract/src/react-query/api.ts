@@ -596,6 +596,126 @@ export const useMaterialsDeleteMaterial = <TError = UnauthorizedError | NotFound
       return useMutation(getMaterialsDeleteMaterialMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }
 
+export type materialsAnalyzeAnywayResponse200 = {
+  data: Material
+  status: 200
+}
+
+export type materialsAnalyzeAnywayResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type materialsAnalyzeAnywayResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type materialsAnalyzeAnywayResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type materialsAnalyzeAnywayResponseSuccess = (materialsAnalyzeAnywayResponse200) & {
+  headers: Headers;
+};
+export type materialsAnalyzeAnywayResponseError = (materialsAnalyzeAnywayResponse401 | materialsAnalyzeAnywayResponse404 | materialsAnalyzeAnywayResponse409) & {
+  headers: Headers;
+};
+
+export type materialsAnalyzeAnywayResponse = (materialsAnalyzeAnywayResponseSuccess | materialsAnalyzeAnywayResponseError)
+
+export const getMaterialsAnalyzeAnywayUrl = (materialId: string,) => {
+
+
+
+
+  return `/materials/${materialId}/analyze-anyway`
+}
+
+/**
+ * «Всё равно разобрать» for a Material with no Digest because no file fits its language: all its
+ * files are analysed, and the Digest holds only what they hold.
+ * 409 unless the status is noLanguage.
+ */
+export const materialsAnalyzeAnyway = async (materialId: string, options?: RequestInit): Promise<materialsAnalyzeAnywayResponse> => {
+
+  const res = await fetch(getMaterialsAnalyzeAnywayUrl(materialId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: materialsAnalyzeAnywayResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as materialsAnalyzeAnywayResponse
+}
+
+
+
+
+
+export const getMaterialsAnalyzeAnywayMutationKey = () => ['materialsAnalyzeAnyway'] as const;
+
+export const getMaterialsAnalyzeAnywayMutationOptions = <TError = UnauthorizedError | NotFoundError | ConflictError,
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof materialsAnalyzeAnyway>>, TError,MaterialsAnalyzeAnywayMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof materialsAnalyzeAnyway>>, TError,MaterialsAnalyzeAnywayMutationVariables, TContext> => {
+
+const mutationKey = getMaterialsAnalyzeAnywayMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof materialsAnalyzeAnyway>>, MaterialsAnalyzeAnywayMutationVariables> = (props) => {
+          const {materialId} = props ?? {};
+
+          return  materialsAnalyzeAnyway(materialId,fetchOptions)
+        }
+
+  const onSuccess = (data: Awaited<ReturnType<typeof materialsAnalyzeAnyway>>, variables: MaterialsAnalyzeAnywayMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => (typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/materials/')) || (typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/materials/')) || (typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/profiles/')) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
+
+
+
+
+  return  { ...mutationOptions, mutationFn, onSuccess }}
+
+    export type MaterialsAnalyzeAnywayMutationResult = NonNullable<Awaited<ReturnType<typeof materialsAnalyzeAnyway>>>
+
+    export type MaterialsAnalyzeAnywayMutationError = UnauthorizedError | NotFoundError | ConflictError
+    export type MaterialsAnalyzeAnywayMutationVariables = {materialId: string}
+
+    /**
+ * «Всё равно разобрать» for a Material with no Digest because no file fits its language: all its
+ * files are analysed, and the Digest holds only what they hold.
+ * 409 unless the status is noLanguage.
+ */
+export const useMaterialsAnalyzeAnyway = <TError = UnauthorizedError | NotFoundError | ConflictError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof materialsAnalyzeAnyway>>, TError,MaterialsAnalyzeAnywayMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof materialsAnalyzeAnyway>>,
+        TError,
+        MaterialsAnalyzeAnywayMutationVariables,
+        TContext
+      > => {
+      const backupQueryClient = useQueryClient();
+      return useMutation(getMaterialsAnalyzeAnywayMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
+    }
+
 export type materialsGetDigestResponse200 = {
   data: Digest
   status: 200

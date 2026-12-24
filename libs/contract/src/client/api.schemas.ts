@@ -290,7 +290,9 @@ export interface CreateProfileRequest {
 }
 
 /**
- * uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed
+ * uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed |
+ * noLanguage. noLanguage: no file has anything about the language, so there is no Digest. It is not
+ * a failure; «Всё равно разобрать» queues the Material again.
  */
 export type MaterialStatus = typeof MaterialStatus[keyof typeof MaterialStatus];
 
@@ -302,6 +304,7 @@ export const MaterialStatus = {
   processing: 'processing',
   digestReady: 'digestReady',
   failed: 'failed',
+  noLanguage: 'noLanguage',
 } as const;
 
 /**
@@ -633,6 +636,7 @@ export type ModelStep = typeof ModelStep[keyof typeof ModelStep];
 export const ModelStep = {
   split: 'split',
   reviewSplit: 'reviewSplit',
+  relevance: 'relevance',
   digest: 'digest',
   update: 'update',
   revise: 'revise',

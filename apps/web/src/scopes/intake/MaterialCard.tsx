@@ -1,8 +1,10 @@
 import {
+  type MaterialsAnalyzeAnywayMutationResult,
   type MaterialsGetMaterialQueryResult,
   type MaterialsRetryMaterialMutationResult,
   type RetrySourceMutationResult,
   getMaterialsListMessagesQueryKey,
+  useMaterialsAnalyzeAnyway,
   useMaterialsDeleteMaterial,
   useMaterialsGetDigest,
   useMaterialsGetMaterial,
@@ -23,7 +25,12 @@ import { cn } from "@/lib/utils.ts";
 import { FINAL_STATUSES, POLL_MS } from "@/shared/processing.ts";
 import { useProfile } from "@/shared/profile.ts";
 import type { Material } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { MATERIAL_STATUS, TEXTBOOK_STATUS, materialTitle } from "@/shared/labels.ts";
+import {
+  MATERIAL_STATUS,
+  TEXTBOOK_STATUS,
+  languageDative,
+  materialTitle,
+} from "@/shared/labels.ts";
 import { DigestView } from "../digest/index.ts";
 import { AboutMaterial } from "./AboutMaterial.tsx";
 import { dropFromLessons } from "./lessonList.ts";
@@ -80,6 +87,7 @@ export function MaterialCard() {
 
   const retryMaterial = useMaterialsRetryMaterial();
   const retrySource = useRetrySource();
+  const analyzeAnyway = useMaterialsAnalyzeAnyway();
   const deleteMaterial = useMaterialsDeleteMaterial();
 
   // An upload that stopped halfway has no file to retry: the Learner deletes the Material.
@@ -91,10 +99,17 @@ export function MaterialCard() {
     if (status !== undefined) reload();
   }, [status, reload]);
 
-  /** «Повторить»: the API answers with the Material back in the queue, or why it cannot. */
+  /**
+   * «Повторить» and «Всё равно разобрать»: the API answers with the Material back in the queue, or
+   * why it cannot.
+   */
   const retry = async (
     at: ActionError["at"],
-    request: () => Promise<MaterialsRetryMaterialMutationResult | RetrySourceMutationResult>,
+    request: () => Promise<
+      | MaterialsRetryMaterialMutationResult
+      | RetrySourceMutationResult
+      | MaterialsAnalyzeAnywayMutationResult
+    >,
   ) => {
     setActionError(null);
     try {
@@ -198,8 +213,26 @@ export function MaterialCard() {
           <Text as="h1" variant="title">
             {title}
           </Text>
-          {material.status !== "digestReady" && (
-            <Text>Статус: {MATERIAL_STATUS[material.status]}</Text>
+          {material.status === "noLanguage" ? (
+            <>
+              <Text>
+                Не нашли здесь ничего по {languageDative(profile.name)}. Конспекта нет, в «Словарь»
+                и «Учебник» ничего не добавили.
+              </Text>
+              <Button
+                type="button"
+                disabled={analyzeAnyway.isPending}
+                onClick={() =>
+                  void retry("top", () => analyzeAnyway.mutateAsync({ materialId: material.id }))
+                }
+              >
+                Всё равно разобрать
+              </Button>
+            </>
+          ) : (
+            material.status !== "digestReady" && (
+              <Text>Статус: {MATERIAL_STATUS[material.status]}</Text>
+            )
           )}
           {material.errorReason && <Banner tone="error">{material.errorReason}</Banner>}
           {material.status === "failed" && !interrupted && (

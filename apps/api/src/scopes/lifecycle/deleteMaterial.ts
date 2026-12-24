@@ -15,9 +15,18 @@ import { deleteMaterialFolders } from "./uploadPurge.ts";
  * Without `stopProcessing`, a Material can be deleted while it is uploading and once Processing ended,
  * not from the confirmed upload until then.
  */
-const DELETABLE = new Set<MaterialStatus>(["uploading", "digestReady", "failed"]);
-/** The statuses whose Processing run has not ended: it works, or waits for «Повторить». */
-const HAS_RUN = new Set<MaterialStatus>(["uploaded", "queued", "processing", "failed"]);
+const DELETABLE = new Set<MaterialStatus>(["uploading", "digestReady", "failed", "noLanguage"]);
+/**
+ * The statuses whose Processing run has not ended: it works, or waits for «Повторить» or «Всё равно
+ * разобрать».
+ */
+const HAS_RUN = new Set<MaterialStatus>([
+  "uploaded",
+  "queued",
+  "processing",
+  "failed",
+  "noLanguage",
+]);
 
 export type DeleteResult = "ok" | "notFound" | "busy";
 
@@ -108,7 +117,7 @@ export async function deleteMaterial(
     gone.textbookStatus === "pending" ||
     gone.textbookStatus === "failed"
   ) {
-    // Its Workflow runs, or waits for «Повторить» or for its Textbook turn, which can no longer come.
+    // Its Workflow runs, or waits for the Learner or for its Textbook turn, which can no longer come.
     try {
       await (await runInstance(env, materialId, gone.runId)).terminate();
     } catch (error) {

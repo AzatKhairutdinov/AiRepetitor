@@ -12,7 +12,11 @@ export const MATERIAL_STATUS: Record<MaterialStatus, string> = {
   processing: "идёт обработка",
   digestReady: "конспект готов",
   failed: "ошибка",
+  noLanguage: "нет конспекта",
 };
+
+/** «испанскому»: «ничего по …», the language of the Profile by the same rule as the API. */
+export const languageDative = (language: string) => language.toLowerCase().replace(/ий$/, "ому");
 
 /** What became of the Material in the Profile's Textbook. */
 export const TEXTBOOK_STATUS: Record<TextbookStatus, string> = {

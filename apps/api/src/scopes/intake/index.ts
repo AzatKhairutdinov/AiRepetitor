@@ -1,4 +1,5 @@
 export {
+  analyzeAnyway,
   confirmUpload,
   createMaterial,
   getDigest,

@@ -35,7 +35,14 @@ import { throttledLook } from "./throttle.ts";
 type Saved = PersistedFlow<MaterialProcessingContext>;
 
 /** States whose run a restart kills: a step or a pause is going on. */
-const WORKING = new Set(["extracting", "digest", "retrying", "textbook", "textbookRetrying"]);
+const WORKING = new Set([
+  "extracting",
+  "relevance",
+  "digest",
+  "retrying",
+  "textbook",
+  "textbookRetrying",
+]);
 
 /** The working states of the Textbook edit: the Digest is written, only the edit is left. */
 const EDITING = new Set(["textbook", "textbookRetrying"]);
@@ -129,6 +136,8 @@ async function readingNotTaken(
  * null for a flow of an older machine.
  *
  * - A pending edit whose flow is over: nothing drives it, after 5 quiet minutes.
+ * - «noLanguage» in «processing»: «Всё равно разобрать» queued the Material and no run took it, or
+ *   the restart came before its status said «нет конспекта». Also after 5 quiet minutes.
  * - A working state whose run the engine says has ended: dead.
  * - The reading of the Sources: dead when the run did not take what there is to take
  *   (`readingNotTaken`).
@@ -144,6 +153,10 @@ async function isStuck(env: Env, row: Looked, saved: Saved | null): Promise<bool
     return (
       row.textbookStatus === "pending" &&
       minutesSince(await lastProgress(env, row)) >= UNDRIVEN_MINUTES
+    );
+  if (value === "noLanguage")
+    return (
+      row.status === "processing" && minutesSince(await lastProgress(env, row)) >= UNDRIVEN_MINUTES
     );
   if (value !== undefined && !WORKING.has(value)) return false;
   const status = await runStatus(env, row.id);
@@ -188,17 +201,43 @@ async function moveFlow(env: Env, materialId: string, from: Saved, to: FlowStep,
   });
 }
 
+/** Whether the Learner pressed «Всё равно разобрать» for the Material. */
+async function isForced(env: Env, materialId: string): Promise<boolean> {
+  const [row] = await drizzle(env.DB)
+    .select({ forced: material.forced })
+    .from(material)
+    .where(eq(material.id, materialId));
+  return row?.forced ?? false;
+}
+
+/**
+ * The saved flow of an older machine, upgraded to this one: a Material may wait in «noLanguage»
+ * over a release, and the Learner presses «Всё равно разобрать» after it.
+ */
+async function upgradeOlder(env: Env, materialId: string): Promise<Saved> {
+  const [flow] = await drizzle(env.DB)
+    .select({ version: materialFlow.machineVersion })
+    .from(materialFlow)
+    .where(eq(materialFlow.materialId, materialId));
+  if (!flow) throw new Error(`Material ${materialId} has no saved Processing to resume`);
+  return upgradeFlow(env, materialId, flow.version);
+}
+
 /**
  * The step a new run goes on from, and the saved flow moved to it. A step that was working is
  * entered again, as after the pause of an automatic retry, with no pause. A restart is not a
  * failure of the step, so it leaves the count of automatic retries as it was. A flow that waited
  * for «Повторить» goes on as the Learner's «Повторить» says: the new run is the one that
- * restarts it. Runs inside a step: a repeat starts from the same saved state.
+ * restarts it. A flow in «noLanguage» goes on after «Всё равно разобрать»; before that the new
+ * run only waits again. A flow of an older machine is upgraded first. Runs inside a step: a repeat
+ * starts from the same saved state.
  */
 export async function resumeFlow(env: Env, materialId: string): Promise<FlowStep> {
-  const saved = await savedFlow(env, materialId);
-  if (!saved) throw new Error(`Material ${materialId} has no saved Processing to resume`);
+  const current = await savedFlow(env, materialId);
+  const saved = current ?? (await upgradeOlder(env, materialId));
   const { value } = saved;
+  // The upgrade found nothing that was read: the new run waits for «Повторить».
+  if (!current && value === "failed") return { snapshot: saved, actions: [] };
   let to: FlowStep;
   let event: string;
   const retried = value === "failed" || value === "textbookFailed";
@@ -208,6 +247,10 @@ export async function resumeFlow(env: Env, materialId: string): Promise<FlowStep
       type: "RETRY",
       sourceIds: await sourcesToRetry(env, materialId),
     });
+  } else if (value === "noLanguage") {
+    if (!(await isForced(env, materialId))) return { snapshot: saved, actions: [] };
+    event = "ANALYZE_ANYWAY";
+    to = advanceFlow(materialProcessing, saved, { type: "ANALYZE_ANYWAY" });
   } else if (value === "retrying" || value === "textbookRetrying") {
     event = "AUTO_RETRY";
     to = advanceFlow(materialProcessing, saved, { type: "AUTO_RETRY" });
@@ -231,9 +274,25 @@ export async function resumeFlow(env: Env, materialId: string): Promise<FlowStep
  * The new run could not start. When only the Textbook edit was left, the edit fails and the
  * Material stays readable. Otherwise the Material fails with the reason of the restart. Either way
  * «Повторить» starts a run again: from the saved flow, or from the beginning when none is saved.
+ * A Material in «noLanguage» with no press of «Всё равно разобрать» has nothing that failed: it
+ * only gets that status.
  */
 async function failAfterRestart(env: Env, materialId: string): Promise<void> {
-  const saved = await savedFlow(env, materialId);
+  let saved = await savedFlow(env, materialId);
+  if (saved?.value === "noLanguage") {
+    if (!(await isForced(env, materialId))) {
+      await drizzle(env.DB)
+        .update(material)
+        .set({ status: "noLanguage", errorReason: null, textbookStatus: null })
+        .where(eq(material.id, materialId));
+      await finishTextbookEdit(env, materialId);
+      return;
+    }
+    // The analysis was asked for: it fails as the Digest does, so «Повторить» goes on in it.
+    const to = advanceFlow(materialProcessing, saved, { type: "ANALYZE_ANYWAY" });
+    await moveFlow(env, materialId, saved, to, "ANALYZE_ANYWAY");
+    saved = to.snapshot as Saved;
+  }
   const editLost = !!saved && (EDITING.has(saved.value) || saved.value === "textbookFailed");
   if (saved && WORKING.has(saved.value)) {
     // Break the step with no retry left, so the machine goes to «Ошибка».
@@ -289,13 +348,14 @@ async function failAfterRestart(env: Env, materialId: string): Promise<void> {
 async function upgradeFlow(env: Env, materialId: string, version: number): Promise<Saved> {
   const d = drizzle(env.DB);
   const [row] = await d
-    .select({ status: material.status })
+    .select({ status: material.status, forced: material.forced })
     .from(material)
     .where(eq(material.id, materialId));
   if (!row) throw new Error(`Material ${materialId} not found`);
   const to = rebuildProcessing({
     ...(await reconcileSources(env, materialId)),
     digestShown: row.status === "digestReady",
+    forced: row.forced,
     revisionRounds: revisionRounds(env),
   });
   const noneRead = to.value === "failed";

@@ -7,7 +7,7 @@ import type { Digest, ModelStep } from "../../../../../libs/contract/src/server/
 import { material, materialDigest } from "../../db/schema.ts";
 import { flowRunId } from "../../shared/instanceId.ts";
 import { markChosenStatement, versionId } from "./versions.ts";
-import { digestShape } from "./digest.ts";
+import { digestShape, retellingOnly } from "./digest.ts";
 import type { Env } from "../../shared/env.ts";
 import type { ChatMessage } from "../../shared/models/chat.ts";
 import type { Structured } from "../../shared/structured.ts";
@@ -19,6 +19,8 @@ import {
   digestRules,
   fill,
   loadInput,
+  onlyMaterialRule,
+  retellingRule,
   sourcesBlock,
 } from "./context.ts";
 
@@ -69,25 +71,32 @@ export async function askStructured<T>(
 }
 
 /**
- * Asks the Tutor for a Digest by one of its instructions (a file of content/tutor). A Digest without
+ * The system message of the Tutor for a Digest, by one of its instructions (a file of
+ * content/tutor): the saved check of the real model reads the same.
+ */
+export function digestSystemPrompt(
+  input: Pick<MaterialInput, "playbook" | "language" | "forced">,
+  instruction: "digest.md" | "revise.md",
+): string {
+  return [
+    fill(input.playbook.file(`content/tutor/${instruction}`), input.language),
+    digestRules(input.playbook, input.language, { agent: "tutor", prompt: instruction }),
+    ...(input.forced ? [onlyMaterialRule(input.language)] : []),
+  ].join("\n\n");
+}
+
+/**
+ * Asks the Tutor for a Digest by `system`, the message of `digestSystemPrompt`. A Digest without
  * main phrases gets an empty list: a missing list marks a Digest written before the marker.
  */
 async function askDigest(
   env: Env,
-  input: MaterialInput,
+  materialId: string,
   step: ModelStep,
-  instruction: "digest.md" | "revise.md",
+  system: string,
   user: string,
 ): Promise<Digest> {
-  const digest = await askStructured(
-    env,
-    input.materialId,
-    step,
-    digestShape,
-    "Конспекта",
-    `${fill(input.playbook.file(`content/tutor/${instruction}`), input.language)}\n\n${digestRules(input.playbook, input.language, { agent: "tutor", prompt: instruction })}`,
-    user,
-  );
+  const digest = await askStructured(env, materialId, step, digestShape, "Конспекта", system, user);
   return { ...digest, keyPhrases: digest.keyPhrases ?? [] };
 }
 
@@ -95,10 +104,37 @@ async function askDigest(
 export async function writeDraft(env: Env, materialId: string): Promise<MaterialDigestEvent> {
   const input = await loadInput(env, materialId);
   try {
-    const digest = await askDigest(env, input, "digest", "digest.md", sourcesBlock(input.sources));
+    const digest = await askDigest(
+      env,
+      materialId,
+      "digest",
+      digestSystemPrompt(input, "digest.md"),
+      sourcesBlock(input.sources),
+    );
     return { type: "DRAFTED", digest };
   } catch (error) {
     console.error("Tutor could not write the digest", materialId, error);
+    return { type: "MODEL_FAILED" };
+  }
+}
+
+/**
+ * «Пересказ материала», after «Всё равно разобрать» when there is nothing to learn: the Tutor only
+ * retells the Source texts. It does not read the draft that was reviewed.
+ */
+export async function writeRetelling(env: Env, materialId: string): Promise<MaterialDigestEvent> {
+  const input = await loadInput(env, materialId);
+  try {
+    const digest = await askDigest(
+      env,
+      materialId,
+      "digest",
+      [digestSystemPrompt(input, "digest.md"), retellingRule(input.language)].join("\n\n"),
+      sourcesBlock(input.sources),
+    );
+    return { type: "DRAFTED", digest };
+  } catch (error) {
+    console.error("Tutor could not retell the material", materialId, error);
     return { type: "MODEL_FAILED" };
   }
 }
@@ -114,9 +150,9 @@ export async function reviseDraft(
   try {
     const digest = await askDigest(
       env,
-      input,
+      materialId,
       "revise",
-      "revise.md",
+      digestSystemPrompt(input, "revise.md"),
       [
         `Замечания:\n${remarks.map((r, i) => `${i + 1}. ${r}`).join("\n")}`,
         `Конспект:\n\n${JSON.stringify(draft, null, 2)}`,
@@ -139,13 +175,15 @@ export const remarksFromReport = (errors: ReviewError[]) =>
 /**
  * Stores the best version as the Material's Digest; a new Processing of the Material replaces it.
  * The event says which round the saved version is from and which round was the last. The version
- * is marked as chosen in the same batch.
+ * is marked as chosen in the same batch. A retelling is saved without what it could teach, and no
+ * version is marked: the Methodologist reviewed none of it.
  */
 export async function saveDigest(
   env: Env,
   materialId: string,
   best: { round: number; draft: Digest },
   lastRound: number,
+  retelling: boolean,
   flowKey: string,
 ): Promise<MaterialDigestEvent> {
   const d = drizzle(env.DB);
@@ -157,19 +195,22 @@ export async function saveDigest(
   if (!m?.edition) throw new Error(`Material ${materialId} has no Playbook edition`);
   const row = {
     materialId,
-    digest: JSON.stringify(best.draft),
+    digest: JSON.stringify(retelling ? retellingOnly(best.draft) : best.draft),
     playbookEdition: m.edition,
     createdAt: new Date(),
   };
-  await d.batch([
-    d
-      .insert(materialDigest)
-      .values(row)
-      .onConflictDoUpdate({ target: materialDigest.materialId, set: row }),
-    markChosenStatement(
-      d,
-      versionId(flowRunId(materialId, m.runId, flowKey), "digest", best.round),
-    ),
-  ]);
+  const insert = d
+    .insert(materialDigest)
+    .values(row)
+    .onConflictDoUpdate({ target: materialDigest.materialId, set: row });
+  if (retelling) await insert;
+  else
+    await d.batch([
+      insert,
+      markChosenStatement(
+        d,
+        versionId(flowRunId(materialId, m.runId, flowKey), "digest", best.round),
+      ),
+    ]);
   return { type: "SAVED", pickedRound: best.round, lastRound };
 }

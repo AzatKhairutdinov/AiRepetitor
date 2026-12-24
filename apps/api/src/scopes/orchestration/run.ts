@@ -53,6 +53,8 @@ import {
   reviseDraft,
   saveDigest,
   writeDraft,
+  writeRetelling,
+  judgeFiles,
 } from "../digest/index.ts";
 import {
   applyEditStep,
@@ -253,7 +255,7 @@ export async function runProcessing(
   };
 
   /** «Конспект» of this Material, as a child flow of this instance (one per `key`). */
-  const digestMaterial = (rounds: number, key: string) => {
+  const digestMaterial = (rounds: number, forced: boolean, key: string) => {
     const ctx = (context: unknown) => context as MaterialDigestContext;
     /** Every action after the draft has one; the machine stores it on DRAFTED. */
     const draft = (context: unknown) => {
@@ -272,7 +274,7 @@ export async function runProcessing(
     return runFlow({
       machine: materialDigest,
       prefix: `${flowKey}-`,
-      input: { revisionRounds: rounds },
+      input: { revisionRounds: rounds, forced },
       actions: {
         writeDraft: { step: () => writeDraft(env, materialId) },
         runCodeChecks: { step: (c) => checkDraft(env, materialId, draft(c), ctx(c).rounds) },
@@ -286,7 +288,11 @@ export async function runProcessing(
         reviseByReport: {
           step: (c) => reviseDraft(env, materialId, draft(c), remarksFromReport(ctx(c).errors)),
         },
-        saveDigest: { step: (c) => saveDigest(env, materialId, best(c), ctx(c).rounds, flowKey) },
+        writeRetelling: { step: () => writeRetelling(env, materialId) },
+        saveDigest: {
+          step: (c) =>
+            saveDigest(env, materialId, best(c), ctx(c).rounds, ctx(c).retelling, flowKey),
+        },
       },
       notify: (_, to, event) => chatPoster(env, materialId, digestChatEvents(to, event)),
       save: (from, to, eventType) =>
@@ -416,6 +422,40 @@ export async function runProcessing(
     return { type: "RETRY" };
   };
 
+  /**
+   * Waits until the Learner queues the Material again («Повторить», «Всё равно разобрать»): the
+   * queue starts it and sends the event. A wake while the Material is not started again is a
+   * repeated event and is ignored.
+   */
+  const waitForNewStart = async (key: string) => {
+    for (let i = 0; ; i++) {
+      const name = `${key}-wait-${RETRY_EVENT_TYPE}-${i}`;
+      try {
+        await step.waitForEvent(name, { type: RETRY_EVENT_TYPE, timeout: LEARNER_TIMEOUT });
+      } catch {
+        continue; // Nobody pressed for a year: keep waiting.
+      }
+      if (await stepJson(`${name}-confirm`, () => isResumed(env, materialId))) return;
+    }
+  };
+
+  /**
+   * «Нет конспекта», which is not a failure: the Material gives up its place in the Textbook
+   * queue, so the Materials after it go into the Textbook, and waits for «Всё равно разобрать».
+   */
+  const waitForAnalyzeAnyway = async (key: string): Promise<FlowEvent> => {
+    await step.do(`${key}-pause`, async () => {
+      const rows = await drizzle(env.DB)
+        .update(material)
+        .set({ status: "noLanguage", errorReason: null, textbookStatus: null })
+        .where(eq(material.id, materialId))
+        .returning({ profileId: material.profileId });
+      await takeTextbookTurn(env, profileOf(rows, materialId));
+    });
+    await waitForNewStart(key);
+    return { type: "ANALYZE_ANYWAY" };
+  };
+
   const mp = (context: unknown) => context as MaterialProcessingContext;
   let final: FlowStep | null = null;
   try {
@@ -447,12 +487,14 @@ export async function runProcessing(
         enqueueExtraction: {
           step: (c) => enqueueExtraction(env, materialId, mp(c).awaiting),
         },
+        judgeFiles: { step: () => judgeFiles(env, materialId) },
         writeDigest: {
           flow: async (c, key) => {
-            const done = await digestMaterial(mp(c).revisionRounds, key);
-            return done.snapshot.value === "failed"
-              ? { type: "MODEL_FAILED" }
-              : { type: "DIGEST_DONE" };
+            const done = await digestMaterial(mp(c).revisionRounds, mp(c).forced, key);
+            if (done.snapshot.value === "failed") return { type: "MODEL_FAILED" };
+            if (done.snapshot.value === "noLanguage") return { type: "NO_LANGUAGE" };
+            const { retelling } = done.snapshot.context as MaterialDigestContext;
+            return { type: "DIGEST_DONE", retelling };
           },
         },
         // The Material stays «обрабатывается» meanwhile, so «Повторить» cannot come and there is
@@ -493,6 +535,7 @@ export async function runProcessing(
       },
       waitForLearner: async (state, c, key) => {
         if (state === "textbookFailed") return waitForTextbookRetry(key);
+        if (state === "noLanguage") return waitForAnalyzeAnyway(key);
         // The Material shows «Ошибка» and gives up its place in the Textbook queue, so the
         // Materials after it go into the Textbook without it.
         await step.do(`${key}-pause`, async () => {
@@ -508,17 +551,7 @@ export async function runProcessing(
             .returning({ profileId: material.profileId });
           await takeTextbookTurn(env, profileOf(rows, materialId));
         });
-        // «Повторить» queues the Material again; the queue starts it and sends the event. A wake
-        // while the Material is not started again is a repeated event and is ignored.
-        for (let i = 0; ; i++) {
-          const name = `${key}-wait-${RETRY_EVENT_TYPE}-${i}`;
-          try {
-            await step.waitForEvent(name, { type: RETRY_EVENT_TYPE, timeout: LEARNER_TIMEOUT });
-          } catch {
-            continue; // Nobody pressed «Повторить» for a year: keep waiting.
-          }
-          if (await stepJson(`${name}-confirm`, () => isResumed(env, materialId))) break;
-        }
+        await waitForNewStart(key);
         return stepJson(`${key}-retry`, async () => ({
           type: "RETRY",
           sourceIds: await sourcesToRetry(env, materialId),

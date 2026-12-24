@@ -285,6 +285,68 @@ export const materialsDeleteMaterial = async (materialId: string,
 
 
 
+export type materialsAnalyzeAnywayResponse200 = {
+  data: Material
+  status: 200
+}
+
+export type materialsAnalyzeAnywayResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type materialsAnalyzeAnywayResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type materialsAnalyzeAnywayResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type materialsAnalyzeAnywayResponseSuccess = (materialsAnalyzeAnywayResponse200) & {
+  headers: Headers;
+};
+export type materialsAnalyzeAnywayResponseError = (materialsAnalyzeAnywayResponse401 | materialsAnalyzeAnywayResponse404 | materialsAnalyzeAnywayResponse409) & {
+  headers: Headers;
+};
+
+export type materialsAnalyzeAnywayResponse = (materialsAnalyzeAnywayResponseSuccess | materialsAnalyzeAnywayResponseError)
+
+export const getMaterialsAnalyzeAnywayUrl = (materialId: string,) => {
+
+
+
+
+  return `/materials/${materialId}/analyze-anyway`
+}
+
+/**
+ * «Всё равно разобрать» for a Material with no Digest because no file fits its language: all its
+ * files are analysed, and the Digest holds only what they hold.
+ * 409 unless the status is noLanguage.
+ */
+export const materialsAnalyzeAnyway = async (materialId: string, options?: RequestInit): Promise<materialsAnalyzeAnywayResponse> => {
+
+  const res = await fetch(getMaterialsAnalyzeAnywayUrl(materialId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: materialsAnalyzeAnywayResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as materialsAnalyzeAnywayResponse
+}
+
+
+
 export type materialsGetDigestResponse200 = {
   data: Digest
   status: 200

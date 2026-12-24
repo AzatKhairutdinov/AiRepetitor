@@ -94,6 +94,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ConflictError'
+  /materials/{materialId}/analyze-anyway:
+    post:
+      operationId: Materials_analyzeAnyway
+      description: |-
+        «Всё равно разобрать» for a Material with no Digest because no file fits its language: all its
+        files are analysed, and the Digest holds only what they hold.
+        409 unless the status is noLanguage.
+      parameters:
+        - name: materialId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Material'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
   /materials/{materialId}/digest:
     get:
       operationId: Materials_getDigest
@@ -1979,7 +2017,11 @@ components:
         - processing
         - digestReady
         - failed
-      description: uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed
+        - noLanguage
+      description: |-
+        uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed |
+        noLanguage. noLanguage: no file has anything about the language, so there is no Digest. It is not
+        a failure; «Всё равно разобрать» queues the Material again.
     MaterialSummary:
       type: object
       required:
@@ -2089,6 +2131,7 @@ components:
       enum:
         - split
         - reviewSplit
+        - relevance
         - digest
         - update
         - revise

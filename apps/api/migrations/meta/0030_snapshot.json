@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "64d7af0b-9342-4e0f-b0cc-d5b7f064dff5",
+  "id": "1a4a56ed-eafd-46da-a1a0-6ec03f8aae42",
   "prevId": "60b979f7-da04-4a6c-b974-e78b49e1389b",
   "tables": {
     "check_report": {
@@ -104,13 +104,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -118,11 +111,6 @@
           "name": "dictionary_topic_profile_idx",
           "columns": ["profile_id"],
           "isUnique": false
-        },
-        "dictionary_topic_profile_key_idx": {
-          "name": "dictionary_topic_profile_key_idx",
-          "columns": ["profile_id", "key"],
-          "isUnique": true
         }
       },
       "foreignKeys": {
@@ -493,6 +481,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "forced": {
+          "name": "forced",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "error_reason": {
           "name": "error_reason",
@@ -1426,6 +1422,13 @@
         },
         "error_reason": {
           "name": "error_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "relevance": {
+          "name": "relevance",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

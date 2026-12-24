@@ -1,6 +1,6 @@
 // What the Tutor and the Methodologist read in one Processing: the Material's Source texts,
 // the Profile's language and the Playbook edition fixed at the start.
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { StandardsPrompt } from "@airepetitor/formats";
 import type {
@@ -18,7 +18,7 @@ import {
   ModelUnavailable,
   chat,
 } from "../../shared/models/chat.ts";
-import { type Playbook, loadPlaybook, standardsFor } from "../playbook/index.ts";
+import { type Playbook, embeddedPlaybook, loadPlaybook, standardsFor } from "../playbook/index.ts";
 import {
   costMicroUsd,
   recordCall,
@@ -37,11 +37,15 @@ export interface MaterialInput {
   language: string;
   /** The Material's Workflow run, which tells one Processing's versions from another's. */
   runId: string | null;
+  /** The Learner pressed «Всё равно разобрать»: the Digest holds only what the Material holds. */
+  forced: boolean;
   playbook: Playbook;
   sources: SourceInput[];
 }
 
-/** The Material with its Profile and its Source texts are one D1 batch. */
+/**
+ * The Material with its Profile and its Source texts, without those of skipped files. One D1 batch.
+ */
 export async function loadInput(env: Env, materialId: string): Promise<MaterialInput> {
   const d = drizzle(env.DB);
   const [[row], texts] = await d.batch([
@@ -54,7 +58,12 @@ export async function loadInput(env: Env, materialId: string): Promise<MaterialI
       .select({ fileName: source.fileName, textKey: sourceText.textKey })
       .from(sourceText)
       .innerJoin(source, eq(source.id, sourceText.sourceId))
-      .where(eq(source.materialId, materialId))
+      .where(
+        and(
+          eq(source.materialId, materialId),
+          or(isNull(source.relevance), ne(source.relevance, "skipped")),
+        ),
+      )
       .orderBy(asc(source.position)),
   ]);
   if (!row) throw new Error(`Material ${materialId} not found`);
@@ -75,6 +84,7 @@ export async function loadInput(env: Env, materialId: string): Promise<MaterialI
     profileId: row.material.profileId,
     language: languageName(row.language as LanguageCode),
     runId: row.material.processingRunId,
+    forced: row.material.forced,
     playbook: await loadPlaybook(env, row.material.playbookEdition),
     sources,
   };
@@ -87,6 +97,20 @@ export const sourcesBlock = (sources: SourceInput[]) =>
 
 export const fill = (template: string, language: string) =>
   template.replaceAll("{{language}}", language);
+
+/**
+ * The rule of «Всё равно разобрать» for the Tutor and the Methodologist: nothing of their own. It
+ * is from the current Playbook: the edition of an older Material may have no such file.
+ */
+export const onlyMaterialRule = (language: string) =>
+  fill(embeddedPlaybook().file("content/templates/digest-only-material.md"), language);
+
+/**
+ * The rule of a retelling for the Tutor: the Source texts hold nothing about the language. It is
+ * from the current Playbook, as `onlyMaterialRule`.
+ */
+export const retellingRule = (language: string) =>
+  fill(embeddedPlaybook().file("content/templates/digest-retelling.md"), language);
 
 /** A practice session that pays for calls, and the most tokens one of its answers gets. */
 interface SessionPayer {

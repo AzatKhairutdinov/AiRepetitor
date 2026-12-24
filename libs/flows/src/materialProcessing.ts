@@ -3,7 +3,7 @@ import { type StateMeta, WAITS_FOR_LEARNER } from "./meta.ts";
 import { type PersistedFlow, snapshotAt } from "./runtime.ts";
 
 /** Bump when states or context change shape; stored next to each snapshot in D1. */
-export const MATERIAL_PROCESSING_VERSION = 8;
+export const MATERIAL_PROCESSING_VERSION = 11;
 
 export interface MaterialProcessingInput {
   sourceIds: string[];
@@ -33,14 +33,30 @@ export interface MaterialProcessingContext {
   textbook: "done" | null;
   /** Automatic retries since the last step that went through or the last «Повторить». */
   autoRetries: number;
+  /** The Learner pressed «Всё равно разобрать»: all files are analysed, with no check. */
+  forced: boolean;
 }
 
 /** States a retry can return to: after a model failure or PROCESSING_BROKE. */
-export type RetryPoint = "extracting" | "digest";
+export type RetryPoint = "extracting" | "relevance" | "digest";
+
+/** A file the check found to have nothing about the language, with the reason for the Chat. */
+export interface SkippedFile {
+  sourceId: string;
+  fileName: string;
+  reason: string;
+}
 
 export type MaterialProcessingEvent =
   | { type: "SOURCE_DONE"; sourceId: string; ok: boolean }
-  | { type: "DIGEST_DONE" }
+  /** The check of the read files ended: how many fit the language, and which are skipped. */
+  | { type: "JUDGED"; fit: number; skippedFiles: SkippedFile[] }
+  /** «Всё равно разобрать», when no file fits the language. */
+  | { type: "ANALYZE_ANYWAY" }
+  /** The Digest is saved; `retelling`: it only retells the files, with nothing to learn. */
+  | { type: "DIGEST_DONE"; retelling?: boolean }
+  /** The Methodologist and code found nothing about the language: no Digest was saved. */
+  | { type: "NO_LANGUAGE" }
   /** The «Правка Учебника» flow ended: applied, or not (not accepted, or the model failed). */
   | { type: "TEXTBOOK_DONE"; applied: boolean }
   | { type: "MODEL_FAILED" }
@@ -55,15 +71,15 @@ export type MaterialProcessingEvent =
   | { type: "RETRY"; sourceIds?: string[] };
 
 /**
- * Failed Sources a RETRY extracts again. Once the Digest is being written from the Source texts
- * that were read, a new one could not change it, so none is. «Повторить» on the Material
+ * Failed Sources a RETRY extracts again. Once the Source texts that were read are being checked
+ * or written into the Digest, a new one is not added, so none is. «Повторить» on the Material
  * re-extracts only when none was read.
  */
 function sourcesToReextract(
   context: MaterialProcessingContext,
   sourceIds: string[] | undefined,
 ): string[] {
-  if (context.failedAt === "digest") return [];
+  if (context.failedAt === "relevance" || context.failedAt === "digest") return [];
   if (sourceIds) return sourceIds.filter((id) => context.failed.includes(id));
   return context.failure === "noSourceRead" ? context.failed : [];
 }
@@ -78,6 +94,8 @@ export const materialProcessing = setup({
   actions: {
     /** Workflow: one extraction job per Source. */
     enqueueExtraction: () => {},
+    /** Workflow: the model checks whether each read file is about the language. */
+    judgeFiles: () => {},
     /** Workflow: the «Конспект» flow of this Material. */
     writeDigest: () => {},
     /**
@@ -88,6 +106,7 @@ export const materialProcessing = setup({
     /** Workflow: sleep AUTO_RETRY_MINUTES, then AUTO_RETRY. */
     pauseBeforeRetry: () => {},
     textbookDone: assign({ textbook: "done" as const }),
+    force: assign({ forced: true }),
     recordSource: assign(({ context, event }) => {
       if (event.type !== "SOURCE_DONE" || !context.awaiting.includes(event.sourceId)) return {};
       return {
@@ -129,6 +148,8 @@ export const materialProcessing = setup({
     failedAt: ({ context }, params: { at: RetryPoint }) => context.failedAt === params.at,
     autoRetryLeft: ({ context }) => context.autoRetries < MAX_AUTO_RETRIES,
     applied: ({ event }) => event.type === "TEXTBOOK_DONE" && event.applied,
+    noneFits: ({ event }) => event.type === "JUDGED" && event.fit === 0,
+    retelling: ({ event }) => event.type === "DIGEST_DONE" && event.retelling === true,
   },
 }).createMachine({
   id: "materialProcessing",
@@ -142,6 +163,7 @@ export const materialProcessing = setup({
     failedAt: null,
     textbook: null,
     autoRetries: 0,
+    forced: false,
   }),
   states: {
     extracting: {
@@ -172,16 +194,63 @@ export const materialProcessing = setup({
         },
         {
           guard: "allFinished",
-          target: "digest",
+          target: "relevance",
           description: "все Исходники обработаны",
         },
       ],
+    },
+    relevance: {
+      meta: { owner: "tutor", title: "Проверка файлов" } satisfies StateMeta,
+      entry: "judgeFiles",
+      on: {
+        JUDGED: [
+          { guard: "noneFits", target: "noLanguage", description: "ни один файл не подходит" },
+          { target: "digest", actions: "resetAutoRetries", description: "есть подходящие файлы" },
+        ],
+        PROCESSING_BROKE: [
+          {
+            guard: "autoRetryLeft",
+            target: "retrying",
+            actions: [{ type: "processingBroke", params: { at: "relevance" } }, "countAutoRetry"],
+            description: "первый сбой подряд",
+          },
+          {
+            target: "failed",
+            actions: { type: "processingBroke", params: { at: "relevance" } },
+            description: "сбой снова",
+          },
+        ],
+      },
+    },
+    noLanguage: {
+      // Not final and not a failure: nothing is written, the Material waits for the Learner.
+      tags: [WAITS_FOR_LEARNER],
+      meta: {
+        owner: "system",
+        title: "Конспекта нет, кнопка «Всё равно разобрать»",
+      } satisfies StateMeta,
+      on: {
+        ANALYZE_ANYWAY: {
+          target: "digest",
+          actions: ["force", "resetAutoRetries"],
+          description: "разбираем все файлы",
+        },
+      },
     },
     digest: {
       meta: { owner: "system", title: "Конспект Материала" } satisfies StateMeta,
       entry: "writeDigest",
       on: {
-        DIGEST_DONE: { target: "textbook", actions: "resetAutoRetries" },
+        DIGEST_DONE: [
+          // A retelling has nothing for the Textbook and the Dictionary.
+          { guard: "retelling", target: "done", description: "пересказ, Учебник не меняется" },
+          { target: "textbook", actions: "resetAutoRetries" },
+        ],
+        NO_LANGUAGE: {
+          target: "noLanguage",
+          actions: "resetAutoRetries",
+          description: "по языку ничего нет",
+        },
         MODEL_FAILED: {
           target: "failed",
           actions: { type: "tutorUnavailable", params: { at: "digest" } },
@@ -264,6 +333,12 @@ export const materialProcessing = setup({
       on: {
         AUTO_RETRY: [
           {
+            guard: { type: "failedAt", params: { at: "relevance" } },
+            target: "relevance",
+            actions: "clearFailure",
+            description: "с проверки файлов",
+          },
+          {
             guard: { type: "failedAt", params: { at: "digest" } },
             target: "digest",
             actions: "clearFailure",
@@ -284,6 +359,12 @@ export const materialProcessing = setup({
             target: "extracting",
             actions: "retrySources",
             description: "повторить упавшие Исходники",
+          },
+          {
+            guard: { type: "failedAt", params: { at: "relevance" } },
+            target: "relevance",
+            actions: ["clearFailure", "resetAutoRetries"],
+            description: "с проверки файлов",
           },
           {
             guard: { type: "failedAt", params: { at: "digest" } },
@@ -313,14 +394,17 @@ export interface ProcessingFacts {
   failed: string[];
   /** The Digest is shown to the Learner. */
   digestShown: boolean;
+  /** The Learner pressed «Всё равно разобрать». */
+  forced: boolean;
   revisionRounds: number;
 }
 
 /**
  * The snapshot of this machine that matches the facts, for a Material whose saved flow has a
  * version we do not read (ADR 0004). It never looks at the old states. The Digest shown goes on
- * in the Textbook; Sources still to read go on in the reading; some read go on in the Digest;
- * none read is «Ошибка».
+ * in the Textbook; Sources still to read go on in the reading; some read go on in the check of
+ * the files, which judges only those not judged yet and leads to «noLanguage» again when none
+ * fits; after «Всё равно разобрать» they go on in the Digest with no check; none read is «Ошибка».
  */
 export function rebuildProcessing(
   facts: ProcessingFacts,
@@ -338,6 +422,7 @@ export function rebuildProcessing(
     failedAt: null,
     textbook: null,
     autoRetries: 0,
+    forced: facts.forced,
     ...over,
   });
   const at = (value: string, c: MaterialProcessingContext) =>
@@ -346,7 +431,7 @@ export function rebuildProcessing(
   // Once the Digest is shown, a Source that never finished counts as not read.
   if (facts.digestShown) return at("textbook", context({ failed: [...failed, ...awaiting] }));
   if (awaiting.length > 0) return at("extracting", context({ awaiting }));
-  if (extracted.length > 0) return at("digest", context({}));
+  if (extracted.length > 0) return at(facts.forced ? "digest" : "relevance", context({}));
   return at("failed", context({ failed: facts.sourceIds, failure: "noSourceRead" }));
 }
 
@@ -356,7 +441,10 @@ export function awaitedEvent(context: MaterialProcessingContext): string | null 
   return next === undefined ? null : sourceDoneEventType(next);
 }
 
-/** Workflow event type that wakes a Processing waiting in «Ошибка» after «Повторить». */
+/**
+ * Workflow event type that wakes a Processing that waits for the Learner: in «Ошибка» after
+ * «Повторить», with no Digest after «Всё равно разобрать».
+ */
 export const RETRY_EVENT_TYPE = "retry";
 
 /** Workflow event type: the Profile's Textbook queue gave this Material its turn. */
