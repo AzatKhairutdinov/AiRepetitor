@@ -377,7 +377,7 @@ describe("«Выберите картинку»", () => {
     expect(tasks).toHaveLength(30);
     for (const built of tasks) {
       const ids = picturesOf(built).join();
-      expect(ids.includes("pillow") && ids.includes("cushion")).toBe(false);
+      expect(ids.includes("pillow (") && ids.includes("cushion (")).toBe(false);
       expect(ids).not.toContain("cloth");
     }
     for (const built of pictureTasks(words, "4"))

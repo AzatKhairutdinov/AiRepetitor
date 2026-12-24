@@ -635,15 +635,17 @@ describe("«Выберите картинку»", () => {
 
     const root = document.documentElement;
     const before = root.dataset["theme"];
-    for (const theme of ["light", "dark"]) {
+    // The top menu has pictures of its own, so only the ones of the answers count.
+    const drawings = [1, 2, 3, 4].map((i) =>
+      button(`Вариант ${i}`).element().querySelector("img")!,
+    );
+    const cards = ["light", "dark"].flatMap((theme) => {
       root.dataset["theme"] = theme;
-      for (const drawing of document.querySelectorAll("img"))
-        expect(painted(getComputedStyle(drawing.parentElement!).backgroundColor)).toEqual([
-          255, 255, 255, 255,
-        ]);
-    }
-    if (before) root.dataset["theme"] = before;
-    else delete root.dataset["theme"];
+      return drawings.map((d) => painted(getComputedStyle(d.parentElement!).backgroundColor));
+    });
+    // The next tests draw their screens in the theme of the run.
+    root.dataset["theme"] = before;
+    expect(cards).toEqual(Array.from({ length: 8 }, () => [255, 255, 255, 255]));
 
     await button("Вариант 1").click();
     await expect.element(page.getByText("Правильно: la manta — одеяло")).toBeVisible();
