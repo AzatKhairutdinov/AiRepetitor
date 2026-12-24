@@ -139,7 +139,9 @@ export async function writeRetelling(env: Env, materialId: string): Promise<Mate
       env,
       input,
       "digest",
-      [digestSystemPrompt(input, "digest.md"), retellingRule(input.language)].join("\n\n"),
+      [digestSystemPrompt(input, "digest.md"), retellingRule(input.playbook, input.language)].join(
+        "\n\n",
+      ),
       sourcesBlock(input.sources),
     );
     return { type: "DRAFTED", digest };
@@ -226,7 +228,7 @@ export async function saveDigest(
   const found = reviewed.find((v) => v.id === version);
   const errors = JSON.parse(found?.errors ?? "[]") as ReviewError[];
   const digest = retelling
-    ? retellingOnly(best.draft)
+    ? retellingOnly(best.draft, asksForViews((await loadPlaybook(env, m.edition)).checks))
     : await asSaved(env, m.edition, errors, best.draft);
   const row = {
     materialId,

@@ -238,13 +238,15 @@ function shortLines(text: string): string[] {
 }
 
 /**
- * A retelling teaches nothing: it keeps no words, typical mistakes, examples, tables or main
- * phrases. The text of a block is short lines, its only view.
+ * A retelling teaches nothing: it keeps no words, typical mistakes, examples or tables. In a
+ * lesson with rule views, the text of a block is short lines, its only view, and there are no main
+ * phrases. A lesson whose instructions ask for no views keeps its text as the Tutor wrote it.
  */
-export function retellingOnly(digest: Digest): Digest {
+export function retellingOnly(digest: Digest, views: boolean): Digest {
   return {
     ...digest,
     blocks: digest.blocks.map(({ id, title, rules, view }) => {
+      if (!views) return { id, title, rules, examples: [] };
       // The Tutor writes the lines in `rules`; lines it puts in a view are not lost.
       const written = rules.length ? rules : (view?.lines ?? []);
       return {
@@ -257,7 +259,7 @@ export function retellingOnly(digest: Digest): Digest {
     }),
     mistakes: [],
     words: [],
-    keyPhrases: [],
+    ...(views ? { keyPhrases: [] } : {}),
   };
 }
 

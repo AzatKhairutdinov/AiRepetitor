@@ -6,7 +6,7 @@ A rule of «Конспект» was a few Russian paragraphs, at times with a tab
 
 **Two kinds of table.** The Tutor writes a `table`. Code makes a `simple` table when a view stays wrong. A later kind adds a value to `kind` and its own parts.
 
-**Short lines of a retelling.** A retelling («Только пересказ») teaches no rule. Code makes a view of kind `lines` from the text of each block and leaves `rules` empty. A line has at most six words: code splits a longer one at punctuation first and between words next. It adds no model call and no check round. Old retellings have no view and look as before.
+**Short lines of a retelling.** A retelling («Только пересказ») teaches no rule. Code makes a view of kind `lines` from the text of each block and leaves `rules` empty. A line has at most six words: code splits a longer one at punctuation first and between words next. It adds no model call and no check round. Old retellings have no view and look as before. A lesson of an older edition that is retold now reads the retelling rule of its edition and gets no short lines.
 
 **The instructions of the lesson decide.** A lesson keeps the Playbook edition it started with (ADR 0005). Only an edition with the check `maxCaptionWords` asks for views. A lesson of an older edition gets no view checks and looks as before. Saved lessons do not change.
 

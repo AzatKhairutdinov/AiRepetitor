@@ -979,7 +979,7 @@ describe("Проверка файлов", () => {
     const [first] = retold.blocks as [DigestBlock];
     first.rules = [
       "Автор снял квартиру в Мадриде.",
-      "Рядом с домом есть большой парк, где по вечерам гуляют все соседи и их дети.",
+      "Рядом с домом есть парк, где по вечерам гуляют все соседи и их дети.",
     ];
     retold.blocks.push({
       ...first,
@@ -1014,7 +1014,7 @@ describe("Проверка файлов", () => {
           kind: "lines",
           lines: [
             "Автор снял квартиру в Мадриде.",
-            "Рядом с домом есть большой парк",
+            "Рядом с домом есть парк",
             "где по вечерам гуляют все соседи",
             "и их дети.",
           ],
@@ -1048,6 +1048,45 @@ describe("Проверка файлов", () => {
     const next = await upload(learner, profileId, ["lesson.txt"]);
     await work();
     expect(await materialOf(learner, next)).toMatchObject({ textbookStatus: "done" });
+  });
+
+  it("keeps the old look of a retelling whose instructions ask for no views", async () => {
+    const learner = await reusedLearner();
+    const materialId = await materialWithNothing(learner, await profileOf(learner));
+    // The lesson started with older instructions, with their own retelling rule, and keeps them.
+    await plainDb
+      .prepare(
+        `INSERT INTO playbook_edition (edition, files, checks)
+         SELECT 'old-retelling',
+           json_set(files, '$."content/templates/digest-retelling.md"', 'Прежнее правило пересказа'),
+           json_remove(checks, '$.maxCaptionWords')
+         FROM playbook_edition
+         WHERE edition = (SELECT playbook_edition FROM material WHERE id = ?)`,
+      )
+      .bind(materialId)
+      .run();
+    await plainDb
+      .prepare("UPDATE material SET playbook_edition = 'old-retelling' WHERE id = ?")
+      .bind(materialId)
+      .run();
+    nothingToLearn();
+    const retold = JSON.parse(digest()) as Digest;
+    retold.keyPhrases = ["квартиру в Мадриде"];
+    const [first] = retold.blocks as [DigestBlock];
+    first.rules = ["Автор снял квартиру в Мадриде и каждый вечер гуляет в парке."];
+    models.queued.digest = [digest(), JSON.stringify(retold)];
+
+    expect((await analyzeAnyway(learner, materialId)).status).toBe(200);
+    await workflows.settle();
+
+    const retelling = models.requests.filter((r) => r.role === "digest").at(-1)!;
+    expect(retelling.system).toContain("Прежнее правило пересказа");
+    expect(retelling.system).not.toContain("# Только пересказ");
+    const saved = await learner.json(`/materials/${materialId}/digest`);
+    expect(saved).toMatchObject({ words: [], mistakes: [], keyPhrases: retold.keyPhrases });
+    expect(saved.blocks).toEqual([
+      { id: "b1", title: "Окончания", rules: first.rules, examples: [] },
+    ]);
   });
 
   it("refuses «Всё равно разобрать» for a Material with another result", async () => {
