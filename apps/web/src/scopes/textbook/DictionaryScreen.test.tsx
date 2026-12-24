@@ -39,10 +39,10 @@ const DICTIONARY = {
   ],
 };
 
-const draw = (answer: object, language = "es") => {
+const draw = (answer: object, language = "es", name = "Испанский") => {
   const client = new QueryClient();
   client.setQueryData(getProfilesGetDictionaryQueryKey("p1"), answer);
-  const profile = { id: "p1", language, name: "Язык", createdAt: "2026-03-01T08:00:00Z" };
+  const profile = { id: "p1", language, name, createdAt: "2026-03-01T08:00:00Z" };
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/profiles/p1/dictionary"]}>
@@ -77,12 +77,30 @@ describe("textbookRoutes", () => {
 describe("DictionaryScreen", () => {
   it("shows all words in one list under letter headings, with the Topics and their numbers", () => {
     const out = draw({ status: 200, data: DICTIONARY });
-    expect(headings(out, 1)).toEqual(["Словарь"]);
     expect(headings(out, 2)).toEqual(["A", "M", "S"]);
-    expect(tags(out)).toEqual(["Все темы · 3", "Дом и быт · 2", "Чувства · 1"]);
+    expect(tags(out)).toEqual(["Все · 3", "Дом и быт · 2", "Чувства · 1"]);
     const order = ["la almohada", "la manta", "soñar"].map((word) => out.indexOf(`>${word}<`));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(order[0]).toBeGreaterThan(0);
+  });
+
+  it("names the language above the heading «Все слова»", () => {
+    const out = draw({ status: 200, data: DICTIONARY });
+    expect(out.replaceAll("<!-- -->", "")).toContain(">Словарь · Испанский</p>");
+    expect(headings(out, 1)).toEqual(["Все слова"]);
+  });
+
+  it("shows «Разобрать» right after «Все» while a word has no Topic, and no empty Topic", () => {
+    const unsorted = {
+      id: "t0",
+      title: "Разобрать",
+      unsorted: true,
+      words: [{ id: "w4", word: "tinte", article: "el", translation: "краска" }],
+    };
+    const empty = { id: "t3", title: "Работа", words: [] };
+    const topics = [unsorted, ...DICTIONARY.topics, empty];
+    const out = draw({ status: 200, data: { topics } });
+    expect(tags(out)).toEqual(["Все · 4", "Разобрать · 1", "Дом и быт · 2", "Чувства · 1"]);
   });
 
   it("shows the preposition, the translation, the example and the Topic of a word", () => {
@@ -100,6 +118,7 @@ describe("DictionaryScreen", () => {
 
   it("says that words will come after the first material", () => {
     const out = draw({ status: 200, data: { topics: [] } });
+    expect(headings(out, 1)).toEqual(["Все слова"]);
     expect(out).toContain("Здесь появятся слова после первого материала.");
     expect(out).not.toContain('role="combobox"');
     expect(tags(out)).toEqual([]);

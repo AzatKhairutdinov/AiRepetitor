@@ -31,6 +31,7 @@ export function DictionaryScreen() {
       key={profile.id}
       dictionary={res.data}
       language={profile.language}
+      languageName={profile.name}
     />
   );
 }
