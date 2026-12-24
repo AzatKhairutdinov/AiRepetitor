@@ -21,6 +21,7 @@ export {
   hasUncleanedWords,
 } from "./dictionary.ts";
 export { hasUnsortedWords, sortOldWords } from "./sortWords.ts";
+export { hasWordsWithoutForm, writeVerbForms } from "./verbForms.ts";
 export {
   type TextbookRule,
   buildView,

@@ -1189,6 +1189,9 @@ model DictionaryWord {
 
   /** True for a word with the mark «Знаю»: «Тренажёр» does not ask it. */
   known?: boolean;
+
+  // Of a verb that has a form to learn by heart: «yo conduzco», «me pongo», «went».
+  form?: TargetText;
 }
 
 model DictionaryTopic {
@@ -1647,6 +1650,7 @@ union ModelStep {
   "keyPhrases",
   "moveWords",
   "sortWords",
+  "verbForms",
   "writeRuleTasks",
   "reviewRuleTasks",
   "writeSentences",

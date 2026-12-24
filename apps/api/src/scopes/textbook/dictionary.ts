@@ -184,6 +184,7 @@ export async function getDictionary(
             ...(w.preposition ? { preposition: w.preposition } : {}),
             ...(w.example ? { example: w.example } : {}),
             ...(w.knownAt ? { known: true } : {}),
+            ...(w.form ? { form: w.form } : {}),
           })),
       }))
       .filter((t) => t.words.length > 0),
@@ -400,6 +401,8 @@ export function addWordStatements(
       ...filled,
       // A later lesson keeps the mark «Знаю»: a conflict writes only `filled`.
       knownAt: old?.knownAt ?? null,
+      // A job writes it (verbForms.ts). A new lesson keeps the form of a known word.
+      form: old?.form ?? null,
     };
     known.set(key, row);
     if (sorted)
@@ -688,6 +691,20 @@ export async function hasUncleanedWords(env: Env): Promise<boolean> {
   return (await d.select({ id: dictionaryWord.id }).from(dictionaryWord).limit(1)).length > 0;
 }
 
+/** The ids of these words in batches of one Profile each. The words of a Profile come together. */
+export function batchesByProfile(
+  words: readonly { id: string; profileId: string }[],
+  size: number,
+): string[][] {
+  const batches: { id: string; profileId: string }[][] = [];
+  for (const word of words) {
+    const last = batches.at(-1);
+    if (last && last.length < size && last[0]!.profileId === word.profileId) last.push(word);
+    else batches.push([word]);
+  }
+  return batches.map((batch) => batch.map((w) => w.id));
+}
+
 /** The ids of all words in batches of one Profile each. Null when the words are clean. */
 async function wordsToClean(env: Env): Promise<string[][] | null> {
   const d = drizzle(env.DB);
@@ -696,13 +713,7 @@ async function wordsToClean(env: Env): Promise<string[][] | null> {
     .select({ id: dictionaryWord.id, profileId: dictionaryWord.profileId })
     .from(dictionaryWord)
     .orderBy(asc(dictionaryWord.profileId), asc(dictionaryWord.id));
-  const batches: (typeof rows)[] = [];
-  for (const row of rows) {
-    const last = batches.at(-1);
-    if (last && last.length < CLEAN_BATCH && last[0]!.profileId === row.profileId) last.push(row);
-    else batches.push([row]);
-  }
-  return batches.map((batch) => batch.map((row) => row.id));
+  return batchesByProfile(rows, CLEAN_BATCH);
 }
 
 /**

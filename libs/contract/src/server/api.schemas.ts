@@ -409,6 +409,7 @@ export interface DictionaryWord {
   example?: TargetText;
   /** True for a word with the mark «Знаю»: «Тренажёр» does not ask it. */
   known?: boolean;
+  form?: TargetText;
 }
 
 export interface DictionaryTopic {
@@ -797,6 +798,7 @@ export const ModelStep = {
   keyPhrases: 'keyPhrases',
   moveWords: 'moveWords',
   sortWords: 'sortWords',
+  verbForms: 'verbForms',
   writeRuleTasks: 'writeRuleTasks',
   reviewRuleTasks: 'reviewRuleTasks',
   writeSentences: 'writeSentences',

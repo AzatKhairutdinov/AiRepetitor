@@ -489,6 +489,11 @@ export const dictionaryWord = sqliteTable(
     example: text("example"),
     /** When the Learner pressed «Уже знаю»; «Тренажёр» does not ask such a word. */
     knownAt: integer("known_at", { mode: "timestamp_ms" }),
+    /**
+     * The «я» form of a verb as the Learner reads it: «yo conduzco», «me pongo». No value: the word
+     * is not checked yet. An empty text: checked, with no form to show.
+     */
+    form: text("form"),
   },
   (table) => [
     uniqueIndex("dictionary_word_profile_key_uq").on(table.profileId, table.wordKey),

@@ -1661,6 +1661,8 @@ components:
         known:
           type: boolean
           description: 'True for a word with the mark «Знаю»: «Тренажёр» does not ask it.'
+        form:
+          $ref: '#/components/schemas/TargetText'
     Digest:
       type: object
       required:
@@ -2248,6 +2250,7 @@ components:
         - keyPhrases
         - moveWords
         - sortWords
+        - verbForms
         - writeRuleTasks
         - reviewRuleTasks
         - writeSentences
