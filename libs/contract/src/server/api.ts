@@ -23,6 +23,7 @@ import { profilesListProfilesHandlers } from '../../../../apps/api/src/handlers/
 import { profilesCreateProfileHandlers } from '../../../../apps/api/src/handlers/profilesCreateProfile';
 import { profilesGetProfileHandlers } from '../../../../apps/api/src/handlers/profilesGetProfile';
 import { profilesGetDictionaryHandlers } from '../../../../apps/api/src/handlers/profilesGetDictionary';
+import { profilesMoveDictionaryWordHandlers } from '../../../../apps/api/src/handlers/profilesMoveDictionaryWord';
 import { profileMaterialsListMaterialsHandlers } from '../../../../apps/api/src/handlers/profileMaterialsListMaterials';
 import { profileMaterialsCreateMaterialHandlers } from '../../../../apps/api/src/handlers/profileMaterialsCreateMaterial';
 import { profilesGetTextbookHandlers } from '../../../../apps/api/src/handlers/profilesGetTextbook';
@@ -123,6 +124,12 @@ const app = new Hono()
  */
 
   .get('/profiles/:profileId/dictionary', ...profilesGetDictionaryHandlers)
+
+/**
+ * Puts a word of the Profile's Dictionary into the Topic the Learner chose, or back.
+ */
+
+  .put('/profiles/:profileId/dictionary/words/:wordId/topic', ...profilesMoveDictionaryWordHandlers)
 
 
   .get('/profiles/:profileId/materials', ...profileMaterialsListMaterialsHandlers)

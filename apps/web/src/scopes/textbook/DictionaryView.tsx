@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Combobox } from "@/components/kit/combobox.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
+import { Toast } from "@/components/kit/toast.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
@@ -18,6 +19,8 @@ import {
   headword,
   searchWords,
 } from "./dictionary.ts";
+import { TopicDialog } from "./TopicDialog.tsx";
+import { useWordMoves } from "./useWordMoves.ts";
 
 const rowId = (id: string) => `word-${id}`;
 
@@ -31,13 +34,16 @@ const topicsClass =
 
 /**
  * «Словарь» on one sheet: the search, which marks the word the Learner chooses, the Topics to filter
- * by and the words in one alphabetical list with letter headings.
+ * by and the words in one alphabetical list with letter headings. The button under a word moves it
+ * to another Topic.
  */
 export function DictionaryView({
+  profileId,
   dictionary,
   language,
   languageName,
 }: {
+  profileId: string;
   dictionary: Dictionary;
   language: LanguageCode;
   /** The language in Russian, e.g. «Испанский». */
@@ -52,6 +58,9 @@ export function DictionaryView({
   const [topicId, setTopicId] = useState<string>();
   // An object for each choice, so that the same word chosen again is shown again.
   const [chosen, setChosen] = useState<{ id: string }>();
+  // The word whose window of Topics is open, with the button that opened it.
+  const [picking, setPicking] = useState<{ id: string; opener: HTMLElement }>();
+  const { message, move } = useWordMoves(profileId);
 
   const words = useMemo(
     () => alphabetical(dictionary, language, cyrillic),
@@ -66,6 +75,9 @@ export function DictionaryView({
     [words, topic, language, cyrillic],
   );
   const suggested = searchWords(words, query, language);
+  const unsortedId = topics.find((t) => t.unsorted)?.id;
+  const picked = words.find((w) => w.id === picking?.id);
+  const moved = message && !message.failed ? message.move.wordId : undefined;
 
   useEffect(() => {
     if (chosen) document.getElementById(rowId(chosen.id))?.scrollIntoView({ block: "center" });
@@ -154,7 +166,14 @@ export function DictionaryView({
                 </Text>
                 <ul className="m-0 list-none p-0">
                   {group.entries.map((w) => (
-                    <Row key={w.id} word={w} chosen={w.id === chosen?.id} show={show} />
+                    <Row
+                      key={w.id}
+                      word={w}
+                      unsorted={w.topicId === unsortedId}
+                      marked={w.id === chosen?.id || w.id === moved}
+                      show={show}
+                      onTopic={(opener) => setPicking({ id: w.id, opener })}
+                    />
                   ))}
                 </ul>
               </section>
@@ -162,30 +181,72 @@ export function DictionaryView({
           </div>
         </>
       )}
+      {picking && picked && (
+        <TopicDialog
+          word={picked}
+          title={`${show(headword(picked))} – ${picked.translation}`}
+          unsorted={picked.topicId === unsortedId}
+          groups={dictionary.choices}
+          opener={picking.opener}
+          onClose={() => setPicking(undefined)}
+          onChoose={(choice) =>
+            move({
+              wordId: picked.id,
+              word: show(picked.word),
+              from: {
+                id: picked.topicId,
+                title: picked.topic,
+                ...(picked.topicId === unsortedId ? { unsorted: true } : {}),
+              },
+              to: { title: choice.title },
+              request: { topic: choice.key },
+            })
+          }
+        />
+      )}
+      <Toast
+        message={
+          message &&
+          (message.failed
+            ? `Не получилось перенести «${message.move.word}». Слово осталось в теме «${message.move.from.title}».`
+            : `«${message.move.word}» теперь в теме «${message.move.to.title}»`)
+        }
+        action={message?.failed ? "Повторить" : "Отменить"}
+        onAction={message?.onAction}
+      />
     </main>
   );
 }
 
-/** One word: with its article and preposition, the translation, the example and the Topic. */
+/**
+ * One word: with its article and preposition, the translation, the example and the button of its
+ * Topic.
+ */
 function Row({
   word,
-  chosen,
+  unsorted,
+  marked,
   show,
+  onTopic,
 }: {
   word: Entry;
-  chosen: boolean;
+  /** The word waits in «Разобрать»: it has no Topic yet. */
+  unsorted: boolean;
+  /** Chosen in the search, or just moved. */
+  marked: boolean;
   /** Puts a target-language text into the script on the screen. */
   show: (text: string) => string;
+  /** Opens the window of Topics; gets the button. */
+  onTopic: (opener: HTMLElement) => void;
 }) {
-  // Grey text is not for the marker: the chosen row takes the main colour.
-  const quiet = chosen ? "small" : "muted";
+  // Grey and blue text are not for the marker: a marked row takes the main colour.
   return (
     <li
       id={rowId(word.id)}
-      aria-current={chosen || undefined}
+      aria-current={marked || undefined}
       className={cn(
         "break-inside-avoid border-t border-ivory-line px-2 py-2 wrap-break-word",
-        chosen && "rounded-lg bg-marker",
+        marked && "rounded-lg bg-marker",
       )}
     >
       <div className="flex items-baseline justify-between gap-4">
@@ -199,13 +260,20 @@ function Row({
       </div>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         {word.example && (
-          <Text as="span" variant={quiet} className="min-w-0">
+          <Text as="span" variant={marked ? "small" : "muted"} className="min-w-0">
             {show(word.example)}
           </Text>
         )}
-        <Text as="span" variant={quiet} className="ml-auto min-w-0 text-right">
-          {word.topic}
-        </Text>
+        <Button
+          type="button"
+          size="inline"
+          variant={marked ? "ghost" : "plain"}
+          className="-mr-2.5 ml-auto"
+          aria-label={`Тема слова ${show(headword(word))}: ${unsorted ? "не выбрана" : word.topic}. Изменить`}
+          onClick={(event) => onTopic(event.currentTarget)}
+        >
+          {unsorted ? "Выбрать тему" : word.topic} ▾
+        </Button>
       </div>
     </li>
   );

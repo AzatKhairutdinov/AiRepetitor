@@ -36,7 +36,7 @@ import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import type { Env } from "../../shared/env.ts";
 import { structured, words } from "../../shared/structured.ts";
-import { FIXED_TOPICS, UNSORTED_TOPIC } from "./topics.ts";
+import { FIXED_TOPICS, TOPIC_GROUPS, UNSORTED_TOPIC } from "./topics.ts";
 import { cleanWord, modelWordSchema } from "./wordFields.ts";
 
 /**
@@ -149,8 +149,9 @@ function shownTopics(topics: DictionaryRows["topics"]) {
 }
 
 /**
- * The Learner's Dictionary: its Topics, their words in alphabetical order. Which Materials gave a
- * word is not part of it. Null when the Profile is not this Learner's.
+ * The Learner's Dictionary: its Topics, their words in alphabetical order, and the fixed Topics a
+ * word can be moved to. Which Materials gave a word is not part of it. Null when the Profile is not
+ * this Learner's.
  */
 export async function getDictionary(
   env: Env,
@@ -167,6 +168,7 @@ export async function getDictionary(
   // By the rules of the learned language. SQLite compares character codes: «árbol» after «zapato».
   const alphabet = new Intl.Collator(owned.language);
   return {
+    choices: TOPIC_GROUPS.map((group) => ({ title: group.title, topics: [...group.topics] })),
     topics: shownTopics(topics)
       .map(({ rows: ids, ...topic }) => ({
         ...topic,

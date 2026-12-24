@@ -406,8 +406,23 @@ export interface DictionaryTopic {
   words: DictionaryWord[];
 }
 
+/**
+ * One of the fixed Topics a word can be moved to.
+ */
+export interface DictionaryChoice {
+  key: string;
+  title: string;
+}
+
+export interface DictionaryChoiceGroup {
+  title: string;
+  topics: DictionaryChoice[];
+}
+
 export interface Dictionary {
   topics: DictionaryTopic[];
+  /** All fixed Topics by groups, in the order «Словарь» shows Topics. */
+  choices: DictionaryChoiceGroup[];
 }
 
 /**
@@ -776,6 +791,21 @@ export interface Message {
 
 export interface MessageList {
   items: Message[];
+}
+
+/**
+ * Where a word goes: exactly one of the two.
+ */
+export interface MoveDictionaryWordRequest {
+  /** The key of a fixed Topic, from `choices`. */
+  topic?: string;
+  /** The id of a Topic of this Profile, to put the word back. */
+  topicId?: string;
+}
+
+export interface MoveDictionaryWordResponse {
+  /** The id of the Topic the word was in. */
+  previousTopicId: string;
 }
 
 export type PairsTaskKind = typeof PairsTaskKind[keyof typeof PairsTaskKind];

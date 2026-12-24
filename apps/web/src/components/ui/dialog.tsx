@@ -1,4 +1,5 @@
 /** A window over the page that asks for attention and closes with a button or Escape. */
+import { cva, type VariantProps } from "class-variance-authority";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
@@ -28,22 +29,36 @@ function DialogOverlay({
   );
 }
 
+const contentVariants = cva(
+  "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100%-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-auto rounded-panel border border-border bg-popover p-6 text-popover-foreground sm:max-w-lg",
+  {
+    variants: {
+      variant: {
+        default: "",
+        // An ivory sheet with a list to choose from. On a phone it comes from the bottom.
+        sheet:
+          "box-border border-ivory-line bg-ivory sm:max-w-xl max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:max-w-full max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none",
+      },
+    },
+    defaultVariants: { variant: "default" },
+  },
+);
+
 /** `closeLabel` is the accessible name of the cross; the caller gives it, so the part has no text. */
 function DialogContent({
   className,
+  variant,
   children,
   closeLabel,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & { closeLabel: string }) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> &
+  VariantProps<typeof contentVariants> & { closeLabel: string }) {
   return (
     <DialogPrimitive.Portal>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
-        className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100%-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-auto rounded-panel border border-border bg-popover p-6 text-popover-foreground sm:max-w-lg",
-          className,
-        )}
+        className={cn(contentVariants({ variant }), className)}
         {...props}
       >
         {children}

@@ -41,4 +41,5 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `PageHeader` (`kit/page-header.tsx`): The top of a screen: a title, an optional description and the actions of the screen.
 - `Section` (`kit/section.tsx`): A titled block of a screen, with an optional description under the title.
 - `StatusBadge` (`kit/status-badge.tsx`): A small label for the state of a thing: waiting, in progress, done or failed.
+- `Toast` (`kit/toast.tsx`): A short message fixed at the bottom of the screen with one action, e.g. to take a change back.
 - `AccountList`, `LessonList`, `TopMenu` (`kit/top-menu.tsx`): The one menu of the app: the logo, «Конспекты», «Учебник», «Словарь», «Тренажёр» and «Мой профиль».

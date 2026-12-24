@@ -35,3 +35,4 @@ export {
   textbookRules,
 } from "./textbook.ts";
 export { FIXED_TOPICS, UNSORTED_TOPIC } from "./topics.ts";
+export { moveDictionaryWord } from "./moveDictionaryWord.ts";

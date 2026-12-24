@@ -42,6 +42,27 @@ const columnTops = () => {
 };
 /** The text of the word the page marks. */
 const marked = () => document.querySelector("li[aria-current]")?.textContent;
+const topicButton = (word: string, topic: string) =>
+  button(`Тема слова ${word}: ${topic}. Изменить`);
+const dialog = () => page.getByRole("dialog");
+const choice = (topic: string) => dialog().getByRole("button", { name: topic, exact: true });
+
+/**
+ * A stand-in for the API of the moves: each save gets the next status, 200 when none is left. Reading
+ * the Dictionary again never ends, so the page shows what the move made of it. Gives back the bodies
+ * of the saves.
+ */
+const moves = (...statuses: number[]) => {
+  const sent: unknown[] = [];
+  vi.stubGlobal("fetch", (_url: string, init?: RequestInit) => {
+    if (init?.method !== "PUT") return new Promise<Response>(() => undefined);
+    sent.push(JSON.parse(String(init.body)));
+    const status = statuses.shift() ?? 200;
+    const body = status === 200 ? { previousTopicId: "old" } : { message: "Слово не найдено" };
+    return Promise.resolve(Response.json(body, { status }));
+  });
+  return sent;
+};
 
 it("shows «Словарь» with its Topics and the words under letter headings", async () => {
   open();
@@ -68,7 +89,7 @@ it("shows all words when the chosen Topic becomes empty", async () => {
   const answer = open();
   await button("Еда · 3").click();
   await expect.element(heading("Еда")).toBeVisible();
-  answer({ topics: DICTIONARY.topics.filter((t) => t.title !== "Еда") });
+  answer({ ...DICTIONARY, topics: DICTIONARY.topics.filter((t) => t.title !== "Еда") });
   await expect.element(heading("Все слова")).toBeVisible();
   await expect.element(button("Все · 6")).toHaveAttribute("aria-pressed", "true");
 });
@@ -125,7 +146,7 @@ it("orders Serbian words by the script on the screen, and finds them in Latin", 
     word,
     translation: "слово",
   }));
-  open({ topics: [{ id: "st", title: "Город", words }] }, "sr");
+  open({ ...DICTIONARY, topics: [{ id: "st", title: "Город", words }] }, "sr");
   await expect.element(page.getByRole("heading", { name: "Č" })).toBeVisible();
   expect(letters()).toEqual(["C", "Č", "V"]);
   await page.getByRole("button", { name: "Ћирилица" }).click();
@@ -135,7 +156,7 @@ it("orders Serbian words by the script on the screen, and finds them in Latin", 
 });
 
 it("says that words will come after the first material", async () => {
-  open({ topics: [] });
+  open({ ...DICTIONARY, topics: [] });
   await expect
     .element(page.getByText("Здесь появятся слова после первого материала."))
     .toBeVisible();
@@ -148,4 +169,123 @@ it("shows «Словарь» on a phone 360 px wide, with no sideways scroll", a
   await expect.element(heading("Все слова")).toBeVisible();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
   await matchScreen("dictionary-phone", undefined, 360);
+});
+
+it("opens the window of all Topics under a word, those of life first, with its own marked", async () => {
+  open();
+  await topicButton("la manta", "Дом и быт").click();
+  await expect.element(dialog()).toBeVisible();
+  await expect.element(dialog()).toHaveAccessibleName("la manta – одеяло; плед");
+  await expect
+    .element(dialog())
+    .toHaveAccessibleDescription("Сейчас в теме «Дом и быт». Куда перенести?");
+  const sheet = dialog().element();
+  expect([...sheet.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
+    "По темам жизни",
+    "Общие, для любого разговора",
+  ]);
+  expect(sheet.querySelectorAll("section button")).toHaveLength(23);
+  expect(sheet.querySelector("button[aria-current]")?.textContent).toBe("Дом и быт");
+  await matchScreen("dictionary-topics", dialog());
+});
+
+it("closes the window by the cross, Escape, a tap outside and its own Topic, with no change", async () => {
+  open();
+  const sent = moves();
+  const opener = topicButton("la manta", "Дом и быт");
+  const closers = [
+    () => dialog().getByRole("button", { name: "Закрыть" }).click(),
+    () => userEvent.keyboard("{Escape}"),
+    () =>
+      userEvent.click(document.querySelector('[data-slot="dialog-overlay"]')!, {
+        position: { x: 5, y: 5 },
+      }),
+    () => choice("Дом и быт").click(),
+  ];
+  for (const close of closers) {
+    await opener.click();
+    await expect.element(dialog()).toBeVisible();
+    await close();
+    await expect.element(dialog()).not.toBeInTheDocument();
+    await expect.element(opener).toHaveFocus();
+  }
+  expect(sent).toEqual([]);
+  expect(marked()).toBeUndefined();
+});
+
+it("moves a word at once, says so, marks it and takes it back on «Отменить»", async () => {
+  open();
+  const sent = moves();
+  await topicButton("el tinte", "не выбрана").click();
+  await expect
+    .element(dialog())
+    .toHaveAccessibleDescription("Приложение не уверено. В какую тему положить?");
+  await choice("Здоровье и уход").click();
+
+  await expect.element(page.getByText("«tinte» теперь в теме «Здоровье и уход»")).toBeVisible();
+  await expect.element(topicButton("el tinte", "Здоровье и уход")).toBeVisible();
+  await expect.element(button("Здоровье и уход · 1")).toBeVisible();
+  expect(marked()).toContain("el tinte");
+  expect(sent).toEqual([{ topic: "health" }]);
+
+  await button("Отменить").click();
+  await expect.element(topicButton("el tinte", "не выбрана")).toBeVisible();
+  await expect.element(button("Разобрать · 1")).toBeVisible();
+  await expect.element(button("Отменить")).not.toBeInTheDocument();
+  expect(marked()).toBeUndefined();
+  await expect.poll(() => sent).toEqual([{ topic: "health" }, { topicId: "dt0" }]);
+});
+
+it("shows the moved word with its mark and the message at the bottom", async () => {
+  open();
+  moves();
+  await topicButton("el tinte", "не выбрана").click();
+  await choice("Здоровье и уход").click();
+  await expect.element(button("Отменить")).toBeVisible();
+  await matchScreen("dictionary-moved");
+});
+
+it("offers to take a move back for 7 seconds", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  onTestFinished(() => void vi.useRealTimers());
+  open();
+  moves();
+  await topicButton("la manta", "Дом и быт").click();
+  await choice("Еда и кухня").click();
+  await expect.element(button("Отменить")).toBeVisible();
+  await vi.advanceTimersByTimeAsync(5000);
+  await expect.element(button("Отменить")).toBeVisible();
+  await vi.advanceTimersByTimeAsync(2000);
+  await expect.element(button("Отменить")).not.toBeInTheDocument();
+  expect(marked()).toBeUndefined();
+});
+
+it("puts the word back when the move is not saved, and tries again on «Повторить»", async () => {
+  open();
+  const sent = moves(404);
+  await topicButton("la manta", "Дом и быт").click();
+  await choice("Здоровье и уход").click();
+
+  const failure = page.getByText(
+    "Не получилось перенести «manta». Слово осталось в теме «Дом и быт».",
+  );
+  await expect.element(failure).toBeVisible();
+  await expect.element(topicButton("la manta", "Дом и быт")).toBeVisible();
+  expect(marked()).toBeUndefined();
+
+  await button("Повторить").click();
+  await expect.element(page.getByText("«manta» теперь в теме «Здоровье и уход»")).toBeVisible();
+  await expect.element(topicButton("la manta", "Здоровье и уход")).toBeVisible();
+  await expect.element(failure).not.toBeInTheDocument();
+  expect(sent).toEqual([{ topic: "health" }, { topic: "health" }]);
+});
+
+it("opens the window from the bottom on a phone", async () => {
+  await page.viewport(360, 800);
+  open();
+  await topicButton("el tinte", "не выбрана").click();
+  await expect.element(dialog()).toBeVisible();
+  const box = dialog().element().getBoundingClientRect();
+  expect([box.left, box.width, box.bottom]).toEqual([0, 360, window.innerHeight]);
+  await matchScreen("dictionary-topics-phone", dialog(), 360);
 });

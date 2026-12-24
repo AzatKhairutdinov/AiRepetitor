@@ -39,8 +39,14 @@ const LIFE: readonly FixedTopic[] = [
   { key: "nature", title: "Природа и погода" },
 ];
 
+/** The groups a Learner chooses from, in the order «Словарь» shows their Topics. */
+export const TOPIC_GROUPS = [
+  { title: "Общие, для любого разговора", topics: GENERAL },
+  { title: "По темам жизни", topics: LIFE },
+] as const;
+
 /** The 23 Topics in the order «Словарь» shows them: the general ones, then those of life. */
-export const FIXED_TOPICS: readonly FixedTopic[] = [...GENERAL, ...LIFE];
+export const FIXED_TOPICS: readonly FixedTopic[] = TOPIC_GROUPS.flatMap((g) => g.topics);
 
 /** «Разобрать» is not one of the 23: a word there can get a Topic from a later lesson. */
 export const UNSORTED_TOPIC: FixedTopic = { key: "unsorted", title: "Разобрать" };

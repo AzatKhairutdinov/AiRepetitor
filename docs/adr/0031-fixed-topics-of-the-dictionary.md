@@ -10,6 +10,8 @@ Before, the Tutor named the Topic of a new word freely. It often took the theme 
 
 **A known word keeps its Topic.** Only a word in «Разобрать» can get a Topic from a later lesson.
 
+**The Learner can move a word** to another of the 23 Topics (`moveDictionaryWord`). The move changes only the Topic of that word of that Learner. No new field marks the choice: a later lesson or a repeated processing changes a Topic only of a word in «Разобрать», and a Learner cannot choose «Разобрать». «Отменить» puts the word back into the stored Topic it was in, so a Topic left with no word stays stored.
+
 **Older Topics have no key.** They keep their titles and words. «Словарь» shows them after the fixed Topics, and two stored Topics with one title as one. The move of the old word Topics of the Textbook (ADR 0023) makes such Topics too. The app sorts their words once.
 
 **The sort of older Topics.** The Workflow `OneTimeJobs` runs `sortOldWords` after the move of ADR 0023, so no person starts it. A request to the app starts the Workflow while a word is in a Topic with no key.
@@ -34,7 +36,7 @@ Before, the Tutor named the Topic of a new word freely. It often took the theme 
 
 **Consequences:**
 
-- A wrong choice stays: nobody can move a word by hand yet. No person checks the sorted words.
+- A wrong choice stays until the Learner moves the word. No person checks the sorted words.
 - A Profile with so many words that one question costs more than the limit keeps its old Topics. This starts at about a thousand words.
 - The recorded cost goes away with a deleted Material, so the limit can then count too little.
 - A change of the list is a change of code and of the instructions.
