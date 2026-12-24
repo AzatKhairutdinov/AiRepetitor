@@ -96,7 +96,7 @@ export const MaterialsGetDigestResponse = zod.object({
   "blocks": zod.array(zod.object({
   "id": zod.string().describe('Short id the map refers to, e.g. `b1`.'),
   "title": zod.string(),
-  "rules": zod.array(zod.string()).describe('Paragraphs of the rule.'),
+  "rules": zod.array(zod.string()).describe('Paragraphs of the rule. With a view, the lesson shows them behind «Почему?».'),
   "table": zod.object({
   "columns": zod.array(zod.string()).describe('Column headings, in Russian.'),
   "rows": zod.array(zod.array(zod.object({
@@ -105,10 +105,23 @@ export const MaterialsGetDigestResponse = zod.object({
   "changed": zod.boolean()
 }).describe('A part of a table cell; `changed` marks the part of the stem that changes.'))
 })))
-}).optional(),
+}).optional().describe('The table of a lesson written before the views.'),
+  "view": zod.object({
+  "kind": zod.enum(['table', 'simple']).describe('The kinds of picture a rule can have; the app draws each one. The Tutor writes a `table`; the app\nbuilds a `simple` one from the examples in place of a wrong view.'),
+  "table": zod.object({
+  "columns": zod.array(zod.string()).describe('Column headings, in Russian.'),
+  "rows": zod.array(zod.array(zod.object({
+  "segments": zod.array(zod.object({
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "changed": zod.boolean()
+}).describe('A part of a table cell; `changed` marks the part of the stem that changes.'))
+})))
+}).optional()
+}).optional().describe('A rule as a picture: its kind and the parts that the kind needs.'),
   "examples": zod.array(zod.object({
   "target": zod.string().describe('TargetText: text in the target language'),
-  "translation": zod.string()
+  "translation": zod.string(),
+  "marked": zod.array(zod.string().describe('TargetText: text in the target language')).optional().describe('The point of the example: parts of `target`, letter for letter. The lesson marks them.')
 }).describe('A pair «target language → translation».'))
 }).describe('One rule of the Material.')),
   "mistakes": zod.array(zod.object({
@@ -362,7 +375,8 @@ export const ProfilesGetTextbookResponse = zod.object({
 }).optional(),
   "examples": zod.array(zod.object({
   "target": zod.string().describe('TargetText: text in the target language'),
-  "translation": zod.string()
+  "translation": zod.string(),
+  "marked": zod.array(zod.string().describe('TargetText: text in the target language')).optional().describe('The point of the example: parts of `target`, letter for letter. The lesson marks them.')
 }).describe('A pair «target language → translation».')),
   "seeAlso": zod.array(zod.object({
   "id": zod.string(),
@@ -634,7 +648,8 @@ export const TeamGetChecksResponse = zod.object({
   "maxSentenceWords": zod.int().describe('A Russian sentence may have at most this many words; text in the target language does not count.'),
   "forbiddenWords": zod.array(zod.string()).describe('Bureaucratese and every glossary _Avoid_ word (the generator adds the latter); Russian text only.'),
   "stopWords": zod.array(zod.string()).describe('Template phrases (content/standards.json); Russian text only, checked like forbiddenWords but never put in a prompt.'),
-  "maxEntryWords": zod.int().describe('A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim.')
+  "maxEntryWords": zod.int().describe('A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim.'),
+  "maxCaptionWords": zod.int().optional().describe('A Russian caption of a Digest (a column heading, a table cell, a word note) may have at most\nthis many words. An edition with this check asks for rule views; an older one does not.')
 }).describe('Code Checks of the Playbook (content/checks.yaml), validated by this model at generation.')
 
 
@@ -712,7 +727,8 @@ export const TeamGetTextbookEditResponse = zod.object({
 }).optional(),
   "examples": zod.array(zod.object({
   "target": zod.string().describe('TargetText: text in the target language'),
-  "translation": zod.string()
+  "translation": zod.string(),
+  "marked": zod.array(zod.string().describe('TargetText: text in the target language')).optional().describe('The point of the example: parts of `target`, letter for letter. The lesson marks them.')
 }).describe('A pair «target language → translation».'))
 }).describe('createEntry(topic, title, rule, table?, examples).')),
   "updateEntries": zod.array(zod.object({
@@ -729,7 +745,8 @@ export const TeamGetTextbookEditResponse = zod.object({
 }).optional(),
   "examples": zod.array(zod.object({
   "target": zod.string().describe('TargetText: text in the target language'),
-  "translation": zod.string()
+  "translation": zod.string(),
+  "marked": zod.array(zod.string().describe('TargetText: text in the target language')).optional().describe('The point of the example: parts of `target`, letter for letter. The lesson marks them.')
 }).describe('A pair «target language → translation».')).optional()
 }).describe('updateEntry(entry, rule?, table?, examples?): only the given parts change.')),
   "upsertAngles": zod.array(zod.object({

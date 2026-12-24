@@ -1,3 +1,4 @@
+import { pointPieces } from "@airepetitor/formats/phrases";
 import { describe, expect, it } from "vitest";
 import type { Digest } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { type Piece, markLesson, markPieces } from "./marker.tsx";
@@ -34,6 +35,29 @@ describe("markPieces", () => {
 
   it("ignores a phrase that is not in the text, and an empty one", () => {
     expect(markPieces("Урок.", ["Конец", " "])).toEqual([{ text: "Урок.", marked: false }]);
+  });
+});
+
+describe("pointPieces", () => {
+  it("marks a word at each place where it is a word", () => {
+    const pieces = pointPieces("La casa y la mesa, lana.", ["la"]);
+    expect(marked(pieces)).toEqual(["la"]);
+    expect(marked(pointPieces("de la casa y la mesa", ["la"]))).toEqual(["la", "la"]);
+  });
+
+  it.each([
+    ["an ending", "He worked and walked.", "ed", "He worked and walk"],
+    ["a part of a Chinese sentence", "我吃了饭了。", "了", "我吃了饭"],
+  ])("marks %s at its last place", (_, text, part, before) => {
+    expect(pointPieces(text, [part])).toEqual([
+      { text: before, marked: false },
+      { text: part, marked: true },
+      { text: text.slice(before.length + part.length), marked: false },
+    ]);
+  });
+
+  it("leaves a text without the part plain", () => {
+    expect(pointPieces("Урок.", ["нет", ""])).toEqual([{ text: "Урок.", marked: false }]);
   });
 });
 

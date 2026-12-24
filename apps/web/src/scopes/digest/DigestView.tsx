@@ -1,7 +1,13 @@
 import { useState } from "react";
-import type { Digest } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import type { Digest, DigestBlock } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
 import { glassClass } from "@/components/kit/glass.tsx";
+import { Button } from "@/components/ui/button.tsx";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
 import {
@@ -14,7 +20,7 @@ import {
   Words,
   blockDomId,
 } from "@/shared/study/parts.tsx";
-import { TargetLanguageProvider } from "@/shared/study/target.tsx";
+import { Target, TargetLanguageProvider } from "@/shared/study/target.tsx";
 import { Marked, markLesson } from "./marker.tsx";
 
 const MISTAKES_ID = blockDomId("mistakes");
@@ -63,8 +69,44 @@ function Contents({ items }: { items: readonly { id: string; title: string }[] }
 }
 
 /**
- * The Digest of a Material as a squared notebook page with its «Содержание». A yellow marker shows
- * the main phrases, words of «Слова» show their translation. `serbian` adds the Latin/Cyrillic switch.
+ * A rule of a lesson with rule views: its table, its examples with the marker on their point, and
+ * its explanation behind «Почему?». The examples of a `simple` table are its rows.
+ */
+function Rule({ block }: { block: DigestBlock }) {
+  const table = block.view?.table;
+  const inTable = block.view?.kind === "simple" && !!table;
+  return (
+    <>
+      <div className="print:break-inside-avoid">
+        {/* A plain ground, so the grid does not cross the table. */}
+        {table && <RuleTable table={table} view={block.view?.kind} className="bg-sheet" />}
+        {!inTable && <Examples examples={block.examples} point />}
+      </div>
+      {block.rules.length > 0 && (
+        <Collapsible>
+          <CollapsibleTrigger asChild>
+            <Button variant="tint" size="sm" className="print:hidden">
+              Почему?
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            {block.rules.map((rule, r) => (
+              <Paragraph key={r} className="mt-2 mb-0">
+                <Target text={rule} hints={false} />
+              </Paragraph>
+            ))}
+          </CollapsibleContent>
+        </Collapsible>
+      )}
+    </>
+  );
+}
+
+/**
+ * The Digest of a Material as a squared notebook page with its «Содержание». A lesson with rule
+ * views shows no Russian paragraph: no «О чём материал», no notes of mistakes. In an older lesson
+ * a yellow marker shows the main phrases. Words of «Слова» show their translation. `serbian` adds
+ * the Latin/Cyrillic switch.
  */
 export function DigestView({
   digest,
@@ -84,6 +126,10 @@ export function DigestView({
 }) {
   const [script, setScript] = useSerbianScript();
   const marked = markLesson(digest);
+  const views = digest.blocks.some((b) => b.view);
+  const mistakes = views
+    ? digest.mistakes.map(({ wrong, right }) => ({ wrong, right }))
+    : digest.mistakes;
   const contents = digest.blocks.map((b) => ({ id: blockDomId(b.id), title: b.title }));
   if (digest.mistakes.length > 0) contents.push({ id: MISTAKES_ID, title: "Частые ошибки" });
 
@@ -110,23 +156,31 @@ export function DigestView({
             >
               {title}
             </Text>
-            <Paragraph className="my-0 mb-6">
-              <Marked pieces={marked.about} />
-            </Paragraph>
+            {!views && (
+              <Paragraph className="my-0 mb-6">
+                <Marked pieces={marked.about} />
+              </Paragraph>
+            )}
 
             {digest.blocks.map((block, b) => (
               <section key={block.id} id={blockDomId(block.id)}>
                 <StudyHeading as="h2" className={headingClass}>
                   {block.title}
                 </StudyHeading>
-                {marked.rules[b]!.map((pieces, r) => (
-                  <Paragraph key={r} className="my-0 mb-6">
-                    <Marked pieces={pieces} />
-                  </Paragraph>
-                ))}
-                {/* A plain ground, so the grid does not cross the table. */}
-                {block.table && <RuleTable table={block.table} className="bg-sheet" />}
-                <Examples examples={block.examples} />
+                {views ? (
+                  <Rule block={block} />
+                ) : (
+                  <>
+                    {marked.rules[b]!.map((pieces, r) => (
+                      <Paragraph key={r} className="my-0 mb-6">
+                        <Marked pieces={pieces} />
+                      </Paragraph>
+                    ))}
+                    {/* A plain ground, so the grid does not cross the table. */}
+                    {block.table && <RuleTable table={block.table} className="bg-sheet" />}
+                    <Examples examples={block.examples} />
+                  </>
+                )}
               </section>
             ))}
 
@@ -135,7 +189,7 @@ export function DigestView({
                 <StudyHeading as="h2" className={headingClass}>
                   Частые ошибки
                 </StudyHeading>
-                <Mistakes mistakes={digest.mistakes} />
+                <Mistakes mistakes={mistakes} />
               </section>
             )}
 

@@ -1406,6 +1406,12 @@ components:
           type: integer
           format: int32
           description: A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim.
+        maxCaptionWords:
+          type: integer
+          format: int32
+          description: |-
+            A Russian caption of a Digest (a column heading, a table cell, a word note) may have at most
+            this many words. An edition with this check asks for rule views; an older one does not.
       description: Code Checks of the Playbook (content/checks.yaml), validated by this model at generation.
     CompleteJobRequest:
       type: object
@@ -1580,9 +1586,13 @@ components:
           type: array
           items:
             type: string
-          description: Paragraphs of the rule.
+          description: Paragraphs of the rule. With a view, the lesson shows them behind «Почему?».
         table:
-          $ref: '#/components/schemas/DigestTable'
+          allOf:
+            - $ref: '#/components/schemas/DigestTable'
+          description: The table of a lesson written before the views.
+        view:
+          $ref: '#/components/schemas/RuleView'
         examples:
           type: array
           items:
@@ -1598,6 +1608,11 @@ components:
           $ref: '#/components/schemas/TargetText'
         translation:
           type: string
+        marked:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+          description: 'The point of the example: parts of `target`, letter for letter. The lesson marks them.'
       description: A pair «target language → translation».
     DigestMapItem:
       type: object
@@ -2320,6 +2335,24 @@ components:
         picture:
           type: string
           description: '«Выберите картинку»: the id of the right picture.'
+    RuleView:
+      type: object
+      required:
+        - kind
+      properties:
+        kind:
+          $ref: '#/components/schemas/RuleViewKind'
+        table:
+          $ref: '#/components/schemas/DigestTable'
+      description: 'A rule as a picture: its kind and the parts that the kind needs.'
+    RuleViewKind:
+      type: string
+      enum:
+        - table
+        - simple
+      description: |-
+        The kinds of picture a rule can have; the app draws each one. The Tutor writes a `table`; the app
+        builds a `simple` one from the examples in place of a wrong view.
     SaveStandardsRequest:
       type: object
       required:
