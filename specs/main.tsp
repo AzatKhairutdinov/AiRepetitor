@@ -135,6 +135,15 @@ interface Profiles {
     @path wordId: string,
     @body body: MoveDictionaryWordRequest,
   ): MoveDictionaryWordResponse | BadRequestError | UnauthorizedError | NotFoundError;
+
+  /** Marks a word of the Profile's Dictionary as known, or removes the mark. */
+  @route("/{profileId}/dictionary/words/{wordId}/known")
+  @put
+  setDictionaryWordKnown(
+    @path profileId: string,
+    @path wordId: string,
+    @body body: SetDictionaryWordKnownRequest,
+  ): SetDictionaryWordKnownResponse | BadRequestError | UnauthorizedError | NotFoundError;
 }
 
 // --- Trainer -----------------------------------------------------------------
@@ -183,7 +192,12 @@ model TrainerStart {
   ready: boolean;
 
   plans: WorkoutPlan[];
+
+  /** Without the words marked «Знаю». */
   levels: WordLevels;
+
+  /** True when the Dictionary has words and each one is marked «Знаю». */
+  allKnown?: boolean;
 }
 
 model StartWorkoutRequest {
@@ -196,8 +210,15 @@ model Workout {
   minutes: WorkoutMinutes;
 }
 
+/** A task about one word of the Dictionary. */
+model OneWordTask {
+  /** The word the task is about, for «Уже знаю». A task about a rule has none. */
+  wordId?: string;
+}
+
 /** «Выбор перевода»: one word and translations to choose from. */
 model ChoiceTask {
+  ...OneWordTask;
   kind: "choice";
 
   /** The number of the task in its session, from 1. */
@@ -222,6 +243,7 @@ model PairsTask {
 
 /** «Верно или нет»: a word and a translation that is right or wrong. */
 model TrueFalseTask {
+  ...OneWordTask;
   kind: "trueFalse";
   number: int32;
 
@@ -241,6 +263,7 @@ model PictureOption {
 
 /** «Выберите картинку»: a word and four pictures to choose from. */
 model PictureTask {
+  ...OneWordTask;
   kind: "picture";
   number: int32;
 
@@ -252,6 +275,7 @@ model PictureTask {
 
 /** «Слово из букв»: a translation and the letters of the word, mixed. */
 model LettersTask {
+  ...OneWordTask;
   kind: "letters";
   number: int32;
   translation: string;
@@ -262,6 +286,7 @@ model LettersTask {
 
 /** «Пропуск в предложении»: a sentence without the word, and words to choose from. */
 model GapTask {
+  ...OneWordTask;
   kind: "gap";
   number: int32;
 
@@ -277,6 +302,7 @@ model GapTask {
 
 /** «Собери предложение»: a translation and the words of the sentence, mixed. */
 model SentenceTask {
+  ...OneWordTask;
   kind: "sentence";
   number: int32;
   translation: string;
@@ -287,6 +313,7 @@ model SentenceTask {
 
 /** «Напиши слово»: a translation; the Learner writes the word. */
 model WriteTask {
+  ...OneWordTask;
   kind: "write";
   number: int32;
   translation: string;
@@ -1159,6 +1186,9 @@ model DictionaryWord {
 
   // A short phrase taken word for word from a lesson.
   example?: TargetText;
+
+  /** True for a word with the mark «Знаю»: «Тренажёр» does not ask it. */
+  known?: boolean;
 }
 
 model DictionaryTopic {
@@ -1201,6 +1231,15 @@ model MoveDictionaryWordRequest {
 model MoveDictionaryWordResponse {
   /** The id of the Topic the word was in. */
   previousTopicId: string;
+}
+
+model SetDictionaryWordKnownRequest {
+  /** True puts the mark «Знаю» on the word, false removes it. */
+  known: boolean;
+}
+
+model SetDictionaryWordKnownResponse {
+  known: boolean;
 }
 
 // The Tutor's edit of a Textbook (strict JSON Schema mode, like the Digest): operations on the

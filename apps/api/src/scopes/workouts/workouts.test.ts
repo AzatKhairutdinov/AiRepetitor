@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type {
   AnswerRequest,
   AnswerVerdict,
+  Dictionary,
   Hint,
   LanguageCode,
   NextTask,
@@ -97,11 +98,11 @@ async function signUp() {
     .getSetCookie()
     .map((c) => c.split(";")[0])
     .join("; ");
-  const call = async (path: string, body?: unknown) =>
+  const call = async (path: string, body?: unknown, method = body === undefined ? "GET" : "POST") =>
     app.request(
       path,
       {
-        method: body === undefined ? "GET" : "POST",
+        method,
         headers: { cookie, origin: ORIGIN, "content-type": "application/json" },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       },
@@ -1735,7 +1736,7 @@ describe("«Выберите картинку»", () => {
 
   it("gives four signed pictures, and says which one is right only with the answer", async () => {
     const { pictures, task, next, verdict } = await atPictureTask();
-    expect(Object.keys(task).sort()).toEqual(["kind", "number", "pictures", "word"]);
+    expect(Object.keys(task).sort()).toEqual(["kind", "number", "pictures", "word", "wordId"]);
     expect(task.pictures.map((p) => p.id).sort()).toEqual([...pictures.values()].sort());
     for (const { id, url, ...more } of task.pictures) {
       expect(url.startsWith(`${ORIGIN}/storage/pictures/${id}.jpg?`)).toBe(true);
@@ -1802,5 +1803,129 @@ describe("«Выберите картинку»", () => {
 
     const task = (await without(s, 600))!;
     expect(wordsOf(task)).toEqual([s.task.word]);
+  });
+});
+
+describe("«Уже знаю»", () => {
+  /** The ids of the words of the Profile, by the word without its article. */
+  async function idsOf(profileId: string) {
+    const rows = await db()
+      .select({ id: dictionaryWord.id, word: dictionaryWord.word })
+      .from(dictionaryWord)
+      .where(eq(dictionaryWord.profileId, profileId));
+    return new Map(rows.map((r) => [r.word, r.id]));
+  }
+
+  const knownPath = (profileId: string, wordId: string) =>
+    `/profiles/${profileId}/dictionary/words/${wordId}/known`;
+
+  /** Puts the mark «Знаю» on these words of the Profile, or removes it. */
+  async function mark(call: Call, profileId: string, words: string[], known = true) {
+    const ids = await idsOf(profileId);
+    for (const word of words) {
+      const res = await call(knownPath(profileId, ids.get(word)!), { known }, "PUT");
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ known });
+    }
+  }
+
+  /** The words of «Словарь», each with its mark. */
+  async function dictionaryOf(call: Call, profileId: string) {
+    const res = await call(`/profiles/${profileId}/dictionary`);
+    const { topics } = (await res.json()) as Dictionary;
+    return topics.flatMap((t) => t.words.map((w) => [w.word, Boolean(w.known)]));
+  }
+
+  const wordIdOf = (task: WorkoutTask) => ("wordId" in task ? task.wordId : undefined);
+
+  it("marks a word for its Learner only, keeps it in «Словарь» and removes the mark", async () => {
+    const { call, profileId } = await session();
+    const path = knownPath(profileId, (await idsOf(profileId)).get("manta")!);
+    const headers = { "content-type": "application/json" };
+    const init = { method: "PUT", headers, body: JSON.stringify({ known: true }) };
+    const unsigned = await app.request(path, init, env);
+    expect(unsigned.status).toBe(401);
+    const stranger = await signUp();
+    const strangerProfileId = await addProfile(stranger, "es");
+    expect((await stranger(path, { known: true }, "PUT")).status).toBe(404);
+    const own = knownPath(strangerProfileId, (await idsOf(profileId)).get("manta")!);
+    expect((await stranger(own, { known: true }, "PUT")).status).toBe(404);
+
+    const marked = async () =>
+      (await dictionaryOf(call, profileId)).filter(([, known]) => known).map(([word]) => word);
+    expect(await marked()).toEqual([]);
+    await mark(call, profileId, ["manta"]);
+    expect(await dictionaryOf(call, profileId)).toHaveLength(SPANISH.length);
+    expect(await marked()).toEqual(["manta"]);
+    await mark(call, profileId, ["manta"], false);
+    expect(await marked()).toEqual([]);
+  });
+
+  it("never asks a known word, and still offers it as a wrong answer", async () => {
+    const { call, profileId, next, verdict } = await session();
+    await mark(call, profileId, ["manta"]);
+    const manta = (await idsOf(profileId)).get("manta")!;
+    let offered = false;
+    for (let seconds = 0; seconds < 540; seconds += 20) {
+      const task = (await next(seconds))!;
+      expect(wordIdOf(task)).not.toBe(manta);
+      expect(wordsOf(task)).not.toContain("la manta");
+      // A task about one word names it for the button; «Найди пары» names none.
+      expect(wordIdOf(task) === undefined).toBe(task.kind === "pairs");
+      if (task.kind === "choice") offered ||= task.options.includes(RIGHT.get("la manta")!);
+      if (task.kind === "trueFalse") offered ||= task.translation === RIGHT.get("la manta");
+      await verdict(answerTo(task, seconds));
+    }
+    expect(offered).toBe(true);
+  });
+
+  it("gives another task for one with no answer, and counts no mistake", async () => {
+    const { call, profileId, id, next, answer } = await session();
+    // Second 108 is past the tasks of choice: the task is about one word.
+    const task = (await next(108))!;
+    const wordId = wordIdOf(task)!;
+    const word = bareIn(task);
+    await mark(call, profileId, [word]);
+    const after = (await next(108))!;
+    expect(after.number).toBe(task.number + 1);
+    expect(wordIdOf(after)).not.toBe(wordId);
+    expect((await answer(answerTo(task, 108))).status).toBe(409);
+    expect(await db().select().from(workoutAnswer).where(eq(workoutAnswer.workoutId, id))).toEqual(
+      [],
+    );
+  });
+
+  it("leaves a known word out of the levels, the repeats and the returns, and keeps its level", async () => {
+    const { call, profileId, next, verdict, result, start } = await session();
+    const task = (await next(108))!;
+    const word = bareIn(task);
+    await verdict(answerTo(task, 108, false));
+    await setProgress(profileId, word, { level: "write" });
+    await mark(call, profileId, [word]);
+
+    expect((await start()).levels).toEqual({ recognise: 3, build: 0, write: 0 });
+    // The time for tasks is over: the word with the mistake does not come again.
+    expect(await next(540)).toBeUndefined();
+    expect((await result()).returns).toEqual([]);
+
+    await mark(call, profileId, [word], false);
+    expect((await start()).levels).toEqual({ recognise: 3, build: 0, write: 1 });
+    expect((await result()).returns).toHaveLength(1);
+  });
+
+  it("has nothing to train when every word is known and there are no rules", async () => {
+    const { call, profileId, base, next, start } = await session();
+    await mark(call, profileId, ["manta", "sábana", "edredón"]);
+    expect(await start()).toMatchObject({ ready: true });
+    expect((await start()).allKnown).toBeUndefined();
+
+    await mark(call, profileId, ["almohada"]);
+    expect(await start()).toMatchObject({
+      ready: false,
+      allKnown: true,
+      levels: { recognise: 0, build: 0, write: 0 },
+    });
+    expect((await call(`${base}/workouts`, { minutes: 10 })).status).toBe(409);
+    expect(await next(0)).toBeUndefined();
   });
 });

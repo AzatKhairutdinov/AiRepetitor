@@ -183,6 +183,7 @@ export async function getDictionary(
             ...(w.article ? { article: w.article } : {}),
             ...(w.preposition ? { preposition: w.preposition } : {}),
             ...(w.example ? { example: w.example } : {}),
+            ...(w.knownAt ? { known: true } : {}),
           })),
       }))
       .filter((t) => t.words.length > 0),
@@ -397,6 +398,8 @@ export function addWordStatements(
       word: old?.word ?? word,
       wordKey: key,
       ...filled,
+      // A later lesson keeps the mark «Знаю»: a conflict writes only `filled`.
+      knownAt: old?.knownAt ?? null,
     };
     known.set(key, row);
     if (sorted)

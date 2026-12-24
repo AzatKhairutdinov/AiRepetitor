@@ -102,6 +102,17 @@ export function moveWord(dictionary: Dictionary, wordId: string, to: TopicName):
   return { ...dictionary, topics };
 }
 
+/** The Dictionary with the mark «Знаю» put on a word or removed from it. */
+export function markWord(dictionary: Dictionary, wordId: string, known: boolean): Dictionary {
+  return {
+    ...dictionary,
+    topics: dictionary.topics.map((t) => ({
+      ...t,
+      words: t.words.map((w) => (w.id === wordId ? { ...w, known } : w)),
+    })),
+  };
+}
+
 /** The letter a word stands under. */
 function letterOf(word: string, language: LanguageCode, cyrillic: boolean): string {
   const text = fromFirstLetter(word);
