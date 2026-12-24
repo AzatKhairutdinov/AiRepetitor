@@ -4168,7 +4168,7 @@ describe("Словарь", () => {
 
   const firstWords = lessonWords(
     home({ word: "la mesa", article: "la", translation: "стол" }),
-    talk({ word: "charlar", translation: "болтать" }),
+    talk({ word: "charlar", translation: "говорить" }),
   );
   const secondWords = lessonWords(
     word({ topic: "Мебель", word: "Mesa", article: "la", translation: "Стол, таблица" }),
@@ -5118,7 +5118,7 @@ describe("Словарь", () => {
       await write();
 
       expect(asked()).toBe(0);
-      expect((await formsIn(profileId)).map(([, form]) => form)).toEqual([null, null, null, null]);
+      expect((await formsIn(profileId)).map(([, form]) => form)).toEqual(["", "", "", ""]);
     });
 
     it("leaves a word with no fit answer for a later run", async () => {
