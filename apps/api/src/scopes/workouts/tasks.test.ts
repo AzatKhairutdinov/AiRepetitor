@@ -90,7 +90,7 @@ describe("a word marked «Знаю»", () => {
   });
 
   it("gets no task of its own", () => {
-    const step = "recallWords";
+    const step: Step = "recallWords";
     const had = new Set<string>();
     const about = { words, wordId: "1", sentences: [], had, step, language: "es", number: 1 };
     expect(otherTasks(about)).toEqual([]);
