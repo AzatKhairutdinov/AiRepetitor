@@ -28,6 +28,18 @@ const search = () => page.getByRole("combobox");
 const options = () => [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent);
 const letters = () =>
   [...document.querySelectorAll('main[aria-label="Словарь"] h2')].map((h) => h.textContent);
+/** For each column of the words, the height on the screen of its first letter. */
+const columnTops = () => {
+  const tops = new Map<number, number>();
+  for (const letter of document.querySelectorAll('main[aria-label="Словарь"] h2')) {
+    // The box of the text itself, so the space around the heading does not matter.
+    const text = document.createRange();
+    text.selectNodeContents(letter);
+    const { left, top } = text.getBoundingClientRect();
+    tops.set(left, Math.min(top, tops.get(left) ?? top));
+  }
+  return [...tops.values()];
+};
 /** The text of the word the page marks. */
 const marked = () => document.querySelector("li[aria-current]")?.textContent;
 
@@ -35,6 +47,13 @@ it("shows «Словарь» with its Topics and the words under letter headings
   open();
   await expect.element(heading("Все слова")).toBeVisible();
   await matchScreen("dictionary");
+});
+
+it("starts the first letters of both columns at the same height", async () => {
+  open();
+  await expect.element(heading("Все слова")).toBeVisible();
+  const [left, right] = columnTops();
+  expect(right).toBe(left);
 });
 
 it("shows only the words of the chosen Topic, in alphabetical order, under its name", async () => {

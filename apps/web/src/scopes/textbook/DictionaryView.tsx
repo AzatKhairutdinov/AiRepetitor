@@ -144,10 +144,11 @@ export function DictionaryView({
           <div className="columns-1 gap-14 md:columns-2">
             {groups.map((group) => (
               <section key={group.letter}>
+                {/* The space above is padding: the browser drops a top margin at a column break. */}
                 <Text
                   as="h2"
                   variant="heading"
-                  className="mt-4 mb-2 break-after-avoid text-sheet-heading"
+                  className="mb-2 break-after-avoid pt-4 text-sheet-heading"
                 >
                   {group.letter}
                 </Text>
