@@ -73,8 +73,14 @@ const ROLE_BY_HEADING: Record<string, Role> = {
   "# Репетитор: перенос слов в Словарь": "moveWords",
 };
 
-/** A Digest that passes every Code Check; `about` overrides «О чём материал». */
-const digest = (about = "Прошедшее время для законченных действий.") =>
+/**
+ * A Digest that passes every Code Check; `about` overrides «О чём материал», `words` and
+ * `examples` add to its own.
+ */
+const digest = (
+  about = "Прошедшее время для законченных действий.",
+  { words = [], examples = [] }: { words?: object[]; examples?: object[] } = {},
+) =>
   JSON.stringify({
     about,
     map: [{ title: "Окончания", blockId: "b1" }],
@@ -97,12 +103,12 @@ const digest = (about = "Прошедшее время для законченн
             ],
           ],
         },
-        examples: [{ target: "Hablé con Ana.", translation: "Я поговорил с Аней." }],
+        examples: [{ target: "Hablé con Ana.", translation: "Я поговорил с Аней." }, ...examples],
       },
     ],
     // Strict mode sends null for a missing optional field.
     mistakes: [{ wrong: "Yo hablo ayer.", right: "Yo hablé ayer.", note: null }],
-    words: [{ word: "ayer", translation: "вчера" }],
+    words: [{ word: "ayer", translation: "вчера" }, ...words],
   });
 
 const PASSED = JSON.stringify({ passed: true, errors: [] });
@@ -143,21 +149,21 @@ const oldWord = (fields: Record<string, string>) => ({
   ...fields,
 });
 const movedWords = (...words: object[]) => JSON.stringify({ words });
-/** The words of an old Topic with the Entries E1 and E2; the first example is one of the lesson. */
+/** The words of an old Topic with the Entries E1 and E2; the first example is one of its lesson. */
 const MOVED = movedWords(
   oldWord({
     entry: "E1",
     word: "la mesa",
     article: "la",
     translation: "стол",
-    example: "¡hablé con Ana!",
+    example: "¡la mesa es mía!",
   }),
   oldWord({
     entry: "E1",
     word: "soñar",
     translation: "мечтать",
     preposition: "con",
-    example: "Sueño con Roma.",
+    example: "Voy a soñar con Roma.",
   }),
   oldWord({ entry: "E2", word: "cocina", article: "la", translation: "кухня" }),
 );
@@ -3192,6 +3198,10 @@ describe("Словарь", () => {
     ]);
 
     models.queued.textbookEdit = [secondWords];
+    // The lesson gives the verb with its preposition.
+    models.queued.digest = [
+      digest(undefined, { words: [{ word: "hablar con", translation: "говорить с" }] }),
+    ];
     const second = await upload(learner, profileId, ["two.txt"]);
     await work();
     const request = models.requests.filter((r) => r.role === "textbookEdit").at(-1)!;
@@ -3220,6 +3230,43 @@ describe("Словарь", () => {
 
     expect((await learner.call(`/materials/${first}`, { method: "DELETE" })).status).toBe(204);
     expect(await dictionaryOf(learner, profileId)).toEqual({ topics: [] });
+  });
+
+  const toaster = home({
+    word: "tostadora",
+    partOfSpeech: "noun",
+    translation: "тостер",
+    article: "de",
+    preposition: "con",
+    example: "La cama está al lado.",
+  });
+
+  it("removes a wrong field of a new word before the Code Checks read it", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [edit({ dictionaryWords: [toaster] })];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+
+    // The example is not in the Digest: with it, the Code Checks would send the edit back.
+    expect(models.calls).not.toContain("textbookRevise");
+    expect(await topicsOf(learner, profileId)).toEqual([
+      { title: "Дом", words: [{ word: "tostadora", translation: "тостер" }] },
+    ]);
+  });
+
+  it("removes a wrong field from an edit that was written before the rules", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["one.txt"]);
+    await work();
+
+    const saved = JSON.parse(edit({ dictionaryWords: [toaster] }));
+    await applyEditStep(env, materialId, { round: 0, edit: saved }, [], "late");
+
+    expect(await topicsOf(learner, profileId)).toEqual([
+      { title: "Дом", words: [{ word: "tostadora", translation: "тостер" }] },
+    ]);
   });
 
   it("fills the Textbook when a translation is a word the glossary avoids", async () => {
@@ -3312,8 +3359,14 @@ describe("Словарь", () => {
       word: "soñar",
       translation: "мечтать",
       preposition: "con",
-      example: "Sueño con Roma.",
+      example: "Voy a soñar con Roma.",
     };
+    /** The lesson of «Предметы»: it gives «soñar con» and has an example with «mesa». */
+    const lesson = () =>
+      digest(undefined, {
+        words: [{ word: "soñar con", translation: "мечтать о" }],
+        examples: [{ target: "La mesa es mía.", translation: "Стол мой." }],
+      });
 
     const storedEntries = async (profileId: string) =>
       (
@@ -3337,6 +3390,7 @@ describe("Словарь", () => {
           createEntries: [newEntry("ne1", "nt1", "Предметы")],
         }),
       ];
+      models.queued.digest = [lesson()];
       const first = await upload(learner, profileId, ["one.txt"]);
       await work();
       models.queued.textbookEdit = [edit({ createEntries: [newEntry("ne2", "T1", "Комнаты")] })];
@@ -3448,6 +3502,7 @@ describe("Словарь", () => {
       const learner = await reusedLearner();
       const profileId = await profileOf(learner);
       models.queued.textbookEdit = [firstEdit];
+      models.queued.digest = [lesson()];
       const materialId = await upload(learner, profileId, ["one.txt"]);
       await work();
       const late = edit({

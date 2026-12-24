@@ -46,6 +46,7 @@ import {
 } from "./textbook.ts";
 import { shortenedExamples } from "./dictionary.ts";
 import { trimEdit } from "./trim.ts";
+import { cleanEdit } from "./wordFields.ts";
 import {
   METHODOLOGIST_MAX_TOKENS,
   ask,
@@ -66,7 +67,9 @@ interface EditInput {
   materialId: string;
   profileId: string;
   edition: string;
+  /** The Profile's language, as the Playbook files name it. */
   language: string;
+  languageCode: LanguageCode;
   /** The Material's Workflow run, which tells one Processing's versions from another's. */
   runId: string | null;
   playbook: Playbook;
@@ -121,6 +124,7 @@ async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
     profileId: row.material.profileId,
     edition,
     language: languageName(row.language as LanguageCode),
+    languageCode: row.language as LanguageCode,
     runId: row.material.processingRunId,
     playbook,
     digest: JSON.parse(stored.digest) as Digest,
@@ -164,7 +168,7 @@ export async function writeEdit(
   const input = await loadEditInput(env, materialId);
   const full = fullEntries(input, extraEntries);
   try {
-    const edit = await askStructured(
+    const answer = await askStructured(
       env,
       materialId,
       "textbookEdit",
@@ -173,6 +177,7 @@ export async function writeEdit(
       system(input, { agent: "tutor", prompt: "textbook.md" }),
       editRequest(input.view, input.titles, input, full),
     );
+    const edit = cleanEdit(answer, input.languageCode, input.digest);
     const unseen = unseenEntries(input.view, edit, full);
     return unseen.length
       ? { type: "NEEDS_ENTRIES", edit, entries: unseen }
@@ -206,7 +211,7 @@ export async function reviseEdit(
         editRequest(input.view, input.titles, input, fullEntries(input, extraEntries)),
       ].join("\n\n"),
     );
-    return { type: "DRAFTED", edit: revised };
+    return { type: "DRAFTED", edit: cleanEdit(revised, input.languageCode, input.digest) };
   } catch (error) {
     console.error("Tutor could not revise the Textbook edit", materialId, error);
     return { type: "MODEL_FAILED" };

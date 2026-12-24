@@ -8,10 +8,12 @@ import type {
   Digest,
   DigestExample,
   DigestTable,
+  LanguageCode,
   Textbook,
   TextbookEdit,
   TextbookSectionKey,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { z } from "zod";
 import {
   ProfilesGetTextbookResponse,
   TeamGetTextbookEditResponse as TextbookEditSchema,
@@ -38,6 +40,7 @@ import {
   wordParts,
   wordViolations,
 } from "./dictionary.ts";
+import { type ModelEdit, modelWordSchema } from "./wordFields.ts";
 import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { plainRussianViolations, structured, words } from "../../shared/structured.ts";
 
@@ -283,7 +286,11 @@ export async function getTextbook(
 
 // --- An edit: input, checks, text for the Methodologist, applying it ----------------------------
 
-export const editShape = structured<TextbookEdit>("textbook_edit", TextbookEditSchema);
+/** The edit as the Tutor answers it: each word also names its part of speech. */
+export const editShape = structured<ModelEdit>(
+  "textbook_edit",
+  TextbookEditSchema.extend({ dictionaryWords: z.array(modelWordSchema) }),
+);
 
 /** At most this many Entries go to the Tutor in full by title match. */
 const MAX_TOUCHED = 12;
@@ -815,6 +822,8 @@ export async function applyEdit(
   edit: TextbookEdit,
   ctx: {
     profileId: string;
+    /** The Profile's language, for the rules of its words. */
+    languageCode: LanguageCode;
     materialId: string;
     edition: string;
     applyKey: string;
@@ -956,8 +965,12 @@ export async function applyEdit(
     ...addWordStatements(
       d,
       { topics: dictionaryTopics, words: dictionaryWords },
-      dictionaryWordsOf(edit).map((w) => ({ ...w, materialIds: [ctx.materialId] })),
-      ctx.profileId,
+      dictionaryWordsOf(edit).map((w) => ({
+        ...w,
+        materialIds: [ctx.materialId],
+        digests: [ctx.digest],
+      })),
+      { profileId: ctx.profileId, language: ctx.languageCode },
     ),
   ]);
   return touched;
