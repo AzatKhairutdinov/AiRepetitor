@@ -1383,6 +1383,9 @@ union ModelStep {
   "judgeAnswer",
   "describeWords",
   "reviewDescriptions",
+  "describePictures",
+  "drawPicture",
+  "checkPicture",
 }
 
 /** Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts. */

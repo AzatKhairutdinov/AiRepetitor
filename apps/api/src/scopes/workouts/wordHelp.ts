@@ -52,7 +52,7 @@ const QUESTION_LENGTH = 200;
  * The languages that have «Тренажёр», as in apps/web/src/shared/trainer.ts. No other one shows a
  * hint, so no money goes into its words.
  */
-const TRAINER_LANGUAGES: LanguageCode[] = ["es", "sr", "en", "de", "fr", "it"];
+export const TRAINER_LANGUAGES: LanguageCode[] = ["es", "sr", "en", "de", "fr", "it"];
 /** Words of one Profile that one durable step writes about. */
 const BATCH = 20;
 /** Tries of one word after each start of the app: every try can cost money. */
@@ -387,9 +387,9 @@ async function writeBatch(env: Env, ids: readonly string[]): Promise<void> {
 }
 
 /** The ids of these words in batches of one Profile each. */
-function batched(lacking: readonly Lacking[]): string[][] {
-  const out: Lacking[][] = [];
-  for (const word of lacking) {
+export function batched(words: readonly { id: string; profileId: string }[]): string[][] {
+  const out: { id: string; profileId: string }[][] = [];
+  for (const word of words) {
     const last = out.at(-1);
     if (last && last.length < BATCH && last[0]!.profileId === word.profileId) last.push(word);
     else out.push([word]);

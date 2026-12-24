@@ -2028,6 +2028,9 @@ components:
         - judgeAnswer
         - describeWords
         - reviewDescriptions
+        - describePictures
+        - drawPicture
+        - checkPicture
       description: |-
         Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
         (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is

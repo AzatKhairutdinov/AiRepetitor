@@ -630,6 +630,9 @@ export const ModelStep = {
   judgeAnswer: 'judgeAnswer',
   describeWords: 'describeWords',
   reviewDescriptions: 'reviewDescriptions',
+  describePictures: 'describePictures',
+  drawPicture: 'drawPicture',
+  checkPicture: 'checkPicture',
 } as const;
 
 /**

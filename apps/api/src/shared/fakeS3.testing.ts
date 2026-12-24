@@ -1,6 +1,6 @@
 // A small S3 server in memory for tests: path-style objects in the bucket "files", HeadObject, GetObject,
-// DeleteObject, ListObjectsV2, ListMultipartUploads and AbortMultipartUpload. Only a test imports this
-// file; the app never does.
+// PutObject, DeleteObject, ListObjectsV2, ListMultipartUploads and AbortMultipartUpload. Only a test
+// imports this file; the app never does.
 
 const xml = (body: string, status = 200) =>
   new Response(`<?xml version="1.0" encoding="UTF-8"?>${body}`, {
@@ -41,6 +41,10 @@ export class FakeS3 {
         return text === undefined
           ? xml(`<Error><Code>NoSuchKey</Code></Error>`, 404)
           : new Response(text);
+      }
+      case "PUT": {
+        this.objects.set(key, await request.text());
+        return new Response(null);
       }
       case "DELETE": {
         const uploadId = url.searchParams.get("uploadId");

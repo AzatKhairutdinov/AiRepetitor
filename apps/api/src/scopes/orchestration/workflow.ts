@@ -4,7 +4,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloud
 import type { Env, ProcessingParams } from "../../shared/env.ts";
 import { markOldLessons } from "../digest/index.ts";
 import { cleanSavedWords, convertOldVocabulary } from "../textbook/index.ts";
-import { forgetHelpStatements, writeWordHelp } from "../workouts/index.ts";
+import { drawWordPictures, forgetHelpStatements, writeWordHelp } from "../workouts/index.ts";
 import { runProcessing } from "./run.ts";
 
 export class MaterialProcessing extends WorkflowEntrypoint<Env, ProcessingParams> {
@@ -15,8 +15,8 @@ export class MaterialProcessing extends WorkflowEntrypoint<Env, ProcessingParams
 
 /**
  * Jobs done once for each item: on data stored before an update, and the help of each word of
- * «Словарь» (`lookForOneTimeJobs` starts it). A Workflow, because a model call can take longer than
- * a request may work after its answer.
+ * «Словарь» and the pictures of its meanings (`lookForOneTimeJobs` starts it). A Workflow, because a
+ * model call can take longer than a request may work after its answer.
  * No machine: a job is a list of items, with no branches and no waits.
  */
 export class OneTimeJobs extends WorkflowEntrypoint<Env> {
@@ -27,5 +27,6 @@ export class OneTimeJobs extends WorkflowEntrypoint<Env> {
     await cleanSavedWords(this.env, step, forgetHelpStatements);
     // After the move: the moved words get their help in the same run.
     await writeWordHelp(this.env, step);
+    await drawWordPictures(this.env, step);
   }
 }
