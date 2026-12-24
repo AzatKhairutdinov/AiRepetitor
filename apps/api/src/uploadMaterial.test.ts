@@ -937,7 +937,7 @@ describe("Проверка файлов", () => {
   });
 
   it.each([
-    ["a word", { words: [{ word: "lección", translation: "урок" }] }],
+    ["a word", { words: [{ word: "lección", translation: "занятие" }] }],
     ["an example", { examples: [{ target: "Hablé.", translation: "Я поговорил." }] }],
   ])("saves the Digest despite the mark when %s of it is in the files", async (_, added) => {
     models.answers.digest = () => digest(undefined, added);
@@ -951,6 +951,8 @@ describe("Проверка файлов", () => {
       status: "digestReady",
       textbookStatus: "done",
     });
+    // The first draft is saved: no fix by Code Checks took the word out of it.
+    expect(models.calls).not.toContain("revise");
     const saved = await learner.json(`/materials/${materialId}/digest`);
     expect(saved.words).toContainEqual(expect.objectContaining({ word: "ayer" }));
     expect(await chatOf(learner, materialId)).toContain("Реплика: Конспект готов");
