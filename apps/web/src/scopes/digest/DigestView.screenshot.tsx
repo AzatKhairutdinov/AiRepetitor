@@ -334,3 +334,48 @@ it("fits each view to the screen of a phone", async () => {
   const root = document.documentElement;
   expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
 });
+
+/** A retelling: short lines under short headings, and nothing else to show. */
+const RETELLING: Digest = {
+  about: "Письмо о квартире в Мадриде.",
+  map: [{ title: "Квартира", blockId: "b1" }],
+  blocks: [
+    {
+      id: "b1",
+      title: "Квартира",
+      rules: [],
+      view: {
+        kind: "lines",
+        lines: ["Автор снял квартиру в Мадриде", "Рядом с домом есть парк"],
+      },
+      examples: [],
+    },
+    {
+      id: "b2",
+      title: "Соседи",
+      rules: [],
+      view: { kind: "lines", lines: ["Соседи шумят по вечерам"] },
+      examples: [],
+    },
+  ],
+  mistakes: [],
+  words: [],
+  keyPhrases: [],
+};
+
+it("shows a retelling as short lines under headings, on a phone with no sideways scroll", async () => {
+  await page.viewport(360, 800);
+  lesson(RETELLING);
+  const article = page.getByRole("article", { name: "Конспект" });
+  await expect.element(article).toBeVisible();
+  expect([...article.element().querySelectorAll("h2, li")].map((e) => e.textContent)).toEqual([
+    "Квартира",
+    "Автор снял квартиру в Мадриде",
+    "Рядом с домом есть парк",
+    "Соседи",
+    "Соседи шумят по вечерам",
+  ]);
+  await expect.element(page.getByText(RETELLING.about)).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Почему?" })).not.toBeInTheDocument();
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+});

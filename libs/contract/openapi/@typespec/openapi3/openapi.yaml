@@ -2473,6 +2473,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RuleCorrection'
+        lines:
+          type: array
+          items:
+            type: string
+          description: The short lines of a retelling, in Russian.
       description: 'A rule as a view: its kind and the parts that the kind needs.'
     RuleViewKind:
       type: string
@@ -2484,9 +2489,11 @@ components:
         - scale
         - correction
         - simple
+        - lines
       description: |-
         The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of
-        the rule; the app builds a `simple` table from the examples in place of a wrong view.
+        the rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`
+        for a retelling.
     SaveStandardsRequest:
       type: object
       required:

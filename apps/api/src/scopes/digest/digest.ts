@@ -1,7 +1,7 @@
 // The Digest of a Material («Карта материала»): its JSON Schema for the model, reading the
 // model's answer, the Code Checks (content/checks.yaml), the simple table that takes the place of
-// a wrong rule view, and the plain text the Methodologist reads. The shape comes from the TypeSpec
-// model `Digest`; nothing here restates it.
+// a wrong rule view, the short lines of a retelling and the plain text the Methodologist reads. The
+// shape comes from the TypeSpec model `Digest`; nothing here restates it.
 import type { ReviewError } from "@airepetitor/flows";
 import { pointPieces, pointStarts } from "@airepetitor/formats/phrases";
 import { PICTURE_PLACES } from "@airepetitor/formats/pictures";
@@ -51,7 +51,7 @@ const tooLong = (caption: string, max: number) =>
 
 /** For each kind that the Tutor writes: its part of the view, and what that part must hold. */
 const VIEW_KINDS: Record<
-  Exclude<RuleViewKind, "simple">,
+  Exclude<RuleViewKind, "simple" | "lines">,
   { part: keyof RuleView; needs: string; drawn: (view: RuleView) => boolean }
 > = {
   table: { part: "table", needs: "таблицу со строками", drawn: (v) => !!v.table?.rows.length },
@@ -77,6 +77,10 @@ const VIEW_KINDS: Record<
     drawn: (v) => !!v.corrections?.length,
   },
 };
+
+/** The kind of a view; none for a kind that only code makes. */
+const writtenKind = ({ kind }: RuleView) =>
+  kind === "simple" || kind === "lines" ? undefined : VIEW_KINDS[kind];
 
 const formulaText = ({ parts, result }: RuleFormula) =>
   [parts.map((p) => p.text).join(" + "), ...(result ? [result] : [])].join(" → ");
@@ -106,7 +110,7 @@ export function viewForms({ formulas, fork, picture, scale, corrections }: Parti
 /** What is wrong with the view of a rule. A view that stays wrong becomes a simple table. */
 function viewFaults(block: DigestBlock, max: number): string[] {
   const { view } = block;
-  const kind = view && view.kind !== "simple" ? VIEW_KINDS[view.kind] : undefined;
+  const kind = view && writtenKind(view);
   if (!view || !kind)
     return [
       `В блоке «${block.title}» нет вида правила: заполните view — kind по типу правила и часть этого вида.`,
@@ -245,8 +249,9 @@ export function trimViews(digest: Digest): Digest {
     ...digest,
     blocks: digest.blocks.map((block) => {
       const { view, table: _, ...rest } = block;
-      if (!view || view.kind === "simple" || !VIEW_KINDS[view.kind].drawn(view)) return block;
-      const { part } = VIEW_KINDS[view.kind];
+      const kind = view && writtenKind(view);
+      if (!view || !kind?.drawn(view)) return block;
+      const { part } = kind;
       const formulas =
         view.kind === "table" && view.formulas?.length ? { formulas: view.formulas } : {};
       return { ...rest, view: { kind: view.kind, [part]: view[part], ...formulas } };
@@ -328,13 +333,55 @@ export function withSimpleViews(
   };
 }
 
-/** A retelling teaches nothing: it keeps no words, typical mistakes, examples or tables. */
-export function retellingOnly(digest: Digest): Digest {
+/** The most words of a line of a retelling. */
+const MAX_LINE_WORDS = 6;
+
+/** Where a long line is split first: at a dash between spaces or after a punctuation mark. */
+const LINE_BREAK = /\s+[—–-]\s+|(?<=[.!?…;:,])\s+/;
+
+/** A text cut between words into lines of at most `MAX_LINE_WORDS` words. */
+function betweenWords(text: string): string[] {
+  const lines: string[] = [];
+  for (const token of text.trim().split(/\s+/)) {
+    const longer = lines.length ? `${lines.at(-1)} ${token}` : "";
+    if (longer && words(longer).length <= MAX_LINE_WORDS) lines[lines.length - 1] = longer;
+    else lines.push(token);
+  }
+  return lines;
+}
+
+/** A text as short lines: a long one is split at punctuation first and between words next. */
+function shortLines(text: string): string[] {
+  const long = words(text).length > MAX_LINE_WORDS;
+  return (long ? text.split(LINE_BREAK) : [text])
+    .flatMap(betweenWords)
+    .map((line) => line.replace(/[,;:]$/, ""))
+    .filter((line) => words(line).length);
+}
+
+/**
+ * A retelling teaches nothing: it keeps no words, typical mistakes, examples or tables. In a
+ * lesson with rule views, the text of a block is short lines, its only view, and there are no main
+ * phrases. A lesson whose instructions ask for no views keeps its text as the Tutor wrote it.
+ */
+export function retellingOnly(digest: Digest, views: boolean): Digest {
   return {
     ...digest,
-    blocks: digest.blocks.map(({ id, title, rules }) => ({ id, title, rules, examples: [] })),
+    blocks: digest.blocks.map(({ id, title, rules, view }) => {
+      if (!views) return { id, title, rules, examples: [] };
+      // The Tutor writes the lines in `rules`; lines it puts in a view are not lost.
+      const written = rules.length ? rules : (view?.lines ?? []);
+      return {
+        id,
+        title,
+        rules: [],
+        view: { kind: "lines", lines: written.flatMap(shortLines) },
+        examples: [],
+      };
+    }),
     mistakes: [],
     words: [],
+    ...(views ? { keyPhrases: [] } : {}),
   };
 }
 
@@ -376,6 +423,7 @@ export function digestText(digest: Digest): string {
   for (const item of digest.map) lines.push(`- ${item.title}`);
   for (const block of digest.blocks) {
     lines.push("", `## Блок «${block.title}»`, "", ...block.rules.flatMap((r) => [r, ""]));
+    for (const line of block.view?.lines ?? []) lines.push(`- ${line}`);
     const view = viewLines(block);
     if (view.length) lines.push(...view, "");
     for (const example of block.examples)

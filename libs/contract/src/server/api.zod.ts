@@ -107,7 +107,7 @@ export const MaterialsGetDigestResponse = zod.object({
 })))
 }).optional().describe('The table of a lesson written before the views.'),
   "view": zod.object({
-  "kind": zod.enum(['table', 'fork', 'formula', 'picture', 'scale', 'correction', 'simple']).describe('The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of\nthe rule; the app builds a `simple` table from the examples in place of a wrong view.'),
+  "kind": zod.enum(['table', 'fork', 'formula', 'picture', 'scale', 'correction', 'simple', 'lines']).describe('The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of\nthe rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`\nfor a retelling.'),
   "table": zod.object({
   "columns": zod.array(zod.string()).describe('Column headings, in Russian.'),
   "rows": zod.array(zod.array(zod.object({
@@ -149,7 +149,8 @@ export const MaterialsGetDigestResponse = zod.object({
   "changed": zod.boolean()
 }).describe('A part of a table cell or of a formula; `changed` marks the part that the rule is about.'))
 })
-}).describe('«Было → надо»: a common mistake and the right phrase.')).optional()
+}).describe('«Было → надо»: a common mistake and the right phrase.')).optional(),
+  "lines": zod.array(zod.string()).optional().describe('The short lines of a retelling, in Russian.')
 }).optional().describe('A rule as a view: its kind and the parts that the kind needs.'),
   "examples": zod.array(zod.object({
   "target": zod.string().describe('TargetText: text in the target language'),

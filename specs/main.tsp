@@ -887,7 +887,8 @@ model DigestExample {
 
 /**
  * The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of
- * the rule; the app builds a `simple` table from the examples in place of a wrong view.
+ * the rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`
+ * for a retelling.
  */
 union RuleViewKind {
   "table",
@@ -897,6 +898,7 @@ union RuleViewKind {
   "scale",
   "correction",
   "simple",
+  "lines",
 }
 
 /** One branch of a fork: when to take it, the form and a sentence with it. */
@@ -989,6 +991,9 @@ model RuleView {
   scale?: ScaleStep[];
 
   corrections?: RuleCorrection[];
+
+  /** The short lines of a retelling, in Russian. */
+  lines?: string[];
 }
 
 /** One rule of the Material. */
