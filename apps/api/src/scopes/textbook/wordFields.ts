@@ -125,7 +125,7 @@ const APOSTROPHES = /[’‘ʼ´`]/g;
 /** Lower case with one kind of apostrophe. */
 const lower = (s: string) => s.toLowerCase().replace(APOSTROPHES, "'");
 /** The words of a text in lower case without accents; an elided article is a word of its own. */
-const tokens = (s: string) =>
+const tokens = (s: string): string[] =>
   lower(s.normalize("NFD").replace(/\p{M}/gu, "")).match(/[\p{L}\p{N}]+/gu) ?? [];
 
 const isArticle = (article: string, rules: LanguageRules) =>
