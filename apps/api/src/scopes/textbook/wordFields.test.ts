@@ -89,6 +89,13 @@ describe("the article of a new word", () => {
   });
 });
 
+/** Lesson notes whose only rule has a view outside a table. */
+const scaleNotes = (form: string): Digest => {
+  const digest = notes({});
+  digest.blocks[0]!.view = { kind: "scale", scale: [{ form, caption: "всегда" }] };
+  return digest;
+};
+
 describe("the preposition of a new word", () => {
   const given = notes({
     rules: ["Говорят «disfruto *de* la playa», «disfrutar de» — наслаждаться."],
@@ -102,6 +109,7 @@ describe("the preposition of a new word", () => {
   it.each([
     ["the word list", notes({ words: ["soñar con"] }), "soñar", "con"],
     ["a table row", notes({ rows: [["soñar", "con"]] }), "soñar", "con"],
+    ["a form of a rule view", scaleNotes("soñar con"), "soñar", "con"],
     ["a form with a mark", notes({ rules: ["sue**ñ**o → soñ*amos* con"] }), "soñar", "con"],
     ["a reflexive verb", notes({ rules: ["me alegro de"] }), "alegrarse", "de"],
   ])("stays when %s gives it", (_, digest, word, wanted) => {

@@ -1366,7 +1366,7 @@ components:
           $ref: '#/components/schemas/TargetText'
         changed:
           type: boolean
-      description: A part of a table cell; `changed` marks the part of the stem that changes.
+      description: A part of a table cell or of a formula; `changed` marks the part that the rule is about.
     ChangeTask:
       type: object
       required:
@@ -1451,7 +1451,14 @@ components:
         maxEntryWords:
           type: integer
           format: int32
-          description: A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim.
+          description: A Textbook Entry (rule, view, table, examples, exceptions) may have at most this many words; about 150 is the aim.
+        maxCaptionWords:
+          type: integer
+          format: int32
+          description: |-
+            A Russian caption of a Digest or a Textbook sheet (a column heading, a table cell, a word note)
+            may have at most this many words. An edition with this check asks for rule views; an older one
+            does not.
       description: Code Checks of the Playbook (content/checks.yaml), validated by this model at generation.
     CompleteJobRequest:
       type: object
@@ -1658,9 +1665,13 @@ components:
           type: array
           items:
             type: string
-          description: Paragraphs of the rule.
+          description: Paragraphs of the rule. With a view, the lesson shows them behind «Почему?».
         table:
-          $ref: '#/components/schemas/DigestTable'
+          allOf:
+            - $ref: '#/components/schemas/DigestTable'
+          description: The table of a lesson written before the views.
+        view:
+          $ref: '#/components/schemas/RuleView'
         examples:
           type: array
           items:
@@ -1676,6 +1687,11 @@ components:
           $ref: '#/components/schemas/TargetText'
         translation:
           type: string
+        marked:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+          description: 'The point of the example: parts of `target`, letter for letter. The lesson marks them.'
       description: A pair «target language → translation».
     DigestMapItem:
       type: object
@@ -1731,6 +1747,20 @@ components:
           type: string
         note:
           type: string
+        group:
+          $ref: '#/components/schemas/DigestWordGroup'
+    DigestWordGroup:
+      type: object
+      required:
+        - verb
+      properties:
+        verb:
+          type: boolean
+          description: A verb stands under «Глаголы урока», a heading of the app.
+        topic:
+          type: string
+          description: The heading of the topic of a word that is not a verb, in Russian.
+      description: 'The group of a word of a new lesson: the verbs stand first, another word under its topic.'
     FindErrorTask:
       type: object
       required:
@@ -1782,6 +1812,21 @@ components:
       properties:
         message:
           type: string
+    ForkBranch:
+      type: object
+      required:
+        - label
+        - form
+        - example
+      properties:
+        label:
+          type: string
+          description: In Russian, e.g. «что есть».
+        form:
+          $ref: '#/components/schemas/TargetText'
+        example:
+          $ref: '#/components/schemas/TargetText'
+      description: 'One branch of a fork: when to take it, the form and a sentence with it.'
     FormTask:
       type: object
       required:
@@ -2284,6 +2329,21 @@ components:
           items:
             type: string
       description: '«Найди пары»: words and their translations in another order.'
+    PictureMark:
+      type: object
+      required:
+        - place
+        - form
+        - caption
+      properties:
+        place:
+          $ref: '#/components/schemas/PicturePlace'
+        form:
+          $ref: '#/components/schemas/TargetText'
+        caption:
+          type: string
+          description: In Russian.
+      description: One part of a picture of a place or a direction, with its words.
     PictureOption:
       type: object
       required:
@@ -2296,6 +2356,27 @@ components:
           type: string
           description: A signed link that reads the picture.
       description: One picture of «Выберите картинку». Nothing in it says which word it shows.
+    PicturePlace:
+      type: string
+      enum:
+        - 'on'
+        - above
+        - below
+        - inside
+        - left
+        - right
+        - near
+        - far
+        - between
+        - front
+        - behind
+        - opposite
+        - corner
+        - towards
+        - away
+      description: |-
+        What a picture draws: a dot at a place of a thing, or an arrow to a person or from one. The names
+        in Russian are in libs/formats/src/pictures.ts.
     PictureTask:
       type: object
       required:
@@ -2417,6 +2498,98 @@ components:
         picture:
           type: string
           description: '«Выберите картинку»: the id of the right picture.'
+    RuleCorrection:
+      type: object
+      required:
+        - wrong
+        - right
+      properties:
+        wrong:
+          $ref: '#/components/schemas/TargetText'
+        right:
+          $ref: '#/components/schemas/TableCell'
+      description: '«Было → надо»: a common mistake and the right phrase.'
+    RuleFork:
+      type: object
+      required:
+        - question
+        - branches
+      properties:
+        question:
+          type: string
+          description: 'In Russian: what the reader asks before the choice.'
+        branches:
+          type: array
+          items:
+            $ref: '#/components/schemas/ForkBranch'
+      description: A choice between forms.
+    RuleFormula:
+      type: object
+      required:
+        - parts
+      properties:
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/CellSegment'
+          description: In the order of the phrase; the page puts «+» between them.
+        result:
+          allOf:
+            - $ref: '#/components/schemas/TargetText'
+          description: What the parts make; the page puts it after «→».
+      description: 'How to build a phrase: «llevo + время», «-ar → -ado».'
+    RuleView:
+      type: object
+      required:
+        - kind
+      properties:
+        kind:
+          $ref: '#/components/schemas/RuleViewKind'
+        table:
+          allOf:
+            - $ref: '#/components/schemas/DigestTable'
+          description: Of a `table` or a `simple` view.
+        formulas:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleFormula'
+          description: Of a `formula` view; a `table` view may carry formulas too.
+        fork:
+          $ref: '#/components/schemas/RuleFork'
+        picture:
+          type: array
+          items:
+            $ref: '#/components/schemas/PictureMark'
+        scale:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScaleStep'
+          description: From the most to the least.
+        corrections:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleCorrection'
+        lines:
+          type: array
+          items:
+            type: string
+          description: The short lines of a retelling, in Russian.
+      description: 'A rule as a view: its kind and the parts that the kind needs.'
+    RuleViewKind:
+      type: string
+      enum:
+        - table
+        - fork
+        - formula
+        - picture
+        - scale
+        - correction
+        - simple
+        - lines
+      description: |-
+        The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of
+        the rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`
+        for a retelling.
     SaveStandardsRequest:
       type: object
       required:
@@ -2448,6 +2621,18 @@ components:
             type: string
           description: Template phrases for the code check; the API drops empty ones, lower-cases them and removes repeats.
       description: The text standards to save as the next revision.
+    ScaleStep:
+      type: object
+      required:
+        - form
+        - caption
+      properties:
+        form:
+          $ref: '#/components/schemas/TargetText'
+        caption:
+          type: string
+          description: In Russian.
+      description: One step of a scale of «how often» or «how much».
     SentenceTask:
       type: object
       required:
@@ -2916,13 +3101,19 @@ components:
           type: array
           items:
             type: string
+        view:
+          $ref: '#/components/schemas/RuleView'
         table:
           $ref: '#/components/schemas/DigestTable'
         examples:
           type: array
           items:
             $ref: '#/components/schemas/DigestExample'
-      description: createEntry(topic, title, rule, table?, examples).
+        exceptions:
+          type: array
+          items:
+            type: string
+      description: createEntry(topic, title, rule, view?, table?, examples, exceptions?).
     TextbookCreateTopic:
       type: object
       required:
@@ -3016,13 +3207,22 @@ components:
           type: array
           items:
             type: string
-          description: Paragraphs of the rule.
+          description: Paragraphs of the rule. A sheet with a view shows them behind «Почему?».
+        view:
+          allOf:
+            - $ref: '#/components/schemas/RuleView'
+          description: The scheme of the sheet, or its table. A sheet with no view is an old one.
         table:
           $ref: '#/components/schemas/DigestTable'
         examples:
           type: array
           items:
             $ref: '#/components/schemas/DigestExample'
+        exceptions:
+          type: array
+          items:
+            type: string
+          description: Short lines, only when the rule has exceptions.
         seeAlso:
           type: array
           items:
@@ -3131,13 +3331,19 @@ components:
           type: array
           items:
             type: string
+        view:
+          $ref: '#/components/schemas/RuleView'
         table:
           $ref: '#/components/schemas/DigestTable'
         examples:
           type: array
           items:
             $ref: '#/components/schemas/DigestExample'
-      description: 'updateEntry(entry, rule?, table?, examples?): only the given parts change.'
+        exceptions:
+          type: array
+          items:
+            type: string
+      description: 'updateEntry(entry, rule?, view?, table?, examples?, exceptions?): only the given parts change.'
     TextbookUpsertAngle:
       type: object
       required:

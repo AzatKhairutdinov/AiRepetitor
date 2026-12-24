@@ -1,4 +1,21 @@
-export { digestShape, digestText, runCodeChecks, tableLines } from "./digest.ts";
+export {
+  MAX_WHY_SENTENCES,
+  asksForViews,
+  digestShape,
+  digestText,
+  drawnView,
+  exceptionLines,
+  ruleTable,
+  runCodeChecks,
+  sheetLines,
+  simpleTable,
+  tableLines,
+  tooLong,
+  viewCaptions,
+  viewFaults,
+  viewForms,
+  viewLines,
+} from "./digest.ts";
 export { PROOF_THRESHOLD, type ProofText, proofText, quoteFound } from "./proof.ts";
 export { type Payer, SessionLimitReached, ask, fill, sourcesBlock } from "./context.ts";
 export {

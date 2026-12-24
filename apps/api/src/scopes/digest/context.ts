@@ -107,10 +107,13 @@ export const onlyMaterialRule = (language: string) =>
 
 /**
  * The rule of a retelling for the Tutor: the Source texts hold nothing about the language. It is
- * from the current Playbook, as `onlyMaterialRule`.
+ * from the edition of the lesson, which says how a retelling looks; from the current Playbook when
+ * that edition has no such file.
  */
-export const retellingRule = (language: string) =>
-  fill(embeddedPlaybook().file("content/templates/digest-retelling.md"), language);
+export function retellingRule(playbook: Playbook, language: string): string {
+  const path = "content/templates/digest-retelling.md";
+  return fill((playbook.has(path) ? playbook : embeddedPlaybook()).file(path), language);
+}
 
 /** A practice session that pays for calls, and the most tokens one of its answers gets. */
 interface SessionPayer {

@@ -868,7 +868,7 @@ model DigestMapItem {
   blockId: string;
 }
 
-/** A part of a table cell; `changed` marks the part of the stem that changes. */
+/** A part of a table cell or of a formula; `changed` marks the part that the rule is about. */
 model CellSegment {
   text: TargetText;
   changed: boolean;
@@ -889,6 +889,120 @@ model DigestTable {
 model DigestExample {
   target: TargetText;
   translation: string;
+
+  /** The point of the example: parts of `target`, letter for letter. The lesson marks them. */
+  marked?: TargetText[];
+}
+
+/**
+ * The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of
+ * the rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`
+ * for a retelling.
+ */
+union RuleViewKind {
+  "table",
+  "fork",
+  "formula",
+  "picture",
+  "scale",
+  "correction",
+  "simple",
+  "lines",
+}
+
+/** One branch of a fork: when to take it, the form and a sentence with it. */
+model ForkBranch {
+  /** In Russian, e.g. «что есть». */
+  label: string;
+
+  form: TargetText;
+
+  // The `target` of one of the examples of the rule, letter for letter.
+  example: TargetText;
+}
+
+/** A choice between forms. */
+model RuleFork {
+  /** In Russian: what the reader asks before the choice. */
+  question: string;
+
+  branches: ForkBranch[];
+}
+
+/** How to build a phrase: «llevo + время», «-ar → -ado». */
+model RuleFormula {
+  /** In the order of the phrase; the page puts «+» between them. */
+  parts: CellSegment[];
+
+  /** What the parts make; the page puts it after «→». */
+  result?: TargetText;
+}
+
+/**
+ * What a picture draws: a dot at a place of a thing, or an arrow to a person or from one. The names
+ * in Russian are in libs/formats/src/pictures.ts.
+ */
+union PicturePlace {
+  "on",
+  "above",
+  "below",
+  "inside",
+  "left",
+  "right",
+  "near",
+  "far",
+  "between",
+  "front",
+  "behind",
+  "opposite",
+  "corner",
+  "towards",
+  "away",
+}
+
+/** One part of a picture of a place or a direction, with its words. */
+model PictureMark {
+  place: PicturePlace;
+  form: TargetText;
+
+  /** In Russian. */
+  caption: string;
+}
+
+/** One step of a scale of «how often» or «how much». */
+model ScaleStep {
+  form: TargetText;
+
+  /** In Russian. */
+  caption: string;
+}
+
+/** «Было → надо»: a common mistake and the right phrase. */
+model RuleCorrection {
+  wrong: TargetText;
+  right: TableCell;
+}
+
+/** A rule as a view: its kind and the parts that the kind needs. */
+model RuleView {
+  kind: RuleViewKind;
+
+  /** Of a `table` or a `simple` view. */
+  table?: DigestTable;
+
+  /** Of a `formula` view; a `table` view may carry formulas too. */
+  formulas?: RuleFormula[];
+
+  fork?: RuleFork;
+  picture?: PictureMark[];
+
+  /** From the most to the least. */
+  scale?: ScaleStep[];
+
+  corrections?: RuleCorrection[];
+
+  /** The short lines of a retelling, in Russian. */
+  lines?: string[];
 }
 
 /** One rule of the Material. */
@@ -898,10 +1012,13 @@ model DigestBlock {
 
   title: string;
 
-  /** Paragraphs of the rule. */
+  /** Paragraphs of the rule. With a view, the lesson shows them behind «Почему?». */
   rules: string[];
 
+  /** The table of a lesson written before the views. */
   table?: DigestTable;
+
+  view?: RuleView;
   examples: DigestExample[];
 }
 
@@ -914,10 +1031,20 @@ model DigestMistake {
   note?: string;
 }
 
+/** The group of a word of a new lesson: the verbs stand first, another word under its topic. */
+model DigestWordGroup {
+  /** A verb stands under «Глаголы урока», a heading of the app. */
+  verb: boolean;
+
+  /** The heading of the topic of a word that is not a verb, in Russian. */
+  topic?: string;
+}
+
 model DigestWord {
   word: TargetText;
   translation: string;
   note?: string;
+  group?: DigestWordGroup;
 }
 
 /** The Digest of one Material, by the Template «Карта материала». */
@@ -975,11 +1102,18 @@ model TextbookEntry {
   id: string;
   title: string;
 
-  /** Paragraphs of the rule. */
+  /** Paragraphs of the rule. A sheet with a view shows them behind «Почему?». */
   rule: string[];
+
+  /** The scheme of the sheet, or its table. A sheet with no view is an old one. */
+  view?: RuleView;
 
   table?: DigestTable;
   examples: DigestExample[];
+
+  /** Short lines, only when the rule has exceptions. */
+  exceptions?: string[];
+
   seeAlso: TextbookEntryRef[];
   angles: TextbookAngle[];
 }
@@ -1081,7 +1215,7 @@ model TextbookCreateTopic {
   title: string;
 }
 
-/** createEntry(topic, title, rule, table?, examples). */
+/** createEntry(topic, title, rule, view?, table?, examples, exceptions?). */
 model TextbookCreateEntry {
   ref: string;
 
@@ -1090,16 +1224,20 @@ model TextbookCreateEntry {
 
   title: string;
   rule: string[];
+  view?: RuleView;
   table?: DigestTable;
   examples: DigestExample[];
+  exceptions?: string[];
 }
 
-/** updateEntry(entry, rule?, table?, examples?): only the given parts change. */
+/** updateEntry(entry, rule?, view?, table?, examples?, exceptions?): only the given parts change. */
 model TextbookUpdateEntry {
   entry: string;
   rule?: string[];
+  view?: RuleView;
   table?: DigestTable;
   examples?: DigestExample[];
+  exceptions?: string[];
 }
 
 /** upsertAngle(entry, heading, text): the Angle of this Material, added or replaced. */
@@ -1304,8 +1442,15 @@ model CodeChecks {
   /** Template phrases (content/standards.json); Russian text only, checked like forbiddenWords but never put in a prompt. */
   stopWords: string[];
 
-  /** A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim. */
+  /** A Textbook Entry (rule, view, table, examples, exceptions) may have at most this many words; about 150 is the aim. */
   maxEntryWords: int32;
+
+  /**
+   * A Russian caption of a Digest or a Textbook sheet (a column heading, a table cell, a word note)
+   * may have at most this many words. An edition with this check asks for rule views; an older one
+   * does not.
+   */
+  maxCaptionWords?: int32;
 }
 
 /** The Code Checks of the Playbook edition this API was built with. */

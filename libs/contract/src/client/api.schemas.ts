@@ -124,7 +124,7 @@ export interface BadRequestError {
 }
 
 /**
- * A part of a table cell; `changed` marks the part of the stem that changes.
+ * A part of a table cell or of a formula; `changed` marks the part that the rule is about.
  */
 export interface CellSegment {
   text: TargetText;
@@ -195,8 +195,14 @@ export interface CodeChecks {
   forbiddenWords: string[];
   /** Template phrases (content/standards.json); Russian text only, checked like forbiddenWords but never put in a prompt. */
   stopWords: string[];
-  /** A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim. */
+  /** A Textbook Entry (rule, view, table, examples, exceptions) may have at most this many words; about 150 is the aim. */
   maxEntryWords: number;
+  /**
+     * A Russian caption of a Digest or a Textbook sheet (a column heading, a table cell, a word note)
+     * may have at most this many words. An edition with this check asks for rule views; an older one
+     * does not.
+     */
+  maxCaptionWords?: number;
 }
 
 export type JobOutcome = typeof JobOutcome[keyof typeof JobOutcome];
@@ -447,11 +453,131 @@ export interface DigestTable {
 }
 
 /**
+ * The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of
+ * the rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`
+ * for a retelling.
+ */
+export type RuleViewKind = typeof RuleViewKind[keyof typeof RuleViewKind];
+
+
+export const RuleViewKind = {
+  table: 'table',
+  fork: 'fork',
+  formula: 'formula',
+  picture: 'picture',
+  scale: 'scale',
+  correction: 'correction',
+  simple: 'simple',
+  lines: 'lines',
+} as const;
+
+/**
+ * How to build a phrase: «llevo + время», «-ar → -ado».
+ */
+export interface RuleFormula {
+  /** In the order of the phrase; the page puts «+» between them. */
+  parts: CellSegment[];
+  /** What the parts make; the page puts it after «→». */
+  result?: TargetText;
+}
+
+/**
+ * One branch of a fork: when to take it, the form and a sentence with it.
+ */
+export interface ForkBranch {
+  /** In Russian, e.g. «что есть». */
+  label: string;
+  form: TargetText;
+  example: TargetText;
+}
+
+/**
+ * A choice between forms.
+ */
+export interface RuleFork {
+  /** In Russian: what the reader asks before the choice. */
+  question: string;
+  branches: ForkBranch[];
+}
+
+/**
+ * What a picture draws: a dot at a place of a thing, or an arrow to a person or from one. The names
+ * in Russian are in libs/formats/src/pictures.ts.
+ */
+export type PicturePlace = typeof PicturePlace[keyof typeof PicturePlace];
+
+
+export const PicturePlace = {
+  on: 'on',
+  above: 'above',
+  below: 'below',
+  inside: 'inside',
+  left: 'left',
+  right: 'right',
+  near: 'near',
+  far: 'far',
+  between: 'between',
+  front: 'front',
+  behind: 'behind',
+  opposite: 'opposite',
+  corner: 'corner',
+  towards: 'towards',
+  away: 'away',
+} as const;
+
+/**
+ * One part of a picture of a place or a direction, with its words.
+ */
+export interface PictureMark {
+  place: PicturePlace;
+  form: TargetText;
+  /** In Russian. */
+  caption: string;
+}
+
+/**
+ * One step of a scale of «how often» or «how much».
+ */
+export interface ScaleStep {
+  form: TargetText;
+  /** In Russian. */
+  caption: string;
+}
+
+/**
+ * «Было → надо»: a common mistake and the right phrase.
+ */
+export interface RuleCorrection {
+  wrong: TargetText;
+  right: TableCell;
+}
+
+/**
+ * A rule as a view: its kind and the parts that the kind needs.
+ */
+export interface RuleView {
+  kind: RuleViewKind;
+  /** Of a `table` or a `simple` view. */
+  table?: DigestTable;
+  /** Of a `formula` view; a `table` view may carry formulas too. */
+  formulas?: RuleFormula[];
+  fork?: RuleFork;
+  picture?: PictureMark[];
+  /** From the most to the least. */
+  scale?: ScaleStep[];
+  corrections?: RuleCorrection[];
+  /** The short lines of a retelling, in Russian. */
+  lines?: string[];
+}
+
+/**
  * A pair «target language → translation».
  */
 export interface DigestExample {
   target: TargetText;
   translation: string;
+  /** The point of the example: parts of `target`, letter for letter. The lesson marks them. */
+  marked?: TargetText[];
 }
 
 /**
@@ -461,9 +587,11 @@ export interface DigestBlock {
   /** Short id the map refers to, e.g. `b1`. */
   id: string;
   title: string;
-  /** Paragraphs of the rule. */
+  /** Paragraphs of the rule. With a view, the lesson shows them behind «Почему?». */
   rules: string[];
+  /** The table of a lesson written before the views. */
   table?: DigestTable;
+  view?: RuleView;
   examples: DigestExample[];
 }
 
@@ -477,10 +605,21 @@ export interface DigestMistake {
   note?: string;
 }
 
+/**
+ * The group of a word of a new lesson: the verbs stand first, another word under its topic.
+ */
+export interface DigestWordGroup {
+  /** A verb stands under «Глаголы урока», a heading of the app. */
+  verb: boolean;
+  /** The heading of the topic of a word that is not a verb, in Russian. */
+  topic?: string;
+}
+
 export interface DigestWord {
   word: TargetText;
   translation: string;
   note?: string;
+  group?: DigestWordGroup;
 }
 
 /**
@@ -1180,10 +1319,14 @@ export interface TextbookAngle {
 export interface TextbookEntry {
   id: string;
   title: string;
-  /** Paragraphs of the rule. */
+  /** Paragraphs of the rule. A sheet with a view shows them behind «Почему?». */
   rule: string[];
+  /** The scheme of the sheet, or its table. A sheet with no view is an old one. */
+  view?: RuleView;
   table?: DigestTable;
   examples: DigestExample[];
+  /** Short lines, only when the rule has exceptions. */
+  exceptions?: string[];
   seeAlso: TextbookEntryRef[];
   angles: TextbookAngle[];
 }
@@ -1206,7 +1349,7 @@ export interface Textbook {
 }
 
 /**
- * createEntry(topic, title, rule, table?, examples).
+ * createEntry(topic, title, rule, view?, table?, examples, exceptions?).
  */
 export interface TextbookCreateEntry {
   ref: string;
@@ -1214,8 +1357,10 @@ export interface TextbookCreateEntry {
   topic: string;
   title: string;
   rule: string[];
+  view?: RuleView;
   table?: DigestTable;
   examples: DigestExample[];
+  exceptions?: string[];
 }
 
 /**
@@ -1241,13 +1386,15 @@ export interface TextbookDictionaryWord {
 }
 
 /**
- * updateEntry(entry, rule?, table?, examples?): only the given parts change.
+ * updateEntry(entry, rule?, view?, table?, examples?, exceptions?): only the given parts change.
  */
 export interface TextbookUpdateEntry {
   entry: string;
   rule?: string[];
+  view?: RuleView;
   table?: DigestTable;
   examples?: DigestExample[];
+  exceptions?: string[];
 }
 
 /**

@@ -18,8 +18,9 @@ import {
   type Payer,
   ask,
   askStructured,
+  exceptionLines,
   fill,
-  tableLines,
+  sheetLines,
 } from "../digest/index.ts";
 import { type Playbook, currentEdition, loadPlaybook, standardsFor } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
@@ -84,9 +85,22 @@ export async function sha256Hex(value: unknown): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** What a task is written from. A rule that changes gets new tasks. */
-const sourceHash = ({ title, rule, table, examples }: TextbookRule, language: string) =>
-  sha256Hex([language, title, rule, table ?? null, examples]);
+/**
+ * What a task is written from. A rule that changes gets new tasks. A sheet with no view keeps the
+ * hash it had before the views, so its saved tasks stay.
+ */
+export const sourceHash = (
+  { title, rule, view, table, examples, exceptions }: TextbookRule,
+  language: string,
+) =>
+  sha256Hex([
+    language,
+    title,
+    rule,
+    table ?? null,
+    examples,
+    ...(view ? [view, exceptions ?? null] : []),
+  ]);
 
 /** The stored tasks of these rules that fit what each rule says now and the current instructions. */
 export async function storedRuleTasks(
@@ -126,9 +140,10 @@ const ruleText = (r: TextbookRule, number: number) =>
   [
     `## Пункт ${number}. ${r.title} (тема «${r.topic}»)`,
     ...r.rule.map((line) => `- ${line}`),
-    ...(r.table ? tableLines(r.table) : []),
+    ...sheetLines(r),
     ...(r.examples.length > 0 ? ["Примеры:"] : []),
     ...r.examples.map((e) => `- ${e.target} — ${e.translation}`),
+    ...exceptionLines(r.exceptions),
   ].join("\n");
 
 const rulesBlock = (rules: readonly TextbookRule[]) =>

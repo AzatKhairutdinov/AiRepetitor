@@ -269,8 +269,12 @@ function readStoredEdition(row: StoredEdition): {
   files: Record<string, string>;
   checks: CodeChecks;
 } {
-  // Editions stored before Code Checks existed have none: check them by today's rules.
-  const checks: CodeChecks = JSON.parse(row.checks) ?? PLAYBOOK_CHECKS;
+  // Editions stored before Code Checks existed have none: check them by today's rules, but their
+  // instructions ask for no rule views.
+  const checks: CodeChecks = JSON.parse(row.checks) ?? {
+    ...PLAYBOOK_CHECKS,
+    maxCaptionWords: undefined,
+  };
   // Editions stored before stop words existed have none: they catch nothing.
   return { files: JSON.parse(row.files), checks: { ...checks, stopWords: checks.stopWords ?? [] } };
 }
