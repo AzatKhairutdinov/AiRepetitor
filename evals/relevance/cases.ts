@@ -78,7 +78,7 @@ Bluetooth: Вкл.
 
 Ich heiße Anna und wohne in Hamburg. Ich stehe um sieben Uhr auf und trinke einen Kaffee.
 
-## Übung 1. Ergänzen Sie die Sätze
+## Übung 1. Ergänze die Sätze
 
 1. Ich ___ (aufstehen) um sieben Uhr.
 2. Mein Bruder ___ (arbeiten) im Krankenhaus.`,
