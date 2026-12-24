@@ -26,7 +26,7 @@ describe("the instructions of the word step", () => {
     const { system, user } = wordsPrompt("es", digest(), [
       { fileName: "urok.pdf", text: "Pido pan." },
     ]);
-    expect(system).toContain("ser, estar, haber");
+    expect(system).toContain("estar, haber, tener");
     expect(system).not.toContain("{{");
     expect(user).toContain("# Конспект материала");
     expect(user).toContain("Pido pan.");
@@ -42,7 +42,7 @@ describe("the instructions of the word step", () => {
 
 describe("the simplest verbs", () => {
   it.each([
-    ["es", "ser"],
+    ["es", "estar"],
     ["es", "Tener"],
     ["en", "to be"],
     ["sr", "бити"],
@@ -63,7 +63,7 @@ describe("the simplest verbs", () => {
 
 describe("digestWords", () => {
   it("gives the words of the «Конспект» with their article, each once", () => {
-    const listed = [word("la me*s*a"), word("mesa"), word("tener que"), word("ser"), word(" ")];
+    const listed = [word("la me*s*a"), word("mesa"), word("tener que"), word("estar"), word(" ")];
     expect(digestWords(digest(listed), "es")).toEqual([
       { word: "mesa", article: "la", translation: "перевод" },
       { word: "tener que", translation: "перевод" },
