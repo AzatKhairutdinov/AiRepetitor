@@ -53,6 +53,8 @@ import {
   reviseDraft,
   saveDigest,
   writeDraft,
+  clearSkipMarks,
+  judgeFiles,
 } from "../digest/index.ts";
 import {
   applyEditStep,
@@ -446,6 +448,13 @@ export async function runProcessing(
       actions: {
         enqueueExtraction: {
           step: (c) => enqueueExtraction(env, materialId, mp(c).awaiting),
+        },
+        judgeFiles: { step: () => judgeFiles(env, materialId) },
+        clearSkipMarks: {
+          step: async () => {
+            await clearSkipMarks(env, materialId);
+            return { type: "SKIPS_CLEARED" };
+          },
         },
         writeDigest: {
           flow: async (c, key) => {

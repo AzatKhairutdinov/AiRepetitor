@@ -47,15 +47,16 @@ const WORKER_PROTOCOL = "4";
 const BODY = "Lección 1. Hablé.";
 const BODY_BYTES = new TextEncoder().encode(BODY).byteLength;
 /** A PUT to a signed storage link; the storage route wants the length. */
-const putInit = (headers: Record<string, string>): RequestInit => ({
+const putInit = (headers: Record<string, string>, body = BODY): RequestInit => ({
   method: "PUT",
-  headers: { ...headers, "content-length": String(BODY_BYTES) },
-  body: BODY,
+  headers: { ...headers, "content-length": String(new TextEncoder().encode(body).byteLength) },
+  body,
 });
 
 // --- Fake model provider -----------------------------------------------------------------------
 
 type Role =
+  | "relevance"
   | "digest"
   | "revise"
   | "reviewDigest"
@@ -70,6 +71,7 @@ type Role =
 
 /** The first line of each Playbook instruction tells the roles apart. */
 const ROLE_BY_HEADING: Record<string, Role> = {
+  "# Репетитор: проверка файла": "relevance",
   "# Репетитор: Конспект": "digest",
   "# Репетитор: правка Конспекта": "revise",
   "# Методист: проверка Конспекта": "reviewDigest",
@@ -184,7 +186,11 @@ const DESCRIPTION = { text: "Está en la cama.", translation: "Это лежит
 const numbered = (request: string, kind: string) =>
   [...request.matchAll(new RegExp(`^## ${kind} (\\d+)$`, "gm"))].map((m) => Number(m[1]));
 
+/** The answer of the check of a file. */
+const verdict = (value: "fits" | "doesNotFit" | "unsure") => JSON.stringify({ verdict: value });
+
 const DEFAULTS: Record<Role, (user: string) => Reply> = {
+  relevance: () => verdict("fits"),
   digest: () => digest(),
   revise: () => digest(),
   reviewDigest: () => PASSED,
@@ -681,15 +687,17 @@ async function claim(): Promise<Job | null> {
   return (await res.json()) as Job;
 }
 
-/** Reports a job: `"success"` uploads the text first, any other string is the failure reason. */
+/** Reports a job: `"success"` uploads `text` first, any other string is the failure reason. */
 async function complete(
   job: Job,
   outcome: "success" | string,
   usage?: { model: string; inputTokens: number; outputTokens: number }[],
+  text?: string,
 ) {
   const { attempt } = job;
   if (outcome === "success") {
-    const put = await app.request(pathOf(job.writeText.url), putInit(job.writeText.headers), env);
+    const init = putInit(job.writeText.headers, text);
+    const put = await app.request(pathOf(job.writeText.url), init, env);
     expect(put.status).toBeLessThan(300);
   }
   return workerCall(
@@ -700,10 +708,14 @@ async function complete(
   );
 }
 
-/** Takes every queued job; files named in `failing` fail with that reason. */
-async function work(failing: Record<string, string> = {}) {
+/**
+ * Takes every queued job; files named in `failing` fail with that reason, and files named in
+ * `texts` get that text.
+ */
+async function work(failing: Record<string, string> = {}, texts: Record<string, string> = {}) {
   for (let job = await claim(); job; job = await claim()) {
-    const res = await complete(job, failing[job.fileName] ?? "success");
+    const outcome = failing[job.fileName] ?? "success";
+    const res = await complete(job, outcome, undefined, texts[job.fileName]);
     expect(res.status).toBe(204);
     await workflows.settle();
   }
@@ -724,6 +736,129 @@ describe("Профили", () => {
     const again = await learner.call("/profiles", post({ language: "es" }));
     expect(again.status).toBe(409);
     expect((await learner.json("/profiles")).items).toHaveLength(1);
+  });
+});
+
+describe("Проверка файлов", () => {
+  /** A file of sums: the fake judge answers by the text it gets. */
+  const BILL = "Вода 120, свет 240, итого 360.";
+  const judgeByText = () => {
+    models.answers.relevance = (user) => verdict(user.includes("итого") ? "doesNotFit" : "fits");
+  };
+  const marksOf = async (materialId: string) =>
+    (
+      await plainDb
+        .prepare(
+          "SELECT file_name AS file, relevance, status FROM source WHERE material_id = ? ORDER BY position",
+        )
+        .bind(materialId)
+        .all()
+    ).results;
+  const skippedLines = async (learner: Learner, materialId: string) =>
+    (await chatOf(learner, materialId)).filter((t) => t.startsWith("Пропущен файл"));
+  const requestOf = (role: Role) => models.requests.find((r) => r.role === role)!.user;
+
+  it.each([
+    ["es", "в нём нет ничего по испанскому"],
+    ["sr", "в нём нет ничего по сербскому"],
+  ])(
+    "writes the Digest without a file that does not fit, and names it in the Chat (%s)",
+    async (language, reason) => {
+      judgeByText();
+      const learner = await signUp();
+      const profileId = await profileOf(learner, language);
+      const materialId = await upload(learner, profileId, ["lesson.txt", "bill.txt"]);
+      await work({}, { "bill.txt": BILL });
+
+      expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+      expect(await marksOf(materialId)).toEqual([
+        { file: "lesson.txt", relevance: "fits", status: "extracted" },
+        { file: "bill.txt", relevance: "skipped", status: "extracted" },
+      ]);
+      for (const role of ["digest", "reviewDigest"] as const) {
+        expect(requestOf(role)).toContain("### lesson.txt");
+        expect(requestOf(role)).not.toContain("bill.txt");
+      }
+      expect(await skippedLines(learner, materialId)).toEqual([
+        `Пропущен файл bill.txt: ${reason}`,
+      ]);
+      expect(models.calls.filter((r) => r === "relevance")).toHaveLength(2);
+    },
+  );
+
+  it.each([
+    ["is not sure", verdict("unsure")],
+    ["does not answer", "DOWN"],
+    ["answers outside the schema", "Это счёт."],
+  ])("analyses a file when the judge %s", async (_, reply) => {
+    models.queued.relevance = [reply];
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    expect(await marksOf(materialId)).toMatchObject([{ relevance: "fits" }]);
+    expect(requestOf("digest")).toContain("### lesson.txt");
+    expect(await skippedLines(learner, materialId)).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
+  it("analyses all files and skips none when no file fits", async () => {
+    models.answers.relevance = () => verdict("doesNotFit");
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["one.txt", "two.txt"]);
+    await work();
+
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    expect(await marksOf(materialId)).toMatchObject([{ relevance: null }, { relevance: null }]);
+    expect(requestOf("digest")).toContain("### one.txt");
+    expect(requestOf("digest")).toContain("### two.txt");
+    expect(await skippedLines(learner, materialId)).toEqual([]);
+  });
+
+  it("goes on after a restart during the check, without a second check of a judged file", async () => {
+    judgeByText();
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["bill.txt", "lesson.txt"]);
+    (await workflows.get(`material-${materialId}`)).kill();
+    await work({}, { "bill.txt": BILL });
+    const sourceIds = (await materialOf(learner, materialId)).sources.map(
+      (s: { id: string }) => s.id,
+    );
+    // The check had judged the first file when the app stopped.
+    await plainDb
+      .prepare("UPDATE source SET relevance = 'skipped' WHERE id = ?")
+      .bind(sourceIds[0])
+      .run();
+    const snapshot = {
+      value: "relevance",
+      status: "active",
+      context: {
+        awaiting: [],
+        extracted: sourceIds,
+        failed: [],
+        revisionRounds: 1,
+        failure: null,
+        failedAt: null,
+        textbook: null,
+        autoRetries: 0,
+      },
+    };
+    await plainDb
+      .prepare("UPDATE material_flow SET snapshot = ? WHERE material_id = ?")
+      .bind(JSON.stringify(snapshot), materialId)
+      .run();
+
+    await recoverProcessing(env);
+    await workflows.settle();
+
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    expect(models.calls.filter((r) => r === "relevance")).toHaveLength(1);
+    expect(requestOf("digest")).not.toContain("bill.txt");
+    expect(await skippedLines(learner, materialId)).toEqual([
+      "Пропущен файл bill.txt: в нём нет ничего по испанскому",
+    ]);
   });
 });
 
@@ -2256,7 +2391,7 @@ describe("Перезапуск приложения", () => {
       });
       expect(await claim()).toBeNull();
       expect(await upgradesOf(materialId)).toEqual([
-        { fromState: null, toState: "digest", event: `UPGRADED_FROM_V${OLD_VERSION}` },
+        { fromState: null, toState: "relevance", event: `UPGRADED_FROM_V${OLD_VERSION}` },
       ]);
       const flow = await flowOf(materialId);
       expect(flow).toMatchObject({ version: MATERIAL_PROCESSING_VERSION });
@@ -3003,6 +3138,7 @@ describe("Учебник", () => {
     expect(cost.calls).toHaveLength(models.calls.length);
     expect(cost.calls.map((c) => `${c.role}:${c.step}`).sort()).toEqual(
       [
+        "tutor:relevance",
         "tutor:digest",
         "methodologist:reviewDigest",
         "tutor:textbookEdit",

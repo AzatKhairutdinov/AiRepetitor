@@ -611,6 +611,7 @@ export type ModelStep = typeof ModelStep[keyof typeof ModelStep];
 export const ModelStep = {
   split: 'split',
   reviewSplit: 'reviewSplit',
+  relevance: 'relevance',
   digest: 'digest',
   update: 'update',
   revise: 'revise',

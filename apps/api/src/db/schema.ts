@@ -82,6 +82,11 @@ export const source = sqliteTable("source", {
   durationSeconds: real("duration_seconds"),
   status: text("status").notNull(),
   errorReason: text("error_reason"),
+  /**
+   * The check of the read file: «fits» or «skipped» (nothing about the language, so the Digest
+   * leaves it out). Empty while it is not judged.
+   */
+  relevance: text("relevance", { enum: ["fits", "skipped"] }),
   /** R2 key of the original file. */
   originalKey: text("original_key").notNull(),
   /** Set when the expiry removed the original; the Source can no longer be extracted again. */

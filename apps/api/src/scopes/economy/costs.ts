@@ -15,6 +15,7 @@ import { costMicroUsd, tokenPrice } from "./prices.ts";
 
 /** Who calls the model in each step. */
 const STEP_ROLE: Readonly<Record<ModelStep, ModelRole>> = {
+  relevance: "tutor",
   split: "tutor",
   reviewSplit: "methodologist",
   digest: "tutor",
