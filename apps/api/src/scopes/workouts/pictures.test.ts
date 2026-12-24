@@ -91,7 +91,10 @@ function checked(body: {
   const shown = atob(image_url.url.split(",")[1]!);
   const { meaning } = [CAT, BANK, BENCH].find((m) => shown.startsWith(m.sentence))!;
   const sees = models.sees(meaning);
-  const choice = parseInt(text.split("\n").find((line) => line.endsWith(`. ${meaning}`))!, 10);
+  const choice = parseInt(
+    text.split("\n").find((line) => line.endsWith(`. ${meaning}`))!,
+    10,
+  );
   return chatAnswer({ choice: sees.shown ? choice : 0, letters: sees.letters }, 500, 20);
 }
 
