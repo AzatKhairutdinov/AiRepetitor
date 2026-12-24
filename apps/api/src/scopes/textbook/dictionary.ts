@@ -1,9 +1,11 @@
 // The Dictionary of a Profile: Topics → words, one record for a word. Reading it for the Learner,
 // and what a Textbook edit does with it: the Code Checks of its words, their text for the models and
 // the statements that add them and forget a deleted Material. Which Materials gave a word is not
-// shown to the Learner. It also moves the old word Topics of the Textbook into the Dictionary.
+// shown to the Learner. It also has two jobs done once on stored data: they move the old word Topics
+// of the Textbook into the Dictionary, and remove the wrong fields of words saved before the rules.
 import type { WorkflowStep } from "cloudflare:workers";
 import { and, asc, eq, inArray, notExists } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
 import type {
@@ -22,6 +24,7 @@ import {
   material,
   materialDigest,
   profile,
+  setting,
   textbookAngle,
   textbookEntry,
   textbookEntrySource,
@@ -574,4 +577,139 @@ export async function convertOldVocabulary(
         console.error("Could not move an old word Topic into the Dictionary", id, error);
       }
     });
+}
+
+// --- The words saved before the rules of their fields (ADR 0029) --------------------------------
+
+/** The row of `setting` that says the saved words are clean. */
+const CLEANED_KEY = "savedWordFieldsCleaned";
+/** Words of one Profile that one durable step cleans. */
+const CLEAN_BATCH = 20;
+
+/** The statements that drop the help of a word written from a field it lost. */
+type ForgetHelp = (
+  d: DrizzleD1Database,
+  wordId: string,
+  lost: { article: boolean; example: string | null },
+) => BatchItem<"sqlite">[];
+
+const isCleaned = async (d: DrizzleD1Database) =>
+  (await d.select().from(setting).where(eq(setting.key, CLEANED_KEY))).length > 0;
+
+export async function hasUncleanedWords(env: Env): Promise<boolean> {
+  const d = drizzle(env.DB);
+  if (await isCleaned(d)) return false;
+  return (await d.select({ id: dictionaryWord.id }).from(dictionaryWord).limit(1)).length > 0;
+}
+
+/** The ids of all words in batches of one Profile each. Null when the words are clean. */
+async function wordsToClean(env: Env): Promise<string[][] | null> {
+  const d = drizzle(env.DB);
+  if (await isCleaned(d)) return null;
+  const rows = await d
+    .select({ id: dictionaryWord.id, profileId: dictionaryWord.profileId })
+    .from(dictionaryWord)
+    .orderBy(asc(dictionaryWord.profileId), asc(dictionaryWord.id));
+  const batches: (typeof rows)[] = [];
+  for (const row of rows) {
+    const last = batches.at(-1);
+    if (last && last.length < CLEAN_BATCH && last[0]!.profileId === row.profileId) last.push(row);
+    else batches.push([row]);
+  }
+  return batches.map((batch) => batch.map((row) => row.id));
+}
+
+/**
+ * Empties the wrong fields of these words, by the Digests of their Materials, in one D1 batch. A
+ * field is emptied only while it has the value that was read. The row stays, so its training
+ * progress stays too.
+ */
+async function cleanSavedBatch(env: Env, ids: string[], forgetHelp: ForgetHelp): Promise<void> {
+  const d = drizzle(env.DB);
+  const ofWords = inArray(dictionaryWordSource.wordId, ids);
+  const materialIds = d
+    .select({ id: dictionaryWordSource.materialId })
+    .from(dictionaryWordSource)
+    .where(ofWords);
+  const [rows, sources, stored] = await d.batch([
+    d
+      .select({
+        id: dictionaryWord.id,
+        language: profile.language,
+        word: dictionaryWord.word,
+        translation: dictionaryWord.translation,
+        article: dictionaryWord.article,
+        preposition: dictionaryWord.preposition,
+        example: dictionaryWord.example,
+      })
+      .from(dictionaryWord)
+      .innerJoin(profile, eq(profile.id, dictionaryWord.profileId))
+      .where(inArray(dictionaryWord.id, ids)),
+    d.select().from(dictionaryWordSource).where(ofWords),
+    d
+      .select({ materialId: materialDigest.materialId, digest: materialDigest.digest })
+      .from(materialDigest)
+      .where(inArray(materialDigest.materialId, materialIds)),
+  ]);
+  const digests = new Map(stored.map((r) => [r.materialId, JSON.parse(r.digest) as Digest]));
+
+  const statements = rows.flatMap(({ id, language, ...row }) => {
+    const cleaned = cleanWord(
+      {
+        word: row.word,
+        translation: row.translation,
+        article: row.article ?? undefined,
+        preposition: row.preposition ?? undefined,
+        example: row.example ?? undefined,
+      },
+      language as LanguageCode,
+      sources.filter((s) => s.wordId === id).flatMap((s) => digests.get(s.materialId) ?? []),
+    );
+    const lost = (["article", "preposition", "example"] as const).filter(
+      (field) => row[field] !== null && cleaned[field] === undefined,
+    );
+    return [
+      ...lost.map((field) =>
+        d
+          .update(dictionaryWord)
+          .set({ [field]: null })
+          .where(and(eq(dictionaryWord.id, id), eq(dictionaryWord[field], row[field]!))),
+      ),
+      ...forgetHelp(d, id, {
+        article: lost.includes("article"),
+        example: lost.includes("example") ? row.example : null,
+      }),
+    ];
+  });
+  const [first, ...rest] = statements;
+  if (first) await d.batch([first, ...rest]);
+}
+
+/**
+ * Removes the wrong article, preposition and example of every saved word, one durable step for each
+ * batch, with no model call. A failed batch does not stop the others. The job is marked done only
+ * when every batch passed, so after a failure a later run does it again.
+ */
+export async function cleanSavedWords(
+  env: Env,
+  step: Pick<WorkflowStep, "do">,
+  forgetHelp: ForgetHelp,
+): Promise<void> {
+  const batches = await step.do("saved words to clean", () => wordsToClean(env));
+  if (!batches) return;
+  let failed = false;
+  for (const ids of batches)
+    try {
+      await step.do(`fields of saved words ${ids[0]}`, () => cleanSavedBatch(env, ids, forgetHelp));
+    } catch (error) {
+      console.error("Could not clean the fields of saved words", ids, error);
+      failed = true;
+    }
+  if (failed) return;
+  await step.do("saved words are clean", async () => {
+    await drizzle(env.DB)
+      .insert(setting)
+      .values({ key: CLEANED_KEY, value: "true" })
+      .onConflictDoNothing();
+  });
 }

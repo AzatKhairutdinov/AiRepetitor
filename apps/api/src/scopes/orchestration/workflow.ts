@@ -3,8 +3,8 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import type { Env, ProcessingParams } from "../../shared/env.ts";
 import { markOldLessons } from "../digest/index.ts";
-import { convertOldVocabulary } from "../textbook/index.ts";
-import { writeWordHelp } from "../workouts/index.ts";
+import { cleanSavedWords, convertOldVocabulary } from "../textbook/index.ts";
+import { forgetHelpStatements, writeWordHelp } from "../workouts/index.ts";
 import { runProcessing } from "./run.ts";
 
 export class MaterialProcessing extends WorkflowEntrypoint<Env, ProcessingParams> {
@@ -23,6 +23,8 @@ export class OneTimeJobs extends WorkflowEntrypoint<Env> {
   override async run(_event: WorkflowEvent<unknown>, step: WorkflowStep) {
     await markOldLessons(this.env, step);
     await convertOldVocabulary(this.env, step);
+    // Before the help: a word that loses a field gets its texts again in the same run.
+    await cleanSavedWords(this.env, step, forgetHelpStatements);
     // After the move: the moved words get their help in the same run.
     await writeWordHelp(this.env, step);
   }

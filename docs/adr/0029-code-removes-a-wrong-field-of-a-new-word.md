@@ -29,4 +29,6 @@ A model sometimes writes a wrong field for a word of «Словарь»: an arti
 - The rules are simple and can remove a correct field. A verb that changes its stem loses its example: «Sueño con Roma» for «soñar».
 - The move of an old Topic reads the lesson notes only. A preposition that only the Topic gives is removed.
 - A correct preposition that the lesson gives only in an example is removed.
-- Words that are already saved do not change.
+- The words saved before the rules are fixed once, by a one-time job (below).
+
+**The saved words.** The job applies the same rules to every saved word, with the lesson notes of the Materials that gave it, and calls no model. It empties only a wrong field and keeps the row, so the training progress stays. A saved word has no part of speech, so the article list alone decides its article: a real article on a saved verb stays. The job deletes the description of a word that lost its article and the question about a removed example, and the job of the help writes texts again. A row of the `setting` table marks the job done. A run with a failed batch leaves no mark, and a later run does the job again.
