@@ -41,6 +41,7 @@ import {
 import app from "../../index.ts";
 import type { Env } from "../../shared/env.ts";
 import { TRAINER_NO_JUDGEMENT, TRAINER_NO_RULE_TASKS } from "../../shared/reasons.ts";
+import { UNSORTED_TOPIC } from "../textbook/index.ts";
 
 const ORIGIN = "http://localhost";
 const MODELS = "https://models.test/v1";
@@ -500,6 +501,19 @@ describe("«Тренажёр»", () => {
     await next(2);
     expect((await answer(answerTo(task, 3))).status).toBe(409);
     expect((await hint(task.number)).status).toBe(409);
+  });
+
+  it("names no topic in the hint of a word of «Разобрать»", async () => {
+    const { profileId, next, hint } = await session();
+    const { key, title } = UNSORTED_TOPIC;
+    await db()
+      .update(dictionaryTopic)
+      .set({ key, title })
+      .where(eq(dictionaryTopic.profileId, profileId));
+    const task = (await next(0))!;
+    expect(await (await hint(task.number)).json()).toMatchObject({
+      lines: [{ text: "Для этого задания подсказки нет. Можно открыть ответ." }],
+    });
   });
 
   it("counts a shown answer as a mistake, also when the right one comes with it", async () => {

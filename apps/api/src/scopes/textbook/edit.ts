@@ -8,7 +8,7 @@ import {
   errorScore,
 } from "@airepetitor/flows";
 import type { StandardsPrompt } from "@airepetitor/formats";
-import { asc, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type {
   Digest,
@@ -16,13 +16,7 @@ import type {
   TextbookEdit,
   TextbookSectionKey,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import {
-  dictionaryTopic,
-  material,
-  materialDigest,
-  profile,
-  textbookEdit,
-} from "../../db/schema.ts";
+import { material, materialDigest, profile, textbookEdit } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { languageName } from "../profiles/index.ts";
 import { type ChatMessage, parseJson } from "../../shared/models/chat.ts";
@@ -78,13 +72,11 @@ interface EditInput {
   previous: Digest | null;
   view: TextbookView;
   titles: Record<TextbookSectionKey, string>;
-  dictionaryTopics: string[];
 }
 
 /**
  * The Textbook as it is now: the Profile's queue lets only this Material edit it meanwhile. The
- * Material with its Profile, the stored Digest, the edited Digest, the Topics of the Dictionary and
- * the view are one D1 batch.
+ * Material with its Profile, the stored Digest, the edited Digest and the view are one D1 batch.
  */
 async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
   const d = drizzle(env.DB);
@@ -92,28 +84,22 @@ async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
     .select({ id: material.profileId })
     .from(material)
     .where(eq(material.id, materialId));
-  const [[row], [stored], [edited], dictionary, topics, entries, angles, links, sources] =
-    await d.batch([
-      d
-        .select({ material, language: profile.language })
-        .from(material)
-        .innerJoin(profile, eq(profile.id, material.profileId))
-        .where(eq(material.id, materialId)),
-      d
-        .select({ digest: materialDigest.digest })
-        .from(materialDigest)
-        .where(eq(materialDigest.materialId, materialId)),
-      d
-        .select({ digest: textbookEdit.digest })
-        .from(textbookEdit)
-        .where(eq(textbookEdit.materialId, materialId)),
-      d
-        .select({ title: dictionaryTopic.title })
-        .from(dictionaryTopic)
-        .where(inArray(dictionaryTopic.profileId, profileOfMaterial))
-        .orderBy(asc(dictionaryTopic.position)),
-      ...viewStatements(d, profileOfMaterial),
-    ]);
+  const [[row], [stored], [edited], topics, entries, angles, links, sources] = await d.batch([
+    d
+      .select({ material, language: profile.language })
+      .from(material)
+      .innerJoin(profile, eq(profile.id, material.profileId))
+      .where(eq(material.id, materialId)),
+    d
+      .select({ digest: materialDigest.digest })
+      .from(materialDigest)
+      .where(eq(materialDigest.materialId, materialId)),
+    d
+      .select({ digest: textbookEdit.digest })
+      .from(textbookEdit)
+      .where(eq(textbookEdit.materialId, materialId)),
+    ...viewStatements(d, profileOfMaterial),
+  ]);
   if (!row) throw new Error(`Material ${materialId} not found`);
   const edition = row.material.playbookEdition;
   if (!edition) throw new Error(`Material ${materialId} has no Playbook edition`);
@@ -131,9 +117,10 @@ async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
     previous: edited?.digest ? (JSON.parse(edited.digest) as Digest) : null,
     view: buildView({ topics, entries, angles, links, sources }),
     titles: sectionTitles(playbook),
-    dictionaryTopics: dictionary.map((t) => t.title),
   };
 }
+
+type TextbookOutline = Pick<EditInput, "view" | "titles">;
 
 /** Everything a writer or a reviewer of an edit needs to know about the rules. */
 const editRules = (p: Playbook, language: string, prompt: StandardsPrompt) =>
@@ -159,6 +146,15 @@ const fullEntries = (input: EditInput, extra: readonly string[]) => [
   ]),
 ];
 
+/** What the Tutor reads to write an edit. The run of the word set of «Словарь» sends the same. */
+export const writePrompt = (
+  input: Parameters<typeof system>[0] & Parameters<typeof editRequest>[2] & TextbookOutline,
+  full: readonly string[],
+) => ({
+  system: system(input, { agent: "tutor", prompt: "textbook.md" }),
+  user: editRequest(input.view, input.titles, input, full),
+});
+
 /** «Правка Учебника»: the Tutor's operations on the Entries the new Digest touches. */
 export async function writeEdit(
   env: Env,
@@ -167,6 +163,7 @@ export async function writeEdit(
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
   const full = fullEntries(input, extraEntries);
+  const prompt = writePrompt(input, full);
   try {
     const answer = await askStructured(
       env,
@@ -174,8 +171,8 @@ export async function writeEdit(
       "textbookEdit",
       editShape,
       "правки Учебника",
-      system(input, { agent: "tutor", prompt: "textbook.md" }),
-      editRequest(input.view, input.titles, input, full),
+      prompt.system,
+      prompt.user,
     );
     const edit = cleanEdit(answer, input.languageCode, input.digest);
     const unseen = unseenEntries(input.view, edit, full);

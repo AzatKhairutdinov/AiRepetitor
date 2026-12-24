@@ -1462,6 +1462,9 @@ components:
           type: string
         title:
           type: string
+        unsorted:
+          type: boolean
+          description: 'True for «Разобрать»: its words still wait for a Topic.'
         words:
           type: array
           items:
@@ -2800,13 +2803,12 @@ components:
     TextbookDictionaryWord:
       type: object
       required:
-        - topic
         - word
         - translation
       properties:
         topic:
           type: string
-          description: 'The title of a Topic of the Dictionary: a known one, or a new one.'
+          description: A fixed Topic of the Dictionary, by its title. None when the Tutor is not sure.
         word:
           $ref: '#/components/schemas/TargetText'
         translation:

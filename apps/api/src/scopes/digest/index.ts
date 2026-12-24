@@ -14,4 +14,11 @@ export {
 } from "./review.ts";
 export { markChosenStatement, versionId } from "./versions.ts";
 export { hasOldLessons, markOldLessons } from "./oldLessons.ts";
-export { askStructured, remarksFromReport, reviseDraft, saveDigest, writeDraft } from "./tutor.ts";
+export {
+  TUTOR_MAX_TOKENS,
+  askStructured,
+  remarksFromReport,
+  reviseDraft,
+  saveDigest,
+  writeDraft,
+} from "./tutor.ts";

@@ -233,6 +233,7 @@ export const ProfilesGetDictionaryResponse = zod.object({
   "topics": zod.array(zod.object({
   "id": zod.string(),
   "title": zod.string(),
+  "unsorted": zod.boolean().optional().describe('True for «Разобрать»: its words still wait for a Topic.'),
   "words": zod.array(zod.object({
   "id": zod.string(),
   "word": zod.string().describe('TargetText: text in the target language'),
@@ -719,7 +720,7 @@ export const TeamGetTextbookEditResponse = zod.object({
   "seeAlso": zod.string()
 }).describe('link(entry, seeAlso).')),
   "dictionaryWords": zod.array(zod.object({
-  "topic": zod.string().describe('The title of a Topic of the Dictionary: a known one, or a new one.'),
+  "topic": zod.string().optional().describe('A fixed Topic of the Dictionary, by its title. None when the Tutor is not sure.'),
   "word": zod.string().describe('TargetText: text in the target language'),
   "translation": zod.string(),
   "article": zod.string().optional().describe('TargetText: text in the target language'),
