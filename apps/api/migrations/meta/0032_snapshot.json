@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a8ac25bb-e0c5-4a36-9e62-2d77e76be88c",
+  "id": "77c4bb0e-2c1b-4a89-85c1-e5c1a0e4b7ae",
   "prevId": "7734f207-1573-4d5d-b986-064e12b09167",
   "tables": {
     "check_report": {
@@ -202,13 +202,6 @@
         "example": {
           "name": "example",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "known_at": {
-          "name": "known_at",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -1723,6 +1716,20 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "view_json": {
+          "name": "view_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "exceptions": {
+          "name": "exceptions",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "position": {

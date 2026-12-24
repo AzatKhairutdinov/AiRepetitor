@@ -9,6 +9,7 @@ import type {
   TextbookEdit,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { TeamGetTextbookEditResponse as TextbookEditSchema } from "../../../../../libs/contract/src/server/api.zod.ts";
+import { ruleTable, viewForms } from "../digest/index.ts";
 import { FIXED_TOPICS } from "./topics.ts";
 
 const PARTS_OF_SPEECH = ["noun", "verb", "adjective", "adverb", "preposition", "phrase"] as const;
@@ -175,19 +176,24 @@ const follows = (
 const PHRASE_END = /[.!?…;,—→|]| [-–] /;
 
 /**
- * The phrases of a Digest that can give a word with its preposition: its word list, rules and
- * tables. A row of a table is one phrase. Examples and mistakes are not searched.
+ * The phrases of a Digest that can give a word with its preposition: its word list, rules, tables
+ * and the right forms of its views. A row of a table is one phrase. Examples and mistakes are not
+ * searched.
  */
 const phrasesOf = (digest: Digest) =>
   [
     ...digest.words.flatMap((w) => [w.word, w.note ?? ""]),
-    ...digest.blocks.flatMap((b) => [
-      ...b.rules,
-      ...(b.table?.columns ?? []),
-      ...(b.table?.rows ?? []).map((row) =>
-        row.map((cell) => cell.segments.map((s) => s.text).join("")).join(" "),
-      ),
-    ]),
+    ...digest.blocks.flatMap((b) => {
+      const table = ruleTable(b);
+      return [
+        ...b.rules,
+        ...(table?.columns ?? []),
+        ...(table?.rows ?? []).map((row) =>
+          row.map((cell) => cell.segments.map((s) => s.text).join("")).join(" "),
+        ),
+        ...viewForms(b.view ?? {}).map((f) => f.form),
+      ];
+    }),
   ]
     // Stars mark the changing part of a word.
     .flatMap((line) => line.replaceAll("*", "").split(PHRASE_END))

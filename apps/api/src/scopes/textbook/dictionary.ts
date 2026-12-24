@@ -15,6 +15,7 @@ import type {
   DigestExample,
   DigestTable,
   LanguageCode,
+  RuleView,
   TextbookDictionaryWord,
   TextbookEdit,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
@@ -31,7 +32,7 @@ import {
   textbookEntrySource,
   textbookTopic,
 } from "../../db/schema.ts";
-import { askStructured, digestText, fill, tableLines } from "../digest/index.ts";
+import { askStructured, digestText, exceptionLines, fill, sheetLines } from "../digest/index.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import type { Env } from "../../shared/env.ts";
@@ -532,10 +533,14 @@ const oldTopicText = (topic: NonNullable<Awaited<ReturnType<typeof readOldTopic>
       [
         `## ${e.key} «${e.title}»`,
         ...(JSON.parse(e.rule) as string[]),
-        ...(e.tableJson ? tableLines(JSON.parse(e.tableJson) as DigestTable) : []),
+        ...sheetLines({
+          view: e.viewJson ? (JSON.parse(e.viewJson) as RuleView) : undefined,
+          table: e.tableJson ? (JSON.parse(e.tableJson) as DigestTable) : undefined,
+        }),
         ...(JSON.parse(e.examples) as DigestExample[]).map(
           (x) => `- ${x.target} — ${x.translation}`,
         ),
+        ...exceptionLines(e.exceptions ? (JSON.parse(e.exceptions) as string[]) : []),
         ...e.angles.map((a) => a.text),
       ].join("\n"),
     ),

@@ -3,25 +3,34 @@ import { Link, useLocation } from "react-router";
 import type {
   Dictionary,
   DigestWord,
+  RuleView,
   Textbook,
   TextbookEntry,
   TextbookSection,
   TextbookTopic,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { glassClass } from "@/components/kit/glass.tsx";
+import { Button } from "@/components/ui/button.tsx";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
 import { rulesLabel } from "@/shared/labels.ts";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
 import {
   Examples,
+  Lines,
   Paragraph,
   RuleTable,
+  RuleViewParts,
   StudyArticle,
   StudyHeading,
   blockDomId,
 } from "@/shared/study/parts.tsx";
-import { TargetLanguageProvider } from "@/shared/study/target.tsx";
+import { Target, TargetLanguageProvider } from "@/shared/study/target.tsx";
 
 /** Words with hints: those of «Словарь». A word that is not there gets no hint. */
 function hintWords(dictionary?: Dictionary): DigestWord[] {
@@ -287,7 +296,78 @@ function TopicSheet({
   );
 }
 
-/** One Entry: the rule, its table and examples, its Angles under their headings, «см. также». */
+/**
+ * The body of a sheet with a view: its scheme, table, examples and exceptions, then «Почему?».
+ * The explanation of the rule and that of each lesson stand apart behind it, so the sheet shows no
+ * Russian paragraph. The examples that the rows of a `simple` table or the branches of a fork show
+ * are not listed again.
+ */
+function ViewSheet({
+  entry,
+  view,
+  level,
+}: {
+  entry: TextbookEntry;
+  view: RuleView;
+  /** The heading level of the title of the Entry. */
+  level: number;
+}) {
+  const { rule, table, examples, exceptions = [], angles } = entry;
+  const shown = new Set([
+    ...(view.fork?.branches.map((b) => b.example) ?? []),
+    ...(view.kind === "simple"
+      ? (view.table?.rows.flat().map((c) => c.segments.map((s) => s.text).join("")) ?? [])
+      : []),
+  ]);
+  return (
+    <>
+      <div className="print:break-inside-avoid">
+        <RuleViewParts view={view} examples={examples} />
+        {table && <RuleTable table={table} view="table" />}
+        <Examples examples={examples.filter((e) => !shown.has(e.target))} point />
+        {exceptions.length > 0 && (
+          <>
+            <Text as={heading(level + 1)} className="mt-3 mb-0 text-base font-bold">
+              Исключения
+            </Text>
+            <Lines lines={exceptions} />
+          </>
+        )}
+      </div>
+      {(rule.length > 0 || angles.length > 0) && (
+        <Collapsible>
+          <CollapsibleTrigger asChild>
+            <Button variant="tint" size="sm" className="print:hidden">
+              Почему?
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            {rule.map((p, i) => (
+              <Paragraph key={i} className="mt-2 mb-0">
+                <Target text={p} hints={false} />
+              </Paragraph>
+            ))}
+            {angles.map((a, i) => (
+              <div key={i}>
+                <Text as={heading(level + 1)} className="mt-3 mb-1 text-base font-bold">
+                  {a.heading}
+                </Text>
+                <Text className="mb-2">
+                  <Target text={a.text} hints={false} />
+                </Text>
+              </div>
+            ))}
+          </CollapsibleContent>
+        </Collapsible>
+      )}
+    </>
+  );
+}
+
+/**
+ * One Entry and its «см. также». A sheet with a view shows the view first. An old sheet keeps its
+ * look: the rule, its table and examples, its Angles under their headings.
+ */
 function Entry({
   entry,
   level,
@@ -309,19 +389,25 @@ function Entry({
       >
         {entry.title}
       </Text>
-      {entry.rule.map((p, i) => (
-        <Paragraph key={i}>{p}</Paragraph>
-      ))}
-      {entry.table && <RuleTable table={entry.table} />}
-      <Examples examples={entry.examples} />
-      {entry.angles.map((a, i) => (
-        <div key={i}>
-          <Text as={heading(level + 1)} className="mt-3 mb-1 text-base font-bold">
-            {a.heading}
-          </Text>
-          <Text className="mb-2">{a.text}</Text>
-        </div>
-      ))}
+      {entry.view ? (
+        <ViewSheet entry={entry} view={entry.view} level={level} />
+      ) : (
+        <>
+          {entry.rule.map((p, i) => (
+            <Paragraph key={i}>{p}</Paragraph>
+          ))}
+          {entry.table && <RuleTable table={entry.table} />}
+          <Examples examples={entry.examples} />
+          {entry.angles.map((a, i) => (
+            <div key={i}>
+              <Text as={heading(level + 1)} className="mt-3 mb-1 text-base font-bold">
+                {a.heading}
+              </Text>
+              <Text className="mb-2">{a.text}</Text>
+            </div>
+          ))}
+        </>
+      )}
       {entry.seeAlso.length > 0 && (
         <Paragraph className="text-muted-foreground">
           См. также:{" "}

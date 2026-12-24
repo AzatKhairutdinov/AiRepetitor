@@ -9,9 +9,12 @@ import { MATERIAL_PROCESSING_VERSION } from "@airepetitor/flows";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   CreatedMaterial,
+  Digest,
+  DigestBlock,
   Material,
   MaterialCostList,
   MaterialList,
+  RuleView,
   Standards,
   WorkerJob,
 } from "../../../libs/contract/src/server/api.schemas.ts";
@@ -105,21 +108,27 @@ const digest = (
         id: "b1",
         title: "Окончания",
         rules: ["У глаголов на -ar окончание -é."],
-        table: {
-          columns: ["Лицо", "Форма"],
-          rows: [
-            [
-              { segments: [{ text: "yo", changed: false }] },
-              {
-                segments: [
-                  { text: "habl", changed: false },
-                  { text: "é", changed: true },
-                ],
-              },
+        view: {
+          kind: "table",
+          table: {
+            columns: ["Лицо", "Форма"],
+            rows: [
+              [
+                { segments: [{ text: "yo", changed: false }] },
+                {
+                  segments: [
+                    { text: "habl", changed: false },
+                    { text: "é", changed: true },
+                  ],
+                },
+              ],
             ],
-          ],
+          },
         },
-        examples: [{ target: "Hablé con Ana.", translation: "Я поговорил с Аней." }, ...examples],
+        examples: [
+          { target: "Hablé con Ana.", translation: "Я поговорил с Аней.", marked: ["é"] },
+          ...examples,
+        ],
       },
     ],
     // Strict mode sends null for a missing optional field.
@@ -950,7 +959,10 @@ describe("Проверка файлов", () => {
 
   it.each([
     ["a word", { words: [{ word: "lección", translation: "занятие" }] }],
-    ["an example", { examples: [{ target: "Hablé.", translation: "Я поговорил." }] }],
+    [
+      "an example",
+      { examples: [{ target: "Hablé.", translation: "Я поговорил.", marked: ["é"] }] },
+    ],
   ])("saves the Digest despite the mark when %s of it is in the files", async (_, added) => {
     models.answers.digest = () => digest(undefined, added);
     models.answers.reviewDigest = () =>
@@ -975,6 +987,21 @@ describe("Проверка файлов", () => {
     const profileId = await profileOf(learner);
     const materialId = await materialWithNothing(learner, profileId);
     nothingToLearn();
+    // The Tutor retells in lines that are too long in one block and in a view in another.
+    const retold = JSON.parse(digest()) as Digest;
+    const [first] = retold.blocks as [DigestBlock];
+    first.rules = [
+      "Автор снял квартиру в Мадриде.",
+      "Рядом с домом есть парк, где по вечерам гуляют все соседи и их дети.",
+    ];
+    retold.blocks.push({
+      ...first,
+      id: "b2",
+      title: "Соседи",
+      rules: [],
+      view: { kind: "lines", lines: ["Соседи шумят по вечерам"] },
+    });
+    models.queued.digest = [digest(), JSON.stringify(retold)];
 
     expect((await analyzeAnyway(learner, materialId)).status).toBe(200);
     await workflows.settle();
@@ -987,11 +1014,34 @@ describe("Проверка файлов", () => {
     const retelling = models.requests.filter((r) => r.role === "digest").at(-1)!;
     expect(retelling.system).toContain("# Только из материала");
     expect(retelling.system).toContain("# Только пересказ");
-    // The answer of the Tutor had words, a mistake, an example and a table.
+    // The answer of the Tutor had words, a mistake, examples and a table.
     const saved = await learner.json(`/materials/${materialId}/digest`);
-    expect(saved).toMatchObject({ words: [], mistakes: [] });
-    expect(saved.blocks[0].examples).toEqual([]);
-    expect(saved.blocks[0].table).toBeUndefined();
+    expect(saved).toMatchObject({ words: [], mistakes: [], keyPhrases: [] });
+    // A line of more than six words is split at punctuation first, then between words.
+    expect(saved.blocks).toEqual([
+      {
+        id: "b1",
+        title: "Окончания",
+        rules: [],
+        view: {
+          kind: "lines",
+          lines: [
+            "Автор снял квартиру в Мадриде.",
+            "Рядом с домом есть парк",
+            "где по вечерам гуляют все соседи",
+            "и их дети.",
+          ],
+        },
+        examples: [],
+      },
+      {
+        id: "b2",
+        title: "Соседи",
+        rules: [],
+        view: { kind: "lines", lines: ["Соседи шумят по вечерам"] },
+        examples: [],
+      },
+    ]);
     expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
     expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual(EMPTY_DICTIONARY);
     // The storage time of the originals starts.
@@ -1011,6 +1061,45 @@ describe("Проверка файлов", () => {
     const next = await upload(learner, profileId, ["lesson.txt"]);
     await work();
     expect(await materialOf(learner, next)).toMatchObject({ textbookStatus: "done" });
+  });
+
+  it("keeps the old look of a retelling whose instructions ask for no views", async () => {
+    const learner = await reusedLearner();
+    const materialId = await materialWithNothing(learner, await profileOf(learner));
+    // The lesson started with older instructions, with their own retelling rule, and keeps them.
+    await plainDb
+      .prepare(
+        `INSERT INTO playbook_edition (edition, files, checks)
+         SELECT 'old-retelling',
+           json_set(files, '$."content/templates/digest-retelling.md"', 'Прежнее правило пересказа'),
+           json_remove(checks, '$.maxCaptionWords')
+         FROM playbook_edition
+         WHERE edition = (SELECT playbook_edition FROM material WHERE id = ?)`,
+      )
+      .bind(materialId)
+      .run();
+    await plainDb
+      .prepare("UPDATE material SET playbook_edition = 'old-retelling' WHERE id = ?")
+      .bind(materialId)
+      .run();
+    nothingToLearn();
+    const retold = JSON.parse(digest()) as Digest;
+    retold.keyPhrases = ["квартиру в Мадриде"];
+    const [first] = retold.blocks as [DigestBlock];
+    first.rules = ["Автор снял квартиру в Мадриде и каждый вечер гуляет в парке."];
+    models.queued.digest = [digest(), JSON.stringify(retold)];
+
+    expect((await analyzeAnyway(learner, materialId)).status).toBe(200);
+    await workflows.settle();
+
+    const retelling = models.requests.filter((r) => r.role === "digest").at(-1)!;
+    expect(retelling.system).toContain("Прежнее правило пересказа");
+    expect(retelling.system).not.toContain("# Только пересказ");
+    const saved = await learner.json(`/materials/${materialId}/digest`);
+    expect(saved).toMatchObject({ words: [], mistakes: [], keyPhrases: retold.keyPhrases });
+    expect(saved.blocks).toEqual([
+      { id: "b1", title: "Окончания", rules: first.rules, examples: [] },
+    ]);
   });
 
   it("refuses «Всё равно разобрать» for a Material with another result", async () => {
@@ -1633,22 +1722,10 @@ describe("Обработка", () => {
     expect(models.calls.filter((r) => r === "digest")).toHaveLength(1);
   });
 
-  it("stores the main phrases of a new Digest with no extra model request", async () => {
-    // Longer than a sentence may be: a phrase repeats another field, so no Code Check reads it.
-    const phrases = ["окончание -é", "законченных действий ".repeat(15).trim()];
-    models.queued.digest = [JSON.stringify({ ...JSON.parse(digest()), keyPhrases: phrases })];
-    const learner = await reusedLearner();
-    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
-    await work();
-
-    expect((await learner.json(`/materials/${materialId}/digest`)).keyPhrases).toEqual(phrases);
-    expect(models.calls.filter((r) => r === "digest")).toHaveLength(1);
-    expect(models.calls.filter((r) => r === "revise")).toHaveLength(0);
-  });
-
-  it("stores an empty list when the model marks no main phrase", async () => {
-    // Strict mode sends null for a missing optional field.
-    models.queued.digest = [JSON.stringify({ ...JSON.parse(digest()), keyPhrases: null })];
+  it("stores no main phrase of a lesson with rule views", async () => {
+    models.queued.digest = [
+      JSON.stringify({ ...JSON.parse(digest()), keyPhrases: ["окончание -é"] }),
+    ];
     const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     await work();
@@ -1663,6 +1740,7 @@ describe("Обработка", () => {
     long.blocks[0].examples.push({
       target: Array.from({ length: 25 }, () => "hablé").join(" ") + ".",
       translation: "Я говорил.",
+      marked: ["hablé"],
     });
     long.about = `${"Слово ".repeat(1250)}.`;
     models.queued.digest = [JSON.stringify(long)];
@@ -1675,6 +1753,342 @@ describe("Обработка", () => {
     expect(remarks).toContain("Конспект длиннее 1200 слов");
     expect(remarks).toContain("Предложение длиннее 20 слов");
     expect(remarks).not.toContain("hablé hablé");
+  });
+
+  describe("groups of words", () => {
+    const GROUPED = [
+      { word: "la cama", translation: "кровать", group: { verb: false, topic: "Спальня" } },
+      // Strict mode sends null for a missing optional field.
+      { word: "comer", translation: "есть", group: { verb: true, topic: null } },
+    ];
+    /** The Digest above with these words only. */
+    const withWords = (words: object[]) => JSON.stringify({ ...JSON.parse(digest()), words });
+
+    it("saves the group of each word, and gives the Methodologist the verbs first", async () => {
+      models.queued.digest = [withWords(GROUPED)];
+      const learner = await reusedLearner();
+      const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+      await work();
+
+      const saved = (await learner.json(`/materials/${materialId}/digest`)) as Digest;
+      expect(saved.words.map((w) => w.group)).toEqual([
+        { verb: false, topic: "Спальня" },
+        { verb: true },
+      ]);
+      expect(models.requests.find((r) => r.role === "reviewDigest")!.user).toContain(
+        "# Слова\n\n## Глаголы урока\n\n- comer — есть\n\n## Спальня\n\n- la cama — кровать",
+      );
+      expect(models.calls).not.toContain("revise");
+    });
+
+    it("sends a topic heading of more than six words back to the Tutor", async () => {
+      const long = "Все вещи которые стоят в нашей спальне";
+      models.queued.digest = [
+        withWords([{ ...GROUPED[0], group: { verb: false, topic: long } }, GROUPED[1]!]),
+      ];
+      const learner = await reusedLearner();
+      await upload(learner, await profileOf(learner), ["lesson.txt"]);
+      await work();
+
+      expect(models.requests.find((r) => r.role === "revise")!.user).toContain(
+        `Название темы слов «${long}» длиннее 6 слов`,
+      );
+    });
+  });
+
+  describe("rule views", () => {
+    /** A view of each kind but a plain table. */
+    const NEW_VIEWS = {
+      fork: {
+        kind: "fork",
+        fork: {
+          question: "Когда это было?",
+          branches: [
+            { label: "вчера", form: "hablé", example: "Hablé con Ana." },
+            { label: "сейчас", form: "hablo", example: "Hablé con Ana." },
+          ],
+        },
+      },
+      formula: {
+        kind: "formula",
+        formulas: [
+          {
+            parts: [
+              { text: "habl", changed: false },
+              { text: "é", changed: true },
+            ],
+            result: "hablé",
+          },
+        ],
+      },
+      picture: { kind: "picture", picture: [{ place: "on", form: "encima de", caption: "на" }] },
+      scale: {
+        kind: "scale",
+        scale: [
+          { form: "siempre", caption: "всегда" },
+          { form: "nunca", caption: "никогда" },
+        ],
+      },
+      correction: {
+        kind: "correction",
+        corrections: [
+          {
+            wrong: "Yo hablo ayer.",
+            right: {
+              segments: [
+                { text: "Yo habl", changed: false },
+                { text: "é", changed: true },
+                { text: " ayer.", changed: false },
+              ],
+            },
+          },
+        ],
+      },
+    } satisfies Record<string, RuleView>;
+    const LONG_STEP = { form: "encima de", caption: "на самом верху этого большого старого стола" };
+    /** The Digest above with its only rule changed. */
+    const withRule = (change: (block: DigestBlock) => void) => {
+      const changed = JSON.parse(digest()) as Digest;
+      change(changed.blocks[0]!);
+      return JSON.stringify(changed);
+    };
+    /** The fork above with `example` in both branches. */
+    const forkWith = (example: string): RuleView => {
+      const { question, branches } = NEW_VIEWS.fork.fork;
+      return {
+        kind: "fork",
+        fork: { question, branches: branches.map((b) => ({ ...b, example })) },
+      };
+    };
+    const strayExample = withRule((b) => (b.view = forkWith("Hablo con Eva.")));
+    const longCaption = withRule((b) => {
+      b.view!.table!.columns[0] = "Кто делает это дело в этом предложении";
+    });
+    const savedRule = async () => {
+      const learner = await reusedLearner();
+      const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+      await work();
+      const saved = (await learner.json(`/materials/${materialId}/digest`)) as Digest;
+      return saved.blocks[0]!;
+    };
+    /** The simple table that code builds from the example of the rule. */
+    const SIMPLE = {
+      kind: "simple",
+      table: {
+        columns: ["Форма", "Пример", "Перевод"],
+        rows: [
+          [
+            { segments: [{ text: "é", changed: false }] },
+            {
+              segments: [
+                { text: "Habl", changed: false },
+                { text: "é", changed: true },
+                { text: " con Ana.", changed: false },
+              ],
+            },
+            { segments: [{ text: "Я поговорил с Аней.", changed: false }] },
+          ],
+        ],
+      },
+    };
+
+    it.each([
+      ["a rule with no view", withRule((b) => delete b.view), "нет вида правила"],
+      ["a table rule with no example", withRule((b) => (b.examples = [])), "вид без примеров"],
+      [
+        "a rule with no example and no picture",
+        withRule((b) => {
+          b.view = NEW_VIEWS.scale;
+          b.examples = [];
+        }),
+        "вид без примеров",
+      ],
+      [
+        "a view with no part of its kind",
+        withRule((b) => (b.view = { kind: "fork" })),
+        "заполните view.fork",
+      ],
+      [
+        "a fork with a sentence that is not an example of the rule",
+        strayExample,
+        "примера ветки «Hablo con Eva.» нет в examples",
+      ],
+      [
+        "a long caption of a view outside a table",
+        withRule((b) => (b.view = { kind: "scale", scale: [LONG_STEP, LONG_STEP] })),
+        "подпись длиннее 6 слов",
+      ],
+      ["a caption of more than six words", longCaption, "подпись длиннее 6 слов"],
+      [
+        "an explanation of more than three sentences",
+        withRule((b) => (b.rules = ["Это прошлое. Оно прошло. Окончание -é. Ударение в конце."])),
+        "объяснение длиннее трёх предложений",
+      ],
+      [
+        "an example with no marker",
+        withRule((b) => delete b.examples[0]!.marked),
+        "нет метки в примере",
+      ],
+      [
+        "a marked part that stands twice in its example",
+        withRule((b) => (b.examples[0]!.marked = ["a"])),
+        "часть «a» стоит в примере «Hablé con Ana.» несколько раз",
+      ],
+    ])("sends %s back to the Tutor", async (_, draft, fault) => {
+      models.queued.digest = [draft];
+
+      expect((await savedRule()).view?.kind).toBe("table");
+      expect(models.calls.filter((r) => r === "revise")).toHaveLength(1);
+      expect(models.calls.indexOf("revise")).toBeLessThan(models.calls.indexOf("reviewDigest"));
+      expect(models.requests.find((r) => r.role === "revise")!.user).toContain(fault);
+    });
+
+    it.each(Object.entries(NEW_VIEWS))(
+      "saves a %s view with the parts of its kind only",
+      async (_, view) => {
+        models.queued.digest = [
+          // A table that the Tutor wrote beside another kind is not kept.
+          withRule((b) => (b.view = { ...view, table: b.view!.table! })),
+        ];
+
+        expect((await savedRule()).view).toEqual(view);
+        expect(models.calls).not.toContain("revise");
+      },
+    );
+
+    it("saves a table and its formulas in one view", async () => {
+      const { formulas } = NEW_VIEWS.formula;
+      const both = withRule((b) => (b.view = { ...b.view!, formulas }));
+      models.queued.digest = [both];
+
+      expect((await savedRule()).view).toEqual((JSON.parse(both) as Digest).blocks[0]!.view);
+    });
+
+    it("reads the example of a fork branch as target language and counts it once", async () => {
+      // Longer than a Russian sentence may be; counted three times, longer than a Digest may be.
+      const long = `Hablé con Ana ${"y con Eva ".repeat(200)}ayer.`;
+      models.queued.digest = [
+        withRule((b) => {
+          b.view = forkWith(long);
+          b.examples[0]!.target = long;
+        }),
+      ];
+
+      expect((await savedRule()).view).toEqual(forkWith(long));
+      expect(models.calls).not.toContain("revise");
+    });
+
+    it("keeps a fork whose sentence the fixes leave unknown", async () => {
+      models.answers.digest = () => strayExample;
+      models.answers.revise = () => strayExample;
+
+      expect((await savedRule()).view).toEqual(forkWith("Hablo con Eva."));
+    });
+
+    it("accepts a picture with no example", async () => {
+      models.queued.digest = [
+        withRule((b) => {
+          b.view = NEW_VIEWS.picture;
+          b.examples = [];
+        }),
+      ];
+
+      expect((await savedRule()).view).toEqual(NEW_VIEWS.picture);
+      expect(models.calls).not.toContain("revise");
+    });
+
+    it("gives the Methodologist the text of each view", async () => {
+      models.queued.digest = [withRule((b) => (b.view = NEW_VIEWS.scale))];
+      await savedRule();
+
+      expect(models.requests.find((r) => r.role === "reviewDigest")!.user).toContain(
+        "Шкала: siempre — всегда | nunca — никогда",
+      );
+    });
+
+    it("builds the simple table of a rule with no example from the forms of its view", async () => {
+      const draft = withRule((b) => {
+        b.view = { kind: "picture", picture: [{ ...LONG_STEP, place: "on" }] };
+        b.examples = [];
+      });
+      models.answers.digest = () => draft;
+      models.answers.revise = () => draft;
+
+      expect((await savedRule()).view).toEqual({
+        kind: "simple",
+        table: {
+          columns: ["Форма", "Подпись"],
+          rows: [
+            [LONG_STEP.form, LONG_STEP.caption].map((text) => ({
+              segments: [{ text, changed: false }],
+            })),
+          ],
+        },
+      });
+    });
+
+    it("saves a simple table for a view that the fixes leave wrong", async () => {
+      models.answers.digest = () => longCaption;
+      models.answers.revise = () => longCaption;
+
+      const rule = await savedRule();
+      expect(rule.view).toEqual(SIMPLE);
+      expect(rule.rules).toEqual(["У глаголов на -ar окончание -é."]);
+      // The two fixes by the Code Checks, and no model call for the simple table.
+      expect(models.calls.filter((r) => r === "revise")).toHaveLength(2);
+      expect(models.calls.filter((r) => r === "digest")).toHaveLength(1);
+    });
+
+    it("saves a simple table for a table that the Methodologist still faults", async () => {
+      models.answers.reviewDigest = () =>
+        JSON.stringify({ passed: false, errors: [fact("Таблица: Лицо | Форма")] });
+
+      expect((await savedRule()).view).toEqual(SIMPLE);
+      expect(models.calls.filter((r) => r === "reviewDigest")).toHaveLength(2);
+    });
+
+    it("applies no view check to a lesson whose instructions ask for no views", async () => {
+      const learner = await reusedLearner();
+      const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+      models.down = true;
+      await work();
+      // The lesson started with instructions that have no caption limit, and keeps them.
+      const { edition } = (await plainDb
+        .prepare("SELECT playbook_edition AS edition FROM material WHERE id = ?")
+        .bind(materialId)
+        .first<{ edition: string }>())!;
+      await plainDb
+        .prepare(
+          `INSERT INTO playbook_edition (edition, files, checks)
+           SELECT 'before-views', files, json_remove(checks, '$.maxCaptionWords')
+           FROM playbook_edition WHERE edition = ?`,
+        )
+        .bind(edition)
+        .run();
+      await plainDb
+        .prepare("UPDATE material SET playbook_edition = 'before-views' WHERE id = ?")
+        .bind(materialId)
+        .run();
+      // A rule as before the views: a table of its own, and no marker.
+      const old = JSON.parse(digest()) as Digest;
+      const [block] = old.blocks;
+      block!.table = block!.view!.table;
+      delete block!.view;
+      delete block!.examples[0]!.marked;
+      models.down = false;
+      // The schema has a place for the group of a word, so the model can fill it unasked.
+      const words = old.words.map((w) => ({ ...w, group: { verb: false, topic: "Время" } }));
+      models.queued.digest = [JSON.stringify({ ...old, words, keyPhrases: ["окончание -é"] })];
+
+      await learner.call(`/materials/${materialId}/retry`, post());
+      await workflows.settle();
+
+      const saved = (await learner.json(`/materials/${materialId}/digest`)) as Digest;
+      expect(saved.blocks).toEqual(old.blocks);
+      expect(saved.words).toEqual(old.words);
+      expect(saved.keyPhrases).toEqual(["окончание -é"]);
+      expect(models.calls).not.toContain("revise");
+    });
   });
 
   it("runs a revision round when the Methodologist finds an error", async () => {
@@ -3259,6 +3673,11 @@ const edit = (operations: Record<string, unknown> = {}) =>
     ...operations,
   });
 const example = { target: "Hablé con Ana.", translation: "Я поговорил с Аней." };
+/** The view of a new sheet. */
+const sheetView = {
+  kind: "table",
+  table: { columns: ["Форма"], rows: [[{ segments: [{ text: "-é", changed: true }] }]] },
+};
 /** Creates Topic «Прошедшие времена» with Entry «Окончания» (E1) and its Angle. */
 const firstEdit = edit({
   createTopics: [{ ref: "nt1", section: "grammar", title: "Прошедшие времена" }],
@@ -3268,6 +3687,7 @@ const firstEdit = edit({
       topic: "nt1",
       title: "Окончания",
       rule: ["У глаголов на -ar окончание -é."],
+      view: sheetView,
       table: null,
       examples: [example],
     },
@@ -3632,6 +4052,7 @@ describe("Учебник", () => {
             topic: "T1",
             title: "Наречия времени",
             rule: ["Ayer — вчера."],
+            view: sheetView,
             table: null,
             examples: [example],
           },
@@ -4075,6 +4496,7 @@ describe("Словарь", () => {
       topic,
       title,
       rule: ["Слова для дома."],
+      view: sheetView,
       table: null,
       examples: [example],
     });
@@ -4090,7 +4512,7 @@ describe("Словарь", () => {
     const lesson = () =>
       digest(undefined, {
         words: [{ word: "soñar con", translation: "мечтать о" }],
-        examples: [{ target: "La mesa es mía.", translation: "Стол мой." }],
+        examples: [{ target: "La mesa es mía.", translation: "Стол мой.", marked: ["es"] }],
       });
 
     const storedEntries = async (profileId: string) =>
@@ -4121,11 +4543,12 @@ describe("Словарь", () => {
       models.queued.textbookEdit = [edit({ createEntries: [newEntry("ne2", "T1", "Комнаты")] })];
       const second = await upload(learner, profileId, ["two.txt"]);
       await work();
-      // The models cannot name the old Section any more.
+      // The models cannot name the old Section any more. Its sheets are from before the views.
       await plainDb
         .prepare("UPDATE textbook_topic SET section = 'vocabulary' WHERE profile_id = ?")
         .bind(profileId)
         .run();
+      await plainDb.prepare("UPDATE textbook_entry SET view_json = NULL").run();
       expect(await storedEntries(profileId)).toEqual(["Предметы", "Комнаты"]);
       models.reset();
       return { profileId, first, second };

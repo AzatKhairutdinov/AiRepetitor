@@ -70,6 +70,9 @@ export function textbookView(textbook: TextbookTopicData[]) {
         rule: JSON.stringify(entry.rule),
         tableJson: entry.table ? JSON.stringify(entry.table) : null,
         examples: JSON.stringify(entry.examples),
+        // The sheets of the cases are old ones.
+        viewJson: null,
+        exceptions: null,
         position: e,
       });
       for (const angle of entry.angles) angles.push({ entryId, createdAt: new Date(0), ...angle });

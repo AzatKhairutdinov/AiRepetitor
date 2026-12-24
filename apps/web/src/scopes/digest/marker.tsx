@@ -1,25 +1,16 @@
-import { phraseStarts } from "@airepetitor/formats/phrases";
+import { type Piece, cutAt, phraseStarts } from "@airepetitor/formats/phrases";
 import type { Digest } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { Mark } from "@/shared/study/parts.tsx";
 
-/** A part of a text: inside a main phrase of the lesson or outside. */
-export interface Piece {
-  text: string;
-  marked: boolean;
-}
+export type { Piece };
 
 /** The text cut at its main phrases. A phrase counts word for word, never as a part of a word. */
 export function markPieces(text: string, phrases: readonly string[]): Piece[] {
-  const marked = Array.from({ length: text.length }, () => false);
-  for (const phrase of phrases.map((p) => p.trim()))
-    for (const at of phraseStarts(text, phrase)) marked.fill(true, at, at + phrase.length);
-
-  const pieces: Piece[] = [];
-  for (let from = 0, to = 1; to <= text.length; to++)
-    if (to === text.length || marked[to] !== marked[from]) {
-      pieces.push({ text: text.slice(from, to), marked: marked[from]! });
-      from = to;
-    }
-  return pieces;
+  return cutAt(
+    text,
+    phrases.map((p) => p.trim()),
+    phraseStarts,
+  );
 }
 
 /**
@@ -38,9 +29,9 @@ export function markLesson(digest: Digest): { about: Piece[]; rules: Piece[][][]
 export function Marked({ pieces }: { pieces: readonly Piece[] }) {
   return pieces.map((piece, i) =>
     piece.marked ? (
-      <mark key={i} className="box-decoration-clone rounded-sm bg-marker px-0.5 text-foreground">
+      <Mark key={i} className="px-0.5">
         {piece.text}
-      </mark>
+      </Mark>
     ) : (
       piece.text
     ),

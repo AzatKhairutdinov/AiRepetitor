@@ -14,7 +14,7 @@ import { proofText, quoteFound, tableLines } from "../digest/index.ts";
 import { type EditPart, bareWord, dictionaryWordsOf, folded } from "./dictionary.ts";
 import { type TextbookView, editParts, editViolations, russianViolations } from "./textbook.ts";
 
-interface TrimInput {
+export interface TrimInput {
   view: TextbookView;
   titles: Record<TextbookSectionKey, string>;
   materialId: string;
@@ -77,6 +77,10 @@ function named(parts: readonly EditPart[], quote: string): string[] {
   return [];
 }
 
+/** The pieces of `edit` a quote of its text names; none when the quote is nowhere in it. */
+export const namedPieces = (input: TrimInput, edit: TextbookEdit, quote: string) =>
+  named(editParts(input.view, input.titles, edit), quote);
+
 function remarkedPieces(
   input: TrimInput,
   edit: TextbookEdit,
@@ -132,6 +136,7 @@ interface Fields {
   rule?: string[];
   table?: DigestTable;
   examples?: DigestExample[];
+  exceptions?: string[];
 }
 
 /** The lines of one field of a rule, to tell whether a change keeps every old one. */
@@ -139,30 +144,39 @@ const FIELD_LINES: { [K in keyof Fields]-?: (fields: Fields) => string[] } = {
   rule: (f) => f.rule ?? [],
   table: (f) => (f.table ? tableLines(f.table) : []),
   examples: (f) => (f.examples ?? []).map((x) => `${x.target} — ${x.translation}`),
+  exceptions: (f) => f.exceptions ?? [],
 };
 
 /**
  * What a trim left empty, and what a change of an old rule may not do: a field that loses an old
- * line, or changes nothing.
+ * line, or changes nothing. A view that loses an old row or branch is a Code Check violation.
  */
 function emptyPieces(view: TextbookView, edit: TextbookEdit): string[] {
   const noRows = (f: Fields) => f.table !== undefined && f.table.rows.length === 0;
   const created = edit.createEntries.flatMap((e, i) => {
     if (noRows(e)) return [`createEntries.${i}.table`];
-    return e.rule.length || e.table ? [] : [`createEntries.${i}`];
+    return e.rule.length || e.view || e.table ? [] : [`createEntries.${i}`];
   });
   const updated = edit.updateEntries.flatMap((u, i) => {
     const old = view.entryByKey.get(u.entry);
-    const fields = (["rule", "table", "examples"] as const).filter((k) => u[k] !== undefined);
-    if (!fields.length) return [`updateEntries.${i}`];
+    const parts = (["rule", "table", "examples", "exceptions"] as const).filter(
+      (k) => u[k] !== undefined,
+    );
+    if (!parts.length && !u.view) return [`updateEntries.${i}`];
     if (noRows(u)) return [`updateEntries.${i}.table`];
     if (!old) return [];
-    return fields.flatMap((field) => {
-      const before = FIELD_LINES[field](old);
-      const after = FIELD_LINES[field](u);
-      const lost = before.some((line) => !after.includes(line));
-      return lost || before.join("\n") === after.join("\n") ? [`updateEntries.${i}.${field}`] : [];
-    });
+    const sameView = u.view && JSON.stringify(u.view) === JSON.stringify(old.view);
+    return [
+      ...(sameView ? [`updateEntries.${i}.view`] : []),
+      ...parts.flatMap((field) => {
+        const before = FIELD_LINES[field](old);
+        const after = FIELD_LINES[field](u);
+        const lost = before.some((line) => !after.includes(line));
+        return lost || before.join("\n") === after.join("\n")
+          ? [`updateEntries.${i}.${field}`]
+          : [];
+      }),
+    ];
   });
   return [...created, ...updated];
 }
