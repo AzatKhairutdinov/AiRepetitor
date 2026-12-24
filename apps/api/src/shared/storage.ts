@@ -235,7 +235,8 @@ function s3Storage(s: S3Settings, linkBase: string): Storage {
     async write(key, bytes, contentType) {
       const res = await call(key, {
         method: "PUT",
-        body: bytes,
+        // A copy: by its type, fetch takes no view of a buffer that may be shared.
+        body: new Uint8Array(bytes),
         headers: { "content-type": contentType },
       });
       if (!res.ok) await fail("write", res);
