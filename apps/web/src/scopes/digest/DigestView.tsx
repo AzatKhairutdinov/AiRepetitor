@@ -13,6 +13,7 @@ import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
 import {
   Examples,
+  Lines,
   Mistakes,
   Paragraph,
   RuleTable,
@@ -71,7 +72,8 @@ function Contents({ items }: { items: readonly { id: string; title: string }[] }
 
 /**
  * A rule of a lesson with rule views: its table, its examples with the marker on their point, and
- * its explanation behind «Почему?». The examples of a `simple` table are its rows.
+ * its explanation behind «Почему?». The examples of a `simple` table are its rows. A block of a
+ * retelling has its short lines only.
  */
 function Rule({ block }: { block: DigestBlock }) {
   const table = block.view?.table;
@@ -82,6 +84,7 @@ function Rule({ block }: { block: DigestBlock }) {
         {/* A plain ground, so the grid does not cross the table. */}
         {table && <RuleTable table={table} view={block.view?.kind} className="bg-sheet" />}
         {!inTable && <Examples examples={block.examples} point />}
+        <Lines lines={block.view?.lines ?? []} />
       </div>
       {block.rules.length > 0 && (
         <Collapsible>

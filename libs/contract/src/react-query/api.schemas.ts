@@ -436,7 +436,7 @@ export interface DigestTable {
 
 /**
  * The kinds of picture a rule can have; the app draws each one. The Tutor writes a `table`; the app
- * builds a `simple` one from the examples in place of a wrong view.
+ * builds a `simple` one from the examples in place of a wrong view, and `lines` for a retelling.
  */
 export type RuleViewKind = typeof RuleViewKind[keyof typeof RuleViewKind];
 
@@ -444,6 +444,7 @@ export type RuleViewKind = typeof RuleViewKind[keyof typeof RuleViewKind];
 export const RuleViewKind = {
   table: 'table',
   simple: 'simple',
+  lines: 'lines',
 } as const;
 
 /**
@@ -452,6 +453,8 @@ export const RuleViewKind = {
 export interface RuleView {
   kind: RuleViewKind;
   table?: DigestTable;
+  /** The short lines of a retelling, in Russian. */
+  lines?: string[];
 }
 
 /**

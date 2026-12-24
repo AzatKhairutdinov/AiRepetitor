@@ -107,7 +107,7 @@ export const MaterialsGetDigestResponse = zod.object({
 })))
 }).optional().describe('The table of a lesson written before the views.'),
   "view": zod.object({
-  "kind": zod.enum(['table', 'simple']).describe('The kinds of picture a rule can have; the app draws each one. The Tutor writes a `table`; the app\nbuilds a `simple` one from the examples in place of a wrong view.'),
+  "kind": zod.enum(['table', 'simple', 'lines']).describe('The kinds of picture a rule can have; the app draws each one. The Tutor writes a `table`; the app\nbuilds a `simple` one from the examples in place of a wrong view, and `lines` for a retelling.'),
   "table": zod.object({
   "columns": zod.array(zod.string()).describe('Column headings, in Russian.'),
   "rows": zod.array(zod.array(zod.object({
@@ -116,7 +116,8 @@ export const MaterialsGetDigestResponse = zod.object({
   "changed": zod.boolean()
 }).describe('A part of a table cell; `changed` marks the part of the stem that changes.'))
 })))
-}).optional()
+}).optional(),
+  "lines": zod.array(zod.string()).optional().describe('The short lines of a retelling, in Russian.')
 }).optional().describe('A rule as a picture: its kind and the parts that the kind needs.'),
   "examples": zod.array(zod.object({
   "target": zod.string().describe('TargetText: text in the target language'),

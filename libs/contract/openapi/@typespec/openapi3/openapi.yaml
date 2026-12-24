@@ -2358,15 +2358,21 @@ components:
           $ref: '#/components/schemas/RuleViewKind'
         table:
           $ref: '#/components/schemas/DigestTable'
+        lines:
+          type: array
+          items:
+            type: string
+          description: The short lines of a retelling, in Russian.
       description: 'A rule as a picture: its kind and the parts that the kind needs.'
     RuleViewKind:
       type: string
       enum:
         - table
         - simple
+        - lines
       description: |-
         The kinds of picture a rule can have; the app draws each one. The Tutor writes a `table`; the app
-        builds a `simple` one from the examples in place of a wrong view.
+        builds a `simple` one from the examples in place of a wrong view, and `lines` for a retelling.
     SaveStandardsRequest:
       type: object
       required:
