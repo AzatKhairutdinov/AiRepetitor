@@ -69,7 +69,7 @@ const DICTIONARY = {
 const draw = (
   at: string,
   dictionary?: typeof DICTIONARY,
-  { textbook = TEXTBOOK, language = "en" } = {},
+  { textbook = TEXTBOOK as object, language = "en" } = {},
 ) => {
   const client = new QueryClient();
   client.setQueryData(getProfilesGetTextbookQueryKey("p1"), { status: 200, data: textbook });
@@ -261,7 +261,7 @@ describe("a new sheet of «Учебник»", () => {
             {
               key: "grammar",
               title: "Грамматика",
-              topics: [{ id: "t1", title: "Время", entries: [of as typeof sheet] }],
+              topics: [{ id: "t1", title: "Время", entries: [of] }],
             },
           ],
         },

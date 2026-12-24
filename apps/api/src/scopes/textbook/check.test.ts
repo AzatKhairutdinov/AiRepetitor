@@ -19,6 +19,8 @@ const view = buildView({
       title: "Pretérito indefinido: -ar",
       rule: JSON.stringify(["Глаголы на -ar получают окончания -é, -aste, -ó."]),
       tableJson: null,
+      viewJson: null,
+      exceptions: null,
       examples: JSON.stringify(example),
       position: 0,
     },
@@ -282,6 +284,7 @@ describe("checkEdit: the sheets", () => {
     rule: JSON.stringify(["Старое правило."]),
     viewJson: null,
     tableJson: null,
+    exceptions: null,
     examples: JSON.stringify(example),
     position,
     ...parts,
@@ -294,7 +297,15 @@ describe("checkEdit: the sheets", () => {
       row("old-2", "Артикли", {}, 1),
       row("new-1", "Hay и está", { viewJson: JSON.stringify(fork()) }, 2),
     ],
-    angles: [{ entryId: "old-1", materialId: "m1", heading: "Иначе", text: "Иначе." }],
+    angles: [
+      {
+        entryId: "old-1",
+        materialId: "m1",
+        heading: "Иначе",
+        text: "Иначе.",
+        createdAt: new Date(0),
+      },
+    ],
     links: [],
     sources: [],
   });

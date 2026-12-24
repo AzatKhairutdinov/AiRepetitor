@@ -32,6 +32,8 @@ const view = buildView({
       title: "Pretérito indefinido: -ar",
       rule: JSON.stringify([OLD_LINE]),
       tableJson: null,
+      viewJson: null,
+      exceptions: null,
       examples: JSON.stringify([oldExample]),
       position: 0,
     },
