@@ -267,7 +267,7 @@ it("shows each kind of view, and a fork with its examples in its branches", asyn
   // Two examples stand in the branches; the third one is listed under the fork.
   expect(marked()).toEqual(["sam", "Jesam", "si"]);
   await expect.element(page.getByText("sam bio")).toBeVisible();
-  await expect.element(page.getByRole("figure")).toHaveTextContent("na — на: точка на предмете");
+  await expect.element(page.getByRole("figure")).toHaveTextContent(/na — на: точка на предмете/);
   await expect.element(page.getByText("никогда")).toBeVisible();
   await expect.element(page.getByText("Ja je ovde.")).toBeVisible();
   await expect.element(page.getByText("Я здесь.")).toBeVisible();
