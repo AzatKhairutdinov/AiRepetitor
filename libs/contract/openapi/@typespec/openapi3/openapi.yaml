@@ -2009,6 +2009,7 @@ components:
       enum:
         - split
         - reviewSplit
+        - relevance
         - digest
         - update
         - revise

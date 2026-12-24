@@ -1364,6 +1364,7 @@ op teamGetTextbookEdit(@path materialId: string): TextbookEdit | UnauthorizedErr
 union ModelStep {
   "split",
   "reviewSplit",
+  "relevance",
   "digest",
   "update",
   "revise",

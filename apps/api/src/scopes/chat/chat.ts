@@ -5,6 +5,7 @@ import {
   AUTO_RETRY_MINUTES,
   type FlowStep,
   type MaterialProcessingContext,
+  type SkippedFile,
 } from "@airepetitor/flows";
 import { asc, eq } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
@@ -41,8 +42,11 @@ export type ChatEvent =
   | { kind: "Речь прочитана запасным способом" }
   /** Processing broke outside the machine; «Повторить» cannot pick it up, so it is not offered. */
   | { kind: "Сбой обработки"; reason: string }
-  /** The upload window left a file out; the Learner is told which and why. */
-  | { kind: "Пропущен файл"; fileName: string; reason: string };
+  /**
+   * A file left out, and why: by the upload window, or by the check of the read files, which
+   * gives the `sourceId`.
+   */
+  | { kind: "Пропущен файл"; fileName: string; reason: string; sourceId?: string };
 
 type SourceFacts = { fileName: string; errorReason: string | null };
 
@@ -52,6 +56,7 @@ type Event = {
   ok?: boolean;
   touched?: string[];
   skipped?: string[];
+  skippedFiles?: SkippedFile[];
   pickedRound?: number;
   lastRound?: number;
 };
@@ -81,6 +86,9 @@ export function materialChatEvents(from: FlowStep | null, to: FlowStep, event: E
       kind: event.ok ? "Исходник прочитан" : "Исходник не прочитан",
       sourceId: event.sourceId,
     });
+  // With no file that fits, the check does not go to the Digest yet: all files are analysed.
+  if (event.type === "JUDGED" && to.snapshot.value === "digest")
+    for (const file of event.skippedFiles ?? []) events.push({ kind: "Пропущен файл", ...file });
   if (to.snapshot.value === "retrying") events.push({ kind: "Сбой, повторю сам" });
   if (to.snapshot.value === "textbookRetrying") events.push({ kind: "Учебник, повторю сам" });
   if (to.snapshot.value === "textbookFailed") events.push({ kind: "Учебник не дополнен" });
@@ -237,7 +245,9 @@ async function compose(
 
 /**
  * Writes the Tutor's Messages for the events of one flow step. `stepId` is unique per step, so a
- * replayed step writes nothing new. Never throws: the Chat must not stop Processing.
+ * replayed step writes nothing new. A file the check skipped has its Source in the id instead: the
+ * check can run again in a new run, whose step names start over. Never throws: the Chat must not
+ * stop Processing.
  */
 export async function postMessages(
   env: Env,
@@ -245,8 +255,13 @@ export async function postMessages(
   stepId: string,
   events: ChatEvent[],
 ): Promise<void> {
-  for (const [i, event] of events.entries())
-    await postMessage(env, materialId, `${materialId}:${stepId}:${i}`, event);
+  for (const [i, event] of events.entries()) {
+    const key =
+      event.kind === "Пропущен файл" && event.sourceId
+        ? `skipped-source:${event.sourceId}`
+        : `${stepId}:${i}`;
+    await postMessage(env, materialId, `${materialId}:${key}`, event);
+  }
 }
 
 /** Work for a notify step, or null when the transition says nothing to the Learner. */

@@ -35,7 +35,14 @@ import { throttledLook } from "./throttle.ts";
 type Saved = PersistedFlow<MaterialProcessingContext>;
 
 /** States whose run a restart kills: a step or a pause is going on. */
-const WORKING = new Set(["extracting", "digest", "retrying", "textbook", "textbookRetrying"]);
+const WORKING = new Set([
+  "extracting",
+  "relevance",
+  "digest",
+  "retrying",
+  "textbook",
+  "textbookRetrying",
+]);
 
 /** The working states of the Textbook edit: the Digest is written, only the edit is left. */
 const EDITING = new Set(["textbook", "textbookRetrying"]);

@@ -3,7 +3,7 @@ import { type StateMeta, WAITS_FOR_LEARNER } from "./meta.ts";
 import { type PersistedFlow, snapshotAt } from "./runtime.ts";
 
 /** Bump when states or context change shape; stored next to each snapshot in D1. */
-export const MATERIAL_PROCESSING_VERSION = 8;
+export const MATERIAL_PROCESSING_VERSION = 9;
 
 export interface MaterialProcessingInput {
   sourceIds: string[];
@@ -36,10 +36,21 @@ export interface MaterialProcessingContext {
 }
 
 /** States a retry can return to: after a model failure or PROCESSING_BROKE. */
-export type RetryPoint = "extracting" | "digest";
+export type RetryPoint = "extracting" | "relevance" | "digest";
+
+/** A file the check found to have nothing about the language, with the reason for the Chat. */
+export interface SkippedFile {
+  sourceId: string;
+  fileName: string;
+  reason: string;
+}
 
 export type MaterialProcessingEvent =
   | { type: "SOURCE_DONE"; sourceId: string; ok: boolean }
+  /** The check of the read files ended: how many fit the language, and which are skipped. */
+  | { type: "JUDGED"; fit: number; skippedFiles: SkippedFile[] }
+  /** The skip marks are gone, so all files are analysed. */
+  | { type: "SKIPS_CLEARED" }
   | { type: "DIGEST_DONE" }
   /** The «Правка Учебника» flow ended: applied, or not (not accepted, or the model failed). */
   | { type: "TEXTBOOK_DONE"; applied: boolean }
@@ -55,15 +66,15 @@ export type MaterialProcessingEvent =
   | { type: "RETRY"; sourceIds?: string[] };
 
 /**
- * Failed Sources a RETRY extracts again. Once the Digest is being written from the Source texts
- * that were read, a new one could not change it, so none is. «Повторить» on the Material
+ * Failed Sources a RETRY extracts again. Once the Source texts that were read are being checked
+ * or written into the Digest, a new one is not added, so none is. «Повторить» on the Material
  * re-extracts only when none was read.
  */
 function sourcesToReextract(
   context: MaterialProcessingContext,
   sourceIds: string[] | undefined,
 ): string[] {
-  if (context.failedAt === "digest") return [];
+  if (context.failedAt === "relevance" || context.failedAt === "digest") return [];
   if (sourceIds) return sourceIds.filter((id) => context.failed.includes(id));
   return context.failure === "noSourceRead" ? context.failed : [];
 }
@@ -78,6 +89,10 @@ export const materialProcessing = setup({
   actions: {
     /** Workflow: one extraction job per Source. */
     enqueueExtraction: () => {},
+    /** Workflow: the model checks whether each read file is about the language. */
+    judgeFiles: () => {},
+    /** Workflow: the skip marks of the files go. */
+    clearSkipMarks: () => {},
     /** Workflow: the «Конспект» flow of this Material. */
     writeDigest: () => {},
     /**
@@ -129,6 +144,7 @@ export const materialProcessing = setup({
     failedAt: ({ context }, params: { at: RetryPoint }) => context.failedAt === params.at,
     autoRetryLeft: ({ context }) => context.autoRetries < MAX_AUTO_RETRIES,
     applied: ({ event }) => event.type === "TEXTBOOK_DONE" && event.applied,
+    noneFits: ({ event }) => event.type === "JUDGED" && event.fit === 0,
   },
 }).createMachine({
   id: "materialProcessing",
@@ -172,10 +188,39 @@ export const materialProcessing = setup({
         },
         {
           guard: "allFinished",
-          target: "digest",
+          target: "relevance",
           description: "все Исходники обработаны",
         },
       ],
+    },
+    relevance: {
+      meta: { owner: "tutor", title: "Проверка файлов" } satisfies StateMeta,
+      entry: "judgeFiles",
+      on: {
+        JUDGED: [
+          // No target: the marks are cleared before the Digest, also after a restart.
+          { guard: "noneFits", actions: "clearSkipMarks" },
+          { target: "digest", actions: "resetAutoRetries", description: "есть подходящие файлы" },
+        ],
+        SKIPS_CLEARED: {
+          target: "digest",
+          actions: "resetAutoRetries",
+          description: "ни один файл не подходит: разбираем все",
+        },
+        PROCESSING_BROKE: [
+          {
+            guard: "autoRetryLeft",
+            target: "retrying",
+            actions: [{ type: "processingBroke", params: { at: "relevance" } }, "countAutoRetry"],
+            description: "первый сбой подряд",
+          },
+          {
+            target: "failed",
+            actions: { type: "processingBroke", params: { at: "relevance" } },
+            description: "сбой снова",
+          },
+        ],
+      },
     },
     digest: {
       meta: { owner: "system", title: "Конспект Материала" } satisfies StateMeta,
@@ -264,6 +309,12 @@ export const materialProcessing = setup({
       on: {
         AUTO_RETRY: [
           {
+            guard: { type: "failedAt", params: { at: "relevance" } },
+            target: "relevance",
+            actions: "clearFailure",
+            description: "с проверки файлов",
+          },
+          {
             guard: { type: "failedAt", params: { at: "digest" } },
             target: "digest",
             actions: "clearFailure",
@@ -284,6 +335,12 @@ export const materialProcessing = setup({
             target: "extracting",
             actions: "retrySources",
             description: "повторить упавшие Исходники",
+          },
+          {
+            guard: { type: "failedAt", params: { at: "relevance" } },
+            target: "relevance",
+            actions: ["clearFailure", "resetAutoRetries"],
+            description: "с проверки файлов",
           },
           {
             guard: { type: "failedAt", params: { at: "digest" } },
@@ -319,8 +376,8 @@ export interface ProcessingFacts {
 /**
  * The snapshot of this machine that matches the facts, for a Material whose saved flow has a
  * version we do not read (ADR 0004). It never looks at the old states. The Digest shown goes on
- * in the Textbook; Sources still to read go on in the reading; some read go on in the Digest;
- * none read is «Ошибка».
+ * in the Textbook; Sources still to read go on in the reading; some read go on in the check of
+ * the files, which judges only those not judged yet; none read is «Ошибка».
  */
 export function rebuildProcessing(
   facts: ProcessingFacts,
@@ -346,7 +403,7 @@ export function rebuildProcessing(
   // Once the Digest is shown, a Source that never finished counts as not read.
   if (facts.digestShown) return at("textbook", context({ failed: [...failed, ...awaiting] }));
   if (awaiting.length > 0) return at("extracting", context({ awaiting }));
-  if (extracted.length > 0) return at("digest", context({}));
+  if (extracted.length > 0) return at("relevance", context({}));
   return at("failed", context({ failed: facts.sourceIds, failure: "noSourceRead" }));
 }
 

@@ -8,6 +8,13 @@ export const FAILURE_REASON: Record<MaterialFailure, string> = {
   processingBroke: "Не удалось обработать материал",
 };
 
+/**
+ * A file that the check leaves out of the lesson. `language` is the Profile name, such as
+ * «Испанский»; every name ends in «ий».
+ */
+export const skippedFileReason = (language: string) =>
+  `В нём нет ничего по ${language.toLowerCase().replace(/ий$/, "ому")}`;
+
 /** An upload that stopped halfway: no file is left to retry, so the Learner deletes and starts again. */
 export const UPLOAD_INTERRUPTED = "Загрузка прервалась. Удалите материал и загрузите файл снова.";
 

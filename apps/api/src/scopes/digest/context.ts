@@ -1,6 +1,6 @@
 // What the Tutor and the Methodologist read in one Processing: the Material's Source texts,
 // the Profile's language and the Playbook edition fixed at the start.
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { StandardsPrompt } from "@airepetitor/formats";
 import type {
@@ -41,7 +41,9 @@ export interface MaterialInput {
   sources: SourceInput[];
 }
 
-/** The Material with its Profile and its Source texts are one D1 batch. */
+/**
+ * The Material with its Profile and its Source texts, without those of skipped files. One D1 batch.
+ */
 export async function loadInput(env: Env, materialId: string): Promise<MaterialInput> {
   const d = drizzle(env.DB);
   const [[row], texts] = await d.batch([
@@ -54,7 +56,12 @@ export async function loadInput(env: Env, materialId: string): Promise<MaterialI
       .select({ fileName: source.fileName, textKey: sourceText.textKey })
       .from(sourceText)
       .innerJoin(source, eq(source.id, sourceText.sourceId))
-      .where(eq(source.materialId, materialId))
+      .where(
+        and(
+          eq(source.materialId, materialId),
+          or(isNull(source.relevance), ne(source.relevance, "skipped")),
+        ),
+      )
       .orderBy(asc(source.position)),
   ]);
   if (!row) throw new Error(`Material ${materialId} not found`);
