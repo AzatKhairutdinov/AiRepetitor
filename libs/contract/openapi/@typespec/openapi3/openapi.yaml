@@ -1172,7 +1172,9 @@ components:
           description: The number of the task.
         choice:
           type: string
-          description: '«Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word.'
+          description: |-
+            «Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word.
+            «Выберите картинку»: the id of the chosen picture.
         pairs:
           type: array
           items:
@@ -2092,6 +2094,11 @@ components:
           format: int32
           minimum: 0
           description: Seconds the session screen was visible from the start of the session.
+        skipPictures:
+          type: boolean
+          description: |-
+            A picture did not load in this session: it gets no more «Выберите картинку». Such a task with no
+            answer makes way for another one and counts for nothing.
     NotFoundError:
       type: object
       required:
@@ -2137,6 +2144,40 @@ components:
           items:
             type: string
       description: '«Найди пары»: words and their translations in another order.'
+    PictureOption:
+      type: object
+      required:
+        - id
+        - url
+      properties:
+        id:
+          type: string
+        url:
+          type: string
+          description: A signed link that reads the picture.
+      description: One picture of «Выберите картинку». Nothing in it says which word it shows.
+    PictureTask:
+      type: object
+      required:
+        - kind
+        - number
+        - word
+        - pictures
+      properties:
+        kind:
+          type: string
+          enum:
+            - picture
+        number:
+          type: integer
+          format: int32
+        word:
+          $ref: '#/components/schemas/TargetText'
+        pictures:
+          type: array
+          items:
+            $ref: '#/components/schemas/PictureOption'
+      description: '«Выберите картинку»: a word and four pictures to choose from.'
     Preparation:
       type: object
       properties:
@@ -2233,6 +2274,9 @@ components:
           $ref: '#/components/schemas/TargetText'
         translation:
           type: string
+        picture:
+          type: string
+          description: '«Выберите картинку»: the id of the right picture.'
     SaveStandardsRequest:
       type: object
       required:
@@ -3202,6 +3246,7 @@ components:
         - $ref: '#/components/schemas/ChoiceTask'
         - $ref: '#/components/schemas/PairsTask'
         - $ref: '#/components/schemas/TrueFalseTask'
+        - $ref: '#/components/schemas/PictureTask'
         - $ref: '#/components/schemas/LettersTask'
         - $ref: '#/components/schemas/GapTask'
         - $ref: '#/components/schemas/SentenceTask'

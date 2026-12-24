@@ -590,6 +590,87 @@ describe("a phone 360 px wide, with long words to build and write", () => {
   });
 });
 
+/** A drawing as a picture of a task has one. */
+const DRAWING = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3"/></svg>',
+)}`;
+const PICTURE = {
+  kind: "picture",
+  number: 1,
+  word: "la manta",
+  pictures: ["a", "b", "c", "d"].map((id) => ({ id, url: DRAWING })),
+};
+/** The task of a picture that the browser cannot read. */
+const BROKEN = {
+  ...PICTURE,
+  pictures: [...PICTURE.pictures.slice(1), { id: "x", url: "data:image/gif;base64,AAAA" }],
+};
+
+describe("«Выберите картинку»", () => {
+  /** The red, green, blue and opacity that a colour of CSS paints. */
+  const painted = (colour: string) => {
+    const canvas = document.createElement("canvas").getContext("2d")!;
+    canvas.fillStyle = colour;
+    canvas.fillRect(0, 0, 1, 1);
+    return [...canvas.getImageData(0, 0, 1, 1).data];
+  };
+  const skips = (sent: ReturnType<typeof api>) =>
+    sent.filter((s) => s.call === "next").map((s) => s.body["skipPictures"]);
+
+  it("shows four pictures two in a row on white cards, and marks the right one", async () => {
+    await page.viewport(360, 800);
+    const right = { word: "la manta", translation: "одеяло", picture: "b" };
+    const sent = await session({
+      tasks: [PICTURE],
+      verdicts: [{ ...WRONG, rightAnswers: [right] }],
+    });
+    await expect.element(button("Вариант 4")).toBeVisible();
+    phoneFits();
+    const tops = [1, 2, 3, 4].map(
+      (i) => button(`Вариант ${i}`).element().getBoundingClientRect().top,
+    );
+    expect(tops[1]).toBe(tops[0]);
+    expect(tops[3]).toBe(tops[2]);
+    expect(tops[2]).toBeGreaterThan(tops[0]!);
+
+    const root = document.documentElement;
+    const before = root.dataset["theme"];
+    for (const theme of ["light", "dark"]) {
+      root.dataset["theme"] = theme;
+      for (const drawing of document.querySelectorAll("img"))
+        expect(painted(getComputedStyle(drawing.parentElement!).backgroundColor)).toEqual([
+          255, 255, 255, 255,
+        ]);
+    }
+    if (before) root.dataset["theme"] = before;
+    else delete root.dataset["theme"];
+
+    await button("Вариант 1").click();
+    await expect.element(page.getByText("Правильно: la manta — одеяло")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 1, choice: "a" }]);
+    expect(button("Вариант 2").element().className).toContain("bg-primary");
+  });
+
+  it("swaps a task whose picture does not load, and asks for no more", async () => {
+    const tasks = [BROKEN, { ...CHOICE, number: 2 }, { ...PAIRS, number: 3 }];
+    const sent = await session({ tasks });
+    await expect.element(page.getByText("Выберите перевод")).toBeVisible();
+    expect(answers(sent)).toEqual([]);
+
+    await button(/^простыня/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByText("Найдите пары")).toBeVisible();
+    expect(skips(sent)).toEqual([undefined, true, true]);
+  });
+
+  it("goes back to the start when it is closed after such a swap with no answer", async () => {
+    await session({ tasks: [BROKEN, { ...CHOICE, number: 2 }] });
+    await expect.element(page.getByText("Выберите перевод")).toBeVisible();
+    await button("Закончить").click();
+    await expect.element(button(/^10 минут/)).toBeVisible();
+  });
+});
+
 describe("the break of a session", () => {
   afterEach(() => {
     vi.useRealTimers();

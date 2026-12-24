@@ -1,6 +1,6 @@
 # The app draws the picture of each meaning of a word ahead
 
-A coming exercise of «Тренажёр» shows four pictures for one word. To draw them during a session is too slow and has no price limit. So a job draws them ahead, after a Material is processed, and for the words that are already in «Словарь».
+«Выберите картинку», an exercise of «Тренажёр», shows four pictures for one word. To draw them during a session is too slow and has no price limit. So a job draws them ahead, after a Material is processed, and for the words that are already in «Словарь».
 
 **Who does what.** The Tutor names the meanings of a word that can be drawn (`content/tutor/pictures.md`), each with one English sentence and the things that look like it. A picture service draws the sentence in one fixed style: `PrunaAI/p-image-2` on DeepInfra. A second model, `Qwen/Qwen3-VL-30B-A3B-Instruct`, sees the picture and four meanings. The picture passes when the model picks the right one and sees no letters. A failed one is drawn again at most two more times.
 
@@ -11,6 +11,8 @@ A coming exercise of «Тренажёр» shows four pictures for one word. To d
 **Money.** A word costs at most $0.005, all its meanings together. Before each drawing and check, one statement adds its highest price to the money spent on the picture. It makes no call that takes a word over its limit. A call that the service refused gives the money back. A call with no answer keeps it. A shared picture counts against every word that has it. Each meaning is drawn once before any is drawn again.
 
 **When.** The job of one-time jobs (ADR 0028) starts when a word has no answer about its pictures, or a picture waits. It takes a word or a picture at most three times after each start of the app. A passed or refused picture is final, also after a change of the instructions.
+
+**In a session.** A session reads only the pictures that passed. It calls no model and never waits for a picture. The four pictures come from four words of the Learner: no two words share a meaning or a translation. No two pictures look alike: they have the same English word, or the look-alikes of one name the other. A wrong picture looks like no meaning of the asked word. With fewer than four such words the session gives another exercise. The server signs a link to each picture when it gives the task, and keeps which one is right. When a picture does not load, the browser asks for another task with `skipPictures`, for the rest of the session. The server keeps nothing about it.
 
 **Considered options:**
 
@@ -23,4 +25,4 @@ A coming exercise of «Тренажёр» shows four pictures for one word. To d
 - A wrong or odd picture can pass. No person looks at it.
 - A meaning can stay with no picture for good.
 - Two names of one meaning, such as `sofa (seat)` and `couch (seat)`, give two pictures. The Tutor sees the known meanings of close translations to prevent this.
-- The exercise must not show a thing and its look-alike together.
+- A look-alike that the Tutor did not name can stand beside the right picture.
