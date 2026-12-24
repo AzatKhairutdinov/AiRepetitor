@@ -132,7 +132,11 @@ export const MaterialsGetDigestResponse = zod.object({
   "words": zod.array(zod.object({
   "word": zod.string().describe('TargetText: text in the target language'),
   "translation": zod.string(),
-  "note": zod.string().optional()
+  "note": zod.string().optional(),
+  "group": zod.object({
+  "verb": zod.boolean().describe('A verb stands under «Глаголы урока», a heading of the app.'),
+  "topic": zod.string().optional().describe('The heading of the topic of a word that is not a verb, in Russian.')
+}).optional().describe('The group of a word of a new lesson: the verbs stand first, another word under its topic.')
 })).describe('«Слова».'),
   "keyPhrases": zod.array(zod.string()).optional().describe('A few short main phrases, copied word for word from `about` and the block rules. The lesson page\nputs a yellow marker behind each one.')
 }).describe('The Digest of one Material, by the Template «Карта материала».')
