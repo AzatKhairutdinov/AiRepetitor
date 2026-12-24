@@ -115,7 +115,11 @@ export function MaterialCard() {
     if (!window.confirm(question)) return;
     setActionError(null);
     try {
-      const res = await deleteMaterial.mutateAsync({ materialId: current.id });
+      // The Learner said yes, so Processing that still runs stops with the delete.
+      const res = await deleteMaterial.mutateAsync({
+        materialId: current.id,
+        params: { stopProcessing: true },
+      });
       if (res.status === 204) {
         // The home page picks the next lesson at once, so the removed one leaves the list first.
         dropFromLessons(queryClient, current.profileId, current.id);

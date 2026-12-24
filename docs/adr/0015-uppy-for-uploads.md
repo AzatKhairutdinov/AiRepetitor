@@ -14,7 +14,7 @@ The «Загрузить материал» window sent each file with its own `
 
 **Removed elsewhere:** the material page deletes an uploading material too, after a warning that an upload in another tab stops. That tab learns it from `confirm`, which gives 404, also after a failed file. The window then says that the material is removed and offers only «Отмена» and the cross.
 
-**Cleanup on the server:** a delete also removes the files of the Material. When the upload was never confirmed, it removes everything under the prefix of the originals, unfinished uploads in parts too. A file can still arrive later: a part on its way, or a link signed before the delete. So the server notes the removal and cleans the prefix again for a day.
+**Cleanup on the server:** a delete also removes the files of the Material. When the Material was not ready, it removes everything under the prefixes of the originals, texts and converted audio, unfinished uploads in parts too. A file can still arrive later: a part on its way, a link signed before the delete, or a read still running. So the server notes the removal and cleans the prefixes again for a day.
 
 **The check of a file:** `checkFile` runs when the file is picked, in the window, not in Uppy's `onBeforeFileAdded`. A file that fails stays in the list with its reason and «Загрузить другой файл», and the other files still go. A hook that refuses the file would drop it from the list. Uppy gets only the files that passed.
 

@@ -10,7 +10,6 @@ import {
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
 import { MATERIAL_STATUS, SOURCE_STATUS, TEXTBOOK_STATUS } from "@/shared/labels.ts";
-import { FINAL_STATUSES } from "@/shared/processing.ts";
 import type { Material, Message } from "../../../../../libs/contract/src/client/api.schemas.ts";
 
 const TIME = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" });
@@ -106,12 +105,9 @@ export function AboutMaterial({
           </ul>
         </div>
         {error && <Banner tone="error">{error}</Banner>}
-        {/* The API deletes while uploading and after Processing ended (409 in between). */}
-        {(material.status === "uploading" || FINAL_STATUSES.has(material.status)) && (
-          <Button type="button" variant="outline" disabled={deleting} onClick={onDelete}>
-            Удалить материал
-          </Button>
-        )}
+        <Button type="button" variant="outline" disabled={deleting} onClick={onDelete}>
+          Удалить материал
+        </Button>
       </CollapsibleContent>
     </Collapsible>
   );

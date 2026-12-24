@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.0.0
  */
 import * as zod from 'zod';
+import { readQueryBooleans } from '../../readQueryBooleans.ts';
 
 export const HealthResponse = zod.object({
   "status": zod.enum(['ok'])
@@ -48,6 +49,10 @@ export const MaterialsGetMaterialResponse = zod.object({
 export const MaterialsDeleteMaterialParams = zod.object({
   "materialId": zod.string()
 })
+
+export const MaterialsDeleteMaterialQueryParams = zod.preprocess(readQueryBooleans, zod.object({
+  "stopProcessing": zod.boolean().optional()
+}))
 
 export const MaterialsDeleteMaterialResponse = zod.void()
 

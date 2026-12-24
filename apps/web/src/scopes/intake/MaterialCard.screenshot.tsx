@@ -127,6 +127,7 @@ it.each([
     status: "uploading",
     question: "Удалить материал? Если он загружается в другой вкладке, загрузка остановится.",
   },
+  { status: "processing", question: "Удалить материал вместе с конспектом?" },
   { status: "failed", question: "Удалить материал вместе с конспектом?" },
 ] as const)(
   "removes a material that is $status only after a yes to its question",
@@ -150,6 +151,7 @@ it.each([
     ask.mockReturnValue(true);
     await button.click();
     await expect.poll(() => removals.length).toBe(1);
+    expect(removals[0]).toContain("stopProcessing=true");
   },
 );
 

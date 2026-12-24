@@ -81,6 +81,12 @@ async function visionPrompt(env: Env, materialId: string): Promise<string> {
 const textKey = (materialId: string, sourceId: string) => `texts/${materialId}/${sourceId}.md`;
 const audioKey = (materialId: string, sourceId: string) => `audio/${materialId}/${sourceId}.ogg`;
 
+/** The folders of a Material's read texts and converted audio. */
+export const readPrefixes = (materialId: string) => [
+  `texts/${materialId}/`,
+  `audio/${materialId}/`,
+];
+
 /**
  * Queues one job per awaited Source: a new job, or a failed one sent back by «Повторить».
  * Idempotent, so a replayed Workflow step is harmless.

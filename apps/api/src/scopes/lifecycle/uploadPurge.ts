@@ -1,15 +1,23 @@
-// A browser may still send a file after the delete of a Material whose upload was not confirmed: a
-// part on its way, or a link signed before the delete. Later looks delete what arrived.
+// A file may still arrive after the delete of a Material that was not ready: a part or a link signed
+// before the delete, or what a read still running writes. Later looks delete what arrived.
 import { eq, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { material, uploadPurge } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
-import { objectStoreFor } from "../../shared/storage.ts";
+import { type ObjectStore, objectStoreFor } from "../../shared/storage.ts";
+import { readPrefixes } from "../extraction/index.ts";
 import { originalsPrefix } from "../intake/index.ts";
 import { throttledLook } from "../orchestration/index.ts";
 
 /** A write link lives 6 hours, so a day after the delete nothing more can arrive. */
 const PURGE_FOR_MS = 24 * 60 * 60 * 1000;
+
+/** Deletes all a Material keeps in file storage, also what no row names. */
+export async function deleteMaterialFolders(store: ObjectStore, materialId: string): Promise<void> {
+  for (const prefix of [originalsPrefix(materialId), ...readPrefixes(materialId)]) {
+    await store.deletePrefix(prefix);
+  }
+}
 
 /** Deletes the late files of deleted uploads. A removal older than a day is then forgotten. */
 export async function purgeDeletedUploads(env: Env, now = new Date()): Promise<void> {
@@ -23,7 +31,7 @@ export async function purgeDeletedUploads(env: Env, now = new Date()): Promise<v
   const store = objectStoreFor(env);
   for (const { materialId, deletedAt } of removals) {
     try {
-      await store.deletePrefix(originalsPrefix(materialId));
+      await deleteMaterialFolders(store, materialId);
     } catch (error) {
       console.error("Could not delete the late files of a deleted Material", materialId, error);
       continue;

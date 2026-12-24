@@ -89,9 +89,9 @@ export const source = sqliteTable("source", {
 });
 
 /**
- * A Material deleted before its upload was confirmed: the browser may still send its files, so a
- * later cleanup deletes what is under `originals/<materialId>/` again. No foreign key: the Material
- * is gone.
+ * A Material deleted before it was ready: the browser or a read still running may send files, so a
+ * later cleanup deletes what is under its `originals/`, `texts/` and `audio/` folders again. No
+ * foreign key: the Material is gone.
  */
 export const uploadPurge = sqliteTable("upload_purge", {
   materialId: text("material_id").primaryKey(),

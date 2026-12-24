@@ -48,6 +48,7 @@ import type {
   Material,
   MaterialCostList,
   MaterialList,
+  MaterialsDeleteMaterialParams,
   MessageList,
   NextTask,
   NextTaskRequest,
@@ -491,22 +492,32 @@ export type materialsDeleteMaterialResponseError = (materialsDeleteMaterialRespo
 
 export type materialsDeleteMaterialResponse = (materialsDeleteMaterialResponseSuccess | materialsDeleteMaterialResponseError)
 
-export const getMaterialsDeleteMaterialUrl = (materialId: string,) => {
+export const getMaterialsDeleteMaterialUrl = (materialId: string,
+    params?: MaterialsDeleteMaterialParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/materials/${materialId}`
+  return stringifiedParams.length > 0 ? `/materials/${materialId}?${stringifiedParams}` : `/materials/${materialId}`
 }
 
 /**
  * Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
  * its Angles, and Entries and Topics nothing else holds.
- * 409 while the Material waits for or goes through Processing.
+ * Without `stopProcessing`, 409 while the Material waits for or goes through Processing.
+ * With it, deletes the Material in any status and stops its Processing.
  */
-export const materialsDeleteMaterial = async (materialId: string, options?: RequestInit): Promise<materialsDeleteMaterialResponse> => {
+export const materialsDeleteMaterial = async (materialId: string,
+    params?: MaterialsDeleteMaterialParams, options?: RequestInit): Promise<materialsDeleteMaterialResponse> => {
 
-  const res = await fetch(getMaterialsDeleteMaterialUrl(materialId),
+  const res = await fetch(getMaterialsDeleteMaterialUrl(materialId,params),
   {
     ...options,
     method: 'DELETE'
@@ -543,9 +554,9 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof materialsDeleteMaterial>>, MaterialsDeleteMaterialMutationVariables> = (props) => {
-          const {materialId} = props ?? {};
+          const {materialId,params} = props ?? {};
 
-          return  materialsDeleteMaterial(materialId,fetchOptions)
+          return  materialsDeleteMaterial(materialId,params,fetchOptions)
         }
 
   const onSuccess = (data: Awaited<ReturnType<typeof materialsDeleteMaterial>>, variables: MaterialsDeleteMaterialMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
@@ -563,12 +574,13 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type MaterialsDeleteMaterialMutationResult = NonNullable<Awaited<ReturnType<typeof materialsDeleteMaterial>>>
 
     export type MaterialsDeleteMaterialMutationError = UnauthorizedError | NotFoundError | ConflictError
-    export type MaterialsDeleteMaterialMutationVariables = {materialId: string}
+    export type MaterialsDeleteMaterialMutationVariables = {materialId: string;params?: MaterialsDeleteMaterialParams}
 
     /**
  * Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
  * its Angles, and Entries and Topics nothing else holds.
- * 409 while the Material waits for or goes through Processing.
+ * Without `stopProcessing`, 409 while the Material waits for or goes through Processing.
+ * With it, deletes the Material in any status and stops its Processing.
  */
 export const useMaterialsDeleteMaterial = <TError = UnauthorizedError | NotFoundError | ConflictError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof materialsDeleteMaterial>>, TError,MaterialsDeleteMaterialMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}

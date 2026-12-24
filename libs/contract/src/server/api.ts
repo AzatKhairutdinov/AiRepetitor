@@ -59,7 +59,8 @@ const app = new Hono()
 /**
  * Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
  * its Angles, and Entries and Topics nothing else holds.
- * 409 while the Material waits for or goes through Processing.
+ * Without `stopProcessing`, 409 while the Material waits for or goes through Processing.
+ * With it, deletes the Material in any status and stops its Processing.
  */
 
   .delete('/materials/:materialId', ...materialsDeleteMaterialHandlers)

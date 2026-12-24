@@ -1830,6 +1830,104 @@ describe("Отмена загрузки", () => {
   );
 });
 
+describe("Удаление во время обработки", () => {
+  const stop = (learner: Learner, materialId: string, stopProcessing = true) =>
+    learner.call(`/materials/${materialId}?stopProcessing=${stopProcessing}`, { method: "DELETE" });
+  const filesOf = async (materialId: string) =>
+    (
+      await Promise.all(
+        ["originals", "texts", "audio"].map((folder) =>
+          env.FILES.list({ prefix: `${folder}/${materialId}/` }),
+        ),
+      )
+    ).flatMap((list) => list.objects.map((o) => o.key.split("/")[0]));
+
+  it("stops the Processing, so a late worker report adds nothing and another Material finishes", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["lesson.txt"]);
+    const job = (await claim())!;
+    const otherId = await upload(learner, profileId, ["other.txt"]);
+    const terminate = vi.spyOn(await workflows.get(`material-${materialId}`), "terminate");
+
+    // Without the flag the answer stays as it was, and only the owner may delete.
+    expect((await stop(learner, materialId, false)).status).toBe(409);
+    expect((await stop(await signUp(), materialId)).status).toBe(404);
+    expect((await materialOf(learner, materialId)).status).toBe("processing");
+
+    expect((await stop(learner, materialId)).status).toBe(204);
+    await workflows.settle();
+    expect((await learner.call(`/materials/${materialId}`)).status).toBe(404);
+    expect((await learner.call(`/materials/${materialId}/messages`)).status).toBe(404);
+    expect(terminate).toHaveBeenCalled();
+    expect((await stop(learner, materialId)).status).toBe(404);
+
+    models.reset();
+    expect((await complete(job, "success")).status).toBe(404);
+    await workflows.settle();
+    expect(models.calls).toEqual([]);
+    expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
+    expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual({ topics: [] });
+
+    await work();
+    expect(await materialOf(learner, otherId)).toMatchObject({
+      status: "digestReady",
+      textbookStatus: "done",
+    });
+  });
+
+  it("deletes with the flag a Material whose Processing has ended meanwhile", async () => {
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+
+    expect((await stop(learner, materialId)).status).toBe(204);
+    expect((await learner.call(`/materials/${materialId}`)).status).toBe(404);
+  });
+
+  it("does not bring the Material back when the app restarts", async () => {
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    // The restart killed the run, and the Material still says it is in Processing.
+    (await workflows.get(`material-${materialId}`)).kill();
+
+    expect((await stop(learner, materialId)).status).toBe(204);
+    await recoverProcessing(env);
+    await workflows.settle();
+
+    expect((await learner.call(`/materials/${materialId}`)).status).toBe(404);
+    expect(
+      [...workflows.instances.keys()].filter((id) => id.startsWith(`material-${materialId}`)),
+    ).toEqual([`material-${materialId}`]);
+  });
+
+  it("keeps no file, also not one the worker sends after the delete", async () => {
+    const learner = await reusedLearner();
+    const materialId = await upload(
+      learner,
+      await profileOf(learner),
+      ["lesson.mp3"],
+      "audio/mpeg",
+    );
+    const job = (await claim())!;
+    const sendRead = async () => {
+      for (const { url, headers } of [job.writeText, job.writeAudio!])
+        expect((await app.request(pathOf(url), putInit(headers), env)).status).toBe(200);
+    };
+    await sendRead();
+
+    expect((await stop(learner, materialId)).status).toBe(204);
+    expect(await filesOf(materialId)).toEqual([]);
+
+    // The worker still reads the file and writes what it got through its signed links.
+    await sendRead();
+    expect(await filesOf(materialId)).toEqual(["texts", "audio"]);
+    await purgeDeletedUploads(env, new Date(Date.now() + 25 * 60 * 60 * 1000));
+    expect(await filesOf(materialId)).toEqual([]);
+  });
+});
+
 describe("Перезапуск приложения", () => {
   /** The id of the run the Material stores. */
   const runOf = async (materialId: string) =>
