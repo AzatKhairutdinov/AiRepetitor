@@ -2,7 +2,7 @@
 // an update, and on new words of «Словарь».
 import type { Env } from "../../shared/env.ts";
 import { hasOldLessons } from "../digest/index.ts";
-import { hasOldVocabulary } from "../textbook/index.ts";
+import { hasOldVocabulary, hasUncleanedWords } from "../textbook/index.ts";
 import { hasWordsWithoutHelp } from "../workouts/index.ts";
 import { runStatusEnded } from "./runs.ts";
 import { throttledLook } from "./throttle.ts";
@@ -23,7 +23,10 @@ async function isAlive(run: WorkflowInstance): Promise<boolean> {
 async function startOneTimeJobs(env: Env): Promise<void> {
   if (lastRun && (await isAlive(lastRun))) return;
   const work =
-    (await hasOldLessons(env)) || (await hasOldVocabulary(env)) || (await hasWordsWithoutHelp(env));
+    (await hasOldLessons(env)) ||
+    (await hasOldVocabulary(env)) ||
+    (await hasUncleanedWords(env)) ||
+    (await hasWordsWithoutHelp(env));
   if (!work) return;
   lastRun = await env.ONE_TIME_JOBS.create();
 }

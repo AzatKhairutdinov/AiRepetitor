@@ -31,7 +31,13 @@ import {
 } from "./scopes/orchestration/index.ts";
 import { purgeDeletedUploads, purgeOriginals } from "./scopes/lifecycle/index.ts";
 import { markOldLessons, saveReport } from "./scopes/digest/index.ts";
-import { applyEditStep, convertOldVocabulary } from "./scopes/textbook/index.ts";
+import {
+  applyEditStep,
+  cleanSavedWords,
+  convertOldVocabulary,
+  hasUncleanedWords,
+} from "./scopes/textbook/index.ts";
+import { forgetHelpStatements, writeWordHelp } from "./scopes/workouts/index.ts";
 
 const randomValue = () => `${crypto.randomUUID()}${crypto.randomUUID()}`;
 const ORIGIN = "http://localhost";
@@ -58,7 +64,9 @@ type Role =
   | "reviewTextbookEdit"
   | "chat"
   | "keyPhrases"
-  | "moveWords";
+  | "moveWords"
+  | "describeWords"
+  | "reviewDescriptions";
 
 /** The first line of each Playbook instruction tells the roles apart. */
 const ROLE_BY_HEADING: Record<string, Role> = {
@@ -71,6 +79,8 @@ const ROLE_BY_HEADING: Record<string, Role> = {
   "# Репетитор: Реплика в Чате": "chat",
   "# Репетитор: главные фразы": "keyPhrases",
   "# Репетитор: перенос слов в Словарь": "moveWords",
+  "# Репетитор: задания по правилам, предложения и описания для слов": "describeWords",
+  "# Методист: проверка заданий по правилам, предложений и описаний для слов": "reviewDescriptions",
 };
 
 /**
@@ -168,6 +178,12 @@ const MOVED = movedWords(
   oldWord({ entry: "E2", word: "cocina", article: "la", translation: "кухня" }),
 );
 
+/** A description of a word that gives none of the words of these tests away. */
+const DESCRIPTION = { text: "Está en la cama.", translation: "Это лежит на кровати." };
+/** The numbers of the blocks of a request for the help of words that begin with `## kind`. */
+const numbered = (request: string, kind: string) =>
+  [...request.matchAll(new RegExp(`^## ${kind} (\\d+)$`, "gm"))].map((m) => Number(m[1]));
+
 const DEFAULTS: Record<Role, (user: string) => Reply> = {
   digest: () => digest(),
   revise: () => digest(),
@@ -179,6 +195,15 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
   chat: (user) => `Реплика: ${/^Событие: (.+)\.$/m.exec(user)?.[1] ?? "?"}`,
   keyPhrases: () => PHRASES,
   moveWords: () => MOVED,
+  describeWords: (user) =>
+    JSON.stringify({
+      descriptions: numbered(user, "Слово").map((number) => ({ number, ...DESCRIPTION })),
+      questions: numbered(user, "Предложение").map((number) => ({ number, question: "Что это?" })),
+    }),
+  reviewDescriptions: (user) =>
+    JSON.stringify({
+      checks: numbered(user, "(?:Описание|Вопрос)").map((number) => ({ number, ok: true })),
+    }),
 };
 
 const models = {
@@ -3526,6 +3551,212 @@ describe("Словарь", () => {
       ]);
     });
   });
+
+  describe("the words saved before the rules of their fields", () => {
+    /** The steps of the one-time job, each run once with no engine behind it. */
+    const jobStep = {
+      do: (_name: string, a: unknown, b?: unknown) => ((b ?? a) as () => Promise<unknown>)(),
+    } as unknown as Parameters<typeof cleanSavedWords>[1];
+    const clean = (jobEnv = env) => cleanSavedWords(jobEnv, jobStep, forgetHelpStatements);
+
+    const BED = "La cama está al lado.";
+    const SUN = "Disfruto del sol.";
+    const OTHER = "Voy a traer pan.";
+
+    /** Writes the fields of a word as they could be saved before the rules. */
+    const store = (id: string, article: string | null, preposition: string, example: string) =>
+      plainDb
+        .prepare(
+          "UPDATE dictionary_word SET article = ?, preposition = ?, example = ? WHERE id = ?",
+        )
+        .bind(article, preposition, example, id)
+        .run();
+
+    const addTask = (wordId: string, kind: string, body: object) =>
+      plainDb
+        .prepare(
+          "INSERT INTO word_task (id, word_id, kind, body, source_hash, playbook_edition) VALUES (?, ?, ?, ?, 'h', 'old')",
+        )
+        .bind(crypto.randomUUID(), wordId, kind, JSON.stringify(body))
+        .run();
+
+    const tasksOf = async (wordId: string) =>
+      (
+        await plainDb
+          .prepare("SELECT kind, body FROM word_task WHERE word_id = ? ORDER BY kind, body")
+          .bind(wordId)
+          .all<{ kind: string; body: string }>()
+      ).results.map((r) => ({ kind: r.kind, ...(JSON.parse(r.body) as object) }));
+
+    /** The only words of the database: three of a lesson that gives «disfrutar de». */
+    async function savedWords(learner: Learner) {
+      await plainDb.batch([
+        plainDb.prepare("DELETE FROM dictionary_word"),
+        plainDb.prepare("DELETE FROM setting WHERE key = 'savedWordFieldsCleaned'"),
+      ]);
+      const profileId = await profileOf(learner);
+      models.queued.digest = [
+        digest(undefined, { words: [{ word: "disfrutar de", translation: "наслаждаться" }] }),
+      ];
+      models.queued.textbookEdit = [
+        edit({
+          dictionaryWords: [
+            home({ word: "traer", translation: "приносить" }),
+            home({ word: "disfrutar", translation: "наслаждаться" }),
+            home({ word: "mesa", article: "la", translation: "стол" }),
+          ],
+        }),
+      ];
+      await upload(learner, profileId, ["one.txt"]);
+      await work();
+      const rows = await plainDb
+        .prepare("SELECT word, id FROM dictionary_word WHERE profile_id = ?")
+        .bind(profileId)
+        .all<{ word: string; id: string }>();
+      const ids = Object.fromEntries(rows.results.map((r) => [r.word, r.id]));
+      const [traer, disfrutar, mesa] = [ids.traer!, ids.disfrutar!, ids.mesa!];
+      await store(traer, "de", "de", BED);
+      await store(disfrutar, null, "de", SUN);
+      await store(mesa, "la", "de", "La mesa es mía.");
+      models.reset();
+      return { profileId, traer, disfrutar, mesa };
+    }
+
+    /** The Dictionary of `savedWords` after the job. */
+    const cleaned = [
+      {
+        title: "Дом",
+        words: [
+          { word: "disfrutar", translation: "наслаждаться", preposition: "de", example: SUN },
+          { word: "mesa", article: "la", translation: "стол", example: "La mesa es mía." },
+          { word: "traer", translation: "приносить" },
+        ],
+      },
+    ];
+
+    it("removes the wrong fields once, keeps progress and writes the help again", async () => {
+      const learner = await reusedLearner();
+      const { profileId, traer, mesa } = await savedWords(learner);
+      // A language with no rules.
+      const portuguese = await profileOf(learner, "pt");
+      await plainDb.batch([
+        plainDb
+          .prepare(
+            "INSERT INTO dictionary_topic (id, profile_id, title, position) VALUES (?1, ?2, 'Дом', 0)",
+          )
+          .bind(`${portuguese}-t`, portuguese),
+        plainDb
+          .prepare(
+            "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation, article, preposition, example) VALUES (?1, ?2, ?3, 'trazer', 'trazer', 'приносить', 'de', 'de', ?4)",
+          )
+          .bind(`${portuguese}-w`, portuguese, `${portuguese}-t`, BED),
+      ]);
+      await plainDb
+        .prepare("INSERT INTO word_progress (word_id, level, interval_step) VALUES (?, 'build', 2)")
+        .bind(traer)
+        .run();
+      const written = { text: "Старое.", translation: "Старое." };
+      await addTask(traer, "description", written);
+      await addTask(traer, "question", { sentence: BED, question: "Где она?" });
+      await addTask(traer, "question", { sentence: OTHER, question: "Что вы несёте?" });
+      await addTask(mesa, "description", written);
+      const before = (await dictionaryOf(learner, profileId)) as { topics: object[] };
+      const idsOf = (d: object) => JSON.stringify(d).match(/"id":"[^"]+"/g);
+
+      await clean();
+
+      expect(await topicsOf(learner, profileId)).toEqual(cleaned);
+      expect(idsOf(await dictionaryOf(learner, profileId))).toEqual(idsOf(before));
+      expect(await topicsOf(learner, portuguese)).toEqual([
+        {
+          title: "Дом",
+          words: [
+            {
+              word: "trazer",
+              translation: "приносить",
+              article: "de",
+              preposition: "de",
+              example: BED,
+            },
+          ],
+        },
+      ]);
+      expect(
+        await plainDb
+          .prepare("SELECT level, interval_step FROM word_progress WHERE word_id = ?")
+          .bind(traer)
+          .first(),
+      ).toEqual({ level: "build", interval_step: 2 });
+      expect(await tasksOf(traer)).toEqual([
+        { kind: "question", sentence: OTHER, question: "Что вы несёте?" },
+      ]);
+      expect(await tasksOf(mesa)).toEqual([{ kind: "description", ...written }]);
+      expect(models.calls).toEqual([]);
+
+      await writeWordHelp(env, jobStep);
+      expect(await tasksOf(traer)).toContainEqual({ kind: "description", ...DESCRIPTION });
+
+      // The job is done: a later run changes no word, whatever it holds.
+      await store(traer, "de", "de", BED);
+      await clean();
+      expect(await hasUncleanedWords(env)).toBe(false);
+      expect(await topicsOf(learner, profileId)).toContainEqual({
+        title: "Дом",
+        words: expect.arrayContaining([
+          {
+            word: "traer",
+            translation: "приносить",
+            article: "de",
+            preposition: "de",
+            example: BED,
+          },
+        ]),
+      });
+    });
+
+    /** The database, with `before` run in front of the batch with this number, from 1. */
+    const beforeBatch = (number: number, before: () => Promise<unknown>): Env => {
+      let batches = 0;
+      const DB = {
+        prepare: (query: string) => plainDb.prepare(query),
+        batch: async (statements: D1PreparedStatement[]) => {
+          if (++batches === number) await before();
+          return plainDb.batch(statements);
+        },
+      } as unknown as D1Database;
+      return { ...env, DB };
+    };
+
+    it("keeps a value that changed after the job read it", async () => {
+      const learner = await reusedLearner();
+      const { profileId, traer } = await savedWords(learner);
+
+      // The first batch of the job reads the words, the second one writes them.
+      await clean(beforeBatch(2, () => store(traer, "el", "de", BED)));
+
+      const [topic] = await topicsOf(learner, profileId);
+      expect(topic!.words).toContainEqual({
+        word: "traer",
+        translation: "приносить",
+        article: "el",
+      });
+    });
+
+    it("does the job again in a later run when it failed", async () => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      const learner = await reusedLearner();
+      const { profileId } = await savedWords(learner);
+
+      await clean(beforeBatch(1, () => Promise.reject(new Error("D1 is away"))));
+
+      expect(log).toHaveBeenCalledTimes(1);
+      log.mockRestore();
+      expect(await hasUncleanedWords(env)).toBe(true);
+      await clean();
+      expect(await hasUncleanedWords(env)).toBe(false);
+      expect(await topicsOf(learner, profileId)).toEqual(cleaned);
+    });
+  });
 });
 
 describe("Очередь Учебника", () => {
@@ -3887,6 +4118,8 @@ describe("Главные фразы старых уроков", () => {
     const profileId = await profileOf(learner);
     // A word left by another test has no help yet, which is work of its own.
     await plainDb.prepare("DELETE FROM dictionary_word").run();
+    // With no word, the saved words that are not clean yet are no work.
+    await plainDb.prepare("DELETE FROM setting WHERE key = 'savedWordFieldsCleaned'").run();
 
     await lookForOneTimeJobs(jobs, Date.now() + LATER);
     expect(create).not.toHaveBeenCalled();
@@ -3941,6 +4174,12 @@ describe("Главные фразы старых уроков", () => {
     const materialId = await upload(learner, profileId, ["one.txt"]);
     await work();
     await plainDb.prepare("DELETE FROM dictionary_word").run();
+    // The saved words are clean, so the missing description is the only work.
+    await plainDb
+      .prepare(
+        "INSERT OR IGNORE INTO setting (key, value) VALUES ('savedWordFieldsCleaned', 'true')",
+      )
+      .run();
     await plainDb.batch([
       plainDb
         .prepare(
@@ -3959,6 +4198,40 @@ describe("Главные фразы старых уроков", () => {
 
     await lookForOneTimeJobs(jobs, Date.now() + 2 * 60 * 60 * 1000);
 
+    expect(create).toHaveBeenCalledTimes(1);
+    await plainDb.prepare("DELETE FROM profile WHERE id = ?").bind(profileId).run();
+  });
+
+  it("starts a run for saved words that are not clean, and none once they are", async () => {
+    const create = vi.fn(async () => ({ status: async () => ({ status: "complete" }) }));
+    const jobs = { ...env, ONE_TIME_JOBS: { create } as unknown as Env["ONE_TIME_JOBS"] };
+    const profileId = await profileOf(await reusedLearner(), "pt");
+    // A word of a language with no «Тренажёр» gets no help: only the job of the saved words is left.
+    await plainDb.batch([
+      plainDb.prepare("DELETE FROM dictionary_word"),
+      plainDb.prepare("DELETE FROM setting WHERE key = 'savedWordFieldsCleaned'"),
+      plainDb
+        .prepare(
+          "INSERT INTO dictionary_topic (id, profile_id, title, position) VALUES (?1, ?2, 'Дом', 0)",
+        )
+        .bind(`${profileId}-t`, profileId),
+      plainDb
+        .prepare(
+          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation) VALUES (?1, ?2, ?3, 'manta', 'manta', 'одеяло')",
+        )
+        .bind(`${profileId}-w`, profileId, `${profileId}-t`),
+    ]);
+
+    // A look that a request above started may still be going on: a call then does nothing.
+    await vi.waitFor(async () => {
+      await lookForOneTimeJobs(jobs, Date.now() + 3 * 60 * 60 * 1000);
+      expect(create).toHaveBeenCalledTimes(1);
+    });
+
+    await plainDb
+      .prepare("INSERT INTO setting (key, value) VALUES ('savedWordFieldsCleaned', 'true')")
+      .run();
+    await lookForOneTimeJobs(jobs, Date.now() + 4 * 60 * 60 * 1000);
     expect(create).toHaveBeenCalledTimes(1);
     await plainDb.prepare("DELETE FROM profile WHERE id = ?").bind(profileId).run();
   });
