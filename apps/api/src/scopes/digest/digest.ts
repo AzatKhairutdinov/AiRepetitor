@@ -1,7 +1,7 @@
 // The Digest of a Material («Карта материала»): its JSON Schema for the model, reading the
 // model's answer, the Code Checks (content/checks.yaml), the simple table that takes the place of
-// a wrong rule view, and the plain text the Methodologist reads. The shape comes from the TypeSpec
-// model `Digest`; nothing here restates it.
+// a wrong rule view, the short lines of a retelling and the plain text the Methodologist reads. The
+// shape comes from the TypeSpec model `Digest`; nothing here restates it.
 import type { ReviewError } from "@airepetitor/flows";
 import { pointPieces, pointStarts } from "@airepetitor/formats/phrases";
 import type {
@@ -211,13 +211,53 @@ export function withSimpleViews(
   };
 }
 
-/** A retelling teaches nothing: it keeps no words, typical mistakes, examples or tables. */
+/** The most words of a line of a retelling. */
+const MAX_LINE_WORDS = 6;
+
+/** Where a long line is split first: at a dash between spaces or after a punctuation mark. */
+const LINE_BREAK = /\s+[—–-]\s+|(?<=[.!?…;:,])\s+/;
+
+/** A text cut between words into lines of at most `MAX_LINE_WORDS` words. */
+function betweenWords(text: string): string[] {
+  const lines: string[] = [];
+  for (const token of text.trim().split(/\s+/)) {
+    const longer = lines.length ? `${lines.at(-1)} ${token}` : "";
+    if (longer && words(longer).length <= MAX_LINE_WORDS) lines[lines.length - 1] = longer;
+    else lines.push(token);
+  }
+  return lines;
+}
+
+/** A text as short lines: a long one is split at punctuation first and between words next. */
+function shortLines(text: string): string[] {
+  const long = words(text).length > MAX_LINE_WORDS;
+  return (long ? text.split(LINE_BREAK) : [text])
+    .flatMap(betweenWords)
+    .map((line) => line.replace(/[,;:]$/, ""))
+    .filter((line) => words(line).length);
+}
+
+/**
+ * A retelling teaches nothing: it keeps no words, typical mistakes, examples, tables or main
+ * phrases. The text of a block is short lines, its only view.
+ */
 export function retellingOnly(digest: Digest): Digest {
   return {
     ...digest,
-    blocks: digest.blocks.map(({ id, title, rules }) => ({ id, title, rules, examples: [] })),
+    blocks: digest.blocks.map(({ id, title, rules, view }) => {
+      // The Tutor writes the lines in `rules`; lines it puts in a view are not lost.
+      const written = rules.length ? rules : (view?.lines ?? []);
+      return {
+        id,
+        title,
+        rules: [],
+        view: { kind: "lines", lines: written.flatMap(shortLines) },
+        examples: [],
+      };
+    }),
     mistakes: [],
     words: [],
+    keyPhrases: [],
   };
 }
 
@@ -239,6 +279,7 @@ export function digestText(digest: Digest): string {
   for (const item of digest.map) lines.push(`- ${item.title}`);
   for (const block of digest.blocks) {
     lines.push("", `## Блок «${block.title}»`, "", ...block.rules.flatMap((r) => [r, ""]));
+    for (const line of block.view?.lines ?? []) lines.push(`- ${line}`);
     const table = ruleTable(block);
     if (table) lines.push(...tableLines(table), "");
     for (const example of block.examples)

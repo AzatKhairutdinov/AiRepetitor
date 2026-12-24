@@ -887,17 +887,21 @@ model DigestExample {
 
 /**
  * The kinds of picture a rule can have; the app draws each one. The Tutor writes a `table`; the app
- * builds a `simple` one from the examples in place of a wrong view.
+ * builds a `simple` one from the examples in place of a wrong view, and `lines` for a retelling.
  */
 union RuleViewKind {
   "table",
   "simple",
+  "lines",
 }
 
 /** A rule as a picture: its kind and the parts that the kind needs. */
 model RuleView {
   kind: RuleViewKind;
   table?: DigestTable;
+
+  /** The short lines of a retelling, in Russian. */
+  lines?: string[];
 }
 
 /** One rule of the Material. */

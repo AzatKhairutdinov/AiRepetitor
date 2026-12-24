@@ -129,7 +129,7 @@ export function RuleTable({
   );
 }
 
-/** The list of examples or mistakes of a block. */
+/** The list of examples or short lines of a block. */
 const LIST = "my-2 pl-5 print:my-[0.2em]";
 
 /** «изучаемый язык → перевод». `point` puts the marker on the point of the example. */
@@ -171,6 +171,20 @@ export function Examples({
     <ul className={LIST}>
       {examples.map((e, i) => (
         <Example key={i} example={e} point={point} />
+      ))}
+    </ul>
+  );
+}
+
+/** The short lines of a retelling, one under another. */
+export function Lines({ lines }: { lines: readonly string[] }) {
+  if (lines.length === 0) return null;
+  return (
+    <ul className={LIST}>
+      {lines.map((line, i) => (
+        <li key={i} className="mb-1 print:m-0 print:break-inside-avoid">
+          <Target text={line} hints={false} />
+        </li>
       ))}
     </ul>
   );

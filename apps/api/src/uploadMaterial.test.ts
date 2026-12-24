@@ -974,6 +974,21 @@ describe("Проверка файлов", () => {
     const profileId = await profileOf(learner);
     const materialId = await materialWithNothing(learner, profileId);
     nothingToLearn();
+    // The Tutor retells in lines that are too long in one block and in a view in another.
+    const retold = JSON.parse(digest()) as Digest;
+    const [first] = retold.blocks as [DigestBlock];
+    first.rules = [
+      "Автор снял квартиру в Мадриде.",
+      "Рядом с домом есть большой парк, где по вечерам гуляют все соседи и их дети.",
+    ];
+    retold.blocks.push({
+      ...first,
+      id: "b2",
+      title: "Соседи",
+      rules: [],
+      view: { kind: "lines", lines: ["Соседи шумят по вечерам"] },
+    });
+    models.queued.digest = [digest(), JSON.stringify(retold)];
 
     expect((await analyzeAnyway(learner, materialId)).status).toBe(200);
     await workflows.settle();
@@ -986,12 +1001,34 @@ describe("Проверка файлов", () => {
     const retelling = models.requests.filter((r) => r.role === "digest").at(-1)!;
     expect(retelling.system).toContain("# Только из материала");
     expect(retelling.system).toContain("# Только пересказ");
-    // The answer of the Tutor had words, a mistake, an example and a table.
+    // The answer of the Tutor had words, a mistake, examples and a table.
     const saved = await learner.json(`/materials/${materialId}/digest`);
-    expect(saved).toMatchObject({ words: [], mistakes: [] });
-    expect(saved.blocks[0].examples).toEqual([]);
-    expect(saved.blocks[0].table).toBeUndefined();
-    expect(saved.blocks[0].view).toBeUndefined();
+    expect(saved).toMatchObject({ words: [], mistakes: [], keyPhrases: [] });
+    // A line of more than six words is split at punctuation first, then between words.
+    expect(saved.blocks).toEqual([
+      {
+        id: "b1",
+        title: "Окончания",
+        rules: [],
+        view: {
+          kind: "lines",
+          lines: [
+            "Автор снял квартиру в Мадриде.",
+            "Рядом с домом есть большой парк",
+            "где по вечерам гуляют все соседи",
+            "и их дети.",
+          ],
+        },
+        examples: [],
+      },
+      {
+        id: "b2",
+        title: "Соседи",
+        rules: [],
+        view: { kind: "lines", lines: ["Соседи шумят по вечерам"] },
+        examples: [],
+      },
+    ]);
     expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
     expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual({ topics: [] });
     // The storage time of the originals starts.
