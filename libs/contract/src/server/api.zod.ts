@@ -103,21 +103,54 @@ export const MaterialsGetDigestResponse = zod.object({
   "segments": zod.array(zod.object({
   "text": zod.string().describe('TargetText: text in the target language'),
   "changed": zod.boolean()
-}).describe('A part of a table cell; `changed` marks the part of the stem that changes.'))
+}).describe('A part of a table cell or of a formula; `changed` marks the part that the rule is about.'))
 })))
 }).optional().describe('The table of a lesson written before the views.'),
   "view": zod.object({
-  "kind": zod.enum(['table', 'simple']).describe('The kinds of picture a rule can have; the app draws each one. The Tutor writes a `table`; the app\nbuilds a `simple` one from the examples in place of a wrong view.'),
+  "kind": zod.enum(['table', 'fork', 'formula', 'picture', 'scale', 'correction', 'simple']).describe('The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of\nthe rule; the app builds a `simple` table from the examples in place of a wrong view.'),
   "table": zod.object({
   "columns": zod.array(zod.string()).describe('Column headings, in Russian.'),
   "rows": zod.array(zod.array(zod.object({
   "segments": zod.array(zod.object({
   "text": zod.string().describe('TargetText: text in the target language'),
   "changed": zod.boolean()
-}).describe('A part of a table cell; `changed` marks the part of the stem that changes.'))
+}).describe('A part of a table cell or of a formula; `changed` marks the part that the rule is about.'))
 })))
-}).optional()
-}).optional().describe('A rule as a picture: its kind and the parts that the kind needs.'),
+}).optional().describe('Of a `table` or a `simple` view.'),
+  "formulas": zod.array(zod.object({
+  "parts": zod.array(zod.object({
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "changed": zod.boolean()
+}).describe('A part of a table cell or of a formula; `changed` marks the part that the rule is about.')).describe('In the order of the phrase; the page puts «+» between them.'),
+  "result": zod.string().describe('TargetText: text in the target language').optional().describe('What the parts make; the page puts it after «→».')
+}).describe('How to build a phrase: «llevo + время», «-ar → -ado».')).optional().describe('Of a `formula` view; a `table` view may carry formulas too.'),
+  "fork": zod.object({
+  "question": zod.string().describe('In Russian: what the reader asks before the choice.'),
+  "branches": zod.array(zod.object({
+  "label": zod.string().describe('In Russian, e.g. «что есть».'),
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "example": zod.string().describe('TargetText: text in the target language').describe('The `target` of one of the examples of the rule, letter for letter.')
+}).describe('One branch of a fork: when to take it, the form and a sentence with it.'))
+}).optional().describe('A choice between forms.'),
+  "picture": zod.array(zod.object({
+  "place": zod.enum(['on', 'above', 'below', 'inside', 'left', 'right', 'near', 'far', 'between', 'front', 'behind', 'opposite', 'corner', 'towards', 'away']).describe('What a picture draws: a dot at a place of a thing, or an arrow to a person or from one. The names\nin Russian are in libs/formats/src/pictures.ts.'),
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "caption": zod.string().describe('In Russian.')
+}).describe('One part of a picture of a place or a direction, with its words.')).optional(),
+  "scale": zod.array(zod.object({
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "caption": zod.string().describe('In Russian.')
+}).describe('One step of a scale of «how often» or «how much».')).optional().describe('From the most to the least.'),
+  "corrections": zod.array(zod.object({
+  "wrong": zod.string().describe('TargetText: text in the target language'),
+  "right": zod.object({
+  "segments": zod.array(zod.object({
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "changed": zod.boolean()
+}).describe('A part of a table cell or of a formula; `changed` marks the part that the rule is about.'))
+})
+}).describe('«Было → надо»: a common mistake and the right phrase.')).optional()
+}).optional().describe('A rule as a view: its kind and the parts that the kind needs.'),
   "examples": zod.array(zod.object({
   "target": zod.string().describe('TargetText: text in the target language'),
   "translation": zod.string(),
@@ -370,7 +403,7 @@ export const ProfilesGetTextbookResponse = zod.object({
   "segments": zod.array(zod.object({
   "text": zod.string().describe('TargetText: text in the target language'),
   "changed": zod.boolean()
-}).describe('A part of a table cell; `changed` marks the part of the stem that changes.'))
+}).describe('A part of a table cell or of a formula; `changed` marks the part that the rule is about.'))
 })))
 }).optional(),
   "examples": zod.array(zod.object({
@@ -722,7 +755,7 @@ export const TeamGetTextbookEditResponse = zod.object({
   "segments": zod.array(zod.object({
   "text": zod.string().describe('TargetText: text in the target language'),
   "changed": zod.boolean()
-}).describe('A part of a table cell; `changed` marks the part of the stem that changes.'))
+}).describe('A part of a table cell or of a formula; `changed` marks the part that the rule is about.'))
 })))
 }).optional(),
   "examples": zod.array(zod.object({
@@ -740,7 +773,7 @@ export const TeamGetTextbookEditResponse = zod.object({
   "segments": zod.array(zod.object({
   "text": zod.string().describe('TargetText: text in the target language'),
   "changed": zod.boolean()
-}).describe('A part of a table cell; `changed` marks the part of the stem that changes.'))
+}).describe('A part of a table cell or of a formula; `changed` marks the part that the rule is about.'))
 })))
 }).optional(),
   "examples": zod.array(zod.object({

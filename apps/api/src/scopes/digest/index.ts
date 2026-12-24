@@ -1,4 +1,11 @@
-export { digestShape, digestText, ruleTable, runCodeChecks, tableLines } from "./digest.ts";
+export {
+  digestShape,
+  digestText,
+  ruleTable,
+  runCodeChecks,
+  tableLines,
+  viewForms,
+} from "./digest.ts";
 export { PROOF_THRESHOLD, type ProofText, proofText, quoteFound } from "./proof.ts";
 export { type Payer, SessionLimitReached, ask, fill, sourcesBlock } from "./context.ts";
 export {

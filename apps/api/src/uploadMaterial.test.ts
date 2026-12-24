@@ -14,6 +14,7 @@ import type {
   Material,
   MaterialCostList,
   MaterialList,
+  RuleView,
   Standards,
   WorkerJob,
 } from "../../../libs/contract/src/server/api.schemas.ts";
@@ -1667,6 +1668,55 @@ describe("Обработка", () => {
   });
 
   describe("rule views", () => {
+    /** A view of each kind but a plain table. */
+    const NEW_VIEWS = {
+      fork: {
+        kind: "fork",
+        fork: {
+          question: "Когда это было?",
+          branches: [
+            { label: "вчера", form: "hablé", example: "Hablé con Ana." },
+            { label: "сейчас", form: "hablo", example: "Hablé con Ana." },
+          ],
+        },
+      },
+      formula: {
+        kind: "formula",
+        formulas: [
+          {
+            parts: [
+              { text: "habl", changed: false },
+              { text: "é", changed: true },
+            ],
+            result: "hablé",
+          },
+        ],
+      },
+      picture: { kind: "picture", picture: [{ place: "on", form: "encima de", caption: "на" }] },
+      scale: {
+        kind: "scale",
+        scale: [
+          { form: "siempre", caption: "всегда" },
+          { form: "nunca", caption: "никогда" },
+        ],
+      },
+      correction: {
+        kind: "correction",
+        corrections: [
+          {
+            wrong: "Yo hablo ayer.",
+            right: {
+              segments: [
+                { text: "Yo habl", changed: false },
+                { text: "é", changed: true },
+                { text: " ayer.", changed: false },
+              ],
+            },
+          },
+        ],
+      },
+    } satisfies Record<string, RuleView>;
+    const LONG_STEP = { form: "encima de", caption: "на самом верху этого большого старого стола" };
     /** The Digest above with its only rule changed. */
     const withRule = (change: (block: DigestBlock) => void) => {
       const changed = JSON.parse(digest()) as Digest;
@@ -1706,7 +1756,25 @@ describe("Обработка", () => {
 
     it.each([
       ["a rule with no view", withRule((b) => delete b.view), "нет вида правила"],
-      ["a table rule with no example", withRule((b) => (b.examples = [])), "таблица без примеров"],
+      ["a table rule with no example", withRule((b) => (b.examples = [])), "вид без примеров"],
+      [
+        "a rule with no example and no picture",
+        withRule((b) => {
+          b.view = NEW_VIEWS.scale;
+          b.examples = [];
+        }),
+        "вид без примеров",
+      ],
+      [
+        "a view with no part of its kind",
+        withRule((b) => (b.view = { kind: "fork" })),
+        "заполните view.fork",
+      ],
+      [
+        "a long caption of a view outside a table",
+        withRule((b) => (b.view = { kind: "scale", scale: [LONG_STEP, LONG_STEP] })),
+        "подпись длиннее 6 слов",
+      ],
       ["a caption of more than six words", longCaption, "подпись длиннее 6 слов"],
       [
         "an explanation of more than three sentences",
@@ -1730,6 +1798,69 @@ describe("Обработка", () => {
       expect(models.calls.filter((r) => r === "revise")).toHaveLength(1);
       expect(models.calls.indexOf("revise")).toBeLessThan(models.calls.indexOf("reviewDigest"));
       expect(models.requests.find((r) => r.role === "revise")!.user).toContain(fault);
+    });
+
+    it.each(Object.entries(NEW_VIEWS))(
+      "saves a %s view with the parts of its kind only",
+      async (_, view) => {
+        models.queued.digest = [
+          // A table that the Tutor wrote beside another kind is not kept.
+          withRule((b) => (b.view = { ...view, table: b.view!.table! })),
+        ];
+
+        expect((await savedRule()).view).toEqual(view);
+        expect(models.calls).not.toContain("revise");
+      },
+    );
+
+    it("saves a table and its formulas in one view", async () => {
+      const { formulas } = NEW_VIEWS.formula;
+      const both = withRule((b) => (b.view = { ...b.view!, formulas }));
+      models.queued.digest = [both];
+
+      expect((await savedRule()).view).toEqual((JSON.parse(both) as Digest).blocks[0]!.view);
+    });
+
+    it("accepts a picture with no example", async () => {
+      models.queued.digest = [
+        withRule((b) => {
+          b.view = NEW_VIEWS.picture;
+          b.examples = [];
+        }),
+      ];
+
+      expect((await savedRule()).view).toEqual(NEW_VIEWS.picture);
+      expect(models.calls).not.toContain("revise");
+    });
+
+    it("gives the Methodologist the text of each view", async () => {
+      models.queued.digest = [withRule((b) => (b.view = NEW_VIEWS.scale))];
+      await savedRule();
+
+      expect(models.requests.find((r) => r.role === "reviewDigest")!.user).toContain(
+        "Шкала: siempre — всегда | nunca — никогда",
+      );
+    });
+
+    it("builds the simple table of a rule with no example from the forms of its view", async () => {
+      const draft = withRule((b) => {
+        b.view = { kind: "picture", picture: [{ ...LONG_STEP, place: "on" }] };
+        b.examples = [];
+      });
+      models.answers.digest = () => draft;
+      models.answers.revise = () => draft;
+
+      expect((await savedRule()).view).toEqual({
+        kind: "simple",
+        table: {
+          columns: ["Форма", "Подпись"],
+          rows: [
+            [LONG_STEP.form, LONG_STEP.caption].map((text) => ({
+              segments: [{ text, changed: false }],
+            })),
+          ],
+        },
+      });
     });
 
     it("saves a simple table for a view that the fixes leave wrong", async () => {

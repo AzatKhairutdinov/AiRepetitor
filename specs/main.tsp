@@ -859,7 +859,7 @@ model DigestMapItem {
   blockId: string;
 }
 
-/** A part of a table cell; `changed` marks the part of the stem that changes. */
+/** A part of a table cell or of a formula; `changed` marks the part that the rule is about. */
 model CellSegment {
   text: TargetText;
   changed: boolean;
@@ -886,18 +886,109 @@ model DigestExample {
 }
 
 /**
- * The kinds of picture a rule can have; the app draws each one. The Tutor writes a `table`; the app
- * builds a `simple` one from the examples in place of a wrong view.
+ * The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of
+ * the rule; the app builds a `simple` table from the examples in place of a wrong view.
  */
 union RuleViewKind {
   "table",
+  "fork",
+  "formula",
+  "picture",
+  "scale",
+  "correction",
   "simple",
 }
 
-/** A rule as a picture: its kind and the parts that the kind needs. */
+/** One branch of a fork: when to take it, the form and a sentence with it. */
+model ForkBranch {
+  /** In Russian, e.g. «что есть». */
+  label: string;
+
+  form: TargetText;
+
+  /** The `target` of one of the examples of the rule, letter for letter. */
+  example: TargetText;
+}
+
+/** A choice between forms. */
+model RuleFork {
+  /** In Russian: what the reader asks before the choice. */
+  question: string;
+
+  branches: ForkBranch[];
+}
+
+/** How to build a phrase: «llevo + время», «-ar → -ado». */
+model RuleFormula {
+  /** In the order of the phrase; the page puts «+» between them. */
+  parts: CellSegment[];
+
+  /** What the parts make; the page puts it after «→». */
+  result?: TargetText;
+}
+
+/**
+ * What a picture draws: a dot at a place of a thing, or an arrow to a person or from one. The names
+ * in Russian are in libs/formats/src/pictures.ts.
+ */
+union PicturePlace {
+  "on",
+  "above",
+  "below",
+  "inside",
+  "left",
+  "right",
+  "near",
+  "far",
+  "between",
+  "front",
+  "behind",
+  "opposite",
+  "corner",
+  "towards",
+  "away",
+}
+
+/** One part of a picture of a place or a direction, with its words. */
+model PictureMark {
+  place: PicturePlace;
+  form: TargetText;
+
+  /** In Russian. */
+  caption: string;
+}
+
+/** One step of a scale of «how often» or «how much». */
+model ScaleStep {
+  form: TargetText;
+
+  /** In Russian. */
+  caption: string;
+}
+
+/** «Было → надо»: a common mistake and the right phrase. */
+model RuleCorrection {
+  wrong: TargetText;
+  right: TableCell;
+}
+
+/** A rule as a view: its kind and the parts that the kind needs. */
 model RuleView {
   kind: RuleViewKind;
+
+  /** Of a `table` or a `simple` view. */
   table?: DigestTable;
+
+  /** Of a `formula` view; a `table` view may carry formulas too. */
+  formulas?: RuleFormula[];
+
+  fork?: RuleFork;
+  picture?: PictureMark[];
+
+  /** From the most to the least. */
+  scale?: ScaleStep[];
+
+  corrections?: RuleCorrection[];
 }
 
 /** One rule of the Material. */

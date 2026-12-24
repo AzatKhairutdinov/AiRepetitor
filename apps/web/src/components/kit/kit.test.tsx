@@ -9,14 +9,19 @@ import { AppShell } from "./app-shell.tsx";
 import { Banner } from "./banner.tsx";
 import { CentredPage } from "./centred-page.tsx";
 import { Combobox, comboboxKey } from "./combobox.tsx";
+import { Correction } from "./correction.tsx";
 import { DataTable } from "./data-table.tsx";
 import { DetailPage } from "./detail-page.tsx";
 import { EmptyState } from "./empty-state.tsx";
+import { Fork } from "./fork.tsx";
+import { Formula } from "./formula.tsx";
 import { Glass, glassClass } from "./glass.tsx";
 import { ListPage } from "./list-page.tsx";
 import { Loading } from "./loading.tsx";
 import { Logo } from "./logo.tsx";
 import { PageHeader } from "./page-header.tsx";
+import { Picture } from "./picture.tsx";
+import { Scale } from "./scale.tsx";
 import {
   NavigationMenuContent,
   NavigationMenuLink,
@@ -711,5 +716,87 @@ describe("AccountList", () => {
     link.onFocus();
     expect(onTeamIntent.mock.calls).toEqual([["/team/map"], ["/team/map"]]);
     expect(tree.some((e) => e.type === NavigationMenuLink)).toBe(true);
+  });
+});
+
+describe("Fork", () => {
+  const branch = (label: string) => ({ label, form: `форма ${label}`, example: <b>{label}</b> });
+
+  it("shows the question and a branch with its form and example for each answer", () => {
+    const out = html(<Fork question="О чём говорю?" branches={[branch("а"), branch("б")]} />);
+    expect(out).toContain("О чём говорю?");
+    expect(out).toContain("форма а");
+    expect(out).toContain("<b>б</b>");
+    expect(out.match(/<path/g)).toHaveLength(2);
+    expect(out).toContain("grid-cols-2");
+  });
+
+  it("puts three branches one under another on a phone, with no lines there", () => {
+    const out = html(<Fork question="?" branches={[branch("а"), branch("б"), branch("в")]} />);
+    expect(out).toContain("grid-cols-1 sm:grid-cols-3");
+    expect(out).toContain("hidden sm:block");
+  });
+});
+
+describe("Formula", () => {
+  it("joins the parts with «+» and leads to the result with «→»", () => {
+    const out = html(
+      <Formula
+        parts={[
+          { text: "haber", main: false },
+          { text: "-ado", main: true },
+        ]}
+        result="he hablado"
+      />,
+    );
+    expect(out.indexOf("haber")).toBeLessThan(out.indexOf(">+<"));
+    expect(out.indexOf(">+<")).toBeLessThan(out.indexOf("-ado"));
+    expect(out.indexOf(">→<")).toBeLessThan(out.indexOf("he hablado"));
+  });
+
+  it("has no arrow with no result", () => {
+    expect(html(<Formula parts={[{ text: "haber", main: false }]} />)).not.toContain("→");
+  });
+});
+
+describe("Picture", () => {
+  const out = html(
+    <Picture
+      marks={[
+        { place: "on", form: "encima de", caption: "на" },
+        { place: "towards", form: "venir", caption: "сюда" },
+      ]}
+    />,
+  );
+
+  it("shows a drawing with its form and caption for each word", () => {
+    expect(out.match(/<svg/g)).toHaveLength(2);
+    expect(out).toContain(">encima de<");
+    expect(out).toContain(">сюда<");
+  });
+
+  it("describes the drawings in words for a screen reader", () => {
+    expect(out).toContain('<figcaption class="sr-only">');
+    expect(out).toContain("encima de — на: точка на предмете; venir — сюда: стрелка к человеку");
+    expect(out).toContain('aria-hidden="true"');
+  });
+});
+
+describe("Scale", () => {
+  it("lists the steps from the strongest tone to the faintest one", () => {
+    const step = (form: string) => ({ form, caption: "" });
+    const out = html(<Scale steps={[step("siempre"), step("a veces"), step("nunca")]} />);
+    expect(out.indexOf("siempre")).toBeLessThan(out.indexOf("nunca"));
+    expect(out).toMatch(/border-primary .*border-primary\/40.*border-primary\/12/);
+  });
+});
+
+describe("Correction", () => {
+  it("shows the wrong phrase crossed out under «Было» and the right one under «Надо»", () => {
+    const out = html(<Correction pairs={[{ wrong: "Yo hablo ayer.", right: "Yo hablé ayer." }]} />);
+    expect(out).toContain(">Было<");
+    expect(out).toContain(">Надо<");
+    expect(out).toContain('<s class="text-changed">Yo hablo ayer.</s>');
+    expect(out).toContain("Yo hablé ayer.");
   });
 });
