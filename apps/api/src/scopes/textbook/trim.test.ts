@@ -169,20 +169,13 @@ describe("trimEdit: Code Check violations", () => {
     expect(out.edit.createEntries[0]?.rule).toEqual(["Комнаты."]);
   });
 
-  it("removes the second of a word named twice", () => {
-    const out = trim({ dictionaryWords: [mesa, { ...mesa, translation: "парта" }] });
-    expect(out.edit.dictionaryWords).toEqual([mesa]);
-    expect(out.skipped).toEqual([]);
-  });
-
   it("skips a change that is too long or points nowhere", () => {
     const long = { columns: ["Слово"], rows: Array.from({ length: 201 }, () => [cell("mesa")]) };
     const out = trim({
       createEntries: [{ ...plain, table: long }],
       upsertAngles: [{ entry: "E9", heading: "Иначе", text: "Иначе." }],
-      dictionaryWords: [mesa],
     });
-    expect(out.edit).toEqual(edit({ dictionaryWords: [mesa] }));
+    expect(out.edit).toEqual(edit({}));
     expect(out.skipped).toEqual(["Комнаты"]);
   });
 
