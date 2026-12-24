@@ -71,6 +71,27 @@ function foundExactly(text: ProofText, quote: readonly string[]): boolean {
   });
 }
 
+/** Chinese and Japanese put no spaces between words. */
+const WRITTEN_WITHOUT_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
+/**
+ * Whether one of `phrases` is in one of `texts`, word for word, whatever the case of the letters
+ * and the marks. A phrase in Chinese or Japanese characters may also be a part of a longer run of
+ * characters. A phrase with no letter, such as a sum, does not count.
+ */
+export function anyPhraseFound(texts: readonly string[], phrases: readonly string[]): boolean {
+  const read = texts.map(proofText);
+  const runs = read.map((text) => text.words.join(" "));
+  return phrases
+    .filter((phrase) => /\p{L}/u.test(phrase))
+    .some((phrase) => {
+      const words = proofWords(phrase);
+      return WRITTEN_WITHOUT_SPACES.test(phrase)
+        ? runs.some((run) => run.includes(words.join(" ")))
+        : read.some((text) => foundExactly(text, words));
+    });
+}
+
 /** Length of the longest common subsequence of two word lists. */
 function commonLength(quote: readonly string[], from: number, to: number, text: readonly string[]) {
   let row = Array.from({ length: to - from + 1 }, () => 0);

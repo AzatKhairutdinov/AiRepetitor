@@ -1,10 +1,11 @@
-export { digestText, tableLines } from "./digest.ts";
+export { digestShape, digestText, runCodeChecks, tableLines } from "./digest.ts";
 export { PROOF_THRESHOLD, type ProofText, proofText, quoteFound } from "./proof.ts";
-export { type Payer, SessionLimitReached, ask, fill } from "./context.ts";
+export { type Payer, SessionLimitReached, ask, fill, sourcesBlock } from "./context.ts";
 export {
   DIGEST_KINDS,
   type DigestReviewInput,
   METHODOLOGIST_MAX_TOKENS,
+  acceptsNoLanguage,
   checkDraft,
   digestReviewMessages,
   proveReview,
@@ -15,4 +16,13 @@ export {
 export { markChosenStatement, versionId } from "./versions.ts";
 export { hasOldLessons, markOldLessons } from "./oldLessons.ts";
 export { judgeFiles, judgeOptions, judgeText } from "./relevance.ts";
-export { askStructured, remarksFromReport, reviseDraft, saveDigest, writeDraft } from "./tutor.ts";
+export {
+  TUTOR_MAX_TOKENS,
+  askStructured,
+  digestSystemPrompt,
+  remarksFromReport,
+  reviseDraft,
+  saveDigest,
+  writeDraft,
+  writeRetelling,
+} from "./tutor.ts";

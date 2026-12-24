@@ -909,6 +909,98 @@ describe("Проверка файлов", () => {
     expect(chat.filter((line) => line === noDigestLine("испанскому"))).toHaveLength(1);
   });
 
+  /** The Methodologist finds nothing about the language; the remark asks for a correction. */
+  const nothingToLearn = () => {
+    models.answers.reviewDigest = () =>
+      JSON.stringify({ passed: false, noLanguage: true, errors: [fact(ENDING)] });
+  };
+  const modelRoles = () => models.calls.filter((r) => r !== "relevance" && r !== "chat");
+
+  it("saves no Digest when the Methodologist finds nothing about the language", async () => {
+    nothingToLearn();
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["sums.txt"]);
+    await work();
+
+    const material = await materialOf(learner, materialId);
+    expect(material.status).toBe("noLanguage");
+    expect(material.errorReason).toBeFalsy();
+    expect(material.textbookStatus).toBeFalsy();
+    const chat = await chatOf(learner, materialId);
+    expect(chat.filter((line) => line === noDigestLine("испанскому"))).toHaveLength(1);
+    // No correction round, though the review has a remark.
+    expect(modelRoles()).toEqual(["digest", "reviewDigest"]);
+    expect((await learner.call(`/materials/${materialId}/digest`)).status).toBe(404);
+    expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
+    expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual({ topics: [] });
+  });
+
+  it.each([
+    ["a word", { words: [{ word: "lección", translation: "занятие" }] }],
+    ["an example", { examples: [{ target: "Hablé.", translation: "Я поговорил." }] }],
+  ])("saves the Digest despite the mark when %s of it is in the files", async (_, added) => {
+    models.answers.digest = () => digest(undefined, added);
+    models.answers.reviewDigest = () =>
+      JSON.stringify({ passed: true, noLanguage: true, errors: [] });
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+
+    expect(await materialOf(learner, materialId)).toMatchObject({
+      status: "digestReady",
+      textbookStatus: "done",
+    });
+    // The first draft is saved: no fix by Code Checks took the word out of it.
+    expect(models.calls).not.toContain("revise");
+    const saved = await learner.json(`/materials/${materialId}/digest`);
+    expect(saved.words).toContainEqual(expect.objectContaining({ word: "ayer" }));
+    expect(await chatOf(learner, materialId)).toContain("Реплика: Конспект готов");
+  });
+
+  it("saves a retelling only, when the Methodologist finds nothing after «Всё равно разобрать»", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    const materialId = await materialWithNothing(learner, profileId);
+    nothingToLearn();
+
+    expect((await analyzeAnyway(learner, materialId)).status).toBe(200);
+    await workflows.settle();
+
+    const material = await materialOf(learner, materialId);
+    expect(material.status).toBe("digestReady");
+    expect(material.textbookStatus).toBeFalsy();
+    // The Tutor writes the retelling once, and nothing goes to «Учебник».
+    expect(modelRoles()).toEqual(["digest", "reviewDigest", "digest"]);
+    const retelling = models.requests.filter((r) => r.role === "digest").at(-1)!;
+    expect(retelling.system).toContain("# Только из материала");
+    expect(retelling.system).toContain("# Только пересказ");
+    // The answer of the Tutor had words, a mistake, an example and a table.
+    const saved = await learner.json(`/materials/${materialId}/digest`);
+    expect(saved).toMatchObject({ words: [], mistakes: [] });
+    expect(saved.blocks[0].examples).toEqual([]);
+    expect(saved.blocks[0].table).toBeUndefined();
+    expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
+    expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual({ topics: [] });
+    // The storage time of the originals starts.
+    const row = await plainDb
+      .prepare("SELECT processed_at AS at FROM material WHERE id = ?")
+      .bind(materialId)
+      .first<{ at: number | null }>();
+    expect(row!.at).toEqual(expect.any(Number));
+    const chat = await chatOf(learner, materialId);
+    expect(chat).toContain(
+      "Конспект готов. Здесь нет ничего по испанскому, поэтому это только пересказ. В «Словарь» и «Учебник» ничего не добавили.",
+    );
+    expect(chat).not.toContain("Реплика: Конспект готов");
+
+    // The Material gave up its place in the Textbook queue.
+    models.answers = {};
+    const next = await upload(learner, profileId, ["lesson.txt"]);
+    await work();
+    expect(await materialOf(learner, next)).toMatchObject({ textbookStatus: "done" });
+  });
+
   it("refuses «Всё равно разобрать» for a Material with another result", async () => {
     const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);

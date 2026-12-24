@@ -226,5 +226,5 @@ run = "node evals/methodologist/eval.ts"
 
 # The same key and the same rule: manual, paid, never in `check` or CI.
 [tasks."eval:relevance"]
-description = "Manual, paid: judge the files of the five cases of the check of a file and fail on a wrong verdict (needs DEEPINFRA_API_KEY in apps/api/.dev.vars)"
+description = "Manual, paid: judge the files of the five cases of the check of a file, and ask for the mark «по языку ничего нет» on the forced sheet of sums; fail on a wrong answer (needs DEEPINFRA_API_KEY in apps/api/.dev.vars)"
 run = "node evals/relevance/eval.ts"

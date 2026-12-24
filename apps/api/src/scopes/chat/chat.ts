@@ -4,6 +4,7 @@
 import {
   AUTO_RETRY_MINUTES,
   type FlowStep,
+  type MaterialDigestContext,
   type MaterialProcessingContext,
   type SkippedFile,
 } from "@airepetitor/flows";
@@ -25,6 +26,8 @@ export type ChatEvent =
   | { kind: "Конспект готов" }
   /** No file has anything about the language: no Digest, and nothing goes on by itself. */
   | { kind: "Нет конспекта" }
+  /** The saved Digest only retells the files: there is nothing about the language in them. */
+  | { kind: "Только пересказ" }
   /** The saved Digest is an earlier version: it has fewer errors than the last one. */
   | { kind: "Взята лучшая версия" }
   /** Titles of the Entries the Textbook edit touched. */
@@ -73,10 +76,15 @@ const FIXED_WORDING: readonly ChatEvent["kind"][] = [
   "Взята лучшая версия",
   "Пропущено из урока",
   "Нет конспекта",
+  "Только пересказ",
 ];
 
 /** Lines that the edition of an older Material does not have: the current edition says them. */
-const NEWER_LINES: readonly ChatEvent["kind"][] = ["Пропущено из урока", "Нет конспекта"];
+const NEWER_LINES: readonly ChatEvent["kind"][] = [
+  "Пропущено из урока",
+  "Нет конспекта",
+  "Только пересказ",
+];
 
 /**
  * The Chat events of one «Обработка материала» transition, in order. Pure. One transition may
@@ -113,10 +121,13 @@ export function materialChatEvents(from: FlowStep | null, to: FlowStep, event: E
 
 /**
  * The Chat events of one «Конспект» transition: the Digest is saved, and when the saved version is
- * not the last one, the Learner hears that it was picked on purpose. Pure.
+ * not the last one, the Learner hears that it was picked on purpose. A retelling has its own line.
+ * Pure.
  */
 export function digestChatEvents(to: FlowStep, event: Event): ChatEvent[] {
   if (event.type !== "SAVED" || to.snapshot.value !== "saved") return [];
+  if ((to.snapshot.context as MaterialDigestContext).retelling)
+    return [{ kind: "Только пересказ" }];
   const earlier = event.pickedRound !== undefined && event.pickedRound !== event.lastRound;
   return earlier
     ? [{ kind: "Конспект готов" }, { kind: "Взята лучшая версия" }]
@@ -159,6 +170,7 @@ function factsOf(
 ): Record<string, string> | null {
   switch (event.kind) {
     case "Нет конспекта":
+    case "Только пересказ":
       return language ? { language: languageDative(languageName(language as LanguageCode)) } : null;
     case "Материал принят":
       return { files: rows.map((r) => `«${r.fileName}»`).join(", ") };

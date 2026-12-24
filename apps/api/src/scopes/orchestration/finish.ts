@@ -1,7 +1,7 @@
 // The end of a Material's Processing, written by the run that reached it, or by restart recovery
 // when a restart stopped that run first.
 import type { MaterialProcessingContext, PersistedFlow } from "@airepetitor/flows";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { material } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
@@ -24,7 +24,14 @@ export async function finishProcessing(
     .update(material)
     .set(
       status
-        ? { status, errorReason: null, textbookStatus: textbook }
+        ? {
+            status,
+            errorReason: null,
+            textbookStatus: textbook,
+            // Set when the Digest was first shown; a retelling is first shown here. The originals
+            // are kept for their time from it (lifecycle/retention.ts).
+            processedAt: sql`coalesce(${material.processedAt}, ${Date.now()})`,
+          }
         : { status: "failed", errorReason: PROCESSING_BROKE, textbookStatus: null },
     )
     .where(eq(material.id, materialId));

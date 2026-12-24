@@ -3,8 +3,11 @@ import type { Digest } from "../../contract/src/server/api.schemas.ts";
 import type { StateMeta } from "./meta.ts";
 import { type ReviewError, pickBest } from "./review.ts";
 
-/** Was «Конспект темы» up to version 2. Version 4 keeps the best version of the draft. */
-export const MATERIAL_DIGEST_VERSION = 4;
+/**
+ * Was «Конспект темы» up to version 2. Version 4 keeps the best version of the draft. Version 5
+ * stops when the Material holds nothing about the language.
+ */
+export const MATERIAL_DIGEST_VERSION = 5;
 
 /** Code-check fixes per draft before it goes to the Methodologist anyway; not a revision round. */
 export const MAX_CODE_FIXES = 2;
@@ -12,6 +15,8 @@ export const MAX_CODE_FIXES = 2;
 export interface MaterialDigestInput {
   /** Revision rounds after the Methodologist (setting REVISION_ROUNDS, default 1). */
   revisionRounds: number;
+  /** The Learner pressed «Всё равно разобрать»: the Material gets a Digest in any case. */
+  forced: boolean;
 }
 
 /** The version with the lowest score so far: the draft as the Methodologist reviewed it. */
@@ -34,6 +39,9 @@ export interface MaterialDigestContext {
   /** Revision rounds done. */
   rounds: number;
   revisionRounds: number;
+  forced: boolean;
+  /** The Digest only retells the Source texts: there is nothing to learn in them. */
+  retelling: boolean;
   /** The version to save: the lowest score, a tie goes to the later round. */
   best: BestDraft | null;
 }
@@ -41,15 +49,27 @@ export interface MaterialDigestContext {
 export type MaterialDigestEvent =
   | { type: "DRAFTED"; digest: Digest }
   | { type: "CHECKED"; violations: string[] }
-  /** `score` is the weighted error score of the draft (content/weights.yaml); old events have none. */
-  | { type: "REVIEWED"; passed: boolean; errors: ReviewError[]; score?: number }
+  /**
+   * `score` is the weighted error score of the draft (content/weights.yaml); old events have none.
+   * `noLanguage`: the Methodologist found nothing about the language in the Source texts, and code
+   * found no word or example of the draft in them.
+   */
+  | {
+      type: "REVIEWED";
+      passed: boolean;
+      errors: ReviewError[];
+      score?: number;
+      noLanguage?: boolean;
+    }
   /** Saved; `pickedRound` is the round of the saved version, `lastRound` the last round done. */
   | { type: "SAVED"; pickedRound: number; lastRound: number }
   | { type: "MODEL_FAILED" };
 
 /**
  * «Конспект» of one Material: draft → Code Checks → (fix by checks)* → Methodologist →
- * (revision → Code Checks → Methodologist) × N → saved. The Learner sees the result in any case.
+ * (revision → Code Checks → Methodologist) × N → saved. The Learner sees the result, except when
+ * the Material holds nothing about the language: then there is no Digest, or after «Всё равно
+ * разобрать» a retelling.
  */
 export const materialDigest = setup({
   types: {} as {
@@ -68,6 +88,8 @@ export const materialDigest = setup({
     reviewDigest: () => {},
     /** Workflow: the Tutor revises by the Methodologist's report. */
     reviseByReport: () => {},
+    /** Workflow: the Tutor only retells the Source texts, with no rule of the language. */
+    writeRetelling: () => {},
     /** Workflow: store the best version as the Material's Digest, replacing an earlier one. */
     saveDigest: () => {},
     keepDraft: assign(({ event }) => (event.type === "DRAFTED" ? { draft: event.digest } : {})),
@@ -80,6 +102,16 @@ export const materialDigest = setup({
       const version = { round: context.rounds, score: event.score ?? null, draft: context.draft };
       return { best: pickBest(context.best ? [context.best, version] : [version]) };
     }),
+    startRetelling: assign({ retelling: true }),
+    /** The retelling is saved as it is: it takes the place of the versions reviewed before it. */
+    keepRetelling: assign(({ context, event }) =>
+      event.type === "DRAFTED"
+        ? {
+            draft: event.digest,
+            best: { round: context.rounds, score: null, draft: event.digest },
+          }
+        : {},
+    ),
     countCodeFix: assign(({ context }) => ({ codeFixes: context.codeFixes + 1 })),
     startRound: assign(({ context, event }) =>
       event.type === "REVIEWED"
@@ -92,6 +124,9 @@ export const materialDigest = setup({
     codeFixesLeft: ({ context }) => context.codeFixes < MAX_CODE_FIXES,
     reviewPassed: ({ event }) => event.type === "REVIEWED" && event.passed,
     roundsLeft: ({ context }) => context.rounds < context.revisionRounds,
+    noLanguage: ({ event }) => event.type === "REVIEWED" && event.noLanguage === true,
+    noLanguageByForce: ({ context, event }) =>
+      event.type === "REVIEWED" && event.noLanguage === true && context.forced,
   },
 }).createMachine({
   id: "materialDigest",
@@ -103,6 +138,8 @@ export const materialDigest = setup({
     errors: [],
     rounds: 0,
     revisionRounds: input.revisionRounds,
+    forced: input.forced,
+    retelling: false,
     best: null,
   }),
   states: {
@@ -153,6 +190,13 @@ export const materialDigest = setup({
       on: {
         REVIEWED: [
           {
+            guard: "noLanguageByForce",
+            target: "retelling",
+            actions: "startRetelling",
+            description: "по языку ничего нет, разбор всё равно",
+          },
+          { guard: "noLanguage", target: "noLanguage", description: "по языку ничего нет" },
+          {
             guard: "reviewPassed",
             target: "saving",
             actions: "keepBest",
@@ -177,6 +221,14 @@ export const materialDigest = setup({
         MODEL_FAILED: "failed",
       },
     },
+    retelling: {
+      meta: { owner: "tutor", title: "Пересказ материала" } satisfies StateMeta,
+      entry: "writeRetelling",
+      on: {
+        DRAFTED: { target: "saving", actions: "keepRetelling" },
+        MODEL_FAILED: "failed",
+      },
+    },
     saving: {
       meta: { owner: "code", title: "Сохранение Конспекта" } satisfies StateMeta,
       entry: "saveDigest",
@@ -185,6 +237,10 @@ export const materialDigest = setup({
     saved: {
       type: "final",
       meta: { owner: "system", title: "Показан Ученику" } satisfies StateMeta,
+    },
+    noLanguage: {
+      type: "final",
+      meta: { owner: "system", title: "По языку ничего нет, Конспекта нет" } satisfies StateMeta,
     },
     failed: {
       type: "final",
