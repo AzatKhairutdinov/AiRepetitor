@@ -843,7 +843,7 @@ describe("Проверка файлов", () => {
       expect(models.calls.filter((r) => r !== "relevance" && r !== "chat")).toEqual([]);
       expect((await learner.call(`/materials/${materialId}/digest`)).status).toBe(404);
       expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
-      expect(await dictionaryOf(learner, profileId)).toEqual({ topics: [] });
+      expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual({ topics: [] });
     },
   );
 
