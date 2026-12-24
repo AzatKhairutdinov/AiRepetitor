@@ -3,7 +3,7 @@
 // a wrong rule view, and the plain text the Methodologist reads. The shape comes from the TypeSpec
 // model `Digest`; nothing here restates it.
 import type { ReviewError } from "@airepetitor/flows";
-import { pointPieces } from "@airepetitor/formats/phrases";
+import { pointPieces, pointStarts } from "@airepetitor/formats/phrases";
 import type {
   CodeChecks,
   Digest,
@@ -69,11 +69,18 @@ function ruleFaults(block: DigestBlock): string[] {
     faults.push(
       `В блоке «${block.title}» объяснение длиннее трёх предложений (${count}). Оставьте в rules два-три.`,
     );
-  for (const example of block.examples)
-    if (!example.marked?.length || pointsOf(example).length < example.marked.length)
+  for (const example of block.examples) {
+    const points = pointsOf(example);
+    if (!example.marked?.length || points.length < example.marked.length)
       faults.push(
         `В блоке «${block.title}» нет метки в примере «${example.target}»: впишите в marked его часть, буква в букву.`,
       );
+    for (const part of points)
+      if (!pointStarts(example.target, part).length)
+        faults.push(
+          `В блоке «${block.title}» часть «${part}» стоит в примере «${example.target}» несколько раз: впишите в marked часть длиннее, например всё слово.`,
+        );
+  }
   return faults;
 }
 

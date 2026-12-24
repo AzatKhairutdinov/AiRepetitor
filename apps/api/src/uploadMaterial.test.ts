@@ -1718,6 +1718,11 @@ describe("Обработка", () => {
         withRule((b) => delete b.examples[0]!.marked),
         "нет метки в примере",
       ],
+      [
+        "a marked part that stands twice in its example",
+        withRule((b) => (b.examples[0]!.marked = ["a"])),
+        "часть «a» стоит в примере «Hablé con Ana.» несколько раз",
+      ],
     ])("sends %s back to the Tutor", async (_, draft, fault) => {
       models.queued.digest = [draft];
 

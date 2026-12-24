@@ -46,14 +46,22 @@ describe("pointPieces", () => {
   });
 
   it.each([
-    ["an ending", "He worked and walked.", "ed", "He worked and walk"],
-    ["a part of a Chinese sentence", "我吃了饭了。", "了", "我吃了饭"],
-  ])("marks %s at its last place", (_, text, part, before) => {
+    ["an ending", "He worked here.", "ed", "He work"],
+    ["a part of a Chinese sentence", "我吃了饭。", "了", "我吃"],
+  ])("marks %s that stands once", (_, text, part, before) => {
     expect(pointPieces(text, [part])).toEqual([
       { text: before, marked: false },
       { text: part, marked: true },
       { text: text.slice(before.length + part.length), marked: false },
     ]);
+  });
+
+  it.each([
+    ["Tú hablas muchas lenguas.", "as"],
+    ["Yo como un bocadillo.", "o"],
+    ["我吃了饭了。", "了"],
+  ])("puts no marker in «%s» for «%s», which stands there more than once", (text, part) => {
+    expect(pointPieces(text, [part])).toEqual([{ text, marked: false }]);
   });
 
   it("leaves a text without the part plain", () => {

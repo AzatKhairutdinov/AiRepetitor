@@ -12,7 +12,7 @@ A rule of «Конспект» was a few Russian paragraphs, at times with a tab
 
 **Code builds the fallback.** Before the save, a view is wrong when a Code Check still faults it, or the last report quotes its table. Code makes a simple table of the marked forms, the examples and their translations. It calls no model and adds no step to the flow, so `MATERIAL_DIGEST_VERSION` stays. The Chat gets no new line.
 
-**The marker is in the example.** `marked` holds parts of `target`, letter for letter. So a lesson with views saves an empty list of main phrases.
+**The marker is in the example.** `marked` holds parts of `target`, letter for letter. A part that is a word is marked at each place where it is a word. Another part, such as an ending, must stand in the example once. If it stands there more than once, the Code Checks send it back, and the page puts no marker for it. So a lesson with views saves an empty list of main phrases.
 
 **Considered options:**
 
@@ -24,5 +24,5 @@ A rule of «Конспект» was a few Russian paragraphs, at times with a tab
 **Consequences:**
 
 - A wrong table that the Методист does not find reaches the Ученик.
-- An example that still has no marked part after the fixes shows with no marker.
+- An example with no marked part, or with a part that names no one place, shows with no marker after the fixes.
 - A lesson with views keeps «О чём материал», «Карта материала» and the notes of mistakes in its data. The page does not show them.

@@ -42,14 +42,18 @@ export function cutAt(
 }
 
 /**
- * An example cut at its point. A part that is a word is marked at each place where it is a word.
- * Another part is an ending or stands in Chinese or Japanese text: its last place is marked.
+ * Where the marker of an example stands for one marked part. A part that is a word is marked at each
+ * place where it is a word. Another part is an ending or stands in Chinese or Japanese text: it is
+ * marked only when it stands there once, as nothing says which of several places it means.
  */
+export function pointStarts(text: string, part: string): number[] {
+  const words = phraseStarts(text, part);
+  if (words.length) return words;
+  const at = part ? text.indexOf(part) : -1;
+  return at >= 0 && at === text.lastIndexOf(part) ? [at] : [];
+}
+
+/** An example cut at its point. */
 export function pointPieces(text: string, parts: readonly string[]): Piece[] {
-  return cutAt(text, parts, (all, part) => {
-    const words = phraseStarts(all, part);
-    if (words.length) return words;
-    const last = part ? all.lastIndexOf(part) : -1;
-    return last < 0 ? [] : [last];
-  });
+  return cutAt(text, parts, pointStarts);
 }
