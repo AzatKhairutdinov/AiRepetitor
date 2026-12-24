@@ -71,6 +71,18 @@ function foundExactly(text: ProofText, quote: readonly string[]): boolean {
   });
 }
 
+/**
+ * Whether one of `phrases` is in one of `texts`, word for word, whatever the case of the letters
+ * and the marks. A phrase with no letter, such as a sum, does not count.
+ */
+export function anyPhraseFound(texts: readonly string[], phrases: readonly string[]): boolean {
+  const read = texts.map(proofText);
+  return phrases
+    .filter((phrase) => /\p{L}/u.test(phrase))
+    .map(proofWords)
+    .some((words) => read.some((text) => foundExactly(text, words)));
+}
+
 /** Length of the longest common subsequence of two word lists. */
 function commonLength(quote: readonly string[], from: number, to: number, text: readonly string[]) {
   let row = Array.from({ length: to - from + 1 }, () => 0);

@@ -17,7 +17,7 @@ import { parseJson } from "../../shared/models/chat.ts";
 import { methodologistModel } from "../../shared/models/roles.ts";
 import type { ChatMessage } from "../../shared/models/chat.ts";
 import type { Playbook } from "../playbook/index.ts";
-import { type DroppedError, type ProofSubject, proveFindings } from "./proof.ts";
+import { type DroppedError, type ProofSubject, anyPhraseFound, proveFindings } from "./proof.ts";
 import {
   type SourceInput,
   ask,
@@ -39,12 +39,15 @@ export const METHODOLOGIST_MAX_TOKENS = 32_000;
 /** Finding kinds of the Digest review, as the review and the measurements read them. */
 export const DIGEST_KINDS: ReadonlySet<ReviewError["kind"]> = new Set(DIGEST_KIND_LIST);
 
-/** The Methodologist's answer; findings of another kind than `kinds` are dropped. */
+/**
+ * The Methodologist's answer; findings of another kind than `kinds` are dropped. `noLanguage` is
+ * the mark of a Digest review that the Source texts hold nothing about the language.
+ */
 export function readReview(
   answer: unknown,
   kinds: ReadonlySet<ReviewError["kind"]>,
-): { passed: boolean; errors: ReviewError[] } {
-  const a = answer as { passed?: unknown; errors?: unknown };
+): { passed: boolean; errors: ReviewError[]; noLanguage?: true } {
+  const a = answer as { passed?: unknown; errors?: unknown; noLanguage?: unknown };
   if (typeof a?.passed !== "boolean") throw new Error("passed is not a boolean");
   const errors = (Array.isArray(a.errors) ? a.errors : [])
     .filter((e) => kinds.has(e?.kind))
@@ -59,7 +62,23 @@ export function readReview(
       return error;
     });
   // Findings decide: «passed: false» without a usable finding gives the Tutor nothing to fix.
-  return { passed: errors.length === 0, errors };
+  return {
+    passed: errors.length === 0,
+    errors,
+    ...(a.noLanguage === true ? { noLanguage: true as const } : {}),
+  };
+}
+
+/**
+ * Whether the mark `noLanguage` stands for this draft. A wrong mark must not remove a real lesson,
+ * so it stands only when no word and no example sentence of the Digest is in a Source text: then
+ * the Tutor made them up.
+ */
+export function acceptsNoLanguage(draft: Digest, sources: readonly string[]): boolean {
+  return !anyPhraseFound(sources, [
+    ...draft.words.map((w) => w.word),
+    ...draft.blocks.flatMap((b) => b.examples.map((e) => e.target)),
+  ]);
 }
 
 /**
@@ -178,10 +197,12 @@ export async function reviewDigest(
       }),
       { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS },
     );
-    const review = proveReview(readReview(parseJson(answer), DIGEST_KINDS), {
-      text: digestText(draft),
-      sources: input.sources.map((s) => s.text),
-    });
+    const read = readReview(parseJson(answer), DIGEST_KINDS);
+    const sources = input.sources.map((s) => s.text);
+    const review = proveReview(read, { text: digestText(draft), sources });
+    const noLanguage = read.noLanguage === true && acceptsNoLanguage(draft, sources);
+    // A Digest of made-up words is not accepted, though it may have no finding.
+    const accepted = review.passed && !noLanguage;
     const score = errorScore(review.errors, violations.length, input.playbook.weights.digest);
     await saveReport(
       env,
@@ -189,11 +210,13 @@ export async function reviewDigest(
         materialId,
         kind: "methodologist",
         round,
-        passed: review.passed,
+        passed: accepted,
         findings: {
           errors: review.errors,
           dropped: review.dropped,
           codeViolations: violations,
+          // Also a mark that the code did not let stand, for the Team.
+          ...(read.noLanguage ? { noLanguage: { accepted: noLanguage } } : {}),
         },
       },
       {
@@ -205,10 +228,10 @@ export async function reviewDigest(
         errors: review.errors,
         violations,
         score,
-        accepted: review.passed,
+        accepted,
       },
     );
-    return { type: "REVIEWED", passed: review.passed, errors: review.errors, score };
+    return { type: "REVIEWED", passed: review.passed, errors: review.errors, score, noLanguage };
   } catch (error) {
     console.error("Methodologist could not review the digest", materialId, error);
     return { type: "MODEL_FAILED" };

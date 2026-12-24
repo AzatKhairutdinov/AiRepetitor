@@ -41,6 +41,16 @@ export function runCodeChecks(digest: Digest, checks: CodeChecks): string[] {
   return [...new Set(violations)];
 }
 
+/** A retelling teaches nothing: it keeps no words, typical mistakes, examples or tables. */
+export function retellingOnly(digest: Digest): Digest {
+  return {
+    ...digest,
+    blocks: digest.blocks.map(({ id, title, rules }) => ({ id, title, rules, examples: [] })),
+    mistakes: [],
+    words: [],
+  };
+}
+
 /** A table as text lines; the changing part of a cell is in *stars*. */
 export function tableLines(table: DigestTable): string[] {
   return [

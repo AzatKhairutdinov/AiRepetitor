@@ -105,6 +105,13 @@ export const fill = (template: string, language: string) =>
 export const onlyMaterialRule = (language: string) =>
   fill(embeddedPlaybook().file("content/templates/digest-only-material.md"), language);
 
+/**
+ * The rule of a retelling for the Tutor: the Source texts hold nothing about the language. It is
+ * from the current Playbook, as `onlyMaterialRule`.
+ */
+export const retellingRule = (language: string) =>
+  fill(embeddedPlaybook().file("content/templates/digest-retelling.md"), language);
+
 /** A practice session that pays for calls, and the most tokens one of its answers gets. */
 interface SessionPayer {
   workoutId: string;

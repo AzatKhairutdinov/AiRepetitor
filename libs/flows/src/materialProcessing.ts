@@ -3,7 +3,7 @@ import { type StateMeta, WAITS_FOR_LEARNER } from "./meta.ts";
 import { type PersistedFlow, snapshotAt } from "./runtime.ts";
 
 /** Bump when states or context change shape; stored next to each snapshot in D1. */
-export const MATERIAL_PROCESSING_VERSION = 10;
+export const MATERIAL_PROCESSING_VERSION = 11;
 
 export interface MaterialProcessingInput {
   sourceIds: string[];
@@ -53,7 +53,10 @@ export type MaterialProcessingEvent =
   | { type: "JUDGED"; fit: number; skippedFiles: SkippedFile[] }
   /** «Всё равно разобрать», when no file fits the language. */
   | { type: "ANALYZE_ANYWAY" }
-  | { type: "DIGEST_DONE" }
+  /** The Digest is saved; `retelling`: it only retells the files, with nothing to learn. */
+  | { type: "DIGEST_DONE"; retelling?: boolean }
+  /** The Methodologist and code found nothing about the language: no Digest was saved. */
+  | { type: "NO_LANGUAGE" }
   /** The «Правка Учебника» flow ended: applied, or not (not accepted, or the model failed). */
   | { type: "TEXTBOOK_DONE"; applied: boolean }
   | { type: "MODEL_FAILED" }
@@ -146,6 +149,7 @@ export const materialProcessing = setup({
     autoRetryLeft: ({ context }) => context.autoRetries < MAX_AUTO_RETRIES,
     applied: ({ event }) => event.type === "TEXTBOOK_DONE" && event.applied,
     noneFits: ({ event }) => event.type === "JUDGED" && event.fit === 0,
+    retelling: ({ event }) => event.type === "DIGEST_DONE" && event.retelling === true,
   },
 }).createMachine({
   id: "materialProcessing",
@@ -237,7 +241,16 @@ export const materialProcessing = setup({
       meta: { owner: "system", title: "Конспект Материала" } satisfies StateMeta,
       entry: "writeDigest",
       on: {
-        DIGEST_DONE: { target: "textbook", actions: "resetAutoRetries" },
+        DIGEST_DONE: [
+          // A retelling has nothing for the Textbook and the Dictionary.
+          { guard: "retelling", target: "done", description: "пересказ, Учебник не меняется" },
+          { target: "textbook", actions: "resetAutoRetries" },
+        ],
+        NO_LANGUAGE: {
+          target: "noLanguage",
+          actions: "resetAutoRetries",
+          description: "по языку ничего нет",
+        },
         MODEL_FAILED: {
           target: "failed",
           actions: { type: "tutorUnavailable", params: { at: "digest" } },

@@ -53,6 +53,7 @@ import {
   reviseDraft,
   saveDigest,
   writeDraft,
+  writeRetelling,
   judgeFiles,
 } from "../digest/index.ts";
 import {
@@ -254,7 +255,7 @@ export async function runProcessing(
   };
 
   /** «Конспект» of this Material, as a child flow of this instance (one per `key`). */
-  const digestMaterial = (rounds: number, key: string) => {
+  const digestMaterial = (rounds: number, forced: boolean, key: string) => {
     const ctx = (context: unknown) => context as MaterialDigestContext;
     /** Every action after the draft has one; the machine stores it on DRAFTED. */
     const draft = (context: unknown) => {
@@ -273,7 +274,7 @@ export async function runProcessing(
     return runFlow({
       machine: materialDigest,
       prefix: `${flowKey}-`,
-      input: { revisionRounds: rounds },
+      input: { revisionRounds: rounds, forced },
       actions: {
         writeDraft: { step: () => writeDraft(env, materialId) },
         runCodeChecks: { step: (c) => checkDraft(env, materialId, draft(c), ctx(c).rounds) },
@@ -287,7 +288,11 @@ export async function runProcessing(
         reviseByReport: {
           step: (c) => reviseDraft(env, materialId, draft(c), remarksFromReport(ctx(c).errors)),
         },
-        saveDigest: { step: (c) => saveDigest(env, materialId, best(c), ctx(c).rounds, flowKey) },
+        writeRetelling: { step: () => writeRetelling(env, materialId) },
+        saveDigest: {
+          step: (c) =>
+            saveDigest(env, materialId, best(c), ctx(c).rounds, ctx(c).retelling, flowKey),
+        },
       },
       notify: (_, to, event) => chatPoster(env, materialId, digestChatEvents(to, event)),
       save: (from, to, eventType) =>
@@ -485,10 +490,11 @@ export async function runProcessing(
         judgeFiles: { step: () => judgeFiles(env, materialId) },
         writeDigest: {
           flow: async (c, key) => {
-            const done = await digestMaterial(mp(c).revisionRounds, key);
-            return done.snapshot.value === "failed"
-              ? { type: "MODEL_FAILED" }
-              : { type: "DIGEST_DONE" };
+            const done = await digestMaterial(mp(c).revisionRounds, mp(c).forced, key);
+            if (done.snapshot.value === "failed") return { type: "MODEL_FAILED" };
+            if (done.snapshot.value === "noLanguage") return { type: "NO_LANGUAGE" };
+            const { retelling } = done.snapshot.context as MaterialDigestContext;
+            return { type: "DIGEST_DONE", retelling };
           },
         },
         // The Material stays «обрабатывается» meanwhile, so «Повторить» cannot come and there is
