@@ -147,6 +147,50 @@ it("shows the table and the explanation of a Serbian rule in Cyrillic", async ()
   expect(marked()).toEqual(["сам"]);
 });
 
+/** The headings of the word lists, in page order. */
+const wordHeadings = () =>
+  [...document.querySelectorAll("section:has(dl) h2")].map((h) => h.textContent);
+/** Each word with its translation, as the page writes them. */
+const wordLines = () => [...document.querySelectorAll("dl > div")].map((d) => d.textContent);
+
+it("shows the verbs first, then the other words under their topics", async () => {
+  lesson({
+    ...VIEWS,
+    words: [
+      { word: "la cama", translation: "кровать", group: { verb: false, topic: "Спальня" } },
+      { word: "comer", translation: "есть", group: { verb: true } },
+      { word: "el horno", translation: "духовка", group: { verb: false, topic: "Кухня" } },
+      { word: "lavar", translation: "мыть", note: "правильный", group: { verb: true } },
+    ],
+  });
+  await expect.element(page.getByRole("article", { name: "Конспект" })).toBeVisible();
+  expect(wordHeadings()).toEqual(["Глаголы урока", "Спальня", "Кухня"]);
+  expect(wordLines()).toEqual([
+    "comer – есть",
+    "lavar – мыть – правильный",
+    "la cama – кровать",
+    "el horno – духовка",
+  ]);
+});
+
+it("shows the words of an older lesson as one list «Слова»", async () => {
+  lesson();
+  await expect.element(page.getByRole("article", { name: "Конспект" })).toBeVisible();
+  expect(wordHeadings()).toEqual(["Слова"]);
+  const term = document.querySelector("dt")!;
+  expect(getComputedStyle(term, "::after").content).toBe('" — "');
+});
+
+it("shows the grouped words of a Serbian lesson in Cyrillic", async () => {
+  lesson(
+    { ...VIEWS, words: [{ word: "spavati", translation: "спать", group: { verb: true } }] },
+    true,
+  );
+  await page.getByRole("button", { name: "Ћирилица" }).click();
+  await expect.element(page.getByText("спавати")).toBeVisible();
+  expect(wordLines()).toEqual(["спавати – спать"]);
+});
+
 it("keeps the marker on the same phrases while a Serbian lesson shows in Cyrillic", async () => {
   lesson(
     {

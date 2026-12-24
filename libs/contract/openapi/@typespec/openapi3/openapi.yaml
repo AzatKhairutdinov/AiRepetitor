@@ -1668,6 +1668,20 @@ components:
           type: string
         note:
           type: string
+        group:
+          $ref: '#/components/schemas/DigestWordGroup'
+    DigestWordGroup:
+      type: object
+      required:
+        - verb
+      properties:
+        verb:
+          type: boolean
+          description: A verb stands under «Глаголы урока», a heading of the app.
+        topic:
+          type: string
+          description: The heading of the topic of a word that is not a verb, in Russian.
+      description: 'The group of a word of a new lesson: the verbs stand first, another word under its topic.'
     FindErrorTask:
       type: object
       required:

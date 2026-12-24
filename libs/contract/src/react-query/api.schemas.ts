@@ -489,10 +489,21 @@ export interface DigestMistake {
   note?: string;
 }
 
+/**
+ * The group of a word of a new lesson: the verbs stand first, another word under its topic.
+ */
+export interface DigestWordGroup {
+  /** A verb stands under «Глаголы урока», a heading of the app. */
+  verb: boolean;
+  /** The heading of the topic of a word that is not a verb, in Russian. */
+  topic?: string;
+}
+
 export interface DigestWord {
   word: TargetText;
   translation: string;
   note?: string;
+  group?: DigestWordGroup;
 }
 
 /**
