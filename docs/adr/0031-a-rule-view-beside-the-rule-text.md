@@ -19,7 +19,7 @@ The Tutor writes these six. Code makes a `simple` table when a view stays wrong.
 
 **A picture is data, not a drawing of the model.** Each part names a place: «on», «under», «towards» and so on. The app has one small drawing for each place. It also builds the description for a screen reader from the words, the captions and the places, so the description is always there and always fits the drawing.
 
-**A fork shows an example of the rule in its branch.** The branch names the example by its `target`. The box shows it with its marker and its translation, and the list under the fork does not show it again.
+**A fork shows an example of the rule in its branch.** The branch names the example by its `target`. The box shows it with its marker and its translation, and the list under the fork does not show it again. The Code Checks send back a branch that names another sentence. If the fixes leave it, the fork stays, and the branch shows the sentence with no translation.
 
 **Short lines of a retelling.** A retelling («Только пересказ») teaches no rule. Code makes a view of kind `lines` from the text of each block and leaves `rules` empty. A line has at most six words: code splits a longer one at punctuation first and between words next. It adds no model call and no check round. Old retellings have no view and look as before. A lesson of an older edition that is retold now reads the retelling rule of its edition and gets no short lines.
 

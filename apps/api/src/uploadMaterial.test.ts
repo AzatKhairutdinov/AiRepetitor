@@ -1840,6 +1840,15 @@ describe("Обработка", () => {
       change(changed.blocks[0]!);
       return JSON.stringify(changed);
     };
+    /** The fork above with `example` in both branches. */
+    const forkWith = (example: string): RuleView => {
+      const { question, branches } = NEW_VIEWS.fork.fork;
+      return {
+        kind: "fork",
+        fork: { question, branches: branches.map((b) => ({ ...b, example })) },
+      };
+    };
+    const strayExample = withRule((b) => (b.view = forkWith("Hablo con Eva.")));
     const longCaption = withRule((b) => {
       b.view!.table!.columns[0] = "Кто делает это дело в этом предложении";
     });
@@ -1886,6 +1895,11 @@ describe("Обработка", () => {
         "a view with no part of its kind",
         withRule((b) => (b.view = { kind: "fork" })),
         "заполните view.fork",
+      ],
+      [
+        "a fork with a sentence that is not an example of the rule",
+        strayExample,
+        "примера ветки «Hablo con Eva.» нет в examples",
       ],
       [
         "a long caption of a view outside a table",
@@ -1936,6 +1950,27 @@ describe("Обработка", () => {
       models.queued.digest = [both];
 
       expect((await savedRule()).view).toEqual((JSON.parse(both) as Digest).blocks[0]!.view);
+    });
+
+    it("reads the example of a fork branch as target language and counts it once", async () => {
+      // Longer than a Russian sentence may be; counted three times, longer than a Digest may be.
+      const long = `Hablé con Ana ${"y con Eva ".repeat(200)}ayer.`;
+      models.queued.digest = [
+        withRule((b) => {
+          b.view = forkWith(long);
+          b.examples[0]!.target = long;
+        }),
+      ];
+
+      expect((await savedRule()).view).toEqual(forkWith(long));
+      expect(models.calls).not.toContain("revise");
+    });
+
+    it("keeps a fork whose sentence the fixes leave unknown", async () => {
+      models.answers.digest = () => strayExample;
+      models.answers.revise = () => strayExample;
+
+      expect((await savedRule()).view).toEqual(forkWith("Hablo con Eva."));
     });
 
     it("accepts a picture with no example", async () => {

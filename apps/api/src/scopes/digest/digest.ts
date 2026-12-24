@@ -133,6 +133,9 @@ function viewFaults(block: DigestBlock, max: number): string[] {
   ];
 }
 
+/** The examples that the branches of a fork name. */
+const branchExamples = ({ view }: DigestBlock) => view?.fork?.branches.map((b) => b.example) ?? [];
+
 /** What is wrong with the explanation and the examples of a rule. */
 function ruleFaults(block: DigestBlock): string[] {
   const faults: string[] = [];
@@ -141,6 +144,11 @@ function ruleFaults(block: DigestBlock): string[] {
     faults.push(
       `В блоке «${block.title}» объяснение длиннее трёх предложений (${count}). Оставьте в rules два-три.`,
     );
+  for (const named of branchExamples(block))
+    if (!block.examples.some((e) => e.target === named))
+      faults.push(
+        `В блоке «${block.title}» примера ветки «${named}» нет в examples: впишите в ветку target примера, буква в букву.`,
+      );
   for (const example of block.examples) {
     const points = pointsOf(example);
     if (!example.marked?.length || points.length < example.marked.length)
@@ -207,8 +215,9 @@ export function runCodeChecks(digest: Digest, checks: CodeChecks): string[] {
     }),
     ...wordTopics(digest.words).map((text) => ({ text, target: false })),
   ];
-  // (2) Length of the whole Digest.
-  const total = texts.reduce((sum, t) => sum + words(t.text).length, 0);
+  // (2) Length of the whole Digest. A branch of a fork repeats an example, which counts once.
+  const repeated = digest.blocks.flatMap(branchExamples).join(" ");
+  const total = texts.reduce((sum, t) => sum + words(t.text).length, -words(repeated).length);
   if (total > checks.maxWords)
     violations.push(
       `Конспект длиннее ${checks.maxWords} слов (${total}). Сократите: оставьте главное.`,

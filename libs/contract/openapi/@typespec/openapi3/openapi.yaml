@@ -1746,9 +1746,7 @@ components:
         form:
           $ref: '#/components/schemas/TargetText'
         example:
-          allOf:
-            - $ref: '#/components/schemas/TargetText'
-          description: The `target` of one of the examples of the rule, letter for letter.
+          $ref: '#/components/schemas/TargetText'
       description: 'One branch of a fork: when to take it, the form and a sentence with it.'
     FormTask:
       type: object

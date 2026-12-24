@@ -908,7 +908,7 @@ model ForkBranch {
 
   form: TargetText;
 
-  /** The `target` of one of the examples of the rule, letter for letter. */
+  // The `target` of one of the examples of the rule, letter for letter.
   example: TargetText;
 }
 

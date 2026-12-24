@@ -470,7 +470,6 @@ export interface ForkBranch {
   /** In Russian, e.g. «что есть». */
   label: string;
   form: TargetText;
-  /** The `target` of one of the examples of the rule, letter for letter. */
   example: TargetText;
 }
 

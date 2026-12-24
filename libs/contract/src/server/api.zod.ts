@@ -129,7 +129,7 @@ export const MaterialsGetDigestResponse = zod.object({
   "branches": zod.array(zod.object({
   "label": zod.string().describe('In Russian, e.g. «что есть».'),
   "form": zod.string().describe('TargetText: text in the target language'),
-  "example": zod.string().describe('TargetText: text in the target language').describe('The `target` of one of the examples of the rule, letter for letter.')
+  "example": zod.string().describe('TargetText: text in the target language')
 }).describe('One branch of a fork: when to take it, the form and a sentence with it.'))
 }).optional().describe('A choice between forms.'),
   "picture": zod.array(zod.object({
