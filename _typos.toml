@@ -1,2 +1,15 @@
 [default]
 extend-ignore-re = []
+
+# Real German, French, Italian and Serbian words of the word rules (ADR 0029). Review: 2027-06-24.
+[type.wordfields]
+extend-glob = ["wordFields.ts"]
+
+[type.wordfields.extend-words]
+alle = "alle"
+allo = "allo"
+ein = "ein"
+iz = "iz"
+sur = "sur"
+unter = "unter"
+vor = "vor"

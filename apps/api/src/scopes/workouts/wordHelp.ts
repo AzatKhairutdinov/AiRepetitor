@@ -86,6 +86,23 @@ export async function storedHelp(
   return out;
 }
 
+/**
+ * Statements that drop the help written from a field that a word lost: its description, written for
+ * the word with its article, and the question about the removed example. The job writes help again.
+ */
+export function forgetHelpStatements(
+  d: DrizzleD1Database,
+  wordId: string,
+  { article, example }: { article: boolean; example: string | null },
+) {
+  const ofKind = (kind: string) => and(eq(wordTask.wordId, wordId), eq(wordTask.kind, kind));
+  const about = sql`json_extract(${wordTask.body}, '$.sentence') = ${example}`;
+  return [
+    ...(article ? [d.delete(wordTask).where(ofKind(DESCRIPTION))] : []),
+    ...(example ? [d.delete(wordTask).where(and(ofKind(QUESTION), about))] : []),
+  ];
+}
+
 /** A Russian text as its words are compared: «ё» counts as «е». */
 const russian = (text: string) => plain(text, "ru").replaceAll("ё", "е");
 

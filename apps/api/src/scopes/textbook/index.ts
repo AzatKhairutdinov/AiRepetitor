@@ -10,10 +10,12 @@ export {
   writeEdit,
 } from "./edit.ts";
 export {
+  cleanSavedWords,
   convertOldVocabulary,
   exampleTranslations,
   getDictionary,
   hasOldVocabulary,
+  hasUncleanedWords,
 } from "./dictionary.ts";
 export {
   type TextbookRule,

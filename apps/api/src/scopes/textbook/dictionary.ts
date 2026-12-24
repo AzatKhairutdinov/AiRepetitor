@@ -1,9 +1,11 @@
 // The Dictionary of a Profile: Topics → words, one record for a word. Reading it for the Learner,
 // and what a Textbook edit does with it: the Code Checks of its words, their text for the models and
 // the statements that add them and forget a deleted Material. Which Materials gave a word is not
-// shown to the Learner. It also moves the old word Topics of the Textbook into the Dictionary.
+// shown to the Learner. It also has two jobs done once on stored data: they move the old word Topics
+// of the Textbook into the Dictionary, and remove the wrong fields of words saved before the rules.
 import type { WorkflowStep } from "cloudflare:workers";
 import { and, asc, eq, inArray, notExists } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
 import type {
@@ -15,7 +17,6 @@ import type {
   TextbookDictionaryWord,
   TextbookEdit,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { TeamGetTextbookEditResponse as TextbookEditSchema } from "../../../../../libs/contract/src/server/api.zod.ts";
 import {
   dictionaryTopic,
   dictionaryWord,
@@ -23,6 +24,7 @@ import {
   material,
   materialDigest,
   profile,
+  setting,
   textbookAngle,
   textbookEntry,
   textbookEntrySource,
@@ -33,6 +35,7 @@ import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import type { Env } from "../../shared/env.ts";
 import { structured, words } from "../../shared/structured.ts";
+import { cleanWord, modelWordSchema } from "./wordFields.ts";
 
 /**
  * The words of an edit. An edit from before the Dictionary (stored, or the result of a Workflow
@@ -268,8 +271,11 @@ export function wordParts(edit: TextbookEdit): EditPart[] {
   ];
 }
 
-/** A word for the Dictionary with the Materials that give it. */
-type SourcedWord = TextbookDictionaryWord & { materialIds: readonly string[] };
+/** A word for the Dictionary with the Materials that give it and their Digests. */
+type SourcedWord = TextbookDictionaryWord & {
+  materialIds: readonly string[];
+  digests: readonly Digest[];
+};
 
 /**
  * The statements that put words into the Dictionary, for one D1 batch with what brought them. A
@@ -280,14 +286,16 @@ export function addWordStatements(
   d: DrizzleD1Database,
   rows: DictionaryRows,
   added: readonly SourcedWord[],
-  profileId: string,
+  { profileId, language }: { profileId: string; language: LanguageCode },
 ) {
   const topicIds = new Map(rows.topics.map((t) => [titleKey(t.title), t.id]));
   let position = Math.max(-1, ...rows.topics.map((t) => t.position)) + 1;
   const known = new Map(rows.words.map((w) => [folded(w.wordKey), w]));
 
   const statements = [];
-  for (const item of added) {
+  for (const sourced of added) {
+    // Again here: an edit that a Workflow saved before the rules is not clean.
+    const item = cleanWord(sourced, language, sourced.digests);
     const word = bareWord(item.word, item.article);
     const key = folded(word);
     const old = known.get(key);
@@ -397,11 +405,7 @@ export const hasOldVocabulary = async (env: Env) => (await oldTopics(env)).lengt
 const movedWords = structured(
   "moveWords",
   z.object({
-    words: z.array(
-      TextbookEditSchema.shape.dictionaryWords.element
-        .omit({ topic: true })
-        .extend({ entry: z.string() }),
-    ),
+    words: z.array(modelWordSchema.omit({ topic: true }).extend({ entry: z.string() })),
   }),
 );
 
@@ -457,28 +461,29 @@ const oldTopicText = (topic: NonNullable<Awaited<ReturnType<typeof readOldTopic>
     ),
   ].join("\n\n");
 
-/** The examples of the Textbook and of the lessons of a Profile: each phrase with its Russian. */
-async function knownExamples(
-  d: DrizzleD1Database,
-  profileId: string,
-): Promise<Map<string, string>> {
-  const [entries, digests] = await d.batch([
+/**
+ * The Digests of the lessons of a Profile by Material, and the examples of its Textbook and of
+ * those lessons: each phrase with its Russian.
+ */
+async function readLessons(d: DrizzleD1Database, profileId: string) {
+  const [entries, rows] = await d.batch([
     d
       .select({ examples: textbookEntry.examples })
       .from(textbookEntry)
       .innerJoin(textbookTopic, eq(textbookTopic.id, textbookEntry.topicId))
       .where(eq(textbookTopic.profileId, profileId)),
     d
-      .select({ digest: materialDigest.digest })
+      .select({ materialId: materialDigest.materialId, digest: materialDigest.digest })
       .from(materialDigest)
       .innerJoin(material, eq(material.id, materialDigest.materialId))
       .where(eq(material.profileId, profileId)),
   ]);
+  const digests = new Map(rows.map((r) => [r.materialId, JSON.parse(r.digest) as Digest]));
   const examples = [
     ...entries.flatMap((e) => JSON.parse(e.examples) as DigestExample[]),
-    ...digests.flatMap((r) => (JSON.parse(r.digest) as Digest).blocks.flatMap((b) => b.examples)),
+    ...[...digests.values()].flatMap((x) => x.blocks.flatMap((b) => b.examples)),
   ];
-  return new Map(examples.map((x) => [phrase(x.target), x.translation]));
+  return { digests, translations: new Map(examples.map((x) => [phrase(x.target), x.translation])) };
 }
 
 /**
@@ -489,8 +494,8 @@ export async function exampleTranslations(
   d: DrizzleD1Database,
   profileId: string,
 ): Promise<(example: string) => string | undefined> {
-  const known = await knownExamples(d, profileId);
-  return (example) => known.get(phrase(example));
+  const { translations } = await readLessons(d, profileId);
+  return (example) => translations.get(phrase(example));
 }
 
 /**
@@ -515,7 +520,24 @@ async function moveTopic(env: Env, topicId: string): Promise<void> {
     fill(instruction, languageName(asked.language as LanguageCode)),
     oldTopicText(asked),
   );
-  const moved = answer.words.map((w) => ({ ...w, word: bareWord(w.word, w.article) }));
+  // A Material may have been deleted while the Tutor answered.
+  const topic = await readOldTopic(d, topicId);
+  if (!topic) return;
+  const [topics, known] = await d.batch(dictionaryStatements(d, topic.profileId));
+  const lessons = await readLessons(d, topic.profileId);
+  const ofEntry = new Map(
+    asked.entries.map((e) => [e.key, topic.entries.find((x) => x.id === e.id)?.materialIds ?? []]),
+  );
+  const ofTopic = [...new Set(topic.entries.flatMap((e) => e.materialIds))];
+  const language = asked.language as LanguageCode;
+  const moved = answer.words.map(({ entry, ...written }) => {
+    // With an Entry id that the request did not have, any Material of the Topic keeps the word.
+    const materialIds = ofEntry.get(entry) ?? ofTopic;
+    const digests = materialIds.flatMap((id) => lessons.digests.get(id) ?? []);
+    // Before `bareWord`: a wrong article must not cut the start of the word.
+    const cleaned = cleanWord(written, language, digests);
+    return { ...cleaned, word: bareWord(cleaned.word, cleaned.article), materialIds, digests };
+  });
   if (
     moved.length === 0 ||
     moved.some((w) => !w.word || !w.translation.trim()) ||
@@ -523,25 +545,17 @@ async function moveTopic(env: Env, topicId: string): Promise<void> {
   )
     throw new Error("The answer has no words, an empty word or translation, or a repeat");
 
-  // A Material may have been deleted while the Tutor answered.
-  const topic = await readOldTopic(d, topicId);
-  if (!topic) return;
-  const [topics, known] = await d.batch(dictionaryStatements(d, topic.profileId));
-  const copies = await knownExamples(d, topic.profileId);
-  const ofEntry = new Map(
-    asked.entries.map((e) => [e.key, topic.entries.find((x) => x.id === e.id)?.materialIds ?? []]),
-  );
-  const ofTopic = [...new Set(topic.entries.flatMap((e) => e.materialIds))];
-  const added = moved.flatMap(({ entry, example = "", ...word }) => {
-    // With an Entry id that the request did not have, any Material of the Topic keeps the word.
-    const materialIds = ofEntry.get(entry) ?? ofTopic;
-    if (materialIds.length === 0) return [];
-    const own = copies.has(phrase(example)) ? "" : example;
-    return [{ ...word, example: own, topic: topic.title, materialIds }];
+  const added = moved.flatMap(({ example = "", ...word }) => {
+    if (word.materialIds.length === 0) return [];
+    const own = lessons.translations.has(phrase(example)) ? "" : example;
+    return [{ ...word, example: own, topic: topic.title }];
   });
   await d.batch([
     d.delete(textbookTopic).where(eq(textbookTopic.id, topicId)),
-    ...addWordStatements(d, { topics, words: known }, added, topic.profileId),
+    ...addWordStatements(d, { topics, words: known }, added, {
+      profileId: topic.profileId,
+      language,
+    }),
   ]);
 }
 
@@ -563,4 +577,139 @@ export async function convertOldVocabulary(
         console.error("Could not move an old word Topic into the Dictionary", id, error);
       }
     });
+}
+
+// --- The words saved before the rules of their fields (ADR 0029) --------------------------------
+
+/** The row of `setting` that says the saved words are clean. */
+const CLEANED_KEY = "savedWordFieldsCleaned";
+/** Words of one Profile that one durable step cleans. */
+const CLEAN_BATCH = 20;
+
+/** The statements that drop the help of a word written from a field it lost. */
+type ForgetHelp = (
+  d: DrizzleD1Database,
+  wordId: string,
+  lost: { article: boolean; example: string | null },
+) => BatchItem<"sqlite">[];
+
+const isCleaned = async (d: DrizzleD1Database) =>
+  (await d.select().from(setting).where(eq(setting.key, CLEANED_KEY))).length > 0;
+
+export async function hasUncleanedWords(env: Env): Promise<boolean> {
+  const d = drizzle(env.DB);
+  if (await isCleaned(d)) return false;
+  return (await d.select({ id: dictionaryWord.id }).from(dictionaryWord).limit(1)).length > 0;
+}
+
+/** The ids of all words in batches of one Profile each. Null when the words are clean. */
+async function wordsToClean(env: Env): Promise<string[][] | null> {
+  const d = drizzle(env.DB);
+  if (await isCleaned(d)) return null;
+  const rows = await d
+    .select({ id: dictionaryWord.id, profileId: dictionaryWord.profileId })
+    .from(dictionaryWord)
+    .orderBy(asc(dictionaryWord.profileId), asc(dictionaryWord.id));
+  const batches: (typeof rows)[] = [];
+  for (const row of rows) {
+    const last = batches.at(-1);
+    if (last && last.length < CLEAN_BATCH && last[0]!.profileId === row.profileId) last.push(row);
+    else batches.push([row]);
+  }
+  return batches.map((batch) => batch.map((row) => row.id));
+}
+
+/**
+ * Empties the wrong fields of these words, by the Digests of their Materials, in one D1 batch. A
+ * field is emptied only while it has the value that was read. The row stays, so its training
+ * progress stays too.
+ */
+async function cleanSavedBatch(env: Env, ids: string[], forgetHelp: ForgetHelp): Promise<void> {
+  const d = drizzle(env.DB);
+  const ofWords = inArray(dictionaryWordSource.wordId, ids);
+  const materialIds = d
+    .select({ id: dictionaryWordSource.materialId })
+    .from(dictionaryWordSource)
+    .where(ofWords);
+  const [rows, sources, stored] = await d.batch([
+    d
+      .select({
+        id: dictionaryWord.id,
+        language: profile.language,
+        word: dictionaryWord.word,
+        translation: dictionaryWord.translation,
+        article: dictionaryWord.article,
+        preposition: dictionaryWord.preposition,
+        example: dictionaryWord.example,
+      })
+      .from(dictionaryWord)
+      .innerJoin(profile, eq(profile.id, dictionaryWord.profileId))
+      .where(inArray(dictionaryWord.id, ids)),
+    d.select().from(dictionaryWordSource).where(ofWords),
+    d
+      .select({ materialId: materialDigest.materialId, digest: materialDigest.digest })
+      .from(materialDigest)
+      .where(inArray(materialDigest.materialId, materialIds)),
+  ]);
+  const digests = new Map(stored.map((r) => [r.materialId, JSON.parse(r.digest) as Digest]));
+
+  const statements = rows.flatMap(({ id, language, ...row }) => {
+    const cleaned = cleanWord(
+      {
+        word: row.word,
+        translation: row.translation,
+        article: row.article ?? undefined,
+        preposition: row.preposition ?? undefined,
+        example: row.example ?? undefined,
+      },
+      language as LanguageCode,
+      sources.filter((s) => s.wordId === id).flatMap((s) => digests.get(s.materialId) ?? []),
+    );
+    const lost = (["article", "preposition", "example"] as const).filter(
+      (field) => row[field] !== null && cleaned[field] === undefined,
+    );
+    return [
+      ...lost.map((field) =>
+        d
+          .update(dictionaryWord)
+          .set({ [field]: null })
+          .where(and(eq(dictionaryWord.id, id), eq(dictionaryWord[field], row[field]!))),
+      ),
+      ...forgetHelp(d, id, {
+        article: lost.includes("article"),
+        example: lost.includes("example") ? row.example : null,
+      }),
+    ];
+  });
+  const [first, ...rest] = statements;
+  if (first) await d.batch([first, ...rest]);
+}
+
+/**
+ * Removes the wrong article, preposition and example of every saved word, one durable step for each
+ * batch, with no model call. A failed batch does not stop the others. The job is marked done only
+ * when every batch passed, so after a failure a later run does it again.
+ */
+export async function cleanSavedWords(
+  env: Env,
+  step: Pick<WorkflowStep, "do">,
+  forgetHelp: ForgetHelp,
+): Promise<void> {
+  const batches = await step.do("saved words to clean", () => wordsToClean(env));
+  if (!batches) return;
+  let failed = false;
+  for (const ids of batches)
+    try {
+      await step.do(`fields of saved words ${ids[0]}`, () => cleanSavedBatch(env, ids, forgetHelp));
+    } catch (error) {
+      console.error("Could not clean the fields of saved words", ids, error);
+      failed = true;
+    }
+  if (failed) return;
+  await step.do("saved words are clean", async () => {
+    await drizzle(env.DB)
+      .insert(setting)
+      .values({ key: CLEANED_KEY, value: "true" })
+      .onConflictDoNothing();
+  });
 }
