@@ -59,13 +59,20 @@ paths:
       description: |-
         Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
         its Angles, and Entries and Topics nothing else holds.
-        409 while the Material waits for or goes through Processing.
+        Without `stopProcessing`, 409 while the Material waits for or goes through Processing.
+        With it, deletes the Material in any status and stops its Processing.
       parameters:
         - name: materialId
           in: path
           required: true
           schema:
             type: string
+        - name: stopProcessing
+          in: query
+          required: false
+          schema:
+            type: boolean
+          explode: false
       responses:
         '204':
           description: There is no content to send for this request, but the headers may be useful.

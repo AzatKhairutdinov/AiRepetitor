@@ -7,7 +7,10 @@
 import { createFactory } from "hono/factory";
 import { zValidator } from "../../../../libs/contract/src/server/api.validator.ts";
 import type { MaterialsDeleteMaterialContext } from "../../../../libs/contract/src/server/api.context.ts";
-import { MaterialsDeleteMaterialParams } from "../../../../libs/contract/src/server/api.zod.ts";
+import {
+  MaterialsDeleteMaterialParams,
+  MaterialsDeleteMaterialQueryParams,
+} from "../../../../libs/contract/src/server/api.zod.ts";
 
 import { deleteMaterial } from "../scopes/lifecycle/index.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
@@ -15,10 +18,13 @@ import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 const factory = createFactory();
 export const materialsDeleteMaterialHandlers = factory.createHandlers(
   zValidator("param", MaterialsDeleteMaterialParams),
+  zValidator("query", MaterialsDeleteMaterialQueryParams),
   async (c: MaterialsDeleteMaterialContext) => {
     const userId = await currentUserId(c);
     if (!userId) return unauthorized(c);
-    const result = await deleteMaterial(c.env, userId, c.req.valid("param").materialId);
+    const { materialId } = c.req.valid("param");
+    const { stopProcessing } = c.req.valid("query");
+    const result = await deleteMaterial(c.env, userId, materialId, stopProcessing);
     if (result === "notFound") return c.json({ message: "Материал не найден" }, 404);
     if (result === "busy") return c.json({ message: "Подождите, пока материал обработается" }, 409);
     return c.body(null, 204);

@@ -13,6 +13,16 @@ export default defineConfig({
       override: {
         // Handlers are hand-written and never overwritten (smart mode keeps bodies).
         hono: { handlers: "../../apps/api/src/handlers" },
+        operations: {
+          // A boolean query value needs this, for each operation that has one.
+          Materials_deleteMaterial: {
+            zod: {
+              preprocess: {
+                query: { path: "./readQueryBooleans.ts", name: "readQueryBooleans" },
+              },
+            },
+          },
+        },
       },
     },
   },

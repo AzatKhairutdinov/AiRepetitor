@@ -14,6 +14,7 @@ AnswerRequest,
   CreateMaterialRequest,
   CreateProfileRequest,
   HintRequest,
+  MaterialsDeleteMaterialParams,
   NextTaskRequest,
   SaveStandardsRequest,
   SignUploadRequest,
@@ -29,9 +30,9 @@ export type MaterialsGetMaterialContext<E extends Env = any> = Context<E, '/mate
  }, } }>
 export type MaterialsDeleteMaterialContext<E extends Env = any> = Context<E, '/materials/:materialId', { in: { param: {
  materialId: string,
- }, }, out: { param: {
+ },query: MaterialsDeleteMaterialParams, }, out: { param: {
  materialId: string,
- }, } }>
+ },query: MaterialsDeleteMaterialParams, } }>
 export type MaterialsGetDigestContext<E extends Env = any> = Context<E, '/materials/:materialId/digest', { in: { param: {
  materialId: string,
  }, }, out: { param: {

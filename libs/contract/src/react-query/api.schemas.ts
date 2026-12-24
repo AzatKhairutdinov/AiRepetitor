@@ -1341,3 +1341,7 @@ export interface WorkoutResult {
   reread: string[];
 }
 
+export type MaterialsDeleteMaterialParams = {
+  stopProcessing?: boolean;
+};
+
