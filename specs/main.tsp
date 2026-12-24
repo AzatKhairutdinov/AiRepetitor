@@ -1159,6 +1159,9 @@ model DictionaryWord {
 
   // A short phrase taken word for word from a lesson.
   example?: TargetText;
+
+  // Of a verb that has a form to learn by heart: «yo conduzco», «me pongo», «went».
+  form?: TargetText;
 }
 
 model DictionaryTopic {
@@ -1608,6 +1611,7 @@ union ModelStep {
   "keyPhrases",
   "moveWords",
   "sortWords",
+  "verbForms",
   "writeRuleTasks",
   "reviewRuleTasks",
   "writeSentences",

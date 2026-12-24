@@ -487,6 +487,11 @@ export const dictionaryWord = sqliteTable(
     article: text("article"),
     preposition: text("preposition"),
     example: text("example"),
+    /**
+     * The «я» form of a verb as the Learner reads it: «yo conduzco», «me pongo». No value: the word
+     * is not checked yet. An empty text: checked, with no form to show.
+     */
+    form: text("form"),
   },
   (table) => [
     uniqueIndex("dictionary_word_profile_key_uq").on(table.profileId, table.wordKey),

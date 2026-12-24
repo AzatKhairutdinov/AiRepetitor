@@ -1609,6 +1609,8 @@ components:
           $ref: '#/components/schemas/TargetText'
         example:
           $ref: '#/components/schemas/TargetText'
+        form:
+          $ref: '#/components/schemas/TargetText'
     Digest:
       type: object
       required:
@@ -2190,6 +2192,7 @@ components:
         - keyPhrases
         - moveWords
         - sortWords
+        - verbForms
         - writeRuleTasks
         - reviewRuleTasks
         - writeSentences

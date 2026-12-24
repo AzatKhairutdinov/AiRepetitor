@@ -405,6 +405,7 @@ export interface DictionaryWord {
   article?: TargetText;
   preposition?: TargetText;
   example?: TargetText;
+  form?: TargetText;
 }
 
 export interface DictionaryTopic {
@@ -789,6 +790,7 @@ export const ModelStep = {
   keyPhrases: 'keyPhrases',
   moveWords: 'moveWords',
   sortWords: 'sortWords',
+  verbForms: 'verbForms',
   writeRuleTasks: 'writeRuleTasks',
   reviewRuleTasks: 'reviewRuleTasks',
   writeSentences: 'writeSentences',

@@ -24,6 +24,9 @@ import { useWordMoves } from "./useWordMoves.ts";
 
 const rowId = (id: string) => `word-${id}`;
 
+/** The «я» pronoun at the start of a verb form, as each language writes it. */
+const PRONOUN = /^(?:(?:yo|je|eu|io|ich|ja) |j['’])/;
+
 /** The one ivory sheet of the page. */
 const sheetClass =
   "box-border rounded-panel border border-ivory-line bg-ivory px-4 py-5 shadow-glass md:px-12 md:py-9";
@@ -219,8 +222,8 @@ export function DictionaryView({
 }
 
 /**
- * One word: with its article and preposition, the translation, the example and the button of its
- * Topic.
+ * One word: with its article and preposition, the translation, the form of a verb, the example and
+ * the button of its Topic.
  */
 function Row({
   word,
@@ -239,6 +242,8 @@ function Row({
   /** Opens the window of Topics; gets the button. */
   onTopic: (opener: HTMLElement) => void;
 }) {
+  // The form is red, its pronoun is not: the pronoun is the same for every verb.
+  const pronoun = word.form?.match(PRONOUN)?.[0] ?? "";
   // Grey and blue text are not for the marker: a marked row takes the main colour.
   return (
     <li
@@ -258,6 +263,12 @@ function Row({
           {word.translation}
         </Text>
       </div>
+      {word.form && (
+        <Text>
+          {show(pronoun)}
+          <span className="font-bold text-changed">{show(word.form.slice(pronoun.length))}</span>
+        </Text>
+      )}
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         {word.example && (
           <Text as="span" variant={marked ? "small" : "muted"} className="min-w-0">

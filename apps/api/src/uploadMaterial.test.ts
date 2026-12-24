@@ -40,6 +40,7 @@ import {
   convertOldVocabulary,
   hasUncleanedWords,
   sortOldWords,
+  writeVerbForms,
 } from "./scopes/textbook/index.ts";
 import { embeddedPlaybook } from "./scopes/playbook/index.ts";
 import { forgetHelpStatements, writeWordHelp } from "./scopes/workouts/index.ts";
@@ -72,6 +73,7 @@ type Role =
   | "keyPhrases"
   | "moveWords"
   | "sortWords"
+  | "verbForms"
   | "describeWords"
   | "reviewDescriptions";
 
@@ -88,6 +90,7 @@ const ROLE_BY_HEADING: Record<string, Role> = {
   "# Репетитор: главные фразы": "keyPhrases",
   "# Репетитор: перенос слов в Словарь": "moveWords",
   "# Репетитор: темы слов Словаря": "sortWords",
+  "# Репетитор: формы глаголов": "verbForms",
   "# Репетитор: задания по правилам, предложения и описания для слов": "describeWords",
   "# Методист: проверка заданий по правилам, предложений и описаний для слов": "reviewDescriptions",
 };
@@ -206,6 +209,10 @@ const numbered = (request: string, kind: string) =>
 /** The answer of the check of a file. */
 const verdict = (value: "fits" | "doesNotFit" | "unsure") => JSON.stringify({ verdict: value });
 
+/** The answer about the forms of verbs: the form of each word, in the order of the question. */
+const formsOf = (...forms: (string | null)[]) =>
+  JSON.stringify({ words: forms.map((form, i) => ({ number: i + 1, form })) });
+
 const DEFAULTS: Record<Role, (user: string) => Reply> = {
   relevance: () => verdict("fits"),
   digest: () => digest(),
@@ -219,6 +226,7 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
   keyPhrases: () => PHRASES,
   moveWords: () => MOVED,
   sortWords: (user) => sortedInto(...[...user.matchAll(/^\d+\. /gm)].map(() => "Дом и быт")),
+  verbForms: (user) => formsOf(...[...user.matchAll(/^\d+\. /gm)].map(() => null)),
   describeWords: (user) =>
     JSON.stringify({
       descriptions: numbered(user, "Слово").map((number) => ({ number, ...DESCRIPTION })),
@@ -4845,6 +4853,177 @@ describe("Словарь", () => {
     });
   });
 
+  describe("the form of each verb", () => {
+    /** The steps of the one-time job, each run once with no engine behind it. */
+    const jobStep = {
+      do: (_name: string, a: unknown, b?: unknown) => ((b ?? a) as () => Promise<unknown>)(),
+    } as unknown as Parameters<typeof writeVerbForms>[1];
+    const write = () => writeVerbForms(env, jobStep);
+    const asked = () => models.calls.filter((r) => r === "verbForms").length;
+
+    /** The words of a Profile as they are stored, in alphabetical order. */
+    const storedWords = async (profileId: string) =>
+      (
+        await plainDb
+          .prepare("SELECT * FROM dictionary_word WHERE profile_id = ? ORDER BY word_key")
+          .bind(profileId)
+          .all<Record<string, unknown>>()
+      ).results;
+    const formsIn = async (profileId: string) =>
+      (await storedWords(profileId)).map((w) => [w.word, w.form]);
+
+    const verbs = edit({
+      dictionaryWords: [
+        talk({ word: "conducir", translation: "водить", example: "Voy a conducir." }),
+        talk({ word: "hablar", translation: "говорить" }),
+        home({ word: "la mesa", article: "la", translation: "стол" }),
+        home({ word: "ponerse", translation: "надевать" }),
+      ],
+    });
+    /** The answer about `verbs`: «hablar» is regular and «la mesa» is no verb. */
+    const verbAnswer = formsOf("yo conduzco", null, null, "me pongo");
+
+    /** A Profile with the words of `verbs`, none checked yet. */
+    async function savedVerbs(learner: Learner, language = "es") {
+      const profileId = await profileOf(learner, language);
+      models.queued.textbookEdit = [verbs];
+      const materialId = await upload(learner, profileId, ["one.txt"]);
+      await work();
+      models.reset();
+      return { profileId, materialId };
+    }
+
+    // Words that other tests left with no form would be asked about too.
+    beforeEach(async () => {
+      await plainDb.prepare("DELETE FROM dictionary_word").run();
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("saves the forms of the saved verbs, changes nothing else and asks once", async () => {
+      const learner = await signUp({ team: true });
+      const { profileId, materialId } = await savedVerbs(learner);
+      await plainDb
+        .prepare(
+          "INSERT INTO word_progress (word_id, level, mistakes, interval_step) SELECT id, 'write', 1, 2 FROM dictionary_word WHERE profile_id = ?",
+        )
+        .bind(profileId)
+        .run();
+      const progress = async () =>
+        (await plainDb.prepare("SELECT * FROM word_progress ORDER BY word_id").all()).results;
+      const before = await storedWords(profileId);
+      const progressBefore = await progress();
+      models.queued.verbForms = [verbAnswer];
+
+      await write();
+
+      expect(models.requests[0]!.user).toContain(
+        "1. conducir — водить\nПример: Voy a conducir.\n\n2. hablar — говорить",
+      );
+      expect(models.requests[0]!.system).toContain("Ученик изучает язык: Испанский.");
+      expect(await storedWords(profileId)).toEqual(
+        ["yo conduzco", "", "", "me pongo"].map((form, i) => ({ ...before[i], form })),
+      );
+      expect(await progress()).toEqual(progressBefore);
+
+      // Only a word with a form has one on the screen.
+      const shown = (await topicsOf(learner, profileId)).flatMap((t) => t.words);
+      expect(shown.map((w) => [w.word, (w as { form?: string }).form])).toEqual([
+        ["conducir", "yo conduzco"],
+        ["hablar", undefined],
+        ["mesa", undefined],
+        ["ponerse", "me pongo"],
+      ]);
+      const { items } = await learner.json<MaterialCostList>("/team/costs");
+      const { steps } = items.find((m) => m.materialId === materialId)!;
+      expect(steps.find((s) => s.step === "verbForms")).toMatchObject({
+        role: "tutor",
+        calls: 1,
+        costMicroUsd: 500,
+      });
+
+      await write();
+      expect(asked()).toBe(1);
+    });
+
+    it("asks only about the verbs of a new lesson and keeps the saved forms", async () => {
+      const learner = await signUp();
+      const { profileId } = await savedVerbs(learner);
+      models.queued.verbForms = [verbAnswer];
+      await write();
+
+      models.queued.textbookEdit = [
+        edit({
+          dictionaryWords: [
+            talk({ word: "conducir", translation: "вести" }),
+            talk({ word: "saber", translation: "знать" }),
+          ],
+        }),
+      ];
+      await upload(learner, profileId, ["two.txt"]);
+      await work();
+      models.reset();
+      models.queued.verbForms = [formsOf("yo sé")];
+      await write();
+
+      expect(models.requests[0]!.user).toBe("1. saber — знать");
+      expect(await formsIn(profileId)).toEqual([
+        ["conducir", "yo conduzco"],
+        ["hablar", ""],
+        ["mesa", ""],
+        ["ponerse", "me pongo"],
+        ["saber", "yo sé"],
+      ]);
+    });
+
+    it("asks nothing about Chinese words", async () => {
+      const { profileId } = await savedVerbs(await signUp(), "zh");
+
+      await write();
+
+      expect(asked()).toBe(0);
+      expect((await formsIn(profileId)).map(([, form]) => form)).toEqual([null, null, null, null]);
+    });
+
+    it("leaves a word with no fit answer for a later run", async () => {
+      const { profileId } = await savedVerbs(await signUp());
+      models.queued.verbForms = [
+        JSON.stringify({
+          words: [
+            { number: 1, form: "я веду" },
+            { number: 2, form: "yo hablo, потому что это обычная форма настоящего времени" },
+            { number: 4, form: " me pongo " },
+          ],
+        }),
+      ];
+
+      await write();
+
+      expect(await formsIn(profileId)).toEqual([
+        ["conducir", null],
+        ["hablar", null],
+        ["mesa", null],
+        ["ponerse", "me pongo"],
+      ]);
+
+      await write();
+      expect(models.requests[1]!.user).not.toContain("ponerse");
+      expect((await formsIn(profileId)).map(([, form]) => form)).toEqual(["", "", "", "me pongo"]);
+    });
+
+    it("tries a failing word three times after a start and no more", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const { profileId } = await savedVerbs(await signUp());
+      models.answers.verbForms = () => "DOWN";
+
+      for (let i = 0; i < 4; i++) await write();
+
+      expect(asked()).toBe(3);
+      expect((await formsIn(profileId)).map(([, form]) => form)).toEqual([null, null, null, null]);
+    });
+  });
+
   describe("the words saved before the rules of their fields", () => {
     /** The steps of the one-time job, each run once with no engine behind it. */
     const jobStep = {
@@ -5458,6 +5637,49 @@ describe("Главные фразы старых уроков", () => {
     await plainDb.prepare("DELETE FROM profile WHERE id = ?").bind(profileId).run();
   });
 
+  it("starts a run for a word of «Словарь» with no form", async () => {
+    const create = vi.fn(async () => ({ status: async () => ({ status: "complete" }) }));
+    const jobs = { ...env, ONE_TIME_JOBS: { create } as unknown as Env["ONE_TIME_JOBS"] };
+    const learner = await reusedLearner();
+    // A word of a language with no «Тренажёр» gets no help: only its form is left.
+    const profileId = await profileOf(learner, "pt");
+    const materialId = await upload(learner, profileId, ["one.txt"]);
+    await work();
+    await plainDb.batch([
+      plainDb.prepare("DELETE FROM dictionary_word"),
+      plainDb.prepare(
+        "INSERT OR IGNORE INTO setting (key, value) VALUES ('savedWordFieldsCleaned', 'true')",
+      ),
+      plainDb
+        .prepare(
+          "INSERT INTO dictionary_topic (id, profile_id, key, title, position) VALUES (?1, ?2, 'home', 'Дом и быт', 0)",
+        )
+        .bind(`${materialId}-t`, profileId),
+      plainDb
+        .prepare(
+          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation) VALUES (?1, ?2, ?3, 'trazer', 'trazer', 'приносить')",
+        )
+        .bind(`${materialId}-w`, profileId, `${materialId}-t`),
+      plainDb
+        .prepare("INSERT INTO dictionary_word_source (word_id, material_id) VALUES (?1, ?2)")
+        .bind(`${materialId}-w`, materialId),
+    ]);
+
+    // A look that a request above started may still be going on: a call then does nothing.
+    await vi.waitFor(async () => {
+      await lookForOneTimeJobs(jobs, Date.now() + 7 * 60 * 60 * 1000);
+      expect(create).toHaveBeenCalledTimes(1);
+    });
+
+    await plainDb
+      .prepare("UPDATE dictionary_word SET form = '' WHERE id = ?")
+      .bind(`${materialId}-w`)
+      .run();
+    await lookForOneTimeJobs(jobs, Date.now() + 8 * 60 * 60 * 1000);
+    expect(create).toHaveBeenCalledTimes(1);
+    await plainDb.prepare("DELETE FROM profile WHERE id = ?").bind(profileId).run();
+  });
+
   it("starts a run for a word of «Словарь» with no description", async () => {
     const create = vi.fn(async () => ({ status: async () => ({ status: "complete" }) }));
     const jobs = { ...env, ONE_TIME_JOBS: { create } as unknown as Env["ONE_TIME_JOBS"] };
@@ -5481,7 +5703,7 @@ describe("Главные фразы старых уроков", () => {
         .bind(`${materialId}-t`, profileId),
       plainDb
         .prepare(
-          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation) VALUES (?1, ?2, ?3, 'manta', 'manta', 'одеяло')",
+          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation, form) VALUES (?1, ?2, ?3, 'manta', 'manta', 'одеяло', '')",
         )
         .bind(`${materialId}-w`, profileId, `${materialId}-t`),
       plainDb
@@ -5515,7 +5737,7 @@ describe("Главные фразы старых уроков", () => {
         .bind(`${materialId}-t`, profileId),
       plainDb
         .prepare(
-          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation) VALUES (?1, ?2, ?3, 'manta', 'manta', 'одеяло')",
+          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation, form) VALUES (?1, ?2, ?3, 'manta', 'manta', 'одеяло', '')",
         )
         .bind(`${materialId}-w`, profileId, `${materialId}-t`),
       plainDb

@@ -31,6 +31,7 @@ const STEPS: Record<ModelStep, string> = {
   keyPhrases: "выделение главных фраз",
   moveWords: "перенос слов в «Словарь»",
   sortWords: "раскладка слов по темам",
+  verbForms: "формы глаголов",
   writeRuleTasks: "задания по правилам",
   reviewRuleTasks: "проверка заданий по правилам",
   writeSentences: "новые предложения для слов",

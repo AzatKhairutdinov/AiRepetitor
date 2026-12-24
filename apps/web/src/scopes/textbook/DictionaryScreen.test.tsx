@@ -126,6 +126,50 @@ describe("DictionaryScreen", () => {
     expect(out).toContain('aria-label="Тема слова la manta: Дом и быт. Изменить"');
   });
 
+  /** The Dictionary of one Topic with these words. */
+  const only = (...words: { word: string; form?: string }[]) => ({
+    status: 200,
+    data: {
+      choices: [],
+      topics: [
+        {
+          id: "t1",
+          title: "Город",
+          words: words.map((w, i) => ({ id: `v${i}`, translation: "глагол", ...w })),
+        },
+      ],
+    },
+  });
+  /** The line with the form of a verb, as markup. */
+  const forms = (out: string) =>
+    [
+      ...out.matchAll(/<p[^>]*>([^<]*(?:<!-- -->)?<span class="[^"]*text-changed[^"]*">.*?)<\/p>/g),
+    ].map((m) => m[1]!.replaceAll("<!-- -->", "").replace(/ class="[^"]*"/, ""));
+
+  it("shows the form of a verb in red, with «yo» in the normal colour", () => {
+    const out = draw(
+      only({ word: "conducir", form: "yo conduzco" }, { word: "ponerse", form: "me pongo" }),
+    );
+    expect(forms(out)).toEqual(["yo <span>conduzco</span>", "<span>me pongo</span>"]);
+  });
+
+  it("keeps the «я» pronoun of French in the normal colour, and a past form is all red", () => {
+    const out = draw(only({ word: "avoir", form: "j’ai" }, { word: "go", form: "went" }), "fr");
+    expect(forms(out)).toEqual(["j’<span>ai</span>", "<span>went</span>"]);
+  });
+
+  it("shows no form for a word without one", () => {
+    const out = draw(only({ word: "hablar" }));
+    expect(out).not.toContain("text-changed");
+  });
+
+  it("shows a Serbian form in the script of the screen", () => {
+    const words = only({ word: "moći", form: "ja mogu" });
+    expect(forms(draw(words, "sr", "Сербский"))).toEqual(["ja <span>mogu</span>"]);
+    choice.script = "cyrillic";
+    expect(forms(draw(words, "sr", "Сербский"))).toEqual(["ја <span>могу</span>"]);
+  });
+
   it("has a search field named after the learned language", () => {
     const out = draw({ status: 200, data: DICTIONARY });
     expect(out).toContain(">Поиск по-испански или по-русски</label>");
