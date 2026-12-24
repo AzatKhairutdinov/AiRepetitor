@@ -11,6 +11,15 @@ import { TextbookScreen } from "./TextbookScreen.tsx";
 
 const whole = `/profiles/${PROFILE.id}/textbook`;
 
+const MENU = "header > div";
+const LIST = 'nav[aria-label="Темы учебника"]';
+const SHEET = "article section.bg-ivory";
+
+/** Where a part of the page is. */
+const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+
+const wayBack = () => page.getByRole("link", { name: "← Весь учебник" });
+
 const open = (at: string, route: string) =>
   show(<TextbookScreen />, {
     at,
@@ -24,20 +33,38 @@ const open = (at: string, route: string) =>
 
 it("shows the Textbook of the Profile with every Section", async () => {
   open(whole, "/profiles/:profileId/textbook");
+  await expect.element(page.getByRole("heading", { name: "Прошедшее время" })).toBeVisible();
+  // The first sheet is level with the list and reaches the right edge of the menu.
+  expect(box(SHEET).top).toBeCloseTo(box(LIST).top, 0);
+  expect(box(SHEET).right).toBeCloseTo(box(MENU).right, 0);
   await matchScreen("textbook-screen");
 });
 
-it("shows one Topic with «← Весь учебник»", async () => {
+it("shows one Topic with no «← Весь учебник» beside the list", async () => {
   open(`${whole}/t1`, "/profiles/:profileId/textbook/:topicId");
+  await expect.element(page.getByRole("heading", { name: "Прошедшее время" })).toBeVisible();
+  expect(wayBack().query()).toBeNull();
   await matchScreen("textbook-topic");
 });
 
 it("shows the Textbook on a phone 360 px wide, with no sideways scroll", async () => {
   await page.viewport(360, 800);
   open(whole, "/profiles/:profileId/textbook");
-  await expect.element(page.getByRole("heading", { name: "Учебник" })).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "Прошедшее время" })).toBeVisible();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+  for (const part of [LIST, SHEET]) {
+    expect(box(part).left).toBeCloseTo(box(MENU).left, 0);
+    expect(box(part).right).toBeCloseTo(box(MENU).right, 0);
+  }
   await matchScreen("textbook-phone", undefined, 360);
+});
+
+it("shows one Topic on a phone with «← Весь учебник» on its sheet", async () => {
+  await page.viewport(360, 800);
+  open(`${whole}/t1`, "/profiles/:profileId/textbook/:topicId");
+  await expect.element(wayBack()).toBeVisible();
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+  await matchScreen("textbook-topic-phone", undefined, 360);
 });
 
 it("leads a «см. также» link to its rule, not to the start of the page", async () => {

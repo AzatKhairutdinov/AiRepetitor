@@ -66,12 +66,16 @@ const DICTIONARY = {
   ],
 };
 
-const draw = (at: string, dictionary?: typeof DICTIONARY) => {
+const draw = (
+  at: string,
+  dictionary?: typeof DICTIONARY,
+  { textbook = TEXTBOOK, language = "en" } = {},
+) => {
   const client = new QueryClient();
-  client.setQueryData(getProfilesGetTextbookQueryKey("p1"), { status: 200, data: TEXTBOOK });
+  client.setQueryData(getProfilesGetTextbookQueryKey("p1"), { status: 200, data: textbook });
   if (dictionary)
     client.setQueryData(getProfilesGetDictionaryQueryKey("p1"), { status: 200, data: dictionary });
-  const context = { profile: PROFILE, materials: [] };
+  const context = { profile: { ...PROFILE, language }, materials: [] };
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[at]}>
@@ -89,6 +93,19 @@ const draw = (at: string, dictionary?: typeof DICTIONARY) => {
 /** The text of the page without the list of Topics beside it. */
 const sheets = (out: string) => out.slice(out.indexOf("<article"));
 
+/** The ivory sheets of the page, each from its start to the start of the next. */
+const ivory = (out: string) => out.split(/<section class="(?=[^"]*bg-ivory )/).slice(1);
+
+/** The links of the list of Topics, in order, and which one is chosen. */
+const listed = (out: string) =>
+  [...out.slice(0, out.indexOf("<article")).matchAll(/<a ([^>]*)>([^<]*)<\/a>/g)].map(
+    ([, attributes, text]) => ({ text, chosen: attributes!.includes('aria-current="page"') }),
+  );
+
+/** The classes of the line that holds «← Весь учебник». */
+const wayBack = (sheet = "") =>
+  sheet.match(/<p [^>]*class="([^"]*)"[^>]*><a [^>]*>← Весь учебник<\/a>/)?.[1]?.split(" ");
+
 describe("textbookRoutes", () => {
   it("has a page for the whole textbook and a page for one Topic", () => {
     expect(matchRoutes(textbookRoutes, "/textbook")?.at(-1)?.route.path).toBe("textbook");
@@ -97,7 +114,7 @@ describe("textbookRoutes", () => {
 });
 
 describe("TextbookScreen", () => {
-  it("shows «Учебник» with every Section and Topic beside «Темы учебника»", () => {
+  it("shows every Section and Topic of «Учебник» beside the list «Темы учебника»", () => {
     const out = draw("/profiles/p1/textbook");
     expect(out).toContain('aria-label="Темы учебника"');
     expect(out).toContain('href="/profiles/p1/textbook/t2"');
@@ -109,6 +126,51 @@ describe("TextbookScreen", () => {
     expect(out).not.toContain("← Весь учебник");
     // «см. также» stays on the page.
     expect(out).toContain('href="/profiles/p1/textbook#study-e2"');
+  });
+
+  it("starts the list with «Весь учебник», chosen on the whole textbook", () => {
+    const out = draw("/profiles/p1/textbook");
+    expect(listed(out)[0]).toEqual({ text: "Весь учебник", chosen: true });
+    expect(listed(out).filter((l) => l.chosen)).toHaveLength(1);
+    // The name of the list is for a screen reader only; the Sections stay in sight.
+    expect(out).not.toContain(">Темы учебника<");
+    for (const title of ["Грамматика", "Речевые функции"])
+      expect(out.slice(0, out.indexOf("<article"))).toContain(`>${title}</p>`);
+  });
+
+  it("chooses the Topic in the list on its page, not «Весь учебник»", () => {
+    const out = draw("/profiles/p1/textbook/t1");
+    expect(listed(out)[0]).toEqual({ text: "Весь учебник", chosen: false });
+    expect(listed(out).filter((l) => l.chosen)).toEqual([
+      { text: "Прошедшее время", chosen: true },
+    ]);
+  });
+
+  it("keeps the headings of «Учебник» and its Sections for a screen reader and paper only", () => {
+    const out = sheets(draw("/profiles/p1/textbook"));
+    const headings = [...out.matchAll(/<h[12] [^>]*class="([^"]*)"/g)];
+    expect(headings).toHaveLength(3);
+    for (const [, classes] of headings) {
+      expect(classes).toContain("sr-only");
+      expect(classes).toContain("print:not-sr-only");
+    }
+  });
+
+  it("names the Section on each sheet, not on paper of the whole textbook", () => {
+    const found = ivory(draw("/profiles/p1/textbook"));
+    const names = ["Грамматика", "Грамматика", "Речевые функции"];
+    expect(found).toHaveLength(names.length);
+    for (const [i, sheet] of found.entries()) {
+      const line = new RegExp(`<p [^>]*class="([^"]*)"[^>]*>Учебник · ${names[i]}</p><h3`);
+      expect(sheet.match(line)?.[1]).toContain("print:hidden");
+    }
+  });
+
+  it("prints the line with the Section on the page of a Topic", () => {
+    const [sheet] = ivory(draw("/profiles/p1/textbook/t1"));
+    const line = sheet!.match(/<p [^>]*class="([^"]*)"[^>]*>Учебник · Грамматика<\/p><h1/);
+    expect(line?.[1]).toBeDefined();
+    expect(line?.[1]).not.toContain("print:hidden");
   });
 
   it("shows one Topic with «← Весь учебник» on its page", () => {
@@ -140,9 +202,37 @@ describe("TextbookScreen", () => {
     expect(out).not.toContain('role="tooltip"');
   });
 
-  it("says that there is no such Topic, with «← Весь учебник»", () => {
-    const out = draw("/profiles/p1/textbook/gone");
-    expect(out).toContain("Такой темы в учебнике нет.");
-    expect(out).toContain("← Весь учебник");
+  it("has «← Весь учебник» on the sheet of a Topic, only where the list is hidden", () => {
+    const [sheet] = ivory(draw("/profiles/p1/textbook/t1"));
+    expect(wayBack(sheet)).toEqual(expect.arrayContaining(["lg:hidden", "print:hidden"]));
+  });
+
+  it("says on a sheet that there is no such Topic, with «← Весь учебник»", () => {
+    const [sheet] = ivory(draw("/profiles/p1/textbook/gone"));
+    expect(sheet).toContain("Такой темы в учебнике нет.");
+    expect(wayBack(sheet)).toEqual(expect.arrayContaining(["lg:hidden", "print:hidden"]));
+  });
+
+  it("shows an empty textbook on one sheet, with no list", () => {
+    const out = draw("/profiles/p1/textbook", undefined, { textbook: { sections: [] } });
+    expect(out).not.toContain("<nav");
+    expect(ivory(out)).toHaveLength(1);
+    expect(ivory(out)[0]).toContain("Здесь появится всё, что вы прошли");
+  });
+
+  it("has «← Весь учебник» on every width at a Topic address of an empty textbook", () => {
+    const out = draw("/profiles/p1/textbook/t1", undefined, { textbook: { sections: [] } });
+    expect(wayBack(ivory(out)[0])).toContain("print:hidden");
+    expect(wayBack(ivory(out)[0])).not.toContain("lg:hidden");
+  });
+
+  it.each([
+    ["the whole textbook", "/profiles/p1/textbook", TEXTBOOK],
+    ["a Topic page", "/profiles/p1/textbook/t1", TEXTBOOK],
+    ["an empty textbook", "/profiles/p1/textbook", { sections: [] }],
+  ])("has the Serbian script switch on the first sheet of %s", (_, at, textbook) => {
+    const out = draw(at, undefined, { textbook, language: "sr" });
+    expect(out.match(/Ћирилица/g)).toHaveLength(1);
+    expect(ivory(out)[0]).toContain("Ћирилица");
   });
 });
