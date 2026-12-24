@@ -182,6 +182,7 @@ export async function getDictionary(
             ...(w.article ? { article: w.article } : {}),
             ...(w.preposition ? { preposition: w.preposition } : {}),
             ...(w.example ? { example: w.example } : {}),
+            ...(w.knownAt ? { known: true } : {}),
           })),
       }))
       .filter((t) => t.words.length > 0),

@@ -91,6 +91,7 @@ export function StartView({
   ready,
   plans,
   levels,
+  allKnown,
   problem,
   onPick,
   onUpload,
@@ -154,6 +155,8 @@ export function StartView({
             </li>
           ))}
         </ul>
+      ) : allKnown ? (
+        <EmptyState title="Все слова отмечены «Знаю». Чтобы тренировать слово, верните его в «Словаре»." />
       ) : (
         <EmptyState
           title="Загрузите урок, и здесь появятся задания."

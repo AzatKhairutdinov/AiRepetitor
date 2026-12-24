@@ -70,6 +70,39 @@ const askedIn = (tasks: BuiltTask[]): Asked[] =>
 const translationOf = (words: Word[], shown: string) =>
   words.find((w) => w.word === shown)!.translation;
 
+describe("a word marked «Знаю»", () => {
+  const words = WORDS.map((w) => (w.id === "1" ? { ...w, known: true } : w));
+
+  it.each(["recallWords", "buildPhrase", "writeFromMemory"] as const)(
+    "is never asked in «%s»",
+    (step) => {
+      const tasks = session(words, 60, { step });
+      expect(tasks).toHaveLength(60);
+      expect(tasks.flatMap((t) => t.wordIds)).not.toContain("1");
+    },
+  );
+
+  it("is a wrong translation to choose", () => {
+    const options = session(words, 60).flatMap((t) =>
+      t.task.kind === "choice" ? t.task.options : [],
+    );
+    expect(options).toContain("одеяло; плед");
+  });
+
+  it("gets no task of its own", () => {
+    const step = "recallWords";
+    const had = new Set<string>();
+    const about = { words, wordId: "1", sentences: [], had, step, language: "es", number: 1 };
+    expect(otherTasks(about)).toEqual([]);
+    expect(buildTask({ ...about, asked: [], only: "1" })).toBeNull();
+  });
+
+  it("leaves no task when each word has the mark", () => {
+    const all = WORDS.map((w) => ({ ...w, known: true }));
+    expect(session(all, 1)).toEqual([]);
+  });
+});
+
 describe("tasks of a session", () => {
   it("makes all three exercises and takes every word before it repeats one", () => {
     const tasks = session(WORDS, 30);

@@ -225,6 +225,13 @@
       "when": 1798126409334,
       "tag": "0031_solid_marten_broadcloak",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1798142899140,
+      "tag": "0032_mushy_arachne",
+      "breakpoints": true
     }
   ]
 }

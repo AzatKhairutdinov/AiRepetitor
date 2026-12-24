@@ -36,3 +36,4 @@ export {
 } from "./textbook.ts";
 export { FIXED_TOPICS, UNSORTED_TOPIC } from "./topics.ts";
 export { moveDictionaryWord } from "./moveDictionaryWord.ts";
+export { setDictionaryWordKnown } from "./setDictionaryWordKnown.ts";

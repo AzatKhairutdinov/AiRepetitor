@@ -480,6 +480,8 @@ export const dictionaryWord = sqliteTable(
     article: text("article"),
     preposition: text("preposition"),
     example: text("example"),
+    /** When the Learner pressed «Уже знаю»; «Тренажёр» does not ask such a word. */
+    knownAt: integer("known_at", { mode: "timestamp_ms" }),
   },
   (table) => [
     uniqueIndex("dictionary_word_profile_key_uq").on(table.profileId, table.wordKey),
