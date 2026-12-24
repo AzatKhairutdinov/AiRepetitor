@@ -256,7 +256,42 @@ export const TRAINER_START: TrainerStart = {
   levels: { recognise: 20, build: 14, write: 11 },
 };
 
+/** A group of the Topics a word can be moved to. */
+const choiceGroup = (title: string, topics: [key: string, title: string][]) => ({
+  title,
+  topics: topics.map(([key, title]) => ({ key, title })),
+});
+
 export const DICTIONARY: Dictionary = {
+  choices: [
+    choiceGroup("Общие, для любого разговора", [
+      ["movement", "Место и движение"],
+      ["time", "Время и частота"],
+      ["numbers", "Числа и количество"],
+      ["qualities", "Свойства и оценки"],
+      ["thought", "Мысли и речь"],
+      ["being", "Быть, иметь, мочь"],
+      ["function", "Служебные слова"],
+    ]),
+    choiceGroup("По темам жизни", [
+      ["body", "Тело и внешность"],
+      ["feelings", "Чувства и характер"],
+      ["self", "О себе"],
+      ["family", "Семья и отношения"],
+      ["food", "Еда и кухня"],
+      ["home", "Дом и быт"],
+      ["study", "Учёба и язык"],
+      ["work", "Работа"],
+      ["leisure", "Отдых и искусство"],
+      ["tech", "Связь и техника"],
+      ["city", "Город и услуги"],
+      ["shopping", "Покупки и одежда"],
+      ["health", "Здоровье и уход"],
+      ["travel", "Путешествия и транспорт"],
+      ["society", "Общество и деньги"],
+      ["nature", "Природа и погода"],
+    ]),
+  ],
   topics: [
     {
       id: "dt0",

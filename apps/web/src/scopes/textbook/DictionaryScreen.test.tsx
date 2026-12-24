@@ -16,6 +16,7 @@ vi.mock("@/shared/serbian/script.tsx", async (original) => ({
 beforeEach(() => void (choice.script = "latin"));
 
 const DICTIONARY = {
+  choices: [],
   topics: [
     {
       id: "t1",
@@ -68,6 +69,12 @@ const tags = (out: string) =>
     m[1]!.replaceAll("<!-- -->", ""),
   );
 
+/** The buttons under the words: the text of each. */
+const topicButtons = (out: string) =>
+  [...out.matchAll(/<button[^>]*aria-label="Тема слова[^>]*>(.*?)<\/button>/g)].map((m) =>
+    m[1]!.replaceAll("<!-- -->", ""),
+  );
+
 describe("textbookRoutes", () => {
   it("has the page of «Словарь»", () => {
     expect(matchRoutes(textbookRoutes, "/dictionary")?.at(-1)?.route.path).toBe("dictionary");
@@ -99,15 +106,24 @@ describe("DictionaryScreen", () => {
     };
     const empty = { id: "t3", title: "Работа", words: [] };
     const topics = [unsorted, ...DICTIONARY.topics, empty];
-    const out = draw({ status: 200, data: { topics } });
+    const out = draw({ status: 200, data: { choices: [], topics } });
     expect(tags(out)).toEqual(["Все · 4", "Разобрать · 1", "Дом и быт · 2", "Чувства · 1"]);
+    // Under each word its Topic, or the question while it has none.
+    expect(topicButtons(out)).toEqual([
+      "Дом и быт ▾",
+      "Дом и быт ▾",
+      "Чувства ▾",
+      "Выбрать тему ▾",
+    ]);
+    expect(out).toContain('aria-label="Тема слова el tinte: не выбрана. Изменить"');
   });
 
   it("shows the preposition, the translation, the example and the Topic of a word", () => {
     const out = draw({ status: 200, data: DICTIONARY });
     expect(out).toContain(">soñar</span> con</span>");
-    for (const text of ["мечтать о", "Necesito otra manta.", "Чувства"])
-      expect(out).toContain(`>${text}<`);
+    for (const text of ["мечтать о", "Necesito otra manta."]) expect(out).toContain(`>${text}<`);
+    expect(topicButtons(out)).toContain("Чувства ▾");
+    expect(out).toContain('aria-label="Тема слова la manta: Дом и быт. Изменить"');
   });
 
   it("has a search field named after the learned language", () => {
@@ -117,7 +133,7 @@ describe("DictionaryScreen", () => {
   });
 
   it("says that words will come after the first material", () => {
-    const out = draw({ status: 200, data: { topics: [] } });
+    const out = draw({ status: 200, data: { choices: [], topics: [] } });
     expect(headings(out, 1)).toEqual(["Все слова"]);
     expect(out).toContain("Здесь появятся слова после первого материала.");
     expect(out).not.toContain('role="combobox"');
@@ -132,6 +148,7 @@ describe("DictionaryScreen", () => {
 
   it("shows Serbian words in the chosen script, in its order, with the switch", () => {
     const serbian = {
+      choices: [],
       topics: [
         {
           id: "t1",

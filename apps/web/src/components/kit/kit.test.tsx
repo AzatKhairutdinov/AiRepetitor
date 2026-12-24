@@ -24,6 +24,7 @@ import {
 } from "../ui/navigation-menu.tsx";
 import { Section } from "./section.tsx";
 import { StatusBadge } from "./status-badge.tsx";
+import { Toast } from "./toast.tsx";
 import { AccountList, LessonList, TopMenu } from "./top-menu.tsx";
 
 const html = renderToStaticMarkup;
@@ -92,6 +93,21 @@ describe("Banner", () => {
 
   it("looks different for an error", () => {
     expect(html(<Banner tone="error">Текст</Banner>)).not.toBe(html(<Banner>Текст</Banner>));
+  });
+});
+
+describe("Toast", () => {
+  it("says the message as a status, with its action", () => {
+    const out = html(<Toast message="Слово перенесено" action="Отменить" />);
+    expect(out).toContain('role="status"');
+    expect(out).toContain(">Слово перенесено</span>");
+    expect(out).toContain(">Отменить</button>");
+  });
+
+  it("keeps only the place of the status while it has no message", () => {
+    const out = html(<Toast action="Отменить" />);
+    expect(out).toContain('role="status"');
+    expect(out).not.toContain("<button");
   });
 });
 

@@ -242,7 +242,29 @@ export const ProfilesGetDictionaryResponse = zod.object({
   "preposition": zod.string().optional().describe('TargetText: text in the target language'),
   "example": zod.string().optional().describe('TargetText: text in the target language')
 }))
-}))
+})),
+  "choices": zod.array(zod.object({
+  "title": zod.string(),
+  "topics": zod.array(zod.object({
+  "key": zod.string(),
+  "title": zod.string()
+}).describe('One of the fixed Topics a word can be moved to.'))
+})).describe('All fixed Topics by groups, in the order «Словарь» shows Topics.')
+})
+
+
+export const ProfilesMoveDictionaryWordParams = zod.object({
+  "profileId": zod.string(),
+  "wordId": zod.string()
+})
+
+export const ProfilesMoveDictionaryWordBody = zod.object({
+  "topic": zod.string().optional().describe('The key of a fixed Topic, from `choices`.'),
+  "topicId": zod.string().optional().describe('The id of a Topic of this Profile, to put the word back.')
+}).describe('Where a word goes: exactly one of the two.')
+
+export const ProfilesMoveDictionaryWordResponse = zod.object({
+  "previousTopicId": zod.string().describe('The id of the Topic the word was in.')
 })
 
 

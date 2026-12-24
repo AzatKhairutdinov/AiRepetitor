@@ -4,10 +4,11 @@ import type {
   DictionaryWord,
   LanguageCode,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { alphabetical, byLetter, headword, searchWords } from "./dictionary.ts";
+import { alphabetical, byLetter, headword, moveWord, searchWords } from "./dictionary.ts";
 
 /** A Dictionary of one Topic. */
 const dictionary = (...words: Partial<DictionaryWord>[]): Dictionary => ({
+  choices: [],
   topics: [
     {
       id: "t1",
@@ -129,6 +130,56 @@ describe("the search", () => {
     expect(found(serbian, "чај", "sr")).toEqual(["čaj"]);
     expect(found(serbian, "c", "sr")).toEqual(["cvet"]);
     expect(found(serbian, "ц", "sr")).toEqual(["cvet"]);
+  });
+});
+
+describe("moveWord", () => {
+  const word = (id: string) => ({ id, word: id, translation: "слово" });
+  const before: Dictionary = {
+    choices: [
+      { title: "Общие", topics: [{ key: "time", title: "Время и частота" }] },
+      {
+        title: "По темам жизни",
+        topics: [
+          { key: "food", title: "Еда и кухня" },
+          { key: "home", title: "Дом и быт" },
+        ],
+      },
+    ],
+    topics: [
+      { id: "t1", title: "Дом и быт", words: [word("a"), word("b")] },
+      { id: "t9", title: "Мебель", words: [word("c")] },
+    ],
+  };
+  const names = (d: Dictionary) => d.topics.map((t) => [t.title, t.words.map((w) => w.id)]);
+
+  it("puts the word into a Topic the Dictionary has, and leaves the emptied one", () => {
+    expect(names(moveWord(before, "c", { title: "Дом и быт" }))).toEqual([
+      ["Дом и быт", ["a", "b", "c"]],
+      ["Мебель", []],
+    ]);
+    expect(names(before)[0]).toEqual(["Дом и быт", ["a", "b"]]);
+  });
+
+  it("adds a Topic in its place: «Разобрать», the choices in their order, then older ones", () => {
+    const moved = moveWord(
+      moveWord(moveWord(before, "a", { title: "Еда и кухня" }), "b", { title: "Время и частота" }),
+      "c",
+      { title: "Разобрать", unsorted: true },
+    );
+    expect(names(moved)).toEqual([
+      ["Разобрать", ["c"]],
+      ["Время и частота", ["b"]],
+      ["Еда и кухня", ["a"]],
+      ["Дом и быт", []],
+      ["Мебель", []],
+    ]);
+    expect(moved.topics[0]!.unsorted).toBe(true);
+    expect(names(moveWord(before, "a", { title: "Старая" })).at(-1)).toEqual(["Старая", ["a"]]);
+  });
+
+  it("changes nothing for a word it does not have", () => {
+    expect(moveWord(before, "z", { title: "Еда и кухня" })).toBe(before);
   });
 });
 

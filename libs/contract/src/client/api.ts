@@ -29,6 +29,8 @@ import type {
   MaterialList,
   MaterialsDeleteMaterialParams,
   MessageList,
+  MoveDictionaryWordRequest,
+  MoveDictionaryWordResponse,
   NextTask,
   NextTaskRequest,
   NotFoundError,
@@ -837,6 +839,67 @@ export const profilesGetDictionary = async (profileId: string, options?: Request
 
   const data: profilesGetDictionaryResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as profilesGetDictionaryResponse
+}
+
+
+
+export type profilesMoveDictionaryWordResponse200 = {
+  data: MoveDictionaryWordResponse
+  status: 200
+}
+
+export type profilesMoveDictionaryWordResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type profilesMoveDictionaryWordResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesMoveDictionaryWordResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type profilesMoveDictionaryWordResponseSuccess = (profilesMoveDictionaryWordResponse200) & {
+  headers: Headers;
+};
+export type profilesMoveDictionaryWordResponseError = (profilesMoveDictionaryWordResponse400 | profilesMoveDictionaryWordResponse401 | profilesMoveDictionaryWordResponse404) & {
+  headers: Headers;
+};
+
+export type profilesMoveDictionaryWordResponse = (profilesMoveDictionaryWordResponseSuccess | profilesMoveDictionaryWordResponseError)
+
+export const getProfilesMoveDictionaryWordUrl = (profileId: string,
+    wordId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/dictionary/words/${wordId}/topic`
+}
+
+/**
+ * Puts a word of the Profile's Dictionary into the Topic the Learner chose, or back.
+ */
+export const profilesMoveDictionaryWord = async (profileId: string,
+    wordId: string,
+    moveDictionaryWordRequest: MoveDictionaryWordRequest, options?: RequestInit): Promise<profilesMoveDictionaryWordResponse> => {
+
+  const res = await fetch(getProfilesMoveDictionaryWordUrl(profileId,wordId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', moveDictionaryWordRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesMoveDictionaryWordResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesMoveDictionaryWordResponse
 }
 
 

@@ -631,6 +631,9 @@ async function profileOf(learner: Learner, language = "es") {
   return ((await res.json()) as { id: string }).id;
 }
 
+/** A Dictionary with no word: only the Topics a word can be moved to. */
+const EMPTY_DICTIONARY = { topics: [], choices: expect.any(Array) };
+
 /** Path and query of a signed storage link, which this API serves itself in local mode. */
 const pathOf = (url: string) => {
   const u = new URL(url);
@@ -1876,7 +1879,7 @@ describe("Удаление во время обработки", () => {
     await workflows.settle();
     expect(models.calls).toEqual([]);
     expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
-    expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual({ topics: [] });
+    expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual(EMPTY_DICTIONARY);
 
     await work();
     expect(await materialOf(learner, otherId)).toMatchObject({
@@ -3323,7 +3326,7 @@ describe("Словарь", () => {
   it("keeps one record for a word, fills what it lacks and forgets a deleted lesson", async () => {
     const learner = await reusedLearner();
     const profileId = await profileOf(learner);
-    expect(await dictionaryOf(learner, profileId)).toEqual({ topics: [] });
+    expect(await dictionaryOf(learner, profileId)).toEqual(EMPTY_DICTIONARY);
     models.queued.textbookEdit = [firstWords];
     const first = await upload(learner, profileId, ["one.txt"]);
     await work();
@@ -3362,7 +3365,7 @@ describe("Словарь", () => {
     ]);
 
     expect((await learner.call(`/materials/${first}`, { method: "DELETE" })).status).toBe(204);
-    expect(await dictionaryOf(learner, profileId)).toEqual({ topics: [] });
+    expect(await dictionaryOf(learner, profileId)).toEqual(EMPTY_DICTIONARY);
   });
 
   /** An edit with these words, each with the Topic the Tutor names. */
@@ -3538,6 +3541,96 @@ describe("Словарь", () => {
     expect((await stranger.call(path)).status).toBe(404);
   });
 
+  /** The stored ids of a word and its Topic, as the screen gets them. */
+  const placeOf = async (learner: Learner, profileId: string, text: string) => {
+    const { topics } = (await dictionaryOf(learner, profileId)) as {
+      topics: { id: string; words: { id: string; word: string }[] }[];
+    };
+    const topic = topics.find((t) => t.words.some((w) => w.word === text))!;
+    return { topicId: topic.id, wordId: topic.words.find((w) => w.word === text)!.id };
+  };
+  const movePath = (profileId: string, wordId: string) =>
+    `/profiles/${profileId}/dictionary/words/${wordId}/topic`;
+
+  it("moves a word to the Topic the Learner chose, keeps it in a later lesson and puts it back", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [lesson(["mesa", "Дом и быт"], ["banco", ""])];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+    const { choices } = (await dictionaryOf(learner, profileId)) as {
+      choices: { title: string; topics: { key: string; title: string }[] }[];
+    };
+    expect(choices.map((g) => [g.title, g.topics.length])).toEqual([
+      ["Общие, для любого разговора", 7],
+      ["По темам жизни", 16],
+    ]);
+    const mesa = await placeOf(learner, profileId, "mesa");
+    const banco = await placeOf(learner, profileId, "banco");
+    const move = async (wordId: string, body: object) => {
+      const res = await learner.call(movePath(profileId, wordId), put(body));
+      expect(res.status).toBe(200);
+      return (await res.json()) as { previousTopicId: string };
+    };
+
+    // A Topic the Profile does not have yet, and one from «Разобрать».
+    expect(await move(mesa.wordId, { topic: "health" })).toEqual({
+      previousTopicId: mesa.topicId,
+    });
+    await move(banco.wordId, { topic: "city" });
+    const moved = [
+      ["Город и услуги", ["banco"]],
+      ["Здоровье и уход", ["mesa"]],
+    ];
+    expect(await namesOf(learner, profileId)).toEqual(moved);
+
+    models.queued.textbookEdit = [lesson(["mesa", "Еда и кухня"], ["banco", "Общество и деньги"])];
+    await upload(learner, profileId, ["two.txt"]);
+    await work();
+    expect(await namesOf(learner, profileId)).toEqual(moved);
+
+    // «Отменить»: the emptied Topic is still there.
+    await move(mesa.wordId, { topicId: mesa.topicId });
+    await move(banco.wordId, { topicId: banco.topicId });
+    expect(await namesOf(learner, profileId)).toEqual([
+      ["Разобрать", ["banco"]],
+      ["Дом и быт", ["mesa"]],
+    ]);
+  });
+
+  it("refuses to move the word of another Learner, or to a Topic that is not a choice", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [lesson(["mesa", "Дом и быт"])];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+    const { wordId, topicId } = await placeOf(learner, profileId, "mesa");
+    const path = movePath(profileId, wordId);
+    const body = put({ topic: "food" });
+    expect((await app.request(path, body, env)).status).toBe(401);
+
+    const stranger = await signUp();
+    const strangerProfileId = await profileOf(stranger);
+    expect((await stranger.call(path, body)).status).toBe(404);
+    expect((await stranger.call(movePath(strangerProfileId, wordId), body)).status).toBe(404);
+
+    // A Topic of another Profile, «Разобрать», no Topic and two.
+    await plainDb
+      .prepare(
+        "INSERT INTO dictionary_topic (id, profile_id, title, position) VALUES (?1, ?2, 'Мебель', 1)",
+      )
+      .bind(`${strangerProfileId}-furniture`, strangerProfileId)
+      .run();
+    for (const wrong of [
+      { topicId: `${strangerProfileId}-furniture` },
+      { topic: "unsorted" },
+      {},
+      { topic: "food", topicId },
+    ])
+      expect((await learner.call(path, put(wrong))).status).toBe(400);
+    expect(await namesOf(learner, profileId)).toEqual([["Дом и быт", ["mesa"]]]);
+  });
+
   it("reads an edit stored before the Dictionary as one without words", async () => {
     const learner = await signUp({ team: true });
     const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
@@ -3664,7 +3757,7 @@ describe("Словарь", () => {
       ]);
 
       expect((await learner.call(`/materials/${first}`, { method: "DELETE" })).status).toBe(204);
-      expect(await dictionaryOf(learner, profileId)).toEqual({ topics: [] });
+      expect(await dictionaryOf(learner, profileId)).toEqual(EMPTY_DICTIONARY);
     });
 
     const table = oldWord({ entry: "E1", word: "mesa", translation: "стол" });
@@ -3692,7 +3785,7 @@ describe("Словарь", () => {
 
       await move();
 
-      expect(await dictionaryOf(learner, profileId)).toEqual({ topics: [] });
+      expect(await dictionaryOf(learner, profileId)).toEqual(EMPTY_DICTIONARY);
       expect(await storedEntries(profileId)).toEqual(["Предметы", "Комнаты"]);
       // The stored old Topic does not show, and the Textbook still opens.
       expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
