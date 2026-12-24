@@ -3,6 +3,7 @@
 // the statements that add them and forget a deleted Material. Which Materials gave a word is not
 // shown to the Learner. It also has two jobs done once on stored data: they move the old word Topics
 // of the Textbook into the Dictionary, and remove the wrong fields of words saved before the rules.
+// A third one, the sort of the words in old Topics, is in `sortWords.ts`.
 import type { WorkflowStep } from "cloudflare:workers";
 import { and, asc, eq, inArray, notExists } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -320,27 +321,22 @@ type SourcedWord = Omit<TextbookDictionaryWord, "topic"> & {
 };
 
 /**
- * The statements that put words into the Dictionary, for one D1 batch with what brought them. A
- * known word gets what it lacks: a new translation, the article, the preposition, the example. It
- * keeps its Topic; only a word in «Разобрать» can get a fixed one. A Topic is made when a word needs
- * it.
+ * The ids of the stored Topics of a Profile. `idOf` gives the Topic of a choice; for a Topic not
+ * stored yet it adds to `statements` the one that makes it.
  */
-export function addWordStatements(
+export function topicIdsOf(
   d: DrizzleD1Database,
-  rows: DictionaryRows,
-  added: readonly SourcedWord[],
-  { profileId, language }: { profileId: string; language: LanguageCode },
+  topics: DictionaryRows["topics"],
+  profileId: string,
+  statements: BatchItem<"sqlite">[],
 ) {
-  const topicIds = new Map(rows.topics.map((t) => [slot(t), t.id]));
-  let position = Math.max(-1, ...rows.topics.map((t) => t.position)) + 1;
-  const known = new Map(rows.words.map((w) => [folded(w.wordKey), w]));
-
-  const statements: BatchItem<"sqlite">[] = [];
-  const topicId = (topic: TopicChoice) => {
-    let id = topicIds.get(slot(topic));
+  const ids = new Map(topics.map((t) => [slot(t), t.id]));
+  let position = Math.max(-1, ...topics.map((t) => t.position)) + 1;
+  const idOf = (topic: TopicChoice) => {
+    let id = ids.get(slot(topic));
     if (!id) {
       id = crypto.randomUUID();
-      topicIds.set(slot(topic), id);
+      ids.set(slot(topic), id);
       statements.push(
         d.insert(dictionaryTopic).values({
           id,
@@ -353,6 +349,25 @@ export function addWordStatements(
     }
     return id;
   };
+  return { ids, idOf };
+}
+
+/**
+ * The statements that put words into the Dictionary, for one D1 batch with what brought them. A
+ * known word gets what it lacks: a new translation, the article, the preposition, the example. It
+ * keeps its Topic; only a word in «Разобрать» can get a fixed one. A Topic is made when a word needs
+ * it.
+ */
+export function addWordStatements(
+  d: DrizzleD1Database,
+  rows: DictionaryRows,
+  added: readonly SourcedWord[],
+  { profileId, language }: { profileId: string; language: LanguageCode },
+) {
+  const known = new Map(rows.words.map((w) => [folded(w.wordKey), w]));
+
+  const statements: BatchItem<"sqlite">[] = [];
+  const { ids: topicIds, idOf: topicId } = topicIdsOf(d, rows.topics, profileId, statements);
   for (const sourced of added) {
     // Again here: an edit that a Workflow saved before the rules is not clean.
     const item = cleanWord(sourced, language, sourced.digests);

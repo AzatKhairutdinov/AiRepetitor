@@ -1,7 +1,7 @@
 // Every model call of a Processing is recorded as a model_call row and added to the Material's
 // running total in the same batch, so the two never disagree. A call of a practice session is
 // recorded as a workout_model_call row, before it is made, so a session never passes its limit.
-import { asc, desc, eq, inArray, min, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, min, sql } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
   MaterialCost,
@@ -9,7 +9,13 @@ import type {
   ModelStep,
   ProcessingVersion,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { material, modelCall, processingVersion, workoutModelCall } from "../../db/schema.ts";
+import {
+  material,
+  modelCall,
+  processingVersion,
+  profile,
+  workoutModelCall,
+} from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { costMicroUsd, tokenPrice } from "./prices.ts";
 
@@ -29,6 +35,7 @@ const STEP_ROLE: Readonly<Record<ModelStep, ModelRole>> = {
   vision: "worker",
   keyPhrases: "tutor",
   moveWords: "tutor",
+  sortWords: "tutor",
   writeRuleTasks: "tutor",
   reviewRuleTasks: "methodologist",
   writeSentences: "tutor",
@@ -91,6 +98,39 @@ export async function recordCall(env: Env, materialId: string, call: ModelCallRe
   await d.batch([first!, ...rest]);
 }
 
+/** What the recorded calls of one step have cost the Learner who owns this Profile. */
+export async function learnerStepCostMicroUsd(
+  env: Env,
+  profileId: string,
+  step: ModelStep,
+): Promise<number> {
+  const d = drizzle(env.DB);
+  const owner = d.select({ id: profile.userId }).from(profile).where(eq(profile.id, profileId));
+  const [row] = await d
+    .select({ cost: sql<number>`coalesce(sum(${modelCall.costMicroUsd}), 0)` })
+    .from(modelCall)
+    .innerJoin(material, eq(material.id, modelCall.materialId))
+    .innerJoin(profile, eq(profile.id, material.profileId))
+    .where(and(eq(modelCall.step, step), inArray(profile.userId, owner)));
+  return row!.cost;
+}
+
+/**
+ * The most tokens, up to `maxTokens`, that the answer of a call can get while the call costs no
+ * more than this money. None when the model has no price: then no limit can be kept.
+ */
+export function tokensWithin(
+  model: string,
+  inputTokens: number,
+  microUsd: number,
+  maxTokens: number,
+): number {
+  const price = tokenPrice(model);
+  if (!price) return 0;
+  const free = microUsd - price.input * inputTokens;
+  return Math.max(0, Math.min(maxTokens, Math.floor(free / price.output)));
+}
+
 /** The AI work of one practice session stays within $0.035, whatever its length. */
 const SESSION_LIMIT_MICRO_USD = 35_000;
 
@@ -137,11 +177,8 @@ export async function sessionMoneyLeft(
  * the limit of its step. Nothing when the limit pays for no answer, or when the model has no price.
  */
 async function sessionRoom(env: Env, workoutId: string, call: SessionCall) {
-  const price = tokenPrice(call.model);
-  if (!price) return null;
   const left = await sessionMoneyLeft(env, workoutId, call.step);
-  const free = left - price.input * call.inputTokens;
-  const maxTokens = Math.min(call.maxTokens, Math.floor(free / price.output));
+  const maxTokens = tokensWithin(call.model, call.inputTokens, left, call.maxTokens);
   return maxTokens < MIN_ANSWER_TOKENS ? null : { maxTokens, limit: limitOf(call.step) };
 }
 
