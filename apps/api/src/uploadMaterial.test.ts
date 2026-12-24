@@ -1742,6 +1742,47 @@ describe("Обработка", () => {
     expect(remarks).not.toContain("hablé hablé");
   });
 
+  describe("groups of words", () => {
+    const GROUPED = [
+      { word: "la cama", translation: "кровать", group: { verb: false, topic: "Спальня" } },
+      // Strict mode sends null for a missing optional field.
+      { word: "comer", translation: "есть", group: { verb: true, topic: null } },
+    ];
+    /** The Digest above with these words only. */
+    const withWords = (words: object[]) => JSON.stringify({ ...JSON.parse(digest()), words });
+
+    it("saves the group of each word, and gives the Methodologist the verbs first", async () => {
+      models.queued.digest = [withWords(GROUPED)];
+      const learner = await reusedLearner();
+      const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+      await work();
+
+      const saved = (await learner.json(`/materials/${materialId}/digest`)) as Digest;
+      expect(saved.words.map((w) => w.group)).toEqual([
+        { verb: false, topic: "Спальня" },
+        { verb: true },
+      ]);
+      expect(models.requests.find((r) => r.role === "reviewDigest")!.user).toContain(
+        "# Слова\n\n## Глаголы урока\n\n- comer — есть\n\n## Спальня\n\n- la cama — кровать",
+      );
+      expect(models.calls).not.toContain("revise");
+    });
+
+    it("sends a topic heading of more than six words back to the Tutor", async () => {
+      const long = "Все вещи которые стоят в нашей спальне";
+      models.queued.digest = [
+        withWords([{ ...GROUPED[0], group: { verb: false, topic: long } }, GROUPED[1]!]),
+      ];
+      const learner = await reusedLearner();
+      await upload(learner, await profileOf(learner), ["lesson.txt"]);
+      await work();
+
+      expect(models.requests.find((r) => r.role === "revise")!.user).toContain(
+        `Название темы слов «${long}» длиннее 6 слов`,
+      );
+    });
+  });
+
   describe("rule views", () => {
     /** The Digest above with its only rule changed. */
     const withRule = (change: (block: DigestBlock) => void) => {
@@ -1857,13 +1898,16 @@ describe("Обработка", () => {
       delete block!.view;
       delete block!.examples[0]!.marked;
       models.down = false;
-      models.queued.digest = [JSON.stringify({ ...old, keyPhrases: ["окончание -é"] })];
+      // The schema has a place for the group of a word, so the model can fill it unasked.
+      const words = old.words.map((w) => ({ ...w, group: { verb: false, topic: "Время" } }));
+      models.queued.digest = [JSON.stringify({ ...old, words, keyPhrases: ["окончание -é"] })];
 
       await learner.call(`/materials/${materialId}/retry`, post());
       await workflows.settle();
 
       const saved = (await learner.json(`/materials/${materialId}/digest`)) as Digest;
       expect(saved.blocks).toEqual(old.blocks);
+      expect(saved.words).toEqual(old.words);
       expect(saved.keyPhrases).toEqual(["окончание -é"]);
       expect(models.calls).not.toContain("revise");
     });

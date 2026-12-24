@@ -1,3 +1,4 @@
+import { wordGroups } from "@airepetitor/formats/words";
 import { useState } from "react";
 import type { Digest, DigestBlock } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
@@ -108,8 +109,9 @@ function Rule({ block }: { block: DigestBlock }) {
 /**
  * The Digest of a Material as a squared notebook page with its «Содержание». A lesson with rule
  * views shows no Russian paragraph: no «О чём материал», no notes of mistakes. In an older lesson
- * a yellow marker shows the main phrases. Words of «Слова» show their translation. `serbian` adds
- * the Latin/Cyrillic switch.
+ * a yellow marker shows the main phrases. Words show their translation: the verbs first and the
+ * others by topic, or one list «Слова» in a lesson with no groups. `serbian` adds the
+ * Latin/Cyrillic switch.
  */
 export function DigestView({
   digest,
@@ -133,6 +135,7 @@ export function DigestView({
   const mistakes = views
     ? digest.mistakes.map(({ wrong, right }) => ({ wrong, right }))
     : digest.mistakes;
+  const groups = wordGroups(digest.words);
   const contents = digest.blocks.map((b) => ({ id: blockDomId(b.id), title: b.title }));
   if (digest.mistakes.length > 0) contents.push({ id: MISTAKES_ID, title: "Частые ошибки" });
 
@@ -196,7 +199,16 @@ export function DigestView({
               </section>
             )}
 
-            {digest.words.length > 0 && (
+            {groups.map((group) => (
+              <section key={group.title}>
+                <StudyHeading as="h2" className={headingClass}>
+                  {group.title}
+                </StudyHeading>
+                <Words words={group.words} grouped />
+              </section>
+            ))}
+
+            {groups.length === 0 && digest.words.length > 0 && (
               <section>
                 <StudyHeading as="h2" className={headingClass}>
                   Слова
