@@ -144,6 +144,36 @@ describe("TaskView", () => {
     expect(view({ script: () => "манта" })).toContain(">манта<");
   });
 
+  const pictures = {
+    kind: "picture" as const,
+    number: 1,
+    word: "la manta",
+    pictures: ["a", "b", "c", "d"].map((id) => ({ id, url: `/storage/${id}.jpg` })),
+  };
+  /** The opening tag of the button with this name. */
+  const named = (out: string, name: string) =>
+    out.match(new RegExp(`<button[^>]*aria-label="${name}"[^>]*>`))![0];
+
+  it("asks for the picture of a word, among four that it only numbers", () => {
+    const out = view({ task: pictures });
+    expect(text(out)).toContain("|Выберите картинку|");
+    expect(text(out)).toContain("|la manta|");
+    for (const i of [1, 2, 3, 4]) expect(named(out, `Вариант ${i}`)).toContain("<button");
+    expect(out.match(/<img[^>]*alt=""/g)).toHaveLength(4);
+    expect(out).not.toContain('aria-pressed="true"');
+  });
+
+  it("marks a wrong picture and the right one", () => {
+    const right = { word: "la manta", translation: "одеяло", picture: "b" };
+    const out = view({
+      task: pictures,
+      sent: { choice: "a" },
+      verdict: { correct: false, rightAnswers: [right] },
+    });
+    expect(named(out, "Вариант 1")).toContain("bg-destructive");
+    expect(named(out, "Вариант 2")).toContain("bg-primary");
+  });
+
   it("asks to build a word from its letters", () => {
     const out = view({
       task: { kind: "letters", number: 1, translation: "кот", letters: ["t", "g", "a", "o"] },

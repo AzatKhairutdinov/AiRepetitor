@@ -1,5 +1,5 @@
-// The ink pictures of the meanings of words, drawn ahead by a job (orchestration/workflow.ts) for a
-// coming exercise of «Тренажёр». One meaning has one picture for all Learners and languages. The
+// The ink pictures of the meanings of words, drawn ahead by a job (orchestration/workflow.ts) for
+// «Выберите картинку» of «Тренажёр». One meaning has one picture for all Learners and languages. The
 // Tutor names the meanings of a word that can be drawn, a picture service draws each one and a
 // second model checks it. A word costs at most $0.005, all its meanings together: before each
 // drawing and each check its highest price is added to the money spent on the picture, in one
@@ -8,7 +8,7 @@
 // A `word_task` of the kind `picture` links a word to its pictures. An ADR says why (docs/adr/0030).
 import type { WorkflowStep } from "cloudflare:workers";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
 import type { LanguageCode } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import {
@@ -34,7 +34,7 @@ import {
 import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import { sha256Hex } from "./rules.ts";
-import { headword, variants, wholeWord } from "./tasks.ts";
+import { type WordPicture, headword, looksLike, noun, variants } from "./tasks.ts";
 import { TRAINER_LANGUAGES, batched } from "./wordHelp.ts";
 
 /** What `word_task.kind` says about the link of a word to its pictures. */
@@ -498,9 +498,6 @@ async function draw(env: Env, row: Picture, materialId: string): Promise<File | 
   return { key, bytes };
 }
 
-/** The first words of a meaning: `bank` of `bank (building for money)`. */
-const noun = (meaning: string) => meaning.split(" (")[0]!;
-
 /** The right meaning among three that do not look like it, in a random place. */
 async function choicesFor(env: Env, { id, meaning, similar }: Picture): Promise<string[]> {
   const others = await drizzle(env.DB)
@@ -509,8 +506,7 @@ async function choicesFor(env: Env, { id, meaning, similar }: Picture): Promise<
     .where(ne(picture.id, id))
     .orderBy(sql`random()`)
     .limit(20);
-  const alike = (names: string, other: string) =>
-    (JSON.parse(names) as string[]).some((name) => wholeWord(name, noun(other)));
+  const alike = (names: string, other: string) => looksLike(JSON.parse(names) as string[], other);
   const taken = new Set([noun(meaning)]);
   const choices: string[] = [];
   for (const other of [
@@ -621,6 +617,31 @@ async function advance(env: Env, id: string): Promise<void> {
     .where(eq(picture.id, id));
   const over = passed === undefined || after!.drawings >= DRAWINGS;
   await settle(env, id, over ? "refused" : "waiting", file.key);
+}
+
+/**
+ * The pictures of the words of one Profile, by the word. A picture that did not pass its check has no
+ * file: it still tells what the word means.
+ */
+export async function wordPictures(
+  d: DrizzleD1Database,
+  profileId: string,
+): Promise<Map<string, WordPicture[]>> {
+  const rows = await d.all<Omit<WordPicture, "similar"> & { similar: string; wordId: string }>(sql`
+    select w.word_id as wordId, p.id, p.meaning, p.similar,
+      case p.state when 'passed' then p.file_key end as fileKey
+    from word_task w
+    join dictionary_word d on d.id = w.word_id
+    join json_each(w.body, '$.pictures') j
+    join picture p on p.id = j.value
+    where w.kind = ${KIND} and d.profile_id = ${profileId}`);
+  const found = new Map<string, WordPicture[]>();
+  for (const { wordId, similar, ...rest } of rows) {
+    const own = found.get(wordId) ?? [];
+    own.push({ ...rest, similar: JSON.parse(similar) as string[] });
+    found.set(wordId, own);
+  }
+  return found;
 }
 
 // --- The job -------------------------------------------------------------------------------------

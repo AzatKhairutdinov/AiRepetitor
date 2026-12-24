@@ -49,6 +49,15 @@ const about = (task: WorkoutTask, rest: Partial<BuiltTask> = {}): BuiltTask => (
 const CHOICE = about({ kind: "choice", number: 1, word: "la manta", options: [] });
 const TRUE = about({ kind: "trueFalse", number: 1, word: "la manta", translation: "одеяло" });
 const FALSE = about({ kind: "trueFalse", number: 1, word: "la manta", translation: "простыня" });
+const PICTURE = about(
+  { kind: "picture", number: 1, word: "la manta", pictures: [] },
+  {
+    pictures: [
+      { id: "a", wordId: "1", fileKey: "a.jpg" },
+      { id: "b", wordId: "2", fileKey: "b.jpg" },
+    ],
+  },
+);
 const PAIRS = about(
   { kind: "pairs", number: 1, words: ["la manta", "la sábana"], translations: [] },
   { wordIds: ["1", "2"], right: ["одеяло", "простыня"], shown: ["la manta", "la sábana"] },
@@ -190,9 +199,16 @@ describe("a word with the same beginning", () => {
   });
 });
 
+describe("the hint of «Выберите картинку»", () => {
+  it("is the one of «Выбор перевода»", () => {
+    expect(lines(PICTURE)).toEqual(lines(CHOICE));
+  });
+});
+
 describe("the explanation of a mistake", () => {
   it("says what the chosen translation means", () => {
     expect(why(CHOICE, { choice: "простыня" })).toEqual(["«простыня» — это la sábana"]);
+    expect(why(PICTURE, { choice: "b" })).toEqual(["«простыня» — это la sábana"]);
     expect(why(TRUE, { isTrue: false })).toEqual(["Да, «одеяло» — это перевод la manta"]);
     expect(why(FALSE, { isTrue: true })).toEqual(["«простыня» — это la sábana"]);
     expect(why(PAIRS, { pairs: ["простыня", "одеяло"] })).toEqual([
