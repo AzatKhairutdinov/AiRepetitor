@@ -47,6 +47,7 @@ mise run worker     # extraction worker; recordings need ffmpeg in PATH
 - `tools/workspace-plugin/` Nx generators (`endpoint`, `app-api`, `app-web`); `endpoint` takes the scope that owns the new logic
 - `architecture/` the system map as LikeC4 code: products, scopes, clients, external modules and processes ([ADR 0008](docs/adr/0008-likec4-system-map.md)); the Team page «Карта системы» (`/team/map`) draws it in the web app
 - `evals/methodologist/` the reference set of the Methodologist and the manual, paid `mise run eval:methodologist`, which measures it and its variants with promptfoo ([ADR 0018](docs/adr/0018-promptfoo-for-the-methodologist-eval.md), [ADR 0019](docs/adr/0019-variants-of-the-methodologist-eval.md), [ADR 0020](docs/adr/0020-decision-models-in-the-methodologist-eval.md)); [the report for the owner](docs/methodologist-eval.md)
+- `evals/dictionary-topics/` words of five languages with the accepted Topics of «Словарь», and the manual, paid `mise run eval:dictionary-topics`, which lists each word the Tutor puts elsewhere ([ADR 0031](docs/adr/0031-fixed-topics-of-the-dictionary.md))
 - `.dependency-cruiser.cjs` the layer rules of `apps/api/src` and `apps/web/src`: code sits in `scopes/<scope>` folders named after the scopes of the map, and the code check fails on a deep import, a cycle and the other broken layers ([ADR 0011](docs/adr/0011-scopes-and-layer-control.md)); `mise run architecture:graph` writes a report of the scopes
 
 Work happens on branches and pull requests; see `.claude/rules/git-workflow.md`.

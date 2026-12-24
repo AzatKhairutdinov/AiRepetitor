@@ -185,6 +185,16 @@ describe("«Подсказка»", () => {
     for (const task of [CHOICE, PAIRS, SENTENCE, WRITE])
       expect(lines(task, [])).toEqual(["Для этого задания подсказки нет. Можно открыть ответ."]);
   });
+
+  it("says that there is no hint when only a topic is left and the word has none", () => {
+    // A word of «Разобрать» comes without a topic.
+    const unsorted = WORDS.map((w) => ({ ...w, example: undefined, topic: undefined }));
+    for (const task of [CHOICE, TRUE, PAIRS, SENTENCE])
+      expect(lines(task, unsorted)).toEqual([
+        "Для этого задания подсказки нет. Можно открыть ответ.",
+      ]);
+    expect(lines(LETTERS, unsorted)).toEqual(["Артикль: la"]);
+  });
 });
 
 describe("a word with the same beginning", () => {

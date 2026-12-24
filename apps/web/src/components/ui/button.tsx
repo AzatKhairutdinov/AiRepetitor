@@ -21,6 +21,16 @@ const buttonVariants = cva(
         link: "bg-transparent text-primary underline underline-offset-4 hover:no-underline",
         // Help on request, e.g. «Показать подсказку».
         marker: "bg-marker text-foreground hover:bg-marker/80",
+        // A choice on an ivory sheet, with its line only, e.g. a Topic of «Словарь».
+        line: "border-ivory-line bg-transparent text-foreground hover:bg-primary/12",
+        // The same for what still waits for its place, e.g. «Разобрать».
+        dashed:
+          "border-dashed border-marker-line bg-transparent text-foreground hover:bg-primary/12",
+        // A quiet action inside a list, e.g. the Topic of a word of «Словарь».
+        plain: "bg-transparent text-primary hover:bg-primary/12",
+        // The action on a dark bar, e.g. «Отменить» in a message at the bottom.
+        inverse:
+          "bg-transparent font-semibold text-background underline underline-offset-4 hover:bg-background/15",
       },
       // Tailwind has no base reset here, so a button takes the font of the page by `[font:inherit]`.
       // It also wins over a text size and a weight, so a size with its own takes only the family.
@@ -29,8 +39,15 @@ const buttonVariants = cva(
         sm: "h-8 px-3 [font:inherit]",
         lg: "h-11 px-6 [font:inherit]",
         icon: "size-10 [font:inherit]",
-        // A choice with a name of any length: a long one wraps instead of pushing the page wide.
-        tag: "h-auto min-h-10 max-w-full shrink px-4 py-2 whitespace-normal wrap-break-word [font:inherit]",
+        // A choice with a name of any length: a long one wraps instead of pushing the page wide. On a
+        // phone it keeps one line, for a row that scrolls.
+        tag: "h-auto min-h-10 max-w-full shrink px-4 py-2 whitespace-normal wrap-break-word [font:inherit] max-sm:max-w-none max-sm:shrink-0 max-sm:whitespace-nowrap",
+        // A short action under a line of text: its own small text, and a long one wraps.
+        inline:
+          "h-auto min-h-9 max-w-full min-w-0 shrink px-2.5 py-1 text-right font-normal whitespace-normal wrap-break-word [font-family:inherit]",
+        // One choice of a list in a grid: its name from the left, a long one wraps.
+        option:
+          "h-auto min-h-11 min-w-0 shrink justify-start rounded-2xl px-3.5 py-2 text-left whitespace-normal wrap-break-word [font:inherit]",
         // The action of a task or of its result.
         xl: "h-13 px-8 text-lg font-semibold [font-family:inherit]",
         // One of the answers of a task: a long one wraps.

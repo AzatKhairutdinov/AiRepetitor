@@ -2,6 +2,7 @@
 import { latinToCyrillic } from "@airepetitor/formats/serbian";
 import type {
   Dictionary,
+  DictionaryTopic,
   DictionaryWord,
   LanguageCode,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
@@ -60,6 +61,45 @@ export function alphabetical(
   return dictionary.topics
     .flatMap((t) => t.words.map((w) => ({ ...w, topicId: t.id, topic: t.title })))
     .sort((a, b) => compare(key(a), key(b)));
+}
+
+/** A Topic as a move names it. «Разобрать» is `unsorted`. */
+export type TopicName = Pick<DictionaryTopic, "title" | "unsorted">;
+
+/** The id of a Topic that `moveWord` adds: the app has not read its stored id yet. */
+export const NEW_TOPIC = "new:";
+
+/**
+ * The Dictionary with a word in another Topic, to show a move before the Dictionary is read again. A
+ * Topic it does not have takes its place: «Разобрать», the Topics in the order of the choices, then
+ * the older ones.
+ */
+export function moveWord(dictionary: Dictionary, wordId: string, to: TopicName): Dictionary {
+  const word = dictionary.topics.flatMap((t) => t.words).find((w) => w.id === wordId);
+  if (!word) return dictionary;
+  const topics = dictionary.topics.map((t) => ({
+    ...t,
+    words: t.words.filter((w) => w.id !== wordId),
+  }));
+  let target = topics.find((t) => t.title === to.title);
+  if (!target) {
+    const order = dictionary.choices.flatMap((g) => g.topics.map((t) => t.title));
+    const place = ({ title, unsorted }: TopicName) => {
+      if (unsorted) return -1;
+      const at = order.indexOf(title);
+      return at < 0 ? order.length : at;
+    };
+    target = {
+      id: `${NEW_TOPIC}${to.title}`,
+      title: to.title,
+      ...(to.unsorted ? { unsorted: true } : {}),
+      words: [],
+    };
+    const after = topics.findIndex((t) => place(t) > place(to));
+    topics.splice(after < 0 ? topics.length : after, 0, target);
+  }
+  target.words.push(word);
+  return { ...dictionary, topics };
 }
 
 /** The letter a word stands under. */

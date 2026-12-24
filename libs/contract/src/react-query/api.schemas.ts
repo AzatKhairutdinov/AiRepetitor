@@ -404,11 +404,28 @@ export interface DictionaryWord {
 export interface DictionaryTopic {
   id: string;
   title: string;
+  /** True for «Разобрать»: its words still wait for a Topic. */
+  unsorted?: boolean;
   words: DictionaryWord[];
+}
+
+/**
+ * One of the fixed Topics a word can be moved to.
+ */
+export interface DictionaryChoice {
+  key: string;
+  title: string;
+}
+
+export interface DictionaryChoiceGroup {
+  title: string;
+  topics: DictionaryChoice[];
 }
 
 export interface Dictionary {
   topics: DictionaryTopic[];
+  /** All fixed Topics by groups, in the order «Словарь» shows Topics. */
+  choices: DictionaryChoiceGroup[];
 }
 
 /**
@@ -632,6 +649,7 @@ export const ModelStep = {
   vision: 'vision',
   keyPhrases: 'keyPhrases',
   moveWords: 'moveWords',
+  sortWords: 'sortWords',
   writeRuleTasks: 'writeRuleTasks',
   reviewRuleTasks: 'reviewRuleTasks',
   writeSentences: 'writeSentences',
@@ -777,6 +795,21 @@ export interface Message {
 
 export interface MessageList {
   items: Message[];
+}
+
+/**
+ * Where a word goes: exactly one of the two.
+ */
+export interface MoveDictionaryWordRequest {
+  /** The key of a fixed Topic, from `choices`. */
+  topic?: string;
+  /** The id of a Topic of this Profile, to put the word back. */
+  topicId?: string;
+}
+
+export interface MoveDictionaryWordResponse {
+  /** The id of the Topic the word was in. */
+  previousTopicId: string;
 }
 
 export type PairsTaskKind = typeof PairsTaskKind[keyof typeof PairsTaskKind];
@@ -1198,8 +1231,8 @@ export interface TextbookCreateTopic {
  * A word of the Digest for the Dictionary.
  */
 export interface TextbookDictionaryWord {
-  /** The title of a Topic of the Dictionary: a known one, or a new one. */
-  topic: string;
+  /** A fixed Topic of the Dictionary, by its title. None when the Tutor is not sure. */
+  topic?: string;
   word: TargetText;
   translation: string;
   article?: TargetText;

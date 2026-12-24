@@ -3,7 +3,7 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import type { Env, ProcessingParams } from "../../shared/env.ts";
 import { markOldLessons } from "../digest/index.ts";
-import { cleanSavedWords, convertOldVocabulary } from "../textbook/index.ts";
+import { cleanSavedWords, convertOldVocabulary, sortOldWords } from "../textbook/index.ts";
 import { drawWordPictures, forgetHelpStatements, writeWordHelp } from "../workouts/index.ts";
 import { runProcessing } from "./run.ts";
 
@@ -23,6 +23,8 @@ export class OneTimeJobs extends WorkflowEntrypoint<Env> {
   override async run(_event: WorkflowEvent<unknown>, step: WorkflowStep) {
     await markOldLessons(this.env, step);
     await convertOldVocabulary(this.env, step);
+    // After the move: the moved words are still in old Topics.
+    await sortOldWords(this.env, step);
     // Before the help: a word that loses a field gets its texts again in the same run.
     await cleanSavedWords(this.env, step, forgetHelpStatements);
     // After the move: the moved words get their help in the same run.

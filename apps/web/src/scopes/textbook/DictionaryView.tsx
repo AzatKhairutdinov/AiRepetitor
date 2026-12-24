@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Combobox } from "@/components/kit/combobox.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
+import { Toast } from "@/components/kit/toast.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
@@ -18,19 +19,35 @@ import {
   headword,
   searchWords,
 } from "./dictionary.ts";
+import { TopicDialog } from "./TopicDialog.tsx";
+import { useWordMoves } from "./useWordMoves.ts";
 
 const rowId = (id: string) => `word-${id}`;
 
+/** The one ivory sheet of the page. */
+const sheetClass =
+  "box-border rounded-panel border border-ivory-line bg-ivory px-4 py-5 shadow-glass md:px-12 md:py-9";
+
+/** The buttons of the Topics. On a phone they are one row that scrolls to the edges of the sheet. */
+const topicsClass =
+  "mb-5 flex flex-wrap gap-2 max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:py-1";
+
 /**
- * «Словарь»: the words in one alphabetical list with letter headings, the Topics to filter by and
- * the search, which marks the word the Learner chooses.
+ * «Словарь» on one sheet: the search, which marks the word the Learner chooses, the Topics to filter
+ * by and the words in one alphabetical list with letter headings. The button under a word moves it
+ * to another Topic.
  */
 export function DictionaryView({
+  profileId,
   dictionary,
   language,
+  languageName,
 }: {
+  profileId: string;
   dictionary: Dictionary;
   language: LanguageCode;
+  /** The language in Russian, e.g. «Испанский». */
+  languageName: string;
 }) {
   const [script, setScript] = useSerbianScript();
   const serbian = language === "sr";
@@ -41,18 +58,26 @@ export function DictionaryView({
   const [topicId, setTopicId] = useState<string>();
   // An object for each choice, so that the same word chosen again is shown again.
   const [chosen, setChosen] = useState<{ id: string }>();
+  // The word whose window of Topics is open, with the button that opened it.
+  const [picking, setPicking] = useState<{ id: string; opener: HTMLElement }>();
+  const { message, move } = useWordMoves(profileId);
 
   const words = useMemo(
     () => alphabetical(dictionary, language, cyrillic),
     [dictionary, language, cyrillic],
   );
-  // A Topic that left the Dictionary filters nothing.
-  const topic = dictionary.topics.find((t) => t.id === topicId);
+  // A Topic with no words has no button. A chosen Topic that left the Dictionary or lost its last
+  // word filters nothing.
+  const topics = dictionary.topics.filter((t) => t.words.length > 0);
+  const topic = topics.find((t) => t.id === topicId);
   const groups = useMemo(
     () => byLetter(topic ? words.filter((w) => w.topicId === topic.id) : words, language, cyrillic),
     [words, topic, language, cyrillic],
   );
   const suggested = searchWords(words, query, language);
+  const unsortedId = topics.find((t) => t.unsorted)?.id;
+  const picked = words.find((w) => w.id === picking?.id);
+  const moved = message && !message.failed ? message.move.wordId : undefined;
 
   useEffect(() => {
     if (chosen) document.getElementById(rowId(chosen.id))?.scrollIntoView({ block: "center" });
@@ -68,20 +93,30 @@ export function DictionaryView({
   };
 
   const [first] = words;
+  // «Разобрать» comes first among the Topics of the answer, so it stands right after «Все».
   const tags = [
-    { id: undefined, title: "Все темы", count: words.length },
-    ...dictionary.topics.map((t) => ({ id: t.id, title: t.title, count: t.words.length })),
+    { id: undefined, title: "Все", count: words.length, unsorted: false },
+    ...topics.map((t) => ({
+      id: t.id,
+      title: t.title,
+      count: t.words.length,
+      unsorted: t.unsorted,
+    })),
   ];
 
   return (
-    <main aria-label="Словарь" className="flex w-full min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <Text as="h1" variant="title">
-          Словарь
-        </Text>
+    // On a phone the sheet is as wide as the top menu.
+    <main aria-label="Словарь" className={cn(sheetClass, "min-w-0 max-md:-mx-3")}>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0">
+          <Text variant="muted">Словарь · {languageName}</Text>
+          <Text as="h1" variant="sheetTitle" className="wrap-break-word">
+            {topic?.title ?? "Все слова"}
+          </Text>
+        </div>
         {first && (
           <Combobox
-            className="w-full md:w-105"
+            className="w-full md:w-95"
             label={`Поиск ${IN_LANGUAGE[language]} или по-русски`}
             placeholder={`Например, ${show(first.word)} или ${first.translation}`}
             value={query}
@@ -101,7 +136,7 @@ export function DictionaryView({
         <EmptyState title="Здесь появятся слова после первого материала." />
       ) : (
         <>
-          <div role="group" aria-label="Темы" className="flex flex-wrap gap-2">
+          <div role="group" aria-label="Темы" className={topicsClass}>
             {tags.map((tag) => {
               const on = tag.id === topic?.id;
               return (
@@ -109,7 +144,7 @@ export function DictionaryView({
                   key={tag.id ?? "all"}
                   type="button"
                   size="tag"
-                  variant={on ? "default" : "glass"}
+                  variant={on ? "default" : tag.unsorted ? "dashed" : "line"}
                   aria-pressed={on}
                   onClick={() => setTopicId(tag.id)}
                 >
@@ -118,19 +153,27 @@ export function DictionaryView({
               );
             })}
           </div>
-          <div className="box-border columns-1 gap-14 rounded-panel border border-ivory-line bg-ivory px-4 py-5 shadow-glass md:columns-2 md:px-12 md:py-8">
+          <div className="columns-1 gap-14 md:columns-2">
             {groups.map((group) => (
               <section key={group.letter}>
+                {/* The space above is padding: the browser drops a top margin at a column break. */}
                 <Text
                   as="h2"
                   variant="heading"
-                  className="mt-4 mb-2 break-after-avoid text-sheet-heading"
+                  className="mb-2 break-after-avoid pt-4 text-sheet-heading"
                 >
                   {group.letter}
                 </Text>
                 <ul className="m-0 list-none p-0">
                   {group.entries.map((w) => (
-                    <Row key={w.id} word={w} chosen={w.id === chosen?.id} show={show} />
+                    <Row
+                      key={w.id}
+                      word={w}
+                      unsorted={w.topicId === unsortedId}
+                      marked={w.id === chosen?.id || w.id === moved}
+                      show={show}
+                      onTopic={(opener) => setPicking({ id: w.id, opener })}
+                    />
                   ))}
                 </ul>
               </section>
@@ -138,30 +181,72 @@ export function DictionaryView({
           </div>
         </>
       )}
+      {picking && picked && (
+        <TopicDialog
+          word={picked}
+          title={`${show(headword(picked))} – ${picked.translation}`}
+          unsorted={picked.topicId === unsortedId}
+          groups={dictionary.choices}
+          opener={picking.opener}
+          onClose={() => setPicking(undefined)}
+          onChoose={(choice) =>
+            move({
+              wordId: picked.id,
+              word: show(picked.word),
+              from: {
+                id: picked.topicId,
+                title: picked.topic,
+                ...(picked.topicId === unsortedId ? { unsorted: true } : {}),
+              },
+              to: { title: choice.title },
+              request: { topic: choice.key },
+            })
+          }
+        />
+      )}
+      <Toast
+        message={
+          message &&
+          (message.failed
+            ? `Не получилось перенести «${message.move.word}». Слово осталось в теме «${message.move.from.title}».`
+            : `«${message.move.word}» теперь в теме «${message.move.to.title}»`)
+        }
+        action={message?.failed ? "Повторить" : "Отменить"}
+        onAction={message?.onAction}
+      />
     </main>
   );
 }
 
-/** One word: with its article and preposition, the translation, the example and the Topic. */
+/**
+ * One word: with its article and preposition, the translation, the example and the button of its
+ * Topic.
+ */
 function Row({
   word,
-  chosen,
+  unsorted,
+  marked,
   show,
+  onTopic,
 }: {
   word: Entry;
-  chosen: boolean;
+  /** The word waits in «Разобрать»: it has no Topic yet. */
+  unsorted: boolean;
+  /** Chosen in the search, or just moved. */
+  marked: boolean;
   /** Puts a target-language text into the script on the screen. */
   show: (text: string) => string;
+  /** Opens the window of Topics; gets the button. */
+  onTopic: (opener: HTMLElement) => void;
 }) {
-  // Grey text is not for the marker: the chosen row takes the main colour.
-  const quiet = chosen ? "small" : "muted";
+  // Grey and blue text are not for the marker: a marked row takes the main colour.
   return (
     <li
       id={rowId(word.id)}
-      aria-current={chosen || undefined}
+      aria-current={marked || undefined}
       className={cn(
         "break-inside-avoid border-t border-ivory-line px-2 py-2 wrap-break-word",
-        chosen && "rounded-lg bg-marker",
+        marked && "rounded-lg bg-marker",
       )}
     >
       <div className="flex items-baseline justify-between gap-4">
@@ -175,13 +260,20 @@ function Row({
       </div>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         {word.example && (
-          <Text as="span" variant={quiet} className="min-w-0">
+          <Text as="span" variant={marked ? "small" : "muted"} className="min-w-0">
             {show(word.example)}
           </Text>
         )}
-        <Text as="span" variant={quiet} className="ml-auto min-w-0 text-right">
-          {word.topic}
-        </Text>
+        <Button
+          type="button"
+          size="inline"
+          variant={marked ? "ghost" : "plain"}
+          className="-mr-2.5 ml-auto"
+          aria-label={`Тема слова ${show(headword(word))}: ${unsorted ? "не выбрана" : word.topic}. Изменить`}
+          onClick={(event) => onTopic(event.currentTarget)}
+        >
+          {unsorted ? "Выбрать тему" : word.topic} ▾
+        </Button>
       </div>
     </li>
   );

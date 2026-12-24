@@ -15,6 +15,7 @@ AnswerRequest,
   CreateProfileRequest,
   HintRequest,
   MaterialsDeleteMaterialParams,
+  MoveDictionaryWordRequest,
   NextTaskRequest,
   SaveStandardsRequest,
   SignUploadRequest,
@@ -82,6 +83,13 @@ export type ProfilesGetDictionaryContext<E extends Env = any> = Context<E, '/pro
  }, }, out: { param: {
  profileId: string,
  }, } }>
+export type ProfilesMoveDictionaryWordContext<E extends Env = any> = Context<E, '/profiles/:profileId/dictionary/words/:wordId/topic', { in: { param: {
+ profileId: string,
+    wordId: string,
+ },json: MoveDictionaryWordRequest, }, out: { param: {
+ profileId: string,
+    wordId: string,
+ },json: MoveDictionaryWordRequest, } }>
 export type ProfileMaterialsListMaterialsContext<E extends Env = any> = Context<E, '/profiles/:profileId/materials', { in: { param: {
  profileId: string,
  }, }, out: { param: {

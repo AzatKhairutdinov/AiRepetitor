@@ -448,6 +448,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotFoundError'
+  /profiles/{profileId}/dictionary/words/{wordId}/topic:
+    put:
+      operationId: Profiles_moveDictionaryWord
+      description: Puts a word of the Profile's Dictionary into the Topic the Learner chose, or back.
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: wordId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoveDictionaryWordResponse'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveDictionaryWordRequest'
   /profiles/{profileId}/materials:
     get:
       operationId: ProfileMaterials_listMaterials
@@ -1484,11 +1530,40 @@ components:
       type: object
       required:
         - topics
+        - choices
       properties:
         topics:
           type: array
           items:
             $ref: '#/components/schemas/DictionaryTopic'
+        choices:
+          type: array
+          items:
+            $ref: '#/components/schemas/DictionaryChoiceGroup'
+          description: All fixed Topics by groups, in the order «Словарь» shows Topics.
+    DictionaryChoice:
+      type: object
+      required:
+        - key
+        - title
+      properties:
+        key:
+          type: string
+        title:
+          type: string
+      description: One of the fixed Topics a word can be moved to.
+    DictionaryChoiceGroup:
+      type: object
+      required:
+        - title
+        - topics
+      properties:
+        title:
+          type: string
+        topics:
+          type: array
+          items:
+            $ref: '#/components/schemas/DictionaryChoice'
     DictionaryTopic:
       type: object
       required:
@@ -1500,6 +1575,9 @@ components:
           type: string
         title:
           type: string
+        unsorted:
+          type: boolean
+          description: 'True for «Разобрать»: its words still wait for a Topic.'
         words:
           type: array
           items:
@@ -2066,6 +2144,7 @@ components:
         - vision
         - keyPhrases
         - moveWords
+        - sortWords
         - writeRuleTasks
         - reviewRuleTasks
         - writeSentences
@@ -2102,6 +2181,24 @@ components:
           format: double
           description: 'Minute-priced models (speech recognition): minutes of audio transcribed.'
       description: What one model spent on a job; the API prices it and adds the cost to the Processing.
+    MoveDictionaryWordRequest:
+      type: object
+      properties:
+        topic:
+          type: string
+          description: The key of a fixed Topic, from `choices`.
+        topicId:
+          type: string
+          description: The id of a Topic of this Profile, to put the word back.
+      description: 'Where a word goes: exactly one of the two.'
+    MoveDictionaryWordResponse:
+      type: object
+      required:
+        - previousTopicId
+      properties:
+        previousTopicId:
+          type: string
+          description: The id of the Topic the word was in.
     NewSource:
       type: object
       required:
@@ -2843,13 +2940,12 @@ components:
     TextbookDictionaryWord:
       type: object
       required:
-        - topic
         - word
         - translation
       properties:
         topic:
           type: string
-          description: 'The title of a Topic of the Dictionary: a known one, or a new one.'
+          description: A fixed Topic of the Dictionary, by its title. None when the Tutor is not sure.
         word:
           $ref: '#/components/schemas/TargetText'
         translation:

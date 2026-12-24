@@ -34,6 +34,7 @@ import {
   type EditPart,
   type Violation,
   addWordStatements,
+  chosenTopic,
   dictionaryStatements,
   dictionaryWordsOf,
   forgetWordStatements,
@@ -435,13 +436,11 @@ export interface EditSubject {
   digest: Digest;
   /** The Digest of this Material that is in the Textbook now, when it is processed again. */
   previous: Digest | null;
-  /** The titles of the Topics of the Profile's Dictionary. */
-  dictionaryTopics: readonly string[];
 }
 
 /**
  * What the Tutor reads for an edit: the Digest (and the earlier one when the Material is processed
- * again), the outline, the Entries given in full and the Topics of the Dictionary.
+ * again), the outline and the Entries given in full.
  */
 export function editRequest(
   view: TextbookView,
@@ -455,7 +454,6 @@ export function editRequest(
     previousDigestBlock(subject.previous),
     `# Учебник: Темы и Пункты\n\n${outline(view, titles)}`,
     `# Пункты целиком\n\n${full.length ? full.map((e) => entryBlock(view, e, subject.materialId)).join("\n\n") : "Нет."}`,
-    `# Словарь: Темы\n\n${subject.dictionaryTopics.map((t) => `- ${quote(t)}`).join("\n") || "Тем пока нет."}`,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -967,6 +965,7 @@ export async function applyEdit(
       { topics: dictionaryTopics, words: dictionaryWords },
       dictionaryWordsOf(edit).map((w) => ({
         ...w,
+        topic: chosenTopic(w.topic),
         materialIds: [ctx.materialId],
         digests: [ctx.digest],
       })),
