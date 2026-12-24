@@ -240,7 +240,7 @@ export async function saveWords(
     d,
     { topics, words: known },
     words.map((w) => ({ ...w, topic: chosenTopic(w.topic), materialIds: [materialId] })),
-    { profileId, language, listed: listedKeys(digest, language) },
+    { profileId, listed: listedKeys(digest, language) },
   );
   if (first) await d.batch([first, ...rest]);
 }

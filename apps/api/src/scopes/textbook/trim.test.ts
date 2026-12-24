@@ -1,7 +1,7 @@
 // The trim of an edit that no review accepted (ADR 0027): only the smallest wrong part goes.
 import type { ReviewError } from "@airepetitor/flows";
 import { describe, expect, it } from "vitest";
-import type { Digest, TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import type { TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { trimSheets } from "./edit.ts";
 import { buildView, sectionTitles } from "./textbook.ts";
@@ -10,13 +10,6 @@ import { trimEdit } from "./trim.ts";
 const playbook = embeddedPlaybook();
 const kitchen = { target: "La mesa está en la cocina.", translation: "Стол на кухне." };
 const floor = { target: "El suelo está frío.", translation: "Пол холодный." };
-const digest: Digest = {
-  about: "Про дом.",
-  map: [],
-  blocks: [{ id: "b1", title: "Дом", rules: ["Комнаты."], examples: [kitchen, floor] }],
-  mistakes: [],
-  words: [],
-};
 
 /** A Textbook with one Topic (T1) and one Entry (E1). */
 const OLD_LINE = "Глаголы на -ar получают окончания -é, -aste, -ó.";

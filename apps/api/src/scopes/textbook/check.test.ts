@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Digest, TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import type { TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { checkEdit } from "./index.ts";
 import { cleanSheets } from "./sheet.ts";
@@ -51,34 +51,6 @@ const edit = (part: Partial<TextbookEdit>): TextbookEdit => ({
   ...part,
 });
 
-/** A Digest with an example and a table whose cell has a changing part. */
-const digest: Digest = {
-  about: "Про дом.",
-  map: [],
-  blocks: [
-    {
-      id: "b1",
-      title: "Дом",
-      rules: ["Правило."],
-      table: {
-        columns: ["Форма"],
-        rows: [
-          [
-            {
-              segments: [
-                { text: "com", changed: false },
-                { text: "o en casa", changed: true },
-              ],
-            },
-          ],
-        ],
-      },
-      examples: [{ target: "La mesa está en la cocina.", translation: "Стол на кухне." }],
-    },
-  ],
-  mistakes: [],
-  words: [],
-};
 const check = (part: Partial<TextbookEdit>) => checkEdit(view, edit(part), checks, "m1");
 
 describe("checkEdit: a repeated Topic", () => {

@@ -4167,22 +4167,18 @@ describe("Словарь", () => {
     (await topicsOf(learner, profileId)).map((t) => [t.title, t.words.map((w) => w.word)]);
 
   const firstWords = lessonWords(
-    ...[
-      home({ word: "la mesa", article: "la", translation: "стол" }),
-      talk({ word: "charlar", translation: "болтать" }),
-    ],
+    home({ word: "la mesa", article: "la", translation: "стол" }),
+    talk({ word: "charlar", translation: "болтать" }),
   );
   const secondWords = lessonWords(
-    ...[
-      word({ topic: "Мебель", word: "Mesa", article: "la", translation: "Стол, таблица" }),
-      talk({
-        word: "charlar",
-        translation: "говорить",
-        preposition: "con",
-        example: "Charlé con Ana",
-      }),
-      home({ word: "silla", article: "la", translation: "стул" }),
-    ],
+    word({ topic: "Мебель", word: "Mesa", article: "la", translation: "Стол, таблица" }),
+    talk({
+      word: "charlar",
+      translation: "говорить",
+      preposition: "con",
+      example: "Charlé con Ana",
+    }),
+    home({ word: "silla", article: "la", translation: "стул" }),
   );
 
   it("keeps one record for a word, fills what it lacks and forgets a deleted lesson", async () => {
@@ -5009,12 +5005,10 @@ describe("Словарь", () => {
       (await storedWords(profileId)).map((w) => [w.word, w.form]);
 
     const verbs = lessonWords(
-      ...[
-        talk({ word: "conducir", translation: "водить" }),
-        talk({ word: "dibujar", translation: "рисовать" }),
-        home({ word: "la mesa", article: "la", translation: "стол" }),
-        home({ word: "ponerse", translation: "надевать" }),
-      ],
+      talk({ word: "conducir", translation: "водить" }),
+      talk({ word: "dibujar", translation: "рисовать" }),
+      home({ word: "la mesa", article: "la", translation: "стол" }),
+      home({ word: "ponerse", translation: "надевать" }),
     );
     /** The answer about `verbs`: «dibujar» is regular and «la mesa» is no verb. */
     const verbAnswer = formsOf("yo conduzco", null, null, "me pongo");
@@ -5098,10 +5092,8 @@ describe("Словарь", () => {
 
       models.queued.collectWords = [
         lessonWords(
-          ...[
-            talk({ word: "conducir", translation: "вести" }),
-            talk({ word: "sentir", translation: "чувствовать" }),
-          ],
+          talk({ word: "conducir", translation: "вести" }),
+          talk({ word: "sentir", translation: "чувствовать" }),
         ),
       ];
       await upload(learner, profileId, ["two.txt"]);
@@ -5215,11 +5207,9 @@ describe("Словарь", () => {
       ];
       models.queued.textbookEdit = [
         lessonWords(
-          ...[
-            home({ word: "traer", translation: "приносить" }),
-            home({ word: "disfrutar", translation: "наслаждаться" }),
-            home({ word: "mesa", article: "la", translation: "стол" }),
-          ],
+          home({ word: "traer", translation: "приносить" }),
+          home({ word: "disfrutar", translation: "наслаждаться" }),
+          home({ word: "mesa", article: "la", translation: "стол" }),
         ),
       ];
       await upload(learner, profileId, ["one.txt"]);

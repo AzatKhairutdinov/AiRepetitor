@@ -1013,7 +1013,6 @@ export async function applyEdit(
       })),
       {
         profileId: ctx.profileId,
-        language: ctx.languageCode,
         listed: listedKeys(ctx.digest, ctx.languageCode),
       },
     ),

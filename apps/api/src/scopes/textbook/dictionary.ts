@@ -31,7 +31,7 @@ import {
   textbookEntrySource,
   textbookTopic,
 } from "../../db/schema.ts";
-import { askStructured, digestText, exceptionLines, fill, sheetLines } from "../digest/index.ts";
+import { askStructured, exceptionLines, fill, sheetLines } from "../digest/index.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import type { Env } from "../../shared/env.ts";
@@ -266,11 +266,7 @@ export function addWordStatements(
   d: DrizzleD1Database,
   rows: DictionaryRows,
   added: readonly SourcedWord[],
-  {
-    profileId,
-    language,
-    listed,
-  }: { profileId: string; language: LanguageCode; listed?: ReadonlySet<string> },
+  { profileId, listed }: { profileId: string; listed?: ReadonlySet<string> },
 ) {
   const known = new Map(rows.words.map((w) => [folded(w.wordKey), w]));
   const isListed = (key: string, preposition?: string | null) =>
@@ -557,7 +553,6 @@ async function moveTopic(env: Env, topicId: string): Promise<void> {
     d.delete(textbookTopic).where(eq(textbookTopic.id, topicId)),
     ...addWordStatements(d, { topics, words: known }, added, {
       profileId: topic.profileId,
-      language,
     }),
   ]);
 }
