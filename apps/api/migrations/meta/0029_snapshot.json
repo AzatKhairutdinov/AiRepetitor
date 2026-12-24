@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "c297b9c0-d5c6-4303-b125-275071378689",
+  "id": "60b979f7-da04-4a6c-b974-e78b49e1389b",
   "prevId": "3f9d30fc-a6b7-4bfc-bc32-9fa50db227e0",
   "tables": {
     "check_report": {
@@ -928,8 +928,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "look_alikes": {
-          "name": "look_alikes",
+        "similar": {
+          "name": "similar",
           "type": "text",
           "primaryKey": false,
           "notNull": true,

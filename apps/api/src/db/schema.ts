@@ -633,7 +633,7 @@ export const picture = sqliteTable(
     /** One English sentence that says what to draw. */
     sentence: text("sentence").notNull(),
     /** JSON: the English names of the things that look like this one. */
-    lookAlikes: text("look_alikes").notNull(),
+    similar: text("similar").notNull(),
     /** JSON: the Russian translations of the words that led to the meaning. */
     translations: text("translations").notNull(),
     /** The drawing in storage: the passed one, or one that waits for its check. */

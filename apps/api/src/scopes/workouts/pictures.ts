@@ -161,7 +161,7 @@ const named = structured(
       z.object({
         number: z.number().int(),
         meanings: z.array(
-          z.object({ meaning: z.string(), sentence: z.string(), lookAlikes: z.array(z.string()) }),
+          z.object({ meaning: z.string(), sentence: z.string(), similar: z.array(z.string()) }),
         ),
       }),
     ),
@@ -172,13 +172,13 @@ interface Meaning {
   meaning: string;
   /** Empty for a known meaning. */
   sentence: string;
-  lookAlikes: string[];
+  similar: string[];
 }
 
 /** The meanings of one word as they are kept, or nothing when one of them cannot be used. */
 function usable(found: readonly Meaning[], known: ReadonlySet<string>): Meaning[] | undefined {
   const out = new Map<string, Meaning>();
-  for (const { meaning, sentence, lookAlikes } of found) {
+  for (const { meaning, sentence, similar } of found) {
     const name = meaning.trim().toLowerCase();
     const drawn = sentence.trim();
     // The picture service gets English only.
@@ -188,7 +188,7 @@ function usable(found: readonly Meaning[], known: ReadonlySet<string>): Meaning[
     out.set(name, {
       meaning: name,
       sentence: drawn,
-      lookAlikes: lookAlikes.map((l) => l.trim().toLowerCase()).filter(Boolean),
+      similar: similar.map((l) => l.trim().toLowerCase()).filter(Boolean),
     });
   }
   return [...out.values()];
@@ -278,7 +278,7 @@ async function save(env: Env, edition: string, answered: readonly Answered[]): P
   for (const { word, meanings, namingMicroUsd } of answered) {
     if (!kept.has(word.id)) continue;
     const pictures: string[] = [];
-    for (const { meaning, sentence, lookAlikes } of meanings ?? []) {
+    for (const { meaning, sentence, similar } of meanings ?? []) {
       if (sentence)
         await d
           .insert(picture)
@@ -286,7 +286,7 @@ async function save(env: Env, edition: string, answered: readonly Answered[]): P
             id: crypto.randomUUID(),
             meaning,
             sentence,
-            lookAlikes: JSON.stringify(lookAlikes),
+            similar: JSON.stringify(similar),
             translations: "[]",
           })
           .onConflictDoNothing();
@@ -502,9 +502,9 @@ async function draw(env: Env, row: Picture, materialId: string): Promise<File | 
 const noun = (meaning: string) => meaning.split(" (")[0]!;
 
 /** The right meaning among three that do not look like it, in a random place. */
-async function choicesFor(env: Env, { id, meaning, lookAlikes }: Picture): Promise<string[]> {
+async function choicesFor(env: Env, { id, meaning, similar }: Picture): Promise<string[]> {
   const others = await drizzle(env.DB)
-    .select({ meaning: picture.meaning, lookAlikes: picture.lookAlikes })
+    .select({ meaning: picture.meaning, similar: picture.similar })
     .from(picture)
     .where(ne(picture.id, id))
     .orderBy(sql`random()`)
@@ -515,11 +515,11 @@ async function choicesFor(env: Env, { id, meaning, lookAlikes }: Picture): Promi
   const choices: string[] = [];
   for (const other of [
     ...others,
-    ...SPARE_MEANINGS.map((spare) => ({ meaning: spare, lookAlikes: "[]" })),
+    ...SPARE_MEANINGS.map((spare) => ({ meaning: spare, similar: "[]" })),
   ]) {
     if (choices.length === 3) break;
     if (taken.has(noun(other.meaning))) continue;
-    if (alike(lookAlikes, other.meaning) || alike(other.lookAlikes, meaning)) continue;
+    if (alike(similar, other.meaning) || alike(other.similar, meaning)) continue;
     taken.add(noun(other.meaning));
     choices.push(other.meaning);
   }

@@ -34,7 +34,7 @@ const env = {
 const meaningOf = (meaning: string, sentence: string) => ({
   meaning,
   sentence,
-  lookAlikes: [] as string[],
+  similar: [] as string[],
 });
 const CAT = meaningOf("cat (animal)", "a sitting cat with pointed ears and long whiskers");
 const BANK = meaningOf("bank (building for money)", "a stone building with columns and a coin");
@@ -166,7 +166,7 @@ describe("the pictures of word meanings", () => {
   it("keeps one picture for a meaning that words of two languages share", async () => {
     models.meanings = async (block) => [
       block.includes("Известные значения: cat (animal)")
-        ? { meaning: CAT.meaning, sentence: "", lookAlikes: [] }
+        ? { meaning: CAT.meaning, sentence: "", similar: [] }
         : CAT,
     ];
     const es = await learner("gato", "кот");

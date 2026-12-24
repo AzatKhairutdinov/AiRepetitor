@@ -2,7 +2,7 @@ CREATE TABLE `picture` (
 	`id` text PRIMARY KEY NOT NULL,
 	`meaning` text NOT NULL,
 	`sentence` text NOT NULL,
-	`look_alikes` text NOT NULL,
+	`similar` text NOT NULL,
 	`translations` text NOT NULL,
 	`file_key` text,
 	`state` text DEFAULT 'waiting' NOT NULL,
