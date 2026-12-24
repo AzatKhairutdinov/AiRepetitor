@@ -33,9 +33,15 @@ function hintWords(dictionary?: Dictionary): DigestWord[] {
 /** A link in the text: the blue of the design, not the browser's. */
 const linkClass = "text-primary";
 
-/** The ivory sheet of one Topic. Paper gets the text only. */
+/** An ivory sheet. Paper gets the text only. */
 const sheetClass =
-  "my-4 box-border rounded-panel border border-ivory-line bg-ivory px-4 py-5 shadow-glass md:px-12 md:py-10 print:border-0 print:bg-transparent print:p-0 print:shadow-none";
+  "box-border rounded-panel border border-ivory-line bg-ivory px-4 py-5 shadow-glass md:px-12 md:py-10 print:my-4 print:border-0 print:bg-transparent print:p-0 print:shadow-none";
+
+/** A column of sheets with a small gap between them. Paper keeps its own margins. */
+const stackClass = "flex flex-col gap-4 print:block";
+
+/** A heading for a screen reader and paper only: on screen each sheet names its place. */
+const unseenClass = "sr-only print:not-sr-only";
 
 /**
  * The Textbook of a Profile on ivory sheets, beside the list of its Topics: every Section and Topic,
@@ -64,6 +70,7 @@ export function TextbookView({
   }, [hash, key]);
 
   const whole = `/profiles/${profileId}/textbook`;
+  const hasTopics = textbook.sections.length > 0;
   const section = textbook.sections.find((s) => s.topics.some((t) => t.id === topicId));
   const topic = section?.topics.find((t) => t.id === topicId);
   /** The address of an Entry: on this page, or on the page of its Topic. */
@@ -74,48 +81,75 @@ export function TextbookView({
     const page = topicId === undefined || !own ? whole : `${whole}/${own.id}`;
     return `${page}#${blockDomId(id)}`;
   };
+  /** The Serbian script switch, on the first sheet of the page. */
+  const toggle = serbian && (
+    <div className="print:hidden">
+      <ScriptToggle script={script} onChange={setScript} />
+    </div>
+  );
+  /** The top of the sheet of a Topic page: the way back, where the list is hidden, and the switch. */
+  const topicPageTop = (
+    <>
+      <Text className={cn("mb-2 print:hidden", hasTopics && "lg:hidden")}>
+        <Link to={whole} className={linkClass}>
+          ← Весь учебник
+        </Link>
+      </Text>
+      {toggle}
+    </>
+  );
 
   return (
     <TargetLanguageProvider words={words} cyrillic={serbian && script === "cyrillic"}>
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6 print:block">
-        {textbook.sections.length > 0 && (
-          <Topics sections={textbook.sections} whole={whole} currentId={topicId} />
-        )}
-        <StudyArticle aria-label="Учебник" className="min-w-0 wrap-break-word lg:flex-1">
-          {serbian && (
-            <div className="print:hidden">
-              <ScriptToggle script={script} onChange={setScript} />
-            </div>
-          )}
+      {/* On a phone the list and the sheets are as wide as the top menu. */}
+      <div className="flex flex-col gap-4 max-md:-mx-3 lg:flex-row lg:items-start lg:gap-6 print:mx-0 print:block">
+        {hasTopics && <Topics sections={textbook.sections} whole={whole} currentId={topicId} />}
+        <StudyArticle
+          aria-label="Учебник"
+          className={cn(stackClass, "min-w-0 max-w-none wrap-break-word lg:flex-1")}
+        >
           {topicId !== undefined ? (
-            <>
-              <Text className="my-2 print:hidden">
-                <Link to={whole} className={linkClass}>
-                  ← Весь учебник
-                </Link>
-              </Text>
-              {section && topic ? (
-                <>
-                  <Text variant="muted">Учебник · {section.title}</Text>
-                  <TopicSheet topic={topic} level={1} entryPath={entryPath} />
-                </>
-              ) : (
+            section && topic ? (
+              <TopicSheet
+                topic={topic}
+                sectionTitle={section.title}
+                level={1}
+                entryPath={entryPath}
+              >
+                {topicPageTop}
+              </TopicSheet>
+            ) : (
+              <Sheet>
+                {topicPageTop}
                 <Paragraph>Такой темы в учебнике нет. Откройте «Весь учебник».</Paragraph>
-              )}
-            </>
+              </Sheet>
+            )
           ) : (
             <>
-              <Text as="h1" variant="title" className="my-2">
+              <Text as="h1" variant="title" className={cn(unseenClass, "print:my-2")}>
                 Учебник
               </Text>
-              {textbook.sections.length === 0 && (
-                <Paragraph>Здесь появится всё, что вы прошли, после первого материала.</Paragraph>
+              {!hasTopics && (
+                <Sheet>
+                  {toggle}
+                  <Paragraph>Здесь появится всё, что вы прошли, после первого материала.</Paragraph>
+                </Sheet>
               )}
-              {textbook.sections.map((s) => (
-                <section key={s.key}>
-                  <StudyHeading as="h2">{s.title}</StudyHeading>
-                  {s.topics.map((t) => (
-                    <TopicSheet key={t.id} topic={t} level={3} entryPath={entryPath} />
+              {textbook.sections.map((s, i) => (
+                <section key={s.key} className={stackClass}>
+                  <StudyHeading as="h2" className={unseenClass}>
+                    {s.title}
+                  </StudyHeading>
+                  {s.topics.map((t, j) => (
+                    <TopicSheet
+                      key={t.id}
+                      topic={t}
+                      sectionTitle={s.title}
+                      level={3}
+                      entryPath={entryPath}
+                    >
+                      {i === 0 && j === 0 && toggle}
+                    </TopicSheet>
                   ))}
                 </section>
               ))}
@@ -128,8 +162,9 @@ export function TextbookView({
 }
 
 /**
- * «Темы учебника»: the Topics by Section, each leads to its page. Beside the sheets on a wide screen,
- * above them on a narrow one, where the page of one Topic leaves it out. Paper has none.
+ * «Темы учебника»: «Весь учебник», then the Topics by Section, each leads to its page. Beside the
+ * sheets on a wide screen, above them on a narrow one, where the page of one Topic leaves it out.
+ * Paper has none.
  */
 function Topics({
   sections,
@@ -150,32 +185,22 @@ function Topics({
         currentId !== undefined && "max-lg:hidden",
       )}
     >
-      <Text variant="muted" className="px-3 py-1">
-        Темы учебника
-      </Text>
+      <ul className="m-0 list-none p-0">
+        <TopicItem to={whole} chosen={currentId === undefined}>
+          Весь учебник
+        </TopicItem>
+      </ul>
       {sections.map((section) => (
         <Fragment key={section.key}>
           <Text variant="small" className="mt-3 px-3 py-1 font-semibold">
             {section.title}
           </Text>
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
-            {section.topics.map((topic) => {
-              const chosen = topic.id === currentId;
-              return (
-                <li key={topic.id} className={cn("rounded-2xl", chosen && "bg-glass-strong")}>
-                  <Link
-                    to={`${whole}/${topic.id}`}
-                    aria-current={chosen ? "page" : undefined}
-                    className={cn(
-                      "block rounded-2xl px-3 py-2 text-sm leading-5 text-foreground no-underline hover:bg-primary/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                      chosen && "bg-primary/12 font-semibold text-primary",
-                    )}
-                  >
-                    {topic.title}
-                  </Link>
-                </li>
-              );
-            })}
+            {section.topics.map((topic) => (
+              <TopicItem key={topic.id} to={`${whole}/${topic.id}`} chosen={topic.id === currentId}>
+                {topic.title}
+              </TopicItem>
+            ))}
           </ul>
         </Fragment>
       ))}
@@ -183,26 +208,72 @@ function Topics({
   );
 }
 
+/** One item of the list of Topics; the chosen one is a capsule. */
+function TopicItem({
+  to,
+  chosen,
+  children,
+}: {
+  to: string;
+  chosen: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <li className={cn("rounded-2xl", chosen && "bg-glass-strong")}>
+      <Link
+        to={to}
+        aria-current={chosen ? "page" : undefined}
+        className={cn(
+          "block rounded-2xl px-3 py-2 text-sm leading-5 text-foreground no-underline hover:bg-primary/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+          chosen && "bg-primary/12 font-semibold text-primary",
+        )}
+      >
+        {children}
+      </Link>
+    </li>
+  );
+}
+
+/** A sheet of the page. It takes the full width; its lines of text stay short enough to read. */
+function Sheet({ children }: { children: React.ReactNode }) {
+  return (
+    <section className={sheetClass}>
+      <div className="max-w-3xl print:max-w-none">{children}</div>
+    </section>
+  );
+}
+
 /** The heading tag of a level of the page. */
 const heading = (level: number) => `h${level}` as "h1" | "h2" | "h3" | "h4" | "h5";
 
-/** One Topic on its sheet: the title, the number of rules and the Entries. */
+/** One Topic on its sheet: its Section, the title, the number of rules and the Entries. */
 function TopicSheet({
   topic,
+  sectionTitle,
   level,
   entryPath,
+  children,
 }: {
   topic: TextbookTopic;
+  sectionTitle: string;
   /** The heading level of the title: 1 on the page of the Topic, 3 under a Section. */
   level: 1 | 3;
   entryPath: (id: string) => string;
+  /** What stands at the top of the sheet. */
+  children?: React.ReactNode;
 }) {
   return (
-    <section className={sheetClass}>
+    <Sheet>
+      {children}
+      {/* The whole textbook prints its headings, so paper needs this line on a Topic page only. */}
+      <Text variant="muted" className={cn(level === 3 && "print:hidden")}>
+        Учебник · {sectionTitle}
+      </Text>
+      {/* As large as the title of a Digest. */}
       <Text
         as={heading(level)}
-        variant={level === 1 ? "title" : "heading"}
-        className={cn("print:break-after-avoid print:text-base", level === 1 && "text-3xl")}
+        variant="title"
+        className="text-3xl leading-12 md:text-4xl md:leading-12 print:break-after-avoid print:text-base print:leading-normal"
       >
         {topic.title}
       </Text>
@@ -212,7 +283,7 @@ function TopicSheet({
       {topic.entries.map((entry) => (
         <Entry key={entry.id} entry={entry} level={level + 1} entryPath={entryPath} />
       ))}
-    </section>
+    </Sheet>
   );
 }
 
