@@ -1,6 +1,7 @@
 // The Textbook of a Profile: Sections (Playbook keys) → Topics → Entries → Angles. Reading it for
 // the Learner, and everything a Textbook edit needs: the Entries a Digest touches, the request
 // text, the Code Checks of an edit and applying it in one D1 batch. Shapes come from TypeSpec.
+import type { LessonWord } from "@airepetitor/flows";
 import { type SQLWrapper, and, asc, eq, inArray, notExists } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
@@ -14,7 +15,6 @@ import type {
   TextbookEdit,
   TextbookSectionKey,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { z } from "zod";
 import {
   ProfilesGetTextbookResponse,
   TeamGetTextbookEditResponse as TextbookEditSchema,
@@ -45,13 +45,10 @@ import {
   addWordStatements,
   chosenTopic,
   dictionaryStatements,
-  dictionaryWordsOf,
   forgetWordStatements,
-  wordParts,
-  wordViolations,
+  listedKeys,
 } from "./dictionary.ts";
 import { sheetViolations } from "./sheet.ts";
-import { type ModelEdit, modelWordSchema } from "./wordFields.ts";
 import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { plainRussianViolations, structured, words } from "../../shared/structured.ts";
 
@@ -308,11 +305,8 @@ export async function getTextbook(
 
 // --- An edit: input, checks, text for the Methodologist, applying it ----------------------------
 
-/** The edit as the Tutor answers it: each word also names its part of speech. */
-export const editShape = structured<ModelEdit>(
-  "textbook_edit",
-  TextbookEditSchema.extend({ dictionaryWords: z.array(modelWordSchema) }),
-);
+/** The edit as the Tutor answers it. The words of the lesson are of the word step, not of it. */
+export const editShape = structured<TextbookEdit>("textbook_edit", TextbookEditSchema);
 
 /** At most this many Entries go to the Tutor in full by title match. */
 const MAX_TOUCHED = 12;
@@ -520,9 +514,8 @@ export function checkEdit(
   edit: TextbookEdit,
   checks: CodeChecks,
   materialId: string,
-  digest: Digest,
 ): string[] {
-  const v = editViolations(view, edit, checks, materialId, digest).map((x) => x.message);
+  const v = editViolations(view, edit, checks, materialId).map((x) => x.message);
   return [...new Set([...v, ...russianViolations(edit, checks)])];
 }
 
@@ -535,7 +528,6 @@ export function editViolations(
   edit: TextbookEdit,
   checks: CodeChecks,
   materialId: string,
-  digest: Digest,
   noExampleNeeded: ReadonlySet<string> = new Set(),
 ): Violation[] {
   const v: Violation[] = [];
@@ -690,31 +682,15 @@ export function editViolations(
       );
   }
 
-  // (5) The words for the Dictionary.
-  v.push(...wordViolations(edit, digest));
-
-  // (6) The sheets, when the instructions of the lesson ask for views.
+  // (5) The sheets, when the instructions of the lesson ask for views.
   if (checks.maxCaptionWords !== undefined)
     v.push(...sheetViolations(view, edit, checks.maxCaptionWords, materialId, noExampleNeeded));
   return v;
 }
 
-/**
- * (7) Plain Russian, in Russian fields only. The translation of a word is a meaning, not the
- * Tutor's own prose: «pregunta — вопрос» passes, though the glossary avoids «вопрос». A violation
- * left would hold back the whole edit, so only the sentence limit covers a translation.
- */
-export function russianViolations(edit: TextbookEdit, checks: CodeChecks): string[] {
-  const added = dictionaryWordsOf(edit);
-  const prose = { ...edit, dictionaryWords: added.map((w) => ({ ...w, translation: "" })) };
-  return [
-    ...plainRussianViolations(editShape.texts(prose), checks),
-    ...plainRussianViolations(
-      added.map((w) => ({ text: w.translation, target: false })),
-      { ...checks, forbiddenWords: [], stopWords: [] },
-    ),
-  ];
-}
+/** (6) Plain Russian, in Russian fields only. */
+export const russianViolations = (edit: TextbookEdit, checks: CodeChecks): string[] =>
+  plainRussianViolations(editShape.texts(edit), checks);
 
 /** Title of an Entry the edit refers to: existing by short id, or new by ref. */
 function entryTitle(view: TextbookView, edit: TextbookEdit, ref: string): string {
@@ -852,7 +828,6 @@ export function editParts(
       path: `links.${i}`,
       line: `- См. также: ${quote(entryTitle(view, edit, l.entry))} → ${quote(entryTitle(view, edit, l.seeAlso))}`,
     });
-  parts.push(...wordParts(edit));
   return parts;
 }
 
@@ -873,8 +848,8 @@ export function entriesBefore(view: TextbookView, edit: TextbookEdit, materialId
 /**
  * Applies a checked edit in one D1 batch and returns the titles of the Entries it touched, in
  * order. A new or updated Entry remembers this Material as a source of its rule; an Angle carries its
- * own Material, and this Material's earlier Angle of the Entry is replaced. The words of the edit go
- * into the Dictionary in the same batch.
+ * own Material, and this Material's earlier Angle of the Entry is replaced. The words of the lesson
+ * go into the Dictionary in the same batch.
  */
 export async function applyEdit(
   env: Env,
@@ -890,6 +865,8 @@ export async function applyEdit(
     /** The row id of the version this edit is; it is marked as chosen in the same batch. */
     chosenVersion: string;
     digest: Digest;
+    /** The words of the lesson, with their rules applied (lessonWords.ts). */
+    words: readonly LessonWord[];
   },
 ): Promise<string[]> {
   const d = drizzle(env.DB);
@@ -1029,13 +1006,16 @@ export async function applyEdit(
     ...addWordStatements(
       d,
       { topics: dictionaryTopics, words: dictionaryWords },
-      dictionaryWordsOf(edit).map((w) => ({
+      ctx.words.map((w) => ({
         ...w,
         topic: chosenTopic(w.topic),
         materialIds: [ctx.materialId],
-        digests: [ctx.digest],
       })),
-      { profileId: ctx.profileId, language: ctx.languageCode },
+      {
+        profileId: ctx.profileId,
+        language: ctx.languageCode,
+        listed: listedKeys(ctx.digest, ctx.languageCode),
+      },
     ),
   ]);
   return touched;
@@ -1047,9 +1027,7 @@ export async function storedEdit(env: Env, materialId: string): Promise<Textbook
     .select({ edit: textbookEdit.edit })
     .from(textbookEdit)
     .where(eq(textbookEdit.materialId, materialId));
-  if (!row) return null;
-  const edit = JSON.parse(row.edit) as TextbookEdit;
-  return { ...edit, dictionaryWords: dictionaryWordsOf(edit) };
+  return row ? (JSON.parse(row.edit) as TextbookEdit) : null;
 }
 
 /**

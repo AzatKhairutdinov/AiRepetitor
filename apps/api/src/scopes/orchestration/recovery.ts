@@ -23,7 +23,7 @@ import {
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { revisionRounds } from "../../shared/models/roles.ts";
-import { FAILURE_REASON, RESTART_INTERRUPTED } from "../../shared/reasons.ts";
+import { FAILURE_REASON, RESTART_INTERRUPTED, WORDS_NOT_TAKEN } from "../../shared/reasons.ts";
 import { postMessages } from "../chat/index.ts";
 import { saveMaterialFlow } from "../observability/index.ts";
 import { jobProgress, reconcileSources, sourcesToRetry } from "../extraction/index.ts";
@@ -34,21 +34,27 @@ import { throttledLook } from "./throttle.ts";
 
 type Saved = PersistedFlow<MaterialProcessingContext>;
 
-/** States whose run a restart kills: a step or a pause is going on. */
-const WORKING = new Set([
-  "extracting",
-  "relevance",
-  "digest",
-  "retrying",
+/** The pauses before an automatic retry. */
+const PAUSED = new Set(["retrying", "textbookRetrying", "wordsRetrying"]);
+
+/** The working states after the Digest is written: only the words and the edit are left. */
+const EDITING = new Set([
+  "words",
+  "wordsRetrying",
   "textbook",
   "textbookRetrying",
+  "wordsAgain",
+  "wordsSaving",
 ]);
 
-/** The working states of the Textbook edit: the Digest is written, only the edit is left. */
-const EDITING = new Set(["textbook", "textbookRetrying"]);
+/** States whose run a restart kills: a step or a pause is going on. */
+const WORKING = new Set(["extracting", "relevance", "digest", "retrying", ...EDITING]);
+
+/** Those of them where a run may wait for its turn of the Textbook queue. */
+const IN_TURN = new Set(["textbook", "textbookRetrying", "wordsSaving"]);
 
 /** States that no run leaves by itself: an edit still pending there has nothing to drive it. */
-const EDIT_OVER = new Set(["textbookFailed", "done"]);
+const EDIT_OVER = new Set(["textbookFailed", "wordsFailed", "done"]);
 
 /** A run at long work with no progress for this long is ended, whatever the engine says. */
 const STALL_MINUTES = 30;
@@ -164,7 +170,7 @@ async function isStuck(env: Env, row: Looked, saved: Saved | null): Promise<bool
   if (saved?.value === "extracting") return readingNotTaken(env, row, saved.context.awaiting[0]);
   const waitsForTurn =
     value !== undefined &&
-    EDITING.has(value) &&
+    IN_TURN.has(value) &&
     row.status === "digestReady" &&
     row.activeMaterialId !== row.id;
   if (waitsForTurn) return false;
@@ -240,7 +246,7 @@ export async function resumeFlow(env: Env, materialId: string): Promise<FlowStep
   if (!current && value === "failed") return { snapshot: saved, actions: [] };
   let to: FlowStep;
   let event: string;
-  const retried = value === "failed" || value === "textbookFailed";
+  const retried = value === "failed" || value === "textbookFailed" || value === "wordsFailed";
   if (retried) {
     event = "RETRY";
     to = advanceFlow(materialProcessing, saved, {
@@ -251,7 +257,7 @@ export async function resumeFlow(env: Env, materialId: string): Promise<FlowStep
     if (!(await isForced(env, materialId))) return { snapshot: saved, actions: [] };
     event = "ANALYZE_ANYWAY";
     to = advanceFlow(materialProcessing, saved, { type: "ANALYZE_ANYWAY" });
-  } else if (value === "retrying" || value === "textbookRetrying") {
+  } else if (PAUSED.has(value)) {
     event = "AUTO_RETRY";
     to = advanceFlow(materialProcessing, saved, { type: "AUTO_RETRY" });
   } else if (WORKING.has(value)) {
@@ -272,7 +278,8 @@ export async function resumeFlow(env: Env, materialId: string): Promise<FlowStep
 
 /**
  * The new run could not start. When only the Textbook edit was left, the edit fails and the
- * Material stays readable. Otherwise the Material fails with the reason of the restart. Either way
+ * Material stays readable; when the edit is in and only words of the lesson are left, those fail.
+ * Otherwise the Material fails with the reason of the restart. Either way
  * «Повторить» starts a run again: from the saved flow, or from the beginning when none is saved.
  * A Material in «noLanguage» with no press of «Всё равно разобрать» has nothing that failed: it
  * only gets that status.
@@ -293,13 +300,15 @@ async function failAfterRestart(env: Env, materialId: string): Promise<void> {
     await moveFlow(env, materialId, saved, to, "ANALYZE_ANYWAY");
     saved = to.snapshot as Saved;
   }
+  const wordsLost = saved?.context.textbook === "done";
   const editLost = !!saved && (EDITING.has(saved.value) || saved.value === "textbookFailed");
-  if (saved && WORKING.has(saved.value)) {
-    // Break the step with no retry left, so the machine goes to «Ошибка».
-    const working: Saved =
-      saved.value === "retrying" || saved.value === "textbookRetrying"
-        ? (advanceFlow(materialProcessing, saved, { type: "AUTO_RETRY" }).snapshot as Saved)
-        : saved;
+  // The word step before the edit stays where it is: «Повторить» runs it, then the edit.
+  const beforeEdit = !wordsLost && (saved?.value === "words" || saved?.value === "wordsRetrying");
+  if (saved && WORKING.has(saved.value) && !beforeEdit) {
+    // Break the step with no retry left, so the machine goes to where it waits for «Повторить».
+    const working: Saved = PAUSED.has(saved.value)
+      ? (advanceFlow(materialProcessing, saved, { type: "AUTO_RETRY" }).snapshot as Saved)
+      : saved;
     const exhausted = {
       ...working,
       context: { ...working.context, autoRetries: MAX_AUTO_RETRIES },
@@ -311,26 +320,27 @@ async function failAfterRestart(env: Env, materialId: string): Promise<void> {
   await d
     .update(material)
     .set(
-      editLost
-        ? {
-            // The restart may have come before the run showed the Digest.
-            status: "digestReady",
-            errorReason: null,
-            processedAt: sql`coalesce(${material.processedAt}, ${Date.now()})`,
-            textbookStatus: "failed",
-          }
-        : { status: "failed", errorReason: RESTART_INTERRUPTED, textbookStatus: null },
+      wordsLost
+        ? { textbookStatus: "done", wordsError: WORDS_NOT_TAKEN }
+        : editLost
+          ? {
+              // The restart may have come before the run showed the Digest.
+              status: "digestReady",
+              errorReason: null,
+              processedAt: sql`coalesce(${material.processedAt}, ${Date.now()})`,
+              textbookStatus: "failed",
+            }
+          : { status: "failed", errorReason: RESTART_INTERRUPTED, textbookStatus: null },
     )
     .where(eq(material.id, materialId));
   // An id of its own each time: the line is said again when «Повторить» meets the same trouble.
-  await postMessages(
-    env,
-    materialId,
-    `restart-failed-${crypto.randomUUID()}`,
-    editLost
-      ? [{ kind: "Учебник не дополнен" }]
-      : [{ kind: "Ошибка материала", reason: RESTART_INTERRUPTED }],
-  );
+  await postMessages(env, materialId, `restart-failed-${crypto.randomUUID()}`, [
+    wordsLost
+      ? { kind: "Слова не взяты", reason: WORDS_NOT_TAKEN }
+      : editLost
+        ? { kind: "Учебник не дополнен" }
+        : { kind: "Ошибка материала", reason: RESTART_INTERRUPTED },
+  ]);
   // Never leave the Textbook queue blocked by a run that is gone.
   try {
     await finishTextbookEdit(env, materialId);

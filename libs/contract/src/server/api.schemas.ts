@@ -371,6 +371,11 @@ export interface Material {
   blockCount?: number;
   /** Russian reason for the Learner, set when status is failed. */
   errorReason?: string;
+  /**
+     * Russian reason for the Learner, set when not all the words of the lesson were taken into the
+     * Dictionary. «Повторить» on the Material takes the missing ones.
+     */
+  wordsErrorReason?: string;
   sources: Source[];
 }
 
@@ -792,6 +797,8 @@ export const ModelStep = {
   reviewUpdate: 'reviewUpdate',
   textbookEdit: 'textbookEdit',
   reviewTextbookEdit: 'reviewTextbookEdit',
+  collectWords: 'collectWords',
+  reviewWords: 'reviewWords',
   chat: 'chat',
   transcribe: 'transcribe',
   vision: 'vision',
@@ -1408,19 +1415,6 @@ export interface TextbookCreateTopic {
 }
 
 /**
- * A word of the Digest for the Dictionary.
- */
-export interface TextbookDictionaryWord {
-  /** A fixed Topic of the Dictionary, by its title. None when the Tutor is not sure. */
-  topic?: string;
-  word: TargetText;
-  translation: string;
-  article?: TargetText;
-  preposition?: TargetText;
-  example?: TargetText;
-}
-
-/**
  * updateEntry(entry, rule?, view?, table?, examples?, exceptions?): only the given parts change.
  */
 export interface TextbookUpdateEntry {
@@ -1466,8 +1460,6 @@ export interface TextbookEdit {
   upsertAngles: TextbookUpsertAngle[];
   removeAngles: TextbookRemoveAngle[];
   links: TextbookLink[];
-  /** An edit stored before the Dictionary has no list; it is read as empty. */
-  dictionaryWords: TextbookDictionaryWord[];
 }
 
 /**

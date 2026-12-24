@@ -329,6 +329,21 @@ describe("the pictures of word meanings", () => {
     log.mockRestore();
   });
 
+  it("draws nothing for a word of no «Конспект» list until a lesson lists it", async () => {
+    const gato = await learner("gato", "кот");
+    const extra = (value: boolean) =>
+      db().update(dictionaryWord).set({ extra: value }).where(eq(dictionaryWord.id, gato.wordId));
+    await extra(true);
+    expect(await hasPicturesToDraw(env)).toBe(false);
+    await run();
+    expect(models.naming).toEqual([]);
+    expect(await pictures()).toEqual([]);
+
+    await extra(false);
+    await run();
+    expect(await pictures()).toHaveLength(1);
+  });
+
   it("reads the meanings of a changed translation again, and pays no picture twice", async () => {
     const gato = await learner("gato", "кот");
     await run();

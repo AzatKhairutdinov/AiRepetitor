@@ -37,7 +37,7 @@ import {
   textbookResumed,
   textbookTurnOf,
 } from "./queue.ts";
-import { FAILURE_REASON, PROCESSING_BROKE } from "../../shared/reasons.ts";
+import { FAILURE_REASON, PROCESSING_BROKE, WORDS_NOT_TAKEN } from "../../shared/reasons.ts";
 import {
   chatPoster,
   digestChatEvents,
@@ -59,8 +59,11 @@ import {
 import {
   applyEditStep,
   checkEditStep,
+  collectWords,
   reviewEdit,
+  reviewWords,
   reviseEdit,
+  saveWords,
   trimEditStep,
   writeEdit,
 } from "../textbook/index.ts";
@@ -306,8 +309,15 @@ export async function runProcessing(
     });
   };
 
-  /** «Правка Учебника» after the Digest, as a child flow of this instance (one per `key`). */
-  const editMaterialTextbook = async (rounds: number, key: string) => {
+  /**
+   * «Правка Учебника» after the Digest, as a child flow of this instance (one per `key`).
+   * `words` are those of the word step for «Словарь», null when it failed.
+   */
+  const editMaterialTextbook = async (
+    rounds: number,
+    key: string,
+    words: MaterialProcessingContext["words"],
+  ) => {
     // Step names repeat when the same Material is processed again; this id does not.
     const stored = await stepJson<string | { runId: string; trim: boolean }>(
       `${key}-textbook-run`,
@@ -358,9 +368,9 @@ export async function runProcessing(
               ctx(c).extraEntries,
             ),
         },
-        trimEdit: { step: (c) => trimEditStep(env, materialId, reviewed(c)) },
+        trimEdit: { step: (c) => trimEditStep(env, materialId, reviewed(c), words) },
         applyEdit: {
-          step: (c) => applyEditStep(env, materialId, best(c), ctx(c).skipped, runId),
+          step: (c) => applyEditStep(env, materialId, best(c), ctx(c).skipped, runId, words),
         },
       },
       notify: (_, to, event) => chatPoster(env, materialId, textbookChatEvents(to, event)),
@@ -373,6 +383,26 @@ export async function runProcessing(
           event: eventType,
         }),
     });
+  };
+
+  /**
+   * The Learner sees the Digest now, and the Material takes its place in the Textbook queue. A
+   * repeat changes nothing.
+   */
+  const showDigest = async () => {
+    const rows = await drizzle(env.DB)
+      .update(material)
+      .set({
+        status: "digestReady",
+        errorReason: null,
+        // The time the Digest was first shown; a retried edit does not move it.
+        processedAt: sql`coalesce(${material.processedAt}, ${Date.now()})`,
+        textbookStatus: "pending",
+        wordsError: null,
+      })
+      .where(eq(material.id, materialId))
+      .returning({ profileId: material.profileId });
+    await takeTextbookTurn(env, profileOf(rows, materialId));
   };
 
   /** Waits until the Profile's Textbook queue gives this Material its turn. */
@@ -398,16 +428,16 @@ export async function runProcessing(
   };
 
   /**
-   * «Учебник не дополнен»: the Material stays readable and gives up the Textbook queue, so the
-   * edits after it go on. «Повторить» puts it back (the API sets it pending and wakes this); a
-   * wake without that is a repeated event and is ignored.
+   * The Material stays readable and gives up the Textbook queue, so the edits after it go on:
+   * `left` is what it shows meanwhile. «Повторить» puts it back (the API sets it pending and
+   * wakes this); a wake without that is a repeated event and is ignored.
    */
-  const waitForTextbookRetry = async (key: string): Promise<FlowEvent> => {
+  const waitForEditRetry = async (
+    key: string,
+    left: { textbookStatus: "failed" } | { textbookStatus: "done"; wordsError: string },
+  ): Promise<FlowEvent> => {
     await step.do(`${key}-pause`, async () => {
-      await drizzle(env.DB)
-        .update(material)
-        .set({ textbookStatus: "failed" })
-        .where(eq(material.id, materialId));
+      await drizzle(env.DB).update(material).set(left).where(eq(material.id, materialId));
       await finishTextbookEdit(env, materialId);
     });
     for (let i = 0; ; i++) {
@@ -505,26 +535,30 @@ export async function runProcessing(
             return { type: "AUTO_RETRY" };
           },
         },
+        showDigest: { step: showDigest },
+        collectWords: {
+          flow: async (_c, key) => {
+            const found = await stepJson(`${key}-collect`, () => collectWords(env, materialId));
+            const words =
+              found && (await stepJson(`${key}-review`, () => reviewWords(env, materialId, found)));
+            return words ? { type: "WORDS_DONE", words } : { type: "MODEL_FAILED" };
+          },
+        },
         editTextbook: {
           flow: async (c, key) => {
-            // The Learner sees the Digest now; the Material keeps its place in the Textbook queue.
-            await step.do(`${key}-digest-shown`, async () => {
-              const rows = await drizzle(env.DB)
-                .update(material)
-                .set({
-                  status: "digestReady",
-                  errorReason: null,
-                  // The time the Digest was first shown; a retried edit does not move it.
-                  processedAt: sql`coalesce(${material.processedAt}, ${Date.now()})`,
-                  textbookStatus: "pending",
-                })
-                .where(eq(material.id, materialId))
-                .returning({ profileId: material.profileId });
-              await takeTextbookTurn(env, profileOf(rows, materialId));
-            });
+            // Shown by the word step already, unless that one broke before it could.
+            await step.do(`${key}-digest-shown`, showDigest);
             await waitForTextbookTurn(key);
-            const done = await editMaterialTextbook(mp(c).revisionRounds, key);
+            const done = await editMaterialTextbook(mp(c).revisionRounds, key, mp(c).words);
             return { type: "TEXTBOOK_DONE", applied: done.snapshot.value === "saved" };
+          },
+        },
+        // The words change the Dictionary, so they wait for the turn as an edit does.
+        saveWords: {
+          flow: async (c, key) => {
+            await waitForTextbookTurn(key);
+            await step.do(`${key}-save`, () => saveWords(env, materialId, mp(c).words ?? []));
+            return { type: "WORDS_SAVED" };
           },
         },
       },
@@ -534,7 +568,9 @@ export async function runProcessing(
         return sourceId ? confirmSourceDone(env, sourceId) : null;
       },
       waitForLearner: async (state, c, key) => {
-        if (state === "textbookFailed") return waitForTextbookRetry(key);
+        if (state === "textbookFailed") return waitForEditRetry(key, { textbookStatus: "failed" });
+        if (state === "wordsFailed")
+          return waitForEditRetry(key, { textbookStatus: "done", wordsError: WORDS_NOT_TAKEN });
         if (state === "noLanguage") return waitForAnalyzeAnyway(key);
         // The Material shows «Ошибка» and gives up its place in the Textbook queue, so the
         // Materials after it go into the Textbook without it.

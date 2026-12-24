@@ -2052,6 +2052,11 @@ components:
         errorReason:
           type: string
           description: Russian reason for the Learner, set when status is failed.
+        wordsErrorReason:
+          type: string
+          description: |-
+            Russian reason for the Learner, set when not all the words of the lesson were taken into the
+            Dictionary. «Повторить» on the Material takes the missing ones.
         sources:
           type: array
           items:
@@ -2244,6 +2249,8 @@ components:
         - reviewUpdate
         - textbookEdit
         - reviewTextbookEdit
+        - collectWords
+        - reviewWords
         - chat
         - transcribe
         - vision
@@ -3217,26 +3224,6 @@ components:
         title:
           type: string
       description: createTopic(section, title).
-    TextbookDictionaryWord:
-      type: object
-      required:
-        - word
-        - translation
-      properties:
-        topic:
-          type: string
-          description: A fixed Topic of the Dictionary, by its title. None when the Tutor is not sure.
-        word:
-          $ref: '#/components/schemas/TargetText'
-        translation:
-          type: string
-        article:
-          $ref: '#/components/schemas/TargetText'
-        preposition:
-          $ref: '#/components/schemas/TargetText'
-        example:
-          $ref: '#/components/schemas/TargetText'
-      description: A word of the Digest for the Dictionary.
     TextbookEdit:
       type: object
       required:
@@ -3246,7 +3233,6 @@ components:
         - upsertAngles
         - removeAngles
         - links
-        - dictionaryWords
       properties:
         createTopics:
           type: array
@@ -3272,11 +3258,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TextbookLink'
-        dictionaryWords:
-          type: array
-          items:
-            $ref: '#/components/schemas/TextbookDictionaryWord'
-          description: An edit stored before the Dictionary has no list; it is read as empty.
       description: 'One edit of the Textbook after one Digest. Empty lists: nothing to add.'
     TextbookEntry:
       type: object

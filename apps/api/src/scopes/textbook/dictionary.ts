@@ -1,11 +1,12 @@
 // The Dictionary of a Profile: Topics → words, one record for a word. Reading it for the Learner,
-// and what a Textbook edit does with it: the Code Checks of its words, their text for the models and
-// the statements that add them and forget a deleted Material. Which Materials gave a word is not
-// shown to the Learner. It also has two jobs done once on stored data: they move the old word Topics
+// and the statements that add the words of a lesson (lessonWords.ts) and forget a deleted
+// Material. Which Materials gave a word is not shown to the Learner. It also has two jobs done once on stored data: they move the old word Topics
 // of the Textbook into the Dictionary, and remove the wrong fields of words saved before the rules.
 // A third one, the sort of the words in old Topics, is in `sortWords.ts`.
 import type { WorkflowStep } from "cloudflare:workers";
-import { and, asc, eq, inArray, notExists } from "drizzle-orm";
+import type { LessonWord } from "@airepetitor/flows";
+import { cyrillicToLatin } from "@airepetitor/formats/serbian";
+import { and, asc, eq, inArray, isNull, notExists } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
@@ -16,8 +17,6 @@ import type {
   DigestTable,
   LanguageCode,
   RuleView,
-  TextbookDictionaryWord,
-  TextbookEdit,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import {
   dictionaryTopic,
@@ -38,14 +37,7 @@ import { languageName } from "../profiles/index.ts";
 import type { Env } from "../../shared/env.ts";
 import { structured, words } from "../../shared/structured.ts";
 import { FIXED_TOPICS, TOPIC_GROUPS, UNSORTED_TOPIC } from "./topics.ts";
-import { cleanWord, modelWordSchema } from "./wordFields.ts";
-
-/**
- * The words of an edit. An edit from before the Dictionary (stored, or the result of a Workflow
- * step that ran then) has no list.
- */
-export const dictionaryWordsOf = (edit: TextbookEdit): TextbookDictionaryWord[] =>
-  edit.dictionaryWords ?? [];
+import { articlesOf, cleanWord, modelWordSchema } from "./wordFields.ts";
 
 // --- The parts of an edit -----------------------------------------------------------------------
 
@@ -191,116 +183,21 @@ export async function getDictionary(
   };
 }
 
-// --- The words of a Textbook edit ---------------------------------------------------------------
-
-/** The words of a text in a row, to find a phrase in it word for word. */
-const phrase = (s: string) => ` ${words(s.normalize("NFC")).join(" ").toLowerCase()} `;
+// --- The words a lesson gives ---------------------------------------------------------------------
 
 /**
- * Where a sentence of the Digest text ends: at its marks, and between the fields that the text puts
- * in one line (a phrase and its Russian, a mistake and its correction, the cells of a row).
+ * The keys under which the «Слова» list of a «Конспект» holds its words: as written, and without
+ * the article before it.
  */
-const SENTENCE_END = /[.!?…]| [—→|] /;
-
-/** The example is the sentence without one run of words between its start and its end. */
-function shortens(example: readonly string[], sentence: readonly string[]): boolean {
-  if (example.length < 2 || example.length >= sentence.length) return false;
-  let start = 0;
-  while (start < example.length && example[start] === sentence[start]) start++;
-  let end = 0;
-  while (end < example.length && example.at(-1 - end) === sentence.at(-1 - end)) end++;
-  return start > 0 && end > 0 && start + end >= example.length;
-}
-
-/**
- * Finds how the Digest has an example: `whole`, as an unbroken piece of a line, or `shortened`, as
- * one of its sentences with the middle left out. Null when it has neither.
- */
-function exampleFinder(digest: Digest): (example: string) => "whole" | "shortened" | null {
-  // Stars mark the changing part of a table cell, inside a word.
-  const lines = digestText(digest).replaceAll("*", "").split("\n");
-  const whole = lines.map(phrase);
-  const sentences = lines.flatMap((line) => line.split(SENTENCE_END)).map((s) => words(phrase(s)));
-  return (example) => {
-    const wanted = phrase(example);
-    if (whole.some((line) => line.includes(wanted))) return "whole";
-    return sentences.some((s) => shortens(words(wanted), s)) ? "shortened" : null;
-  };
-}
-
-/** The word examples of an edit that leave out the middle of a sentence of the Digest. */
-export function shortenedExamples(edit: TextbookEdit, digest: Digest): string[] {
-  const find = exampleFinder(digest);
-  const examples = dictionaryWordsOf(edit).flatMap((w) => w.example ?? []);
-  return [...new Set(examples)].filter((example) => find(example) === "shortened");
-}
-
-/** Code Check violations of the words of an edit in Russian; empty when they pass. */
-export function wordViolations(edit: TextbookEdit, digest: Digest): Violation[] {
-  const v: Violation[] = [];
-  const find = exampleFinder(digest);
-  const seen = new Set<string>();
-  for (const [i, item] of dictionaryWordsOf(edit).entries()) {
-    const word = bareWord(item.word, item.article);
-    const name = `«${word}»`;
-    const path = `dictionaryWords.${i}`;
-    const add = (message: string, at = path) => v.push({ message, path: at });
-    if (!word) add("В словах для Словаря есть пустое слово: впишите его или уберите запись.");
-    if (!item.translation.trim()) add(`У слова ${name} нет перевода.`);
-    if (word && seen.has(folded(word)))
-      add(`Слово ${name} названо для Словаря дважды: оставьте одну запись.`);
-    seen.add(folded(word));
-    if (item.example && words(item.example).length && !find(item.example))
-      add(
-        `Пример слова ${name} не стоит дословно в Конспекте: «${item.example}». Возьмите фразу из Конспекта или уберите пример.`,
-        `${path}.example`,
-      );
+export function listedKeys(digest: Digest, language: LanguageCode): Set<string> {
+  const keys = new Set<string>();
+  for (const { word } of digest.words) {
+    const written = spaced(word.replace(/[*_]|\([^)]*\)/g, ""));
+    const text = language === "sr" ? cyrillicToLatin(written) : written;
+    keys.add(folded(text));
+    for (const article of articlesOf(language)) keys.add(folded(bareWord(text, article)));
   }
-  return v;
-}
-
-/** The Dictionary words of an edit as the parts of its text, for the Methodologist. */
-export function wordParts(edit: TextbookEdit): EditPart[] {
-  const added = dictionaryWordsOf(edit);
-  if (!added.length) return [];
-  return [
-    { path: null, line: "" },
-    { path: null, line: "## Слова для Словаря" },
-    ...added.flatMap((w, i) => {
-      const path = `dictionaryWords.${i}`;
-      const bare = bareWord(w.word, w.article);
-      const field = (
-        key: "article" | "preposition" | "example",
-        label: string,
-        withWord?: string,
-      ): EditPart[] => {
-        const value = w[key];
-        if (!value) return [];
-        return [
-          {
-            path: `${path}.${key}`,
-            line: `  - ${label} у «${w.word}»: ${value}`,
-            values: [value],
-            ...(withWord ? { withWord } : {}),
-            own: { dictionaryWords: [{ [key]: value, translation: "" }] },
-          },
-        ];
-      };
-      const { topic, word, translation } = w;
-      const under = topic ? `Тема «${topic}»` : "без темы";
-      return [
-        {
-          path,
-          line: `- ${under}: ${word} — ${translation}`,
-          values: [...(topic ? [topic] : []), word, translation, `${word} — ${translation}`],
-          own: { dictionaryWords: [{ topic, word, translation }] },
-        },
-        ...field("article", "артикль", `${w.article} ${bare}`),
-        ...field("preposition", "предлог", `${bare} ${w.preposition}`),
-        ...field("example", "пример"),
-      ];
-    }),
-  ];
+  return keys;
 }
 
 /** The Topic a new word goes into. */
@@ -318,11 +215,10 @@ export const chosenTopic = (name = ""): TopicChoice =>
 const slot = ({ key, title }: { key?: string | null; title: string }) =>
   key ?? `title:${titleKey(title)}`;
 
-/** A word for the Dictionary with the Materials that give it and their Digests. */
-type SourcedWord = Omit<TextbookDictionaryWord, "topic"> & {
+/** A word for the Dictionary, with its rules applied, and the Materials that give it. */
+type SourcedWord = Omit<LessonWord, "topic"> & {
   topic: TopicChoice;
   materialIds: readonly string[];
-  digests: readonly Digest[];
 };
 
 /**
@@ -359,23 +255,37 @@ export function topicIdsOf(
 
 /**
  * The statements that put words into the Dictionary, for one D1 batch with what brought them. A
- * known word gets what it lacks: a new translation, the article, the preposition, the example. It
- * keeps its Topic; only a word in «Разобрать» can get a fixed one. A Topic is made when a word needs
- * it.
+ * known word gets what it lacks: a new translation, the article, the preposition, the example, the
+ * form. It keeps its Topic; only a word in «Разобрать» can get a fixed one. A Topic is made when a
+ * word needs it.
+ *
+ * `listed` are the keys of the «Слова» list of the lesson's «Конспект» (`listedKeys`): a new word
+ * that is not there is extra, and a word that is there is extra no longer (ADR 0033).
  */
 export function addWordStatements(
   d: DrizzleD1Database,
   rows: DictionaryRows,
   added: readonly SourcedWord[],
-  { profileId, language }: { profileId: string; language: LanguageCode },
+  {
+    profileId,
+    language,
+    listed,
+  }: { profileId: string; language: LanguageCode; listed?: ReadonlySet<string> },
 ) {
   const known = new Map(rows.words.map((w) => [folded(w.wordKey), w]));
+  const isListed = (key: string, preposition?: string | null) =>
+    !listed || listed.has(key) || (!!preposition && listed.has(`${key} ${folded(preposition)}`));
 
   const statements: BatchItem<"sqlite">[] = [];
   const { ids: topicIds, idOf: topicId } = topicIdsOf(d, rows.topics, profileId, statements);
-  for (const sourced of added) {
-    // Again here: an edit that a Workflow saved before the rules is not clean.
-    const item = cleanWord(sourced, language, sourced.digests);
+  // The lesson lists these: the Tutor of the word step need not have named them again.
+  if (listed)
+    for (const old of rows.words)
+      if (old.extra && isListed(folded(old.wordKey), old.preposition))
+        statements.push(
+          d.update(dictionaryWord).set({ extra: false }).where(eq(dictionaryWord.id, old.id)),
+        );
+  for (const item of added) {
     const word = bareWord(item.word, item.article);
     const key = folded(word);
     const old = known.get(key);
@@ -391,6 +301,9 @@ export function addWordStatements(
       article: old?.article ?? (item.article?.trim() || null),
       preposition: old?.preposition ?? (item.preposition?.trim() || null),
       example: old?.example ?? (item.example?.trim() || null),
+      // A known word keeps its form; one with none gets it.
+      form: old?.form ? old.form : (item.form ?? old?.form ?? null),
+      extra: (old?.extra ?? true) && !isListed(key, old?.preposition ?? item.preposition?.trim()),
     };
     const row = {
       id: old?.id ?? crypto.randomUUID(),
@@ -401,8 +314,6 @@ export function addWordStatements(
       ...filled,
       // A later lesson keeps the mark «Знаю»: a conflict writes only `filled`.
       knownAt: old?.knownAt ?? null,
-      // A job writes it (verbForms.ts). A new lesson keeps the form of a known word.
-      form: old?.form ?? null,
     };
     known.set(key, row);
     if (sorted)
@@ -549,6 +460,9 @@ const oldTopicText = (topic: NonNullable<Awaited<ReturnType<typeof readOldTopic>
     ),
   ].join("\n\n");
 
+/** The words of a text in a row, to find a phrase in it word for word. */
+const phrase = (s: string) => ` ${words(s.normalize("NFC")).join(" ").toLowerCase()} `;
+
 /**
  * The Digests of the lessons of a Profile by Material, and the examples of its Textbook and of
  * those lessons: each phrase with its Russian.
@@ -624,7 +538,7 @@ async function moveTopic(env: Env, topicId: string): Promise<void> {
     const digests = materialIds.flatMap((id) => lessons.digests.get(id) ?? []);
     // Before `bareWord`: a wrong article must not cut the start of the word.
     const cleaned = cleanWord(written, language, digests);
-    return { ...cleaned, word: bareWord(cleaned.word, cleaned.article), materialIds, digests };
+    return { ...cleaned, word: bareWord(cleaned.word, cleaned.article), materialIds };
   });
   if (
     moved.length === 0 ||
@@ -705,13 +619,18 @@ export function batchesByProfile(
   return batches.map((batch) => batch.map((w) => w.id));
 }
 
-/** The ids of all words in batches of one Profile each. Null when the words are clean. */
+/**
+ * The ids of the words with no form in batches of one Profile each. Null when the words are clean.
+ * A word with a form is from the word step, which checks its fields against the whole lesson (ADR
+ * 0033), or the job of verbForms.ts has reached it, which runs after this one.
+ */
 async function wordsToClean(env: Env): Promise<string[][] | null> {
   const d = drizzle(env.DB);
   if (await isCleaned(d)) return null;
   const rows = await d
     .select({ id: dictionaryWord.id, profileId: dictionaryWord.profileId })
     .from(dictionaryWord)
+    .where(isNull(dictionaryWord.form))
     .orderBy(asc(dictionaryWord.profileId), asc(dictionaryWord.id));
   return batchesByProfile(rows, CLEAN_BATCH);
 }

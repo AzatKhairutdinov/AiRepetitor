@@ -1,11 +1,13 @@
 import { bareWord, chosenTopic } from "../../apps/api/src/scopes/textbook/index.ts";
-import type { TextbookDictionaryWord } from "../../libs/contract/src/server/api.schemas.ts";
 import type { Lesson } from "./words.ts";
 
 const quoted = (titles: readonly string[]) => titles.map((t) => `«${t}»`).join(" или ");
 
 /** Each word of the lesson whose Topic in the Tutor's answer is not accepted, or that it lacks. */
-export function mismatches(lesson: Lesson, answered: readonly TextbookDictionaryWord[]): string[] {
+export function mismatches(
+  lesson: Lesson,
+  answered: readonly { word: string; article?: string; topic?: string }[],
+): string[] {
   const topics = new Map(
     answered.map((w) => [
       bareWord(w.word, w.article).toLowerCase(),

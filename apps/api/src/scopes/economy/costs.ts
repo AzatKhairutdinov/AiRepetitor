@@ -29,6 +29,8 @@ const STEP_ROLE: Readonly<Record<ModelStep, ModelRole>> = {
   revise: "tutor",
   reviewDigest: "methodologist",
   reviewUpdate: "methodologist",
+  collectWords: "tutor",
+  reviewWords: "methodologist",
   textbookEdit: "tutor",
   reviewTextbookEdit: "methodologist",
   chat: "tutor",

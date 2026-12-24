@@ -128,6 +128,8 @@ async function wordsToRead(env: Env, ids?: readonly string[]): Promise<Unread[]>
         inArray(profile.language, TRAINER_LANGUAGES),
         // «Тренажёр» does not ask a word marked «Знаю».
         isNull(dictionaryWord.knownAt),
+        // A word no «Конспект» lists is asked with hints only, never with pictures (ADR 0033).
+        eq(dictionaryWord.extra, false),
         ids && inArray(dictionaryWord.id, [...ids]),
       ),
     )

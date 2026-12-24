@@ -50,14 +50,12 @@ const edit = (part: Partial<TextbookEdit>): TextbookEdit => ({
   upsertAngles: [],
   removeAngles: [],
   links: [],
-  dictionaryWords: [],
   ...part,
 });
 const input = {
   view,
   titles: sectionTitles(playbook),
   materialId: "m1",
-  digest,
   checks: playbook.checks,
 };
 const trim = (part: Partial<TextbookEdit>, remarks: ReviewError[] = []) =>
@@ -85,9 +83,6 @@ const rooms = {
   },
   examples: [kitchen],
 };
-const mesa = { topic: "Дом", word: "mesa", article: "la", translation: "стол" };
-const hablar = { topic: "Общение", word: "hablar", preposition: "de", translation: "говорить" };
-const traer = { topic: "Дом", word: "traer", translation: "принести" };
 
 describe("trimEdit: the smallest part a remark names", () => {
   it("removes a table row and a rule line, and keeps the rule", () => {
@@ -105,39 +100,10 @@ describe("trimEdit: the smallest part a remark names", () => {
     expect(out).toMatchObject({ skipped: [], empty: false });
   });
 
-  it("removes a wrong article or preposition, and keeps the word", () => {
-    const out = trim({ dictionaryWords: [mesa, hablar] }, [remark("la mesa"), remark("hablar de")]);
-    expect(out.edit.dictionaryWords).toEqual([
-      { topic: "Дом", word: "mesa", translation: "стол" },
-      { topic: "Общение", word: "hablar", translation: "говорить" },
-    ]);
-    expect(out.skipped).toEqual([]);
-  });
-
-  it("takes the article out of a word that repeats it", () => {
-    const out = trim({ dictionaryWords: [{ ...mesa, word: "el mesa", article: "el" }] }, [
-      remark("артикль у «el mesa»: el"),
-    ]);
-    expect(out.edit.dictionaryWords).toEqual([{ topic: "Дом", word: "mesa", translation: "стол" }]);
-    expect(out.skipped).toEqual([]);
-  });
-
-  it("removes a word example the Code Check finds wrong, and keeps the word", () => {
-    const out = trim({ dictionaryWords: [{ ...traer, example: "Traigo pan." }] });
-    expect(out.edit.dictionaryWords).toEqual([traer]);
-    expect(out.skipped).toEqual([]);
-  });
-
   it("removes the only example of a new rule, and keeps the rule", () => {
     const out = trim({ createTopics: [home], createEntries: [rooms] }, [remark(kitchen.target)]);
     expect(out.edit.createEntries).toEqual([{ ...rooms, examples: [] }]);
     expect(out.skipped).toEqual([]);
-  });
-
-  it("skips a word with a wrong translation, and names it", () => {
-    const out = trim({ dictionaryWords: [mesa, traer] }, [remark("traer — принести")]);
-    expect(out.edit.dictionaryWords).toEqual([mesa]);
-    expect(out).toMatchObject({ skipped: ["traer"], empty: false });
   });
 
   it("skips a whole wrong rule with what points to it, and names it", () => {
@@ -147,12 +113,11 @@ describe("trimEdit: the smallest part a remark names", () => {
         createEntries: [rooms],
         upsertAngles: [{ entry: "ne1", heading: "Через дом", text: "Осмотрите дом." }],
         links: [{ entry: "E1", seeAlso: "ne1" }],
-        dictionaryWords: [mesa],
       },
       [remark("Комнаты", "добавлено")],
     );
-    expect(out.edit).toEqual(edit({ dictionaryWords: [mesa] }));
-    expect(out).toMatchObject({ skipped: ["Комнаты"], empty: false });
+    expect(out.edit).toEqual(edit({}));
+    expect(out).toMatchObject({ skipped: ["Комнаты"], empty: true });
   });
 });
 
@@ -183,17 +148,17 @@ describe("trimEdit: a change of an old rule", () => {
 });
 
 describe("trimEdit: a remark with no place", () => {
-  const part = { createTopics: [home], createEntries: [rooms], dictionaryWords: [mesa] };
+  const part = { createTopics: [home], createEntries: [rooms] };
 
-  it("skips every rule change for a repeated rule, and adds the words", () => {
+  it("skips every rule change for a repeated rule", () => {
     const out = trim(part, [remark("Это уже сказано в другом месте Учебника.", "дубль")]);
-    expect(out.edit).toEqual(edit({ dictionaryWords: [mesa] }));
-    expect(out).toMatchObject({ skipped: ["Комнаты"], empty: false });
+    expect(out.edit).toEqual(edit({}));
+    expect(out).toMatchObject({ skipped: ["Комнаты"], empty: true });
   });
 
   it("leaves nothing for another kind of remark", () => {
     const out = trim(part, [remark("Это нигде не стоит в тексте правки.", "добавлено")]);
-    expect(out).toMatchObject({ skipped: ["Комнаты", "mesa"], empty: true });
+    expect(out).toMatchObject({ skipped: ["Комнаты"], empty: true });
   });
 });
 

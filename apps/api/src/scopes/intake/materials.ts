@@ -103,6 +103,7 @@ async function withSources(d: DrizzleD1Database, row: MaterialRow): Promise<Mate
   return {
     ...toSummary(row),
     ...(row.errorReason ? { errorReason: row.errorReason } : {}),
+    ...(row.wordsError ? { wordsErrorReason: row.wordsError } : {}),
     sources: sources.map(toSource),
   };
 }
@@ -551,9 +552,15 @@ export async function analyzeAnyway(
 }
 
 /**
- * «Повторить» of a Textbook edit that did not go in: only the edit runs again, from the saved
- * Digest, and it takes the last place in the Profile's Textbook queue. The Workflow waiting in
- * «Учебник не дополнен» is woken and checks the status set here.
+ * The states a «Повторить» goes on from when the Textbook edit did not go in. A restart may leave
+ * the Material in the word step before the edit, or in «wordsFailed» with the edit lost too.
+ */
+const EDIT_STOPPED = new Set(["textbookFailed", "words", "wordsRetrying", "wordsFailed"]);
+
+/**
+ * «Повторить» of a Textbook edit that did not go in, or of the words the word step did not take:
+ * only that runs again, from the saved Digest, and the Material takes the last place in the
+ * Profile's Textbook queue. The waiting Workflow is woken and checks the status set here.
  */
 async function retryTextbook(
   env: Env,
@@ -563,24 +570,29 @@ async function retryTextbook(
   // A second press while the edit waits for its turn changes nothing.
   if (row.textbookStatus === "pending") return { ok: true, material: await withSources(d, row) };
   const [flow] = await d.select().from(materialFlow).where(eq(materialFlow.materialId, row.id));
+  const state =
+    flow?.machineVersion === MATERIAL_PROCESSING_VERSION
+      ? (JSON.parse(flow.snapshot) as PersistedFlow).value
+      : "";
+  const from = row.textbookStatus === "failed" ? "failed" : "done";
   const waiting =
-    row.textbookStatus === "failed" &&
-    flow?.machineVersion === MATERIAL_PROCESSING_VERSION &&
-    (JSON.parse(flow.snapshot) as PersistedFlow).value === "textbookFailed";
+    from === "failed"
+      ? EDIT_STOPPED.has(state)
+      : !!row.wordsError && row.textbookStatus === "done" && state === "wordsFailed";
   if (!waiting)
     return {
       ok: false,
       error: "conflict",
       message:
-        row.textbookStatus === "failed"
+        row.textbookStatus === "failed" || row.wordsError
           ? "Для этого материала повторить нельзя: его обработали по старой схеме"
           : "Учебник уже дополнен",
     };
   const queuedAt = new Date();
   const [taken] = await d
     .update(material)
-    .set({ textbookStatus: "pending", textbookQueuedAt: queuedAt })
-    .where(and(eq(material.id, row.id), eq(material.textbookStatus, "failed")))
+    .set({ textbookStatus: "pending", textbookQueuedAt: queuedAt, wordsError: null })
+    .where(and(eq(material.id, row.id), eq(material.textbookStatus, from)))
     .returning({ id: material.id });
   // Another press got here first and woke the edit already.
   if (!taken) return currentMaterial(d, row.id);
@@ -597,11 +609,11 @@ async function retryTextbook(
       await startResumedRun(env, row.id);
     }
   } catch (error) {
-    // Without the wake nothing would run: show «Не получилось» again, so it can be pressed again.
+    // Without the wake nothing would run: show the failure again, so it can be pressed again.
     // Only this press's own mark goes back: a running edit must keep its place.
     await d
       .update(material)
-      .set({ textbookStatus: "failed" })
+      .set({ textbookStatus: from, wordsError: row.wordsError })
       .where(
         and(
           eq(material.id, row.id),

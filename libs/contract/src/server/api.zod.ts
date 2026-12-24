@@ -33,6 +33,7 @@ export const MaterialsGetMaterialResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
+  "wordsErrorReason": zod.string().optional().describe('Russian reason for the Learner, set when not all the words of the lesson were taken into the\nDictionary. «Повторить» on the Material takes the missing ones.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -70,6 +71,7 @@ export const MaterialsAnalyzeAnywayResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
+  "wordsErrorReason": zod.string().optional().describe('Russian reason for the Learner, set when not all the words of the lesson were taken into the\nDictionary. «Повторить» on the Material takes the missing ones.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -203,6 +205,7 @@ export const MaterialsRetryMaterialResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
+  "wordsErrorReason": zod.string().optional().describe('Russian reason for the Learner, set when not all the words of the lesson were taken into the\nDictionary. «Повторить» on the Material takes the missing ones.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -255,6 +258,7 @@ export const MaterialsConfirmUploadResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
+  "wordsErrorReason": zod.string().optional().describe('Russian reason for the Learner, set when not all the words of the lesson were taken into the\nDictionary. «Повторить» on the Material takes the missing ones.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -406,6 +410,7 @@ export const ProfileMaterialsCreateMaterialResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
+  "wordsErrorReason": zod.string().optional().describe('Russian reason for the Learner, set when not all the words of the lesson were taken into the\nDictionary. «Повторить» on the Material takes the missing ones.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -749,6 +754,7 @@ export const RetrySourceResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
+  "wordsErrorReason": zod.string().optional().describe('Russian reason for the Learner, set when not all the words of the lesson were taken into the\nDictionary. «Повторить» on the Material takes the missing ones.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -792,7 +798,7 @@ export const TeamListCostsResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "costMicroUsd": zod.int().describe('The Material\'s running total, in millionths of a dollar. Equals the sum of its steps for\nMaterials processed since calls are recorded one by one; older ones have the total only.'),
   "steps": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is\nrecorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
+  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is\nrecorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "models": zod.array(zod.string()).describe('Models used in this step, as sent to the provider.'),
   "calls": zod.int(),
@@ -803,7 +809,7 @@ export const TeamListCostsResponse = zod.object({
   "costMicroUsd": zod.int().describe('Millionths of a dollar.')
 }).describe('Model calls of one step of one Material, summed.')),
   "calls": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is\nrecorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
+  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is\nrecorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "model": zod.string(),
   "inputTokens": zod.int(),
@@ -986,15 +992,7 @@ export const TeamGetTextbookEditResponse = zod.object({
   "links": zod.array(zod.object({
   "entry": zod.string(),
   "seeAlso": zod.string()
-}).describe('link(entry, seeAlso).')),
-  "dictionaryWords": zod.array(zod.object({
-  "topic": zod.string().optional().describe('A fixed Topic of the Dictionary, by its title. None when the Tutor is not sure.'),
-  "word": zod.string().describe('TargetText: text in the target language'),
-  "translation": zod.string(),
-  "article": zod.string().optional().describe('TargetText: text in the target language'),
-  "preposition": zod.string().optional().describe('TargetText: text in the target language'),
-  "example": zod.string().optional().describe('TargetText: text in the target language')
-}).describe('A word of the Digest for the Dictionary.')).describe('An edit stored before the Dictionary has no list; it is read as empty.')
+}).describe('link(entry, seeAlso).'))
 }).describe('One edit of the Textbook after one Digest. Empty lists: nothing to add.')
 
 

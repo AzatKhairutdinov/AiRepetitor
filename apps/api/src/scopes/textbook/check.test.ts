@@ -48,7 +48,6 @@ const edit = (part: Partial<TextbookEdit>): TextbookEdit => ({
   upsertAngles: [],
   removeAngles: [],
   links: [],
-  dictionaryWords: [],
   ...part,
 });
 
@@ -80,7 +79,7 @@ const digest: Digest = {
   mistakes: [],
   words: [],
 };
-const check = (part: Partial<TextbookEdit>) => checkEdit(view, edit(part), checks, "m1", digest);
+const check = (part: Partial<TextbookEdit>) => checkEdit(view, edit(part), checks, "m1");
 
 describe("checkEdit: a repeated Topic", () => {
   const topic = (title: string, section: "grammar" | "functions" = "grammar") => ({
@@ -157,115 +156,6 @@ describe("checkEdit: a repeated Entry", () => {
   });
 });
 
-describe("checkEdit: the words for the Dictionary", () => {
-  const word = (fields: Record<string, string> = {}) => ({
-    topic: "Дом",
-    word: "mesa",
-    article: "la",
-    translation: "стол",
-    ...fields,
-  });
-  const checkWords = (...dictionaryWords: ReturnType<typeof word>[]) => check({ dictionaryWords });
-
-  it("lets an example that stands word for word in the Digest pass", () => {
-    expect(checkWords(word({ example: "la mesa está en la cocina" }))).toEqual([]);
-    expect(checkWords(word({ example: "como en casa" }))).toEqual([]);
-    expect(checkWords(word({ example: "" }))).toEqual([]);
-  });
-
-  it("finds an example that the Digest does not have word for word", () => {
-    for (const example of ["La mesa está en la sala.", "mesa está en la coc"])
-      expect(checkWords(word({ example }))).toEqual([
-        `Пример слова «mesa» не стоит дословно в Конспекте: «${example}». Возьмите фразу из Конспекта или уберите пример.`,
-      ]);
-  });
-
-  /** A long sentence, a mistake and a phrase with no final mark, which its Russian follows. */
-  const room: Digest = {
-    ...digest,
-    blocks: [
-      {
-        id: "b1",
-        title: "Спальня",
-        rules: [
-          "En la cama hay una sábana, una manta rosada, hay 2 almohadas blancas y unos cojines rosados, uno amarillo de forma redonda y uno de lunares. Al lado está la mesita.",
-        ],
-        examples: [{ target: "Pon el cojín en el sofá", translation: "Положи подушку на диван" }],
-      },
-    ],
-    mistakes: [{ wrong: "Yo gusta el té", right: "Me gusta el té" }],
-  };
-  const inRoom = (example: string) =>
-    checkEdit(view, edit({ dictionaryWords: [word({ example })] }), checks, "m1", room);
-
-  it("lets an example that leaves out the middle of one sentence pass", () => {
-    for (const example of [
-      "En la cama hay unos cojines rosados, uno amarillo de forma redonda y uno de lunares.",
-      "En la cama hay una sábana y uno de lunares.",
-      "Pon el sofá.",
-    ])
-      expect(inRoom(example)).toEqual([]);
-    expect(checkWords(word({ example: "La mesa en la cocina." }))).toEqual([]);
-  });
-
-  it.each([
-    ["joins two sentences", "En la cama hay la mesita."],
-    ["joins a phrase and its Russian", "Pon el cojín на диван"],
-    ["joins a mistake and its correction", "Yo gusta me gusta el té"],
-    [
-      "does not keep the start of its sentence",
-      "La cama hay unos cojines rosados y uno de lunares.",
-    ],
-    ["does not keep the end of its sentence", "En la cama hay unos cojines rosados."],
-    ["leaves out two runs of words", "En la cama hay unos cojines, uno amarillo y uno de lunares."],
-    [
-      "has a word that its sentence does not have",
-      "En la cama hay unos cojines rojos y uno de lunares.",
-    ],
-    [
-      "repeats a word of its sentence",
-      "En la cama hay una sábana, una manta rosada, hay 2 almohadas blancas y unos cojines rosados, uno amarillo de forma redonda y uno de de lunares.",
-    ],
-  ])("refuses an example that %s", (_, example) => {
-    expect(inRoom(example)).toEqual([expect.stringContaining("не стоит дословно")]);
-  });
-
-  it("finds an empty word and translation", () => {
-    expect(checkWords(word({ word: " " }))).toEqual([
-      "В словах для Словаря есть пустое слово: впишите его или уберите запись.",
-    ]);
-    expect(checkWords(word({ translation: " " }))).toEqual(["У слова «mesa» нет перевода."]);
-  });
-
-  it("finds one word named twice, with its article or without it", () => {
-    expect(checkWords(word(), word({ word: "La Mesa" }))).toEqual([
-      "Слово «Mesa» названо для Словаря дважды: оставьте одну запись.",
-    ]);
-  });
-
-  it("lets a translation be a forbidden word or a stop word", () => {
-    for (const translation of ["вопрос", "урок, задание", "кроме того"])
-      expect(checkWords(word({ translation }))).toEqual([]);
-  });
-
-  it("keeps the sentence limit of a translation", () => {
-    const long = "стол ".repeat(checks.maxSentenceWords + 1).trim();
-    expect(checkWords(word({ translation: long }))).toEqual([
-      expect.stringContaining("Предложение длиннее"),
-    ]);
-  });
-
-  it("lets a word name no Topic or one outside the list: it goes to «Разобрать»", () => {
-    for (const topic of ["", "Урок"]) expect(checkWords(word({ topic }))).toEqual([]);
-  });
-
-  it("reads an edit from before the Dictionary, which has no list", () => {
-    const old = edit({});
-    delete (old as Partial<TextbookEdit>).dictionaryWords;
-    expect(checkEdit(view, old, checks, "m1", digest)).toEqual([]);
-  });
-});
-
 describe("checkEdit: the sheets", () => {
   const hay = { target: "Hay una mesa.", translation: "Есть стол." };
   const esta = { target: "La mesa está aquí.", translation: "Стол здесь." };
@@ -327,7 +217,7 @@ describe("checkEdit: the sheets", () => {
     sources: [],
   });
   const checkSheets = (part: Partial<TextbookEdit>, rules = checks) =>
-    checkEdit(sheets, edit(part), rules, "m1", digest);
+    checkEdit(sheets, edit(part), rules, "m1");
   const created = (parts: object) => ({
     createEntries: [{ ...entry("n1", "Предлоги места"), ...parts }],
   });
@@ -391,7 +281,7 @@ describe("checkEdit: the sheets", () => {
       expect(cleaned.updateEntries).toEqual([
         { entry: "E4", view: { kind: "simple", table: added } },
       ]);
-      expect(checkEdit(sheets, cleaned, checks, "m1", digest)).toEqual([]);
+      expect(checkEdit(sheets, cleaned, checks, "m1")).toEqual([]);
     }
   });
 

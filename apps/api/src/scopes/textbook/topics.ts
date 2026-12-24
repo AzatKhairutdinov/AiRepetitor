@@ -1,6 +1,6 @@
 // The fixed Topics of «Словарь» (ADR 0031): one list for every Profile and every language. The Tutor
 // puts each word into one of them by its meaning, by the rules of the field `topic` in
-// content/tutor/textbook.md. A word it is not sure of waits in «Разобрать».
+// content/tutor/words.md. A word it is not sure of waits in «Разобрать».
 
 /** A Topic the app makes. `key` marks its row of `dictionary_topic` and never changes. */
 export interface FixedTopic {

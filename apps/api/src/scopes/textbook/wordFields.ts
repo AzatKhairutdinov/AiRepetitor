@@ -1,35 +1,49 @@
 // The article, preposition and example of a word as a model writes them, and the rules that remove
 // a wrong one before the word goes into the Dictionary (ADR 0029). The rules never change the word
 // or its translation and never drop the word. A word of a language with no rules keeps its fields.
+// A word of a lesson also has its example checked against the lesson (ADR 0033).
+import type { LessonWord } from "@airepetitor/flows";
+import { cyrillicToLatin } from "@airepetitor/formats/serbian";
 import { z } from "zod";
-import type {
-  Digest,
-  LanguageCode,
-  TextbookDictionaryWord,
-  TextbookEdit,
-} from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { TeamGetTextbookEditResponse as TextbookEditSchema } from "../../../../../libs/contract/src/server/api.zod.ts";
-import { ruleTable, viewForms } from "../digest/index.ts";
+import type { Digest, LanguageCode } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { digestText, ruleTable, viewForms } from "../digest/index.ts";
 import { FIXED_TOPICS } from "./topics.ts";
 
 const PARTS_OF_SPEECH = ["noun", "verb", "adjective", "adverb", "preposition", "phrase"] as const;
 
-/** A word as a model writes it: its part of speech is read for the rules and not stored. */
-export type ModelWord = TextbookDictionaryWord & {
-  partOfSpeech?: (typeof PARTS_OF_SPEECH)[number];
-};
-
-/** An edit as the Tutor answers it. */
-export type ModelEdit = TextbookEdit & { dictionaryWords: ModelWord[] };
-
-export const modelWordSchema = TextbookEditSchema.shape.dictionaryWords.element.extend({
-  // A name outside the list counts as no Topic: it must not fail the whole edit.
+/** A word as a model writes it. Its part of speech is read for the rules and not stored. */
+export const modelWordSchema = z.object({
+  // A name outside the list counts as no Topic: it must not fail the whole answer.
   topic: z
     .enum(FIXED_TOPICS.map((t) => t.title))
     .optional()
     .catch(undefined),
-  partOfSpeech: z.enum(PARTS_OF_SPEECH).optional(),
+  word: z.string(),
+  translation: z.string(),
+  article: z.string().optional(),
+  preposition: z.string().optional(),
+  example: z.string().optional(),
+  partOfSpeech: z.enum(PARTS_OF_SPEECH).optional().catch(undefined),
 });
+
+export type ModelWord = z.infer<typeof modelWordSchema>;
+
+/** A word of a lesson as the Tutor writes it (content/tutor/words.md). */
+export const modelLessonWordSchema = modelWordSchema.extend({
+  /** The «я» form of a verb. */
+  form: z.string().optional(),
+  /** The form of the word that stands in the example. */
+  used: z.string().optional(),
+});
+
+export type ModelLessonWord = z.infer<typeof modelLessonWordSchema>;
+
+/** A form is a word or two: a longer answer explains something. */
+const FORM_LENGTH = 60;
+
+/** No learned language is written in Cyrillic here: Serbian is stored in Latin letters. */
+export const fitsForm = (form: string) =>
+  form.length <= FORM_LENGTH && !/\p{Script=Cyrillic}/u.test(form);
 
 interface LanguageRules {
   /** The real articles. A Serbian word has none. */
@@ -120,6 +134,10 @@ const isArticle = (article: string, rules: LanguageRules) =>
     .split("/")
     .every((part) => rules.articles.includes(part.trim().replace(/\s+/g, " ")));
 
+/** The articles of a language with rules. */
+export const articlesOf = (language: LanguageCode): readonly string[] =>
+  RULES[language]?.articles ?? [];
+
 /** A word of up to this many letters is a form of itself and of its plural only. */
 const SHORT = 3;
 /** Forms of a longer word begin with the same letters, at least this many… */
@@ -199,18 +217,34 @@ const phrasesOf = (digest: Digest) =>
     .flatMap((line) => line.replaceAll("*", "").split(PHRASE_END))
     .map(tokens);
 
-/** A Digest has the word, in any form, directly before the preposition. */
+/** The phrases of a Source text: its lines, cut where a phrase ends. */
+const textPhrases = (text: string) =>
+  text
+    .replaceAll("*", "")
+    .split("\n")
+    .flatMap((line) => line.split(PHRASE_END))
+    .map(tokens);
+
+/** A Digest or a Source text has one of `heads`, in any form, directly before the preposition. */
 function isGiven(
-  word: readonly string[],
+  heads: readonly string[][],
   preposition: readonly string[],
-  digests: readonly Digest[],
+  phrases: readonly string[][],
   rules: LanguageRules,
 ): boolean {
-  return digests
-    .flatMap(phrasesOf)
-    .some((phrase) =>
-      follows(phrase, preposition, word.length, (found, i) => matches(word[i]!, found, rules)),
-    );
+  return heads.some((head) =>
+    phrases.some((phrase) =>
+      follows(phrase, preposition, head.length, (found, i) => matches(head[i]!, found, rules)),
+    ),
+  );
+}
+
+/** What a word of a lesson has beside its Digest. */
+interface Lesson {
+  /** The Source texts: the preposition may stand in them only. */
+  texts: readonly string[];
+  /** Forms of the word the Tutor found: the preposition may follow one of them. */
+  forms: readonly string[];
 }
 
 /**
@@ -221,6 +255,7 @@ export function cleanWord<T extends Omit<ModelWord, "topic">>(
   item: T,
   language: LanguageCode,
   digests: readonly Digest[],
+  lesson: Lesson = { texts: [], forms: [] },
 ): T {
   const cleaned = { ...item };
   delete cleaned.partOfSpeech;
@@ -237,18 +272,121 @@ export function cleanWord<T extends Omit<ModelWord, "topic">>(
     const word = tokens(item.word);
     const wanted = tokens(preposition);
     const repeated = follows(word, wanted, 0, () => true);
-    if (noun || repeated || !isGiven(word, wanted, digests, rules)) delete cleaned.preposition;
+    const given = () =>
+      isGiven(
+        [word, ...lesson.forms.map(tokens).filter((form) => form.length)],
+        wanted,
+        [...digests.flatMap(phrasesOf), ...lesson.texts.flatMap(textPhrases)],
+        rules,
+      );
+    if (noun || repeated || !given()) delete cleaned.preposition;
   }
   if (example && !holdsWord(item.word, example, rules)) delete cleaned.example;
   return cleaned;
 }
 
-/** The Tutor's edit with its words cleaned by the Digest it was written from. */
-export const cleanEdit = (
-  edit: ModelEdit,
+// --- A word of a lesson (ADR 0033) ---------------------------------------------------------------
+
+/** Languages that glue endings to a word: a form is looked for as a piece of the text. */
+const GLUED: ReadonlySet<LanguageCode> = new Set(["zh", "ja", "ko", "tr"]);
+/** Languages that write no spaces between words. */
+const UNSPACED: ReadonlySet<LanguageCode> = new Set(["zh", "ja"]);
+
+/** The pronouns a «я» form is written with: an example need not hold them. */
+const FIRST_PERSON = new Set(list("yo je j io eu ich ja me m mi mich se"));
+
+/** The letters and digits of a text in lower case, its accents kept. */
+const exact = (s: string) =>
+  lower(s.normalize("NFC").replace(/[*_]/g, "")).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+
+/**
+ * Finds whether a Source text or the Digest has a phrase word for word. A paragraph of a Source
+ * text is one line: its own lines may cut a sentence.
+ */
+export function lessonText(language: LanguageCode, digest: Digest, sources: readonly string[]) {
+  const gap = UNSPACED.has(language) ? "" : " ";
+  // Serbian words are stored in Latin letters; a file may hold them in Cyrillic.
+  const inLatin = (s: string) => (language === "sr" ? cyrillicToLatin(s) : s);
+  const squeeze = (s: string) => `${gap}${exact(inLatin(s)).join(gap)}${gap}`;
+  const lines = [
+    ...digestText(digest).split("\n"),
+    ...sources.flatMap((s) => s.split(/\n\s*\n/)),
+  ].map(squeeze);
+  return (phrase: string) =>
+    exact(phrase).length > 0 && lines.some((l) => l.includes(squeeze(phrase)));
+}
+
+/** The «я» form without its pronouns, and the form the Tutor found in the lesson. */
+const formsOf = (item: ModelLessonWord) => [
+  tokens(item.form ?? "")
+    .filter((w) => !FIRST_PERSON.has(w))
+    .join(" "),
+  item.used ?? "",
+];
+
+/** The example holds the word, its «я» form or the form the Tutor found in it. */
+function showsWord(item: ModelLessonWord, example: string, language: LanguageCode): boolean {
+  const forms = formsOf(item);
+  const found = tokens(example);
+  const holds = (form: string) => {
+    const wanted = tokens(form);
+    if (!wanted.length) return false;
+    return GLUED.has(language)
+      ? found.join("").includes(wanted.join(""))
+      : wanted.every((w) => found.includes(w));
+  };
+  const rules = RULES[language];
+  if (rules && holdsWord(item.word, example, rules)) return true;
+  return (rules ? forms : [item.word, ...forms]).some(holds);
+}
+
+/**
+ * The form to store with a word: the one to show, an empty text when there is none, no value when
+ * it is not checked yet (verbForms.ts checks it then). Chinese verbs have no forms.
+ */
+function storedForm(item: ModelLessonWord, language: LanguageCode): string | undefined {
+  if (language === "zh" || (item.partOfSpeech && item.partOfSpeech !== "verb")) return "";
+  const form = item.form?.trim() ?? "";
+  if (!form) return item.partOfSpeech ? "" : undefined;
+  return fitsForm(form) ? form : undefined;
+}
+
+/**
+ * A word of a lesson as it goes into the Dictionary: with the article, preposition and example that
+ * pass the rules, and the form of a verb. `has` tells the lesson holds a phrase word for word; it
+ * is of `lessonText` with the same Digest and Source texts.
+ */
+export function cleanLessonWord(
+  item: ModelLessonWord,
   language: LanguageCode,
   digest: Digest,
-): TextbookEdit => ({
-  ...edit,
-  dictionaryWords: edit.dictionaryWords.map((w) => cleanWord(w, language, [digest])),
-});
+  sources: readonly string[],
+  has: (phrase: string) => boolean,
+): LessonWord {
+  const optional = (value: string | undefined) => value?.trim() || undefined;
+  const word = item.word.trim();
+  // Checked apart: an irregular form of the word in the example does not look like the word.
+  const example = optional(item.example);
+  const { article, preposition } = cleanWord(
+    {
+      word,
+      translation: item.translation,
+      partOfSpeech: item.partOfSpeech,
+      article: optional(item.article),
+      preposition: optional(item.preposition),
+    },
+    language,
+    [digest],
+    { texts: language === "sr" ? sources.map(cyrillicToLatin) : sources, forms: formsOf(item) },
+  );
+  const form = storedForm(item, language);
+  return {
+    ...(item.topic ? { topic: item.topic } : {}),
+    word,
+    translation: item.translation.trim(),
+    ...(article ? { article } : {}),
+    ...(preposition ? { preposition } : {}),
+    ...(example && has(example) && showsWord(item, example, language) ? { example } : {}),
+    ...(form === undefined ? {} : { form }),
+  };
+}
