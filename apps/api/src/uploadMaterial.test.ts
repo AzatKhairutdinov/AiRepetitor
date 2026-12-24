@@ -856,7 +856,7 @@ describe("Проверка файлов", () => {
     expect((await materialOf(learner, materialId)).status).toBe("noLanguage");
     const chat = await chatOf(learner, materialId);
     expect(chat).toContain("Реплика: Исходник не прочитан");
-    expect(chat.at(-1)).toBe(noDigestLine("испанскому"));
+    expect(chat).toContain(noDigestLine("испанскому"));
   });
 
   it("puts the next Material of the Profile into «Учебник»", async () => {

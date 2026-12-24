@@ -116,8 +116,11 @@ it("reads the material again after «Всё равно разобрать»", as
   const presses: string[] = [];
   card(NO_LANGUAGE);
   const queued: Material = { ...NO_LANGUAGE, status: "queued" };
+  // The press and the reads of the Material are answered; a read of the list of lessons waits.
   vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) => {
     if (init?.method === "POST") presses.push(String(url));
+    else if (!String(url).includes(`/materials/${MATERIAL_ID}`))
+      return new Promise<Response>(() => undefined);
     const body = String(url).includes("/messages") ? MESSAGES : queued;
     return Promise.resolve(Response.json(body));
   });
