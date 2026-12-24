@@ -5205,7 +5205,7 @@ describe("Словарь", () => {
       models.queued.digest = [
         digest(undefined, { words: [{ word: "disfrutar de", translation: "наслаждаться" }] }),
       ];
-      models.queued.textbookEdit = [
+      models.queued.collectWords = [
         lessonWords(
           home({ word: "traer", translation: "приносить" }),
           home({ word: "disfrutar", translation: "наслаждаться" }),
