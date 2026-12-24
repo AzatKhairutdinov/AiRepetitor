@@ -1,4 +1,4 @@
-// File storage port: the rest of the code only sees links, and reads, checks and deletes of files.
+// File storage port: the rest of the code only sees links, and reads, writes and deletes of files.
 // With S3 settings: any S3-compatible server (Garage, R2, AWS S3) through presigned links and the S3 API.
 // Without them (default, dev and tests): links to this API's /storage route, signed with an HMAC and
 // an expiry, and reads and deletes through the R2 binding.
@@ -18,6 +18,10 @@ export interface ObjectStore {
   head(key: string): Promise<{ size: number } | null>;
   /** The text of the file, or null when there is none. */
   readText(key: string): Promise<string | null>;
+  /** The bytes of the file, or null when there is none. */
+  readBytes(key: string): Promise<Uint8Array | null>;
+  /** Writes a file from the server; a browser writes through `writeLink`. */
+  write(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
   /** Deletes the files; a file that is not there is no error. */
   delete(keys: string[]): Promise<void>;
   /**
@@ -219,6 +223,25 @@ function s3Storage(s: S3Settings, linkBase: string): Storage {
       if (!res.ok) return fail("read", res);
       return res.text();
     },
+    async readBytes(key) {
+      const res = await call(key, { method: "GET" });
+      if (res.status === 404) {
+        await res.body?.cancel();
+        return null;
+      }
+      if (!res.ok) return fail("read", res);
+      return new Uint8Array(await res.arrayBuffer());
+    },
+    async write(key, bytes, contentType) {
+      const res = await call(key, {
+        method: "PUT",
+        // A copy: by its type, fetch takes no view of a buffer that may be shared.
+        body: new Uint8Array(bytes),
+        headers: { "content-type": contentType },
+      });
+      if (!res.ok) await fail("write", res);
+      await res.body?.cancel();
+    },
     delete: remove,
     async deletePrefix(prefix) {
       // Uploads first: one that completes meanwhile leaves a file that the list below finds.
@@ -277,6 +300,13 @@ function bindingStore(env: Env): ObjectStore {
     async readText(key) {
       const object = await env.FILES.get(key);
       return object ? object.text() : null;
+    },
+    async readBytes(key) {
+      const object = await env.FILES.get(key);
+      return object ? new Uint8Array(await object.arrayBuffer()) : null;
+    },
+    async write(key, bytes, contentType) {
+      await env.FILES.put(key, bytes, { httpMetadata: { contentType } });
     },
     async delete(keys) {
       for (let i = 0; i < keys.length; i += R2_DELETE_BATCH)

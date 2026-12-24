@@ -21,6 +21,7 @@ export default defineConfig({
             "apps/api/src/scopes/playbook/playbook.test.ts",
             "apps/api/src/scopes/workouts/workouts.test.ts",
             "apps/api/src/scopes/workouts/wordHelp.test.ts",
+            "apps/api/src/scopes/workouts/pictures.test.ts",
           ],
         },
       },

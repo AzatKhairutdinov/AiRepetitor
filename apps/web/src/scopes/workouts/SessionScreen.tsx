@@ -5,7 +5,7 @@ import {
   useTrainerGetHint,
   useTrainerNextTask,
 } from "@airepetitor/contract/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -57,6 +57,9 @@ export function SessionScreen({
   const [rest, setRest] = useState<"ahead" | "open" | "over">("ahead");
   const [hint, setHint] = useState<{ number: number; lines: Note[] }>();
   const [problem, setProblem] = useState<Problem>();
+  // Set once a picture did not load: the session then asks for no more picture tasks. `skipped` says
+  // that the task of that picture had no answer, so it went and counts for nothing.
+  const broken = useRef<{ skipped: boolean }>(undefined);
   const clock = useSessionClock();
   const answerTask = useTrainerAnswerTask(SEND_AGAIN);
   const nextTask = useTrainerNextTask(SEND_AGAIN);
@@ -80,7 +83,10 @@ export function SessionScreen({
     setProblem(undefined);
     const retry = () => void next();
     try {
-      const res = await nextTask.mutateAsync({ ...ids, data: { activeSeconds: clock.read() } });
+      const res = await nextTask.mutateAsync({
+        ...ids,
+        data: { activeSeconds: clock.read(), ...(broken.current && { skipPictures: true }) },
+      });
       if (res.status !== 200) return fail(res.status, res.data.message, retry);
       if (!res.data.task) return setEnded(true);
       setTask(res.data.task);
@@ -103,7 +109,16 @@ export function SessionScreen({
     void next();
   };
 
+  const onBroken = () => {
+    if (broken.current) return;
+    // A picture of an answered task changes nothing on the screen.
+    broken.current = { skipped: !sent };
+    if (!sent) void next();
+  };
+
   const answer = async (given: Answer) => {
+    // Its task goes, so it takes no answer while the next one is on its way.
+    if (broken.current?.skipped && task.kind === "picture") return;
     setSent(given);
     setProblem(undefined);
     const retry = () => void answer(given);
@@ -136,7 +151,8 @@ export function SessionScreen({
   };
 
   // With no answer at all there is nothing to show as a result.
-  const close = () => (verdict || task.number > 1 ? setEnded(true) : onLeave());
+  const close = () =>
+    verdict || task.number > (broken.current?.skipped ? 2 : 1) ? setEnded(true) : onLeave();
   const passed = Math.min(workout.minutes, Math.floor(clock.seconds / 60));
 
   return (
@@ -187,6 +203,7 @@ export function SessionScreen({
                 verdict={verdict}
                 script={script}
                 onAnswer={(given) => void answer(given)}
+                onBroken={onBroken}
                 hint={
                   lines && (
                     <Banner tone="hint" className={noticeClass} title="Подсказка">

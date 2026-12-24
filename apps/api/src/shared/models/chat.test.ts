@@ -191,3 +191,27 @@ describe("chat retry rules", () => {
     expect(outcome).toMatchObject({ value: { text: "hello" } });
   });
 });
+
+describe("a message with a picture", () => {
+  it("sends the text and the picture as parts of its content", async () => {
+    let sent: unknown;
+    stubFetch((init) => {
+      sent = JSON.parse(String(init?.body));
+      return Promise.resolve(answer());
+    });
+    const image = "data:image/jpeg;base64,/9j/";
+    await chat(config, [...messages, { role: "user", content: "What is it?", image }]);
+    expect(sent).toMatchObject({
+      messages: [
+        { role: "user", content: "hi" },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "What is it?" },
+            { type: "image_url", image_url: { url: image } },
+          ],
+        },
+      ],
+    });
+  });
+});

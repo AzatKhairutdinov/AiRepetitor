@@ -111,7 +111,7 @@ export function hint(
     if (first) return [described(first, "Описание одного из слов:")];
   }
   // The word is on the screen, so its example can stand as it is.
-  if (task.kind === "choice" || task.kind === "trueFalse")
+  if (task.kind === "choice" || task.kind === "trueFalse" || task.kind === "picture")
     return [word.example ? inSentence(word.example) : fromTopic(word)];
   const onScreen = task.kind === "gap" ? `${task.before}${accept[0]}${task.after}` : undefined;
   const line = description
@@ -172,6 +172,11 @@ export function explanation(
   const owner = (translation?: string) => words.find((w) => w.translation === translation);
   if (task.kind === "choice") {
     const chosen = owner(answer.choice);
+    return [chosen ? means(chosen.translation, chosen.word) : again];
+  }
+  if (task.kind === "picture") {
+    const shownBy = built.pictures!.find((p) => p.id === answer.choice)?.wordId;
+    const chosen = words.find((w) => w.id === shownBy);
     return [chosen ? means(chosen.translation, chosen.word) : again];
   }
   if (task.kind === "trueFalse") {

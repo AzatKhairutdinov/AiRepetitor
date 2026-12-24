@@ -5,7 +5,9 @@ import {
   type Level,
   type Step,
   type Word,
+  type WordPicture,
   buildTask,
+  otherTasks,
   plain,
   wording,
 } from "./tasks.ts";
@@ -285,5 +287,115 @@ describe("tasks of a session", () => {
         expect(task.translation.split("; ").filter((v) => own.includes(v))).toEqual([]);
       }
     }
+  });
+});
+
+/** A picture that passed its check, and with `passed` false one that did not. */
+const picture = (meaning: string, similar: string[] = [], passed = true): WordPicture => ({
+  id: meaning,
+  meaning,
+  similar,
+  fileKey: passed ? `pictures/${meaning}.jpg` : null,
+});
+const pictured = (id: string, translation: string, ...pictures: WordPicture[]): Word => ({
+  ...word(id, "", `w${id}`, translation),
+  pictures,
+});
+
+/** Four words with a picture each, and a word with none. */
+const PICTURED: Word[] = [
+  { ...WORDS[0]!, pictures: [picture("blanket (cover)")] },
+  { ...WORDS[1]!, pictures: [picture("sheet (for a bed)")] },
+  { ...WORDS[2]!, pictures: [picture("duvet (cover)")] },
+  { ...WORDS[3]!, pictures: [picture("pillow (for the head)", ["cushion"])] },
+  WORDS[4]!,
+];
+
+/** «Выберите картинку» about one word in 30 runs; a run with no such task gives nothing. */
+const pictureTasks = (words: readonly Word[], wordId = "1") =>
+  Array.from({ length: 30 }, (_, i) => i + 1).flatMap((seed) =>
+    otherTasks({
+      words,
+      wordId,
+      sentences: [],
+      had: new Set(),
+      step: "recallWords",
+      language: "es",
+      number: 1,
+      random: seeded(seed),
+    }).filter((t) => t.task.kind === "picture"),
+  );
+const picturesOf = (task: BuiltTask) => task.pictures!.map((p) => p.id);
+
+describe("«Выберите картинку»", () => {
+  it("shows the word with its picture among those of three other words, and no link yet", () => {
+    for (const built of pictureTasks(PICTURED)) {
+      const ids = picturesOf(built);
+      expect(built.task).toEqual({
+        kind: "picture",
+        number: 1,
+        word: "la manta",
+        pictures: ids.map((id) => ({ id, url: "" })),
+      });
+      expect(built.wordIds).toEqual(["1"]);
+      expect(built.pictures!.map((p) => p.wordId).sort()).toEqual(["1", "2", "3", "4"]);
+    }
+    // The right picture does not keep one place.
+    const places = pictureTasks(PICTURED).map((t) => picturesOf(t).indexOf("blanket (cover)"));
+    expect(new Set(places)).toEqual(new Set([0, 1, 2, 3]));
+    expect(kinds(session(PICTURED, 30))).toContain("picture");
+  });
+
+  it("comes only once four words have a picture that passed, and never to write a word", () => {
+    const failed = pictured("6", "стул", picture("chair (seat)", [], false));
+    expect(pictureTasks([...PICTURED.slice(0, 3), WORDS[3]!, failed])).toEqual([]);
+    expect(kinds(session(WORDS, 30))).not.toContain("picture");
+    expect(kinds(session(at(PICTURED, "write"), 30))).not.toContain("picture");
+  });
+
+  it("takes no two words that share a translation or a meaning", () => {
+    const words = [
+      ...PICTURED,
+      pictured("6", "плед", picture("quilt (cover)")),
+      // Its other meaning is one of «la manta», also with no picture that passed.
+      pictured("7", "накидка", picture("cape (clothing)"), picture("blanket (cover)", [], false)),
+    ];
+    const tasks = pictureTasks(words);
+    expect(tasks).toHaveLength(30);
+    for (const built of tasks)
+      expect(built.pictures!.map((p) => p.wordId).sort()).toEqual(["1", "2", "3", "4"]);
+  });
+
+  it("shows no two things that are easy to mix up", () => {
+    const words = [
+      ...PICTURED,
+      pictured("6", "думка", picture("cushion (small pillow)")),
+      // It fits none of the bedding but one, and the task still comes.
+      pictured("7", "ткань", picture("cloth (fabric)", ["sheet", "duvet", "pillow"])),
+    ];
+    const tasks = pictureTasks(words);
+    expect(tasks).toHaveLength(30);
+    for (const built of tasks) {
+      const ids = picturesOf(built).join();
+      expect(ids.includes("pillow (") && ids.includes("cushion (")).toBe(false);
+      expect(ids).not.toContain("cloth");
+    }
+    for (const built of pictureTasks(words, "4"))
+      expect(picturesOf(built).join()).not.toContain("cushion");
+  });
+
+  it("shows one of the two pictures of a word, and no wrong one like its other meaning", () => {
+    const words = [
+      { ...WORDS[0]!, pictures: [picture("blanket (cover)"), picture("shawl (clothing)")] },
+      ...PICTURED.slice(1),
+      pictured("6", "шарф", picture("scarf (clothing)", ["shawl"])),
+    ];
+    const shown = pictureTasks(words).map((built) => {
+      expect(picturesOf(built)).not.toContain("scarf (clothing)");
+      const own = built.pictures!.filter((p) => p.wordId === "1");
+      expect(own).toHaveLength(1);
+      return own[0]!.id;
+    });
+    expect(new Set(shown)).toEqual(new Set(["blanket (cover)", "shawl (clothing)"]));
   });
 });

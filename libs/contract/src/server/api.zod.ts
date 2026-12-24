@@ -422,7 +422,7 @@ export const trainerAnswerTaskBodyActiveSecondsMin = 0;
 
 export const TrainerAnswerTaskBody = zod.object({
   "number": zod.int().describe('The number of the task.'),
-  "choice": zod.string().optional().describe('«Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word.'),
+  "choice": zod.string().optional().describe('«Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word.\n«Выберите картинку»: the id of the chosen picture.'),
   "pairs": zod.array(zod.string()).optional().describe('«Найди пары»: the translation the Learner gave each word, in the order of the words.'),
   "isTrue": zod.boolean().optional().describe('«Верно или нет»: what the Learner said.'),
   "text": zod.string().max(trainerAnswerTaskBodyTextMax).optional().describe('What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of\n«Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение».'),
@@ -436,7 +436,8 @@ export const TrainerAnswerTaskResponse = zod.object({
   "correct": zod.boolean(),
   "rightAnswers": zod.array(zod.object({
   "word": zod.string().describe('TargetText: text in the target language'),
-  "translation": zod.string()
+  "translation": zod.string(),
+  "picture": zod.string().optional().describe('«Выберите картинку»: the id of the right picture.')
 })).describe('The words of the task with their right translations; for «Собери предложение», the sentence. For\n«Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for\n«Разложи по группам», each word with its group as the translation. Empty when nothing checked the\nanswer.'),
   "part": zod.boolean().optional().describe('«Измени предложение»: the answer is right and was only a part of the sentence in\n`rightAnswers`.'),
   "reason": zod.string().optional().describe('Why nothing checked the answer: the AI model did not answer. Then `correct` is false, and nothing\ncounts: no mistake, no level, no date.'),
@@ -482,7 +483,8 @@ export const trainerNextTaskBodyActiveSecondsMin = 0;
 
 
 export const TrainerNextTaskBody = zod.object({
-  "activeSeconds": zod.int().min(trainerNextTaskBodyActiveSecondsMin).describe('Seconds the session screen was visible from the start of the session.')
+  "activeSeconds": zod.int().min(trainerNextTaskBodyActiveSecondsMin).describe('Seconds the session screen was visible from the start of the session.'),
+  "skipPictures": zod.boolean().optional().describe('A picture did not load in this session: it gets no more «Выберите картинку». Such a task with no\nanswer makes way for another one and counts for nothing.')
 })
 
 export const TrainerNextTaskResponse = zod.object({
@@ -502,6 +504,14 @@ export const TrainerNextTaskResponse = zod.object({
   "word": zod.string().describe('TargetText: text in the target language'),
   "translation": zod.string()
 }).describe('«Верно или нет»: a word and a translation that is right or wrong.'),zod.object({
+  "kind": zod.enum(['picture']),
+  "number": zod.int(),
+  "word": zod.string().describe('TargetText: text in the target language'),
+  "pictures": zod.array(zod.object({
+  "id": zod.string(),
+  "url": zod.string().describe('A signed link that reads the picture.')
+}).describe('One picture of «Выберите картинку». Nothing in it says which word it shows.'))
+}).describe('«Выберите картинку»: a word and four pictures to choose from.'),zod.object({
   "kind": zod.enum(['letters']),
   "number": zod.int(),
   "translation": zod.string(),
@@ -609,7 +619,7 @@ export const TeamListCostsResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "costMicroUsd": zod.int().describe('The Material\'s running total, in millionths of a dollar. Equals the sum of its steps for\nMaterials processed since calls are recorded one by one; older ones have the total only.'),
   "steps": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'describeWords', 'reviewDescriptions']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is\nrecorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
+  "step": zod.enum(['split', 'reviewSplit', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is\nrecorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "models": zod.array(zod.string()).describe('Models used in this step, as sent to the provider.'),
   "calls": zod.int(),
@@ -620,7 +630,7 @@ export const TeamListCostsResponse = zod.object({
   "costMicroUsd": zod.int().describe('Millionths of a dollar.')
 }).describe('Model calls of one step of one Material, summed.')),
   "calls": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'describeWords', 'reviewDescriptions']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is\nrecorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
+  "step": zod.enum(['split', 'reviewSplit', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is\nrecorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "model": zod.string(),
   "inputTokens": zod.int(),

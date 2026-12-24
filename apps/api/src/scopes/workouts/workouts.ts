@@ -8,7 +8,7 @@
 // a rule with a mistake comes again at the end of the session; progress.ts says when it comes back. A
 // word with no other task gets new sentences from sentences.ts. A hint leads by the texts that
 // wordHelp.ts wrote ahead. A 60-minute session takes the words and the rules of the last lesson
-// first (lesson.ts).
+// first (lesson.ts). «Выберите картинку» shows the pictures that pictures.ts stored.
 import { and, desc, eq, getTableColumns, inArray, ne } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
@@ -16,12 +16,14 @@ import type {
   AnswerVerdict,
   Hint,
   NextTask,
+  NextTaskRequest,
   Preparation,
   TrainerStart,
   Workout,
   WorkoutMinutes,
   WorkoutResult,
   WorkoutStep,
+  WorkoutTask,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import {
   dictionaryTopic,
@@ -36,6 +38,7 @@ import {
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { TRAINER_NO_JUDGEMENT, TRAINER_NO_RULE_TASKS } from "../../shared/reasons.ts";
+import { storageFor } from "../../shared/storage.ts";
 import { sessionMoneyLeft } from "../economy/index.ts";
 import { findProfile } from "../profiles/index.ts";
 import { type TextbookRule, exampleTranslations, textbookRules } from "../textbook/index.ts";
@@ -43,6 +46,7 @@ import { explanation, hint } from "./hints.ts";
 import { judgeAnswer, sessionCanJudge } from "./judge.ts";
 import { lastLesson } from "./lesson.ts";
 import { judgePart, partOf } from "./parts.ts";
+import { wordPictures } from "./pictures.ts";
 import { NEW_WORD, afterAnswer, daysUntil, startOfDay } from "./progress.ts";
 import { storedRuleTasks, writeRuleTasks } from "./rules.ts";
 import { type RuleTask, ruleTaskOf } from "./ruleTasks.ts";
@@ -416,6 +420,16 @@ async function withRussian(
   }));
 }
 
+/** The words with the pictures of their meanings, for «Выберите картинку». */
+async function withPictures(
+  d: DrizzleD1Database,
+  profileId: string,
+  words: readonly Word[],
+): Promise<Word[]> {
+  const pictures = await wordPictures(d, profileId);
+  return words.map((w) => ({ ...w, pictures: pictures.get(w.id) ?? [] }));
+}
+
 /** The words for a task of this step. «Собрать фразу» also needs the Russian of their examples. */
 async function stepWords(
   d: DrizzleD1Database,
@@ -428,8 +442,14 @@ async function stepWords(
 }
 
 /** The words of the Dictionary with all that each exercise needs, to see what a word has left. */
-const allWords = async ({ d, session }: Turn) =>
-  withRussian(d, session.profileId, await dictionaryWords(d, session.profileId));
+async function allWords({ d, session, skipPictures }: Turn): Promise<Word[]> {
+  const words = await withRussian(
+    d,
+    session.profileId,
+    await dictionaryWords(d, session.profileId),
+  );
+  return skipPictures ? words : withPictures(d, session.profileId, words);
+}
 
 /** An answer of the session, as the next task needs it. */
 interface Answered {
@@ -450,6 +470,8 @@ interface Turn {
   session: Session;
   asked: readonly Answered[];
   last: LastTask | undefined;
+  /** A picture did not load in this session, so it gets no more «Выберите картинку». */
+  skipPictures: boolean;
 }
 
 const variantsOf = (task: BuiltTask) => task.wordIds.map((id) => variant(task, id));
@@ -506,10 +528,11 @@ async function otherTask(
  * makes way for another one from stored data, when there is one.
  */
 async function wordTask(turn: Turn, step: Step, only?: string): Promise<BuiltTask | null> {
-  const { d, session, asked, last } = turn;
+  const { d, session, asked, last, skipPictures } = turn;
   const lesson = (await lessonOf(d, session))?.words;
+  const words = await stepWords(d, session, step, lesson);
   const built = buildTask({
-    words: await stepWords(d, session, step, lesson),
+    words: skipPictures ? words : await withPictures(d, session.profileId, words),
     asked: wordsAsked(asked),
     previous: last,
     step,
@@ -627,31 +650,61 @@ async function repeatTask(turn: Turn, rules: readonly Rule[]): Promise<LastTask 
   return null;
 }
 
+/** A link of a picture works this long: a task can wait on the screen. */
+const PICTURE_LINK_SECONDS = 60 * 60;
+
+/** The task as the browser gets it: «Выберите картинку» with a signed read link for each picture. */
+async function asGiven(env: Env, { task, pictures }: BuiltTask): Promise<WorkoutTask> {
+  if (task.kind !== "picture") return task;
+  // The address the Learner uses: behind a proxy, the request has another one.
+  const storage = storageFor(env, new URL(env.BETTER_AUTH_URL).origin);
+  return {
+    ...task,
+    pictures: await Promise.all(
+      pictures!.map(async ({ id, fileKey }) => ({
+        id,
+        url: await storage.readLink(fileKey, PICTURE_LINK_SECONDS),
+      })),
+    ),
+  };
+}
+
+/** The last task without the repeat it was, so that its word or rule is still to come once more. */
+const notRepeated = (last: LastTask): LastTask =>
+  last.repeat
+    ? { ...last, repeated: last.repeated!.filter((id) => !last.wordIds.includes(id)) }
+    : last;
+
 /**
  * The task the Learner does now: the last one while it has no answer, else a new one of the step of
  * this second. When the time for tasks is over, the words and rules with a mistake come once more;
- * then there is no task. So the Learner always finishes the current task. Null when the session is
- * not this Learner's. When a word of the new task has no other one, `later` gets the writing of new
- * sentences, so the Learner does not wait for it.
+ * then there is no task. So the Learner always finishes the current task. But a picture task whose
+ * picture did not load, which `skipPictures` says, makes way for another one and counts for nothing.
+ * Null when the session is not this Learner's. When a word of the new task has no other one, `later`
+ * gets the writing of new sentences, so the Learner does not wait for it.
  */
 export async function nextTask(
   env: Env,
   userId: string,
   profileId: string,
   workoutId: string,
-  activeSeconds: number,
+  request: NextTaskRequest,
   later: (work: Promise<void>) => void,
 ): Promise<NextTask | null> {
+  const { activeSeconds, skipPictures = false } = request;
   const d = drizzle(env.DB);
   const row = await ownWorkout(d, userId, profileId, workoutId);
   if (!row) return null;
   const seconds = Math.max(row.activeSeconds, activeSeconds);
   const saveTime = () =>
     d.update(workout).set({ activeSeconds: seconds }).where(eq(workout.id, row.id));
-  const last = row.task ? storedTask(row.task) : undefined;
+  let last = row.task ? storedTask(row.task) : undefined;
   if (last && !last.verdict) {
-    await saveTime();
-    return { task: last.task };
+    if (!skipPictures || last.task.kind !== "picture") {
+      await saveTime();
+      return { task: await asGiven(env, last) };
+    }
+    last = notRepeated(last);
   }
   const rows = await d
     .select({
@@ -664,7 +717,7 @@ export async function nextTask(
     .where(eq(workoutAnswer.workoutId, row.id))
     .orderBy(workoutAnswer.taskNo);
   const asked = rows.map((a) => ({ ...a, exercise: a.exercise as Exercise }));
-  const turn: Turn = { env, d, session: row, asked, last };
+  const turn: Turn = { env, d, session: row, asked, last, skipPictures };
   const rules = await profileRules(d, row.profileId);
   const hasWords = (await dictionaryWords(d, row.profileId)).length > 0;
   const step = stepAt(row.minutes, seconds, { words: hasWords, rules: rules.length > 0 });
@@ -698,9 +751,9 @@ export async function nextTask(
     .where(and(eq(workout.id, row.id), eq(workout.taskNo, row.taskNo)))
     .returning({ id: workout.id });
   // Another request gave a task first: that one is the current task.
-  if (taken.length === 0) return nextTask(env, userId, profileId, workoutId, activeSeconds, later);
+  if (taken.length === 0) return nextTask(env, userId, profileId, workoutId, request, later);
   if (lacking.length > 0) later(writeSentences(env, row.id, row.language, lacking));
-  return { task: task.task };
+  return { task: await asGiven(env, task) };
 }
 
 /**
@@ -735,16 +788,18 @@ export async function getHint(
   return { lines: hint(last, words, row.language, sentences, help) };
 }
 
+/** «Выберите картинку»: the id of the picture of the word the task asks about. */
+const rightPicture = ({ pictures, wordIds }: BuiltTask) =>
+  pictures!.find((p) => p.wordId === wordIds[0])!.id;
+
 /** For each word of the task, or for its rule, whether the answer is right. */
-function check(
-  { task, right, accept = [], rule }: BuiltTask,
-  answer: AnswerRequest,
-  language: string,
-): boolean[] {
+function check(built: BuiltTask, answer: AnswerRequest, language: string): boolean[] {
+  const { task, right, accept = [], rule } = built;
   if (task.kind === "sort") return [right.every((group, i) => answer.groups?.[i] === group)];
   if (task.kind === "error") return [answer.wrongWord === rule!.wrong];
   if (task.kind === "pairs") return right.map((t, i) => answer.pairs?.[i] === t);
   if (task.kind === "choice") return [answer.choice === right[0]];
+  if (task.kind === "picture") return [answer.choice === rightPicture(built)];
   if (task.kind === "trueFalse") return [answer.isTrue === (task.translation === right[0])];
   const given = plain((task.kind === "gap" ? answer.choice : answer.text) ?? "", language);
   return [accept.some((text) => plain(text, language) === given)];
@@ -863,7 +918,11 @@ export async function answerTask(
   const days = new Set(answers.map((a) => daysUntil(today, a.progress.dueAt)));
   const verdict: AnswerVerdict = {
     correct,
-    rightAnswers: last.shown.map((word, i) => ({ word, translation: last.right[i]! })),
+    rightAnswers: last.shown.map((word, i) => ({
+      word,
+      translation: last.right[i]!,
+      ...(last.task.kind === "picture" && { picture: rightPicture(last) }),
+    })),
     ...(!correct && {
       explanation: explanation(last, answer, await dictionaryWords(d, profileId), row.language),
       again: !last.repeat,

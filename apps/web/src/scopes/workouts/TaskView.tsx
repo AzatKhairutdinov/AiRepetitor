@@ -1,6 +1,6 @@
-// One task of a session and the check of its answer. «Выбор перевода», «Найди пары» and «Верно или
-// нет» are here, the tasks where the Learner builds or writes the word are in BuildTasks.tsx and the
-// tasks about rules are in RuleTasks.tsx.
+// One task of a session and the check of its answer. «Выбор перевода», «Найди пары», «Верно или нет»
+// and «Выберите картинку» are here, the tasks where the Learner builds or writes the word are in
+// BuildTasks.tsx and the tasks about rules are in RuleTasks.tsx.
 import { useState } from "react";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
@@ -10,6 +10,7 @@ import type {
   AnswerVerdict,
   ChoiceTask,
   PairsTask,
+  PictureTask,
   TrueFalseTask,
   WorkoutTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
@@ -22,6 +23,7 @@ const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
   choice: "Выберите перевод",
   pairs: "Найдите пары",
   trueFalse: "Верно или нет?",
+  picture: "Выберите картинку",
   letters: "Соберите слово из букв",
   gap: "Вставьте слово",
   sentence: "Соберите предложение",
@@ -55,6 +57,41 @@ function Choice({ task, sent, verdict, script, onAnswer }: TaskProps<ChoiceTask>
               />
             ))}
           </div>
+        ))}
+      </div>
+    </Stage>
+  );
+}
+
+function Picture({ task, sent, verdict, script, onAnswer, onBroken }: TaskProps<PictureTask>) {
+  return (
+    <Stage>
+      <Text variant="question" className="text-center wrap-break-word">
+        {script(task.word)}
+      </Text>
+      {/* Two pictures in a row. */}
+      <div className="mx-auto grid w-full max-w-sm grid-cols-2 gap-3">
+        {task.pictures.map(({ id, url }, i) => (
+          <Option
+            key={id}
+            // The name says nothing about what the picture shows.
+            label={`Вариант ${i + 1}`}
+            picture={
+              <span className="block w-full rounded-xl bg-picture-card p-2">
+                <img
+                  src={url}
+                  alt=""
+                  className="block aspect-square w-full object-contain"
+                  onError={onBroken}
+                />
+              </span>
+            }
+            chosen={sent?.choice === id}
+            right={verdict?.rightAnswers[0]?.picture === id}
+            locked={sent !== undefined}
+            verdict={verdict}
+            onPick={() => onAnswer({ choice: id })}
+          />
         ))}
       </div>
     </Stage>
@@ -148,6 +185,7 @@ export function TaskView(props: TaskProps) {
       {task.kind === "choice" && <Choice {...props} task={task} />}
       {task.kind === "trueFalse" && <TrueFalse {...props} task={task} />}
       {task.kind === "pairs" && <Pairs {...props} task={task} />}
+      {task.kind === "picture" && <Picture {...props} task={task} />}
       {task.kind === "letters" && <Letters {...props} task={task} />}
       {task.kind === "gap" && <Gap {...props} task={task} />}
       {task.kind === "sentence" && <Sentence {...props} task={task} />}
@@ -157,7 +195,7 @@ export function TaskView(props: TaskProps) {
       {task.kind === "error" && <FindError {...props} task={task} />}
       {task.kind === "change" && <Change {...props} task={task} />}
       {/* The other tasks put these rows beside their «Проверить». */}
-      {["choice", "trueFalse", "pairs", "gap", "sort", "error"].includes(task.kind) &&
+      {["choice", "trueFalse", "pairs", "picture", "gap", "sort", "error"].includes(task.kind) &&
         !props.sent && <Actions hint={props.hint} help={props.help} />}
     </>
   );

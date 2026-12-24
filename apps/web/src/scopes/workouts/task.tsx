@@ -25,6 +25,8 @@ export interface TaskProps<T extends WorkoutTask = WorkoutTask> {
   hint?: React.ReactNode;
   /** «Показать подсказку», then «Показать ответ». */
   help?: React.ReactNode;
+  /** A picture of the task did not load. */
+  onBroken?: () => void;
 }
 
 /** The box of a hint and of a verdict, so that their headings have one size. */
@@ -108,6 +110,7 @@ export function Stage({ children }: { children: React.ReactNode }) {
 /** One of the answers of a task. A tap gives the answer at once. */
 export function Option({
   label,
+  picture,
   chosen,
   right,
   locked,
@@ -115,6 +118,8 @@ export function Option({
   onPick,
 }: {
   label: string;
+  /** Shown instead of the label, which then only names the answer. */
+  picture?: React.ReactNode;
   chosen: boolean;
   /** The check said that this answer is the right one. */
   right?: boolean;
@@ -126,8 +131,9 @@ export function Option({
   return (
     <Button
       type="button"
-      size="choice"
+      size={picture ? "picture" : "choice"}
       variant={right ? "default" : chosen ? chosenClass(verdict) : "secondary"}
+      aria-label={picture ? label : undefined}
       aria-pressed={chosen}
       aria-disabled={locked}
       onClick={() => {
@@ -135,7 +141,7 @@ export function Option({
       }}
     >
       {/* A long word without a space breaks only in a box that may shrink. */}
-      <span className="min-w-0">{label}</span>
+      {picture ?? <span className="min-w-0">{label}</span>}
     </Button>
   );
 }

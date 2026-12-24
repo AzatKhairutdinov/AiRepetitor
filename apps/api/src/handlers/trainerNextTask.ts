@@ -25,7 +25,7 @@ export const trainerNextTaskHandlers = factory.createHandlers(
     const userId = await currentUserId(c);
     if (!userId) return unauthorized(c);
     const { profileId, workoutId } = c.req.valid("param");
-    const { activeSeconds } = c.req.valid("json");
+    const request = c.req.valid("json");
     const later = (work: Promise<void>) => {
       try {
         c.executionCtx.waitUntil(work);
@@ -33,7 +33,7 @@ export const trainerNextTaskHandlers = factory.createHandlers(
         // Without an execution context (Node tests) the promise runs on its own.
       }
     };
-    const next = await nextTask(c.env, userId, profileId, workoutId, activeSeconds, later);
+    const next = await nextTask(c.env, userId, profileId, workoutId, request, later);
     if (!next) return c.json({ message: "Занятие не найдено" }, 404);
     return c.json(next, 200);
   },

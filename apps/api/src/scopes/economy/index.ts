@@ -8,4 +8,4 @@ export {
   sessionPays,
   settleSessionCall,
 } from "./costs.ts";
-export { costMicroUsd, usageCostMicroUsd } from "./prices.ts";
+export { costMicroUsd, pictureCostMicroUsd, usageCostMicroUsd } from "./prices.ts";
