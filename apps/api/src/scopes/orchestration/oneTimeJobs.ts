@@ -3,7 +3,7 @@
 import type { Env } from "../../shared/env.ts";
 import { hasOldLessons } from "../digest/index.ts";
 import { hasOldVocabulary, hasUncleanedWords } from "../textbook/index.ts";
-import { hasWordsWithoutHelp } from "../workouts/index.ts";
+import { hasPicturesToDraw, hasWordsWithoutHelp } from "../workouts/index.ts";
 import { runStatusEnded } from "./runs.ts";
 import { throttledLook } from "./throttle.ts";
 
@@ -26,7 +26,8 @@ async function startOneTimeJobs(env: Env): Promise<void> {
     (await hasOldLessons(env)) ||
     (await hasOldVocabulary(env)) ||
     (await hasUncleanedWords(env)) ||
-    (await hasWordsWithoutHelp(env));
+    (await hasWordsWithoutHelp(env)) ||
+    (await hasPicturesToDraw(env));
   if (!work) return;
   lastRun = await env.ONE_TIME_JOBS.create();
 }

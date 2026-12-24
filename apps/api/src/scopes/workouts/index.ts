@@ -8,3 +8,4 @@ export {
   startWorkout,
 } from "./workouts.ts";
 export { forgetHelpStatements, hasWordsWithoutHelp, writeWordHelp } from "./wordHelp.ts";
+export { drawWordPictures, hasPicturesToDraw } from "./pictures.ts";

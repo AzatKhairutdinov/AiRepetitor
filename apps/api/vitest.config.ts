@@ -25,6 +25,7 @@ export default defineConfig(async () => {
         "src/scopes/playbook/playbook.test.ts",
         "src/scopes/workouts/workouts.test.ts",
         "src/scopes/workouts/wordHelp.test.ts",
+        "src/scopes/workouts/pictures.test.ts",
       ],
       setupFiles: ["src/test-setup.ts"],
     },

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { costMicroUsd, usageCostMicroUsd } from "./index.ts";
+import { costMicroUsd, pictureCostMicroUsd, usageCostMicroUsd } from "./index.ts";
 
 describe("costMicroUsd", () => {
   it("prices Qwen3.6-27B at $0.32 in and $3.20 out per million tokens", () => {
@@ -16,6 +16,19 @@ describe("costMicroUsd", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(costMicroUsd("vendor/unknown", 1000, 500)).toBe(0);
     expect(warn).toHaveBeenCalledWith("No token price for model", "vendor/unknown");
+    warn.mockRestore();
+  });
+});
+
+describe("pictureCostMicroUsd", () => {
+  it("prices one picture of p-image-2 at $0.001", () => {
+    expect(pictureCostMicroUsd("PrunaAI/p-image-2")).toBe(1000);
+  });
+
+  it("costs 0 and warns for a model it does not know", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(pictureCostMicroUsd("vendor/unknown")).toBe(0);
+    expect(warn).toHaveBeenCalledWith("No picture price for model", "vendor/unknown");
     warn.mockRestore();
   });
 });

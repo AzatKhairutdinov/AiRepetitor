@@ -1,5 +1,6 @@
 // One OpenAI-compatible Chat Completions client for every model. Only the common minimum:
-// messages, temperature, max_tokens, response_format json_object or a strict json_schema.
+// messages (with a picture, for a model that reads one), temperature, max_tokens, response_format
+// json_object or a strict json_schema.
 
 export interface ModelConfig {
   baseUrl: string;
@@ -10,7 +11,20 @@ export interface ModelConfig {
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
+  /** A picture sent beside the text, as a data URL. */
+  image?: string;
 }
+
+/** The message as the Chat Completions API takes it: with a picture, its content is in parts. */
+const wireMessage = ({ role, content, image }: ChatMessage) => ({
+  role,
+  content: image
+    ? [
+        { type: "text", text: content },
+        { type: "image_url", image_url: { url: image } },
+      ]
+    : content,
+});
 
 export interface ChatResult {
   text: string;
@@ -80,7 +94,7 @@ async function attemptOnce(
       },
       body: JSON.stringify({
         model: config.model,
-        messages,
+        messages: messages.map(wireMessage),
         temperature: options.temperature ?? 0.2,
         ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
         ...responseFormat(options.json),
