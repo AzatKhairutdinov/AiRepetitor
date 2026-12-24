@@ -401,6 +401,8 @@ export interface DictionaryWord {
 export interface DictionaryTopic {
   id: string;
   title: string;
+  /** True for «Разобрать»: its words still wait for a Topic. */
+  unsorted?: boolean;
   words: DictionaryWord[];
 }
 
@@ -1194,8 +1196,8 @@ export interface TextbookCreateTopic {
  * A word of the Digest for the Dictionary.
  */
 export interface TextbookDictionaryWord {
-  /** The title of a Topic of the Dictionary: a known one, or a new one. */
-  topic: string;
+  /** A fixed Topic of the Dictionary, by its title. None when the Tutor is not sure. */
+  topic?: string;
   word: TargetText;
   translation: string;
   article?: TargetText;

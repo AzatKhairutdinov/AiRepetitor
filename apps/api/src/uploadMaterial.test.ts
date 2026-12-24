@@ -3277,17 +3277,20 @@ describe("Словарь", () => {
     example: null,
     ...fields,
   });
-  const home = (fields: Record<string, string>) => word({ topic: "Дом", ...fields });
-  const talk = (fields: Record<string, string>) => word({ topic: "Общение", ...fields });
+  const home = (fields: Record<string, string>) => word({ topic: "Дом и быт", ...fields });
+  const talk = (fields: Record<string, string>) => word({ topic: "Мысли и речь", ...fields });
   const dictionaryOf = (learner: Learner, profileId: string) =>
     learner.json(`/profiles/${profileId}/dictionary`);
   /** The Dictionary without the ids. */
   const topicsOf = async (learner: Learner, profileId: string) =>
     (
       (await dictionaryOf(learner, profileId)) as {
-        topics: { title: string; words: object[] }[];
+        topics: { title: string; words: { word: string }[] }[];
       }
     ).topics.map((t) => ({ title: t.title, words: t.words.map((w) => ({ ...w, id: undefined })) }));
+  /** The Topics with the words in each. */
+  const namesOf = async (learner: Learner, profileId: string) =>
+    (await topicsOf(learner, profileId)).map((t) => [t.title, t.words.map((w) => w.word)]);
 
   const firstWords = edit({
     dictionaryWords: [
@@ -3304,7 +3307,7 @@ describe("Словарь", () => {
         preposition: "con",
         example: "Hablé con Ana",
       }),
-      word({ topic: "дом", word: "silla", article: "la", translation: "стул" }),
+      home({ word: "silla", article: "la", translation: "стул" }),
     ],
   });
 
@@ -3316,8 +3319,8 @@ describe("Словарь", () => {
     const first = await upload(learner, profileId, ["one.txt"]);
     await work();
     expect(await topicsOf(learner, profileId)).toEqual([
-      { title: "Дом", words: [{ word: "mesa", article: "la", translation: "стол" }] },
-      { title: "Общение", words: [{ word: "hablar", translation: "говорить" }] },
+      { title: "Мысли и речь", words: [{ word: "hablar", translation: "говорить" }] },
+      { title: "Дом и быт", words: [{ word: "mesa", article: "la", translation: "стол" }] },
     ]);
 
     models.queued.textbookEdit = [secondWords];
@@ -3327,8 +3330,6 @@ describe("Словарь", () => {
     ];
     const second = await upload(learner, profileId, ["two.txt"]);
     await work();
-    const request = models.requests.filter((r) => r.role === "textbookEdit").at(-1)!;
-    expect(request.user).toContain("# Словарь: Темы\n\n- «Дом»\n- «Общение»");
     const hablar = {
       word: "hablar",
       translation: "говорить",
@@ -3337,8 +3338,8 @@ describe("Словарь", () => {
     };
     const mesa = { word: "mesa", article: "la", translation: "стол; таблица" };
     expect(await topicsOf(learner, profileId)).toEqual([
-      { title: "Дом", words: [mesa, { word: "silla", article: "la", translation: "стул" }] },
-      { title: "Общение", words: [hablar] },
+      { title: "Мысли и речь", words: [hablar] },
+      { title: "Дом и быт", words: [mesa, { word: "silla", article: "la", translation: "стул" }] },
     ]);
     // Only what the Learner reads: no lesson.
     const dictionary = await dictionaryOf(learner, profileId);
@@ -3347,12 +3348,96 @@ describe("Словарь", () => {
 
     expect((await learner.call(`/materials/${second}`, { method: "DELETE" })).status).toBe(204);
     expect(await topicsOf(learner, profileId)).toEqual([
-      { title: "Дом", words: [mesa] },
-      { title: "Общение", words: [hablar] },
+      { title: "Мысли и речь", words: [hablar] },
+      { title: "Дом и быт", words: [mesa] },
     ]);
 
     expect((await learner.call(`/materials/${first}`, { method: "DELETE" })).status).toBe(204);
     expect(await dictionaryOf(learner, profileId)).toEqual({ topics: [] });
+  });
+
+  /** An edit with these words, each with the Topic the Tutor names. */
+  const lesson = (...words: [word: string, topic: string][]) =>
+    edit({
+      dictionaryWords: words.map(([w, topic]) => word({ word: w, topic, translation: "перевод" })),
+    });
+
+  it("shows «Разобрать», the general Topics and those of life, in the order of the list", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [
+      lesson(
+        ["lluvia", "Природа и погода"],
+        ["mano", "Тело и внешность"],
+        ["entre", "Место и движение"],
+        // A name outside the list, and no name.
+        ["silla", "Мебель"],
+        ["banco", ""],
+      ),
+    ];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+
+    expect(await namesOf(learner, profileId)).toEqual([
+      ["Разобрать", ["banco", "silla"]],
+      ["Место и движение", ["entre"]],
+      ["Тело и внешность", ["mano"]],
+      ["Природа и погода", ["lluvia"]],
+    ]);
+    const { topics } = (await dictionaryOf(learner, profileId)) as {
+      topics: { unsorted?: boolean }[];
+    };
+    expect(topics.map((t) => t.unsorted)).toEqual([true, undefined, undefined, undefined]);
+  });
+
+  it("moves a word out of «Разобрать» when a later lesson names its Topic, and no other", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [lesson(["mesa", "Дом и быт"], ["banco", ""], ["sobre", ""])];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+    models.queued.textbookEdit = [
+      lesson(["mesa", "Еда и кухня"], ["banco", "Город и услуги"], ["sobre", ""]),
+    ];
+    await upload(learner, profileId, ["two.txt"]);
+    await work();
+
+    expect(await namesOf(learner, profileId)).toEqual([
+      ["Разобрать", ["sobre"]],
+      ["Дом и быт", ["mesa"]],
+      ["Город и услуги", ["banco"]],
+    ]);
+  });
+
+  it("shows old Topics after the fixed ones, and one title once", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [lesson(["mesa", "Дом и быт"])];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+    const topic = (id: string, title: string, position: number) =>
+      plainDb
+        .prepare(
+          "INSERT INTO dictionary_topic (id, profile_id, title, position) VALUES (?1, ?2, ?3, ?4)",
+        )
+        .bind(`${profileId}-${id}`, profileId, title, position);
+    const oldWord = (id: string, text: string) =>
+      plainDb
+        .prepare(
+          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation) VALUES (?1, ?2, ?3, ?4, ?4, 'перевод')",
+        )
+        .bind(`${profileId}-w${id}`, profileId, `${profileId}-${id}`, text);
+    await plainDb.batch([
+      topic("furniture", "Мебель", 1),
+      oldWord("furniture", "silla"),
+      topic("home", "Дом и быт", 2),
+      oldWord("home", "manta"),
+    ]);
+
+    expect(await namesOf(learner, profileId)).toEqual([
+      ["Дом и быт", ["manta", "mesa"]],
+      ["Мебель", ["silla"]],
+    ]);
   });
 
   const toaster = home({
@@ -3374,7 +3459,7 @@ describe("Словарь", () => {
     // The example is not in the Digest: with it, the Code Checks would send the edit back.
     expect(models.calls).not.toContain("textbookRevise");
     expect(await topicsOf(learner, profileId)).toEqual([
-      { title: "Дом", words: [{ word: "tostadora", translation: "тостер" }] },
+      { title: "Дом и быт", words: [{ word: "tostadora", translation: "тостер" }] },
     ]);
   });
 
@@ -3388,7 +3473,7 @@ describe("Словарь", () => {
     await applyEditStep(env, materialId, { round: 0, edit: saved }, [], "late");
 
     expect(await topicsOf(learner, profileId)).toEqual([
-      { title: "Дом", words: [{ word: "tostadora", translation: "тостер" }] },
+      { title: "Дом и быт", words: [{ word: "tostadora", translation: "тостер" }] },
     ]);
   });
 
@@ -3410,7 +3495,7 @@ describe("Словарь", () => {
     expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
     expect(await topicsOf(learner, profileId)).toEqual([
       {
-        title: "Общение",
+        title: "Мысли и речь",
         words: [
           { word: "además", translation: "кроме того" },
           { word: "pregunta", article: "la", translation: "вопрос" },
@@ -3723,7 +3808,7 @@ describe("Словарь", () => {
     /** The Dictionary of `savedWords` after the job. */
     const cleaned = [
       {
-        title: "Дом",
+        title: "Дом и быт",
         words: [
           { word: "disfrutar", translation: "наслаждаться", preposition: "de", example: SUN },
           { word: "mesa", article: "la", translation: "стол", example: "La mesa es mía." },
@@ -3799,7 +3884,7 @@ describe("Словарь", () => {
       await clean();
       expect(await hasUncleanedWords(env)).toBe(false);
       expect(await topicsOf(learner, profileId)).toContainEqual({
-        title: "Дом",
+        title: "Дом и быт",
         words: expect.arrayContaining([
           {
             word: "traer",

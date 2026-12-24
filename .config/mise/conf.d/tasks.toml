@@ -223,3 +223,7 @@ run = "docker compose -f deploy/compose.yaml logs -f --tail 100"
 description = "Manual, paid: measure the current Methodologist and its variants on the reference set, with the rules of the local D1 file: --revision <N> or --edition <hash> (needs DEEPINFRA_API_KEY in apps/api/.dev.vars)"
 env = { PROMPTFOO_CONFIG_DIR = ".reports/promptfoo", PROMPTFOO_DISABLE_TELEMETRY = "1", PROMPTFOO_DISABLE_UPDATE = "1" }
 run = "node evals/methodologist/eval.ts"
+
+[tasks."eval:dictionary-topics"]
+description = "Manual, paid: send the word set of «Словарь» to the Tutor and list each word with a Topic that is not accepted (needs DEEPINFRA_API_KEY in apps/api/.dev.vars)"
+run = "node evals/dictionary-topics/run.ts"

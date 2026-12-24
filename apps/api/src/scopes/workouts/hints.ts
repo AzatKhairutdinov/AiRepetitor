@@ -26,7 +26,9 @@ const inSentence = (sentence: string): Note => ({
   target: sentence,
 });
 
-const fromTopic = ({ topic }: Word): Note => ({ text: `Это слово из темы «${topic}».` });
+/** The topic of a word as a line; a word in «Разобрать» has none. */
+const fromTopic = ({ topic }: Word): Note[] =>
+  topic ? [{ text: `Это слово из темы «${topic}».` }] : [];
 
 /** A description as a line: the screen keeps its Russian closed. */
 const described = ({ text, translation }: Description, lead = ""): Note => ({
@@ -62,16 +64,16 @@ function blanked(text: string, word: string): string {
 }
 
 /**
- * A hint that does not name the word: a sentence with a blank in its place, else its topic. The
- * sentence is the example of the word or one of `sentences`, never `onScreen`, the one the task
- * shows. A sentence that keeps a word with the same beginning is not shown.
+ * A hint that does not name the word: a sentence with a blank in its place, else its topic if it
+ * has one. The sentence is the example of the word or one of `sentences`, never `onScreen`, the one
+ * the task shows. A sentence that keeps a word with the same beginning is not shown.
  */
 function byMeaning(
   word: Word,
   sentences: readonly Sentence[],
   language: string,
   onScreen?: string,
-): Note {
+): Note[] {
   const taken = onScreen && plain(onScreen, language);
   const found = [word.example, ...sentences.map((s) => s.sentence)]
     .flatMap((text) =>
@@ -80,30 +82,45 @@ function byMeaning(
         : [],
     )
     .find((text) => !sharesBeginning(text, word.bare, language));
-  return found ? inSentence(found) : fromTopic(word);
+  return found ? [inSentence(found)] : fromTopic(word);
 }
+
+const NO_HINT: Note = { text: "Для этого задания подсказки нет. Можно открыть ответ." };
 
 /**
  * The hint of a task. `words` are the words of the Dictionary, `sentences` the stored ones of the
  * first word of the task, `help` what is written ahead about the words of the task.
  */
 export function hint(
-  { task, wordIds, shown, accept = [], rule }: BuiltTask,
+  built: BuiltTask,
   words: readonly Word[],
   language: string,
   sentences: readonly Sentence[],
   help: ReadonlyMap<string, WordHelp>,
 ): Note[] {
+  const { wordIds, rule } = built;
   if (rule) return [{ text: rule.hint }];
   const word = words.find((w) => w.id === wordIds[0]);
   // A deleted Material can take the word away while its task is on the screen.
-  if (!word) return [{ text: "Для этого задания подсказки нет. Можно открыть ответ." }];
+  if (!word) return [NO_HINT];
+  const lines = wordHint(word, built, language, sentences, help);
+  return lines.length > 0 ? lines : [NO_HINT];
+}
+
+/** The lines about one word; none when nothing is known that leads to it. */
+function wordHint(
+  word: Word,
+  { task, wordIds, shown, accept = [] }: BuiltTask,
+  language: string,
+  sentences: readonly Sentence[],
+  help: ReadonlyMap<string, WordHelp>,
+): Note[] {
   const { description, questions } = help.get(word.id) ?? {};
   // Each word of the sentence is a part of the answer, so the hint does not quote the sentence.
   if (task.kind === "sentence") {
     const question = questions?.get(shown[0]!);
     if (question) return [{ text: question }];
-    return [description ? described(description) : fromTopic(word)];
+    return description ? [described(description)] : fromTopic(word);
   }
   if (task.kind === "pairs") {
     // Any of the words can be the hard one, so the line does not name the word it describes.
@@ -112,12 +129,12 @@ export function hint(
   }
   // The word is on the screen, so its example can stand as it is.
   if (task.kind === "choice" || task.kind === "trueFalse" || task.kind === "picture")
-    return [word.example ? inSentence(word.example) : fromTopic(word)];
+    return word.example ? [inSentence(word.example)] : fromTopic(word);
   const onScreen = task.kind === "gap" ? `${task.before}${accept[0]}${task.after}` : undefined;
-  const line = description
-    ? described(description)
+  const lines = description
+    ? [described(description)]
     : byMeaning(word, sentences, language, onScreen);
-  return task.kind === "letters" || task.kind === "write" ? [line, ...grammar(word)] : [line];
+  return task.kind === "letters" || task.kind === "write" ? [...lines, ...grammar(word)] : lines;
 }
 
 /** «„простыня“ — это la sábana»: what the text the Learner gave means. */

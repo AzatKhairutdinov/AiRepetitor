@@ -4,7 +4,8 @@ import { digestText, proveReview, readReview } from "../digest/index.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { wordViolations } from "./dictionary.ts";
 import { EDIT_KINDS, type EditReviewInput, editReviewMessages } from "./index.ts";
-import { buildView, editRequest, editShape, editText, sectionTitles } from "./textbook.ts";
+import { buildView, editShape, editText, sectionTitles } from "./textbook.ts";
+import { FIXED_TOPICS } from "./topics.ts";
 import { cleanEdit } from "./wordFields.ts";
 
 const digest: Digest = { about: "Про времена.", map: [], blocks: [], mistakes: [], words: [] };
@@ -125,7 +126,6 @@ describe("proveReview with an edit", () => {
 describe("the Dictionary in the texts of an edit", () => {
   const view = buildView({ topics: [], entries: [], angles: [], links: [], sources: [] });
   const titles = sectionTitles(playbook);
-  const subject = { materialId: "m1", digest, previous: null };
 
   it("shows the Methodologist every field of a word", () => {
     const words = [
@@ -143,11 +143,24 @@ describe("the Dictionary in the texts of an edit", () => {
     );
   });
 
-  it("gives the Tutor the Topics of the Dictionary", () => {
-    const request = (dictionaryTopics: string[]) =>
-      editRequest(view, titles, { ...subject, dictionaryTopics }, []);
-    expect(request(["Дом"])).toContain("# Словарь: Темы\n\n- «Дом»");
-    expect(request([])).toContain("# Словарь: Темы\n\nТем пока нет.");
+  it("names every fixed Topic in the Tutor's instructions", () => {
+    const instructions = playbook.file("content/tutor/textbook.md");
+    for (const { title } of FIXED_TOPICS) expect(instructions).toContain(`«${title}»`);
+  });
+
+  it("reads a Topic outside the list as none, and keeps the rest of the edit", () => {
+    const words = ["Дом и быт", "Мебель", null].map((topic) => ({
+      topic,
+      word: "mesa",
+      translation: "стол",
+    }));
+    const answer = editShape.read(JSON.stringify({ ...edit, dictionaryWords: words }));
+    if (!answer.ok) throw new Error(answer.errors.join("; "));
+    expect(answer.value.dictionaryWords.map((w) => w.topic)).toEqual([
+      "Дом и быт",
+      undefined,
+      undefined,
+    ]);
   });
 });
 
@@ -158,7 +171,7 @@ describe("the words of the Tutor's answer", () => {
         ...edit,
         dictionaryWords: [
           {
-            topic: "Дом",
+            topic: "Дом и быт",
             word: "tostadora",
             partOfSpeech: "noun",
             translation: "тостер",
@@ -173,7 +186,7 @@ describe("the words of the Tutor's answer", () => {
     const cleaned = cleanEdit(answer.value, "es", digest);
 
     expect(cleaned.dictionaryWords).toEqual([
-      { topic: "Дом", word: "tostadora", translation: "тостер" },
+      { topic: "Дом и быт", word: "tostadora", translation: "тостер" },
     ]);
     expect(wordViolations(answer.value, digest)).toHaveLength(1);
     expect(wordViolations(cleaned, digest)).toEqual([]);

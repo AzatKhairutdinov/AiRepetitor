@@ -8,8 +8,11 @@ export {
   reviseEdit,
   trimEditStep,
   writeEdit,
+  writePrompt,
 } from "./edit.ts";
 export {
+  bareWord,
+  chosenTopic,
   cleanSavedWords,
   convertOldVocabulary,
   exampleTranslations,
@@ -21,6 +24,7 @@ export {
   type TextbookRule,
   buildView,
   checkEdit,
+  editShape,
   editText,
   forgetMaterialStatements,
   getTextbook,
@@ -29,3 +33,4 @@ export {
   storedEdit,
   textbookRules,
 } from "./textbook.ts";
+export { FIXED_TOPICS, UNSORTED_TOPIC } from "./topics.ts";

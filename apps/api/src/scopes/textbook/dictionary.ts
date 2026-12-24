@@ -35,6 +35,7 @@ import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import type { Env } from "../../shared/env.ts";
 import { structured, words } from "../../shared/structured.ts";
+import { FIXED_TOPICS, UNSORTED_TOPIC } from "./topics.ts";
 import { cleanWord, modelWordSchema } from "./wordFields.ts";
 
 /**
@@ -120,9 +121,35 @@ export interface DictionaryRows {
   words: (typeof dictionaryWord.$inferSelect)[];
 }
 
+/** The place of a Topic on the screen: «Разобрать», the fixed Topics, then the older ones. */
+function place({ key }: DictionaryRows["topics"][number]): number {
+  if (key === UNSORTED_TOPIC.key) return -1;
+  const at = FIXED_TOPICS.findIndex((t) => t.key === key);
+  return at < 0 ? FIXED_TOPICS.length : at;
+}
+
 /**
- * The Learner's Dictionary: Topics in the order they were made, their words in alphabetical order.
- * Which Materials gave a word is not part of it. Null when the Profile is not this Learner's.
+ * The Topics as the Learner sees them: by their place, older ones in the order they were made. Two
+ * stored Topics with one title are one.
+ */
+function shownTopics(topics: DictionaryRows["topics"]) {
+  const shown = new Map<string, { id: string; title: string; unsorted?: true; rows: string[] }>();
+  for (const t of topics.toSorted((a, b) => place(a) - place(b))) {
+    const one = shown.get(titleKey(t.title)) ?? {
+      id: t.id,
+      title: t.title,
+      ...(t.key === UNSORTED_TOPIC.key ? { unsorted: true as const } : {}),
+      rows: [],
+    };
+    one.rows.push(t.id);
+    shown.set(titleKey(t.title), one);
+  }
+  return [...shown.values()];
+}
+
+/**
+ * The Learner's Dictionary: its Topics, their words in alphabetical order. Which Materials gave a
+ * word is not part of it. Null when the Profile is not this Learner's.
  */
 export async function getDictionary(
   env: Env,
@@ -139,12 +166,11 @@ export async function getDictionary(
   // By the rules of the learned language. SQLite compares character codes: «árbol» after «zapato».
   const alphabet = new Intl.Collator(owned.language);
   return {
-    topics: topics
-      .map((t) => ({
-        id: t.id,
-        title: t.title,
+    topics: shownTopics(topics)
+      .map(({ rows: ids, ...topic }) => ({
+        ...topic,
         words: rows
-          .filter((w) => w.topicId === t.id)
+          .filter((w) => ids.includes(w.topicId))
           .sort((a, b) => alphabet.compare(a.wordKey, b.wordKey))
           .map((w) => ({
             id: w.id,
@@ -215,7 +241,6 @@ export function wordViolations(edit: TextbookEdit, digest: Digest): Violation[] 
     const add = (message: string, at = path) => v.push({ message, path: at });
     if (!word) add("В словах для Словаря есть пустое слово: впишите его или уберите запись.");
     if (!item.translation.trim()) add(`У слова ${name} нет перевода.`);
-    if (!item.topic.trim()) add(`У слова ${name} не названа тема.`);
     if (word && seen.has(folded(word)))
       add(`Слово ${name} названо для Словаря дважды: оставьте одну запись.`);
     seen.add(folded(word));
@@ -256,11 +281,12 @@ export function wordParts(edit: TextbookEdit): EditPart[] {
         ];
       };
       const { topic, word, translation } = w;
+      const under = topic ? `Тема «${topic}»` : "без темы";
       return [
         {
           path,
-          line: `- Тема «${topic}»: ${word} — ${translation}`,
-          values: [topic, word, translation, `${word} — ${translation}`],
+          line: `- ${under}: ${word} — ${translation}`,
+          values: [...(topic ? [topic] : []), word, translation, `${word} — ${translation}`],
           own: { dictionaryWords: [{ topic, word, translation }] },
         },
         ...field("article", "артикль", `${w.article} ${bare}`),
@@ -271,16 +297,33 @@ export function wordParts(edit: TextbookEdit): EditPart[] {
   ];
 }
 
+/** The Topic a new word goes into. */
+interface TopicChoice {
+  title: string;
+  /** None for a Topic that keeps the title of an old word Topic of the Textbook. */
+  key?: string;
+}
+
+/** The fixed Topic a model named; «Разобрать» for no name or another one. */
+export const chosenTopic = (name = ""): TopicChoice =>
+  FIXED_TOPICS.find((t) => titleKey(t.title) === titleKey(name)) ?? UNSORTED_TOPIC;
+
+/** What tells whether a stored Topic is the chosen one: its key, else its title. */
+const slot = ({ key, title }: { key?: string | null; title: string }) =>
+  key ?? `title:${titleKey(title)}`;
+
 /** A word for the Dictionary with the Materials that give it and their Digests. */
-type SourcedWord = TextbookDictionaryWord & {
+type SourcedWord = Omit<TextbookDictionaryWord, "topic"> & {
+  topic: TopicChoice;
   materialIds: readonly string[];
   digests: readonly Digest[];
 };
 
 /**
  * The statements that put words into the Dictionary, for one D1 batch with what brought them. A
- * known word keeps its Topic and gets what it lacks: a new translation, the article, the
- * preposition, the example. A Topic is made when a new word needs it.
+ * known word gets what it lacks: a new translation, the article, the preposition, the example. It
+ * keeps its Topic; only a word in «Разобрать» can get a fixed one. A Topic is made when a word needs
+ * it.
  */
 export function addWordStatements(
   d: DrizzleD1Database,
@@ -288,30 +331,39 @@ export function addWordStatements(
   added: readonly SourcedWord[],
   { profileId, language }: { profileId: string; language: LanguageCode },
 ) {
-  const topicIds = new Map(rows.topics.map((t) => [titleKey(t.title), t.id]));
+  const topicIds = new Map(rows.topics.map((t) => [slot(t), t.id]));
   let position = Math.max(-1, ...rows.topics.map((t) => t.position)) + 1;
   const known = new Map(rows.words.map((w) => [folded(w.wordKey), w]));
 
-  const statements = [];
+  const statements: BatchItem<"sqlite">[] = [];
+  const topicId = (topic: TopicChoice) => {
+    let id = topicIds.get(slot(topic));
+    if (!id) {
+      id = crypto.randomUUID();
+      topicIds.set(slot(topic), id);
+      statements.push(
+        d.insert(dictionaryTopic).values({
+          id,
+          profileId,
+          key: topic.key,
+          title: spaced(topic.title),
+          position: position++,
+        }),
+      );
+    }
+    return id;
+  };
   for (const sourced of added) {
     // Again here: an edit that a Workflow saved before the rules is not clean.
     const item = cleanWord(sourced, language, sourced.digests);
     const word = bareWord(item.word, item.article);
     const key = folded(word);
     const old = known.get(key);
-    let topicId = old?.topicId ?? topicIds.get(titleKey(item.topic));
-    if (!topicId) {
-      topicId = crypto.randomUUID();
-      topicIds.set(titleKey(item.topic), topicId);
-      statements.push(
-        d.insert(dictionaryTopic).values({
-          id: topicId,
-          profileId,
-          title: spaced(item.topic),
-          position: position++,
-        }),
-      );
-    }
+    const sorted =
+      !!old &&
+      old.topicId === topicIds.get(UNSORTED_TOPIC.key) &&
+      !!item.topic.key &&
+      item.topic.key !== UNSORTED_TOPIC.key;
     const filled = {
       translation: old
         ? joinTranslations(old.translation, item.translation)
@@ -323,12 +375,20 @@ export function addWordStatements(
     const row = {
       id: old?.id ?? crypto.randomUUID(),
       profileId,
-      topicId,
+      topicId: old && !sorted ? old.topicId : topicId(item.topic),
       word: old?.word ?? word,
       wordKey: key,
       ...filled,
     };
     known.set(key, row);
+    if (sorted)
+      statements.push(
+        d
+          .update(dictionaryWord)
+          .set({ topicId: row.topicId })
+          // Only while the word is still in «Разобрать».
+          .where(and(eq(dictionaryWord.id, old.id), eq(dictionaryWord.topicId, old.topicId))),
+      );
     statements.push(
       d
         .insert(dictionaryWord)
@@ -548,7 +608,8 @@ async function moveTopic(env: Env, topicId: string): Promise<void> {
   const added = moved.flatMap(({ example = "", ...word }) => {
     if (word.materialIds.length === 0) return [];
     const own = lessons.translations.has(phrase(example)) ? "" : example;
-    return [{ ...word, example: own, topic: topic.title }];
+    // The old title, with no key: these words are still to be put into the fixed Topics.
+    return [{ ...word, example: own, topic: { title: topic.title } }];
   });
   await d.batch([
     d.delete(textbookTopic).where(eq(textbookTopic.id, topicId)),
