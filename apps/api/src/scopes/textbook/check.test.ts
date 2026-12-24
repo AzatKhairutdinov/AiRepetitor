@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Digest, TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { checkEdit } from "./index.ts";
+import { cleanSheets } from "./sheet.ts";
 import { buildView } from "./textbook.ts";
 
 const checks = embeddedPlaybook().checks;
@@ -289,13 +290,29 @@ describe("checkEdit: the sheets", () => {
     position,
     ...parts,
   });
-  /** E1 and E2 are old sheets, E1 with a table and an angle of `m1`; E3 is a new one. */
+  const pairs = (...of: (typeof hay)[]) => ({
+    columns: ["Пример", "Перевод"],
+    rows: of.map((x) => [cell(x.target), cell(x.translation)]),
+  });
+  /**
+   * E1 and E2 are old sheets, E1 with a table and an angle of `m1`; E3 and E4 are new ones, E4
+   * with a `simple` table.
+   */
   const sheets = buildView({
     topics: [{ id: "topic-1", profileId: "p", section: "grammar", title: "Глаголы", position: 0 }],
     entries: [
       row("old-1", "Окончания", { tableJson: JSON.stringify(table("-é")) }, 0),
       row("old-2", "Артикли", {}, 1),
       row("new-1", "Hay и está", { viewJson: JSON.stringify(fork()) }, 2),
+      row(
+        "new-2",
+        "Где мебель",
+        {
+          viewJson: JSON.stringify({ kind: "simple", table: pairs(hay) }),
+          examples: JSON.stringify([hay]),
+        },
+        3,
+      ),
     ],
     angles: [
       {
@@ -353,6 +370,29 @@ describe("checkEdit: the sheets", () => {
     expect(update(fork([branches[0]!, added]))).toEqual([
       expect.stringContaining("пропали прежние строки или ветки: «está — La mesa está aquí.»"),
     ]);
+  });
+
+  it("keeps a simple table simple when a lesson adds a row with a long translation", () => {
+    const byWindow = {
+      target: "La mesa está junto a la ventana.",
+      translation: "Стол стоит здесь, у окна в большой комнате.",
+    };
+    const added = pairs(hay, byWindow);
+    for (const change of [
+      { view: { kind: "table" as const, table: added } },
+      { view: { kind: "simple" as const, table: added } },
+      { table: added },
+    ]) {
+      const cleaned = cleanSheets(
+        edit({ updateEntries: [{ entry: "E4", ...change }] }),
+        true,
+        sheets,
+      );
+      expect(cleaned.updateEntries).toEqual([
+        { entry: "E4", view: { kind: "simple", table: added } },
+      ]);
+      expect(checkEdit(sheets, cleaned, checks, "m1", digest)).toEqual([]);
+    }
   });
 
   it("lets an old sheet take only table rows and examples", () => {

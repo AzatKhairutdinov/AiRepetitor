@@ -6,7 +6,7 @@ A sheet of «Учебник» showed the rule as Russian paragraphs, with a tabl
 
 **A sheet with no view is old.** No stored flag and no data change: the absence of `view` says it. A change of an old sheet may add table rows and examples only. The Code Checks refuse a change of its rule text, a view, exceptions, a new table, a new Ракурс and a new «См. также» link. The same lesson may still replace or remove its own Ракурс.
 
-**A change of a new sheet keeps what it has.** It keeps every old table row, fork branch, other form of the view and exception. A sheet still has at most two examples, so a new branch carries its own example.
+**A change of a new sheet keeps what it has.** It keeps every old table row, fork branch, other form of the view and exception. A sheet still has at most two examples, so a new branch carries its own example. A `simple` table that gets a row stays `simple`: its cells are not captions, and the page does not list its examples again.
 
 **The instructions of the lesson decide.** As for «Конспект», only an edition with the check `maxCaptionWords` asks for views. A lesson of an older edition gets no view and no exceptions, and no sheet check.
 

@@ -170,6 +170,7 @@ const answeredEdit = (input: EditInput, answer: ModelEdit) =>
   cleanSheets(
     cleanEdit(answer, input.languageCode, input.digest),
     asksForViews(input.playbook.checks),
+    input.view,
   );
 
 /** «Правка Учебника»: the Tutor's operations on the Entries the new Digest touches. */

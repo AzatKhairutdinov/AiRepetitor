@@ -46,15 +46,32 @@ export const asBlock = ({ title, rule, view, table, examples }: SheetParts): Dig
 /** The parts of a new or changed Entry that a model answers for its sheet. */
 type SheetAnswer = Pick<Partial<SheetParts>, "view" | "table" | "exceptions">;
 
-function cleanSheet<T extends SheetAnswer>(part: T, views: boolean): T {
+/** `old` is the sheet that a change adds to. */
+function cleanSheet<T extends SheetAnswer>(
+  part: T,
+  views: boolean,
+  old?: Pick<SheetParts, "view" | "table">,
+): T {
   const { view, table, exceptions, ...rest } = part;
   const out = rest as T;
   if (table) out.table = table;
   if (!views) return out;
   if (exceptions?.length) out.exceptions = exceptions;
+  // A change of the table of a `simple` sheet keeps its kind: its cells are examples and forms,
+  // not captions, and the page does not list those examples again. With no table beside the old
+  // view, the `table` of a change is that of the view.
+  const addsToSimple =
+    old?.view?.kind === "simple" &&
+    (view ? view.kind === "table" || view.kind === "simple" : !old.table);
+  const rows = view?.table ?? table;
+  if (addsToSimple && rows) {
+    if (!view?.table) delete out.table;
+    out.view = { kind: "simple", table: rows };
+    return out;
+  }
   // Only code makes the short lines of a retelling.
   if (!view || view.kind === "lines") return out;
-  // Only code makes a `simple` table: one that a model writes is a table.
+  // Only code makes a `simple` table: one that a model writes for another sheet is a table.
   const written: RuleView = view.kind === "simple" ? { ...view, kind: "table" } : view;
   // The table of a table sheet is its view.
   if (written.kind === "table" && !written.table && table) {
@@ -68,10 +85,16 @@ function cleanSheet<T extends SheetAnswer>(part: T, views: boolean): T {
  * The edit with its sheets as the page draws them. Instructions that ask for no views get no view
  * and no exceptions, whatever the model answers.
  */
-export const cleanSheets = (edit: TextbookEdit, views: boolean): TextbookEdit => ({
+export const cleanSheets = (
+  edit: TextbookEdit,
+  views: boolean,
+  entries: Entries,
+): TextbookEdit => ({
   ...edit,
   createEntries: edit.createEntries.map((e) => cleanSheet(e, views)),
-  updateEntries: edit.updateEntries.map((u) => cleanSheet(u, views)),
+  updateEntries: edit.updateEntries.map((u) =>
+    cleanSheet(u, views, entries.entryByKey.get(u.entry)),
+  ),
 });
 
 const rowTexts = (table?: DigestTable) =>
