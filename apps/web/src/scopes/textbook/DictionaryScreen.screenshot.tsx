@@ -6,14 +6,24 @@ import { DICTIONARY, PROFILE } from "../../screenshot/fixtures.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { DictionaryScreen } from "./DictionaryScreen.tsx";
 
-const open = (dictionary: Dictionary = DICTIONARY, language: "es" | "sr" = "es") =>
+/** Draws the screen. The function it gives back puts a new answer of the Dictionary on it. */
+const open = (dictionary: Dictionary = DICTIONARY, language: "es" | "sr" = "es") => {
+  let answer: (next: Dictionary) => void = () => undefined;
+  const name = language === "es" ? "Испанский" : "Сербский";
   show(<DictionaryScreen />, {
     at: `/profiles/${PROFILE.id}/dictionary`,
     route: "/profiles/:profileId/dictionary",
-    inProfile: { profile: { ...PROFILE, language, name: "Язык" }, materials: [] },
-    seed: (put) => put(getProfilesGetDictionaryQueryKey(PROFILE.id), dictionary),
+    inProfile: { profile: { ...PROFILE, language, name }, materials: [] },
+    seed: (put) => {
+      answer = (next) => put(getProfilesGetDictionaryQueryKey(PROFILE.id), next);
+      answer(dictionary);
+    },
   });
+  return answer;
+};
 
+const heading = (name: string) => page.getByRole("heading", { level: 1, name });
+const button = (name: string) => page.getByRole("button", { name });
 const search = () => page.getByRole("combobox");
 const options = () => [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent);
 const letters = () =>
@@ -23,17 +33,25 @@ const marked = () => document.querySelector("li[aria-current]")?.textContent;
 
 it("shows «Словарь» with its Topics and the words under letter headings", async () => {
   open();
-  await expect.element(page.getByRole("heading", { name: "Словарь" })).toBeVisible();
+  await expect.element(heading("Все слова")).toBeVisible();
   await matchScreen("dictionary");
 });
 
-it("shows only the words of the chosen Topic, in alphabetical order", async () => {
+it("shows only the words of the chosen Topic, in alphabetical order, under its name", async () => {
   open();
-  await page.getByRole("button", { name: "Еда · 3" }).click();
-  await expect
-    .element(page.getByRole("button", { name: "Еда · 3" }))
-    .toHaveAttribute("aria-pressed", "true");
+  await button("Еда · 3").click();
+  await expect.element(button("Еда · 3")).toHaveAttribute("aria-pressed", "true");
+  await expect.element(heading("Еда")).toBeVisible();
   expect(letters()).toEqual(["A", "M", "Ñ"]);
+});
+
+it("shows all words when the chosen Topic becomes empty", async () => {
+  const answer = open();
+  await button("Еда · 3").click();
+  await expect.element(heading("Еда")).toBeVisible();
+  answer({ topics: DICTIONARY.topics.filter((t) => t.title !== "Еда") });
+  await expect.element(heading("Все слова")).toBeVisible();
+  await expect.element(button("Все · 6")).toHaveAttribute("aria-pressed", "true");
 });
 
 it("suggests words with their translations from the first letter", async () => {
@@ -48,16 +66,15 @@ it("marks the word chosen by the keys, among all words", async () => {
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
   onTestFinished(() => void scroll.mockRestore());
   open();
-  await page.getByRole("button", { name: "Дом и быт · 4" }).click();
+  await button("Дом и быт · 4").click();
   await search().fill("m");
   await userEvent.keyboard("{ArrowDown}{Enter}");
   await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
   expect(marked()).toContain("la manzana");
   expect(scroll.mock.contexts).toContain(document.querySelector("li[aria-current]"));
   await expect.element(search()).toHaveValue("manzana");
-  await expect
-    .element(page.getByRole("button", { name: "Все темы · 8" }))
-    .toHaveAttribute("aria-pressed", "true");
+  await expect.element(button("Все · 9")).toHaveAttribute("aria-pressed", "true");
+  await expect.element(heading("Все слова")).toBeVisible();
 });
 
 it("marks the word chosen by a click or a tap, and lets the keyboard of a phone go", async () => {
@@ -109,7 +126,7 @@ it("says that words will come after the first material", async () => {
 it("shows «Словарь» on a phone 360 px wide, with no sideways scroll", async () => {
   await page.viewport(360, 800);
   open();
-  await expect.element(page.getByRole("heading", { name: "Словарь" })).toBeVisible();
+  await expect.element(heading("Все слова")).toBeVisible();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
   await matchScreen("dictionary-phone", undefined, 360);
 });

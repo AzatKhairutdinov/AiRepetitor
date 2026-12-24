@@ -21,6 +21,11 @@ const buttonVariants = cva(
         link: "bg-transparent text-primary underline underline-offset-4 hover:no-underline",
         // Help on request, e.g. «Показать подсказку».
         marker: "bg-marker text-foreground hover:bg-marker/80",
+        // A choice on an ivory sheet, with its line only, e.g. a Topic of «Словарь».
+        line: "border-ivory-line bg-transparent text-foreground hover:bg-primary/12",
+        // The same for what still waits for its place, e.g. «Разобрать».
+        dashed:
+          "border-dashed border-marker-line bg-transparent text-foreground hover:bg-primary/12",
       },
       // Tailwind has no base reset here, so a button takes the font of the page by `[font:inherit]`.
       // It also wins over a text size and a weight, so a size with its own takes only the family.
@@ -29,8 +34,9 @@ const buttonVariants = cva(
         sm: "h-8 px-3 [font:inherit]",
         lg: "h-11 px-6 [font:inherit]",
         icon: "size-10 [font:inherit]",
-        // A choice with a name of any length: a long one wraps instead of pushing the page wide.
-        tag: "h-auto min-h-10 max-w-full shrink px-4 py-2 whitespace-normal wrap-break-word [font:inherit]",
+        // A choice with a name of any length: a long one wraps instead of pushing the page wide. On a
+        // phone it keeps one line, for a row that scrolls.
+        tag: "h-auto min-h-10 max-w-full shrink px-4 py-2 whitespace-normal wrap-break-word [font:inherit] max-sm:max-w-none max-sm:shrink-0 max-sm:whitespace-nowrap",
         // The action of a task or of its result.
         xl: "h-13 px-8 text-lg font-semibold [font-family:inherit]",
         // One of the answers of a task: a long one wraps.

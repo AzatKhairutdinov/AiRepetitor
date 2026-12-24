@@ -21,16 +21,27 @@ import {
 
 const rowId = (id: string) => `word-${id}`;
 
+/** The one ivory sheet of the page. */
+const sheetClass =
+  "box-border rounded-panel border border-ivory-line bg-ivory px-4 py-5 shadow-glass md:px-12 md:py-9";
+
+/** The buttons of the Topics. On a phone they are one row that scrolls to the edges of the sheet. */
+const topicsClass =
+  "mb-5 flex flex-wrap gap-2 max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:py-1";
+
 /**
- * «Словарь»: the words in one alphabetical list with letter headings, the Topics to filter by and
- * the search, which marks the word the Learner chooses.
+ * «Словарь» on one sheet: the search, which marks the word the Learner chooses, the Topics to filter
+ * by and the words in one alphabetical list with letter headings.
  */
 export function DictionaryView({
   dictionary,
   language,
+  languageName,
 }: {
   dictionary: Dictionary;
   language: LanguageCode;
+  /** The language in Russian, e.g. «Испанский». */
+  languageName: string;
 }) {
   const [script, setScript] = useSerbianScript();
   const serbian = language === "sr";
@@ -46,8 +57,10 @@ export function DictionaryView({
     () => alphabetical(dictionary, language, cyrillic),
     [dictionary, language, cyrillic],
   );
-  // A Topic that left the Dictionary filters nothing.
-  const topic = dictionary.topics.find((t) => t.id === topicId);
+  // A Topic with no words has no button. A chosen Topic that left the Dictionary or lost its last
+  // word filters nothing.
+  const topics = dictionary.topics.filter((t) => t.words.length > 0);
+  const topic = topics.find((t) => t.id === topicId);
   const groups = useMemo(
     () => byLetter(topic ? words.filter((w) => w.topicId === topic.id) : words, language, cyrillic),
     [words, topic, language, cyrillic],
@@ -68,20 +81,30 @@ export function DictionaryView({
   };
 
   const [first] = words;
+  // «Разобрать» comes first among the Topics of the answer, so it stands right after «Все».
   const tags = [
-    { id: undefined, title: "Все темы", count: words.length },
-    ...dictionary.topics.map((t) => ({ id: t.id, title: t.title, count: t.words.length })),
+    { id: undefined, title: "Все", count: words.length, unsorted: false },
+    ...topics.map((t) => ({
+      id: t.id,
+      title: t.title,
+      count: t.words.length,
+      unsorted: t.unsorted,
+    })),
   ];
 
   return (
-    <main aria-label="Словарь" className="flex w-full min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <Text as="h1" variant="title">
-          Словарь
-        </Text>
+    // On a phone the sheet is as wide as the top menu.
+    <main aria-label="Словарь" className={cn(sheetClass, "min-w-0 max-md:-mx-3")}>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0">
+          <Text variant="muted">Словарь · {languageName}</Text>
+          <Text as="h1" variant="sheetTitle" className="wrap-break-word">
+            {topic?.title ?? "Все слова"}
+          </Text>
+        </div>
         {first && (
           <Combobox
-            className="w-full md:w-105"
+            className="w-full md:w-95"
             label={`Поиск ${IN_LANGUAGE[language]} или по-русски`}
             placeholder={`Например, ${show(first.word)} или ${first.translation}`}
             value={query}
@@ -101,7 +124,7 @@ export function DictionaryView({
         <EmptyState title="Здесь появятся слова после первого материала." />
       ) : (
         <>
-          <div role="group" aria-label="Темы" className="flex flex-wrap gap-2">
+          <div role="group" aria-label="Темы" className={topicsClass}>
             {tags.map((tag) => {
               const on = tag.id === topic?.id;
               return (
@@ -109,7 +132,7 @@ export function DictionaryView({
                   key={tag.id ?? "all"}
                   type="button"
                   size="tag"
-                  variant={on ? "default" : "glass"}
+                  variant={on ? "default" : tag.unsorted ? "dashed" : "line"}
                   aria-pressed={on}
                   onClick={() => setTopicId(tag.id)}
                 >
@@ -118,7 +141,7 @@ export function DictionaryView({
               );
             })}
           </div>
-          <div className="box-border columns-1 gap-14 rounded-panel border border-ivory-line bg-ivory px-4 py-5 shadow-glass md:columns-2 md:px-12 md:py-8">
+          <div className="columns-1 gap-14 md:columns-2">
             {groups.map((group) => (
               <section key={group.letter}>
                 <Text

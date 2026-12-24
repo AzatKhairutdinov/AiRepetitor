@@ -259,6 +259,12 @@ export const TRAINER_START: TrainerStart = {
 export const DICTIONARY: Dictionary = {
   topics: [
     {
+      id: "dt0",
+      title: "Разобрать",
+      unsorted: true,
+      words: [{ id: "w9", word: "tinte", article: "el", translation: "краска" }],
+    },
+    {
       id: "dt1",
       title: "Дом и быт",
       words: [
