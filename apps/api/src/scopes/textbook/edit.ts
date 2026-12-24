@@ -16,12 +16,7 @@ import type {
   TextbookEdit,
   TextbookSectionKey,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import {
-  material,
-  materialDigest,
-  profile,
-  textbookEdit,
-} from "../../db/schema.ts";
+import { material, materialDigest, profile, textbookEdit } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { languageName } from "../profiles/index.ts";
 import { type ChatMessage, parseJson } from "../../shared/models/chat.ts";
