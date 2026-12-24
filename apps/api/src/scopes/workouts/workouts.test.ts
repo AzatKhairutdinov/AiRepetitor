@@ -25,6 +25,7 @@ import {
   dictionaryWord,
   dictionaryWordSource,
   material,
+  picture,
   profile,
   ruleProgress,
   ruleTask,
@@ -1633,5 +1634,131 @@ describe("new sentences for a word with no other task", () => {
     models.sentences = () => [];
     expect((await next()).kind).toBe("sentence");
     await settled();
+  });
+});
+
+describe("«Выберите картинку»", () => {
+  /** Gives each word a picture that passed its check, as the job does. The pictures by the word. */
+  async function addPictures(profileId: string) {
+    const words = await db()
+      .select()
+      .from(dictionaryWord)
+      .where(eq(dictionaryWord.profileId, profileId));
+    const pictures = new Map<string, string>();
+    for (const { id: wordId, word, article } of words) {
+      const id = crypto.randomUUID();
+      await db()
+        .insert(picture)
+        .values({
+          id,
+          meaning: `${word} (${id})`,
+          sentence: word,
+          similar: "[]",
+          translations: "[]",
+          fileKey: `pictures/${id}.jpg`,
+          state: "passed",
+        });
+      await db()
+        .insert(wordTask)
+        .values({
+          id: crypto.randomUUID(),
+          wordId,
+          kind: "picture",
+          body: JSON.stringify({ pictures: [id], namingMicroUsd: 0 }),
+          sourceHash: "",
+          playbookEdition: "",
+        });
+      pictures.set(`${article} ${word}`, id);
+    }
+    return pictures;
+  }
+
+  /** A session with pictures at its first picture task. Wrong answers keep each word at its level. */
+  async function atPictureTask() {
+    const s = await session();
+    const pictures = await addPictures(s.profileId);
+    for (let i = 0; i < 12; i++) {
+      const task = (await s.next(0))!;
+      if (task.kind === "picture") return { ...s, pictures, task };
+      await s.verdict(answerTo(task, 0, false));
+    }
+    throw new Error("No picture task");
+  }
+
+  /** The next task when a picture did not load. */
+  const without = async ({ call, at }: Awaited<ReturnType<typeof session>>, activeSeconds = 0) => {
+    const res = await call(`${at}/next`, { activeSeconds, skipPictures: true });
+    return ((await res.json()) as NextTask).task;
+  };
+
+  it("gives four signed pictures, and says which one is right only with the answer", async () => {
+    const { pictures, task, next, verdict } = await atPictureTask();
+    expect(Object.keys(task).sort()).toEqual(["kind", "number", "pictures", "word"]);
+    expect(task.pictures.map((p) => p.id).sort()).toEqual([...pictures.values()].sort());
+    for (const { id, url, ...more } of task.pictures) {
+      expect(url.startsWith(`${ORIGIN}/storage/pictures/${id}.jpg?`)).toBe(true);
+      expect(more).toEqual({});
+    }
+    expect((await next(0))!).toMatchObject({ number: task.number, word: task.word });
+
+    const right = pictures.get(task.word)!;
+    const [other, otherId] = [...pictures].find(([, id]) => id !== right)!;
+    const given = await verdict({ number: task.number, activeSeconds: 0, choice: otherId });
+    expect(given.correct).toBe(false);
+    expect(given.rightAnswers).toEqual([
+      { word: task.word, translation: RIGHT.get(task.word), picture: right },
+    ]);
+    expect(given.explanation).toEqual([{ text: `«${RIGHT.get(other)}» — это`, target: other }]);
+  });
+
+  it("takes the right picture as a right answer", async () => {
+    const { pictures, task, verdict } = await atPictureTask();
+    const choice = pictures.get(task.word)!;
+    expect((await verdict({ number: task.number, activeSeconds: 0, choice })).correct).toBe(true);
+  });
+
+  it("swaps a task whose picture did not load, counts nothing and gives no more", async () => {
+    const s = await atPictureTask();
+    let task = (await without(s))!;
+    expect(task.number).toBe(s.task.number + 1);
+    expect((await s.answer({ number: s.task.number, activeSeconds: 0, choice: "x" })).status).toBe(
+      409,
+    );
+    for (let i = 0; i < 8; i++) {
+      expect(task.kind).not.toBe("picture");
+      await s.verdict(answerTo(task, 0, false));
+      task = (await without(s))!;
+    }
+    const counted = await db()
+      .select()
+      .from(workoutAnswer)
+      .where(and(eq(workoutAnswer.workoutId, s.id), eq(workoutAnswer.exercise, "picture")));
+    expect(counted).toEqual([]);
+  });
+
+  it("still repeats a word whose repeat had a picture that did not load", async () => {
+    const s = await atPictureTask();
+    // The picture task is the repeat of a mistake.
+    const [row] = await db().select().from(workout).where(eq(workout.id, s.id));
+    const stored = JSON.parse(row!.task!) as { wordIds: string[] };
+    const wordId = stored.wordIds[0]!;
+    await db().delete(workoutAnswer).where(eq(workoutAnswer.workoutId, s.id));
+    await db().insert(workoutAnswer).values({
+      id: crypto.randomUUID(),
+      workoutId: s.id,
+      wordId,
+      taskNo: 0,
+      exercise: "choice",
+      correct: false,
+      hintUsed: false,
+      reachedWriting: false,
+    });
+    await db()
+      .update(workout)
+      .set({ task: JSON.stringify({ ...stored, repeat: true, repeated: [wordId] }) })
+      .where(eq(workout.id, s.id));
+
+    const task = (await without(s, 600))!;
+    expect(wordsOf(task)).toEqual([s.task.word]);
   });
 });

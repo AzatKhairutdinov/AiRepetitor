@@ -36,6 +36,8 @@ const buttonVariants = cva(
         // One of the answers of a task: a long one wraps.
         choice:
           "h-auto min-h-11 max-w-full min-w-0 shrink px-5 py-2 text-base font-semibold whitespace-normal wrap-break-word [font-family:inherit]",
+        // One of the pictures of a task: the colour of the button stands around it.
+        picture: "h-auto w-full min-w-0 shrink rounded-2xl p-1.5",
         // A group of «Разложи по группам»: its name on top, then its words as lines.
         panel:
           "h-auto min-h-24 min-w-0 shrink flex-col items-stretch justify-start gap-1 rounded-2xl px-3 py-3 text-left text-base font-normal whitespace-normal wrap-break-word [font-family:inherit] md:px-4",

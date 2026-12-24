@@ -1,1 +1,0 @@
-ALTER TABLE `material` ADD `forced` integer DEFAULT false NOT NULL;

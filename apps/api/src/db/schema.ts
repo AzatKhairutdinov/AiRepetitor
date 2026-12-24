@@ -610,7 +610,8 @@ export const ruleProgress = sqliteTable("rule_progress", {
 /**
  * What the model wrote about one word, kept to use it again. Of kind «sentence»: a new sentence with
  * the word and its Russian, from which code makes tasks. Of kind «description» and «question»: the
- * texts that «Подсказка» shows, see scopes/workouts/wordHelp.ts.
+ * texts that «Подсказка» shows, see scopes/workouts/wordHelp.ts. Of kind «picture»: the pictures of
+ * the meanings of the word, see scopes/workouts/pictures.ts.
  */
 export const wordTask = sqliteTable(
   "word_task",
@@ -627,6 +628,37 @@ export const wordTask = sqliteTable(
     playbookEdition: text("playbook_edition").notNull(),
   },
   (table) => [index("word_task_word_idx").on(table.wordId)],
+);
+
+/**
+ * The picture of one meaning of a word, shared by all Learners and languages, see
+ * scopes/workouts/pictures.ts.
+ */
+export const picture = sqliteTable(
+  "picture",
+  {
+    id: text("id").primaryKey(),
+    /** In English, such as `bank (building for money)`. */
+    meaning: text("meaning").notNull(),
+    /** One English sentence that says what to draw. */
+    sentence: text("sentence").notNull(),
+    /** JSON: the English names of the things that look like this one. */
+    similar: text("similar").notNull(),
+    /** JSON: the Russian translations of the words that led to the meaning. */
+    translations: text("translations").notNull(),
+    /** The drawing in storage: the passed one, or one that waits for its check. */
+    fileKey: text("file_key"),
+    /** waiting | passed | refused */
+    state: text("state").default("waiting").notNull(),
+    /** How many drawings were made. */
+    drawings: integer("drawings").default(0).notNull(),
+    /** Millionths of a dollar spent on the drawings and the checks. */
+    spentMicroUsd: integer("spent_micro_usd").default(0).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [uniqueIndex("picture_meaning_idx").on(table.meaning)],
 );
 
 /** A written task about one rule, kept to use it again. */

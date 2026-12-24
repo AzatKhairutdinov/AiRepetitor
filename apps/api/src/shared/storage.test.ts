@@ -218,6 +218,18 @@ describe("files on the S3 server", () => {
     expect(await store.readText("texts/m/none")).toBeNull();
   });
 
+  it("writes a file from the server, and reads its bytes", async () => {
+    const store = objectStoreFor(s3Env());
+    await store.write("pictures/p.jpg", new TextEncoder().encode("jpeg"), "image/jpeg");
+    expect(s3.requests[0]!.headers.get("content-type")).toBe("image/jpeg");
+    expect(await store.readBytes("pictures/p.jpg")).toEqual(new TextEncoder().encode("jpeg"));
+    expect(await store.readBytes("pictures/none.jpg")).toBeNull();
+    s3.failWith = [403];
+    await expect(store.write("k", new Uint8Array(), "image/jpeg")).rejects.toThrow(
+      "S3 write failed: 403 Busy",
+    );
+  });
+
   it("deletes each key with one DeleteObject call, also keys that are not there", async () => {
     const keys = Array.from({ length: 20 }, (_, i) => `originals/m/${i}`);
     for (const key of keys.slice(0, 15)) s3.objects.set(key, "x");
@@ -345,6 +357,18 @@ describe("without S3 settings", () => {
     const store = objectStoreFor({ BETTER_AUTH_SECRET: "secret", FILES: bucket } as Env);
     await store.deletePrefix("originals/m/");
     expect([...objects.keys()]).toEqual(["originals/mm/1"]);
+  });
+
+  it("writes and reads bytes through the R2 binding", async () => {
+    const put = vi.fn(async () => {});
+    const bytes = new Uint8Array([255, 216, 255]);
+    const bucket = { put, get: async () => ({ arrayBuffer: async () => bytes.buffer }) };
+    const store = objectStoreFor({ BETTER_AUTH_SECRET: "secret", FILES: bucket } as never);
+    await store.write("pictures/p.jpg", bytes, "image/jpeg");
+    expect(put).toHaveBeenCalledWith("pictures/p.jpg", bytes, {
+      httpMetadata: { contentType: "image/jpeg" },
+    });
+    expect(await store.readBytes("pictures/p.jpg")).toEqual(bytes);
   });
 
   it("needs S3 settings for an upload in parts", async () => {

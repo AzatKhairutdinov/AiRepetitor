@@ -1,8 +1,8 @@
 // How code makes the next task of a session from words of the Dictionary. Each word step has its own
-// exercises: «Выбор перевода», «Найди пары» and «Верно или нет» in «Вспомнить слова»; «Слово из
-// букв», «Пропуск в предложении» and «Собери предложение» in «Собрать фразу»; «Напиши слово» in
-// «Написать по памяти». No database and no model here. The tasks about rules are in ruleTasks.ts;
-// the model writes new sentences for a word with no other task in sentences.ts.
+// exercises: «Выбор перевода», «Найди пары», «Верно или нет» and «Выберите картинку» in «Вспомнить
+// слова»; «Слово из букв», «Пропуск в предложении» and «Собери предложение» in «Собрать фразу»;
+// «Напиши слово» in «Написать по памяти». No database and no model here. The tasks about rules are in
+// ruleTasks.ts; the model writes new sentences for a word with no other task in sentences.ts.
 import { latinToCyrillic } from "@airepetitor/formats/serbian";
 import type { WorkoutTask } from "../../../../../libs/contract/src/server/api.schemas.ts";
 
@@ -34,6 +34,19 @@ export interface Word {
   example?: string;
   /** The Russian of `example`, when the Textbook or a lesson has it. */
   exampleTranslation?: string;
+  /** The pictures of its meanings. */
+  pictures?: readonly WordPicture[];
+}
+
+/** The picture of one meaning of a word. */
+export interface WordPicture {
+  id: string;
+  /** In English, with its kind: `bank (building for money)`. */
+  meaning: string;
+  /** The English names of the things that look like it. */
+  similar: readonly string[];
+  /** The file of a picture that passed its check; null for one that is not shown. */
+  fileKey: string | null;
 }
 
 /** A task with its right answer. */
@@ -49,6 +62,8 @@ export interface BuiltTask {
   accept?: string[];
   /** The level of each word when the task was made. */
   levels: Level[];
+  /** «Выберите картинку»: the pictures of the task in its order, each with the word it shows. */
+  pictures?: { id: string; wordId: string; fileKey: string }[];
   /** The rule a rule task asks about; a task about words has none. */
   rule?: {
     entryId: string;
@@ -87,8 +102,11 @@ export interface WordHelp {
   questions: ReadonlyMap<string, string>;
 }
 
-/** The exercises where the Learner chooses a translation. A word the Learner writes gets none. */
-const CHOOSE: readonly WordExercise[] = ["choice", "pairs", "trueFalse"];
+/**
+ * The exercises where the Learner chooses a translation or a picture. A word the Learner writes gets
+ * none.
+ */
+const CHOOSE: readonly WordExercise[] = ["choice", "pairs", "trueFalse", "picture"];
 const BUILD: readonly WordExercise[] = ["letters", "gap", "sentence"];
 const WRITE: readonly WordExercise[] = ["write"];
 /** The exercises made from a sentence with the word. */
@@ -106,6 +124,8 @@ const GROUPS: Record<Step, readonly (readonly WordExercise[])[]> = {
 const PAIRS = 3;
 /** Translations of one «Выбор перевода», the right one among them. */
 const OPTIONS = 4;
+/** Pictures of one «Выберите картинку», the right one among them. */
+const PICTURES = 4;
 /** Words of one «Пропуск в предложении», the right one among them. */
 const GAP_OPTIONS = 3;
 /** The fewest words of a sentence of «Собери предложение». */
@@ -269,6 +289,79 @@ function translationTask(
   return built({ kind, number, word: target.word, translation: shown.translation }, [target]);
 }
 
+/** The first words of a meaning: `bank` of `bank (building for money)`. */
+export const noun = (meaning: string) => meaning.split(" (")[0]!;
+
+/** Whether `names`, the things that look like one thing, include the thing of `meaning`. */
+export const looksLike = (names: readonly string[], meaning: string) =>
+  names.some((name) => wholeWord(name, noun(meaning)));
+
+/** The two pictures can be taken one for the other. */
+const alike = (a: WordPicture, b: WordPicture) =>
+  noun(a.meaning) === noun(b.meaning) ||
+  looksLike(a.similar, b.meaning) ||
+  looksLike(b.similar, a.meaning);
+
+/** A picture of a task with its word. */
+type Shown = { word: Ready; picture: WordPicture & { fileKey: string } };
+
+/** The pictures of a word that can be shown. */
+const shownPictures = (word: Ready): Shown[] =>
+  (word.pictures ?? []).flatMap((p) =>
+    p.fileKey ? [{ word, picture: { ...p, fileKey: p.fileKey } }] : [],
+  );
+
+/** The two words share no translation and no meaning, and the two pictures do not look alike. */
+const distinct = (a: Shown, b: Shown) =>
+  apart(a.word, b.word) &&
+  !a.word.pictures!.some((p) => b.word.pictures!.some((q) => p.id === q.id)) &&
+  !alike(a.picture, b.picture);
+
+/**
+ * `picked` and `count` more of `rest`, each distinct from all the others, or null. It takes the first
+ * of `rest` that leaves room for the others, so one picture that fits few does not end the search.
+ */
+function withMore(picked: Shown[], rest: readonly Shown[], count: number): Shown[] | null {
+  if (count === 0) return picked;
+  const fit = rest.filter((r) => distinct(picked.at(-1)!, r));
+  for (const [i, next] of fit.entries()) {
+    const found = withMore([...picked, next], fit.slice(i + 1), count - 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** «Выберите картинку»: a picture of the word among the pictures of three other words. */
+function pictureTask({ target, number, queue, random }: Draft): BuiltTask | null {
+  // A word with two pictures shows one of them.
+  const right = shuffled(shownPictures(target), random)[0];
+  if (!right) return null;
+  // No wrong picture shows another meaning of the word, or a thing that looks like one.
+  const wrong = shuffled(queue, random)
+    .flatMap((word) => shuffled(shownPictures(word), random))
+    .filter((w) => !target.pictures!.some((own) => alike(own, w.picture)));
+  const found = withMore([right], wrong, PICTURES - 1);
+  if (!found) return null;
+  const pictures = shuffled(found, random);
+  return built(
+    {
+      kind: "picture",
+      number,
+      word: target.word,
+      // The link of each picture is signed when the task is given.
+      pictures: pictures.map((p) => ({ id: p.picture.id, url: "" })),
+    },
+    [target],
+    {
+      pictures: pictures.map((p) => ({
+        id: p.picture.id,
+        wordId: p.word.id,
+        fileKey: p.picture.fileKey,
+      })),
+    },
+  );
+}
+
 /** «Слово из букв», for a word of one part. */
 function lettersTask({ target, number, language, random }: Draft): BuiltTask | null {
   const bare = target.bare.normalize("NFC");
@@ -338,6 +431,7 @@ const MAKERS: Record<WordExercise, (draft: Draft) => BuiltTask | null> = {
   choice: (draft) => translationTask("choice", draft),
   pairs: pairsTask,
   trueFalse: (draft) => translationTask("trueFalse", draft),
+  picture: pictureTask,
   letters: lettersTask,
   gap: gapTask,
   sentence: sentenceTask,
