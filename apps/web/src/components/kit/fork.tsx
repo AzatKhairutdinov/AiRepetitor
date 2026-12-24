@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils.ts";
 /** The width of the drawing of the lines; it stretches to the width of the branches. */
 const WIDTH = 200;
 
-export interface ForkBranch {
+interface ForkBranch {
   /** When to take this branch. */
   label: React.ReactNode;
   form: React.ReactNode;

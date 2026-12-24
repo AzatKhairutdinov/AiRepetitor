@@ -787,7 +787,7 @@ describe("Scale", () => {
     const step = (form: string) => ({ form, caption: "" });
     const out = html(<Scale steps={[step("siempre"), step("a veces"), step("nunca")]} />);
     expect(out.indexOf("siempre")).toBeLessThan(out.indexOf("nunca"));
-    expect(out).toMatch(/border-primary .*border-primary\/40.*border-primary\/12/);
+    expect(out).toMatch(/border-primary".*border-primary\/40".*border-primary\/12"/);
   });
 });
 
