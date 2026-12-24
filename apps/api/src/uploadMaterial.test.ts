@@ -4874,7 +4874,7 @@ describe("Словарь", () => {
 
     const verbs = edit({
       dictionaryWords: [
-        talk({ word: "conducir", translation: "водить", example: "Voy a conducir." }),
+        talk({ word: "conducir", translation: "водить" }),
         talk({ word: "hablar", translation: "говорить" }),
         home({ word: "la mesa", article: "la", translation: "стол" }),
         home({ word: "ponerse", translation: "надевать" }),
@@ -4889,6 +4889,13 @@ describe("Словарь", () => {
       models.queued.textbookEdit = [verbs];
       const materialId = await upload(learner, profileId, ["one.txt"]);
       await work();
+      // An example of a lesson stands in its Digest, which these tests do not write.
+      await plainDb
+        .prepare(
+          "UPDATE dictionary_word SET example = 'Voy a conducir.' WHERE profile_id = ? AND word_key = 'conducir'",
+        )
+        .bind(profileId)
+        .run();
       models.reset();
       return { profileId, materialId };
     }
