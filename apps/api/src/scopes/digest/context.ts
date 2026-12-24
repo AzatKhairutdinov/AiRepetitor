@@ -18,7 +18,7 @@ import {
   ModelUnavailable,
   chat,
 } from "../../shared/models/chat.ts";
-import { type Playbook, loadPlaybook, standardsFor } from "../playbook/index.ts";
+import { type Playbook, embeddedPlaybook, loadPlaybook, standardsFor } from "../playbook/index.ts";
 import {
   costMicroUsd,
   recordCall,
@@ -37,6 +37,8 @@ export interface MaterialInput {
   language: string;
   /** The Material's Workflow run, which tells one Processing's versions from another's. */
   runId: string | null;
+  /** The Learner pressed «Всё равно разобрать»: the Digest holds only what the Material holds. */
+  forced: boolean;
   playbook: Playbook;
   sources: SourceInput[];
 }
@@ -82,6 +84,7 @@ export async function loadInput(env: Env, materialId: string): Promise<MaterialI
     profileId: row.material.profileId,
     language: languageName(row.language as LanguageCode),
     runId: row.material.processingRunId,
+    forced: row.material.forced,
     playbook: await loadPlaybook(env, row.material.playbookEdition),
     sources,
   };
@@ -94,6 +97,13 @@ export const sourcesBlock = (sources: SourceInput[]) =>
 
 export const fill = (template: string, language: string) =>
   template.replaceAll("{{language}}", language);
+
+/**
+ * The rule of «Всё равно разобрать» for the Tutor and the Methodologist: nothing of their own. It
+ * is from the current Playbook: the edition of an older Material may have no such file.
+ */
+export const onlyMaterialRule = (language: string) =>
+  fill(embeddedPlaybook().file("content/templates/digest-only-material.md"), language);
 
 /** A practice session that pays for calls, and the most tokens one of its answers gets. */
 interface SessionPayer {

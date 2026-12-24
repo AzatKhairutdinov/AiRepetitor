@@ -9,11 +9,14 @@ export const FAILURE_REASON: Record<MaterialFailure, string> = {
 };
 
 /**
- * A file that the check leaves out of the lesson. `language` is the Profile name, such as
- * «Испанский»; every name ends in «ий».
+ * The language after «по», from the Profile name: «Испанский» gives «испанскому». Every name ends
+ * in «ий».
  */
+export const languageDative = (language: string) => language.toLowerCase().replace(/ий$/, "ому");
+
+/** A file that the check leaves out of the lesson. `language` is the Profile name. */
 export const skippedFileReason = (language: string) =>
-  `В нём нет ничего по ${language.toLowerCase().replace(/ий$/, "ому")}`;
+  `В нём нет ничего по ${languageDative(language)}`;
 
 /** An upload that stopped halfway: no file is left to retry, so the Learner deletes and starts again. */
 export const UPLOAD_INTERRUPTED = "Загрузка прервалась. Удалите материал и загрузите файл снова.";

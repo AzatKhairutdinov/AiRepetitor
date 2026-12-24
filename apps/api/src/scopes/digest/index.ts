@@ -14,5 +14,5 @@ export {
 } from "./review.ts";
 export { markChosenStatement, versionId } from "./versions.ts";
 export { hasOldLessons, markOldLessons } from "./oldLessons.ts";
-export { clearSkipMarks, judgeFiles, judgeOptions, judgeText } from "./relevance.ts";
+export { judgeFiles, judgeOptions, judgeText } from "./relevance.ts";
 export { askStructured, remarksFromReport, reviseDraft, saveDigest, writeDraft } from "./tutor.ts";

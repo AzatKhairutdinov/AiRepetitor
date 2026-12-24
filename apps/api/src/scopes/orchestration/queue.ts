@@ -11,9 +11,9 @@ import { runIsAlive, startFirstRun, startResumedRun } from "./runs.ts";
 
 /**
  * Starts the Processing of every queued Material of the Profile: a new Workflow, or, for a
- * Material back from «Повторить», a wake of the one waiting in «Ошибка», or a new run from the
- * saved flow when that one is gone (an app restart killed it). A Material that could not be
- * started stays queued for the next upload or finish in the Profile.
+ * Material back from «Повторить» or «Всё равно разобрать», a wake of the one that waits for the
+ * Learner, or a new run from the saved flow when that one is gone (an app restart killed it). A
+ * Material that could not be started stays queued for the next upload or finish in the Profile.
  */
 export async function startQueuedMaterials(env: Env, profileId: string): Promise<void> {
   const d = drizzle(env.DB);
@@ -51,7 +51,7 @@ export async function startQueuedMaterials(env: Env, profileId: string): Promise
   if (failure) throw failure;
 }
 
-/** «Повторить» started this Material again: its Workflow may leave «Ошибка». */
+/** «Повторить» or «Всё равно разобрать» started this Material again: its Workflow may go on. */
 export async function isResumed(env: Env, materialId: string): Promise<boolean> {
   const [row] = await drizzle(env.DB)
     .select({ status: material.status })

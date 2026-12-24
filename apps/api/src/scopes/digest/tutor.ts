@@ -19,6 +19,7 @@ import {
   digestRules,
   fill,
   loadInput,
+  onlyMaterialRule,
   sourcesBlock,
 } from "./context.ts";
 
@@ -85,7 +86,11 @@ async function askDigest(
     step,
     digestShape,
     "Конспекта",
-    `${fill(input.playbook.file(`content/tutor/${instruction}`), input.language)}\n\n${digestRules(input.playbook, input.language, { agent: "tutor", prompt: instruction })}`,
+    [
+      fill(input.playbook.file(`content/tutor/${instruction}`), input.language),
+      digestRules(input.playbook, input.language, { agent: "tutor", prompt: instruction }),
+      ...(input.forced ? [onlyMaterialRule(input.language)] : []),
+    ].join("\n\n"),
     user,
   );
   return { ...digest, keyPhrases: digest.keyPhrases ?? [] };

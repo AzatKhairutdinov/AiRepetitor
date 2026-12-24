@@ -94,6 +94,55 @@ it("shows the status, the reason and «Повторить» at the top after a f
   await matchScreen("material-card-failed");
 });
 
+const NO_LANGUAGE: Material = { ...MATERIAL, status: "noLanguage" };
+
+it("says that nothing was found, with «Всё равно разобрать» and no error or «Повторить»", async () => {
+  card(NO_LANGUAGE);
+  await expect
+    .element(
+      page.getByText(
+        "Не нашли здесь ничего по английскому. Конспекта нет, в «Словарь» и «Учебник» ничего не добавили.",
+      ),
+    )
+    .toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Всё равно разобрать" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Удалить материал" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Повторить" })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+  await expect.element(page.getByText(/^Статус:/)).not.toBeInTheDocument();
+});
+
+it("reads the material again after «Всё равно разобрать»", async () => {
+  const presses: string[] = [];
+  card(NO_LANGUAGE);
+  const queued: Material = { ...NO_LANGUAGE, status: "queued" };
+  vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "POST") presses.push(String(url));
+    const body = String(url).includes("/messages") ? MESSAGES : queued;
+    return Promise.resolve(Response.json(body));
+  });
+
+  await page.getByRole("button", { name: "Всё равно разобрать" }).click();
+
+  await expect.element(page.getByText("Статус: идёт обработка")).toBeVisible();
+  expect(presses).toHaveLength(1);
+  expect(presses[0]).toContain(`/materials/${MATERIAL_ID}/analyze-anyway`);
+});
+
+it("shows why «Всё равно разобрать» was refused", async () => {
+  const message = "Разобрать всё равно можно, только когда по языку ничего не нашли";
+  card(NO_LANGUAGE);
+  vi.stubGlobal("fetch", (_url: RequestInfo | URL, init?: RequestInit) =>
+    init?.method === "POST"
+      ? Promise.resolve(Response.json({ message }, { status: 409 }))
+      : new Promise<Response>(() => undefined),
+  );
+
+  await page.getByRole("button", { name: "Всё равно разобрать" }).click();
+
+  await expect.element(page.getByText(message)).toBeVisible();
+});
+
 it("shows «Содержание» above the lesson on a phone 360 px wide, with no sideways scroll", async () => {
   await page.viewport(360, 800);
   card();
@@ -129,6 +178,7 @@ it.each([
   },
   { status: "processing", question: "Удалить материал вместе с конспектом?" },
   { status: "failed", question: "Удалить материал вместе с конспектом?" },
+  { status: "noLanguage", question: "Удалить материал вместе с конспектом?" },
 ] as const)(
   "removes a material that is $status only after a yes to its question",
   async ({ status, question }) => {
