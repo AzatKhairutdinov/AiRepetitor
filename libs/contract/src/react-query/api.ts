@@ -50,6 +50,8 @@ import type {
   MaterialList,
   MaterialsDeleteMaterialParams,
   MessageList,
+  MoveDictionaryWordRequest,
+  MoveDictionaryWordResponse,
   NextTask,
   NextTaskRequest,
   NotFoundError,
@@ -1961,6 +1963,117 @@ export function useProfilesGetDictionary<TData = Awaited<ReturnType<typeof profi
 
 
 
+
+export type profilesMoveDictionaryWordResponse200 = {
+  data: MoveDictionaryWordResponse
+  status: 200
+}
+
+export type profilesMoveDictionaryWordResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type profilesMoveDictionaryWordResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesMoveDictionaryWordResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type profilesMoveDictionaryWordResponseSuccess = (profilesMoveDictionaryWordResponse200) & {
+  headers: Headers;
+};
+export type profilesMoveDictionaryWordResponseError = (profilesMoveDictionaryWordResponse400 | profilesMoveDictionaryWordResponse401 | profilesMoveDictionaryWordResponse404) & {
+  headers: Headers;
+};
+
+export type profilesMoveDictionaryWordResponse = (profilesMoveDictionaryWordResponseSuccess | profilesMoveDictionaryWordResponseError)
+
+export const getProfilesMoveDictionaryWordUrl = (profileId: string,
+    wordId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/dictionary/words/${wordId}/topic`
+}
+
+/**
+ * Puts a word of the Profile's Dictionary into the Topic the Learner chose, or back.
+ */
+export const profilesMoveDictionaryWord = async (profileId: string,
+    wordId: string,
+    moveDictionaryWordRequest: MoveDictionaryWordRequest, options?: RequestInit): Promise<profilesMoveDictionaryWordResponse> => {
+
+  const res = await fetch(getProfilesMoveDictionaryWordUrl(profileId,wordId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(moveDictionaryWordRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesMoveDictionaryWordResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesMoveDictionaryWordResponse
+}
+
+
+
+
+
+export const getProfilesMoveDictionaryWordMutationKey = () => ['profilesMoveDictionaryWord'] as const;
+
+export const getProfilesMoveDictionaryWordMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesMoveDictionaryWord>>, TError,ProfilesMoveDictionaryWordMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof profilesMoveDictionaryWord>>, TError,ProfilesMoveDictionaryWordMutationVariables, TContext> => {
+
+const mutationKey = getProfilesMoveDictionaryWordMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof profilesMoveDictionaryWord>>, ProfilesMoveDictionaryWordMutationVariables> = (props) => {
+          const {profileId,wordId,data} = props ?? {};
+
+          return  profilesMoveDictionaryWord(profileId,wordId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProfilesMoveDictionaryWordMutationResult = NonNullable<Awaited<ReturnType<typeof profilesMoveDictionaryWord>>>
+    export type ProfilesMoveDictionaryWordMutationBody = MoveDictionaryWordRequest
+    export type ProfilesMoveDictionaryWordMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type ProfilesMoveDictionaryWordMutationVariables = {profileId: string;wordId: string;data: MoveDictionaryWordRequest}
+
+    /** Puts a word of the Profile's Dictionary into the Topic the Learner chose, or back. */
+export const useProfilesMoveDictionaryWord = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesMoveDictionaryWord>>, TError,ProfilesMoveDictionaryWordMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof profilesMoveDictionaryWord>>,
+        TError,
+        ProfilesMoveDictionaryWordMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProfilesMoveDictionaryWordMutationOptions(options), queryClient);
+    }
 
 export type profileMaterialsListMaterialsResponse200 = {
   data: MaterialList

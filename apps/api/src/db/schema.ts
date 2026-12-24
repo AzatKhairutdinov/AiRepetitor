@@ -458,8 +458,13 @@ export const dictionaryTopic = sqliteTable(
     title: text("title").notNull(),
     /** The order the Topics were made in. */
     position: integer("position").notNull(),
+    /** Marks a fixed Topic and «Разобрать» (textbook/topics.ts); null for an older Topic. */
+    key: text("key"),
   },
-  (table) => [index("dictionary_topic_profile_idx").on(table.profileId)],
+  (table) => [
+    index("dictionary_topic_profile_idx").on(table.profileId),
+    uniqueIndex("dictionary_topic_profile_key_idx").on(table.profileId, table.key),
+  ],
 );
 
 /** A word of the Dictionary: one record in a Profile. */

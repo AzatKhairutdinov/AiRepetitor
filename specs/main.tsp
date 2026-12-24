@@ -126,6 +126,15 @@ interface Profiles {
   @route("/{profileId}/dictionary")
   @get
   getDictionary(@path profileId: string): Dictionary | UnauthorizedError | NotFoundError;
+
+  /** Puts a word of the Profile's Dictionary into the Topic the Learner chose, or back. */
+  @route("/{profileId}/dictionary/words/{wordId}/topic")
+  @put
+  moveDictionaryWord(
+    @path profileId: string,
+    @path wordId: string,
+    @body body: MoveDictionaryWordRequest,
+  ): MoveDictionaryWordResponse | BadRequestError | UnauthorizedError | NotFoundError;
 }
 
 // --- Trainer -----------------------------------------------------------------
@@ -1155,11 +1164,43 @@ model DictionaryWord {
 model DictionaryTopic {
   id: string;
   title: string;
+
+  /** True for «Разобрать»: its words still wait for a Topic. */
+  unsorted?: boolean;
+
   words: DictionaryWord[];
+}
+
+/** One of the fixed Topics a word can be moved to. */
+model DictionaryChoice {
+  key: string;
+  title: string;
+}
+
+model DictionaryChoiceGroup {
+  title: string;
+  topics: DictionaryChoice[];
 }
 
 model Dictionary {
   topics: DictionaryTopic[];
+
+  /** All fixed Topics by groups, in the order «Словарь» shows Topics. */
+  choices: DictionaryChoiceGroup[];
+}
+
+/** Where a word goes: exactly one of the two. */
+model MoveDictionaryWordRequest {
+  /** The key of a fixed Topic, from `choices`. */
+  topic?: string;
+
+  /** The id of a Topic of this Profile, to put the word back. */
+  topicId?: string;
+}
+
+model MoveDictionaryWordResponse {
+  /** The id of the Topic the word was in. */
+  previousTopicId: string;
 }
 
 // The Tutor's edit of a Textbook (strict JSON Schema mode, like the Digest): operations on the
@@ -1219,8 +1260,8 @@ model TextbookLink {
 
 /** A word of the Digest for the Dictionary. */
 model TextbookDictionaryWord {
-  /** The title of a Topic of the Dictionary: a known one, or a new one. */
-  topic: string;
+  /** A fixed Topic of the Dictionary, by its title. None when the Tutor is not sure. */
+  topic?: string;
 
   word: TargetText;
   translation: string;
@@ -1566,6 +1607,7 @@ union ModelStep {
   "vision",
   "keyPhrases",
   "moveWords",
+  "sortWords",
   "writeRuleTasks",
   "reviewRuleTasks",
   "writeSentences",

@@ -57,6 +57,8 @@
   /* The paper under a picture: it is drawn in ink on white, so the card is white in both themes. */
   --picture-card: oklch(1 0 0);
   --marker: oklch(0.948 0.097 97.7);
+  /* The dashed line round what still waits for its place. */
+  --marker-line: oklch(0.746 0.153 84);
   --group-1: oklch(0.52 0.172 255);
   --group-2: oklch(0.54 0.154 45);
   --group-3: oklch(0.5 0.114 160);
@@ -101,6 +103,7 @@
     --ivory-line: oklch(0.36 0.02 87);
     --picture-card: oklch(1 0 0);
     --marker: oklch(0.42 0.08 97);
+    --marker-line: oklch(0.72 0.14 84);
     --group-1: oklch(0.72 0.14 255);
     --group-2: oklch(0.75 0.15 45);
     --group-3: oklch(0.77 0.14 160);
@@ -296,6 +299,7 @@
   --color-ivory-line: var(--ivory-line);
   --color-picture-card: var(--picture-card);
   --color-marker: var(--marker);
+  --color-marker-line: var(--marker-line);
   --color-group-1: var(--group-1);
   --color-group-2: var(--group-2);
   --color-group-3: var(--group-3);

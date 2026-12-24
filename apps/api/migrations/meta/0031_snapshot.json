@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b95a3609-fd87-4f49-89f0-86298e554fd0",
+  "id": "7734f207-1573-4d5d-b986-064e12b09167",
   "prevId": "1a4a56ed-eafd-46da-a1a0-6ec03f8aae42",
   "tables": {
     "check_report": {
@@ -104,6 +104,13 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -111,6 +118,11 @@
           "name": "dictionary_topic_profile_idx",
           "columns": ["profile_id"],
           "isUnique": false
+        },
+        "dictionary_topic_profile_key_idx": {
+          "name": "dictionary_topic_profile_key_idx",
+          "columns": ["profile_id", "key"],
+          "isUnique": true
         }
       },
       "foreignKeys": {
@@ -1704,20 +1716,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "view_json": {
-          "name": "view_json",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "exceptions": {
-          "name": "exceptions",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "position": {

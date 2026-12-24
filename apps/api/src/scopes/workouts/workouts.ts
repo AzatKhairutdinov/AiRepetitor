@@ -41,7 +41,12 @@ import { TRAINER_NO_JUDGEMENT, TRAINER_NO_RULE_TASKS } from "../../shared/reason
 import { storageFor } from "../../shared/storage.ts";
 import { sessionMoneyLeft } from "../economy/index.ts";
 import { findProfile } from "../profiles/index.ts";
-import { type TextbookRule, exampleTranslations, textbookRules } from "../textbook/index.ts";
+import {
+  type TextbookRule,
+  UNSORTED_TOPIC,
+  exampleTranslations,
+  textbookRules,
+} from "../textbook/index.ts";
 import { explanation, hint } from "./hints.ts";
 import { judgeAnswer, sessionCanJudge } from "./judge.ts";
 import { lastLesson } from "./lesson.ts";
@@ -163,6 +168,7 @@ async function dictionaryWords(d: DrizzleD1Database, profileId: string) {
     .select({
       entry: dictionaryWord,
       topic: dictionaryTopic.title,
+      topicKey: dictionaryTopic.key,
       level: wordProgress.level,
       dueAt: wordProgress.dueAt,
       mistakes: wordProgress.mistakes,
@@ -172,13 +178,14 @@ async function dictionaryWords(d: DrizzleD1Database, profileId: string) {
     .leftJoin(wordProgress, eq(wordProgress.wordId, dictionaryWord.id))
     .where(eq(dictionaryWord.profileId, profileId));
   type Stored = Word & { dueAt: Date | null; mistakes: number };
-  return rows.map(({ entry, topic, level, dueAt, mistakes }): Stored => ({
+  return rows.map(({ entry, topic, topicKey, level, dueAt, mistakes }): Stored => ({
     id: entry.id,
     word: headword(entry.word, entry.article),
     bare: entry.word,
     translation: entry.translation,
     level: level ?? "recognise",
-    topic,
+    // «Разобрать» says nothing about a word, so no hint names it.
+    ...(topicKey !== UNSORTED_TOPIC.key && { topic }),
     dueAt,
     mistakes: mistakes ?? 0,
     ...(entry.article && { article: entry.article }),

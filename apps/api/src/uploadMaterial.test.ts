@@ -39,7 +39,9 @@ import {
   cleanSavedWords,
   convertOldVocabulary,
   hasUncleanedWords,
+  sortOldWords,
 } from "./scopes/textbook/index.ts";
+import { embeddedPlaybook } from "./scopes/playbook/index.ts";
 import { forgetHelpStatements, writeWordHelp } from "./scopes/workouts/index.ts";
 
 const randomValue = () => `${crypto.randomUUID()}${crypto.randomUUID()}`;
@@ -69,6 +71,7 @@ type Role =
   | "chat"
   | "keyPhrases"
   | "moveWords"
+  | "sortWords"
   | "describeWords"
   | "reviewDescriptions";
 
@@ -84,6 +87,7 @@ const ROLE_BY_HEADING: Record<string, Role> = {
   "# Репетитор: Реплика в Чате": "chat",
   "# Репетитор: главные фразы": "keyPhrases",
   "# Репетитор: перенос слов в Словарь": "moveWords",
+  "# Репетитор: темы слов Словаря": "sortWords",
   "# Репетитор: задания по правилам, предложения и описания для слов": "describeWords",
   "# Методист: проверка заданий по правилам, предложений и описаний для слов": "reviewDescriptions",
 };
@@ -189,6 +193,10 @@ const MOVED = movedWords(
   oldWord({ entry: "E2", word: "cocina", article: "la", translation: "кухня" }),
 );
 
+/** The answer about the words of old Topics: the Topic of each word, in the order of the question. */
+const sortedInto = (...topics: (string | null)[]) =>
+  JSON.stringify({ words: topics.map((topic, i) => ({ number: i + 1, topic })) });
+
 /** A description of a word that gives none of the words of these tests away. */
 const DESCRIPTION = { text: "Está en la cama.", translation: "Это лежит на кровати." };
 /** The numbers of the blocks of a request for the help of words that begin with `## kind`. */
@@ -210,6 +218,7 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
   chat: (user) => `Реплика: ${/^Событие: (.+)\.$/m.exec(user)?.[1] ?? "?"}`,
   keyPhrases: () => PHRASES,
   moveWords: () => MOVED,
+  sortWords: (user) => sortedInto(...[...user.matchAll(/^\d+\. /gm)].map(() => "Дом и быт")),
   describeWords: (user) =>
     JSON.stringify({
       descriptions: numbered(user, "Слово").map((number) => ({ number, ...DESCRIPTION })),
@@ -638,6 +647,9 @@ async function profileOf(learner: Learner, language = "es") {
   return ((await res.json()) as { id: string }).id;
 }
 
+/** A Dictionary with no word: only the Topics a word can be moved to. */
+const EMPTY_DICTIONARY = { topics: [], choices: expect.any(Array) };
+
 /** Path and query of a signed storage link, which this API serves itself in local mode. */
 const pathOf = (url: string) => {
   const u = new URL(url);
@@ -852,7 +864,7 @@ describe("Проверка файлов", () => {
       expect(models.calls.filter((r) => r !== "relevance" && r !== "chat")).toEqual([]);
       expect((await learner.call(`/materials/${materialId}/digest`)).status).toBe(404);
       expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
-      expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual({ topics: [] });
+      expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual(EMPTY_DICTIONARY);
     },
   );
 
@@ -942,7 +954,7 @@ describe("Проверка файлов", () => {
     expect(modelRoles()).toEqual(["digest", "reviewDigest"]);
     expect((await learner.call(`/materials/${materialId}/digest`)).status).toBe(404);
     expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
-    expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual({ topics: [] });
+    expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual(EMPTY_DICTIONARY);
   });
 
   it.each([
@@ -1031,7 +1043,7 @@ describe("Проверка файлов", () => {
       },
     ]);
     expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
-    expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual({ topics: [] });
+    expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual(EMPTY_DICTIONARY);
     // The storage time of the originals starts.
     const row = await plainDb
       .prepare("SELECT processed_at AS at FROM material WHERE id = ?")
@@ -2625,7 +2637,7 @@ describe("Удаление во время обработки", () => {
     await workflows.settle();
     expect(models.calls).toEqual([]);
     expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
-    expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual({ topics: [] });
+    expect(await learner.json(`/profiles/${profileId}/dictionary`)).toEqual(EMPTY_DICTIONARY);
 
     await work();
     expect(await materialOf(learner, otherId)).toMatchObject({
@@ -4095,17 +4107,20 @@ describe("Словарь", () => {
     example: null,
     ...fields,
   });
-  const home = (fields: Record<string, string>) => word({ topic: "Дом", ...fields });
-  const talk = (fields: Record<string, string>) => word({ topic: "Общение", ...fields });
+  const home = (fields: Record<string, string>) => word({ topic: "Дом и быт", ...fields });
+  const talk = (fields: Record<string, string>) => word({ topic: "Мысли и речь", ...fields });
   const dictionaryOf = (learner: Learner, profileId: string) =>
     learner.json(`/profiles/${profileId}/dictionary`);
   /** The Dictionary without the ids. */
   const topicsOf = async (learner: Learner, profileId: string) =>
     (
       (await dictionaryOf(learner, profileId)) as {
-        topics: { title: string; words: object[] }[];
+        topics: { title: string; words: { word: string }[] }[];
       }
     ).topics.map((t) => ({ title: t.title, words: t.words.map((w) => ({ ...w, id: undefined })) }));
+  /** The Topics with the words in each. */
+  const namesOf = async (learner: Learner, profileId: string) =>
+    (await topicsOf(learner, profileId)).map((t) => [t.title, t.words.map((w) => w.word)]);
 
   const firstWords = edit({
     dictionaryWords: [
@@ -4122,20 +4137,20 @@ describe("Словарь", () => {
         preposition: "con",
         example: "Hablé con Ana",
       }),
-      word({ topic: "дом", word: "silla", article: "la", translation: "стул" }),
+      home({ word: "silla", article: "la", translation: "стул" }),
     ],
   });
 
   it("keeps one record for a word, fills what it lacks and forgets a deleted lesson", async () => {
     const learner = await reusedLearner();
     const profileId = await profileOf(learner);
-    expect(await dictionaryOf(learner, profileId)).toEqual({ topics: [] });
+    expect(await dictionaryOf(learner, profileId)).toEqual(EMPTY_DICTIONARY);
     models.queued.textbookEdit = [firstWords];
     const first = await upload(learner, profileId, ["one.txt"]);
     await work();
     expect(await topicsOf(learner, profileId)).toEqual([
-      { title: "Дом", words: [{ word: "mesa", article: "la", translation: "стол" }] },
-      { title: "Общение", words: [{ word: "hablar", translation: "говорить" }] },
+      { title: "Мысли и речь", words: [{ word: "hablar", translation: "говорить" }] },
+      { title: "Дом и быт", words: [{ word: "mesa", article: "la", translation: "стол" }] },
     ]);
 
     models.queued.textbookEdit = [secondWords];
@@ -4145,8 +4160,6 @@ describe("Словарь", () => {
     ];
     const second = await upload(learner, profileId, ["two.txt"]);
     await work();
-    const request = models.requests.filter((r) => r.role === "textbookEdit").at(-1)!;
-    expect(request.user).toContain("# Словарь: Темы\n\n- «Дом»\n- «Общение»");
     const hablar = {
       word: "hablar",
       translation: "говорить",
@@ -4155,8 +4168,8 @@ describe("Словарь", () => {
     };
     const mesa = { word: "mesa", article: "la", translation: "стол; таблица" };
     expect(await topicsOf(learner, profileId)).toEqual([
-      { title: "Дом", words: [mesa, { word: "silla", article: "la", translation: "стул" }] },
-      { title: "Общение", words: [hablar] },
+      { title: "Мысли и речь", words: [hablar] },
+      { title: "Дом и быт", words: [mesa, { word: "silla", article: "la", translation: "стул" }] },
     ]);
     // Only what the Learner reads: no lesson.
     const dictionary = await dictionaryOf(learner, profileId);
@@ -4165,12 +4178,96 @@ describe("Словарь", () => {
 
     expect((await learner.call(`/materials/${second}`, { method: "DELETE" })).status).toBe(204);
     expect(await topicsOf(learner, profileId)).toEqual([
-      { title: "Дом", words: [mesa] },
-      { title: "Общение", words: [hablar] },
+      { title: "Мысли и речь", words: [hablar] },
+      { title: "Дом и быт", words: [mesa] },
     ]);
 
     expect((await learner.call(`/materials/${first}`, { method: "DELETE" })).status).toBe(204);
-    expect(await dictionaryOf(learner, profileId)).toEqual({ topics: [] });
+    expect(await dictionaryOf(learner, profileId)).toEqual(EMPTY_DICTIONARY);
+  });
+
+  /** An edit with these words, each with the Topic the Tutor names. */
+  const lesson = (...words: [word: string, topic: string][]) =>
+    edit({
+      dictionaryWords: words.map(([w, topic]) => word({ word: w, topic, translation: "перевод" })),
+    });
+
+  it("shows «Разобрать», the general Topics and those of life, in the order of the list", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [
+      lesson(
+        ["lluvia", "Природа и погода"],
+        ["mano", "Тело и внешность"],
+        ["entre", "Место и движение"],
+        // A name outside the list, and no name.
+        ["silla", "Мебель"],
+        ["banco", ""],
+      ),
+    ];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+
+    expect(await namesOf(learner, profileId)).toEqual([
+      ["Разобрать", ["banco", "silla"]],
+      ["Место и движение", ["entre"]],
+      ["Тело и внешность", ["mano"]],
+      ["Природа и погода", ["lluvia"]],
+    ]);
+    const { topics } = (await dictionaryOf(learner, profileId)) as {
+      topics: { unsorted?: boolean }[];
+    };
+    expect(topics.map((t) => t.unsorted)).toEqual([true, undefined, undefined, undefined]);
+  });
+
+  it("moves a word out of «Разобрать» when a later lesson names its Topic, and no other", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [lesson(["mesa", "Дом и быт"], ["banco", ""], ["sobre", ""])];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+    models.queued.textbookEdit = [
+      lesson(["mesa", "Еда и кухня"], ["banco", "Город и услуги"], ["sobre", ""]),
+    ];
+    await upload(learner, profileId, ["two.txt"]);
+    await work();
+
+    expect(await namesOf(learner, profileId)).toEqual([
+      ["Разобрать", ["sobre"]],
+      ["Дом и быт", ["mesa"]],
+      ["Город и услуги", ["banco"]],
+    ]);
+  });
+
+  it("shows old Topics after the fixed ones, and one title once", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [lesson(["mesa", "Дом и быт"])];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+    const topic = (id: string, title: string, position: number) =>
+      plainDb
+        .prepare(
+          "INSERT INTO dictionary_topic (id, profile_id, title, position) VALUES (?1, ?2, ?3, ?4)",
+        )
+        .bind(`${profileId}-${id}`, profileId, title, position);
+    const oldWord = (id: string, text: string) =>
+      plainDb
+        .prepare(
+          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation) VALUES (?1, ?2, ?3, ?4, ?4, 'перевод')",
+        )
+        .bind(`${profileId}-w${id}`, profileId, `${profileId}-${id}`, text);
+    await plainDb.batch([
+      topic("furniture", "Мебель", 1),
+      oldWord("furniture", "silla"),
+      topic("home", "Дом и быт", 2),
+      oldWord("home", "manta"),
+    ]);
+
+    expect(await namesOf(learner, profileId)).toEqual([
+      ["Дом и быт", ["manta", "mesa"]],
+      ["Мебель", ["silla"]],
+    ]);
   });
 
   const toaster = home({
@@ -4192,7 +4289,7 @@ describe("Словарь", () => {
     // The example is not in the Digest: with it, the Code Checks would send the edit back.
     expect(models.calls).not.toContain("textbookRevise");
     expect(await topicsOf(learner, profileId)).toEqual([
-      { title: "Дом", words: [{ word: "tostadora", translation: "тостер" }] },
+      { title: "Дом и быт", words: [{ word: "tostadora", translation: "тостер" }] },
     ]);
   });
 
@@ -4206,7 +4303,7 @@ describe("Словарь", () => {
     await applyEditStep(env, materialId, { round: 0, edit: saved }, [], "late");
 
     expect(await topicsOf(learner, profileId)).toEqual([
-      { title: "Дом", words: [{ word: "tostadora", translation: "тостер" }] },
+      { title: "Дом и быт", words: [{ word: "tostadora", translation: "тостер" }] },
     ]);
   });
 
@@ -4228,7 +4325,7 @@ describe("Словарь", () => {
     expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
     expect(await topicsOf(learner, profileId)).toEqual([
       {
-        title: "Общение",
+        title: "Мысли и речь",
         words: [
           { word: "además", translation: "кроме того" },
           { word: "pregunta", article: "la", translation: "вопрос" },
@@ -4260,6 +4357,96 @@ describe("Словарь", () => {
     expect((await app.request(path, {}, env)).status).toBe(401);
     const stranger = await signUp();
     expect((await stranger.call(path)).status).toBe(404);
+  });
+
+  /** The stored ids of a word and its Topic, as the screen gets them. */
+  const placeOf = async (learner: Learner, profileId: string, text: string) => {
+    const { topics } = (await dictionaryOf(learner, profileId)) as {
+      topics: { id: string; words: { id: string; word: string }[] }[];
+    };
+    const topic = topics.find((t) => t.words.some((w) => w.word === text))!;
+    return { topicId: topic.id, wordId: topic.words.find((w) => w.word === text)!.id };
+  };
+  const movePath = (profileId: string, wordId: string) =>
+    `/profiles/${profileId}/dictionary/words/${wordId}/topic`;
+
+  it("moves a word to the Topic the Learner chose, keeps it in a later lesson and puts it back", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [lesson(["mesa", "Дом и быт"], ["banco", ""])];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+    const { choices } = (await dictionaryOf(learner, profileId)) as {
+      choices: { title: string; topics: { key: string; title: string }[] }[];
+    };
+    expect(choices.map((g) => [g.title, g.topics.length])).toEqual([
+      ["Общие, для любого разговора", 7],
+      ["По темам жизни", 16],
+    ]);
+    const mesa = await placeOf(learner, profileId, "mesa");
+    const banco = await placeOf(learner, profileId, "banco");
+    const move = async (wordId: string, body: object) => {
+      const res = await learner.call(movePath(profileId, wordId), put(body));
+      expect(res.status).toBe(200);
+      return (await res.json()) as { previousTopicId: string };
+    };
+
+    // A Topic the Profile does not have yet, and one from «Разобрать».
+    expect(await move(mesa.wordId, { topic: "health" })).toEqual({
+      previousTopicId: mesa.topicId,
+    });
+    await move(banco.wordId, { topic: "city" });
+    const moved = [
+      ["Город и услуги", ["banco"]],
+      ["Здоровье и уход", ["mesa"]],
+    ];
+    expect(await namesOf(learner, profileId)).toEqual(moved);
+
+    models.queued.textbookEdit = [lesson(["mesa", "Еда и кухня"], ["banco", "Общество и деньги"])];
+    await upload(learner, profileId, ["two.txt"]);
+    await work();
+    expect(await namesOf(learner, profileId)).toEqual(moved);
+
+    // «Отменить»: the emptied Topic is still there.
+    await move(mesa.wordId, { topicId: mesa.topicId });
+    await move(banco.wordId, { topicId: banco.topicId });
+    expect(await namesOf(learner, profileId)).toEqual([
+      ["Разобрать", ["banco"]],
+      ["Дом и быт", ["mesa"]],
+    ]);
+  });
+
+  it("refuses to move the word of another Learner, or to a Topic that is not a choice", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    models.queued.textbookEdit = [lesson(["mesa", "Дом и быт"])];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+    const { wordId, topicId } = await placeOf(learner, profileId, "mesa");
+    const path = movePath(profileId, wordId);
+    const body = put({ topic: "food" });
+    expect((await app.request(path, body, env)).status).toBe(401);
+
+    const stranger = await signUp();
+    const strangerProfileId = await profileOf(stranger);
+    expect((await stranger.call(path, body)).status).toBe(404);
+    expect((await stranger.call(movePath(strangerProfileId, wordId), body)).status).toBe(404);
+
+    // A Topic of another Profile, «Разобрать», no Topic and two.
+    await plainDb
+      .prepare(
+        "INSERT INTO dictionary_topic (id, profile_id, title, position) VALUES (?1, ?2, 'Мебель', 1)",
+      )
+      .bind(`${strangerProfileId}-furniture`, strangerProfileId)
+      .run();
+    for (const wrong of [
+      { topicId: `${strangerProfileId}-furniture` },
+      { topic: "unsorted" },
+      {},
+      { topic: "food", topicId },
+    ])
+      expect((await learner.call(path, put(wrong))).status).toBe(400);
+    expect(await namesOf(learner, profileId)).toEqual([["Дом и быт", ["mesa"]]]);
   });
 
   it("reads an edit stored before the Dictionary as one without words", async () => {
@@ -4390,7 +4577,7 @@ describe("Словарь", () => {
       ]);
 
       expect((await learner.call(`/materials/${first}`, { method: "DELETE" })).status).toBe(204);
-      expect(await dictionaryOf(learner, profileId)).toEqual({ topics: [] });
+      expect(await dictionaryOf(learner, profileId)).toEqual(EMPTY_DICTIONARY);
     });
 
     const table = oldWord({ entry: "E1", word: "mesa", translation: "стол" });
@@ -4418,7 +4605,7 @@ describe("Словарь", () => {
 
       await move();
 
-      expect(await dictionaryOf(learner, profileId)).toEqual({ topics: [] });
+      expect(await dictionaryOf(learner, profileId)).toEqual(EMPTY_DICTIONARY);
       expect(await storedEntries(profileId)).toEqual(["Предметы", "Комнаты"]);
       // The stored old Topic does not show, and the Textbook still opens.
       expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
@@ -4467,6 +4654,194 @@ describe("Словарь", () => {
       expect(await topicsOf(learner, profileId)).toEqual([
         { title: "Мебель", words: [cocina, mesa, sonar] },
       ]);
+    });
+  });
+
+  describe("the sort of the words in old Topics", () => {
+    /** The steps of the one-time job, each run once with no engine behind it. */
+    const jobStep = {
+      do: (_name: string, a: unknown, b?: unknown) => ((b ?? a) as () => Promise<unknown>)(),
+    } as unknown as Parameters<typeof sortOldWords>[1];
+    const sort = () => sortOldWords(env, jobStep);
+    const asked = () => models.calls.filter((r) => r === "sortWords").length;
+
+    /** Every field of the words of a Profile, with the title of the Topic for its id. */
+    const storedWords = async (profileId: string) =>
+      (
+        await plainDb
+          .prepare(
+            "SELECT w.*, t.title AS topic_id FROM dictionary_word w JOIN dictionary_topic t ON t.id = w.topic_id WHERE w.profile_id = ? ORDER BY w.word_key",
+          )
+          .bind(profileId)
+          .all<Record<string, unknown>>()
+      ).results;
+
+    /** A Profile with «hablar» and «la mesa» in the old Topic «Мебель». */
+    async function oldWords(learner: Learner) {
+      const profileId = await profileOf(learner);
+      models.queued.textbookEdit = [firstWords];
+      const materialId = await upload(learner, profileId, ["one.txt"]);
+      await work();
+      await plainDb.batch([
+        plainDb
+          .prepare(
+            "INSERT INTO dictionary_topic (id, profile_id, title, position) VALUES (?1, ?2, 'Мебель', 9)",
+          )
+          .bind(`${profileId}-old`, profileId),
+        plainDb
+          .prepare("UPDATE dictionary_word SET topic_id = ?1 WHERE profile_id = ?2")
+          .bind(`${profileId}-old`, profileId),
+        plainDb
+          .prepare(
+            "UPDATE dictionary_word SET preposition = 'con', example = 'Hablé con Ana' WHERE profile_id = ? AND word_key = 'hablar'",
+          )
+          .bind(profileId),
+      ]);
+      models.reset();
+      return { profileId, materialId, before: await storedWords(profileId) };
+    }
+
+    // Words that other tests left in old Topics would be sorted too.
+    beforeEach(async () => {
+      await plainDb.prepare("DELETE FROM dictionary_word").run();
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("changes only the Topic of each word, records the cost and asks once", async () => {
+      const learner = await signUp({ team: true });
+      const { profileId, materialId, before } = await oldWords(learner);
+      models.queued.sortWords = [sortedInto("Мысли и речь", "Дом и быт")];
+
+      await sort();
+
+      expect(models.requests[0]!.user).toContain(
+        "1. hablar — говорить\nПример: Hablé con Ana\n\n2. la mesa — стол",
+      );
+      expect(await storedWords(profileId)).toEqual([
+        { ...before[0], topic_id: "Мысли и речь" },
+        { ...before[1], topic_id: "Дом и быт" },
+      ]);
+      expect((await namesOf(learner, profileId)).map(([title]) => title)).toEqual([
+        "Мысли и речь",
+        "Дом и быт",
+      ]);
+      const { items } = await learner.json<MaterialCostList>("/team/costs");
+      const { steps } = items.find((m) => m.materialId === materialId)!;
+      expect(steps.find((s) => s.step === "sortWords")).toMatchObject({
+        role: "tutor",
+        calls: 1,
+        costMicroUsd: 500,
+      });
+
+      await sort();
+      expect(asked()).toBe(1);
+    });
+
+    it("puts a word with no Topic of the list into «Разобрать»", async () => {
+      const learner = await signUp();
+      const { profileId } = await oldWords(learner);
+      models.queued.sortWords = [sortedInto("Мебель", null)];
+
+      await sort();
+
+      expect(await namesOf(learner, profileId)).toEqual([["Разобрать", ["hablar", "mesa"]]]);
+    });
+
+    it.each([
+      ["an answer that is not JSON", "Дом и быт"],
+      ["a missing word", sortedInto("Дом и быт")],
+      ["a word too many", sortedInto("Дом и быт", "Дом и быт", "Дом и быт")],
+      [
+        "a word named twice",
+        JSON.stringify({
+          words: [
+            { number: 1, topic: "Дом и быт" },
+            { number: 1, topic: "Дом и быт" },
+          ],
+        }),
+      ],
+      ["an error of the provider", "DOWN"],
+    ])("writes nothing after %s and sorts the words in a later run", async (_what, reply) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const learner = await signUp();
+      const { profileId, before } = await oldWords(learner);
+      models.queued.sortWords = [reply];
+
+      await sort();
+
+      expect(await storedWords(profileId)).toEqual(before);
+
+      await sort();
+      expect(await namesOf(learner, profileId)).toEqual([["Дом и быт", ["hablar", "mesa"]]]);
+    });
+
+    it("tries a failing Profile three times after a start and no more", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const { profileId, before } = await oldWords(await signUp());
+      models.answers.sortWords = () => sortedInto();
+
+      for (let i = 0; i < 4; i++) await sort();
+
+      expect(asked()).toBe(3);
+      expect(await storedWords(profileId)).toEqual(before);
+    });
+
+    it("does not ask when the next call can pass the cost limit of the Learner", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const learner = await signUp();
+      // The cost of an earlier sort in another Profile of the Learner counts too.
+      const otherProfile = await profileOf(learner, "pt");
+      const paid = await upload(learner, otherProfile, ["one.txt"]);
+      await work();
+      await plainDb
+        .prepare(
+          "INSERT INTO model_call (id, material_id, role, step, model, cost_micro_usd) VALUES (?1, ?2, 'tutor', 'sortWords', 'test', 19900)",
+        )
+        .bind(crypto.randomUUID(), paid)
+        .run();
+      const { profileId, before } = await oldWords(learner);
+
+      await sort();
+
+      expect(asked()).toBe(0);
+      expect(await storedWords(profileId)).toEqual(before);
+    });
+
+    it("keeps the Topic of a word that left its old Topic while the Tutor answered", async () => {
+      const learner = await signUp();
+      const { profileId } = await oldWords(learner);
+      models.answers.sortWords = async () => {
+        await plainDb.batch([
+          plainDb
+            .prepare(
+              "INSERT INTO dictionary_topic (id, profile_id, key, title, position) VALUES (?1, ?2, 'food', 'Еда и кухня', 10)",
+            )
+            .bind(`${profileId}-food`, profileId),
+          plainDb
+            .prepare(
+              "UPDATE dictionary_word SET topic_id = ?1 WHERE profile_id = ?2 AND word_key = 'mesa'",
+            )
+            .bind(`${profileId}-food`, profileId),
+        ]);
+        return sortedInto("Мысли и речь", "Дом и быт");
+      };
+
+      await sort();
+
+      expect(await namesOf(learner, profileId)).toEqual([
+        ["Мысли и речь", ["hablar"]],
+        ["Еда и кухня", ["mesa"]],
+      ]);
+    });
+
+    it("gives the Tutor the same Topic rules as the edit of the Textbook", () => {
+      const rules = (file: string) =>
+        /## Темы Словаря\n[\s\S]+?(?=\nОтветьте)/.exec(embeddedPlaybook().file(file))?.[0];
+
+      expect(rules("content/tutor/dictionary-sort.md")).toBeDefined();
+      expect(rules("content/tutor/dictionary-sort.md")).toBe(rules("content/tutor/textbook.md"));
     });
   });
 
@@ -4543,7 +4918,7 @@ describe("Словарь", () => {
     /** The Dictionary of `savedWords` after the job. */
     const cleaned = [
       {
-        title: "Дом",
+        title: "Дом и быт",
         words: [
           { word: "disfrutar", translation: "наслаждаться", preposition: "de", example: SUN },
           { word: "mesa", article: "la", translation: "стол", example: "La mesa es mía." },
@@ -4619,7 +4994,7 @@ describe("Словарь", () => {
       await clean();
       expect(await hasUncleanedWords(env)).toBe(false);
       expect(await topicsOf(learner, profileId)).toContainEqual({
-        title: "Дом",
+        title: "Дом и быт",
         words: expect.arrayContaining([
           {
             word: "traer",
@@ -5101,7 +5476,7 @@ describe("Главные фразы старых уроков", () => {
     await plainDb.batch([
       plainDb
         .prepare(
-          "INSERT INTO dictionary_topic (id, profile_id, title, position) VALUES (?1, ?2, 'Дом', 0)",
+          "INSERT INTO dictionary_topic (id, profile_id, key, title, position) VALUES (?1, ?2, 'home', 'Дом и быт', 0)",
         )
         .bind(`${materialId}-t`, profileId),
       plainDb
@@ -5116,6 +5491,49 @@ describe("Главные фразы старых уроков", () => {
 
     await lookForOneTimeJobs(jobs, Date.now() + 2 * 60 * 60 * 1000);
 
+    expect(create).toHaveBeenCalledTimes(1);
+    await plainDb.prepare("DELETE FROM profile WHERE id = ?").bind(profileId).run();
+  });
+
+  it("starts a run for a word of «Словарь» in an old Topic", async () => {
+    const create = vi.fn(async () => ({ status: async () => ({ status: "complete" }) }));
+    const jobs = { ...env, ONE_TIME_JOBS: { create } as unknown as Env["ONE_TIME_JOBS"] };
+    const learner = await reusedLearner();
+    // A word of a language with no «Тренажёр» gets no help, which is work of its own.
+    const profileId = await profileOf(learner, "pt");
+    const materialId = await upload(learner, profileId, ["one.txt"]);
+    await work();
+    await plainDb.batch([
+      plainDb.prepare("DELETE FROM dictionary_word"),
+      plainDb.prepare(
+        "INSERT OR IGNORE INTO setting (key, value) VALUES ('savedWordFieldsCleaned', 'true')",
+      ),
+      plainDb
+        .prepare(
+          "INSERT INTO dictionary_topic (id, profile_id, title, position) VALUES (?1, ?2, 'Дом', 0)",
+        )
+        .bind(`${materialId}-t`, profileId),
+      plainDb
+        .prepare(
+          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation) VALUES (?1, ?2, ?3, 'manta', 'manta', 'одеяло')",
+        )
+        .bind(`${materialId}-w`, profileId, `${materialId}-t`),
+      plainDb
+        .prepare("INSERT INTO dictionary_word_source (word_id, material_id) VALUES (?1, ?2)")
+        .bind(`${materialId}-w`, materialId),
+    ]);
+
+    // A look that a request above started may still be going on: a call then does nothing.
+    await vi.waitFor(async () => {
+      await lookForOneTimeJobs(jobs, Date.now() + 5 * 60 * 60 * 1000);
+      expect(create).toHaveBeenCalledTimes(1);
+    });
+
+    await plainDb
+      .prepare("UPDATE dictionary_topic SET key = 'home' WHERE id = ?")
+      .bind(`${materialId}-t`)
+      .run();
+    await lookForOneTimeJobs(jobs, Date.now() + 6 * 60 * 60 * 1000);
     expect(create).toHaveBeenCalledTimes(1);
     await plainDb.prepare("DELETE FROM profile WHERE id = ?").bind(profileId).run();
   });

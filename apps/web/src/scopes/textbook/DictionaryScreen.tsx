@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { useProfile } from "@/shared/profile.ts";
 import { DictionaryView } from "./DictionaryView.tsx";
 
-/** «Словарь» of one Profile: every word of the language, to read. */
+/** «Словарь» of one Profile: every word of the language, to read and to move between Topics. */
 export function DictionaryScreen() {
   const { profile } = useProfile();
   const { data: res, isError, refetch } = useProfilesGetDictionary(profile.id);
@@ -29,8 +29,10 @@ export function DictionaryScreen() {
     <DictionaryView
       // Each language has its own search, Topic and chosen word.
       key={profile.id}
+      profileId={profile.id}
       dictionary={res.data}
       language={profile.language}
+      languageName={profile.name}
     />
   );
 }

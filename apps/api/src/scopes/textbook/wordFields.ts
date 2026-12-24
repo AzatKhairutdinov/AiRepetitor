@@ -10,6 +10,7 @@ import type {
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { TeamGetTextbookEditResponse as TextbookEditSchema } from "../../../../../libs/contract/src/server/api.zod.ts";
 import { ruleTable, viewForms } from "../digest/index.ts";
+import { FIXED_TOPICS } from "./topics.ts";
 
 const PARTS_OF_SPEECH = ["noun", "verb", "adjective", "adverb", "preposition", "phrase"] as const;
 
@@ -22,6 +23,11 @@ export type ModelWord = TextbookDictionaryWord & {
 export type ModelEdit = TextbookEdit & { dictionaryWords: ModelWord[] };
 
 export const modelWordSchema = TextbookEditSchema.shape.dictionaryWords.element.extend({
+  // A name outside the list counts as no Topic: it must not fail the whole edit.
+  topic: z
+    .enum(FIXED_TOPICS.map((t) => t.title))
+    .optional()
+    .catch(undefined),
   partOfSpeech: z.enum(PARTS_OF_SPEECH).optional(),
 });
 
