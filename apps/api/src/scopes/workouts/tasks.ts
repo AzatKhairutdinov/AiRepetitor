@@ -292,7 +292,7 @@ function translationTask(
 /** The first words of a meaning: `bank` of `bank (building for money)`. */
 export const noun = (meaning: string) => meaning.split(" (")[0]!;
 
-/** Whether one of `names`, the look-alikes of a thing, is the thing of `meaning`. */
+/** Whether `names`, the things that look like one thing, include the thing of `meaning`. */
 export const looksLike = (names: readonly string[], meaning: string) =>
   names.some((name) => wholeWord(name, noun(meaning)));
 

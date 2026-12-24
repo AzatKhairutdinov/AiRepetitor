@@ -12,7 +12,7 @@
 
 **When.** The job of one-time jobs (ADR 0028) starts when a word has no answer about its pictures, or a picture waits. It takes a word or a picture at most three times after each start of the app. A passed or refused picture is final, also after a change of the instructions.
 
-**In a session.** A session reads only the pictures that passed. It calls no model and never waits for a picture. The four pictures come from four words of the Learner: no two words share a meaning or a translation. No two pictures look alike: they have the same English word, or the look-alikes of one name the other. A wrong picture looks like no meaning of the asked word. With fewer than four such words the session gives another exercise. The server signs a link to each picture when it gives the task, and keeps which one is right. When a picture does not load, the browser asks for another task with `skipPictures`, for the rest of the session. The server keeps nothing about it.
+**In a session.** A session reads only the pictures that passed. It calls no model and never waits for a picture. The four pictures come from four words of the Learner: no two words share a meaning or a translation. No two pictures look alike: they have the same English word, or the Tutor named one as a thing that looks like the other. A wrong picture looks like no meaning of the asked word. With fewer than four such words the session gives another exercise. The server signs a link to each picture when it gives the task, and keeps which one is right. When a picture does not load, the browser asks for another task with `skipPictures`, for the rest of the session. The server keeps nothing about it.
 
 **Considered options:**
 
