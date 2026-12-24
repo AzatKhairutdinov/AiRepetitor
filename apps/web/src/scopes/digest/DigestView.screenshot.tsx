@@ -13,6 +13,63 @@ const lesson = (digest: Digest = DIGEST, serbian = false) =>
 /** The texts behind the yellow marker, in page order. */
 const marked = () => [...document.querySelectorAll("mark.bg-marker")].map((m) => m.textContent);
 
+/** A lesson with rule views: a table, and the simple table that code makes for a wrong one. */
+const VIEWS: Digest = {
+  about: "Урок про прошедшее время.",
+  map: [],
+  blocks: [
+    {
+      id: "b1",
+      title: "Правильные глаголы",
+      rules: ["Добавляем окончание -ed. Основа не меняется."],
+      view: {
+        kind: "table",
+        table: {
+          columns: ["Глагол", "Прошедшее время"],
+          rows: [
+            [
+              { segments: [{ text: "work", changed: false }] },
+              {
+                segments: [
+                  { text: "work", changed: false },
+                  { text: "ed", changed: true },
+                ],
+              },
+            ],
+          ],
+        },
+      },
+      examples: [{ target: "I worked there.", translation: "Я там работал.", marked: ["ed"] }],
+    },
+    {
+      id: "b2",
+      title: "Вопросы",
+      rules: [],
+      view: {
+        kind: "simple",
+        table: {
+          columns: ["Форма", "Пример", "Перевод"],
+          rows: [
+            [
+              { segments: [{ text: "Did", changed: false }] },
+              {
+                segments: [
+                  { text: "Did", changed: true },
+                  { text: " you work?", changed: false },
+                ],
+              },
+              { segments: [{ text: "Ты работал?", changed: false }] },
+            ],
+          ],
+        },
+      },
+      examples: [{ target: "Did you work?", translation: "Ты работал?", marked: ["Did"] }],
+    },
+  ],
+  mistakes: [{ wrong: "I goed", right: "I went", note: "Это неправильный глагол." }],
+  words: [],
+};
+
 it("shows the Digest as a squared page: the blocks, the mistakes and the words", async () => {
   lesson();
   await matchScreen("digest-view");
@@ -39,6 +96,55 @@ it("marks the whole «О чём материал» of a lesson with no main phra
   lesson(old);
   await expect.element(page.getByRole("article", { name: "Конспект" })).toBeVisible();
   expect(marked()).toEqual([DIGEST.about]);
+});
+
+it("shows each rule as a table, with the marker on the point of its examples", async () => {
+  lesson(VIEWS);
+  await expect.element(page.getByRole("article", { name: "Конспект" })).toBeVisible();
+  expect(document.querySelectorAll("table")).toHaveLength(2);
+  // The examples of a simple table are its rows, so they are not listed a second time.
+  expect(marked()).toEqual(["ed", "Did"]);
+});
+
+it("shows no Russian paragraph, and the explanation only after «Почему?»", async () => {
+  lesson(VIEWS);
+  const why = page.getByText(VIEWS.blocks[0]!.rules[0]!);
+  await expect.element(page.getByText("I went")).toBeVisible();
+  await expect.element(page.getByText(VIEWS.about)).not.toBeInTheDocument();
+  await expect.element(page.getByText("Это неправильный глагол.")).not.toBeInTheDocument();
+  await expect.element(why).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Почему?" }).click();
+  await expect.element(why).toBeVisible();
+});
+
+it("shows the table and the explanation of a Serbian rule in Cyrillic", async () => {
+  lesson(
+    {
+      ...VIEWS,
+      blocks: [
+        {
+          id: "b1",
+          title: "Настоящее время",
+          rules: ["Форма sam — для «я»."],
+          view: {
+            kind: "table",
+            table: {
+              columns: ["ja + sam"],
+              rows: [[{ segments: [{ text: "Ja sam", changed: false }] }]],
+            },
+          },
+          examples: [{ target: "Ja sam ovde.", translation: "Я здесь.", marked: ["sam"] }],
+        },
+      ],
+      mistakes: [],
+    },
+    true,
+  );
+  await page.getByRole("button", { name: "Ћирилица" }).click();
+  await page.getByRole("button", { name: "Почему?" }).click();
+  await expect.element(page.getByText("ја + сам")).toBeVisible();
+  await expect.element(page.getByText("Форма сам — для «я».")).toBeVisible();
+  expect(marked()).toEqual(["сам"]);
 });
 
 it("keeps the marker on the same phrases while a Serbian lesson shows in Cyrillic", async () => {

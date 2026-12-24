@@ -6,8 +6,15 @@ import { drizzle } from "drizzle-orm/d1";
 import type { Digest, ModelStep } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { material, materialDigest } from "../../db/schema.ts";
 import { flowRunId } from "../../shared/instanceId.ts";
-import { markChosenStatement, versionId } from "./versions.ts";
-import { digestShape, retellingOnly } from "./digest.ts";
+import { loadPlaybook } from "../playbook/index.ts";
+import { digestErrorsStatement, markChosenStatement, versionId } from "./versions.ts";
+import {
+  asksForViews,
+  digestShape,
+  retellingOnly,
+  withSimpleViews,
+  withoutViews,
+} from "./digest.ts";
 import type { Env } from "../../shared/env.ts";
 import type { ChatMessage } from "../../shared/models/chat.ts";
 import type { Structured } from "../../shared/structured.ts";
@@ -87,16 +94,19 @@ export function digestSystemPrompt(
 
 /**
  * Asks the Tutor for a Digest by `system`, the message of `digestSystemPrompt`. A Digest without
- * main phrases gets an empty list: a missing list marks a Digest written before the marker.
+ * main phrases gets an empty list: a missing list marks a Digest written before the marker. A
+ * lesson whose instructions ask for no rule views gets none.
  */
 async function askDigest(
   env: Env,
-  materialId: string,
+  input: MaterialInput,
   step: ModelStep,
   system: string,
   user: string,
 ): Promise<Digest> {
-  const digest = await askStructured(env, materialId, step, digestShape, "Конспекта", system, user);
+  const { materialId } = input;
+  const answer = await askStructured(env, materialId, step, digestShape, "Конспекта", system, user);
+  const digest = asksForViews(input.playbook.checks) ? answer : withoutViews(answer);
   return { ...digest, keyPhrases: digest.keyPhrases ?? [] };
 }
 
@@ -106,7 +116,7 @@ export async function writeDraft(env: Env, materialId: string): Promise<Material
   try {
     const digest = await askDigest(
       env,
-      materialId,
+      input,
       "digest",
       digestSystemPrompt(input, "digest.md"),
       sourcesBlock(input.sources),
@@ -127,7 +137,7 @@ export async function writeRetelling(env: Env, materialId: string): Promise<Mate
   try {
     const digest = await askDigest(
       env,
-      materialId,
+      input,
       "digest",
       [digestSystemPrompt(input, "digest.md"), retellingRule(input.language)].join("\n\n"),
       sourcesBlock(input.sources),
@@ -150,7 +160,7 @@ export async function reviseDraft(
   try {
     const digest = await askDigest(
       env,
-      materialId,
+      input,
       "revise",
       digestSystemPrompt(input, "revise.md"),
       [
@@ -173,6 +183,21 @@ export const remarksFromReport = (errors: ReviewError[]) =>
   );
 
 /**
+ * The reviewed version as it is saved. In a lesson with rule views, a view that is still wrong
+ * becomes a simple table, and there are no main phrases: the marker is in the examples.
+ */
+async function asSaved(
+  env: Env,
+  edition: string,
+  errors: ReviewError[],
+  draft: Digest,
+): Promise<Digest> {
+  const { maxCaptionWords } = (await loadPlaybook(env, edition)).checks;
+  if (maxCaptionWords === undefined) return draft;
+  return { ...withSimpleViews(draft, maxCaptionWords, errors), keyPhrases: [] };
+}
+
+/**
  * Stores the best version as the Material's Digest; a new Processing of the Material replaces it.
  * The event says which round the saved version is from and which round was the last. The version
  * is marked as chosen in the same batch. A retelling is saved without what it could teach, and no
@@ -187,15 +212,25 @@ export async function saveDigest(
   flowKey: string,
 ): Promise<MaterialDigestEvent> {
   const d = drizzle(env.DB);
-  const [m] = await d
-    .select({ edition: material.playbookEdition, runId: material.processingRunId })
-    .from(material)
-    .where(eq(material.id, materialId));
+  const [[m], reviewed] = await d.batch([
+    d
+      .select({ edition: material.playbookEdition, runId: material.processingRunId })
+      .from(material)
+      .where(eq(material.id, materialId)),
+    digestErrorsStatement(d, materialId, best.round),
+  ]);
   // Every Artifact remembers its Playbook edition (ADR 0005); Processing fixed it at the start.
   if (!m?.edition) throw new Error(`Material ${materialId} has no Playbook edition`);
+  const version = versionId(flowRunId(materialId, m.runId, flowKey), "digest", best.round);
+  // A version that was not reviewed has no findings.
+  const found = reviewed.find((v) => v.id === version);
+  const errors = JSON.parse(found?.errors ?? "[]") as ReviewError[];
+  const digest = retelling
+    ? retellingOnly(best.draft)
+    : await asSaved(env, m.edition, errors, best.draft);
   const row = {
     materialId,
-    digest: JSON.stringify(retelling ? retellingOnly(best.draft) : best.draft),
+    digest: JSON.stringify(digest),
     playbookEdition: m.edition,
     createdAt: new Date(),
   };
@@ -204,13 +239,6 @@ export async function saveDigest(
     .values(row)
     .onConflictDoUpdate({ target: materialDigest.materialId, set: row });
   if (retelling) await insert;
-  else
-    await d.batch([
-      insert,
-      markChosenStatement(
-        d,
-        versionId(flowRunId(materialId, m.runId, flowKey), "digest", best.round),
-      ),
-    ]);
+  else await d.batch([insert, markChosenStatement(d, version)]);
   return { type: "SAVED", pickedRound: best.round, lastRound };
 }

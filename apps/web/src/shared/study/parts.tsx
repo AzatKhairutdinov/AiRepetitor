@@ -1,9 +1,11 @@
+import { pointPieces } from "@airepetitor/formats/phrases";
 import type * as React from "react";
 import type {
   DigestExample,
   DigestMistake,
   DigestTable,
   DigestWord,
+  RuleViewKind,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import {
   Table,
@@ -56,8 +58,30 @@ export function Paragraph({ className, ...props }: React.ComponentProps<typeof T
 const CELL =
   "border border-border px-[0.6rem] py-[0.3rem] [overflow-wrap:anywhere] print:px-[0.4em] print:py-[0.05em]";
 
-/** A table whose changing part of the stem is marked by colour and underline. */
-export function RuleTable({ table, className }: { table: DigestTable; className?: string }) {
+/** The yellow marker behind the letters. */
+export function Mark({ className, ...props }: React.ComponentProps<"mark">) {
+  return (
+    <mark
+      className={cn("box-decoration-clone rounded-sm bg-marker text-foreground", className)}
+      {...props}
+    />
+  );
+}
+
+/**
+ * A table whose changing part of the stem is marked by colour and underline. `view` is for the
+ * table of a rule view: its headings follow the script of the study text, and in a `simple` one
+ * the marked part is the point of an example, with the yellow marker.
+ */
+export function RuleTable({
+  table,
+  view,
+  className,
+}: {
+  table: DigestTable;
+  view?: RuleViewKind;
+  className?: string;
+}) {
   return (
     <Table
       className={cn(
@@ -69,7 +93,7 @@ export function RuleTable({ table, className }: { table: DigestTable; className?
         <TableRow>
           {table.columns.map((c, i) => (
             <TableHead key={i} className={CELL}>
-              {c}
+              {view ? <Target text={c} hints={false} /> : c}
             </TableHead>
           ))}
         </TableRow>
@@ -80,7 +104,11 @@ export function RuleTable({ table, className }: { table: DigestTable; className?
             {row.map((cell, c) => (
               <TableCell key={c} className={cn(CELL, "align-middle")}>
                 {cell.segments.map((s, i) =>
-                  s.changed ? (
+                  s.changed && view === "simple" ? (
+                    <Mark key={i}>
+                      <Target text={s.text} />
+                    </Mark>
+                  ) : s.changed ? (
                     // The changed part is coloured and underlined, so it reads without colour too.
                     <mark
                       key={i}
@@ -104,12 +132,24 @@ export function RuleTable({ table, className }: { table: DigestTable; className?
 /** The list of examples or mistakes of a block. */
 const LIST = "my-2 pl-5 print:my-[0.2em]";
 
-/** «изучаемый язык → перевод». */
-function Example({ example }: { example: DigestExample }) {
+/** «изучаемый язык → перевод». `point` puts the marker on the point of the example. */
+function Example({ example, point }: { example: DigestExample; point: boolean }) {
   return (
     <li className="mb-1 print:m-0 print:break-inside-avoid">
       <span className="font-semibold">
-        <Target text={example.target} />
+        {point ? (
+          pointPieces(example.target, example.marked ?? []).map((piece, i) =>
+            piece.marked ? (
+              <Mark key={i}>
+                <Target text={piece.text} />
+              </Mark>
+            ) : (
+              <Target key={i} text={piece.text} />
+            ),
+          )
+        ) : (
+          <Target text={example.target} />
+        )}
       </span>
       <span className="mx-[0.4rem] text-muted-foreground" aria-hidden="true">
         →
@@ -119,12 +159,18 @@ function Example({ example }: { example: DigestExample }) {
   );
 }
 
-export function Examples({ examples }: { examples: readonly DigestExample[] }) {
+export function Examples({
+  examples,
+  point = false,
+}: {
+  examples: readonly DigestExample[];
+  point?: boolean;
+}) {
   if (examples.length === 0) return null;
   return (
     <ul className={LIST}>
       {examples.map((e, i) => (
-        <Example key={i} example={e} />
+        <Example key={i} example={e} point={point} />
       ))}
     </ul>
   );

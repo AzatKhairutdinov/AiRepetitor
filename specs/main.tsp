@@ -880,6 +880,24 @@ model DigestTable {
 model DigestExample {
   target: TargetText;
   translation: string;
+
+  /** The point of the example: parts of `target`, letter for letter. The lesson marks them. */
+  marked?: TargetText[];
+}
+
+/**
+ * The kinds of picture a rule can have; the app draws each one. The Tutor writes a `table`; the app
+ * builds a `simple` one from the examples in place of a wrong view.
+ */
+union RuleViewKind {
+  "table",
+  "simple",
+}
+
+/** A rule as a picture: its kind and the parts that the kind needs. */
+model RuleView {
+  kind: RuleViewKind;
+  table?: DigestTable;
 }
 
 /** One rule of the Material. */
@@ -889,10 +907,13 @@ model DigestBlock {
 
   title: string;
 
-  /** Paragraphs of the rule. */
+  /** Paragraphs of the rule. With a view, the lesson shows them behind «Почему?». */
   rules: string[];
 
+  /** The table of a lesson written before the views. */
   table?: DigestTable;
+
+  view?: RuleView;
   examples: DigestExample[];
 }
 
@@ -1265,6 +1286,12 @@ model CodeChecks {
 
   /** A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim. */
   maxEntryWords: int32;
+
+  /**
+   * A Russian caption of a Digest (a column heading, a table cell, a word note) may have at most
+   * this many words. An edition with this check asks for rule views; an older one does not.
+   */
+  maxCaptionWords?: int32;
 }
 
 /** The Code Checks of the Playbook edition this API was built with. */

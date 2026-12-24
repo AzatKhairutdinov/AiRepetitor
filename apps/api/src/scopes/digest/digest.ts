@@ -1,16 +1,98 @@
 // The Digest of a Material («Карта материала»): its JSON Schema for the model, reading the
-// model's answer, the Code Checks (content/checks.yaml) and the plain text the Methodologist
-// reads. The shape comes from the TypeSpec model `Digest`; nothing here restates it.
+// model's answer, the Code Checks (content/checks.yaml), the simple table that takes the place of
+// a wrong rule view, and the plain text the Methodologist reads. The shape comes from the TypeSpec
+// model `Digest`; nothing here restates it.
+import type { ReviewError } from "@airepetitor/flows";
+import { pointPieces, pointStarts } from "@airepetitor/formats/phrases";
 import type {
   CodeChecks,
   Digest,
+  DigestBlock,
+  DigestExample,
   DigestTable,
+  TableCell,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { MaterialsGetDigestResponse as DigestSchema } from "../../../../../libs/contract/src/server/api.zod.ts";
-import { plainRussianViolations, structured, words } from "../../shared/structured.ts";
+import { plainRussianViolations, sentences, structured, words } from "../../shared/structured.ts";
+import { proofText, quoteFound } from "./proof.ts";
 
 /** The Digest as the Tutor answers it: strict schema, reading the answer, its text fields. */
 export const digestShape = structured<Digest>("digest", DigestSchema);
+
+/** The most sentences of the explanation of a rule, which stands behind «Почему?». */
+const MAX_WHY_SENTENCES = 3;
+
+/** The interface is Russian, so a caption with Cyrillic letters is a Russian one. */
+const RUSSIAN = /\p{Script=Cyrillic}/u;
+
+/** An edition with a caption limit asks for rule views; an older one asks for none. */
+export const asksForViews = (checks: CodeChecks) => checks.maxCaptionWords !== undefined;
+
+const cellText = (cell: TableCell) => cell.segments.map((s) => s.text).join("");
+
+/** The table of a rule: that of its view or, in a lesson written before the views, its own. */
+export const ruleTable = (block: DigestBlock) => block.view?.table ?? block.table;
+
+/** The marked parts of an example that stand in it letter for letter. */
+const pointsOf = (example: DigestExample) =>
+  (example.marked ?? []).filter((part) => part && example.target.includes(part));
+
+/** An example without its marked parts, which repeat words of `target`. */
+const unmarked = ({ target, translation }: DigestExample) => ({ target, translation });
+
+const tooLong = (caption: string, max: number) =>
+  RUSSIAN.test(caption) && words(caption).length > max;
+
+/** What is wrong with the view of a rule. A view that stays wrong becomes a simple table. */
+function viewFaults(block: DigestBlock, max: number): string[] {
+  const table = block.view?.table;
+  if (block.view?.kind !== "table" || !table?.rows.length)
+    return [`В блоке «${block.title}» нет вида правила: заполните view с kind "table" и таблицей.`];
+  return [
+    ...(block.examples.length
+      ? []
+      : [`В блоке «${block.title}» таблица без примеров: добавьте в examples примеры правила.`]),
+    ...[...table.columns, ...table.rows.flat().map(cellText)]
+      .filter((caption) => tooLong(caption, max))
+      .map(
+        (caption) =>
+          `В блоке «${block.title}» подпись длиннее ${max} слов: «${caption}». Сократите подпись.`,
+      ),
+  ];
+}
+
+/** What is wrong with the explanation and the examples of a rule. */
+function ruleFaults(block: DigestBlock): string[] {
+  const faults: string[] = [];
+  const count = block.rules.flatMap(sentences).length;
+  if (count > MAX_WHY_SENTENCES)
+    faults.push(
+      `В блоке «${block.title}» объяснение длиннее трёх предложений (${count}). Оставьте в rules два-три.`,
+    );
+  for (const example of block.examples) {
+    const points = pointsOf(example);
+    if (!example.marked?.length || points.length < example.marked.length)
+      faults.push(
+        `В блоке «${block.title}» нет метки в примере «${example.target}»: впишите в marked его часть, буква в букву.`,
+      );
+    for (const part of points)
+      if (!pointStarts(example.target, part).length)
+        faults.push(
+          `В блоке «${block.title}» часть «${part}» стоит в примере «${example.target}» несколько раз: впишите в marked часть длиннее, например всё слово.`,
+        );
+  }
+  return faults;
+}
+
+/** The checks of a lesson with rule views: it shows captions, not paragraphs. */
+function viewViolations(digest: Digest, max: number): string[] {
+  return [
+    ...digest.blocks.flatMap((block) => [...viewFaults(block, max), ...ruleFaults(block)]),
+    ...digest.words
+      .filter((w) => w.note && tooLong(w.note, max))
+      .map((w) => `Пояснение к слову «${w.word}» длиннее ${max} слов. Сократите подпись.`),
+  ];
+}
 
 /** Code Check violations in Russian, for the Tutor to fix; empty when the Digest passes. */
 export function runCodeChecks(digest: Digest, checks: CodeChecks): string[] {
@@ -27,8 +109,13 @@ export function runCodeChecks(digest: Digest, checks: CodeChecks): string[] {
   if (blockIds.size !== digest.blocks.length)
     violations.push("У блоков повторяется id: у каждого блока свой id.");
 
-  // The main phrases repeat words of other fields: they are not counted and not checked again.
-  const texts = digestShape.texts({ ...digest, keyPhrases: [] });
+  // The main phrases and the marked parts repeat words of other fields: they are not counted and
+  // not checked again.
+  const texts = digestShape.texts({
+    ...digest,
+    keyPhrases: [],
+    blocks: digest.blocks.map((b) => ({ ...b, examples: b.examples.map(unmarked) })),
+  });
   // (2) Length of the whole Digest.
   const total = texts.reduce((sum, t) => sum + words(t.text).length, 0);
   if (total > checks.maxWords)
@@ -38,7 +125,90 @@ export function runCodeChecks(digest: Digest, checks: CodeChecks): string[] {
 
   // (3) Plain Russian, in Russian fields only.
   violations.push(...plainRussianViolations(texts, checks));
+  // (4) Rule views, when the instructions of the lesson ask for them.
+  if (checks.maxCaptionWords !== undefined)
+    violations.push(...viewViolations(digest, checks.maxCaptionWords));
   return [...new Set(violations)];
+}
+
+/** A lesson whose instructions ask for no views gets none, whatever the model answers. */
+export function withoutViews(digest: Digest): Digest {
+  return {
+    ...digest,
+    blocks: digest.blocks.map(({ id, title, rules, table, examples }) => ({
+      id,
+      title,
+      rules,
+      ...(table ? { table } : {}),
+      examples: examples.map(unmarked),
+    })),
+  };
+}
+
+/** The findings that make a view wrong. A «пропуск» is about what is not in it. */
+const WRONG_VIEW: ReadonlySet<ReviewError["kind"]> = new Set(["факт", "шаблон", "простой русский"]);
+
+const cell = (text: string): TableCell => ({ segments: [{ text, changed: false }] });
+
+/**
+ * The forms and examples of a rule, the point of each example marked. With no example, the forms of
+ * its table; none when the report faults that table.
+ */
+function simpleTable(block: DigestBlock, reported: boolean): DigestTable | undefined {
+  if (block.examples.length) {
+    const points = block.examples.map(pointsOf);
+    const withForms = points.some((p) => p.length);
+    return {
+      columns: [...(withForms ? ["Форма"] : []), "Пример", "Перевод"],
+      rows: block.examples.map((example, i) => [
+        ...(withForms ? [cell(points[i]!.join(" … "))] : []),
+        {
+          segments: pointPieces(example.target, points[i]!).map((p) => ({
+            text: p.text,
+            changed: p.marked,
+          })),
+        },
+        cell(example.translation),
+      ]),
+    };
+  }
+  const table = ruleTable(block);
+  if (!table || reported) return undefined;
+  const forms = table.rows
+    .flat()
+    .map(cellText)
+    .filter((text) => text && !RUSSIAN.test(text));
+  return forms.length ? { columns: ["Форма"], rows: forms.map((f) => [cell(f)]) } : undefined;
+}
+
+/**
+ * The Digest to save: each view that a Code Check or the Methodologist's report still faults
+ * becomes a simple table of the forms and examples of its rule. Code builds it, with no model call.
+ */
+export function withSimpleViews(
+  digest: Digest,
+  maxCaptionWords: number,
+  errors: readonly ReviewError[],
+): Digest {
+  const quotes = errors.filter((e) => WRONG_VIEW.has(e.kind)).map((e) => e.quote);
+  return {
+    ...digest,
+    blocks: digest.blocks.map((block) => {
+      const table = block.view?.table;
+      const text = table && proofText(tableLines(table).join("\n"));
+      const reported = !!text && quotes.some((quote) => quoteFound(text, quote));
+      if (!reported && !viewFaults(block, maxCaptionWords).length) return block;
+      const simple = simpleTable(block, reported);
+      const { id, title, rules, examples } = block;
+      return {
+        id,
+        title,
+        rules,
+        examples,
+        view: { kind: "simple", ...(simple ? { table: simple } : {}) },
+      };
+    }),
+  };
 }
 
 /** A retelling teaches nothing: it keeps no words, typical mistakes, examples or tables. */
@@ -69,7 +239,8 @@ export function digestText(digest: Digest): string {
   for (const item of digest.map) lines.push(`- ${item.title}`);
   for (const block of digest.blocks) {
     lines.push("", `## Блок «${block.title}»`, "", ...block.rules.flatMap((r) => [r, ""]));
-    if (block.table) lines.push(...tableLines(block.table), "");
+    const table = ruleTable(block);
+    if (table) lines.push(...tableLines(table), "");
     for (const example of block.examples)
       lines.push(`- ${example.target} — ${example.translation}`);
   }

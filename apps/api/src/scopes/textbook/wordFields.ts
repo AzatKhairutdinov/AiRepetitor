@@ -9,6 +9,7 @@ import type {
   TextbookEdit,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { TeamGetTextbookEditResponse as TextbookEditSchema } from "../../../../../libs/contract/src/server/api.zod.ts";
+import { ruleTable } from "../digest/index.ts";
 
 const PARTS_OF_SPEECH = ["noun", "verb", "adjective", "adverb", "preposition", "phrase"] as const;
 
@@ -175,13 +176,16 @@ const PHRASE_END = /[.!?…;,—→|]| [-–] /;
 const phrasesOf = (digest: Digest) =>
   [
     ...digest.words.flatMap((w) => [w.word, w.note ?? ""]),
-    ...digest.blocks.flatMap((b) => [
-      ...b.rules,
-      ...(b.table?.columns ?? []),
-      ...(b.table?.rows ?? []).map((row) =>
-        row.map((cell) => cell.segments.map((s) => s.text).join("")).join(" "),
-      ),
-    ]),
+    ...digest.blocks.flatMap((b) => {
+      const table = ruleTable(b);
+      return [
+        ...b.rules,
+        ...(table?.columns ?? []),
+        ...(table?.rows ?? []).map((row) =>
+          row.map((cell) => cell.segments.map((s) => s.text).join("")).join(" "),
+        ),
+      ];
+    }),
   ]
     // Stars mark the changing part of a word.
     .flatMap((line) => line.replaceAll("*", "").split(PHRASE_END))

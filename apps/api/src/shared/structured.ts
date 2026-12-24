@@ -145,7 +145,8 @@ function collect(schema: z.ZodType, value: unknown, target: boolean, out: TextFi
 }
 
 export const words = (text: string) => text.match(/[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*/gu) ?? [];
-const sentences = (text: string) => text.split(/(?<=[.!?…])\s+/).filter((s) => s.trim() !== "");
+export const sentences = (text: string) =>
+  text.split(/(?<=[.!?…])\s+/).filter((s) => s.trim() !== "");
 
 /** Plain Russian, in Russian fields only: sentence length, forbidden words and stop words. */
 export function plainRussianViolations(texts: TextField[], checks: CodeChecks): string[] {

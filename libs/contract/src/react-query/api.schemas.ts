@@ -197,6 +197,11 @@ export interface CodeChecks {
   stopWords: string[];
   /** A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim. */
   maxEntryWords: number;
+  /**
+     * A Russian caption of a Digest (a column heading, a table cell, a word note) may have at most
+     * this many words. An edition with this check asks for rule views; an older one does not.
+     */
+  maxCaptionWords?: number;
 }
 
 export type JobOutcome = typeof JobOutcome[keyof typeof JobOutcome];
@@ -430,11 +435,33 @@ export interface DigestTable {
 }
 
 /**
+ * The kinds of picture a rule can have; the app draws each one. The Tutor writes a `table`; the app
+ * builds a `simple` one from the examples in place of a wrong view.
+ */
+export type RuleViewKind = typeof RuleViewKind[keyof typeof RuleViewKind];
+
+
+export const RuleViewKind = {
+  table: 'table',
+  simple: 'simple',
+} as const;
+
+/**
+ * A rule as a picture: its kind and the parts that the kind needs.
+ */
+export interface RuleView {
+  kind: RuleViewKind;
+  table?: DigestTable;
+}
+
+/**
  * A pair «target language → translation».
  */
 export interface DigestExample {
   target: TargetText;
   translation: string;
+  /** The point of the example: parts of `target`, letter for letter. The lesson marks them. */
+  marked?: TargetText[];
 }
 
 /**
@@ -444,9 +471,11 @@ export interface DigestBlock {
   /** Short id the map refers to, e.g. `b1`. */
   id: string;
   title: string;
-  /** Paragraphs of the rule. */
+  /** Paragraphs of the rule. With a view, the lesson shows them behind «Почему?». */
   rules: string[];
+  /** The table of a lesson written before the views. */
   table?: DigestTable;
+  view?: RuleView;
   examples: DigestExample[];
 }
 
