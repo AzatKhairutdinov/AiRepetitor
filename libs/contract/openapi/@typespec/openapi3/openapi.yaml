@@ -1405,13 +1405,14 @@ components:
         maxEntryWords:
           type: integer
           format: int32
-          description: A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim.
+          description: A Textbook Entry (rule, view, table, examples, exceptions) may have at most this many words; about 150 is the aim.
         maxCaptionWords:
           type: integer
           format: int32
           description: |-
-            A Russian caption of a Digest (a column heading, a table cell, a word note) may have at most
-            this many words. An edition with this check asks for rule views; an older one does not.
+            A Russian caption of a Digest or a Textbook sheet (a column heading, a table cell, a word note)
+            may have at most this many words. An edition with this check asks for rule views; an older one
+            does not.
       description: Code Checks of the Playbook (content/checks.yaml), validated by this model at generation.
     CompleteJobRequest:
       type: object
@@ -3003,13 +3004,19 @@ components:
           type: array
           items:
             type: string
+        view:
+          $ref: '#/components/schemas/RuleView'
         table:
           $ref: '#/components/schemas/DigestTable'
         examples:
           type: array
           items:
             $ref: '#/components/schemas/DigestExample'
-      description: createEntry(topic, title, rule, table?, examples).
+        exceptions:
+          type: array
+          items:
+            type: string
+      description: createEntry(topic, title, rule, view?, table?, examples, exceptions?).
     TextbookCreateTopic:
       type: object
       required:
@@ -3104,13 +3111,22 @@ components:
           type: array
           items:
             type: string
-          description: Paragraphs of the rule.
+          description: Paragraphs of the rule. A sheet with a view shows them behind «Почему?».
+        view:
+          allOf:
+            - $ref: '#/components/schemas/RuleView'
+          description: The scheme of the sheet, or its table. A sheet with no view is an old one.
         table:
           $ref: '#/components/schemas/DigestTable'
         examples:
           type: array
           items:
             $ref: '#/components/schemas/DigestExample'
+        exceptions:
+          type: array
+          items:
+            type: string
+          description: Short lines, only when the rule has exceptions.
         seeAlso:
           type: array
           items:
@@ -3219,13 +3235,19 @@ components:
           type: array
           items:
             type: string
+        view:
+          $ref: '#/components/schemas/RuleView'
         table:
           $ref: '#/components/schemas/DigestTable'
         examples:
           type: array
           items:
             $ref: '#/components/schemas/DigestExample'
-      description: 'updateEntry(entry, rule?, table?, examples?): only the given parts change.'
+        exceptions:
+          type: array
+          items:
+            type: string
+      description: 'updateEntry(entry, rule?, view?, table?, examples?, exceptions?): only the given parts change.'
     TextbookUpsertAngle:
       type: object
       required:

@@ -236,3 +236,61 @@ describe("TextbookScreen", () => {
     expect(ivory(out)[0]).toContain("Ћирилица");
   });
 });
+
+describe("a new sheet of «Учебник»", () => {
+  const sheet = {
+    ...entry("e1", "Наречия времени"),
+    rule: ["Объяснение правила."],
+    view: {
+      kind: "scale" as const,
+      scale: [
+        { form: "ayer", caption: "вчера" },
+        { form: "hoy", caption: "сегодня" },
+      ],
+    },
+    table: { columns: ["Слово"], rows: [[{ segments: [{ text: "mañana", changed: false }] }]] },
+    examples: [{ target: "Llegó anoche.", translation: "Он пришёл вчера вечером." }],
+    exceptions: ["todavía — ещё"],
+    angles: [{ heading: "Через календарь", text: "Объяснение урока." }],
+  };
+  const drawSheet = (of: object) =>
+    sheets(
+      draw("/profiles/p1/textbook/t1", undefined, {
+        textbook: {
+          sections: [
+            {
+              key: "grammar",
+              title: "Грамматика",
+              topics: [{ id: "t1", title: "Время", entries: [of as typeof sheet] }],
+            },
+          ],
+        },
+      }),
+    );
+
+  it("shows its scheme, table, examples and exceptions in this order", () => {
+    const out = drawSheet(sheet);
+    const places = ["ayer", "mañana", "Llegó", "Исключения", "todavía"].map((x) => out.indexOf(x));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+  });
+
+  it("keeps its explanations behind the closed «Почему?»", () => {
+    const out = drawSheet(sheet);
+    expect(out).toMatch(/<button[^>]*aria-expanded="false"[^>]*>Почему\?<\/button>/);
+    for (const hidden of ["Объяснение правила.", "Через календарь", "Объяснение урока."])
+      expect(out).not.toContain(hidden);
+  });
+
+  it("has no part for exceptions that the rule does not have", () => {
+    const { exceptions: _, ...bare } = sheet;
+    expect(drawSheet(bare)).not.toContain("Исключения");
+  });
+
+  it("leaves an old sheet with its text in sight and no «Почему?»", () => {
+    const { view: _, exceptions: __, ...old } = sheet;
+    const out = drawSheet(old);
+    for (const shown of ["Объяснение правила.", "Объяснение урока."]) expect(out).toContain(shown);
+    expect(out).not.toContain("Почему?");
+  });
+});

@@ -3,6 +3,7 @@ import type { ReviewError } from "@airepetitor/flows";
 import { describe, expect, it } from "vitest";
 import type { Digest, TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
+import { trimSheets } from "./edit.ts";
 import { buildView, sectionTitles } from "./textbook.ts";
 import { trimEdit } from "./trim.ts";
 
@@ -50,18 +51,15 @@ const edit = (part: Partial<TextbookEdit>): TextbookEdit => ({
   dictionaryWords: [],
   ...part,
 });
+const input = {
+  view,
+  titles: sectionTitles(playbook),
+  materialId: "m1",
+  digest,
+  checks: playbook.checks,
+};
 const trim = (part: Partial<TextbookEdit>, remarks: ReviewError[] = []) =>
-  trimEdit(
-    {
-      view,
-      titles: sectionTitles(playbook),
-      materialId: "m1",
-      digest,
-      checks: playbook.checks,
-    },
-    edit(part),
-    remarks,
-  );
+  trimEdit(input, edit(part), remarks);
 const remark = (quote: string, kind: ReviewError["kind"] = "факт"): ReviewError => ({
   kind,
   quote,
@@ -75,6 +73,7 @@ const rooms = {
   topic: "nt1",
   title: "Комнаты",
   rule: ["Комнаты называют с артиклем.", "Перед кухней всегда стоит la."],
+  view: { kind: "formula" as const, formulas: [{ parts: [cell("en").segments[0]!] }] },
   table: {
     columns: ["Слово", "Артикль"],
     rows: [
@@ -217,9 +216,9 @@ describe("trimEdit: Code Check violations", () => {
   });
 
   it("skips a change that is too long or points nowhere", () => {
-    const long = Array.from({ length: 101 }, () => "Это стол.");
+    const long = { columns: ["Слово"], rows: Array.from({ length: 201 }, () => [cell("mesa")]) };
     const out = trim({
-      createEntries: [{ ...plain, rule: long }],
+      createEntries: [{ ...plain, table: long }],
       upsertAngles: [{ entry: "E9", heading: "Иначе", text: "Иначе." }],
       dictionaryWords: [mesa],
     });
@@ -234,5 +233,45 @@ describe("trimEdit: Code Check violations", () => {
     });
     expect(out.edit).toEqual(edit({ createEntries: [plain] }));
     expect(out.skipped).toEqual([]);
+  });
+});
+
+describe("trimSheets: a new sheet that stays wrong", () => {
+  const sheets = (part: Partial<TextbookEdit>, remarks: ReviewError[] = []) =>
+    trimSheets(input, edit(part), remarks);
+  const simple = {
+    kind: "simple",
+    table: {
+      columns: ["Пример", "Перевод"],
+      rows: [[cell(kitchen.target), cell(kitchen.translation)]],
+    },
+  };
+  const created = { createTopics: [home], createEntries: [rooms] };
+
+  it("shows a simple table in place of a view that the report faults", () => {
+    const out = sheets(created, [remark("Формула: en")]);
+    expect(out.edit.createEntries).toEqual([{ ...rooms, view: simple }]);
+    expect(out).toMatchObject({ skipped: [], empty: false });
+  });
+
+  it("shows a simple table where there is no view", () => {
+    const { view: _, ...bare } = rooms;
+    const out = sheets({ createTopics: [home], createEntries: [bare] });
+    expect(out.edit.createEntries).toEqual([{ ...bare, view: simple }]);
+    expect(out.skipped).toEqual([]);
+  });
+
+  it("cuts a long explanation to three sentences", () => {
+    const rule = ["Это стол. Это стул.", "Это дом. Это пол."];
+    const out = sheets({ createTopics: [home], createEntries: [{ ...rooms, rule }] });
+    expect(out.edit.createEntries[0]?.rule).toEqual(["Это стол. Это стул.", "Это дом."]);
+    expect(out.skipped).toEqual([]);
+  });
+
+  it("builds no table for instructions from before the views", () => {
+    const { view: _, ...bare } = rooms;
+    const older = { ...input, checks: { ...playbook.checks, maxCaptionWords: undefined } };
+    const out = trimSheets(older, edit({ createTopics: [home], createEntries: [bare] }), []);
+    expect(out.edit.createEntries).toEqual([bare]);
   });
 });

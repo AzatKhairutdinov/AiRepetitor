@@ -28,11 +28,14 @@ const view = buildView({
   sources: [],
 });
 
+const cell = (text: string) => ({ segments: [{ text, changed: false }] });
+const table = (...rows: string[]) => ({ columns: ["Форма"], rows: rows.map((r) => [cell(r)]) });
 const entry = (ref: string, title: string, topic = "T1") => ({
   ref,
   topic,
   title,
   rule: ["Правило."],
+  view: { kind: "table" as const, table: table("-é") },
   examples: example,
 });
 const edit = (part: Partial<TextbookEdit>): TextbookEdit => ({
@@ -257,5 +260,117 @@ describe("checkEdit: the words for the Dictionary", () => {
     const old = edit({});
     delete (old as Partial<TextbookEdit>).dictionaryWords;
     expect(checkEdit(view, old, checks, "m1", digest)).toEqual([]);
+  });
+});
+
+describe("checkEdit: the sheets", () => {
+  const hay = { target: "Hay una mesa.", translation: "Есть стол." };
+  const esta = { target: "La mesa está aquí.", translation: "Стол здесь." };
+  const branch = (label: string, form: string, named: string) => ({ label, form, example: named });
+  const branches = [
+    branch("что есть", "hay", hay.target),
+    branch("где стоит", "está", esta.target),
+  ];
+  const fork = (of = branches) => ({
+    kind: "fork" as const,
+    fork: { question: "О чём речь?", branches: of },
+  });
+  const row = (id: string, title: string, parts: object, position: number) => ({
+    id,
+    topicId: "topic-1",
+    title,
+    rule: JSON.stringify(["Старое правило."]),
+    viewJson: null,
+    tableJson: null,
+    examples: JSON.stringify(example),
+    position,
+    ...parts,
+  });
+  /** E1 and E2 are old sheets, E1 with a table and an angle of `m1`; E3 is a new one. */
+  const sheets = buildView({
+    topics: [{ id: "topic-1", profileId: "p", section: "grammar", title: "Глаголы", position: 0 }],
+    entries: [
+      row("old-1", "Окончания", { tableJson: JSON.stringify(table("-é")) }, 0),
+      row("old-2", "Артикли", {}, 1),
+      row("new-1", "Hay и está", { viewJson: JSON.stringify(fork()) }, 2),
+    ],
+    angles: [{ entryId: "old-1", materialId: "m1", heading: "Иначе", text: "Иначе." }],
+    links: [],
+    sources: [],
+  });
+  const checkSheets = (part: Partial<TextbookEdit>, rules = checks) =>
+    checkEdit(sheets, edit(part), rules, "m1", digest);
+  const created = (parts: object) => ({
+    createEntries: [{ ...entry("n1", "Предлоги места"), ...parts }],
+  });
+  const long = "Раз. Два. Три. Четыре.";
+  const caption = "очень длинная подпись из семи разных слов";
+
+  it("lets a new sheet with a view pass", () => {
+    expect(checkSheets(created({ view: fork(), examples: [hay, esta] }))).toEqual([]);
+  });
+
+  it("asks for the view of a new sheet", () => {
+    expect(checkSheets(created({ view: undefined }))).toEqual([
+      expect.stringContaining("нет вида правила"),
+    ]);
+  });
+
+  it("limits the captions of a view, of a table and of the exceptions", () => {
+    for (const parts of [
+      { view: { kind: "table", table: table(caption) } },
+      { table: table(caption) },
+      { exceptions: [caption] },
+    ])
+      expect(checkSheets(created(parts))).toEqual([expect.stringContaining("длиннее 6 слов")]);
+  });
+
+  it("limits each explanation to three sentences", () => {
+    expect(checkSheets(created({ rule: [long] }))).toEqual([
+      expect.stringContaining("объяснение длиннее трёх предложений"),
+    ]);
+    expect(
+      checkSheets({ upsertAngles: [{ entry: "E3", heading: "Через дом", text: long }] }),
+    ).toEqual([expect.stringContaining("длиннее трёх предложений")]);
+  });
+
+  it("keeps every old branch of a new sheet", () => {
+    const update = (view: ReturnType<typeof fork>) =>
+      checkSheets({ updateEntries: [{ entry: "E3", view, examples: [hay, esta] }] });
+    const added = branch("кто это", "es", esta.target);
+    expect(update(fork([...branches, added]))).toEqual([]);
+    expect(update(fork([branches[0]!, added]))).toEqual([
+      expect.stringContaining("пропали прежние строки или ветки: «está — La mesa está aquí.»"),
+    ]);
+  });
+
+  it("lets an old sheet take only table rows and examples", () => {
+    expect(
+      checkSheets({
+        updateEntries: [{ entry: "E1", table: table("-é", "-aste"), examples: [...example, hay] }],
+        upsertAngles: [{ entry: "E1", heading: "Проще", text: "Проще." }],
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["a new rule text", { updateEntries: [{ entry: "E1", rule: ["Новое правило."] }] }],
+    ["a view", { updateEntries: [{ entry: "E1", view: fork() }] }],
+    ["exceptions", { updateEntries: [{ entry: "E1", exceptions: ["mapa"] }] }],
+    ["a new table", { updateEntries: [{ entry: "E2", table: table("-é") }] }],
+    ["a table that lost a row", { updateEntries: [{ entry: "E1", table: table("-aste") }] }],
+    ["a lost example", { updateEntries: [{ entry: "E1", examples: [hay] }] }],
+    ["a new angle", { upsertAngles: [{ entry: "E2", heading: "Проще", text: "Проще." }] }],
+    ["a new link", { links: [{ entry: "E2", seeAlso: "E3" }] }],
+  ])("refuses %s on an old sheet", (_, part) => {
+    expect(checkSheets(part)).toEqual([expect.stringContaining("старый, без вида")]);
+  });
+
+  it("checks no sheet for instructions from before the views", () => {
+    const older = { ...checks, maxCaptionWords: undefined };
+    expect(checkSheets(created({ view: undefined, rule: [long] }), older)).toEqual([]);
+    expect(
+      checkSheets({ updateEntries: [{ entry: "E2", rule: ["Новое правило."] }] }, older),
+    ).toEqual([]);
   });
 });

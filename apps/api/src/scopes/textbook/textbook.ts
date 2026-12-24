@@ -9,6 +9,7 @@ import type {
   DigestExample,
   DigestTable,
   LanguageCode,
+  RuleView,
   Textbook,
   TextbookEdit,
   TextbookSectionKey,
@@ -28,7 +29,15 @@ import {
   textbookLink,
   textbookTopic,
 } from "../../db/schema.ts";
-import { digestText, markChosenStatement, tableLines } from "../digest/index.ts";
+import {
+  digestText,
+  markChosenStatement,
+  sheetLines,
+  exceptionLines,
+  tableLines,
+  viewCaptions,
+  viewLines,
+} from "../digest/index.ts";
 import type { Env } from "../../shared/env.ts";
 import {
   type EditPart,
@@ -40,6 +49,7 @@ import {
   wordParts,
   wordViolations,
 } from "./dictionary.ts";
+import { sheetViolations } from "./sheet.ts";
 import { type ModelEdit, modelWordSchema } from "./wordFields.ts";
 import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { plainRussianViolations, structured, words } from "../../shared/structured.ts";
@@ -77,10 +87,13 @@ interface ViewEntry {
   topicId: string;
   title: string;
   rule: string[];
+  /** None for an old sheet. */
+  view?: RuleView;
   table?: DigestTable;
   examples: DigestExample[];
+  exceptions?: string[];
   angles: ViewAngle[];
-  /** Materials the rule, table and examples came from. */
+  /** Materials the rule, its view, table, examples and exceptions came from. */
   sources: string[];
   /** Entry ids. */
   seeAlso: string[];
@@ -163,8 +176,10 @@ export interface TextbookRule {
   topic: string;
   title: string;
   rule: string[];
+  view?: RuleView;
   table?: DigestTable;
   examples: DigestExample[];
+  exceptions?: string[];
 }
 
 /** The rules of the Textbook of a Profile, in Textbook order. */
@@ -174,14 +189,16 @@ export async function textbookRules(
 ): Promise<TextbookRule[]> {
   const view = await loadView(d, profileId);
   return view.topics.flatMap((topic) =>
-    topic.entries.map(({ id, topicId, title, rule, table, examples }) => ({
+    topic.entries.map(({ id, topicId, title, rule, view, table, examples, exceptions }) => ({
       id,
       topicId,
       topic: topic.title,
       title,
       rule,
+      ...(view && { view }),
       ...(table && { table }),
       examples,
+      ...(exceptions && { exceptions }),
     })),
   );
 }
@@ -222,8 +239,10 @@ export function buildView({
         topicId: t.id,
         title: e.title,
         rule: JSON.parse(e.rule) as string[],
+        ...(e.viewJson ? { view: JSON.parse(e.viewJson) as RuleView } : {}),
         ...(e.tableJson ? { table: JSON.parse(e.tableJson) as DigestTable } : {}),
         examples: JSON.parse(e.examples) as DigestExample[],
+        ...(e.exceptions ? { exceptions: JSON.parse(e.exceptions) as string[] } : {}),
         angles: angleRows
           .filter((a) => a.entryId === e.id)
           .map((a) => ({ materialId: a.materialId, heading: a.heading, text: a.text })),
@@ -271,8 +290,10 @@ export async function getTextbook(
             id: e.id,
             title: e.title,
             rule: e.rule,
+            ...(e.view ? { view: e.view } : {}),
             ...(e.table ? { table: e.table } : {}),
             examples: e.examples,
+            ...(e.exceptions ? { exceptions: e.exceptions } : {}),
             seeAlso: e.seeAlso.flatMap((id) => {
               const target = view.entryById.get(id);
               return target ? [{ id, title: target.title }] : [];
@@ -394,9 +415,11 @@ function entryBlock(view: TextbookView, e: ViewEntry, self: string): string {
   const lines = [
     `### ${e.key} ${quote(e.title)} (Тема ${topic?.key} ${quote(topic?.title ?? "")})`,
   ];
-  lines.push(...e.rule);
-  if (e.table) lines.push(...tableLines(e.table));
+  // The kind of the view; an Entry without this line is an old sheet.
+  if (e.view) lines.push(`Вид: ${e.view.kind}`);
+  lines.push(...e.rule, ...sheetLines(e));
   for (const x of e.examples) lines.push(`- ${x.target} — ${x.translation}`);
+  lines.push(...exceptionLines(e.exceptions));
   if (e.angles.length) {
     lines.push("Ракурсы:");
     for (const a of e.angles)
@@ -461,7 +484,7 @@ export function editRequest(
     .join("\n\n");
 }
 
-/** Existing Entries the edit changes (rule, table, examples or an Angle) that are not in `seen`. */
+/** Existing Entries the edit changes (a part of the sheet or an Angle) that are not in `seen`. */
 export function unseenEntries(
   view: TextbookView,
   edit: TextbookEdit,
@@ -476,12 +499,21 @@ export function unseenEntries(
   return [...new Set(ids)].filter((id) => !seen.includes(id));
 }
 
-const entryWords = (e: { rule: string[]; table?: DigestTable; examples: DigestExample[] }) =>
+const entryWords = (e: {
+  rule: string[];
+  view?: RuleView;
+  table?: DigestTable;
+  examples: DigestExample[];
+  exceptions?: string[];
+}) =>
   [
     ...e.rule,
+    // A `simple` table repeats the examples, so its words are not counted twice.
+    ...(e.view && e.view.kind !== "simple" ? viewCaptions(e.view) : []),
     ...(e.table?.columns ?? []),
     ...(e.table?.rows.flat().flatMap((c) => c.segments.map((s) => s.text)) ?? []),
     ...e.examples.flatMap((x) => [x.target, x.translation]),
+    ...(e.exceptions ?? []),
   ].reduce((sum, t) => sum + words(t).length, 0);
 
 /** Code Check violations of an edit in Russian, for the Tutor to fix; empty when it passes. */
@@ -604,14 +636,18 @@ export function editViolations(
   }
 
   // (3) One or two examples per Entry. The piece to remove: each example after the second, or
-  // the whole of what has none.
+  // the whole of what has none. A picture may stand with no example, and so may the `simple` table
+  // that code puts in place of a view.
   const counted = (list: string, none: string, title: string, count: number) => {
     const message = `У Пункта ${quote(title)} ${count} примеров: нужен один или два.`;
     if (count < 1) add(none, message);
     for (let j = 2; j < count; j++) add(`${list}.examples.${j}`, message);
   };
   for (const [i, e] of edit.createEntries.entries())
-    if (e.examples.length || !noExampleNeeded.has(e.ref))
+    if (
+      e.examples.length ||
+      !(noExampleNeeded.has(e.ref) || e.view?.kind === "picture" || e.view?.kind === "simple")
+    )
       counted(`createEntries.${i}`, `createEntries.${i}`, e.title, e.examples.length);
   for (const [i, u] of edit.updateEntries.entries())
     if (u.examples)
@@ -638,8 +674,10 @@ export function editViolations(
           title: old.title,
           entry: {
             rule: u.rule ?? old.rule,
+            view: u.view ?? old.view,
             table: u.table ?? old.table,
             examples: u.examples ?? old.examples,
+            exceptions: u.exceptions ?? old.exceptions,
           },
         },
       ];
@@ -656,11 +694,15 @@ export function editViolations(
 
   // (5) The words for the Dictionary.
   v.push(...wordViolations(edit, digest));
+
+  // (6) The sheets, when the instructions of the lesson ask for views.
+  if (checks.maxCaptionWords !== undefined)
+    v.push(...sheetViolations(view, edit, checks.maxCaptionWords, materialId, noExampleNeeded));
   return v;
 }
 
 /**
- * (6) Plain Russian, in Russian fields only. The translation of a word is a meaning, not the
+ * (7) Plain Russian, in Russian fields only. The translation of a word is a meaning, not the
  * Tutor's own prose: «pregunta — вопрос» passes, though the glossary avoids «вопрос». A violation
  * left would hold back the whole edit, so only the sentence limit covers a translation.
  */
@@ -704,7 +746,13 @@ export function editParts(
   const entryBody = (
     list: "createEntries" | "updateEntries",
     i: number,
-    e: { rule?: string[]; table?: DigestTable; examples?: DigestExample[] },
+    e: {
+      rule?: string[];
+      view?: RuleView;
+      table?: DigestTable;
+      examples?: DigestExample[];
+      exceptions?: string[];
+    },
   ) => {
     const path = `${list}.${i}`;
     for (const [j, line] of (e.rule ?? []).entries())
@@ -713,6 +761,13 @@ export function editParts(
         line,
         values: [line],
         own: { [list]: [{ rule: [line] }] },
+      });
+    // A view is one piece: a remark about any of its lines is about the whole view.
+    for (const [j, line] of (e.view ? viewLines({ view: e.view }) : []).entries())
+      parts.push({
+        path: `${path}.view`,
+        line,
+        ...(j === 0 ? { own: { [list]: [{ view: e.view }] } } : {}),
       });
     if (e.table) {
       const [head = "", ...rows] = tableLines(e.table);
@@ -734,6 +789,13 @@ export function editParts(
         own: { [list]: [{ examples: [x] }] },
       });
     }
+    for (const [j, x] of (e.exceptions ?? []).entries())
+      parts.push({
+        path: `${path}.exceptions.${j}`,
+        line: `Исключение: ${x}`,
+        values: [x],
+        own: { [list]: [{ exceptions: [x] }] },
+      });
   };
   for (const [i, t] of edit.createTopics.entries()) {
     parts.push({
@@ -892,8 +954,10 @@ export async function applyEdit(
         topicId,
         title: e.title,
         rule: JSON.stringify(e.rule),
+        viewJson: e.view ? JSON.stringify(e.view) : null,
         tableJson: e.table ? JSON.stringify(e.table) : null,
         examples: JSON.stringify(e.examples),
+        exceptions: e.exceptions ? JSON.stringify(e.exceptions) : null,
         position,
       }),
       source(id),
@@ -905,8 +969,10 @@ export async function applyEdit(
     if (!old) continue;
     const set = {
       ...(u.rule ? { rule: JSON.stringify(u.rule) } : {}),
+      ...(u.view ? { viewJson: JSON.stringify(u.view) } : {}),
       ...(u.table ? { tableJson: JSON.stringify(u.table) } : {}),
       ...(u.examples ? { examples: JSON.stringify(u.examples) } : {}),
+      ...(u.exceptions ? { exceptions: JSON.stringify(u.exceptions) } : {}),
     };
     if (Object.keys(set).length)
       statements.push(d.update(textbookEntry).set(set).where(eq(textbookEntry.id, old.id)));
