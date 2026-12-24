@@ -13,6 +13,7 @@ import { drizzle } from "drizzle-orm/d1";
 import type {
   Digest,
   LanguageCode,
+  RuleView,
   TextbookEdit,
   TextbookSectionKey,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
@@ -39,24 +40,29 @@ import {
   editText,
   entriesBefore,
   previousDigestBlock,
+  russianViolations,
   sectionTitles,
   touchedEntries,
   unseenEntries,
   viewStatements,
 } from "./textbook.ts";
 import { shortenedExamples } from "./dictionary.ts";
-import { trimEdit } from "./trim.ts";
-import { cleanEdit } from "./wordFields.ts";
+import { asBlock, cleanSheets, shortExplanation } from "./sheet.ts";
+import { type TrimInput, namedPieces, trimEdit } from "./trim.ts";
+import { type ModelEdit, cleanEdit } from "./wordFields.ts";
 import {
   METHODOLOGIST_MAX_TOKENS,
   ask,
   askStructured,
+  asksForViews,
   digestText,
   fill,
   proveReview,
   readReview,
   saveReport,
+  simpleTable,
   versionId,
+  viewFaults,
 } from "../digest/index.ts";
 import { flowRunId } from "../../shared/instanceId.ts";
 
@@ -159,6 +165,14 @@ const fullEntries = (input: EditInput, extra: readonly string[]) => [
   ]),
 ];
 
+/** The Tutor's answer as the edit: its words and its sheets cleaned. */
+const answeredEdit = (input: EditInput, answer: ModelEdit) =>
+  cleanSheets(
+    cleanEdit(answer, input.languageCode, input.digest),
+    asksForViews(input.playbook.checks),
+    input.view,
+  );
+
 /** «Правка Учебника»: the Tutor's operations on the Entries the new Digest touches. */
 export async function writeEdit(
   env: Env,
@@ -177,7 +191,7 @@ export async function writeEdit(
       system(input, { agent: "tutor", prompt: "textbook.md" }),
       editRequest(input.view, input.titles, input, full),
     );
-    const edit = cleanEdit(answer, input.languageCode, input.digest);
+    const edit = answeredEdit(input, answer);
     const unseen = unseenEntries(input.view, edit, full);
     return unseen.length
       ? { type: "NEEDS_ENTRIES", edit, entries: unseen }
@@ -211,7 +225,7 @@ export async function reviseEdit(
         editRequest(input.view, input.titles, input, fullEntries(input, extraEntries)),
       ].join("\n\n"),
     );
-    return { type: "DRAFTED", edit: cleanEdit(revised, input.languageCode, input.digest) };
+    return { type: "DRAFTED", edit: answeredEdit(input, revised) };
   } catch (error) {
     console.error("Tutor could not revise the Textbook edit", materialId, error);
     return { type: "MODEL_FAILED" };
@@ -344,6 +358,69 @@ export async function reviewEdit(
   }
 }
 
+/**
+ * Trims an edit that no review accepted (ADR 0027). A new sheet whose view stays wrong gets a
+ * `simple` table of what the trim leaves, and a long explanation is cut to its first sentences
+ * (ADR 0032). A wrong change of a view is removed with the other wrong parts.
+ */
+export function trimSheets(
+  input: TrimInput,
+  edit: TextbookEdit,
+  remarks: readonly ReviewError[],
+): ReturnType<typeof trimEdit> {
+  const max = input.checks.maxCaptionWords;
+  if (max === undefined) return trimEdit(input, edit, remarks);
+  const found = remarks.map((remark) => ({
+    remark,
+    pieces: namedPieces(input, edit, remark.quote),
+  }));
+  // The new sheets with a wrong view, by ref: what was written and whether the report faults it.
+  const failed = new Map<string, { written?: RuleView; reported: boolean }>();
+  const createEntries = edit.createEntries.map((e, i) => {
+    const rule = shortExplanation(e.rule);
+    const reported = found.some((f) => f.pieces.includes(`createEntries.${i}.view`));
+    const wrong =
+      reported ||
+      viewFaults(asBlock(e), max).length > 0 ||
+      russianViolations({ createEntries: [{ view: e.view }] } as TextbookEdit, input.checks)
+        .length > 0;
+    // With no example and no form there is no table to show: the trim leaves the sheet out.
+    const shown = e.examples.length || (!reported && simpleTable(asBlock(e), false));
+    if (!wrong || !shown) return { ...e, rule };
+    failed.set(e.ref, { written: e.view, reported });
+    // It holds the place of the table until the trim has settled the examples.
+    return { ...e, rule, view: { kind: "simple" as const } };
+  });
+  const shortened: TextbookEdit = {
+    ...edit,
+    createEntries,
+    updateEntries: edit.updateEntries.map((u) =>
+      u.rule ? { ...u, rule: shortExplanation(u.rule) } : u,
+    ),
+    upsertAngles: edit.upsertAngles.map((a) => ({
+      ...a,
+      text: shortExplanation([a.text]).join(" "),
+    })),
+  };
+  // A remark about a text that is gone already has had its effect.
+  const left = found
+    .filter((f) => !f.pieces.length || namedPieces(input, shortened, f.remark.quote).length)
+    .map((f) => f.remark);
+  const trimmed = trimEdit(input, shortened, left);
+  return {
+    ...trimmed,
+    edit: {
+      ...trimmed.edit,
+      createEntries: trimmed.edit.createEntries.map((e) => {
+        const was = failed.get(e.ref);
+        if (!was) return e;
+        const table = simpleTable(asBlock({ ...e, view: was.written }), was.reported);
+        return { ...e, view: { kind: "simple" as const, ...(table && { table }) } };
+      }),
+    },
+  };
+}
+
 /** Removes what the remarks and the Code Checks find wrong in an edit that was not accepted. */
 export async function trimEditStep(
   env: Env,
@@ -351,7 +428,7 @@ export async function trimEditStep(
   reviewed: { edit: TextbookEdit; errors: readonly ReviewError[] },
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
-  const trimmed = trimEdit(
+  const trimmed = trimSheets(
     { ...input, checks: input.playbook.checks },
     reviewed.edit,
     reviewed.errors,

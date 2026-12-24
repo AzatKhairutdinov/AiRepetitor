@@ -218,6 +218,13 @@
       "when": 1798114979403,
       "tag": "0030_pink_wendell_vaughn",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1798138777086,
+      "tag": "0031_minor_banshee",
+      "breakpoints": true
     }
   ]
 }

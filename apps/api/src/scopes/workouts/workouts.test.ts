@@ -41,6 +41,7 @@ import {
 import app from "../../index.ts";
 import type { Env } from "../../shared/env.ts";
 import { TRAINER_NO_JUDGEMENT, TRAINER_NO_RULE_TASKS } from "../../shared/reasons.ts";
+import { sha256Hex, sourceHash } from "./rules.ts";
 
 const ORIGIN = "http://localhost";
 const MODELS = "https://models.test/v1";
@@ -264,6 +265,33 @@ function wordsOf(task: WorkoutTask): string[] {
 }
 
 const CHOOSE = ["choice", "pairs", "trueFalse"];
+
+describe("the check value of a rule", () => {
+  const rule = {
+    id: "e1",
+    topicId: "t1",
+    topic: "Глаголы",
+    title: "Окончания",
+    rule: ["Правило."],
+    examples: [{ target: "Hablé.", translation: "Я говорил." }],
+  };
+
+  it("stays as before the views for an old sheet", async () => {
+    expect(await sourceHash(rule, "es")).toBe(
+      await sha256Hex(["es", rule.title, rule.rule, null, rule.examples]),
+    );
+  });
+
+  it("changes with the view and the exceptions of a sheet", async () => {
+    const view = { kind: "scale" as const, scale: [{ form: "a", caption: "раз" }] };
+    const hashes = await Promise.all(
+      [rule, { ...rule, view }, { ...rule, view, exceptions: ["mapa"] }].map((r) =>
+        sourceHash(r, "es"),
+      ),
+    );
+    expect(new Set(hashes).size).toBe(3);
+  });
+});
 
 describe("«Тренажёр»", () => {
   it("offers three times with their steps, and no session without words", async () => {

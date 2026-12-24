@@ -348,7 +348,10 @@ export const textbookTopic = sqliteTable(
   (table) => [index("textbook_topic_profile_idx").on(table.profileId)],
 );
 
-/** An Entry of a Topic: a short rule, an optional table, one or two examples. */
+/**
+ * An Entry of a Topic: a short rule, one or two examples and, when it has them, a table, a view and
+ * exceptions. An Entry with no view is an old sheet.
+ */
 export const textbookEntry = sqliteTable(
   "textbook_entry",
   {
@@ -363,6 +366,10 @@ export const textbookEntry = sqliteTable(
     tableJson: text("table_json"),
     /** JSON DigestExample[]. */
     examples: text("examples").notNull(),
+    /** JSON RuleView, or null. */
+    viewJson: text("view_json"),
+    /** JSON string[] of the exception lines, or null. */
+    exceptions: text("exceptions"),
     position: integer("position").notNull(),
   },
   (table) => [index("textbook_entry_topic_idx").on(table.topicId)],

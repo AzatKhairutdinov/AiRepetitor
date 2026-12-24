@@ -1093,11 +1093,18 @@ model TextbookEntry {
   id: string;
   title: string;
 
-  /** Paragraphs of the rule. */
+  /** Paragraphs of the rule. A sheet with a view shows them behind «Почему?». */
   rule: string[];
+
+  /** The scheme of the sheet, or its table. A sheet with no view is an old one. */
+  view?: RuleView;
 
   table?: DigestTable;
   examples: DigestExample[];
+
+  /** Short lines, only when the rule has exceptions. */
+  exceptions?: string[];
+
   seeAlso: TextbookEntryRef[];
   angles: TextbookAngle[];
 }
@@ -1167,7 +1174,7 @@ model TextbookCreateTopic {
   title: string;
 }
 
-/** createEntry(topic, title, rule, table?, examples). */
+/** createEntry(topic, title, rule, view?, table?, examples, exceptions?). */
 model TextbookCreateEntry {
   ref: string;
 
@@ -1176,16 +1183,20 @@ model TextbookCreateEntry {
 
   title: string;
   rule: string[];
+  view?: RuleView;
   table?: DigestTable;
   examples: DigestExample[];
+  exceptions?: string[];
 }
 
-/** updateEntry(entry, rule?, table?, examples?): only the given parts change. */
+/** updateEntry(entry, rule?, view?, table?, examples?, exceptions?): only the given parts change. */
 model TextbookUpdateEntry {
   entry: string;
   rule?: string[];
+  view?: RuleView;
   table?: DigestTable;
   examples?: DigestExample[];
+  exceptions?: string[];
 }
 
 /** upsertAngle(entry, heading, text): the Angle of this Material, added or replaced. */
@@ -1390,12 +1401,13 @@ model CodeChecks {
   /** Template phrases (content/standards.json); Russian text only, checked like forbiddenWords but never put in a prompt. */
   stopWords: string[];
 
-  /** A Textbook Entry (rule, table, examples) may have at most this many words; about 150 is the aim. */
+  /** A Textbook Entry (rule, view, table, examples, exceptions) may have at most this many words; about 150 is the aim. */
   maxEntryWords: int32;
 
   /**
-   * A Russian caption of a Digest (a column heading, a table cell, a word note) may have at most
-   * this many words. An edition with this check asks for rule views; an older one does not.
+   * A Russian caption of a Digest or a Textbook sheet (a column heading, a table cell, a word note)
+   * may have at most this many words. An edition with this check asks for rule views; an older one
+   * does not.
    */
   maxCaptionWords?: int32;
 }

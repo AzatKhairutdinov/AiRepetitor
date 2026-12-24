@@ -3661,6 +3661,11 @@ const edit = (operations: Record<string, unknown> = {}) =>
     ...operations,
   });
 const example = { target: "Hablé con Ana.", translation: "Я поговорил с Аней." };
+/** The view of a new sheet. */
+const sheetView = {
+  kind: "table",
+  table: { columns: ["Форма"], rows: [[{ segments: [{ text: "-é", changed: true }] }]] },
+};
 /** Creates Topic «Прошедшие времена» with Entry «Окончания» (E1) and its Angle. */
 const firstEdit = edit({
   createTopics: [{ ref: "nt1", section: "grammar", title: "Прошедшие времена" }],
@@ -3670,6 +3675,7 @@ const firstEdit = edit({
       topic: "nt1",
       title: "Окончания",
       rule: ["У глаголов на -ar окончание -é."],
+      view: sheetView,
       table: null,
       examples: [example],
     },
@@ -4034,6 +4040,7 @@ describe("Учебник", () => {
             topic: "T1",
             title: "Наречия времени",
             rule: ["Ayer — вчера."],
+            view: sheetView,
             table: null,
             examples: [example],
           },
@@ -4284,6 +4291,7 @@ describe("Словарь", () => {
       topic,
       title,
       rule: ["Слова для дома."],
+      view: sheetView,
       table: null,
       examples: [example],
     });
@@ -4330,11 +4338,12 @@ describe("Словарь", () => {
       models.queued.textbookEdit = [edit({ createEntries: [newEntry("ne2", "T1", "Комнаты")] })];
       const second = await upload(learner, profileId, ["two.txt"]);
       await work();
-      // The models cannot name the old Section any more.
+      // The models cannot name the old Section any more. Its sheets are from before the views.
       await plainDb
         .prepare("UPDATE textbook_topic SET section = 'vocabulary' WHERE profile_id = ?")
         .bind(profileId)
         .run();
+      await plainDb.prepare("UPDATE textbook_entry SET view_json = NULL").run();
       expect(await storedEntries(profileId)).toEqual(["Предметы", "Комнаты"]);
       models.reset();
       return { profileId, first, second };
