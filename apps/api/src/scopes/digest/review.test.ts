@@ -100,6 +100,18 @@ describe("the mark «по языку ничего нет»", () => {
     expect(acceptsNoLanguage(made(["sumar"], []), bill)).toBe(false);
     expect(acceptsNoLanguage(made(["la suma"], ["КНОПКА «заказать»"]), bill)).toBe(false);
   });
+
+  it.each([
+    ["Chinese", "我喜欢喝茶。", "喜欢", "喝茶", "咖啡"],
+    ["Japanese", "私はお茶が好きです。", "お茶", "好きです", "コーヒー"],
+  ])(
+    "does not stand when a %s word or example is inside a sentence",
+    (_, sentence, word, example, absent) => {
+      expect(acceptsNoLanguage(made([word], []), [sentence])).toBe(false);
+      expect(acceptsNoLanguage(made([absent], [example]), [sentence])).toBe(false);
+      expect(acceptsNoLanguage(made([absent], []), [sentence])).toBe(true);
+    },
+  );
 });
 
 describe("readReview and the proof of a finding", () => {
