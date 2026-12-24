@@ -89,23 +89,22 @@ async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
     .select({ id: material.profileId })
     .from(material)
     .where(eq(material.id, materialId));
-  const [[row], [stored], [edited], topics, entries, angles, links, sources] =
-    await d.batch([
-      d
-        .select({ material, language: profile.language })
-        .from(material)
-        .innerJoin(profile, eq(profile.id, material.profileId))
-        .where(eq(material.id, materialId)),
-      d
-        .select({ digest: materialDigest.digest })
-        .from(materialDigest)
-        .where(eq(materialDigest.materialId, materialId)),
-      d
-        .select({ digest: textbookEdit.digest })
-        .from(textbookEdit)
-        .where(eq(textbookEdit.materialId, materialId)),
-      ...viewStatements(d, profileOfMaterial),
-    ]);
+  const [[row], [stored], [edited], topics, entries, angles, links, sources] = await d.batch([
+    d
+      .select({ material, language: profile.language })
+      .from(material)
+      .innerJoin(profile, eq(profile.id, material.profileId))
+      .where(eq(material.id, materialId)),
+    d
+      .select({ digest: materialDigest.digest })
+      .from(materialDigest)
+      .where(eq(materialDigest.materialId, materialId)),
+    d
+      .select({ digest: textbookEdit.digest })
+      .from(textbookEdit)
+      .where(eq(textbookEdit.materialId, materialId)),
+    ...viewStatements(d, profileOfMaterial),
+  ]);
   if (!row) throw new Error(`Material ${materialId} not found`);
   const edition = row.material.playbookEdition;
   if (!edition) throw new Error(`Material ${materialId} has no Playbook edition`);
