@@ -5,7 +5,7 @@ import type { MaterialStatus } from "../../../../libs/contract/src/client/api.sc
 export const POLL_MS = 5000;
 
 /** A Material in one of these states does not change by itself any more. */
-export const FINAL_STATUSES = new Set<MaterialStatus>(["digestReady", "failed"]);
+export const FINAL_STATUSES = new Set<MaterialStatus>(["digestReady", "failed", "noLanguage"]);
 
 /**
  * The list of lessons is read again every 5 s while a lesson in it is in processing, also when the

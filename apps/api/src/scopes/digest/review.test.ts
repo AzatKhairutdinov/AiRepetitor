@@ -5,6 +5,7 @@ import { embeddedPlaybook } from "../playbook/index.ts";
 import {
   DIGEST_KINDS,
   type DigestReviewInput,
+  acceptsNoLanguage,
   digestReviewMessages,
   proveReview,
   readReview,
@@ -60,6 +61,57 @@ describe("readReview with the Digest kinds", () => {
     );
     expect(review).toEqual({ passed: false, errors: [{ kind: "факт", quote: "a", fix: "b" }] });
   });
+});
+
+describe("the mark «по языку ничего нет»", () => {
+  const made = (words: string[], examples: string[]): Digest => ({
+    ...digest,
+    blocks: [
+      {
+        id: "b1",
+        title: "Сложение",
+        rules: [],
+        examples: examples.map((target) => ({ target, translation: "" })),
+      },
+    ],
+    words: words.map((word) => ({ word, translation: "" })),
+  });
+  const bill = ["4500 + 1280 = 5780. Кнопка «Заказать» справа. Sumar."];
+
+  it("is read only when it is true", () => {
+    const read = (noLanguage: unknown) =>
+      readReview({ passed: true, errors: [], noLanguage }, DIGEST_KINDS).noLanguage;
+    expect([read(true), read(false), read("true"), read(undefined)]).toEqual([
+      true,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("stands when the Tutor made the words and examples up", () => {
+    // A sum and a number are not words, and a part of a word is not the word.
+    const draft = made(["la suma", "suma"], ["La suma es 5780.", "4500 + 1280 = 5780"]);
+    expect(acceptsNoLanguage(draft, bill)).toBe(true);
+    expect(acceptsNoLanguage(made([], []), bill)).toBe(true);
+  });
+
+  it("does not stand when a word or an example is in a Source text, whatever the case", () => {
+    expect(acceptsNoLanguage(made(["sumar"], []), bill)).toBe(false);
+    expect(acceptsNoLanguage(made(["la suma"], ["КНОПКА «заказать»"]), bill)).toBe(false);
+  });
+
+  it.each([
+    ["Chinese", "我喜欢喝茶。", "喜欢", "喝茶", "咖啡"],
+    ["Japanese", "私はお茶が好きです。", "お茶", "好きです", "コーヒー"],
+  ])(
+    "does not stand when a %s word or example is inside a sentence",
+    (_, sentence, word, example, absent) => {
+      expect(acceptsNoLanguage(made([word], []), [sentence])).toBe(false);
+      expect(acceptsNoLanguage(made([absent], [example]), [sentence])).toBe(false);
+      expect(acceptsNoLanguage(made([absent], []), [sentence])).toBe(true);
+    },
+  );
 });
 
 describe("readReview and the proof of a finding", () => {

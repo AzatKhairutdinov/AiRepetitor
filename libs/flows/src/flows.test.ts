@@ -56,20 +56,26 @@ const factError = { kind: "факт" as const, quote: "…", fix: "Уберит�
 const SIMULATION: Record<
   string,
   {
-    input: unknown;
+    /** A state may be reached from one of them only. */
+    inputs: unknown[];
     events: EventObject[];
     /** Distinguishes states; needed where a counter would grow without end. */
     serializeState?: (state: { value: unknown; context: unknown }) => string;
   }
 > = {
   [materialProcessing.id]: {
-    input: { sourceIds: ["a", "b"], revisionRounds: 1 },
+    inputs: [{ sourceIds: ["a", "b"], revisionRounds: 1 }],
     events: [
       { type: "SOURCE_DONE", sourceId: "a", ok: true },
       { type: "SOURCE_DONE", sourceId: "a", ok: false },
       { type: "SOURCE_DONE", sourceId: "b", ok: true },
       { type: "SOURCE_DONE", sourceId: "b", ok: false },
+      { type: "JUDGED", fit: 1, skippedFiles: [] },
+      { type: "JUDGED", fit: 0, skippedFiles: [] },
+      { type: "ANALYZE_ANYWAY" },
       { type: "DIGEST_DONE" },
+      { type: "DIGEST_DONE", retelling: true },
+      { type: "NO_LANGUAGE" },
       { type: "TEXTBOOK_DONE", applied: true },
       { type: "MODEL_FAILED" },
       { type: "PROCESSING_BROKE" },
@@ -79,7 +85,7 @@ const SIMULATION: Record<
     ] as EventObject[],
   },
   [sourceExtraction.id]: {
-    input: undefined,
+    inputs: [undefined],
     events: [
       { type: "CLAIM" },
       { type: "LEASE_EXPIRED" },
@@ -94,19 +100,20 @@ const SIMULATION: Record<
     },
   },
   [materialDigest.id]: {
-    input: { revisionRounds: 1 },
+    inputs: [false, true].map((forced) => ({ revisionRounds: 1, forced })),
     events: [
       { type: "DRAFTED", digest: draft },
       { type: "CHECKED", violations: [] },
       { type: "CHECKED", violations: ["Нет раздела «Примеры»."] },
       { type: "REVIEWED", passed: true, errors: [] },
       { type: "REVIEWED", passed: false, errors: [factError] },
+      { type: "REVIEWED", passed: true, errors: [], noLanguage: true },
       { type: "SAVED", pickedRound: 0, lastRound: 1 },
       { type: "MODEL_FAILED" },
     ] as EventObject[],
   },
   [textbookEdit.id]: {
-    input: { revisionRounds: 1, trim: true },
+    inputs: [{ revisionRounds: 1, trim: true }],
     events: [
       { type: "DRAFTED", edit: emptyEdit },
       { type: "NEEDS_ENTRIES", edit: emptyEdit, entries: ["E1"] },
@@ -158,13 +165,15 @@ describe.each(FLOWS.map((f) => [f.title, f.machine] as const))("%s", (_, machine
   });
 
   it("reaches every state when run with real events and context", () => {
-    const { input, events, serializeState } = SIMULATION[machine.id]!;
-    const paths = getShortestPaths(machine as AnyStateMachine, {
-      input,
-      events,
-      limit: 10_000,
-      ...(serializeState ? { serializeState: serializeState as never } : {}),
-    });
+    const { inputs, events, serializeState } = SIMULATION[machine.id]!;
+    const paths = inputs.flatMap((input) =>
+      getShortestPaths(machine as AnyStateMachine, {
+        input,
+        events,
+        limit: 10_000,
+        ...(serializeState ? { serializeState: serializeState as never } : {}),
+      }),
+    );
     const values = new Set(paths.map((p) => String(p.state.value)));
     expect([...values].sort()).toEqual(graph.nodes.map((n) => n.id).sort());
   });
@@ -194,13 +203,72 @@ describe("«Обработка материала»: fallback paths", () => {
     { type: "SOURCE_DONE", sourceId: "a", ok: true },
     { type: "SOURCE_DONE", sourceId: "b", ok: true },
   ];
+  const judged = (fit: number): Ev => ({ type: "JUDGED", fit, skippedFiles: [] });
+  /** Both Sources read, and the check of the files passed. */
+  const checked: Ev[] = [...read, judged(2)];
 
   it("goes on with the Sources that were read when some fail", () => {
     const step = run(materialProcessing, start(), [
       { type: "SOURCE_DONE", sourceId: "a", ok: false },
       { type: "SOURCE_DONE", sourceId: "b", ok: true },
     ]);
-    expect(step.snapshot.value).toBe("digest");
+    expect(step.snapshot.value).toBe("relevance");
+  });
+
+  it("checks the files that were read, then writes the Digest when at least one fits", () => {
+    const checking = run(materialProcessing, start(), read);
+    expect(checking.snapshot.value).toBe("relevance");
+    expect(checking.actions.map((a) => a.type)).toEqual(["judgeFiles"]);
+    expect(run(materialProcessing, checking, [judged(1)]).snapshot.value).toBe("digest");
+  });
+
+  it("writes no Digest when no file fits, and waits for the Learner without failing", () => {
+    const none = run(materialProcessing, start(), [...read, judged(0)]);
+    expect(none.snapshot.value).toBe("noLanguage");
+    expect(none.actions).toEqual([]);
+    expect(ctx(none)).toMatchObject({ failure: null, forced: false });
+    expect(stopsHere(materialProcessing, none.snapshot)).toBe(true);
+    // Not a failure: «Повторить» does nothing here.
+    expect(run(materialProcessing, none, [{ type: "RETRY" }]).snapshot.value).toBe("noLanguage");
+  });
+
+  it("writes the Digest with no second check on «Всё равно разобрать», and keeps it on a retry", () => {
+    const forced = run(materialProcessing, start(), [
+      ...read,
+      judged(0),
+      { type: "ANALYZE_ANYWAY" },
+    ]);
+    expect(forced.snapshot.value).toBe("digest");
+    expect(forced.actions.map((a) => a.type)).toEqual(["writeDigest"]);
+    expect(ctx(forced).forced).toBe(true);
+
+    const retried = run(materialProcessing, forced, [{ type: "MODEL_FAILED" }, { type: "RETRY" }]);
+    expect(retried.snapshot.value).toBe("digest");
+    expect(ctx(retried).forced).toBe(true);
+  });
+
+  it("waits the same way when the Methodologist finds nothing about the language", () => {
+    const none = run(materialProcessing, start(), [...checked, { type: "NO_LANGUAGE" }]);
+    expect(none.snapshot.value).toBe("noLanguage");
+    expect(none.actions).toEqual([]);
+    expect(ctx(none)).toMatchObject({ failure: null, forced: false });
+    expect(stopsHere(materialProcessing, none.snapshot)).toBe(true);
+
+    const forced = run(materialProcessing, none, [{ type: "ANALYZE_ANYWAY" }]);
+    expect(forced.snapshot.value).toBe("digest");
+    expect(ctx(forced).forced).toBe(true);
+  });
+
+  it("finishes after a retelling with no Textbook edit", () => {
+    const step = run(materialProcessing, start(), [
+      ...read,
+      judged(0),
+      { type: "ANALYZE_ANYWAY" },
+      { type: "DIGEST_DONE", retelling: true },
+    ]);
+    expect(step.snapshot.value).toBe("done");
+    expect(step.actions).toEqual([]);
+    expect(ctx(step).textbook).toBeNull();
   });
 
   it("fails with noSourceRead when none is read, and «Повторить» extracts them again", () => {
@@ -221,6 +289,7 @@ describe("«Обработка материала»: fallback paths", () => {
     const failed = run(materialProcessing, start(), [
       { type: "SOURCE_DONE", sourceId: "a", ok: false },
       { type: "SOURCE_DONE", sourceId: "b", ok: true },
+      judged(1),
       { type: "MODEL_FAILED" },
     ]);
     expect(failed.snapshot.value).toBe("failed");
@@ -234,7 +303,8 @@ describe("«Обработка материала»: fallback paths", () => {
   describe("PROCESSING_BROKE: a step that kept failing outside the machine", () => {
     const states: [string, Ev[]][] = [
       ["extracting", []],
-      ["digest", read],
+      ["relevance", read],
+      ["digest", checked],
     ];
     it.each(states)(
       "goes from %s to an automatic retry, then «Ошибка», and back there on «Повторить»",
@@ -254,6 +324,19 @@ describe("«Обработка материала»: fallback paths", () => {
       },
     );
 
+    it("never reads a failed Source again once the check of the files has started", () => {
+      const failed = run(materialProcessing, start(), [
+        { type: "SOURCE_DONE", sourceId: "a", ok: false },
+        { type: "SOURCE_DONE", sourceId: "b", ok: true },
+        { type: "PROCESSING_BROKE" },
+        { type: "AUTO_RETRY" },
+        { type: "PROCESSING_BROKE" },
+      ]);
+      const retried = run(materialProcessing, failed, [{ type: "RETRY", sourceIds: ["a"] }]);
+      expect(retried.snapshot.value).toBe("relevance");
+      expect(ctx(retried).failed).toEqual(["a"]);
+    });
+
     it("gets a fresh automatic retry after a step went through or after «Повторить»", () => {
       const afterStep = run(materialProcessing, start(), [
         { type: "PROCESSING_BROKE" },
@@ -262,6 +345,15 @@ describe("«Обработка материала»: fallback paths", () => {
         { type: "PROCESSING_BROKE" },
       ]);
       expect(afterStep.snapshot.value).toBe("retrying");
+
+      const afterCheck = run(materialProcessing, start(), [
+        ...read,
+        { type: "PROCESSING_BROKE" },
+        { type: "AUTO_RETRY" },
+        judged(2),
+        { type: "PROCESSING_BROKE" },
+      ]);
+      expect(afterCheck.snapshot.value).toBe("retrying");
 
       const afterLearner = run(materialProcessing, start(), [
         ...read,
@@ -275,13 +367,13 @@ describe("«Обработка материала»: fallback paths", () => {
     });
 
     it("never retries a model failure by itself", () => {
-      const failed = run(materialProcessing, start(), [...read, { type: "MODEL_FAILED" }]);
+      const failed = run(materialProcessing, start(), [...checked, { type: "MODEL_FAILED" }]);
       expect(failed.snapshot.value).toBe("failed");
     });
   });
 
   describe("a Textbook edit that did not go in", () => {
-    const textbook = () => run(materialProcessing, start(), [...read, { type: "DIGEST_DONE" }]);
+    const textbook = () => run(materialProcessing, start(), [...checked, { type: "DIGEST_DONE" }]);
     const notApplied: Ev = { type: "TEXTBOOK_DONE", applied: false };
 
     it.each([
@@ -318,7 +410,7 @@ describe("«Обработка материала»: fallback paths", () => {
   });
 
   it("finishes in «Конспект готов» on the happy path, after the Textbook edit", () => {
-    const digested = run(materialProcessing, start(), [...read, { type: "DIGEST_DONE" }]);
+    const digested = run(materialProcessing, start(), [...checked, { type: "DIGEST_DONE" }]);
     expect(digested.snapshot.value).toBe("textbook");
     const step = run(materialProcessing, digested, [{ type: "TEXTBOOK_DONE", applied: true }]);
     expect(step.snapshot.value).toBe("done");
@@ -327,7 +419,7 @@ describe("«Обработка материала»: fallback paths", () => {
 });
 
 describe("«Обработка материала»: rebuilt from facts", () => {
-  const facts = { sourceIds: ["a", "b", "c"], revisionRounds: 2 };
+  const facts = { sourceIds: ["a", "b", "c"], revisionRounds: 2, forced: false };
 
   it("goes on in the Textbook when the Digest is shown, with a Source that never finished as failed", () => {
     const rebuilt = rebuildProcessing({
@@ -346,18 +438,31 @@ describe("«Обработка материала»: rebuilt from facts", () => 
       failedAt: null,
       textbook: null,
       autoRetries: 0,
+      forced: false,
     });
   });
 
-  it("goes on in the Digest with the Sources that were read when none waits", () => {
+  it("goes on in the check of the files with the Sources that were read when none waits", () => {
     const rebuilt = rebuildProcessing({
       ...facts,
       read: ["c", "a"],
       failed: ["b"],
       digestShown: false,
     });
-    expect(rebuilt.value).toBe("digest");
+    expect(rebuilt.value).toBe("relevance");
     expect(rebuilt.context).toMatchObject({ awaiting: [], extracted: ["a", "c"], failed: ["b"] });
+  });
+
+  it("goes on in the Digest with no check after «Всё равно разобрать»", () => {
+    const rebuilt = rebuildProcessing({
+      ...facts,
+      forced: true,
+      read: ["a", "b", "c"],
+      failed: [],
+      digestShown: false,
+    });
+    expect(rebuilt.value).toBe("digest");
+    expect(rebuilt.context).toMatchObject({ forced: true, extracted: ["a", "b", "c"] });
   });
 
   it("goes on in the reading with the Sources that wait, even when some were read", () => {
@@ -388,9 +493,14 @@ describe("«Обработка материала»: rebuilt from facts", () => 
       failed: ["b", "c"],
       digestShown: false,
     });
-    expect(advanceFlow(materialProcessing, rebuilt, { type: "DIGEST_DONE" }).snapshot.value).toBe(
-      "textbook",
-    );
+    const checked = advanceFlow(materialProcessing, rebuilt, {
+      type: "JUDGED",
+      fit: 1,
+      skippedFiles: [],
+    });
+    expect(
+      advanceFlow(materialProcessing, checked.snapshot, { type: "DIGEST_DONE" }).snapshot.value,
+    ).toBe("textbook");
   });
 });
 
@@ -507,7 +617,7 @@ describe("Picking the best version", () => {
 });
 
 describe("«Конспект»: fallback paths", () => {
-  const start = () => startFlow(materialDigest, { revisionRounds: 1 });
+  const start = (forced = false) => startFlow(materialDigest, { revisionRounds: 1, forced });
   const drafted = { type: "DRAFTED", digest: draft };
   const violated = { type: "CHECKED", violations: ["Нет раздела «Примеры»."] };
 
@@ -590,6 +700,41 @@ describe("«Конспект»: fallback paths", () => {
         { type: "REVIEWED", passed: true, errors: [], score: 0 },
       ]);
       expect(best(saving)).toMatchObject({ round: 0, score: 0 });
+    });
+  });
+
+  describe("the Methodologist finds nothing about the language", () => {
+    const clean = { type: "CHECKED", violations: [] };
+    const nothing = { type: "REVIEWED", passed: false, errors: [factError], noLanguage: true };
+
+    it("saves no Digest and runs no more correction rounds", () => {
+      const step = run(materialDigest, start(), [drafted, clean, nothing]);
+      expect(step.snapshot.value).toBe("noLanguage");
+      expect(step.actions).toEqual([]);
+      expect(isFinal(step.snapshot)).toBe(true);
+    });
+
+    it("retells the files after «Всё равно разобрать», and saves with no other review", () => {
+      const retelling = run(materialDigest, start(true), [drafted, clean, nothing]);
+      expect(retelling.snapshot.value).toBe("retelling");
+      expect(retelling.actions.map((a) => a.type)).toEqual(["writeRetelling"]);
+
+      const retold = { ...draft, about: "Пересказ." };
+      const saving = run(materialDigest, retelling, [{ type: "DRAFTED", digest: retold }]);
+      expect(saving.snapshot.value).toBe("saving");
+      expect(saving.snapshot.context).toMatchObject({ retelling: true, best: { draft: retold } });
+      const saved = run(materialDigest, saving, [{ type: "SAVED", pickedRound: 0, lastRound: 0 }]);
+      expect(saved.snapshot.value).toBe("saved");
+    });
+
+    it("fails when the Tutor cannot retell the files", () => {
+      const step = run(materialDigest, start(true), [
+        drafted,
+        clean,
+        nothing,
+        { type: "MODEL_FAILED" },
+      ]);
+      expect(step.snapshot.value).toBe("failed");
     });
   });
 

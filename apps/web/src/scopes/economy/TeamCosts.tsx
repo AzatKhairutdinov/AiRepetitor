@@ -17,6 +17,7 @@ import { VersionsTable } from "./VersionsTable.tsx";
 const STEPS: Record<ModelStep, string> = {
   split: "деление на Темы",
   reviewSplit: "проверка деления",
+  relevance: "проверка файлов",
   digest: "Конспект",
   update: "новая версия Конспекта",
   revise: "правка Конспекта",

@@ -592,7 +592,11 @@ union SourceStatus {
   "failed",
 }
 
-/** uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed */
+/**
+ * uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed |
+ * noLanguage. noLanguage: no file has anything about the language, so there is no Digest. It is not
+ * a failure; «Всё равно разобрать» queues the Material again.
+ */
 union MaterialStatus {
   "uploading",
   "uploaded",
@@ -600,6 +604,7 @@ union MaterialStatus {
   "processing",
   "digestReady",
   "failed",
+  "noLanguage",
 }
 
 /** One file the Learner sent within a Material. */
@@ -785,6 +790,15 @@ interface Materials {
   @route("/retry")
   @post
   retryMaterial(@path materialId: string): Material | ConflictError | UnauthorizedError | NotFoundError;
+
+  /**
+   * «Всё равно разобрать» for a Material with no Digest because no file fits its language: all its
+   * files are analysed, and the Digest holds only what they hold.
+   * 409 unless the status is noLanguage.
+   */
+  @route("/analyze-anyway")
+  @post
+  analyzeAnyway(@path materialId: string): Material | ConflictError | UnauthorizedError | NotFoundError;
 
   /** The Digest of the Material; 404 until Processing saved one. */
   @route("/digest")
@@ -1394,6 +1408,7 @@ op teamGetTextbookEdit(@path materialId: string): TextbookEdit | UnauthorizedErr
 union ModelStep {
   "split",
   "reviewSplit",
+  "relevance",
   "digest",
   "update",
   "revise",

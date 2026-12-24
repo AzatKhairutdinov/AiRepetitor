@@ -33,6 +33,11 @@ export type MaterialsDeleteMaterialContext<E extends Env = any> = Context<E, '/m
  },query: MaterialsDeleteMaterialParams, }, out: { param: {
  materialId: string,
  },query: MaterialsDeleteMaterialParams, } }>
+export type MaterialsAnalyzeAnywayContext<E extends Env = any> = Context<E, '/materials/:materialId/analyze-anyway', { in: { param: {
+ materialId: string,
+ }, }, out: { param: {
+ materialId: string,
+ }, } }>
 export type MaterialsGetDigestContext<E extends Env = any> = Context<E, '/materials/:materialId/digest', { in: { param: {
  materialId: string,
  }, }, out: { param: {

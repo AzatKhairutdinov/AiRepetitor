@@ -4,7 +4,9 @@
 import {
   AUTO_RETRY_MINUTES,
   type FlowStep,
+  type MaterialDigestContext,
   type MaterialProcessingContext,
+  type SkippedFile,
 } from "@airepetitor/flows";
 import { asc, eq } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
@@ -15,13 +17,17 @@ import { languageName } from "../profiles/index.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
 import { type Playbook, currentEdition, loadPlaybook, standardsFor } from "../playbook/index.ts";
 import { ask, fill } from "../digest/index.ts";
-import { FAILURE_REASON, PROCESSING_BROKE } from "../../shared/reasons.ts";
+import { FAILURE_REASON, PROCESSING_BROKE, languageDative } from "../../shared/reasons.ts";
 
 /** Something the Learner hears about, keyed by its section in `content/templates/chat.md`. */
 export type ChatEvent =
   | { kind: "Материал принят" }
   | { kind: "Исходник прочитан" | "Исходник не прочитан"; sourceId: string }
   | { kind: "Конспект готов" }
+  /** No file has anything about the language: no Digest, and nothing goes on by itself. */
+  | { kind: "Нет конспекта" }
+  /** The saved Digest only retells the files: there is nothing about the language in them. */
+  | { kind: "Только пересказ" }
   /** The saved Digest is an earlier version: it has fewer errors than the last one. */
   | { kind: "Взята лучшая версия" }
   /** Titles of the Entries the Textbook edit touched. */
@@ -41,8 +47,11 @@ export type ChatEvent =
   | { kind: "Речь прочитана запасным способом" }
   /** Processing broke outside the machine; «Повторить» cannot pick it up, so it is not offered. */
   | { kind: "Сбой обработки"; reason: string }
-  /** The upload window left a file out; the Learner is told which and why. */
-  | { kind: "Пропущен файл"; fileName: string; reason: string };
+  /**
+   * A file left out, and why: by the upload window, or by the check of the read files, which
+   * gives the `sourceId`.
+   */
+  | { kind: "Пропущен файл"; fileName: string; reason: string; sourceId?: string };
 
 type SourceFacts = { fileName: string; errorReason: string | null };
 
@@ -52,6 +61,7 @@ type Event = {
   ok?: boolean;
   touched?: string[];
   skipped?: string[];
+  skippedFiles?: SkippedFile[];
   pickedRound?: number;
   lastRound?: number;
 };
@@ -65,6 +75,15 @@ const FIXED_WORDING: readonly ChatEvent["kind"][] = [
   "Пропущен файл",
   "Взята лучшая версия",
   "Пропущено из урока",
+  "Нет конспекта",
+  "Только пересказ",
+];
+
+/** Lines that the edition of an older Material does not have: the current edition says them. */
+const NEWER_LINES: readonly ChatEvent["kind"][] = [
+  "Пропущено из урока",
+  "Нет конспекта",
+  "Только пересказ",
 ];
 
 /**
@@ -81,6 +100,10 @@ export function materialChatEvents(from: FlowStep | null, to: FlowStep, event: E
       kind: event.ok ? "Исходник прочитан" : "Исходник не прочитан",
       sourceId: event.sourceId,
     });
+  // With no file that fits, no file is named: the line says it of the whole Material.
+  if (event.type === "JUDGED" && to.snapshot.value === "digest")
+    for (const file of event.skippedFiles ?? []) events.push({ kind: "Пропущен файл", ...file });
+  if (to.snapshot.value === "noLanguage") events.push({ kind: "Нет конспекта" });
   if (to.snapshot.value === "retrying") events.push({ kind: "Сбой, повторю сам" });
   if (to.snapshot.value === "textbookRetrying") events.push({ kind: "Учебник, повторю сам" });
   if (to.snapshot.value === "textbookFailed") events.push({ kind: "Учебник не дополнен" });
@@ -98,10 +121,13 @@ export function materialChatEvents(from: FlowStep | null, to: FlowStep, event: E
 
 /**
  * The Chat events of one «Конспект» transition: the Digest is saved, and when the saved version is
- * not the last one, the Learner hears that it was picked on purpose. Pure.
+ * not the last one, the Learner hears that it was picked on purpose. A retelling has its own line.
+ * Pure.
  */
 export function digestChatEvents(to: FlowStep, event: Event): ChatEvent[] {
   if (event.type !== "SAVED" || to.snapshot.value !== "saved") return [];
+  if ((to.snapshot.context as MaterialDigestContext).retelling)
+    return [{ kind: "Только пересказ" }];
   const earlier = event.pickedRound !== undefined && event.pickedRound !== event.lastRound;
   return earlier
     ? [{ kind: "Конспект готов" }, { kind: "Взята лучшая версия" }]
@@ -137,8 +163,15 @@ const factsQuery = (d: DrizzleD1Database, materialId: string, event: ChatEvent) 
 };
 
 /** Facts for the fallback line and the model, as `{{name}}` values. */
-function factsOf(event: ChatEvent, rows: SourceFacts[]): Record<string, string> | null {
+function factsOf(
+  event: ChatEvent,
+  rows: SourceFacts[],
+  language: string | undefined,
+): Record<string, string> | null {
   switch (event.kind) {
+    case "Нет конспекта":
+    case "Только пересказ":
+      return language ? { language: languageDative(languageName(language as LanguageCode)) } : null;
     case "Материал принят":
       return { files: rows.map((r) => `«${r.fileName}»`).join(", ") };
     case "Исходник прочитан":
@@ -194,9 +227,8 @@ async function compose(
   row: { edition: string | null; language: string } | undefined,
   storedDigest: string | undefined,
 ): Promise<string> {
-  // A Material without its edition still gets a line, by the Playbook built into this API. So
-  // does a line about what was skipped: the edition of an older Material does not have it.
-  const own = event.kind === "Пропущено из урока" ? null : row?.edition;
+  // A Material without its edition still gets a line, by the Playbook built into this API.
+  const own = NEWER_LINES.includes(event.kind) ? null : row?.edition;
   const p = await loadPlaybook(env, own ?? (await currentEdition(env)));
   const fallback = fallbackLine(p, event.kind, facts);
   if (FIXED_WORDING.includes(event.kind)) return fallback;
@@ -237,7 +269,9 @@ async function compose(
 
 /**
  * Writes the Tutor's Messages for the events of one flow step. `stepId` is unique per step, so a
- * replayed step writes nothing new. Never throws: the Chat must not stop Processing.
+ * replayed step writes nothing new. A file the check skipped has its Source in the id instead, and
+ * «нет конспекта» only its Material: the check can run again in a new run, whose step names start
+ * over. Never throws: the Chat must not stop Processing.
  */
 export async function postMessages(
   env: Env,
@@ -245,8 +279,15 @@ export async function postMessages(
   stepId: string,
   events: ChatEvent[],
 ): Promise<void> {
-  for (const [i, event] of events.entries())
-    await postMessage(env, materialId, `${materialId}:${stepId}:${i}`, event);
+  for (const [i, event] of events.entries()) {
+    const key =
+      event.kind === "Пропущен файл" && event.sourceId
+        ? `skipped-source:${event.sourceId}`
+        : event.kind === "Нет конспекта"
+          ? "no-digest"
+          : `${stepId}:${i}`;
+    await postMessage(env, materialId, `${materialId}:${key}`, event);
+  }
 }
 
 /** Work for a notify step, or null when the transition says nothing to the Learner. */
@@ -282,7 +323,7 @@ async function postMessage(
         .limit(event.kind === "Конспект готов" ? 1 : 0),
     ]);
     if (written) return;
-    const facts = factsOf(event, sourceRows);
+    const facts = factsOf(event, sourceRows, row?.language);
     if (!facts) return;
     const text = await compose(env, materialId, event, facts, row, digest?.digest);
     await d.insert(message).values({ id, materialId, author: "tutor", text }).onConflictDoNothing();
