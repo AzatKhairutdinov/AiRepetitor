@@ -224,12 +224,11 @@ describe("checkEdit: the words for the Dictionary", () => {
     expect(inRoom(example)).toEqual([expect.stringContaining("не стоит дословно")]);
   });
 
-  it("finds an empty word, translation and Topic", () => {
+  it("finds an empty word and translation", () => {
     expect(checkWords(word({ word: " " }))).toEqual([
       "В словах для Словаря есть пустое слово: впишите его или уберите запись.",
     ]);
     expect(checkWords(word({ translation: " " }))).toEqual(["У слова «mesa» нет перевода."]);
-    expect(checkWords(word({ topic: "" }))).toEqual(["У слова «mesa» не названа тема."]);
   });
 
   it("finds one word named twice, with its article or without it", () => {
@@ -243,14 +242,15 @@ describe("checkEdit: the words for the Dictionary", () => {
       expect(checkWords(word({ translation }))).toEqual([]);
   });
 
-  it("keeps the sentence limit of a translation and checks the Russian of a Topic title", () => {
+  it("keeps the sentence limit of a translation", () => {
     const long = "стол ".repeat(checks.maxSentenceWords + 1).trim();
     expect(checkWords(word({ translation: long }))).toEqual([
       expect.stringContaining("Предложение длиннее"),
     ]);
-    expect(checkWords(word({ topic: "Урок" }))).toEqual([
-      "Запретное слово «урок» в тексте: «Урок».",
-    ]);
+  });
+
+  it("lets a word name no Topic or one outside the list: it goes to «Разобрать»", () => {
+    for (const topic of ["", "Урок"]) expect(checkWords(word({ topic }))).toEqual([]);
   });
 
   it("reads an edit from before the Dictionary, which has no list", () => {
