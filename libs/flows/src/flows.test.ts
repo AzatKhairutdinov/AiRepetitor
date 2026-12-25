@@ -56,7 +56,6 @@ const emptyEdit = {
   removeAngles: [],
   links: [],
 };
-const factError = { kind: "факт" as const, quote: "…", fix: "Уберите пример." };
 
 /** Inputs and the events worth trying in every state, per machine. */
 const SIMULATION: Record<
@@ -71,11 +70,10 @@ const SIMULATION: Record<
 > = {
   [materialProcessing.id]: {
     inputs: [
-      { sourceIds: ["a", "b"], revisionRounds: 1 },
+      { sourceIds: ["a", "b"] },
       // «Сделать заново»: a redo of a full and of a thin «Конспект».
       ...[true, false].map((fullBefore) => ({
         sourceIds: ["a", "b"],
-        revisionRounds: 1,
         redo: { readBefore: ["a"], fullBefore },
       })),
     ],
@@ -129,14 +127,12 @@ const SIMULATION: Record<
     ] as EventObject[],
   },
   [textbookEdit.id]: {
-    inputs: [{ revisionRounds: 1, trim: true }],
+    inputs: [{ trim: true }],
     events: [
       { type: "DRAFTED", edit: emptyEdit },
       { type: "NEEDS_ENTRIES", edit: emptyEdit, entries: ["E1"] },
       { type: "CHECKED", violations: [] },
       { type: "CHECKED", violations: ["Пункт длиннее 200 слов."] },
-      { type: "REVIEWED", passed: true, errors: [] },
-      { type: "REVIEWED", passed: false, errors: [factError] },
       { type: "TRIMMED", edit: emptyEdit, skipped: ["traer"], empty: false },
       { type: "TRIMMED", edit: emptyEdit, skipped: [], empty: true },
       { type: "SAVED", touched: ["Pretérito indefinido"] },
@@ -213,7 +209,7 @@ type Ev = EventObject & Record<string, unknown>;
 const ctx = (step: FlowStep) => step.snapshot.context as MaterialProcessingContext;
 
 describe("«Обработка материала»: fallback paths", () => {
-  const start = () => startFlow(materialProcessing, { sourceIds: ["a", "b"], revisionRounds: 1 });
+  const start = () => startFlow(materialProcessing, { sourceIds: ["a", "b"] });
 
   const read: Ev[] = [
     { type: "SOURCE_DONE", sourceId: "a", ok: true },
@@ -541,7 +537,6 @@ describe("«Обработка материала»: «Сделать занов
   const start = (over: { forced?: boolean; fullBefore?: boolean } = {}) =>
     startFlow(materialProcessing, {
       sourceIds: ["a", "b"],
-      revisionRounds: 1,
       forced: over.forced,
       redo: { ...redo, fullBefore: over.fullBefore ?? true },
     });
@@ -641,7 +636,7 @@ describe("«Обработка материала»: «Сделать занов
   });
 
   it("is rebuilt from facts as a redo, never past a file that was read before", () => {
-    const facts = { sourceIds: ["a", "b"], revisionRounds: 1, forced: false, redo };
+    const facts = { sourceIds: ["a", "b"], forced: false, redo };
     const going = rebuildProcessing({ ...facts, read: ["a"], failed: ["b"], digestShown: false });
     expect(going.value).toBe("relevance");
     expect(going.context).toMatchObject({ redo });
@@ -652,7 +647,7 @@ describe("«Обработка материала»: «Сделать занов
 });
 
 describe("«Обработка материала»: rebuilt from facts", () => {
-  const facts = { sourceIds: ["a", "b", "c"], revisionRounds: 2, forced: false };
+  const facts = { sourceIds: ["a", "b", "c"], forced: false };
 
   it("goes on in the words of the lesson when the Digest is shown, with a Source that never finished as failed", () => {
     const rebuilt = rebuildProcessing({
@@ -666,7 +661,6 @@ describe("«Обработка материала»: rebuilt from facts", () => 
       awaiting: [],
       extracted: ["a"],
       failed: ["b", "c"],
-      revisionRounds: 2,
       failure: null,
       failedAt: null,
       textbook: null,
@@ -950,162 +944,94 @@ describe("«Конспект»: fallback paths", () => {
 });
 
 describe("«Правка Учебника»: fallback paths", () => {
-  const start = () => startFlow(textbookEdit, { revisionRounds: 1, trim: true });
+  const start = (trim = true) => startFlow(textbookEdit, { trim });
   const drafted = { type: "DRAFTED", edit: emptyEdit };
   const clean = { type: "CHECKED", violations: [] };
   const violated = { type: "CHECKED", violations: ["Пункт длиннее 200 слов."] };
-  const accepted = { type: "REVIEWED", passed: true, errors: [] };
-  const notAccepted = { type: "REVIEWED", passed: false, errors: [factError] };
+  /** The first answer and every fix of it keep a violation. */
+  const stillWrong = [
+    drafted,
+    ...Array.from({ length: MAX_CODE_FIXES }, () => [violated, drafted]).flat(),
+    violated,
+  ];
+  const context = (step: FlowStep) => step.snapshot.context as TextbookEditContext;
 
-  it("asks once more with the Entries it changed unseen, then goes on", () => {
-    const needs = { type: "NEEDS_ENTRIES", edit: emptyEdit, entries: ["id-1"] };
-    const widened = run(textbookEdit, start(), [needs]);
-    expect(widened.snapshot.value).toBe("drafting");
-    expect(widened.snapshot.context).toMatchObject({ extraEntries: ["id-1"], widened: true });
-    expect(run(textbookEdit, widened, [needs]).snapshot.value).toBe("codeChecks");
-  });
-
-  it(`sends remaining violations to review after ${MAX_CODE_FIXES} fixes by code`, () => {
-    const step = run(textbookEdit, start(), [
-      drafted,
-      ...Array.from({ length: MAX_CODE_FIXES }, () => [violated, drafted]).flat(),
-      violated,
-    ]);
-    expect(step.snapshot.value).toBe("reviewing");
-  });
-
-  it("reviews the edit with the fewest violations, a tie goes to the later one", () => {
-    const written = (heading: string, count: number) => [
-      { type: "DRAFTED", edit: { ...emptyEdit, upsertAngles: [{ entry: "E1", heading }] } },
-      { type: "CHECKED", violations: Array.from({ length: count }, (_, i) => `${heading} ${i}`) },
-    ];
-    const reviewed = (...counts: number[]) =>
-      run(
-        textbookEdit,
-        start(),
-        counts.flatMap((count, i) => written(`правка ${i}`, count)),
-      ).snapshot.context as TextbookEditContext;
-    expect(reviewed(2, 1, 3)).toMatchObject({
-      edit: { upsertAngles: [{ heading: "правка 1" }] },
-      violations: ["правка 1 0"],
-    });
-    expect(reviewed(1, 1, 2).violations).toEqual(["правка 1 0"]);
-    expect(reviewed(3, 2, 1).violations).toEqual(["правка 2 0"]);
-
-    // A review starts over: the edit of the round before is not taken back.
-    const next = run(textbookEdit, start(), [
-      drafted,
-      clean,
-      notAccepted,
-      ...written("вторая", 1),
-      ...written("третья", 1),
-      ...written("четвёртая", 2),
-    ]);
-    expect(next.snapshot.value).toBe("reviewing");
-    expect((next.snapshot.context as TextbookEditContext).violations).toEqual(["третья 0"]);
-  });
-
-  it("does not apply an edit with Code Check violations left, even if the Methodologist passes it", () => {
-    const step = run(textbookEdit, start(), [
-      drafted,
-      ...Array.from({ length: MAX_CODE_FIXES }, () => [violated, drafted]).flat(),
-      violated,
-      accepted,
-    ]);
-    expect(step.snapshot.value).toBe("revising");
-  });
-
-  const scored = (passed: boolean, score: number) => ({
-    type: "REVIEWED",
-    passed,
-    errors: passed ? [] : [factError],
-    score,
-  });
-  const other = {
-    ...emptyEdit,
-    upsertAngles: [{ entry: "E1", heading: "Иначе", text: "Иначе." }],
-  };
-  const twiceNotAccepted = [drafted, clean, notAccepted, drafted, clean, notAccepted];
-  const trimmed = { type: "TRIMMED", edit: other, skipped: ["traer"], empty: false };
-
-  it("trims an edit not accepted after the revision round, then applies what is left", () => {
-    const trimming = run(textbookEdit, start(), twiceNotAccepted);
-    expect(trimming.snapshot.value).toBe("trimming");
-    const saving = run(textbookEdit, trimming, [trimmed]);
+  it("applies an edit that passes the Code Checks, with no other model step", () => {
+    const saving = run(textbookEdit, start(), [drafted, clean]);
     expect(saving.snapshot.value).toBe("saving");
-    expect(saving.snapshot.context).toMatchObject({
-      best: { round: 1, score: null, edit: other },
-      skipped: ["traer"],
-    });
-  });
-
-  it("leaves the Textbook as it was when a trim leaves nothing", () => {
-    const step = run(textbookEdit, start(), [
-      ...twiceNotAccepted,
-      { ...trimmed, edit: emptyEdit, empty: true },
-    ]);
-    expect(step.snapshot.value).toBe("rejected");
-    expect(isFinal(step.snapshot)).toBe(true);
-    expect((step.snapshot.context as TextbookEditContext).skipped).toEqual([]);
-  });
-
-  it("trims the reviewed edit with the lowest score, a tie goes to the later one", () => {
-    const reviewed = (first: number, second: number) =>
-      (
-        run(textbookEdit, start(), [
-          drafted,
-          clean,
-          scored(false, first),
-          { type: "DRAFTED", edit: other },
-          clean,
-          scored(false, second),
-        ]).snapshot.context as TextbookEditContext
-      ).reviewed;
-    expect(reviewed(1, 5)).toMatchObject({ round: 0, score: 1, edit: emptyEdit });
-    expect(reviewed(5, 5)).toMatchObject({ round: 1, score: 5, edit: other, errors: [factError] });
-  });
-
-  it("ends an attempt that started before trimming as it did then", () => {
-    const old = startFlow(textbookEdit, { revisionRounds: 1, trim: false });
-    const step = run(textbookEdit, old, twiceNotAccepted);
-    expect(step.snapshot.value).toBe("rejected");
-    expect(isFinal(step.snapshot)).toBe(true);
-  });
-
-  it("applies the accepted edit when an earlier one with a lower score was not accepted", () => {
-    const saving = run(textbookEdit, start(), [
-      drafted,
-      clean,
-      scored(false, 0),
-      { type: "DRAFTED", edit: other },
-      clean,
-      scored(true, 3),
-    ]);
-    expect(saving.snapshot.value).toBe("saving");
-    expect((saving.snapshot.context as TextbookEditContext).best).toEqual({
-      round: 1,
-      score: 3,
-      edit: other,
-    });
-  });
-
-  it("has no edit to apply before the trim when none is accepted", () => {
-    const step = run(textbookEdit, start(), twiceNotAccepted);
-    expect((step.snapshot.context as TextbookEditContext).best).toBeNull();
-  });
-
-  it("applies an accepted edit", () => {
-    const saving = run(textbookEdit, start(), [drafted, clean, accepted]);
-    expect(saving.snapshot.value).toBe("saving");
+    expect(saving.actions.map((a) => a.type)).toEqual(["applyEdit"]);
     expect(run(textbookEdit, saving, [{ type: "SAVED", touched: [] }]).snapshot.value).toBe(
       "saved",
     );
   });
 
-  it("fails when the model is unavailable", () => {
-    expect(run(textbookEdit, start(), [{ type: "MODEL_FAILED" }]).snapshot.value).toBe("failed");
-    expect(
-      run(textbookEdit, start(), [drafted, clean, { type: "MODEL_FAILED" }]).snapshot.value,
-    ).toBe("failed");
+  it("asks once more with the Entries it changed unseen, then goes on", () => {
+    const needs = { type: "NEEDS_ENTRIES", edit: emptyEdit, entries: ["id-1"] };
+    const widened = run(textbookEdit, start(), [needs]);
+    expect(widened.snapshot.value).toBe("drafting");
+    expect(widened.actions.map((a) => a.type)).toEqual(["writeEdit"]);
+    expect(context(widened)).toMatchObject({ extraEntries: ["id-1"], widened: true });
+    expect(run(textbookEdit, widened, [needs]).snapshot.value).toBe("codeChecks");
+  });
+
+  it(`trims the edit with violations left after ${MAX_CODE_FIXES} fixes by code`, () => {
+    expect(run(textbookEdit, start(), stillWrong).snapshot.value).toBe("trimming");
+  });
+
+  it("trims the edit with the fewest violations, a tie goes to the later one", () => {
+    const written = (heading: string, count: number) => [
+      { type: "DRAFTED", edit: { ...emptyEdit, upsertAngles: [{ entry: "E1", heading }] } },
+      { type: "CHECKED", violations: Array.from({ length: count }, (_, i) => `${heading} ${i}`) },
+    ];
+    const trimmed = (...counts: number[]) =>
+      context(
+        run(
+          textbookEdit,
+          start(),
+          counts.flatMap((count, i) => written(`правка ${i}`, count)),
+        ),
+      );
+    expect(trimmed(2, 1, 3)).toMatchObject({
+      edit: { upsertAngles: [{ heading: "правка 1" }] },
+      violations: ["правка 1 0"],
+    });
+    expect(trimmed(1, 1, 2).violations).toEqual(["правка 1 0"]);
+    expect(trimmed(3, 2, 1).violations).toEqual(["правка 2 0"]);
+  });
+
+  const other = {
+    ...emptyEdit,
+    upsertAngles: [{ entry: "E1", heading: "Иначе", text: "Иначе." }],
+  };
+  const trimmed = { type: "TRIMMED", edit: other, skipped: ["traer"], empty: false };
+
+  it("applies what a trim left", () => {
+    const saving = run(textbookEdit, start(), [...stillWrong, trimmed]);
+    expect(saving.snapshot.value).toBe("saving");
+    expect(context(saving)).toMatchObject({ edit: other, skipped: ["traer"] });
+  });
+
+  it("leaves the Textbook as it was when a trim leaves nothing", () => {
+    const step = run(textbookEdit, start(), [
+      ...stillWrong,
+      { ...trimmed, edit: emptyEdit, empty: true },
+    ]);
+    expect(step.snapshot.value).toBe("rejected");
+    expect(isFinal(step.snapshot)).toBe(true);
+    expect(context(step).skipped).toEqual([]);
+  });
+
+  it("ends an attempt that started before trimming as it did then", () => {
+    const step = run(textbookEdit, start(false), stillWrong);
+    expect(step.snapshot.value).toBe("rejected");
+    expect(isFinal(step.snapshot)).toBe(true);
+  });
+
+  it.each([
+    ["writing", [] as Ev[]],
+    ["a fix", [drafted, violated] as Ev[]],
+  ])("fails when the model gives no answer for %s", (_, path) => {
+    const step = run(textbookEdit, start(), [...path, { type: "MODEL_FAILED" }]);
+    expect(step.snapshot.value).toBe("failed");
   });
 });

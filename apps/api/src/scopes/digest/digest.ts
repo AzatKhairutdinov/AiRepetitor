@@ -41,7 +41,7 @@ const RUSSIAN = /\p{Script=Cyrillic}/u;
 /** An edition with a caption limit asks for rule views; an older one asks for none. */
 export const asksForViews = (checks: CodeChecks) => checks.maxCaptionWords !== undefined;
 
-const cellText = (cell: TableCell) => cell.segments.map((s) => s.text).join("");
+export const cellText = (cell: TableCell) => cell.segments.map((s) => s.text).join("");
 
 /** The table of a rule: that of its view or, in a lesson written before the views, its own. */
 export const ruleTable = (block: Pick<DigestBlock, "view" | "table">) =>
@@ -547,9 +547,9 @@ const cell = (text: string): TableCell => ({ segments: [{ text, changed: false }
 
 /**
  * The forms and examples of a rule, the point of each example marked. With no example, the forms of
- * its view; none when the report faults that view.
+ * its view.
  */
-export function simpleTable(block: DigestBlock, reported: boolean): DigestTable | undefined {
+export function simpleTable(block: DigestBlock): DigestTable | undefined {
   if (block.examples.length) {
     const points = block.examples.map(pointsOf);
     const withForms = points.some((p) => p.length);
@@ -567,7 +567,6 @@ export function simpleTable(block: DigestBlock, reported: boolean): DigestTable 
       ]),
     };
   }
-  if (reported) return undefined;
   const forms = [
     ...(ruleTable(block)?.rows.flat().map(cellText) ?? [])
       .filter((text) => text && !RUSSIAN.test(text))
@@ -618,7 +617,7 @@ export function withSimpleViews(digest: Digest, maxCaptionWords: number): Digest
     ...digest,
     blocks: digest.blocks.map((block) => {
       if (!viewFaults(block, maxCaptionWords).length) return block;
-      const simple = simpleTable(block, false);
+      const simple = simpleTable(block);
       const { id, title, rules, examples } = block;
       return {
         id,
@@ -630,6 +629,39 @@ export function withSimpleViews(digest: Digest, maxCaptionWords: number): Digest
     }),
   };
 }
+
+const isListed = (wrong: string, listed: readonly string[]) =>
+  listed.some((other) => sameSides(wrong, other));
+
+/**
+ * The view of a rule without the pairs whose «wrong» side is correct language. A correction view
+ * with no pair left becomes a simple table of its rule.
+ */
+export function viewWithoutPairs(
+  block: DigestBlock,
+  correct: readonly string[],
+): RuleView | undefined {
+  const { view } = block;
+  if (!view?.corrections?.some((c) => isListed(c.wrong, correct))) return view;
+  const left = filtered(
+    view,
+    () => true,
+    (c) => !isListed(c.wrong, correct),
+  );
+  if (left.corrections) return left;
+  const table = simpleTable(block);
+  return { kind: "simple", ...(table && { table }) };
+}
+
+/** The Digest without the pairs, of «Частые ошибки» and of correction views, that are correct. */
+export const digestWithoutPairs = (digest: Digest, correct: readonly string[]): Digest => ({
+  ...digest,
+  mistakes: digest.mistakes.filter((m) => !isListed(m.wrong, correct)),
+  blocks: digest.blocks.map((block) => {
+    const view = viewWithoutPairs(block, correct);
+    return view ? { ...block, view } : block;
+  }),
+});
 
 /** The most words of a line of a retelling. */
 const MAX_LINE_WORDS = 6;
@@ -696,7 +728,7 @@ export function tableLines(table: DigestTable): string[] {
 }
 
 /** The view of a rule as text lines, each under the name of its kind. */
-export function viewLines(block: Pick<DigestBlock, "view" | "table">): string[] {
+function viewLines(block: Pick<DigestBlock, "view" | "table">): string[] {
   const table = ruleTable(block);
   const view: Partial<RuleView> = block.view ?? {};
   const { formulas = [], fork, picture = [], scale = [], corrections = [] } = view;

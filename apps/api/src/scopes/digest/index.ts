@@ -1,7 +1,9 @@
 export {
   MAX_WHY_SENTENCES,
   asksForViews,
+  cellText,
   digestText,
+  digestWithoutPairs,
   drawnView,
   exceptionLines,
   mendedView,
@@ -14,10 +16,9 @@ export {
   viewCaptions,
   viewFaults,
   viewForms,
-  viewLines,
+  viewWithoutPairs,
   violationTexts,
 } from "./digest.ts";
-export { PROOF_THRESHOLD, type ProofText, proofText, quoteFound } from "./proof.ts";
 export {
   type Payer,
   SessionLimitReached,
@@ -36,7 +37,6 @@ export {
   saveReport,
 } from "./review.ts";
 export { answerShape, lessonWordSchema, wordRules } from "./answer.ts";
-export { markChosenStatement, versionId } from "./versions.ts";
 export { swapDigestStatements } from "./redo.ts";
 export { hasOldLessons, markOldLessons } from "./oldLessons.ts";
 export { judgeFiles, judgeOptions, judgeTexts } from "./relevance.ts";
@@ -46,7 +46,6 @@ export {
   digestSystemPrompt,
   fixDraft,
   fixMessage,
-  remarksFromReport,
   saveDigest,
   writeDraft,
   writeRetelling,

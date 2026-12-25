@@ -1,16 +1,12 @@
 export {
   type Playbook,
   REPLY_LANGUAGE,
-  type StoredEdition,
-  type StoredStandards,
   currentEdition,
   embeddedPlaybook,
   fixCurrentEdition,
   getStandards,
   loadPlaybook,
   repinMissingFiles,
-  revisionPlaybook,
   saveStandards,
   standardsFor,
-  storedPlaybook,
 } from "./playbook.ts";

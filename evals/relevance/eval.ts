@@ -20,7 +20,7 @@ import { languageName } from "../../apps/api/src/scopes/profiles/index.ts";
 import type { Env } from "../../apps/api/src/shared/env.ts";
 import { type ChatMessage, chat } from "../../apps/api/src/shared/models/chat.ts";
 import { lessonModel } from "../../apps/api/src/shared/models/roles.ts";
-import { SETTINGS_FILE, readKey } from "../methodologist/settings.ts";
+import { SETTINGS_FILE, readKey } from "../settings.ts";
 import { CASES } from "./cases.ts";
 
 const settings = path.join(import.meta.dirname, "../..", SETTINGS_FILE);

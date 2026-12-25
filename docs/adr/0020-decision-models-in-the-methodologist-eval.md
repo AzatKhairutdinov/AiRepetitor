@@ -1,5 +1,7 @@
 # Decision models check the claims of a text in the Methodologist eval
 
+**The eval of the Methodologist is removed ([ADR 0045](0045-gpt-6-sol-changes-the-textbook.md)).** This report is history: its commands no longer exist.
+
 The Methodologist costs about $0.013 and about 60 seconds for each Material, and about 29% of what it reports is a real error. Small «decision models» do well on public tests of fact checking against a source. Nobody has published how they do on Russian. Before anyone thinks of using one, the team needs numbers from our own reference set. This record says how the eval measures two of them: TypeSafe Jev (`jev`) and Cloudflare Clef 2 (`clef-2`). Nothing here changes the pipeline, `content/` or the real Methodologist. The variants run only in `mise run eval:methodologist`.
 
 **Decision:** a decision model takes a text and typed questions, and answers each question with a probability. It writes no prose. The eval asks one question for each claim of a Material: «is this claim supported by the reference text?». A claim below the threshold becomes one finding.

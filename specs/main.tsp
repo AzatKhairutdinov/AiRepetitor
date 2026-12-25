@@ -1455,6 +1455,12 @@ model TextbookEdit {
   /** Only for a lesson made again. */
   dropEntries?: TextbookDropEntry[];
   links: TextbookLink[];
+
+  /** The short ids of the Entries the model has not got in full and must see; no operations then. */
+  needEntries?: string[];
+
+  /** The «wrong» sides of pairs of the Digest that are correct language; code removes the pairs. */
+  falseMistakes?: TargetText[];
 }
 
 // --- Source texts ------------------------------------------------------------

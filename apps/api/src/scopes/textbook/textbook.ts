@@ -31,17 +31,16 @@ import {
   textbookTopic,
 } from "../../db/schema.ts";
 import {
+  cellText,
   digestText,
-  markChosenStatement,
+  ruleTable,
   sheetLines,
   exceptionLines,
-  tableLines,
   viewCaptions,
-  viewLines,
+  viewForms,
 } from "../digest/index.ts";
 import type { Env } from "../../shared/env.ts";
 import {
-  type EditPart,
   type ForgetHelp,
   type Violation,
   addWordStatements,
@@ -372,10 +371,11 @@ const stems = (s: string) =>
   );
 
 /**
- * Entries the Digest probably touches, by title: the same title, one inside the other, or a shared
- * word stem with a block or map branch of the Digest. Closer matches first.
+ * The Entries given in full for a Digest. First those it probably touches by title: the same title,
+ * one inside the other, or a shared word stem with a block or map branch of the Digest, closer
+ * matches first. Then the other Entries of their Topics, up to `MAX_TOUCHED` in all.
  */
-export function touchedEntries(view: TextbookView, digest: Digest): string[] {
+function touchedEntries(view: TextbookView, digest: Digest): string[] {
   const titles = [...digest.blocks.map((b) => b.title), ...digest.map.map((m) => m.title)];
   const scored: { id: string; score: number }[] = [];
   for (const entry of view.entryById.values()) {
@@ -390,20 +390,30 @@ export function touchedEntries(view: TextbookView, digest: Digest): string[] {
     }
     if (score > 0) scored.push({ id: entry.id, score });
   }
-  return scored
-    .sort((a, b) => b.score - a.score)
-    .slice(0, MAX_TOUCHED)
-    .map((s) => s.id);
+  const matched = scored.sort((a, b) => b.score - a.score).map((s) => s.id);
+  const neighbours = matched.flatMap((id) => {
+    const topic = view.entryById.get(id)?.topicId;
+    return view.topics.find((t) => t.id === topic)?.entries.map((e) => e.id) ?? [];
+  });
+  return [...new Set([...matched, ...neighbours])].slice(0, MAX_TOUCHED);
 }
 
 /** Entries this Material already put something into: a source of the rule or an Angle. */
-export function contributedEntries(view: TextbookView, materialId: string): string[] {
+function contributedEntries(view: TextbookView, materialId: string): string[] {
   return [...view.entryById.values()]
     .filter(
       (e) => e.sources.includes(materialId) || e.angles.some((a) => a.materialId === materialId),
     )
     .map((e) => e.id);
 }
+
+/**
+ * The Entries the first request of an edit gives in full: those this Material already put
+ * something into, then those its Digest touches.
+ */
+export const fullEntries = (view: TextbookView, digest: Digest, materialId: string): string[] => [
+  ...new Set([...contributedEntries(view, materialId), ...touchedEntries(view, digest)]),
+];
 
 const quote = (s: string) => `«${s}»`;
 
@@ -484,7 +494,33 @@ function entryBlock(view: TextbookView, e: ViewEntry, self: string): string {
   return lines.join("\n");
 }
 
-/** Every Topic and Entry by short id and title, by Section. */
+/** The most characters of what the contents list shows of an Entry besides its title. */
+const MAX_CONTENTS_FORM = 80;
+
+/**
+ * The main formula or forms of an Entry for the contents list: those of its view, else the first
+ * column of its table, else the start of its rule.
+ */
+function mainForm({ view, table, rule }: ViewEntry): string {
+  const forms = viewForms(view ?? {}).map((f) => f.form);
+  const column = ruleTable({ view, table })?.rows.flatMap((row) => row.slice(0, 1).map(cellText));
+  const text = forms.length
+    ? forms.join("; ")
+    : column?.length
+      ? column.join(", ")
+      : (rule[0] ?? view?.lines?.[0] ?? "");
+  return text.length > MAX_CONTENTS_FORM
+    ? `${text.slice(0, MAX_CONTENTS_FORM - 1).trimEnd()}…`
+    : text;
+}
+
+/** The line of an Entry in the contents list. */
+function contentsLine(e: ViewEntry): string {
+  const form = mainForm(e);
+  return `  - ${e.key} ${quote(e.title)}${form ? `: ${form}` : ""}`;
+}
+
+/** The contents of the Textbook: every Topic and one line for every Entry, by Section. */
 function outline(view: TextbookView, titles: Record<TextbookSectionKey, string>): string {
   if (view.topics.length === 0) return "Учебник пока пуст.";
   return SECTION_KEYS.flatMap((key) => {
@@ -492,16 +528,13 @@ function outline(view: TextbookView, titles: Record<TextbookSectionKey, string>)
     if (!topics.length) return [];
     return [
       `## ${titles[key]} (\`${key}\`)`,
-      ...topics.flatMap((t) => [
-        `- ${t.key} ${quote(t.title)}`,
-        ...t.entries.map((e) => `  - ${e.key} ${quote(e.title)}`),
-      ]),
+      ...topics.flatMap((t) => [`- ${t.key} ${quote(t.title)}`, ...t.entries.map(contentsLine)]),
     ];
   }).join("\n");
 }
 
 /** The earlier Digest of a Material processed again; the Playbook instructions say what to do. */
-export const previousDigestBlock = (previous: Digest | null) =>
+const previousDigestBlock = (previous: Digest | null) =>
   previous ? `# Прежний Конспект этого материала\n\n${digestText(previous)}` : "";
 
 /** What one edit is about: the Material, its Digest and, if it was edited in before, that Digest. */
@@ -516,7 +549,7 @@ export interface EditSubject {
 
 /**
  * What the Tutor reads for an edit: the Digest (and the earlier one when the Material is processed
- * again), the outline, the Entries given in full and, for a redo, the Entries of the lesson.
+ * again), the contents list, the Entries given in full and, for a redo, the Entries of the lesson.
  */
 export function editRequest(
   view: TextbookView,
@@ -534,6 +567,12 @@ export function editRequest(
   ]
     .filter(Boolean)
     .join("\n\n");
+}
+
+/** The message that gives more Entries in full, after the request of `editRequest`. */
+export function moreEntries(view: TextbookView, ids: readonly string[], self: string): string {
+  const blocks = ids.flatMap((id) => view.entryById.get(id) ?? []);
+  return `# Ещё Пункты целиком\n\n${blocks.map((e) => entryBlock(view, e, self)).join("\n\n")}`;
 }
 
 /** Existing Entries the edit changes (a part of the sheet or an Angle) that are not in `seen`. */
@@ -672,6 +711,7 @@ const operationKey = (op: EditOperation) => {
  * The edit with its faulted operations taken from the fix: the other operations never change. An
  * answer takes the place of the faulted operation with its key, or joins the end of its list; one
  * with the key of an operation that stays is not taken. A faulted operation with no answer goes.
+ * The pairs that are correct language stay those of the edit.
  */
 export function withFixedOperations(
   edit: TextbookEdit,
@@ -703,6 +743,7 @@ export function withFixedOperations(
     removeAngles: merged("removeAngles", edit.removeAngles, fix.removeAngles),
     ...(dropEntries.length > 0 && { dropEntries }),
     links: merged("links", edit.links, fix.links),
+    ...(edit.falseMistakes && { falseMistakes: edit.falseMistakes }),
   };
 }
 
@@ -903,24 +944,8 @@ function entryTitle(view: TextbookView, edit: TextbookEdit, ref: string): string
   );
 }
 
-/** The edit as plain text, Entries named by title, for the Methodologist. */
-export function editText(
-  view: TextbookView,
-  titles: Record<TextbookSectionKey, string>,
-  edit: TextbookEdit,
-): string {
-  const lines = editParts(view, titles, edit).map((p) => p.line);
-  return lines.join("\n").trim() || "Правка пустая: добавить нечего.";
-}
-
-/** The text of an edit line by line, each line with the piece of the edit it shows. */
-export function editParts(
-  view: TextbookView,
-  titles: Record<TextbookSectionKey, string>,
-  edit: TextbookEdit,
-): EditPart[] {
-  const parts: EditPart[] = [];
-  const gap = () => parts.push({ path: null, line: "" });
+/** The pieces of an edit that hold text, each with that text as a small edit of its own. */
+export function textPieces(edit: TextbookEdit): { path: string; own: unknown }[] {
   const entryBody = (
     list: "createEntries" | "updateEntries",
     i: number,
@@ -932,131 +957,39 @@ export function editParts(
       exceptions?: string[];
     },
   ) => {
-    const path = `${list}.${i}`;
-    for (const [j, line] of (e.rule ?? []).entries())
-      parts.push({
-        path: `${path}.rule.${j}`,
-        line,
-        values: [line],
-        own: { [list]: [{ rule: [line] }] },
-      });
-    // A view is one piece: a remark about any of its lines is about the whole view.
-    for (const [j, line] of (e.view ? viewLines({ view: e.view }) : []).entries())
-      parts.push({
-        path: `${path}.view`,
-        line,
-        ...(j === 0 ? { own: { [list]: [{ view: e.view }] } } : {}),
-      });
-    if (e.table) {
-      const [head = "", ...rows] = tableLines(e.table);
-      const { columns } = e.table;
-      parts.push({ path: `${path}.table`, line: head, own: { [list]: [{ table: { columns } }] } });
-      for (const [j, row] of e.table.rows.entries())
-        parts.push({
-          path: `${path}.table.rows.${j}`,
-          line: rows[j] ?? "",
-          own: { [list]: [{ table: { rows: [row] } }] },
-        });
-    }
-    for (const [j, x] of (e.examples ?? []).entries()) {
-      const both = `${x.target} — ${x.translation}`;
-      parts.push({
-        path: `${path}.examples.${j}`,
-        line: `- ${both}`,
-        values: [x.target, x.translation, both],
-        own: { [list]: [{ examples: [x] }] },
-      });
-    }
-    for (const [j, x] of (e.exceptions ?? []).entries())
-      parts.push({
-        path: `${path}.exceptions.${j}`,
-        line: `Исключение: ${x}`,
-        values: [x],
-        own: { [list]: [{ exceptions: [x] }] },
-      });
+    const piece = (path: string, part: object) => ({
+      path: `${list}.${i}.${path}`,
+      own: { [list]: [part] },
+    });
+    return [
+      ...(e.rule ?? []).map((line, j) => piece(`rule.${j}`, { rule: [line] })),
+      // A view is one piece.
+      ...(e.view ? [piece("view", { view: e.view })] : []),
+      ...(e.table
+        ? [
+            piece("table", { table: { columns: e.table.columns } }),
+            ...e.table.rows.map((row, j) => piece(`table.rows.${j}`, { table: { rows: [row] } })),
+          ]
+        : []),
+      ...(e.examples ?? []).map((x, j) => piece(`examples.${j}`, { examples: [x] })),
+      ...(e.exceptions ?? []).map((x, j) => piece(`exceptions.${j}`, { exceptions: [x] })),
+    ];
   };
-  for (const [i, t] of edit.createTopics.entries()) {
-    parts.push({
+  return [
+    ...edit.createTopics.map((t, i) => ({
       path: `createTopics.${i}`,
-      line: `## Новая Тема ${quote(t.title)} в Разделе ${quote(titles[t.section])}`,
-      values: [t.title],
       own: { createTopics: [{ title: t.title }] },
-    });
-    gap();
-  }
-  for (const [i, e] of edit.createEntries.entries()) {
-    const topic = view.topicByKey.get(e.topic)?.title ?? newTopicTitle(edit, e.topic);
-    parts.push({
-      path: `createEntries.${i}`,
-      line: `## Новый Пункт ${quote(e.title)} в Теме ${quote(topic)}`,
-      values: [e.title],
-      own: { createEntries: [{ title: e.title }] },
-    });
-    entryBody("createEntries", i, e);
-    gap();
-  }
-  for (const [i, u] of edit.updateEntries.entries()) {
-    const title = entryTitle(view, edit, u.entry);
-    parts.push({
-      path: `updateEntries.${i}`,
-      line: `## Обновлён Пункт ${quote(title)}`,
-      values: [title],
-    });
-    entryBody("updateEntries", i, u);
-    gap();
-  }
-  for (const [i, a] of edit.upsertAngles.entries()) {
-    const path = `upsertAngles.${i}`;
-    const own = { upsertAngles: [{ heading: a.heading, text: a.text }] };
-    const title = quote(entryTitle(view, edit, a.entry));
-    parts.push(
-      {
-        path,
-        line: `## Ракурс к Пункту ${title}: ${quote(a.heading)}`,
-        values: [a.heading],
-        own,
-      },
-      { path, line: a.text, values: [a.text], own },
-    );
-    gap();
-  }
-  for (const [i, r] of edit.removeAngles.entries()) {
-    parts.push({
-      path: `removeAngles.${i}`,
-      line: `## Убран Ракурс этого материала у Пункта ${quote(entryTitle(view, edit, r.entry))}`,
-    });
-    gap();
-  }
-  for (const [i, r] of (edit.dropEntries ?? []).entries()) {
-    const title = entryTitle(view, edit, r.entry);
-    parts.push({
-      path: `dropEntries.${i}`,
-      line: `## Урок больше не даёт Пункт ${quote(title)}`,
-      values: [title],
-    });
-    gap();
-  }
-  for (const [i, l] of edit.links.entries())
-    parts.push({
-      path: `links.${i}`,
-      line: `- См. также: ${quote(entryTitle(view, edit, l.entry))} → ${quote(entryTitle(view, edit, l.seeAlso))}`,
-    });
-  return parts;
-}
-
-const newTopicTitle = (edit: TextbookEdit, ref: string) =>
-  edit.createTopics.find((t) => t.ref === ref)?.title ?? ref;
-
-/** Entries the edit touches before it, for the Methodologist: changed, dropped or with an Angle. */
-export function entriesBefore(view: TextbookView, edit: TextbookEdit, materialId: string): string {
-  const keys = new Set([
-    ...edit.updateEntries.map((u) => u.entry),
-    ...edit.upsertAngles.map((a) => a.entry),
-    ...edit.removeAngles.map((a) => a.entry),
-    ...(edit.dropEntries ?? []).map((r) => r.entry),
-  ]);
-  const entries = [...keys].flatMap((k) => view.entryByKey.get(k) ?? []);
-  return entries.length ? entries.map((e) => entryBlock(view, e, materialId)).join("\n\n") : "Нет.";
+    })),
+    ...edit.createEntries.flatMap((e, i) => [
+      { path: `createEntries.${i}`, own: { createEntries: [{ title: e.title }] } },
+      ...entryBody("createEntries", i, e),
+    ]),
+    ...edit.updateEntries.flatMap((u, i) => entryBody("updateEntries", i, u)),
+    ...edit.upsertAngles.map((a, i) => ({
+      path: `upsertAngles.${i}`,
+      own: { upsertAngles: [{ heading: a.heading, text: a.text }] },
+    })),
+  ];
 }
 
 /**
@@ -1078,8 +1011,6 @@ export async function applyEdit(
     materialId: string;
     edition: string;
     applyKey: string;
-    /** The row id of the version this edit is; it is marked as chosen in the same batch. */
-    chosenVersion: string;
     digest: Digest;
     /** The words of the lesson, with their rules applied (lessonWords.ts). */
     words: readonly LessonWord[];
@@ -1251,7 +1182,6 @@ export async function applyEdit(
       .insert(textbookEdit)
       .values({ materialId: ctx.materialId, ...row })
       .onConflictDoUpdate({ target: textbookEdit.materialId, set: row }),
-    markChosenStatement(d, ctx.chosenVersion),
     ...(ctx.alongside ?? []),
     ...statements,
     // After the inserts: a Topic that got a new Entry stays.

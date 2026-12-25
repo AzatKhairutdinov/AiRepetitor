@@ -166,12 +166,11 @@ export type StandardsPrompt =
         | "chat.md"
         | "digest.md"
         | "textbook.md"
-        | "textbook-revise.md"
         | "digest-fix.md"
         | "textbook-fix.md"
         | "exercises.md";
     }
-  | { agent: "methodologist"; prompt: "textbook.md" | "exercises.md" };
+  | { agent: "methodologist"; prompt: "exercises.md" };
 
 export type StandardsCall = StandardsPrompt & {
   /** The Profile's language by its Russian name; a language without a pack adds nothing. */
@@ -186,8 +185,8 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 const FIX_PROMPTS: ReadonlySet<string> = new Set(["digest-fix.md", "textbook-fix.md"]);
 
 /**
- * The text rules of one prompt: «База» with the reply language, then «Правка чужого текста» or
- * «Строгий регистр», then the reply pack and the learned pack. An Edition saved before text
+ * The text rules of one prompt: «База» with the reply language, for the Methodologist «Строгий
+ * регистр», then the reply pack and the learned pack. An Edition saved before text
  * standards gives the old Russian rules. The stop words never enter the text. A fix prompt gets
  * only «Правка чужого текста»: the messages before it already hold the other rules.
  */
@@ -202,7 +201,6 @@ export function standardsFor(playbook: StandardsSource, call: StandardsCall): st
   const fix = call.agent === "tutor" && FIX_PROMPTS.has(call.prompt);
   const blocks: StandardsBlock[] = fix ? ["revise"] : ["base"];
   if (call.agent === "methodologist") blocks.push("strict");
-  else if (call.prompt === "textbook-revise.md") blocks.push("revise");
 
   const parts = blocks
     .filter((block) => assigned.blocks.includes(block))

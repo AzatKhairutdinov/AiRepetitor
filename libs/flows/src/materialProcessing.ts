@@ -4,12 +4,10 @@ import { type StateMeta, WAITS_FOR_LEARNER } from "./meta.ts";
 import { type PersistedFlow, snapshotAt } from "./runtime.ts";
 
 /** Bump when states or context change shape; stored next to each snapshot in D1. */
-export const MATERIAL_PROCESSING_VERSION = 15;
+export const MATERIAL_PROCESSING_VERSION = 16;
 
 export interface MaterialProcessingInput {
   sourceIds: string[];
-  /** Revision rounds of the Textbook edit (setting REVISION_ROUNDS). */
-  revisionRounds: number;
   /** The Learner pressed «Всё равно разобрать» before: a redo keeps the choice. */
   forced?: boolean;
   /** «Сделать заново» of a finished lesson; absent for its first Processing. */
@@ -56,7 +54,6 @@ export interface MaterialProcessingContext {
   awaiting: string[];
   extracted: string[];
   failed: string[];
-  revisionRounds: number;
   failure: MaterialFailure | null;
   /** The state a model failure or PROCESSING_BROKE happened in; a retry goes back there. */
   failedAt: RetryPoint | null;
@@ -243,7 +240,6 @@ export const materialProcessing = setup({
     awaiting: [...input.sourceIds],
     extracted: [],
     failed: [],
-    revisionRounds: input.revisionRounds,
     failure: null,
     failedAt: null,
     textbook: null,
@@ -656,7 +652,6 @@ export interface ProcessingFacts {
   digestShown: boolean;
   /** The Learner pressed «Всё равно разобрать». */
   forced: boolean;
-  revisionRounds: number;
   /** The Material is being made again. */
   redo?: RedoInput;
 }
@@ -679,7 +674,6 @@ export function rebuildProcessing(
     awaiting: [],
     extracted,
     failed,
-    revisionRounds: facts.revisionRounds,
     failure: null,
     failedAt: null,
     textbook: null,

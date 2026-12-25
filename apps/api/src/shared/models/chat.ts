@@ -80,7 +80,7 @@ function outOfMoney(body: string): boolean {
 }
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export interface ChatOptions {
+interface ChatOptions {
   /** `true`: any JSON object; a `json_schema` value: an answer in exactly that schema. */
   json?: boolean | { name: string; strict: boolean; schema: unknown };
   temperature?: number;
@@ -219,10 +219,4 @@ export async function chat(
     if (!outcome.retry || (options.retryRefusalsOnly && !refused)) break;
   }
   throw new ModelUnavailable(`${config.model}: ${lastError}`, refused);
-}
-
-/** Parses a JSON answer, tolerating a ```json fence around it. */
-export function parseJson(text: string): unknown {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
-  return JSON.parse((fenced ? fenced[1]! : text).trim());
 }

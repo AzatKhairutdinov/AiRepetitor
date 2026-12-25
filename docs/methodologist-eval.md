@@ -1,5 +1,7 @@
 # Methodologist evaluation report
 
+**The eval of the Methodologist is removed ([ADR 0045](adr/0045-gpt-6-sol-changes-the-textbook.md)).** This report is history: its commands no longer exist.
+
 This report is for the owner. It says which change to the Methodologist gives better quality, and what the change costs in price and time. The owner reads it and chooses between two limits.
 
 **The review of «Конспект» is removed ([ADR 0044](adr/0044-gpt-6-sol-writes-the-digest-and-the-words.md)).** The Methodologist now reviews the Textbook edit only, and the eval runs the edit cases only. The Digest cases, the chains of versions, the stop rules and the pairwise comparison are gone. All numbers about the Digest below are history. The totals of the three runs count the Digest cases too, so do not compare them with a new run.

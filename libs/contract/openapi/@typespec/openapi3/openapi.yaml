@@ -3587,6 +3587,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TextbookLink'
+        needEntries:
+          type: array
+          items:
+            type: string
+          description: The short ids of the Entries the model has not got in full and must see; no operations then.
+        falseMistakes:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+          description: The «wrong» sides of pairs of the Digest that are correct language; code removes the pairs.
       description: 'One edit of the Textbook after one Digest. Empty lists: nothing to add.'
     TextbookEntry:
       type: object
