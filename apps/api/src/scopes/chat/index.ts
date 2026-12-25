@@ -1,4 +1,5 @@
 export {
+  type ChatEvent,
   chatPoster,
   digestChatEvents,
   materialChatEvents,

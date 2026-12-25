@@ -6,7 +6,11 @@ export const FAILURE_REASON: Record<MaterialFailure, string> = {
   noSourceRead: "Не удалось прочитать ни один файл",
   tutorUnavailable: "Репетитор сейчас недоступен",
   processingBroke: "Не удалось обработать материал",
+  weakerResult: "Новый разбор получился неполным",
 };
+
+/** An original file of the lesson is deleted, so «Сделать заново» has nothing to read. */
+export const REDO_ORIGINAL_GONE = "Сделать заново нельзя: исходный файл уже удалён.";
 
 /**
  * The language after «по», from the Profile name: «Испанский» gives «испанскому». Every name ends

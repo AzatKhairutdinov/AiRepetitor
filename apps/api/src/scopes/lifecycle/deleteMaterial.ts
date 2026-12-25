@@ -1,5 +1,5 @@
 // A Learner deletes a whole Material: its rows in D1 first, then its files in file storage.
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { MaterialStatus } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { material, profile, source, sourceText, uploadPurge } from "../../db/schema.ts";
@@ -73,8 +73,9 @@ export async function deleteMaterial(
     eq(material.id, materialId),
     stopProcessing ? undefined : inArray(material.status, [...DELETABLE]),
   );
-  // Files may still arrive: from an upload, or from a read that runs on, also after a failure.
-  const notReady = ne(material.status, "digestReady");
+  // Files may still arrive: from an upload, or from a read that runs on, also after a failure or
+  // in a redo.
+  const notReady = or(ne(material.status, "digestReady"), isNotNull(material.redoState));
   const [noted, deleted] = await d.batch([
     // Before the delete, while the row still says whether the Material is ready.
     d
@@ -93,6 +94,7 @@ export async function deleteMaterial(
       status: material.status,
       textbookStatus: material.textbookStatus,
       wordsError: material.wordsError,
+      redoState: material.redoState,
       runId: material.processingRunId,
     }),
     ...forgetMaterialStatements(d, row.profileId),
@@ -117,7 +119,8 @@ export async function deleteMaterial(
     HAS_RUN.has(gone.status as MaterialStatus) ||
     gone.textbookStatus === "pending" ||
     gone.textbookStatus === "failed" ||
-    gone.wordsError
+    gone.wordsError ||
+    gone.redoState
   ) {
     // Its Workflow runs, or waits for the Learner or for its Textbook turn, which can no longer come.
     try {

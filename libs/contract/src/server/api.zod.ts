@@ -34,6 +34,9 @@ export const MaterialsGetMaterialResponse = zod.object({
   "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "wordsErrorReason": zod.string().optional().describe('Russian reason for the Learner, set when not all the words of the lesson were taken into the\nDictionary. «Повторить» on the Material takes the missing ones.'),
+  "redoState": zod.enum(['running', 'failed']).optional().describe('Set while the lesson is made again («Сделать заново»), or after that failed. The old content\nstays until the whole redo worked.'),
+  "redoErrorReason": zod.string().optional().describe('Russian reason why the redo failed, set when redoState is failed.'),
+  "redoBlockedReason": zod.string().optional().describe('Russian reason why «Сделать заново» cannot start: an original file is deleted.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -72,6 +75,9 @@ export const MaterialsAnalyzeAnywayResponse = zod.object({
   "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "wordsErrorReason": zod.string().optional().describe('Russian reason for the Learner, set when not all the words of the lesson were taken into the\nDictionary. «Повторить» on the Material takes the missing ones.'),
+  "redoState": zod.enum(['running', 'failed']).optional().describe('Set while the lesson is made again («Сделать заново»), or after that failed. The old content\nstays until the whole redo worked.'),
+  "redoErrorReason": zod.string().optional().describe('Russian reason why the redo failed, set when redoState is failed.'),
+  "redoBlockedReason": zod.string().optional().describe('Russian reason why «Сделать заново» cannot start: an original file is deleted.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -206,6 +212,9 @@ export const MaterialsRetryMaterialResponse = zod.object({
   "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "wordsErrorReason": zod.string().optional().describe('Russian reason for the Learner, set when not all the words of the lesson were taken into the\nDictionary. «Повторить» on the Material takes the missing ones.'),
+  "redoState": zod.enum(['running', 'failed']).optional().describe('Set while the lesson is made again («Сделать заново»), or after that failed. The old content\nstays until the whole redo worked.'),
+  "redoErrorReason": zod.string().optional().describe('Russian reason why the redo failed, set when redoState is failed.'),
+  "redoBlockedReason": zod.string().optional().describe('Russian reason why «Сделать заново» cannot start: an original file is deleted.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -259,6 +268,9 @@ export const MaterialsConfirmUploadResponse = zod.object({
   "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "wordsErrorReason": zod.string().optional().describe('Russian reason for the Learner, set when not all the words of the lesson were taken into the\nDictionary. «Повторить» on the Material takes the missing ones.'),
+  "redoState": zod.enum(['running', 'failed']).optional().describe('Set while the lesson is made again («Сделать заново»), or after that failed. The old content\nstays until the whole redo worked.'),
+  "redoErrorReason": zod.string().optional().describe('Russian reason why the redo failed, set when redoState is failed.'),
+  "redoBlockedReason": zod.string().optional().describe('Russian reason why «Сделать заново» cannot start: an original file is deleted.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -411,6 +423,9 @@ export const ProfileMaterialsCreateMaterialResponse = zod.object({
   "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "wordsErrorReason": zod.string().optional().describe('Russian reason for the Learner, set when not all the words of the lesson were taken into the\nDictionary. «Повторить» on the Material takes the missing ones.'),
+  "redoState": zod.enum(['running', 'failed']).optional().describe('Set while the lesson is made again («Сделать заново»), or after that failed. The old content\nstays until the whole redo worked.'),
+  "redoErrorReason": zod.string().optional().describe('Russian reason why the redo failed, set when redoState is failed.'),
+  "redoBlockedReason": zod.string().optional().describe('Russian reason why «Сделать заново» cannot start: an original file is deleted.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -755,6 +770,9 @@ export const RetrySourceResponse = zod.object({
   "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
   "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
   "wordsErrorReason": zod.string().optional().describe('Russian reason for the Learner, set when not all the words of the lesson were taken into the\nDictionary. «Повторить» on the Material takes the missing ones.'),
+  "redoState": zod.enum(['running', 'failed']).optional().describe('Set while the lesson is made again («Сделать заново»), or after that failed. The old content\nstays until the whole redo worked.'),
+  "redoErrorReason": zod.string().optional().describe('Russian reason why the redo failed, set when redoState is failed.'),
+  "redoBlockedReason": zod.string().optional().describe('Russian reason why «Сделать заново» cannot start: an original file is deleted.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -836,6 +854,36 @@ export const TeamListFlowsResponse = zod.object({
   "title": zod.string(),
   "version": zod.int()
 }).describe('One Processing scenario; the diagram itself is drawn from libs/flows.'))
+})
+
+
+export const TeamRedoMaterialParams = zod.object({
+  "materialId": zod.string()
+})
+
+export const TeamRedoMaterialResponse = zod.object({
+  "id": zod.string(),
+  "profileId": zod.string(),
+  "title": zod.string().optional(),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed', 'noLanguage']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed |\nnoLanguage. noLanguage: no file has anything about the language, so there is no Digest. It is not\na failure; «Всё равно разобрать» queues the Material again.'),
+  "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
+  "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.'),
+  "wordsErrorReason": zod.string().optional().describe('Russian reason for the Learner, set when not all the words of the lesson were taken into the\nDictionary. «Повторить» on the Material takes the missing ones.'),
+  "redoState": zod.enum(['running', 'failed']).optional().describe('Set while the lesson is made again («Сделать заново»), or after that failed. The old content\nstays until the whole redo worked.'),
+  "redoErrorReason": zod.string().optional().describe('Russian reason why the redo failed, set when redoState is failed.'),
+  "redoBlockedReason": zod.string().optional().describe('Russian reason why «Сделать заново» cannot start: an original file is deleted.'),
+  "sources": zod.array(zod.object({
+  "id": zod.string(),
+  "fileName": zod.string(),
+  "kind": zod.enum(['pdf', 'image', 'document', 'audio', 'video']),
+  "mimeType": zod.string(),
+  "size": zod.int(),
+  "durationSeconds": zod.number().optional(),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'extracting', 'extracted', 'failed']).describe('uploading → uploaded → queued → extracting → extracted | failed'),
+  "errorReason": zod.string().optional().describe('Russian reason for the Learner, set when status is failed.')
+}).describe('One file the Learner sent within a Material.'))
 })
 
 
@@ -989,6 +1037,9 @@ export const TeamGetTextbookEditResponse = zod.object({
   "removeAngles": zod.array(zod.object({
   "entry": zod.string()
 }).describe('removeAngle(entry): this Material\'s Angle of the Entry goes, when it re-processes.')),
+  "dropEntries": zod.array(zod.object({
+  "entry": zod.string()
+}).describe('dropEntry(entry): a lesson made again gives nothing to this Entry any more.')).optional().describe('Only for a lesson made again.'),
   "links": zod.array(zod.object({
   "entry": zod.string(),
   "seeAlso": zod.string()

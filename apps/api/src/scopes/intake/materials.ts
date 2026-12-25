@@ -33,7 +33,7 @@ import {
   source,
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
-import { UPLOAD_INTERRUPTED } from "../../shared/reasons.ts";
+import { REDO_ORIGINAL_GONE, UPLOAD_INTERRUPTED } from "../../shared/reasons.ts";
 import { processingInstance } from "../../shared/instanceId.ts";
 import { objectStoreFor, s3Settings, type Storage, type UploadCall } from "../../shared/storage.ts";
 import { postMessages } from "../chat/index.ts";
@@ -94,6 +94,18 @@ export async function ownedMaterial(d: DrizzleD1Database, userId: string, materi
   return row?.material ?? null;
 }
 
+/** What the Learner sees of «Сделать заново»; a deleted original rules out a new one. */
+function redoView(
+  row: MaterialRow,
+  sources: SourceRow[],
+): Pick<Material, "redoState" | "redoErrorReason" | "redoBlockedReason"> {
+  return {
+    ...(row.redoState ? { redoState: row.redoState === "failed" ? "failed" : "running" } : {}),
+    ...(row.redoState === "failed" && row.redoReason ? { redoErrorReason: row.redoReason } : {}),
+    ...(sources.some((s) => s.originalDeletedAt) ? { redoBlockedReason: REDO_ORIGINAL_GONE } : {}),
+  };
+}
+
 async function withSources(d: DrizzleD1Database, row: MaterialRow): Promise<Material> {
   const sources = await d
     .select()
@@ -104,6 +116,7 @@ async function withSources(d: DrizzleD1Database, row: MaterialRow): Promise<Mate
     ...toSummary(row),
     ...(row.errorReason ? { errorReason: row.errorReason } : {}),
     ...(row.wordsError ? { wordsErrorReason: row.wordsError } : {}),
+    ...redoView(row, sources),
     sources: sources.map(toSource),
   };
 }
@@ -184,7 +197,7 @@ export async function getDigest(
 }
 
 /** The saved Digest of a Material, or null before Processing saved one. */
-async function storedDigest(env: Env, materialId: string): Promise<Digest | null> {
+export async function storedDigest(env: Env, materialId: string): Promise<Digest | null> {
   const [row] = await db(env)
     .select({ digest: materialDigest.digest })
     .from(materialDigest)
@@ -399,7 +412,7 @@ const ORIGINAL_GONE = "Оригинал файла уже удалён, загр
  * The Processing snapshot when it waits in «Ошибка» for «Повторить», else null. A flow stored
  * by an older machine version ended for good in «Ошибка» and cannot be woken.
  */
-async function waitingFlow(d: DrizzleD1Database, row: MaterialRow) {
+export async function waitingFlow(d: DrizzleD1Database, row: MaterialRow) {
   const [flow] = await d.select().from(materialFlow).where(eq(materialFlow.materialId, row.id));
   if (!flow || flow.machineVersion !== MATERIAL_PROCESSING_VERSION) return null;
   const snapshot = JSON.parse(flow.snapshot) as PersistedFlow<MaterialProcessingContext>;
@@ -628,7 +641,7 @@ async function retryTextbook(
 }
 
 /** The Material as it is now; it may have been deleted meanwhile. */
-async function currentMaterial(
+export async function currentMaterial(
   d: DrizzleD1Database,
   id: string,
 ): Promise<{ ok: true; material: Material } | { ok: false; error: "notFound" }> {

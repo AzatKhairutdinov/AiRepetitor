@@ -694,7 +694,24 @@ model Material {
    */
   wordsErrorReason?: string;
 
+  /**
+   * Set while the lesson is made again («Сделать заново»), or after that failed. The old content
+   * stays until the whole redo worked.
+   */
+  redoState?: RedoState;
+
+  /** Russian reason why the redo failed, set when redoState is failed. */
+  redoErrorReason?: string;
+
+  /** Russian reason why «Сделать заново» cannot start: an original file is deleted. */
+  redoBlockedReason?: string;
+
   sources: Source[];
+}
+
+union RedoState {
+  "running",
+  "failed",
 }
 
 model MaterialList {
@@ -1300,6 +1317,11 @@ model TextbookRemoveAngle {
   entry: string;
 }
 
+/** dropEntry(entry): a lesson made again gives nothing to this Entry any more. */
+model TextbookDropEntry {
+  entry: string;
+}
+
 /** link(entry, seeAlso). */
 model TextbookLink {
   entry: string;
@@ -1313,6 +1335,8 @@ model TextbookEdit {
   updateEntries: TextbookUpdateEntry[];
   upsertAngles: TextbookUpsertAngle[];
   removeAngles: TextbookRemoveAngle[];
+  /** Only for a lesson made again. */
+  dropEntries?: TextbookDropEntry[];
   links: TextbookLink[];
 }
 
@@ -1616,6 +1640,19 @@ op teamSaveStandards(@body body: SaveStandardsRequest):
 @route("/team/materials/{materialId}/textbook-edit")
 @get
 op teamGetTextbookEdit(@path materialId: string): TextbookEdit | UnauthorizedError | ForbiddenError | NotFoundError;
+
+/**
+ * «Сделать заново»: reads the files of the caller's own finished lesson again and replaces its
+ * content. The same call continues a redo that failed. It changes nothing while a redo runs.
+ */
+@route("/team/materials/{materialId}/redo")
+@post
+op teamRedoMaterial(@path materialId: string):
+  | Material
+  | UnauthorizedError
+  | ForbiddenError
+  | NotFoundError
+  | ConflictError;
 
 /**
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»

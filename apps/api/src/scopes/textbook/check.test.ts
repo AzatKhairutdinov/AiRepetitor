@@ -3,7 +3,7 @@ import type { TextbookEdit } from "../../../../../libs/contract/src/server/api.s
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { checkEdit } from "./index.ts";
 import { cleanSheets } from "./sheet.ts";
-import { buildView } from "./textbook.ts";
+import { buildView, lessonBlock } from "./textbook.ts";
 
 const checks = embeddedPlaybook().checks;
 const example = [{ target: "Hablé con mi madre.", translation: "Я поговорил с мамой." }];
@@ -285,5 +285,99 @@ describe("checkEdit: the sheets", () => {
     expect(
       checkSheets({ updateEntries: [{ entry: "E2", rule: ["Новое правило."] }] }, older),
     ).toEqual([]);
+  });
+});
+
+describe("checkEdit: a lesson made again", () => {
+  const row = (id: string, title: string, position: number) => ({
+    id,
+    topicId: "topic-1",
+    title,
+    rule: JSON.stringify(["Старое правило."]),
+    viewJson: null,
+    tableJson: null,
+    exceptions: null,
+    examples: JSON.stringify(example),
+    position,
+  });
+  /**
+   * The rule of E1, an old sheet, is from `m1`; E2 has only an Angle of `m1`; E3 is from another
+   * lesson.
+   */
+  const lessons = buildView({
+    topics: [{ id: "topic-1", profileId: "p", section: "grammar", title: "Глаголы", position: 0 }],
+    entries: [row("a", "Окончания", 0), row("b", "Артикли", 1), row("c", "Предлоги", 2)],
+    angles: [
+      {
+        entryId: "b",
+        materialId: "m1",
+        heading: "Иначе",
+        text: "Иначе.",
+        createdAt: new Date(0),
+      },
+    ],
+    links: [],
+    sources: [
+      { entryId: "a", materialId: "m1" },
+      { entryId: "b", materialId: "m2" },
+      { entryId: "c", materialId: "m2" },
+    ],
+  });
+  const redo = (part: Partial<TextbookEdit>) => checkEdit(lessons, edit(part), checks, "m1", true);
+  const whole = {
+    entry: "E1",
+    rule: ["Новое правило."],
+    view: { kind: "table" as const, table: table("-aste") },
+    examples: example,
+  };
+  const angle = (ref: string) => ({ entry: ref, heading: "Проще", text: "Проще." });
+  const leftOut = (title: string) =>
+    expect.stringContaining(`«${title}» дал этот урок, а правка его пропускает`);
+
+  it("returns an edit that leaves out a Пункт of the lesson", () => {
+    expect(redo({})).toEqual([leftOut("Окончания"), leftOut("Артикли")]);
+    expect(redo({ upsertAngles: [angle("E1"), angle("E2")] })).toEqual([leftOut("Окончания")]);
+  });
+
+  it("takes each Пункт of the lesson written again or dropped", () => {
+    expect(redo({ updateEntries: [whole], upsertAngles: [angle("E2")] })).toEqual([]);
+    expect(redo({ dropEntries: [{ entry: "E1" }, { entry: "E2" }] })).toEqual([]);
+  });
+
+  it("checks a rule written again as a new sheet", () => {
+    const update = { entry: "E1", rule: ["Новое правило."], examples: example };
+    expect(redo({ updateEntries: [update], dropEntries: [{ entry: "E2" }] })).toEqual([
+      expect.stringContaining("нет вида правила"),
+    ]);
+  });
+
+  it("returns a drop of another lesson's Пункт, or of a Пункт it also writes", () => {
+    const drops = [{ entry: "E1" }, { entry: "E2" }];
+    expect(redo({ dropEntries: [...drops, { entry: "E3" }] })).toEqual([
+      expect.stringContaining("Пункт E3 этот урок не давал"),
+    ]);
+    expect(redo({ dropEntries: drops, updateEntries: [whole] })).toEqual([
+      expect.stringContaining("и написан заново, и убран"),
+    ]);
+    expect(checkEdit(lessons, edit({ dropEntries: drops }), checks, "m1")).toHaveLength(2);
+  });
+
+  it("marks a Пункт that another lesson also gave, by a source mark alone too", () => {
+    const shared = buildView({
+      topics: [
+        { id: "topic-1", profileId: "p", section: "grammar", title: "Глаголы", position: 0 },
+      ],
+      entries: [row("a", "Окончания", 0), row("b", "Артикли", 1)],
+      angles: [],
+      links: [],
+      sources: [
+        { entryId: "a", materialId: "m1" },
+        { entryId: "b", materialId: "m1" },
+        { entryId: "b", materialId: "m2" },
+      ],
+    });
+    const list = lessonBlock(shared, "m1");
+    expect(list).toContain("- E1 «Окончания»: весь Пункт");
+    expect(list).toContain("- E2 «Артикли» (общий): весь Пункт");
   });
 });

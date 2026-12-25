@@ -330,6 +330,14 @@ export const TextbookStatus = {
   failed: 'failed',
 } as const;
 
+export type RedoState = typeof RedoState[keyof typeof RedoState];
+
+
+export const RedoState = {
+  running: 'running',
+  failed: 'failed',
+} as const;
+
 /**
  * uploading → uploaded → queued → extracting → extracted | failed
  */
@@ -376,6 +384,15 @@ export interface Material {
      * Dictionary. «Повторить» on the Material takes the missing ones.
      */
   wordsErrorReason?: string;
+  /**
+     * Set while the lesson is made again («Сделать заново»), or after that failed. The old content
+     * stays until the whole redo worked.
+     */
+  redoState?: RedoState;
+  /** Russian reason why the redo failed, set when redoState is failed. */
+  redoErrorReason?: string;
+  /** Russian reason why «Сделать заново» cannot start: an original file is deleted. */
+  redoBlockedReason?: string;
   sources: Source[];
 }
 
@@ -1415,6 +1432,13 @@ export interface TextbookCreateTopic {
 }
 
 /**
+ * dropEntry(entry): a lesson made again gives nothing to this Entry any more.
+ */
+export interface TextbookDropEntry {
+  entry: string;
+}
+
+/**
  * updateEntry(entry, rule?, view?, table?, examples?, exceptions?): only the given parts change.
  */
 export interface TextbookUpdateEntry {
@@ -1459,6 +1483,8 @@ export interface TextbookEdit {
   updateEntries: TextbookUpdateEntry[];
   upsertAngles: TextbookUpsertAngle[];
   removeAngles: TextbookRemoveAngle[];
+  /** Only for a lesson made again. */
+  dropEntries?: TextbookDropEntry[];
   links: TextbookLink[];
 }
 

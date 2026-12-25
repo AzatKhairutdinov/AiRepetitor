@@ -1,14 +1,16 @@
 // The Dictionary of a Profile: Topics → words, one record for a word. Reading it for the Learner,
-// and the statements that add the words of a lesson (lessonWords.ts) and forget a deleted
-// Material. Which Materials gave a word is not shown to the Learner. It also has two jobs done once on stored data: they move the old word Topics
-// of the Textbook into the Dictionary, and remove the wrong fields of words saved before the rules.
+// and the statements that add the words of a lesson (lessonWords.ts), replace them when the lesson is
+// made again and forget a deleted Material. Which Materials gave a word is not shown to the Learner.
+// It also has two jobs done once on stored data: they move the old word Topics of the Textbook into
+// the Dictionary, and remove the wrong fields of words saved before the rules.
 // A third one, the sort of the words in old Topics, is in `sortWords.ts`.
 import type { WorkflowStep } from "cloudflare:workers";
 import type { LessonWord } from "@airepetitor/flows";
 import { cyrillicToLatin } from "@airepetitor/formats/serbian";
-import { and, asc, eq, inArray, isNull, notExists } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
+import { alias } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 import type {
   Dictionary,
@@ -30,6 +32,8 @@ import {
   textbookEntry,
   textbookEntrySource,
   textbookTopic,
+  wordProgress,
+  workoutAnswer,
 } from "../../db/schema.ts";
 import { askStructured, exceptionLines, fill, sheetLines } from "../digest/index.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
@@ -81,7 +85,7 @@ export function bareWord(word: string, article = ""): string {
   return folded(text).startsWith(folded(head)) ? text.slice(head.length).trim() : text;
 }
 
-const titleKey = (title: string) => folded(spaced(title)).replaceAll("ё", "е");
+export const titleKey = (title: string) => folded(spaced(title)).replaceAll("ё", "е");
 
 const variants = (translation: string) =>
   translation
@@ -257,7 +261,7 @@ export function topicIdsOf(
  * The statements that put words into the Dictionary, for one D1 batch with what brought them. A
  * known word gets what it lacks: a new translation, the article, the preposition, the example, the
  * form. It keeps its Topic; only a word in «Разобрать» can get a fixed one. A Topic is made when a
- * word needs it.
+ * word needs it. A word of `replaced` (`redoWordStatements`) keeps none of its old fields.
  *
  * `listed` are the keys of the «Слова» list of the lesson's «Конспект» (`listedKeys`): a new word
  * that is not there is extra, and a word that is there is extra no longer (ADR 0033).
@@ -266,7 +270,11 @@ export function addWordStatements(
   d: DrizzleD1Database,
   rows: DictionaryRows,
   added: readonly SourcedWord[],
-  { profileId, listed }: { profileId: string; listed?: ReadonlySet<string> },
+  {
+    profileId,
+    listed,
+    replaced,
+  }: { profileId: string; listed?: ReadonlySet<string>; replaced?: ReadonlySet<string> },
 ) {
   const known = new Map(rows.words.map((w) => [folded(w.wordKey), w]));
   const isListed = (key: string, preposition?: string | null) =>
@@ -290,16 +298,18 @@ export function addWordStatements(
       old.topicId === topicIds.get(UNSORTED_TOPIC.key) &&
       !!item.topic.key &&
       item.topic.key !== UNSORTED_TOPIC.key;
+    // The record whose fields the new ones are added to.
+    const base = old && !replaced?.has(old.id) ? old : undefined;
     const filled = {
-      translation: old
-        ? joinTranslations(old.translation, item.translation)
+      translation: base
+        ? joinTranslations(base.translation, item.translation)
         : item.translation.trim(),
-      article: old?.article ?? (item.article?.trim() || null),
-      preposition: old?.preposition ?? (item.preposition?.trim() || null),
-      example: old?.example ?? (item.example?.trim() || null),
+      article: base?.article ?? (item.article?.trim() || null),
+      preposition: base?.preposition ?? (item.preposition?.trim() || null),
+      example: base?.example ?? (item.example?.trim() || null),
       // A known word keeps its form; one with none gets it.
-      form: old?.form ? old.form : (item.form ?? old?.form ?? null),
-      extra: (old?.extra ?? true) && !isListed(key, old?.preposition ?? item.preposition?.trim()),
+      form: base?.form ? base.form : (item.form ?? base?.form ?? null),
+      extra: (base?.extra ?? true) && !isListed(key, base?.preposition ?? item.preposition?.trim()),
     };
     const row = {
       id: old?.id ?? crypto.randomUUID(),
@@ -308,8 +318,9 @@ export function addWordStatements(
       word: old?.word ?? word,
       wordKey: key,
       ...filled,
-      // A later lesson keeps the mark «Знаю»: a conflict writes only `filled`.
+      // A later lesson keeps the mark «Знаю» and that of a move: a conflict writes only `filled`.
       knownAt: old?.knownAt ?? null,
+      topicBeforeMove: old?.topicBeforeMove ?? null,
     };
     known.set(key, row);
     if (sorted)
@@ -334,6 +345,97 @@ export function addWordStatements(
     );
   }
   return statements;
+}
+
+/**
+ * What a lesson made again does to the words it gave before, for the batch of its edit, ahead of
+ * the new words (ADR 0035). A word that only this lesson gave and gives again is `replaced`:
+ * `addWordStatements` writes the new fields over its own, and `statements` drop the help written
+ * from a field that changes. A word the new version lacks forgets this lesson if another one gave it
+ * too. Else it goes, unless the Learner practised it, pressed «Уже знаю» or moved it by hand.
+ */
+export async function redoWordStatements(
+  d: DrizzleD1Database,
+  rows: DictionaryRows,
+  {
+    materialId,
+    words,
+    forgetHelp,
+  }: { materialId: string; words: readonly LessonWord[]; forgetHelp: ForgetHelp },
+) {
+  const fromLesson = d
+    .select({ id: dictionaryWordSource.wordId })
+    .from(dictionaryWordSource)
+    .where(eq(dictionaryWordSource.materialId, materialId));
+  const sources = await d
+    .select()
+    .from(dictionaryWordSource)
+    .where(inArray(dictionaryWordSource.wordId, fromLesson));
+  const own = new Set(sources.map((s) => s.wordId));
+  for (const s of sources) if (s.materialId !== materialId) own.delete(s.wordId);
+  const given = new Map(words.map((w) => [folded(bareWord(w.word, w.article)), w]));
+
+  const statements: BatchItem<"sqlite">[] = [];
+  const replaced = new Set<string>();
+  for (const old of rows.words) {
+    const item = own.has(old.id) ? given.get(folded(old.wordKey)) : undefined;
+    if (!item) continue;
+    replaced.add(old.id);
+    statements.push(
+      ...forgetHelp(d, old.id, {
+        article: old.article !== (item.article?.trim() || null),
+        example: old.example === (item.example?.trim() || null) ? null : old.example,
+      }),
+    );
+  }
+
+  // One parameter for all the keys: D1 allows about a hundred in a query.
+  const keys = JSON.stringify([...given.keys()]);
+  const lacking = sql`${dictionaryWord.wordKey} not in (select value from json_each(${keys}))`;
+  const other = alias(dictionaryWordSource, "other_source");
+  statements.push(
+    d.delete(dictionaryWordSource).where(
+      and(
+        eq(dictionaryWordSource.materialId, materialId),
+        inArray(
+          dictionaryWordSource.wordId,
+          d.select({ id: dictionaryWord.id }).from(dictionaryWord).where(lacking),
+        ),
+        exists(
+          d
+            .select({ x: other.wordId })
+            .from(other)
+            .where(
+              and(eq(other.wordId, dictionaryWordSource.wordId), ne(other.materialId, materialId)),
+            ),
+        ),
+      ),
+    ),
+    // A lacking word that still has this lesson has no other one.
+    d
+      .delete(dictionaryWord)
+      .where(
+        and(
+          inArray(dictionaryWord.id, fromLesson),
+          lacking,
+          isNull(dictionaryWord.knownAt),
+          isNull(dictionaryWord.topicBeforeMove),
+          notExists(
+            d
+              .select({ x: wordProgress.wordId })
+              .from(wordProgress)
+              .where(eq(wordProgress.wordId, dictionaryWord.id)),
+          ),
+          notExists(
+            d
+              .select({ x: workoutAnswer.wordId })
+              .from(workoutAnswer)
+              .where(eq(workoutAnswer.wordId, dictionaryWord.id)),
+          ),
+        ),
+      ),
+  );
+  return { statements, replaced };
 }
 
 /**
@@ -585,7 +687,7 @@ const CLEANED_KEY = "savedWordFieldsCleaned";
 const CLEAN_BATCH = 20;
 
 /** The statements that drop the help of a word written from a field it lost. */
-type ForgetHelp = (
+export type ForgetHelp = (
   d: DrizzleD1Database,
   wordId: string,
   lost: { article: boolean; example: string | null },

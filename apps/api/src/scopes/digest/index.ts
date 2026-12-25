@@ -31,6 +31,7 @@ export {
   saveReport,
 } from "./review.ts";
 export { markChosenStatement, versionId } from "./versions.ts";
+export { swapDigestStatements } from "./redo.ts";
 export { hasOldLessons, markOldLessons } from "./oldLessons.ts";
 export { judgeFiles, judgeOptions, judgeText } from "./relevance.ts";
 export {

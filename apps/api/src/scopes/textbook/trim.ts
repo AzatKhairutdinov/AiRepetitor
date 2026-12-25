@@ -11,13 +11,21 @@ import type {
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { proofText, quoteFound, tableLines } from "../digest/index.ts";
 import { type EditPart, folded } from "./dictionary.ts";
-import { type TextbookView, editParts, editViolations, russianViolations } from "./textbook.ts";
+import {
+  type TextbookView,
+  editParts,
+  editViolations,
+  rewrittenEntries,
+  russianViolations,
+} from "./textbook.ts";
 
 export interface TrimInput {
   view: TextbookView;
   titles: Record<TextbookSectionKey, string>;
   materialId: string;
   checks: CodeChecks;
+  /** The lesson is made again. */
+  redo?: boolean;
 }
 
 interface TrimmedEdit {
@@ -35,6 +43,7 @@ const RULE_LISTS = [
   "updateEntries",
   "upsertAngles",
   "removeAngles",
+  "dropEntries",
   "links",
 ] as const;
 
@@ -137,9 +146,14 @@ const FIELD_LINES: { [K in keyof Fields]-?: (fields: Fields) => string[] } = {
 
 /**
  * What a trim left empty, and what a change of an old rule may not do: a field that loses an old
- * line, or changes nothing. A view that loses an old row or branch is a Code Check violation.
+ * line, or changes nothing. A view that loses an old row or branch is a Code Check violation. An
+ * Entry in `rewritten` is a new sheet: it has no old line to keep.
  */
-function emptyPieces(view: TextbookView, edit: TextbookEdit): string[] {
+function emptyPieces(
+  view: TextbookView,
+  edit: TextbookEdit,
+  rewritten: ReadonlySet<string>,
+): string[] {
   const noRows = (f: Fields) => f.table !== undefined && f.table.rows.length === 0;
   const created = edit.createEntries.flatMap((e, i) => {
     if (noRows(e)) return [`createEntries.${i}.table`];
@@ -152,6 +166,8 @@ function emptyPieces(view: TextbookView, edit: TextbookEdit): string[] {
     );
     if (!parts.length && !u.view) return [`updateEntries.${i}`];
     if (noRows(u)) return [`updateEntries.${i}.table`];
+    if (rewritten.has(u.entry))
+      return u.rule?.length || u.view || u.table ? [] : [`updateEntries.${i}`];
     if (!old) return [];
     const sameView = u.view && JSON.stringify(u.view) === JSON.stringify(old.view);
     return [
@@ -202,14 +218,18 @@ export function trimEdit(
   edit: TextbookEdit,
   remarks: readonly ReviewError[],
 ): TrimmedEdit {
-  const { view, titles, materialId, checks } = input;
-  // A new rule may lose its example here and still go in.
-  const hadExample = new Set(edit.createEntries.filter((e) => e.examples.length).map((e) => e.ref));
+  const { view, titles, materialId, checks, redo = false } = input;
+  const rewritten = rewrittenEntries(view, materialId, redo);
+  // A sheet written in full may lose its example here and still go in.
+  const hadExample = new Set([
+    ...edit.createEntries.filter((e) => e.examples.length).map((e) => e.ref),
+    ...edit.updateEntries.filter((u) => u.examples?.length).map((u) => u.entry),
+  ]);
   let kept = without(edit, new Set(remarkedPieces(input, edit, remarks)));
   for (;;) {
-    let wrong = emptyPieces(view, kept);
+    let wrong = emptyPieces(view, kept, rewritten);
     if (!wrong.length) {
-      const violations = editViolations(view, kept, checks, materialId, hadExample);
+      const violations = editViolations(view, kept, checks, materialId, hadExample, redo);
       for (const { path, sameAs } of violations) {
         const topic = kept.createTopics[Number(path.split(".")[1])];
         if (sameAs && topic) kept = moved(kept, topic.ref, sameAs);

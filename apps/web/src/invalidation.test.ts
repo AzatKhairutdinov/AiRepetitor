@@ -10,6 +10,7 @@ import {
   getProfilesCreateProfileMutationOptions,
   getProfilesListProfilesQueryKey,
   getRetrySourceMutationOptions,
+  getTeamRedoMaterialMutationOptions,
 } from "@airepetitor/contract/react-query";
 import { MutationObserver, type MutationObserverOptions, QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -62,6 +63,11 @@ describe("a change refreshes what the screens read", () => {
 
   it("retrying a Source refreshes the card, the Chat and the menu list", async () => {
     const stale = await staleAfter(getRetrySourceMutationOptions, { sourceId: "s1" });
+    expect(stale).toEqual(expect.arrayContaining(["material", "messages", "materials"]));
+  });
+
+  it("«Сделать заново» refreshes the card, the Chat and the menu list", async () => {
+    const stale = await staleAfter(getTeamRedoMaterialMutationOptions, { materialId: MATERIAL });
     expect(stale).toEqual(expect.arrayContaining(["material", "messages", "materials"]));
   });
 
