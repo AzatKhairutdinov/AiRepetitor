@@ -31,6 +31,7 @@ import { confirmSourceDone, enqueueExtraction, sourcesToRetry } from "../extract
 import { finishProcessing } from "./finish.ts";
 import { resumeFlow } from "./recovery.ts";
 import {
+  changeAndTakeTurn,
   finishTextbookEdit,
   isResumed,
   takeTextbookTurn,
@@ -389,21 +390,15 @@ export async function runProcessing(
    * The Learner sees the Digest now, and the Material takes its place in the Textbook queue. A
    * repeat changes nothing.
    */
-  const showDigest = async () => {
-    const rows = await drizzle(env.DB)
-      .update(material)
-      .set({
-        status: "digestReady",
-        errorReason: null,
-        // The time the Digest was first shown; a retried edit does not move it.
-        processedAt: sql`coalesce(${material.processedAt}, ${Date.now()})`,
-        textbookStatus: "pending",
-        wordsError: null,
-      })
-      .where(eq(material.id, materialId))
-      .returning({ profileId: material.profileId });
-    await takeTextbookTurn(env, profileOf(rows, materialId));
-  };
+  const showDigest = () =>
+    changeAndTakeTurn(env, materialId, {
+      status: "digestReady",
+      errorReason: null,
+      // The time the Digest was first shown; a retried edit does not move it.
+      processedAt: sql`coalesce(${material.processedAt}, ${Date.now()})`,
+      textbookStatus: "pending",
+      wordsError: null,
+    });
 
   /** Waits until the Profile's Textbook queue gives this Material its turn. */
   const waitForTextbookTurn = async (key: string) => {

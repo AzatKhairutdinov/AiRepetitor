@@ -5397,9 +5397,22 @@ describe("Очередь Учебника", () => {
     const materialId = await upload(learner, profileId, ["lesson.txt"]);
     await hold(profileId, materialId);
 
-    // One call to read and free, one to give the Profile to the next Material (none waits).
-    expect(await callsOf(() => finishTextbookEdit(env, materialId))).toBe(2);
+    // The same call reads the queue, where no Material can take the turn.
+    expect(await callsOf(() => finishTextbookEdit(env, materialId))).toBe(1);
     expect(await holderOf(profileId)).toBeNull();
+  });
+
+  it("does not try to take a held Profile", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["lesson.txt"]);
+    await env.DB.prepare("UPDATE material SET status = 'digestReady' WHERE id = ?")
+      .bind(materialId)
+      .run();
+    await hold(profileId, materialId);
+
+    expect(await callsOf(() => takeTextbookTurn(env, profileId))).toBe(1);
+    expect(await holderOf(profileId)).toBe(materialId);
   });
 
   it("frees the Profile only for the Material that holds it", async () => {

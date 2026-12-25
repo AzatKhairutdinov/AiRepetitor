@@ -129,10 +129,9 @@ async function loadLesson(env: Env, materialId: string) {
 
 /** The words the Tutor finds in the lesson. Null when the model failed. */
 export async function collectWords(env: Env, materialId: string): Promise<LessonWord[] | null> {
-  const [{ sources }, { language, digest }] = await Promise.all([
-    loadInput(env, materialId),
-    loadLesson(env, materialId),
-  ]);
+  const { sources, languageCode: language, digestJson } = await loadInput(env, materialId);
+  if (!digestJson) throw new Error(`Material ${materialId} has no Digest`);
+  const digest = JSON.parse(digestJson) as Digest;
   const prompt = wordsPrompt(language, digest, sources);
   try {
     const answer = await askStructured(
