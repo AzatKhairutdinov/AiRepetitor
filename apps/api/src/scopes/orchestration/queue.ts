@@ -1,7 +1,7 @@
 // Queues of a Profile. Processing of its Materials starts at once and Digests are written in
 // parallel. Textbook edits go strictly one at a time, in upload order: the Profile is held by the
 // Material whose Digest goes into the Textbook now. Different Profiles never wait for each other.
-import { type SQLWrapper, and, asc, eq, exists, inArray, isNull, notInArray } from "drizzle-orm";
+import { type SQLWrapper, and, asc, eq, exists, inArray, isNull, notInArray, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 import { RETRY_EVENT_TYPE, TEXTBOOK_TURN_EVENT_TYPE } from "@airepetitor/flows";
@@ -63,6 +63,13 @@ export async function isResumed(env: Env, materialId: string): Promise<boolean> 
 
 type Db = ReturnType<typeof drizzle>;
 
+/**
+ * The Material waits for its Textbook edit. A redo keeps the Textbook status of the old lesson,
+ * so its own state says that it waits.
+ */
+export const waitsForTextbook = () =>
+  or(eq(material.textbookStatus, "pending"), eq(material.redoState, "editing"));
+
 /** What a step writes to its Material in the call that reads the queue. */
 type MaterialChange = SQLiteUpdateSetSource<typeof material>;
 
@@ -72,7 +79,7 @@ type MaterialChange = SQLiteUpdateSetSource<typeof material>;
  * Material is read after that, with the holder of the Profile.
  */
 function queueRead(d: Db, profileId: string | SQLWrapper) {
-  const waits = and(eq(material.profileId, profileId), eq(material.textbookStatus, "pending"));
+  const waits = and(eq(material.profileId, profileId), waitsForTextbook());
   const waiting = d.select({ id: material.id }).from(material).where(waits);
   return [
     d
@@ -115,7 +122,7 @@ async function giveTurn(env: Env, profileId: string, next: Next | undefined): Pr
         .where(
           and(
             eq(material.id, next.id),
-            eq(material.textbookStatus, "pending"),
+            waitsForTextbook(),
             eq(material.status, "digestReady"),
           ),
         ),

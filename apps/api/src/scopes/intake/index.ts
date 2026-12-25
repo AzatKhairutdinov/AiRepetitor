@@ -12,3 +12,4 @@ export {
   retrySource,
   signUpload,
 } from "./materials.ts";
+export { redoMaterial } from "./redoMaterial.ts";

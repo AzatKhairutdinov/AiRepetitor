@@ -30,6 +30,7 @@ import { logTransition, saveMaterialFlow } from "../observability/index.ts";
 import { confirmSourceDone, enqueueExtraction, sourcesToRetry } from "../extraction/index.ts";
 import { finishProcessing } from "./finish.ts";
 import { resumeFlow } from "./recovery.ts";
+import { failRedo, queueRedoEdit, redoOfRun, redoResumed } from "./redo.ts";
 import {
   changeAndTakeTurn,
   finishTextbookEdit,
@@ -47,6 +48,7 @@ import {
   textbookChatEvents,
 } from "../chat/index.ts";
 import { revisionRounds } from "../../shared/models/roles.ts";
+import { flowRunId } from "../../shared/instanceId.ts";
 import {
   checkDraft,
   remarksFromReport,
@@ -161,7 +163,9 @@ export type ProcessingStep = Pick<WorkflowStep, "do" | "waitForEvent" | "sleep">
 
 /**
  * One Material's Processing, as the body of its Workflow instance. With `resumed` the run goes on
- * from the Material's saved flow, as the run that an app restart killed would have.
+ * from the Material's saved flow, as the run that an app restart killed would have. A run of
+ * «Сделать заново» does the same work, apart from the Material's status and with no progress lines
+ * in the Chat.
  */
 export async function runProcessing(
   env: Env,
@@ -259,7 +263,7 @@ export async function runProcessing(
   };
 
   /** «Конспект» of this Material, as a child flow of this instance (one per `key`). */
-  const digestMaterial = (rounds: number, forced: boolean, key: string) => {
+  const digestMaterial = (rounds: number, forced: boolean, redo: boolean, key: string) => {
     const ctx = (context: unknown) => context as MaterialDigestContext;
     /** Every action after the draft has one; the machine stores it on DRAFTED. */
     const draft = (context: unknown) => {
@@ -298,7 +302,9 @@ export async function runProcessing(
             saveDigest(env, materialId, best(c), ctx(c).rounds, ctx(c).retelling, flowKey),
         },
       },
-      notify: (_, to, event) => chatPoster(env, materialId, digestChatEvents(to, event)),
+      ...(redo
+        ? {}
+        : { notify: (_, to, event) => chatPoster(env, materialId, digestChatEvents(to, event)) }),
       save: (from, to, eventType) =>
         logTransition(env, {
           machine: materialDigest,
@@ -318,6 +324,7 @@ export async function runProcessing(
     rounds: number,
     key: string,
     words: MaterialProcessingContext["words"],
+    redo: boolean,
   ) => {
     // Step names repeat when the same Material is processed again; this id does not.
     const stored = await stepJson<string | { runId: string; trim: boolean }>(
@@ -374,7 +381,9 @@ export async function runProcessing(
           step: (c) => applyEditStep(env, materialId, best(c), ctx(c).skipped, runId, words),
         },
       },
-      notify: (_, to, event) => chatPoster(env, materialId, textbookChatEvents(to, event)),
+      ...(redo
+        ? {}
+        : { notify: (_, to, event) => chatPoster(env, materialId, textbookChatEvents(to, event)) }),
       save: (from, to, eventType) =>
         logTransition(env, {
           machine: textbookEdit,
@@ -450,9 +459,9 @@ export async function runProcessing(
   /**
    * Waits until the Learner queues the Material again («Повторить», «Всё равно разобрать»): the
    * queue starts it and sends the event. A wake while the Material is not started again is a
-   * repeated event and is ignored.
+   * repeated event and is ignored. `started` asks D1 whether it is: a redo has its own.
    */
-  const waitForNewStart = async (key: string) => {
+  const waitForNewStart = async (key: string, started = isResumed) => {
     for (let i = 0; ; i++) {
       const name = `${key}-wait-${RETRY_EVENT_TYPE}-${i}`;
       try {
@@ -460,7 +469,7 @@ export async function runProcessing(
       } catch {
         continue; // Nobody pressed for a year: keep waiting.
       }
-      if (await stepJson(`${name}-confirm`, () => isResumed(env, materialId))) return;
+      if (await stepJson(`${name}-confirm`, () => started(env, materialId))) return;
     }
   };
 
@@ -494,6 +503,7 @@ export async function runProcessing(
       await step.do("fix-playbook-edition", async () => {
         await fixCurrentEdition(env, materialId);
       });
+    const redo = await stepJson("redo", () => redoOfRun(env, materialId, !resumed));
     const sourceIds = await stepJson("sources", async () => {
       const rows = await drizzle(env.DB)
         .select({ id: source.id })
@@ -507,7 +517,16 @@ export async function runProcessing(
       machine: materialProcessing,
       prefix,
       ...(resume ? { resume } : {}),
-      input: { sourceIds, revisionRounds: revisionRounds(env) },
+      input: {
+        sourceIds,
+        revisionRounds: revisionRounds(env),
+        ...(redo
+          ? {
+              forced: redo.forced,
+              redo: { readBefore: redo.readBefore, fullBefore: redo.fullBefore },
+            }
+          : {}),
+      },
       actions: {
         enqueueExtraction: {
           step: (c) => enqueueExtraction(env, materialId, mp(c).awaiting),
@@ -515,7 +534,12 @@ export async function runProcessing(
         judgeFiles: { step: () => judgeFiles(env, materialId) },
         writeDigest: {
           flow: async (c, key) => {
-            const done = await digestMaterial(mp(c).revisionRounds, mp(c).forced, key);
+            const done = await digestMaterial(
+              mp(c).revisionRounds,
+              mp(c).forced,
+              redo !== null,
+              key,
+            );
             if (done.snapshot.value === "failed") return { type: "MODEL_FAILED" };
             if (done.snapshot.value === "noLanguage") return { type: "NO_LANGUAGE" };
             const { retelling } = done.snapshot.context as MaterialDigestContext;
@@ -541,10 +565,20 @@ export async function runProcessing(
         },
         editTextbook: {
           flow: async (c, key) => {
+            if (redo) {
+              const queue = `${key}-redo-queued`;
+              if (await stepJson(queue, () => queueRedoEdit(env, materialId)))
+                return { type: "TEXTBOOK_DONE", applied: true };
+            }
             // Shown by the word step already, unless that one broke before it could.
-            await step.do(`${key}-digest-shown`, showDigest);
+            else await step.do(`${key}-digest-shown`, showDigest);
             await waitForTextbookTurn(key);
-            const done = await editMaterialTextbook(mp(c).revisionRounds, key, mp(c).words);
+            const done = await editMaterialTextbook(
+              mp(c).revisionRounds,
+              key,
+              mp(c).words,
+              redo !== null,
+            );
             return { type: "TEXTBOOK_DONE", applied: done.snapshot.value === "saved" };
           },
         },
@@ -568,9 +602,11 @@ export async function runProcessing(
           return waitForEditRetry(key, { textbookStatus: "done", wordsError: WORDS_NOT_TAKEN });
         if (state === "noLanguage") return waitForAnalyzeAnyway(key);
         // The Material shows «Ошибка» and gives up its place in the Textbook queue, so the
-        // Materials after it go into the Textbook without it.
+        // Materials after it go into the Textbook without it. A redo shows its failure over the
+        // old lesson instead.
         await step.do(`${key}-pause`, async () => {
           const failure = mp(c).failure;
+          if (redo) return failRedo(env, materialId, FAILURE_REASON[failure ?? "processingBroke"]);
           const rows = await drizzle(env.DB)
             .update(material)
             .set({
@@ -582,13 +618,14 @@ export async function runProcessing(
             .returning({ profileId: material.profileId });
           await takeTextbookTurn(env, profileOf(rows, materialId));
         });
-        await waitForNewStart(key);
+        await waitForNewStart(key, redo ? redoResumed : isResumed);
         return stepJson(`${key}-retry`, async () => ({
           type: "RETRY",
           sourceIds: await sourcesToRetry(env, materialId),
         }));
       },
-      notify: (from, to, event) => chatPoster(env, materialId, materialChatEvents(from, to, event)),
+      notify: (from, to, event) =>
+        chatPoster(env, materialId, materialChatEvents(from, to, event), redo?.run),
       save: (from, to, eventType) =>
         saveMaterialFlow(env, {
           machine: materialProcessing,
@@ -619,6 +656,7 @@ export async function runProcessing(
           env,
           materialId,
           materialChatEvents(moved.from, moved.to, { type: "PROCESSING_BROKE" }),
+          redo?.run,
         );
         if (tell) await step.do(`${name}-notify`, () => tell(`${name}-notify`));
         resumeFrom = moved.to;
@@ -628,6 +666,26 @@ export async function runProcessing(
     // Only when the machine could not take PROCESSING_BROKE: before it started, or D1 itself
     // failed. Never leave the Textbook queue blocked.
     // Once the Digest is shown, only the Textbook edit broke: the Material stays readable.
+    const redoing = await stepJson("finish-after-error-redo", async () => {
+      const [row] = await drizzle(env.DB)
+        .select({ state: material.redoState, runId: material.processingRunId })
+        .from(material)
+        .where(eq(material.id, materialId));
+      return row?.state ? { run: flowRunId(materialId, row.runId, "redo") } : null;
+    });
+    if (redoing) {
+      await step.do("finish-after-error-notify", () =>
+        postMessages(
+          env,
+          materialId,
+          "finish-after-error",
+          [{ kind: "Сбой, нужен Повторить" }],
+          redoing.run,
+        ),
+      );
+      await step.do("finish-after-error", () => failRedo(env, materialId, PROCESSING_BROKE));
+      throw error;
+    }
     const shown = await stepJson("finish-after-error-check", async () => {
       const [row] = await drizzle(env.DB)
         .select({ status: material.status })

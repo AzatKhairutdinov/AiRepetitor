@@ -11,7 +11,7 @@ import {
   materialProcessing,
   rebuildProcessing,
 } from "@airepetitor/flows";
-import { and, eq, max, or, sql } from "drizzle-orm";
+import { and, eq, inArray, max, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import {
   checkReport,
@@ -27,8 +27,10 @@ import { FAILURE_REASON, RESTART_INTERRUPTED, WORDS_NOT_TAKEN } from "../../shar
 import { postMessages } from "../chat/index.ts";
 import { saveMaterialFlow } from "../observability/index.ts";
 import { jobProgress, reconcileSources, sourcesToRetry } from "../extraction/index.ts";
-import { finishProcessing } from "./finish.ts";
-import { finishTextbookEdit, takeTextbookTurn } from "./queue.ts";
+import { redoFactsOf } from "../../shared/redo.ts";
+import { finishProcessing, finishRedo } from "./finish.ts";
+import { finishTextbookEdit, takeTextbookTurn, waitsForTextbook } from "./queue.ts";
+import { failRedo } from "./redo.ts";
 import { endRun, runStatus, runStatusEnded, startFirstRun, startResumedRun } from "./runs.ts";
 import { throttledLook } from "./throttle.ts";
 
@@ -77,6 +79,8 @@ interface Looked {
   status: string;
   textbookStatus: string | null;
   textbookQueuedAt: Date | null;
+  /** «Сделать заново» of the Material; null when none. */
+  redoState: string | null;
   /** The Material that holds the Textbook queue of this one's Profile. */
   activeMaterialId: string | null;
   /** Null before the first saved step of its Processing. */
@@ -141,7 +145,9 @@ async function readingNotTaken(
  * Whether the Material's run will not do the work it still has to do. `saved` is its saved flow,
  * null for a flow of an older machine.
  *
- * - A pending edit whose flow is over: nothing drives it, after 5 quiet minutes.
+ * - A pending edit whose flow is over: nothing drives it, after 5 quiet minutes. The same for a redo
+ *   that is not over, and for a redo whose new lesson is in place and still not said.
+ * - A «Повторить» of a redo that no run took, after 5 quiet minutes.
  * - «noLanguage» in «processing»: «Всё равно разобрать» queued the Material and no run took it, or
  *   the restart came before its status said «нет конспекта». Also after 5 quiet minutes.
  * - A working state whose run the engine says has ended: dead.
@@ -155,9 +161,12 @@ async function readingNotTaken(
  */
 async function isStuck(env: Env, row: Looked, saved: Saved | null): Promise<boolean> {
   const value = saved?.value;
+  const redoRuns = row.redoState === "running" || row.redoState === "editing";
+  if (row.redoState === "swapped" || (value === "failed" && redoRuns))
+    return minutesSince(await lastProgress(env, row)) >= UNDRIVEN_MINUTES;
   if (value !== undefined && EDIT_OVER.has(value))
     return (
-      row.textbookStatus === "pending" &&
+      (row.textbookStatus === "pending" || redoRuns) &&
       minutesSince(await lastProgress(env, row)) >= UNDRIVEN_MINUTES
     );
   if (value === "noLanguage")
@@ -276,16 +285,47 @@ export async function resumeFlow(env: Env, materialId: string): Promise<FlowStep
   return to;
 }
 
+/** Breaks a working step with no retry left, so the machine goes to where it waits for «Повторить». */
+async function breakForGood(env: Env, materialId: string, saved: Saved): Promise<void> {
+  const working: Saved = PAUSED.has(saved.value)
+    ? (advanceFlow(materialProcessing, saved, { type: "AUTO_RETRY" }).snapshot as Saved)
+    : saved;
+  const exhausted = {
+    ...working,
+    context: { ...working.context, autoRetries: MAX_AUTO_RETRIES },
+  };
+  const to = advanceFlow(materialProcessing, exhausted, { type: "PROCESSING_BROKE" });
+  await moveFlow(env, materialId, saved, to, "PROCESSING_BROKE");
+}
+
+/** `failAfterRestart` of a redo: the old lesson stays, with the reason and «Повторить». */
+async function failRedoAfterRestart(
+  env: Env,
+  materialId: string,
+  saved: Saved | null,
+): Promise<void> {
+  if (saved && WORKING.has(saved.value)) await breakForGood(env, materialId, saved);
+  await postMessages(env, materialId, `restart-failed-${crypto.randomUUID()}`, [
+    { kind: "Ошибка материала", reason: RESTART_INTERRUPTED },
+  ]);
+  await failRedo(env, materialId, RESTART_INTERRUPTED);
+}
+
 /**
  * The new run could not start. When only the Textbook edit was left, the edit fails and the
  * Material stays readable; when the edit is in and only words of the lesson are left, those fail.
  * Otherwise the Material fails with the reason of the restart. Either way
  * «Повторить» starts a run again: from the saved flow, or from the beginning when none is saved.
  * A Material in «noLanguage» with no press of «Всё равно разобрать» has nothing that failed: it
- * only gets that status.
+ * only gets that status. A redo fails on its own, apart from the Material (`failRedoAfterRestart`).
  */
 async function failAfterRestart(env: Env, materialId: string): Promise<void> {
   let saved = await savedFlow(env, materialId);
+  const [{ redoState } = { redoState: null }] = await drizzle(env.DB)
+    .select({ redoState: material.redoState })
+    .from(material)
+    .where(eq(material.id, materialId));
+  if (redoState) return failRedoAfterRestart(env, materialId, saved);
   if (saved?.value === "noLanguage") {
     if (!(await isForced(env, materialId))) {
       await drizzle(env.DB)
@@ -304,18 +344,8 @@ async function failAfterRestart(env: Env, materialId: string): Promise<void> {
   const editLost = !!saved && (EDITING.has(saved.value) || saved.value === "textbookFailed");
   // The word step before the edit stays where it is: «Повторить» runs it, then the edit.
   const beforeEdit = !wordsLost && (saved?.value === "words" || saved?.value === "wordsRetrying");
-  if (saved && WORKING.has(saved.value) && !beforeEdit) {
-    // Break the step with no retry left, so the machine goes to where it waits for «Повторить».
-    const working: Saved = PAUSED.has(saved.value)
-      ? (advanceFlow(materialProcessing, saved, { type: "AUTO_RETRY" }).snapshot as Saved)
-      : saved;
-    const exhausted = {
-      ...working,
-      context: { ...working.context, autoRetries: MAX_AUTO_RETRIES },
-    };
-    const to = advanceFlow(materialProcessing, exhausted, { type: "PROCESSING_BROKE" });
-    await moveFlow(env, materialId, saved, to, "PROCESSING_BROKE");
-  }
+  if (saved && WORKING.has(saved.value) && !beforeEdit)
+    await breakForGood(env, materialId, saved);
   const d = drizzle(env.DB);
   await d
     .update(material)
@@ -358,17 +388,27 @@ async function failAfterRestart(env: Env, materialId: string): Promise<void> {
 async function upgradeFlow(env: Env, materialId: string, version: number): Promise<Saved> {
   const d = drizzle(env.DB);
   const [row] = await d
-    .select({ status: material.status, forced: material.forced })
+    .select({
+      status: material.status,
+      forced: material.forced,
+      redoState: material.redoState,
+      redoFacts: material.redoFacts,
+    })
     .from(material)
     .where(eq(material.id, materialId));
   if (!row) throw new Error(`Material ${materialId} not found`);
+  const redo = row.redoState ? redoFactsOf(row) : null;
   const to = rebuildProcessing({
     ...(await reconcileSources(env, materialId)),
-    digestShown: row.status === "digestReady",
+    // A redo shows nothing new until all of it worked.
+    digestShown: !redo && row.status === "digestReady",
     forced: row.forced,
     revisionRounds: revisionRounds(env),
+    ...(redo ? { redo: { readBefore: redo.readBefore, fullBefore: redo.fullBefore } } : {}),
   });
   const noneRead = to.value === "failed";
+  const { failure } = to.context as MaterialProcessingContext;
+  const reason = FAILURE_REASON[failure ?? "noSourceRead"];
   await saveMaterialFlow(env, {
     machine: materialProcessing,
     machineVersion: MATERIAL_PROCESSING_VERSION,
@@ -383,11 +423,11 @@ async function upgradeFlow(env: Env, materialId: string, version: number): Promi
           alongside: [
             d
               .update(material)
-              .set({
-                status: "failed",
-                errorReason: FAILURE_REASON.noSourceRead,
-                textbookStatus: null,
-              })
+              .set(
+                redo
+                  ? { redoState: "failed", redoReason: reason }
+                  : { status: "failed", errorReason: reason, textbookStatus: null },
+              )
               .where(eq(material.id, materialId)),
           ],
         }
@@ -395,7 +435,7 @@ async function upgradeFlow(env: Env, materialId: string, version: number): Promi
   });
   if (noneRead) {
     await postMessages(env, materialId, "upgrade-failed", [
-      { kind: "Ошибка материала", reason: FAILURE_REASON.noSourceRead },
+      { kind: "Ошибка материала", reason },
     ]);
     // Never leave the Textbook queue blocked by a Material that went to «Ошибка».
     try {
@@ -415,7 +455,7 @@ async function giveTextbookTurns(env: Env): Promise<void> {
   const rows = await drizzle(env.DB)
     .selectDistinct({ profileId: material.profileId })
     .from(material)
-    .where(eq(material.textbookStatus, "pending"));
+    .where(waitsForTextbook());
   for (const { profileId } of rows) {
     try {
       await takeTextbookTurn(env, profileId);
@@ -460,6 +500,7 @@ export async function recoverProcessing(env: Env): Promise<void> {
       status: material.status,
       textbookStatus: material.textbookStatus,
       textbookQueuedAt: material.textbookQueuedAt,
+      redoState: material.redoState,
       activeMaterialId: profile.activeMaterialId,
       flow: {
         snapshot: materialFlow.snapshot,
@@ -470,15 +511,22 @@ export async function recoverProcessing(env: Env): Promise<void> {
     .from(material)
     .leftJoin(materialFlow, eq(materialFlow.materialId, material.id))
     .innerJoin(profile, eq(profile.id, material.profileId))
-    // The Textbook edit goes on after the Digest is shown: the Material is «digestReady» then.
-    .where(or(eq(material.status, "processing"), eq(material.textbookStatus, "pending")));
+    // The Textbook edit goes on after the Digest is shown, and a redo runs on a shown lesson: the
+    // Material is «digestReady» then. A failed redo waits for «Повторить».
+    .where(
+      or(
+        eq(material.status, "processing"),
+        eq(material.textbookStatus, "pending"),
+        inArray(material.redoState, ["running", "editing", "swapped"]),
+      ),
+    );
   const unsavedNow = new Set<string>();
   for (const row of rows) {
     const { flow } = row;
     try {
       if (!flow) {
         // A queued Material has no run yet.
-        if (row.status !== "processing") continue;
+        if (row.status !== "processing" && row.redoState !== "running") continue;
         if (unsaved.has(row.id)) await replaceRun(env, row.id, startFirstRun);
         else unsavedNow.add(row.id);
         continue;
@@ -487,6 +535,11 @@ export async function recoverProcessing(env: Env): Promise<void> {
       const older = flow.version !== MATERIAL_PROCESSING_VERSION;
       const saved = older ? null : (JSON.parse(flow.snapshot) as Saved);
       if (!(await isStuck(env, row, saved))) continue;
+      if (row.redoState === "swapped") {
+        await endRun(env, row.id);
+        await finishRedo(env, row.id);
+        continue;
+      }
       if (saved?.value === "done") {
         await endRun(env, row.id);
         await finishProcessing(env, row.id, saved);

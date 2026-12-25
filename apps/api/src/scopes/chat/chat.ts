@@ -29,6 +29,8 @@ export type ChatEvent =
   | { kind: "Материал принят" }
   | { kind: "Исходник прочитан" | "Исходник не прочитан"; sourceId: string }
   | { kind: "Конспект готов" }
+  /** «Сделать заново» put the new lesson in the place of the old one. */
+  | { kind: "Урок сделан заново" }
   /** No file has anything about the language: no Digest, and nothing goes on by itself. */
   | { kind: "Нет конспекта" }
   /** The saved Digest only retells the files: there is nothing about the language in them. */
@@ -85,6 +87,7 @@ const FIXED_WORDING: readonly ChatEvent["kind"][] = [
   "Нет конспекта",
   "Только пересказ",
   "Слова не взяты",
+  "Урок сделан заново",
 ];
 
 /** Lines that the edition of an older Material does not have: the current edition says them. */
@@ -93,13 +96,23 @@ const NEWER_LINES: readonly ChatEvent["kind"][] = [
   "Нет конспекта",
   "Только пересказ",
   "Слова не взяты",
+  "Урок сделан заново",
 ];
+
+/** A redo posts no progress lines: of its flow the Learner hears only that it failed. */
+const REDO_LINES: readonly ChatEvent["kind"][] = ["Ошибка материала", "Сбой, нужен Повторить"];
 
 /**
  * The Chat events of one «Обработка материала» transition, in order. Pure. One transition may
  * carry two: the last Source failing also fails the Material.
  */
 export function materialChatEvents(from: FlowStep | null, to: FlowStep, event: Event): ChatEvent[] {
+  const events = progressEvents(from, to, event);
+  if (!(to.snapshot.context as MaterialProcessingContext).redo) return events;
+  return events.filter((e) => REDO_LINES.includes(e.kind));
+}
+
+function progressEvents(from: FlowStep | null, to: FlowStep, event: Event): ChatEvent[] {
   if (!from) return [{ kind: "Материал принят" }];
   const before = from.snapshot.context as MaterialProcessingContext;
   const after = to.snapshot.context as MaterialProcessingContext;
@@ -196,6 +209,7 @@ function factsOf(
     case "Учебник не дополнен":
     case "Речь прочитана запасным способом":
     case "Конспект готов":
+    case "Урок сделан заново":
     case "Взята лучшая версия":
     case "Сбой, нужен Повторить":
       return {};
@@ -283,13 +297,15 @@ async function compose(
  * Writes the Tutor's Messages for the events of one flow step. `stepId` is unique per step, so a
  * replayed step writes nothing new. A file the check skipped has its Source in the id instead, and
  * «нет конспекта» only its Material: the check can run again in a new run, whose step names start
- * over. Never throws: the Chat must not stop Processing.
+ * over. A redo gives its `run`, so its Messages are new ones. Never throws: the Chat must not stop
+ * Processing.
  */
 export async function postMessages(
   env: Env,
   materialId: string,
   stepId: string,
   events: ChatEvent[],
+  run?: string,
 ): Promise<void> {
   for (const [i, event] of events.entries()) {
     const key =
@@ -298,7 +314,8 @@ export async function postMessages(
         : event.kind === "Нет конспекта"
           ? "no-digest"
           : `${stepId}:${i}`;
-    await postMessage(env, materialId, `${materialId}:${key}`, event);
+    const scope = run ? `${materialId}:${run}` : materialId;
+    await postMessage(env, materialId, `${scope}:${key}`, event);
   }
 }
 
@@ -307,8 +324,9 @@ export function chatPoster(
   env: Env,
   materialId: string,
   events: ChatEvent[],
+  run?: string,
 ): ((stepId: string) => Promise<void>) | null {
-  return events.length ? (stepId) => postMessages(env, materialId, stepId, events) : null;
+  return events.length ? (stepId) => postMessages(env, materialId, stepId, events, run) : null;
 }
 
 async function postMessage(

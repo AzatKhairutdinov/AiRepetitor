@@ -33,6 +33,7 @@ import { type ModelCallRecord, costStatements, usageCostMicroUsd } from "../econ
 import { loadPlaybook } from "../playbook/index.ts";
 import { objectStoreFor, type Storage } from "../../shared/storage.ts";
 import { postMessages } from "../chat/index.ts";
+import { noteRedoWarning } from "../../shared/redo.ts";
 import { transitionRow } from "../observability/index.ts";
 import { processingInstance, runInstance } from "../../shared/instanceId.ts";
 import { ASR_PROVIDER_KEY, asrProviderOf } from "./settings.ts";
@@ -55,8 +56,8 @@ type SourceRow = typeof source.$inferSelect;
 const persisted = (row: JobRow): PersistedFlow<SourceExtractionContext> => ({
   value: row.state,
   context: { attempts: row.attempts, attemptsBase: row.attemptsBase },
-  // «Ошибка» is not final: it waits for «Повторить».
-  status: row.state === "extracted" ? "done" : "active",
+  // Neither «Ошибка» nor «extracted» is final: they wait for «Повторить» and «Сделать заново».
+  status: row.state === "closed" ? "done" : "active",
 });
 
 function step(row: JobRow, event: SourceExtractionEvent) {
@@ -151,6 +152,85 @@ export async function sourcesToRetry(env: Env, materialId: string): Promise<stri
   return rows.map((r) => r.id);
 }
 
+/** Rows of one insert of the transition log: D1 takes at most 100 parameters in a query. */
+const LOG_ROWS = 10;
+
+const logInserts = (
+  d: ReturnType<typeof drizzle>,
+  rows: (typeof flowTransition.$inferInsert)[],
+) =>
+  Array.from({ length: Math.ceil(rows.length / LOG_ROWS) }, (_, i) =>
+    d.insert(flowTransition).values(rows.slice(i * LOG_ROWS, (i + 1) * LOG_ROWS)),
+  );
+
+/**
+ * «Сделать заново»: every read Source of the Material goes back to the queue, and its old text is
+ * dropped. Each statement changes a Source only while its job is «extracted», so a repeat changes
+ * nothing.
+ */
+export async function readAgain(env: Env, materialId: string): Promise<void> {
+  const d = drizzle(env.DB);
+  const read = and(eq(job.materialId, materialId), eq(job.state, "extracted"));
+  const readIds = d.select({ id: job.id }).from(job).where(read);
+  const moves = (await d.select().from(job).where(read)).map((row) => ({
+    id: row.id,
+    ...step(row, { type: "READ_AGAIN" }),
+  }));
+  const log = moves.map(({ id, from, to }) =>
+    transitionRow({
+      machine: sourceExtraction,
+      materialId,
+      sourceId: id,
+      from,
+      to,
+      event: "READ_AGAIN",
+    }),
+  );
+  await d.batch([
+    d.delete(sourceText).where(inArray(sourceText.sourceId, readIds)),
+    d
+      .update(source)
+      // The check of the files judges the new text.
+      .set({ status: "queued", errorReason: null, relevance: null })
+      .where(inArray(source.id, readIds)),
+    // After them: the statements above find their Sources by the «extracted» job.
+    ...moves.map(({ id, to }) =>
+      d
+        .update(job)
+        .set({
+          state: to.value,
+          attemptsBase: to.context.attemptsBase,
+          leaseExpiresAt: null,
+          machineVersion: SOURCE_EXTRACTION_VERSION,
+        })
+        .where(and(eq(job.id, id), eq(job.state, "extracted"))),
+    ),
+    ...logInserts(d, log),
+  ]);
+}
+
+/** The originals of these Sources are deleted: those that were read cannot be read again. */
+export async function closeReadSources(env: Env, sourceIds: string[]): Promise<void> {
+  const d = drizzle(env.DB);
+  const read = and(inArray(job.id, sourceIds), eq(job.state, "extracted"));
+  const moves = (await d.select().from(job).where(read)).map((row) => {
+    const { from, to } = step(row, { type: "ORIGINAL_DELETED" });
+    return transitionRow({
+      machine: sourceExtraction,
+      materialId: row.materialId,
+      sourceId: row.id,
+      from,
+      to,
+      event: "ORIGINAL_DELETED",
+    });
+  });
+  if (moves.length === 0) return;
+  await d.batch([
+    d.update(job).set({ state: "closed", machineVersion: SOURCE_EXTRACTION_VERSION }).where(read),
+    ...logInserts(d, moves),
+  ]);
+}
+
 /**
  * The Source's result as D1 has it, or null while the job is not finished. Workflow events are
  * buffered, so a repeated wake from before «Повторить» must not count as the new result.
@@ -160,7 +240,8 @@ export async function confirmSourceDone(
   sourceId: string,
 ): Promise<{ type: "SOURCE_DONE"; sourceId: string; ok: boolean } | null> {
   const [row] = await drizzle(env.DB).select().from(job).where(eq(job.id, sourceId));
-  if (row?.state === "extracted") return { type: "SOURCE_DONE", sourceId, ok: true };
+  if (row?.state === "extracted" || row?.state === "closed")
+    return { type: "SOURCE_DONE", sourceId, ok: true };
   if (row?.state === "failed") return { type: "SOURCE_DONE", sourceId, ok: false };
   return null;
 }
@@ -352,23 +433,25 @@ export async function completeJob(
 ): Promise<CompleteResult> {
   const d = drizzle(env.DB);
   const [found] = await d
-    .select({ job, source, runId: material.processingRunId })
+    .select({ job, source, runId: material.processingRunId, redo: material.redoState })
     .from(job)
     .innerJoin(source, eq(source.id, job.id))
     .innerJoin(material, eq(material.id, source.materialId))
     .where(eq(job.id, jobId));
   if (!found) return "notFound";
-  const { job: row, source: src, runId } = found;
+  const { job: row, source: src, runId, redo } = found;
 
   const ok = body.outcome === "success";
   const wake = () => wakeWorkflow(env, src.materialId, src.id, ok, runId);
-  // The note id comes from the job and attempt, so a repeated report writes it once.
-  const noteFallback = () =>
-    ok && body.speechFallback
-      ? postMessages(env, src.materialId, `speech-fallback:${jobId}:${body.attempt}`, [
-          { kind: "Речь прочитана запасным способом" },
-        ])
-      : Promise.resolve();
+  // The note id comes from the job and attempt, so a repeated report writes it once. A redo says
+  // nothing while it runs: it keeps the warning for the end.
+  const noteFallback = async () => {
+    if (!ok || !body.speechFallback) return;
+    if (redo) return void (await noteRedoWarning(d, src.materialId, { speechFallback: true }));
+    await postMessages(env, src.materialId, `speech-fallback:${jobId}:${body.attempt}`, [
+      { kind: "Речь прочитана запасным способом" },
+    ]);
+  };
 
   // A retry of a complete that was already recorded: only wake the Workflow again.
   if (row.attempts === body.attempt && row.state === (ok ? "extracted" : "failed")) {

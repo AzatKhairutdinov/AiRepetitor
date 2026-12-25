@@ -41,6 +41,7 @@ import { getSourceTextHandlers } from '../../../../apps/api/src/handlers/getSour
 import { teamGetChecksHandlers } from '../../../../apps/api/src/handlers/teamGetChecks';
 import { teamListCostsHandlers } from '../../../../apps/api/src/handlers/teamListCosts';
 import { teamListFlowsHandlers } from '../../../../apps/api/src/handlers/teamListFlows';
+import { teamRedoMaterialHandlers } from '../../../../apps/api/src/handlers/teamRedoMaterial';
 import { teamGetTextbookEditHandlers } from '../../../../apps/api/src/handlers/teamGetTextbookEdit';
 import { teamSettingsGetAsrProviderHandlers } from '../../../../apps/api/src/handlers/teamSettingsGetAsrProvider';
 import { teamSettingsSetAsrProviderHandlers } from '../../../../apps/api/src/handlers/teamSettingsSetAsrProvider';
@@ -224,6 +225,13 @@ const app = new Hono()
 
 
   .get('/team/flows', ...teamListFlowsHandlers)
+
+/**
+ * «Сделать заново»: reads the files of the caller's own finished lesson again and replaces its
+ * content. The same call continues a redo that failed. It changes nothing while a redo runs.
+ */
+
+  .post('/team/materials/:materialId/redo', ...teamRedoMaterialHandlers)
 
 /**
  * The Textbook edit applied after this Material's Digest, as the Tutor wrote it; 404 when none was applied.
