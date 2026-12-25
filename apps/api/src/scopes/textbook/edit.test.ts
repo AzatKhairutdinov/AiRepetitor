@@ -49,7 +49,7 @@ const entryRow = (id: string, topicId: string, title: string, rule: string, posi
   topicId,
   title,
   rule: JSON.stringify([rule]),
-  tableJson: null,
+  tableJson: null as string | null,
   viewJson: null as string | null,
   exceptions: null,
   examples: "[]",

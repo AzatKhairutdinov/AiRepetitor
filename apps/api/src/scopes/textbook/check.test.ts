@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
-import { checkEdit } from "./index.ts";
 import { cleanSheets } from "./sheet.ts";
 import {
   buildView,
+  checkEdit,
   faultedEdit,
   faultedOperations,
   keptRefs,

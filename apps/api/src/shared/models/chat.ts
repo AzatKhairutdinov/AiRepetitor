@@ -80,7 +80,7 @@ function outOfMoney(body: string): boolean {
 }
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-interface ChatOptions {
+export interface ChatOptions {
   /** `true`: any JSON object; a `json_schema` value: an answer in exactly that schema. */
   json?: boolean | { name: string; strict: boolean; schema: unknown };
   temperature?: number;
