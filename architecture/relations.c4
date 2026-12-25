@@ -46,6 +46,7 @@ model {
   learnerApp.extraction -> deepinfra.visionModel 'читает фото и сканы'
 
   // Конспект, Учебник и Чат
+  learnerApp.digest -> openai.lessonModel 'проверяет файлы'
   learnerApp.digest -> deepinfra.tutorModel 'пишет Конспект'
   learnerApp.digest -> deepinfra.methodologistModel 'проверяет Конспект'
   learnerApp.digest -> teamConsole.playbook 'берёт шаблон и инструкции'

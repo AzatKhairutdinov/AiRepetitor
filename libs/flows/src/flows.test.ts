@@ -315,6 +315,15 @@ describe("«Обработка материала»: fallback paths", () => {
     ).toBe("digest");
   });
 
+  it("stops at the check of the files after a model failure, and «Повторить» checks again", () => {
+    const failed = run(materialProcessing, start(), [...read, { type: "MODEL_FAILED" }]);
+    expect(failed.snapshot.value).toBe("failed");
+    expect(ctx(failed)).toMatchObject({ failure: "tutorUnavailable", failedAt: "relevance" });
+    const retried = run(materialProcessing, failed, [{ type: "RETRY" }]);
+    expect(retried.snapshot.value).toBe("relevance");
+    expect(retried.actions.map((a) => a.type)).toContain("judgeFiles");
+  });
+
   describe("PROCESSING_BROKE: a step that kept failing outside the machine", () => {
     const states: [string, Ev[]][] = [
       ["extracting", []],

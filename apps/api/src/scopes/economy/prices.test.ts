@@ -12,6 +12,17 @@ describe("costMicroUsd", () => {
     expect(costMicroUsd("Qwen/Qwen3.5-397B-A17B", 1000, 500)).toBe(1950);
   });
 
+  it("prices each kind of token of GPT-6.2 Sol at its own price", () => {
+    // Input $2, cached input $0.10, cache write $2.50 and output $10 per million tokens.
+    expect(costMicroUsd("gpt-6.2-sol", 1000, 500)).toBe(7000);
+    const cache = { cachedTokens: 600, cacheWriteTokens: 200 };
+    expect(costMicroUsd("gpt-6.2-sol", 1000, 500, cache)).toBe(400 + 60 + 500 + 5000);
+  });
+
+  it("prices cached tokens as input where a model has no own price for them", () => {
+    expect(costMicroUsd("Qwen/Qwen3.6-27B", 1000, 500, { cachedTokens: 600 })).toBe(1920);
+  });
+
   it("costs 0 and warns for a model it does not know", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(costMicroUsd("vendor/unknown", 1000, 500)).toBe(0);

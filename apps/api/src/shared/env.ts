@@ -22,6 +22,11 @@ export interface Env {
   ONE_TIME_JOBS: Workflow;
   /** Key of the OpenAI-compatible model provider. */
   DEEPINFRA_API_KEY?: string;
+  /** Key of OpenAI, for the model of the lesson. */
+  OPENAI_API_KEY?: string;
+  /** Model of the lesson: OpenAI base URL and model id. */
+  LESSON_BASE_URL?: string;
+  LESSON_MODEL?: string;
   /** Tutor model: OpenAI-compatible base URL and model id. */
   TUTOR_BASE_URL?: string;
   TUTOR_MODEL?: string;
