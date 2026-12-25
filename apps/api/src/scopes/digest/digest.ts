@@ -235,7 +235,7 @@ const ungrouped = ({ word, translation, note }: DigestWord): DigestWord => ({
  * The part of a Digest that holds a violation, which a fix writes again: `about`, the map, «Частые
  * ошибки», the words or a block by its id.
  */
-export type DigestPart = "about" | "map" | "mistakes" | "words" | `blocks.${string}`;
+type DigestPart = "about" | "map" | "mistakes" | "words" | `blocks.${string}`;
 
 export interface DigestViolation {
   /** In Russian, for the Tutor to fix. */

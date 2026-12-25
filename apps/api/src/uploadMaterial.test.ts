@@ -1752,7 +1752,6 @@ describe("Обработка", () => {
       "Реплика: Материал принят",
       "Реплика: Исходник прочитан",
       "Реплика: Конспект готов",
-      "Реплика: Учебник дополнен",
     ]);
   });
 
@@ -3991,10 +3990,8 @@ describe("Учебник", () => {
   });
 
   it("asks only for the wrong operation, and removes it when the fixes leave it wrong", async () => {
-    const wrong = editWithExtra.replace(
-      "После глагола часто стоит предлог.",
-      "Раз. Два. Три. Четыре.",
-    );
+    // The second rule points to a Topic that does not exist.
+    const wrong = editWithExtra.replace('"ref":"ne2","topic":"nt1"', '"ref":"ne2","topic":"T9"');
     models.queued.textbookEdit = [wrong];
     models.answers.textbookFix = () => wrong;
     models.answers.textbookRevise = () => wrong;
