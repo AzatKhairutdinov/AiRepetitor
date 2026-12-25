@@ -225,9 +225,7 @@ export const materialProcessing = setup({
     redoNoneFits: ({ context, event }) =>
       context.redo !== null && event.type === "JUDGED" && event.fit === 0,
     redoLostDigest: ({ context, event }) =>
-      context.redo?.fullBefore === true &&
-      event.type === "DIGEST_DONE" &&
-      event.retelling === true,
+      context.redo?.fullBefore === true && event.type === "DIGEST_DONE" && event.retelling === true,
   },
 }).createMachine({
   id: "materialProcessing",

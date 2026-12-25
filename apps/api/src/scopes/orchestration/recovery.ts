@@ -344,8 +344,7 @@ async function failAfterRestart(env: Env, materialId: string): Promise<void> {
   const editLost = !!saved && (EDITING.has(saved.value) || saved.value === "textbookFailed");
   // The word step before the edit stays where it is: «Повторить» runs it, then the edit.
   const beforeEdit = !wordsLost && (saved?.value === "words" || saved?.value === "wordsRetrying");
-  if (saved && WORKING.has(saved.value) && !beforeEdit)
-    await breakForGood(env, materialId, saved);
+  if (saved && WORKING.has(saved.value) && !beforeEdit) await breakForGood(env, materialId, saved);
   const d = drizzle(env.DB);
   await d
     .update(material)
@@ -434,9 +433,7 @@ async function upgradeFlow(env: Env, materialId: string, version: number): Promi
       : {}),
   });
   if (noneRead) {
-    await postMessages(env, materialId, "upgrade-failed", [
-      { kind: "Ошибка материала", reason },
-    ]);
+    await postMessages(env, materialId, "upgrade-failed", [{ kind: "Ошибка материала", reason }]);
     // Never leave the Textbook queue blocked by a Material that went to «Ошибка».
     try {
       await finishTextbookEdit(env, materialId);

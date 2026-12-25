@@ -1,7 +1,17 @@
 // Queues of a Profile. Processing of its Materials starts at once and Digests are written in
 // parallel. Textbook edits go strictly one at a time, in upload order: the Profile is held by the
 // Material whose Digest goes into the Textbook now. Different Profiles never wait for each other.
-import { type SQLWrapper, and, asc, eq, exists, inArray, isNull, notInArray, or } from "drizzle-orm";
+import {
+  type SQLWrapper,
+  and,
+  asc,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  notInArray,
+  or,
+} from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 import { RETRY_EVENT_TYPE, TEXTBOOK_TURN_EVENT_TYPE } from "@airepetitor/flows";
@@ -120,11 +130,7 @@ async function giveTurn(env: Env, profileId: string, next: Next | undefined): Pr
         .select({ id: material.id })
         .from(material)
         .where(
-          and(
-            eq(material.id, next.id),
-            waitsForTextbook(),
-            eq(material.status, "digestReady"),
-          ),
+          and(eq(material.id, next.id), waitsForTextbook(), eq(material.status, "digestReady")),
         ),
     ),
   );

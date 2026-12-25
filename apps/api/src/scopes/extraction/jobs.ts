@@ -155,10 +155,7 @@ export async function sourcesToRetry(env: Env, materialId: string): Promise<stri
 /** Rows of one insert of the transition log: D1 takes at most 100 parameters in a query. */
 const LOG_ROWS = 10;
 
-const logInserts = (
-  d: ReturnType<typeof drizzle>,
-  rows: (typeof flowTransition.$inferInsert)[],
-) =>
+const logInserts = (d: ReturnType<typeof drizzle>, rows: (typeof flowTransition.$inferInsert)[]) =>
   Array.from({ length: Math.ceil(rows.length / LOG_ROWS) }, (_, i) =>
     d.insert(flowTransition).values(rows.slice(i * LOG_ROWS, (i + 1) * LOG_ROWS)),
   );

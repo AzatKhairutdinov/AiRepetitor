@@ -535,7 +535,10 @@ describe("«Обработка материала»: «Сделать занов
     const step = run(materialProcessing, start(), [...checked, { type: "DIGEST_DONE" }]);
     expect(step.snapshot.value).toBe("words");
     expect(step.actions.map((a) => a.type)).toEqual(["collectWords"]);
-    const done = run(materialProcessing, step, [collected, { type: "TEXTBOOK_DONE", applied: true }]);
+    const done = run(materialProcessing, step, [
+      collected,
+      { type: "TEXTBOOK_DONE", applied: true },
+    ]);
     expect(done.snapshot.value).toBe("done");
   });
 

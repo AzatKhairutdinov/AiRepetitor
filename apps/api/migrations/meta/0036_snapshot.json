@@ -64,12 +64,8 @@
           "name": "check_report_material_id_material_id_fk",
           "tableFrom": "check_report",
           "tableTo": "material",
-          "columnsFrom": [
-            "material_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["material_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -120,17 +116,12 @@
       "indexes": {
         "dictionary_topic_profile_idx": {
           "name": "dictionary_topic_profile_idx",
-          "columns": [
-            "profile_id"
-          ],
+          "columns": ["profile_id"],
           "isUnique": false
         },
         "dictionary_topic_profile_key_idx": {
           "name": "dictionary_topic_profile_key_idx",
-          "columns": [
-            "profile_id",
-            "key"
-          ],
+          "columns": ["profile_id", "key"],
           "isUnique": true
         }
       },
@@ -139,12 +130,8 @@
           "name": "dictionary_topic_profile_id_profile_id_fk",
           "tableFrom": "dictionary_topic",
           "tableTo": "profile",
-          "columnsFrom": [
-            "profile_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["profile_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -245,17 +232,12 @@
       "indexes": {
         "dictionary_word_profile_key_uq": {
           "name": "dictionary_word_profile_key_uq",
-          "columns": [
-            "profile_id",
-            "word_key"
-          ],
+          "columns": ["profile_id", "word_key"],
           "isUnique": true
         },
         "dictionary_word_topic_idx": {
           "name": "dictionary_word_topic_idx",
-          "columns": [
-            "topic_id"
-          ],
+          "columns": ["topic_id"],
           "isUnique": false
         }
       },
@@ -264,12 +246,8 @@
           "name": "dictionary_word_profile_id_profile_id_fk",
           "tableFrom": "dictionary_word",
           "tableTo": "profile",
-          "columnsFrom": [
-            "profile_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["profile_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -277,12 +255,8 @@
           "name": "dictionary_word_topic_id_dictionary_topic_id_fk",
           "tableFrom": "dictionary_word",
           "tableTo": "dictionary_topic",
-          "columnsFrom": [
-            "topic_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["topic_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -315,12 +289,8 @@
           "name": "dictionary_word_source_word_id_dictionary_word_id_fk",
           "tableFrom": "dictionary_word_source",
           "tableTo": "dictionary_word",
-          "columnsFrom": [
-            "word_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["word_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -328,22 +298,15 @@
           "name": "dictionary_word_source_material_id_material_id_fk",
           "tableFrom": "dictionary_word_source",
           "tableTo": "material",
-          "columnsFrom": [
-            "material_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["material_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "dictionary_word_source_word_id_material_id_pk": {
-          "columns": [
-            "word_id",
-            "material_id"
-          ],
+          "columns": ["word_id", "material_id"],
           "name": "dictionary_word_source_word_id_material_id_pk"
         }
       },
@@ -424,12 +387,8 @@
           "name": "flow_transition_material_id_material_id_fk",
           "tableFrom": "flow_transition",
           "tableTo": "material",
-          "columnsFrom": [
-            "material_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["material_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -507,12 +466,8 @@
           "name": "job_id_source_id_fk",
           "tableFrom": "job",
           "tableTo": "source",
-          "columnsFrom": [
-            "id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -520,12 +475,8 @@
           "name": "job_material_id_material_id_fk",
           "tableFrom": "job",
           "tableTo": "material",
-          "columnsFrom": [
-            "material_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["material_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -673,12 +624,8 @@
           "name": "material_profile_id_profile_id_fk",
           "tableFrom": "material",
           "tableTo": "profile",
-          "columnsFrom": [
-            "profile_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["profile_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -726,12 +673,8 @@
           "name": "material_digest_material_id_material_id_fk",
           "tableFrom": "material_digest",
           "tableTo": "material",
-          "columnsFrom": [
-            "material_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["material_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -786,12 +729,8 @@
           "name": "material_flow_material_id_material_id_fk",
           "tableFrom": "material_flow",
           "tableTo": "material",
-          "columnsFrom": [
-            "material_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["material_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -843,10 +782,7 @@
       "indexes": {
         "message_material_idx": {
           "name": "message_material_idx",
-          "columns": [
-            "material_id",
-            "created_at"
-          ],
+          "columns": ["material_id", "created_at"],
           "isUnique": false
         }
       },
@@ -855,12 +791,8 @@
           "name": "message_material_id_material_id_fk",
           "tableFrom": "message",
           "tableTo": "material",
-          "columnsFrom": [
-            "material_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["material_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -959,9 +891,7 @@
       "indexes": {
         "model_call_material_idx": {
           "name": "model_call_material_idx",
-          "columns": [
-            "material_id"
-          ],
+          "columns": ["material_id"],
           "isUnique": false
         }
       },
@@ -970,12 +900,8 @@
           "name": "model_call_material_id_material_id_fk",
           "tableFrom": "model_call",
           "tableTo": "material",
-          "columnsFrom": [
-            "material_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["material_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1065,9 +991,7 @@
       "indexes": {
         "picture_meaning_idx": {
           "name": "picture_meaning_idx",
-          "columns": [
-            "meaning"
-          ],
+          "columns": ["meaning"],
           "isUnique": true
         }
       },
@@ -1276,9 +1200,7 @@
       "indexes": {
         "processing_version_material_idx": {
           "name": "processing_version_material_idx",
-          "columns": [
-            "material_id"
-          ],
+          "columns": ["material_id"],
           "isUnique": false
         }
       },
@@ -1287,12 +1209,8 @@
           "name": "processing_version_material_id_material_id_fk",
           "tableFrom": "processing_version",
           "tableTo": "material",
-          "columnsFrom": [
-            "material_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["material_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1344,10 +1262,7 @@
       "indexes": {
         "profile_user_language_uq": {
           "name": "profile_user_language_uq",
-          "columns": [
-            "user_id",
-            "language"
-          ],
+          "columns": ["user_id", "language"],
           "isUnique": true
         }
       },
@@ -1356,12 +1271,8 @@
           "name": "profile_user_id_user_id_fk",
           "tableFrom": "profile",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1402,12 +1313,8 @@
           "name": "rule_progress_entry_id_textbook_entry_id_fk",
           "tableFrom": "rule_progress",
           "tableTo": "textbook_entry",
-          "columnsFrom": [
-            "entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["entry_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1465,9 +1372,7 @@
       "indexes": {
         "rule_task_entry_idx": {
           "name": "rule_task_entry_idx",
-          "columns": [
-            "entry_id"
-          ],
+          "columns": ["entry_id"],
           "isUnique": false
         }
       },
@@ -1476,12 +1381,8 @@
           "name": "rule_task_entry_id_textbook_entry_id_fk",
           "tableFrom": "rule_task",
           "tableTo": "textbook_entry",
-          "columnsFrom": [
-            "entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["entry_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1623,12 +1524,8 @@
           "name": "source_material_id_material_id_fk",
           "tableFrom": "source",
           "tableTo": "material",
-          "columnsFrom": [
-            "material_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["material_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1683,12 +1580,8 @@
           "name": "source_text_source_id_source_id_fk",
           "tableFrom": "source_text",
           "tableTo": "source",
-          "columnsFrom": [
-            "source_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["source_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1743,12 +1636,8 @@
           "name": "textbook_angle_entry_id_textbook_entry_id_fk",
           "tableFrom": "textbook_angle",
           "tableTo": "textbook_entry",
-          "columnsFrom": [
-            "entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["entry_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1756,22 +1645,15 @@
           "name": "textbook_angle_material_id_material_id_fk",
           "tableFrom": "textbook_angle",
           "tableTo": "material",
-          "columnsFrom": [
-            "material_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["material_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "textbook_angle_entry_id_material_id_pk": {
-          "columns": [
-            "entry_id",
-            "material_id"
-          ],
+          "columns": ["entry_id", "material_id"],
           "name": "textbook_angle_entry_id_material_id_pk"
         }
       },
@@ -1838,12 +1720,8 @@
           "name": "textbook_edit_material_id_material_id_fk",
           "tableFrom": "textbook_edit",
           "tableTo": "material",
-          "columnsFrom": [
-            "material_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["material_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1922,9 +1800,7 @@
       "indexes": {
         "textbook_entry_topic_idx": {
           "name": "textbook_entry_topic_idx",
-          "columns": [
-            "topic_id"
-          ],
+          "columns": ["topic_id"],
           "isUnique": false
         }
       },
@@ -1933,12 +1809,8 @@
           "name": "textbook_entry_topic_id_textbook_topic_id_fk",
           "tableFrom": "textbook_entry",
           "tableTo": "textbook_topic",
-          "columnsFrom": [
-            "topic_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["topic_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1971,12 +1843,8 @@
           "name": "textbook_entry_source_entry_id_textbook_entry_id_fk",
           "tableFrom": "textbook_entry_source",
           "tableTo": "textbook_entry",
-          "columnsFrom": [
-            "entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["entry_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1984,22 +1852,15 @@
           "name": "textbook_entry_source_material_id_material_id_fk",
           "tableFrom": "textbook_entry_source",
           "tableTo": "material",
-          "columnsFrom": [
-            "material_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["material_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "textbook_entry_source_entry_id_material_id_pk": {
-          "columns": [
-            "entry_id",
-            "material_id"
-          ],
+          "columns": ["entry_id", "material_id"],
           "name": "textbook_entry_source_entry_id_material_id_pk"
         }
       },
@@ -2030,12 +1891,8 @@
           "name": "textbook_link_entry_id_textbook_entry_id_fk",
           "tableFrom": "textbook_link",
           "tableTo": "textbook_entry",
-          "columnsFrom": [
-            "entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["entry_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2043,22 +1900,15 @@
           "name": "textbook_link_see_also_id_textbook_entry_id_fk",
           "tableFrom": "textbook_link",
           "tableTo": "textbook_entry",
-          "columnsFrom": [
-            "see_also_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["see_also_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "textbook_link_entry_id_see_also_id_pk": {
-          "columns": [
-            "entry_id",
-            "see_also_id"
-          ],
+          "columns": ["entry_id", "see_also_id"],
           "name": "textbook_link_entry_id_see_also_id_pk"
         }
       },
@@ -2107,9 +1957,7 @@
       "indexes": {
         "textbook_topic_profile_idx": {
           "name": "textbook_topic_profile_idx",
-          "columns": [
-            "profile_id"
-          ],
+          "columns": ["profile_id"],
           "isUnique": false
         }
       },
@@ -2118,12 +1966,8 @@
           "name": "textbook_topic_profile_id_profile_id_fk",
           "tableFrom": "textbook_topic",
           "tableTo": "profile",
-          "columnsFrom": [
-            "profile_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["profile_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2204,12 +2048,8 @@
           "name": "word_progress_word_id_dictionary_word_id_fk",
           "tableFrom": "word_progress",
           "tableTo": "dictionary_word",
-          "columnsFrom": [
-            "word_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["word_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2267,9 +2107,7 @@
       "indexes": {
         "word_task_word_idx": {
           "name": "word_task_word_idx",
-          "columns": [
-            "word_id"
-          ],
+          "columns": ["word_id"],
           "isUnique": false
         }
       },
@@ -2278,12 +2116,8 @@
           "name": "word_task_word_id_dictionary_word_id_fk",
           "tableFrom": "word_task",
           "tableTo": "dictionary_word",
-          "columnsFrom": [
-            "word_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["word_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2351,9 +2185,7 @@
       "indexes": {
         "workout_profile_idx": {
           "name": "workout_profile_idx",
-          "columns": [
-            "profile_id"
-          ],
+          "columns": ["profile_id"],
           "isUnique": false
         }
       },
@@ -2362,12 +2194,8 @@
           "name": "workout_profile_id_profile_id_fk",
           "tableFrom": "workout",
           "tableTo": "profile",
-          "columnsFrom": [
-            "profile_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["profile_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2456,25 +2284,17 @@
       "indexes": {
         "workout_answer_task_word_uq": {
           "name": "workout_answer_task_word_uq",
-          "columns": [
-            "workout_id",
-            "task_no",
-            "word_id"
-          ],
+          "columns": ["workout_id", "task_no", "word_id"],
           "isUnique": true
         },
         "workout_answer_word_idx": {
           "name": "workout_answer_word_idx",
-          "columns": [
-            "word_id"
-          ],
+          "columns": ["word_id"],
           "isUnique": false
         },
         "workout_answer_entry_idx": {
           "name": "workout_answer_entry_idx",
-          "columns": [
-            "entry_id"
-          ],
+          "columns": ["entry_id"],
           "isUnique": false
         }
       },
@@ -2483,12 +2303,8 @@
           "name": "workout_answer_workout_id_workout_id_fk",
           "tableFrom": "workout_answer",
           "tableTo": "workout",
-          "columnsFrom": [
-            "workout_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["workout_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2496,12 +2312,8 @@
           "name": "workout_answer_word_id_dictionary_word_id_fk",
           "tableFrom": "workout_answer",
           "tableTo": "dictionary_word",
-          "columnsFrom": [
-            "word_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["word_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2509,12 +2321,8 @@
           "name": "workout_answer_entry_id_textbook_entry_id_fk",
           "tableFrom": "workout_answer",
           "tableTo": "textbook_entry",
-          "columnsFrom": [
-            "entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["entry_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2597,9 +2405,7 @@
       "indexes": {
         "workout_model_call_workout_idx": {
           "name": "workout_model_call_workout_idx",
-          "columns": [
-            "workout_id"
-          ],
+          "columns": ["workout_id"],
           "isUnique": false
         }
       },
@@ -2608,12 +2414,8 @@
           "name": "workout_model_call_workout_id_workout_id_fk",
           "tableFrom": "workout_model_call",
           "tableTo": "workout",
-          "columnsFrom": [
-            "workout_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["workout_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2721,9 +2523,7 @@
       "indexes": {
         "account_userId_idx": {
           "name": "account_userId_idx",
-          "columns": [
-            "user_id"
-          ],
+          "columns": ["user_id"],
           "isUnique": false
         }
       },
@@ -2732,12 +2532,8 @@
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2817,16 +2613,12 @@
       "indexes": {
         "session_token_unique": {
           "name": "session_token_unique",
-          "columns": [
-            "token"
-          ],
+          "columns": ["token"],
           "isUnique": true
         },
         "session_userId_idx": {
           "name": "session_userId_idx",
-          "columns": [
-            "user_id"
-          ],
+          "columns": ["user_id"],
           "isUnique": false
         }
       },
@@ -2835,12 +2627,8 @@
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2965,9 +2753,7 @@
       "indexes": {
         "user_email_unique": {
           "name": "user_email_unique",
-          "columns": [
-            "email"
-          ],
+          "columns": ["email"],
           "isUnique": true
         }
       },
@@ -3027,9 +2813,7 @@
       "indexes": {
         "verification_identifier_idx": {
           "name": "verification_identifier_idx",
-          "columns": [
-            "identifier"
-          ],
+          "columns": ["identifier"],
           "isUnique": false
         }
       },
