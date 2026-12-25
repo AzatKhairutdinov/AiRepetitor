@@ -1037,6 +1037,9 @@ export const TeamGetTextbookEditResponse = zod.object({
   "removeAngles": zod.array(zod.object({
   "entry": zod.string()
 }).describe('removeAngle(entry): this Material\'s Angle of the Entry goes, when it re-processes.')),
+  "dropEntries": zod.array(zod.object({
+  "entry": zod.string()
+}).describe('dropEntry(entry): a lesson made again gives nothing to this Entry any more.')).optional().describe('Only for a lesson made again.'),
   "links": zod.array(zod.object({
   "entry": zod.string(),
   "seeAlso": zod.string()

@@ -1317,6 +1317,11 @@ model TextbookRemoveAngle {
   entry: string;
 }
 
+/** dropEntry(entry): a lesson made again gives nothing to this Entry any more. */
+model TextbookDropEntry {
+  entry: string;
+}
+
 /** link(entry, seeAlso). */
 model TextbookLink {
   entry: string;
@@ -1330,6 +1335,8 @@ model TextbookEdit {
   updateEntries: TextbookUpdateEntry[];
   upsertAngles: TextbookUpsertAngle[];
   removeAngles: TextbookRemoveAngle[];
+  /** Only for a lesson made again. */
+  dropEntries?: TextbookDropEntry[];
   links: TextbookLink[];
 }
 

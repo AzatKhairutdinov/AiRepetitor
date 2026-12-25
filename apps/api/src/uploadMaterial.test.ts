@@ -5381,10 +5381,14 @@ describe("Сделать заново", () => {
     oldWord({ topic: "Дом и быт", word, article: "la", translation });
   const mesa = houseWord("la mesa", "стол");
   const NEW_ABOUT = "Новый рассказ о прошедшем времени.";
-  /** An edit of the Entry that the lesson made: its Angle takes the place of the lesson's one. */
+  const NEW_RULE = "Прошедшее время глаголов на -ar кончается на -é.";
+  const newAngle = { entry: "E1", heading: "По-новому", text: "Иначе." };
+  /** Writes the Entry that the lesson made again: a new rule and a new Angle of the lesson. */
   const secondEdit = edit({
-    upsertAngles: [{ entry: "E1", heading: "По-новому", text: "Иначе." }],
+    updateEntries: [{ entry: "E1", rule: [NEW_RULE], view: sheetView, examples: [example] }],
+    upsertAngles: [newAngle],
   });
+  const dropEdit = edit({ dropEntries: [{ entry: "E1" }] });
   const OLD_ENTRIES = ["Окончания: Через таблицу"];
   const NEW_ENTRIES = ["Окончания: По-новому"];
 
@@ -5398,6 +5402,18 @@ describe("Сделать заново", () => {
     await work();
     return { learner, profileId, materialId };
   }
+
+  /** The rule progress of the Entries that carry the source mark of the lesson. */
+  const progressOf = async (materialId: string) =>
+    (
+      await plainDb
+        .prepare(
+          `SELECT p.interval_step AS step FROM textbook_entry_source s
+           LEFT JOIN rule_progress p ON p.entry_id = s.entry_id WHERE s.material_id = ?`,
+        )
+        .bind(materialId)
+        .all<{ step: number | null }>()
+    ).results;
 
   const originalsOf = async (materialId: string) =>
     (await env.FILES.list({ prefix: `originals/${materialId}/` })).objects.length;
@@ -5414,6 +5430,13 @@ describe("Сделать заново", () => {
     const { id: wordId } = (await wordsOf()).find((w) => w.word === "mesa")!;
     const known = await learner.call(`${dictionary}/words/${wordId}/known`, put({ known: true }));
     expect(known.status).toBe(200);
+    await plainDb
+      .prepare(
+        `INSERT INTO rule_progress (entry_id, interval_step)
+         SELECT entry_id, 3 FROM textbook_entry_source WHERE material_id = ?`,
+      )
+      .bind(materialId)
+      .run();
     const { sources: _, ...kept } = await materialOf(learner, materialId);
     const oldDigest = await digestOf(learner, materialId);
     const chatBefore = await chatOf(learner, materialId);
@@ -5453,6 +5476,8 @@ describe("Сделать заново", () => {
     expect(after.redoState).toBeUndefined();
     expect(await digestOf(learner, materialId)).toMatchObject({ about: NEW_ABOUT });
     expect(await entriesOf(learner, profileId)).toEqual(NEW_ENTRIES);
+    expect(JSON.stringify(await textbookOf(learner, profileId))).toContain(NEW_RULE);
+    expect(await progressOf(materialId)).toEqual([{ step: 3 }]);
     const words = await wordsOf();
     expect(words.find((w) => w.word === "mesa")).toMatchObject({ id: wordId, known: true });
     expect(words.map((w) => w.word)).toContain("silla");
@@ -5465,6 +5490,7 @@ describe("Сделать заново", () => {
     const chatBefore = await chatOf(learner, materialId);
 
     models.answers.digest = () => digest(NEW_ABOUT);
+    models.answers.textbookEdit = () => secondEdit;
     expect((await redo(learner, materialId)).status).toBe(200);
     await workflows.settle();
     await work({ "one.txt": "не удалось прочитать файл" });
@@ -5516,6 +5542,79 @@ describe("Сделать заново", () => {
     expect((await materialOf(learner, materialId)).redoState).toBeUndefined();
     expect(await digestOf(learner, materialId)).toMatchObject({ about: NEW_ABOUT });
     expect(await entriesOf(learner, profileId)).toEqual(NEW_ENTRIES);
+  });
+
+  it("returns an edit that leaves a Пункт of the lesson out for correction", async () => {
+    const { learner, profileId, materialId } = await finishedLesson();
+
+    models.answers.digest = () => digest(NEW_ABOUT);
+    // A new Angle alone does not write the rule of the lesson again.
+    models.answers.textbookEdit = () => edit({ upsertAngles: [newAngle] });
+    models.answers.textbookRevise = () => secondEdit;
+    await redo(learner, materialId);
+    await workflows.settle();
+    await work();
+
+    const request = models.requests.find((r) => r.role === "textbookRevise")!;
+    expect(request.user).toContain("Пункт E1 «Окончания» дал этот урок, а правка его пропускает.");
+    expect(request.user).toContain("# Урок делают заново: его Пункты");
+    expect(await entriesOf(learner, profileId)).toEqual(NEW_ENTRIES);
+  });
+
+  it("keeps the old «Учебник» when the corrections still leave a Пункт out", async () => {
+    const { learner, profileId, materialId } = await finishedLesson();
+    const oldDigest = await digestOf(learner, materialId);
+    const oldTextbook = await textbookOf(learner, profileId);
+
+    models.answers.digest = () => digest(NEW_ABOUT);
+    await redo(learner, materialId);
+    await workflows.settle();
+    await work();
+
+    expect(await materialOf(learner, materialId)).toMatchObject({
+      redoState: "failed",
+      redoErrorReason: "Не удалось обработать материал",
+    });
+    expect(await digestOf(learner, materialId)).toEqual(oldDigest);
+    expect(await textbookOf(learner, profileId)).toEqual(oldTextbook);
+
+    models.reset();
+    models.answers.textbookEdit = () => secondEdit;
+    await redo(learner, materialId);
+    await workflows.settle();
+    expect(await entriesOf(learner, profileId)).toEqual(NEW_ENTRIES);
+  });
+
+  it("deletes a dropped Пункт with no other lesson, and its empty Тема", async () => {
+    const { learner, profileId, materialId } = await finishedLesson();
+
+    models.answers.digest = () => digest(NEW_ABOUT);
+    models.answers.textbookEdit = () => dropEdit;
+    await redo(learner, materialId);
+    await workflows.settle();
+    await work();
+
+    expect((await materialOf(learner, materialId)).redoState).toBeUndefined();
+    expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
+  });
+
+  it("keeps the explanation of another lesson when it drops a shared Пункт", async () => {
+    const { learner, profileId, materialId } = await finishedLesson();
+    models.answers.textbookEdit = () =>
+      edit({ upsertAngles: [{ entry: "E1", heading: "Через время", text: "Когда это было." }] });
+    await upload(learner, profileId, ["two.txt"]);
+    await work();
+
+    models.reset();
+    models.answers.digest = () => digest(NEW_ABOUT);
+    models.answers.textbookEdit = () => dropEdit;
+    await redo(learner, materialId);
+    await workflows.settle();
+    await work();
+
+    expect((await materialOf(learner, materialId)).redoState).toBeUndefined();
+    expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через время"]);
+    expect(await progressOf(materialId)).toEqual([]);
   });
 
   interface StoredWord {
@@ -5711,6 +5810,7 @@ describe("Сделать заново", () => {
 
   it("goes on after an app restart", async () => {
     const { learner, materialId } = await finishedLesson();
+    models.answers.textbookEdit = () => secondEdit;
     await redo(learner, materialId);
     await workflows.settle();
     [...workflows.instances]

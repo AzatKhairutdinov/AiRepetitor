@@ -3284,6 +3284,14 @@ components:
         title:
           type: string
       description: createTopic(section, title).
+    TextbookDropEntry:
+      type: object
+      required:
+        - entry
+      properties:
+        entry:
+          type: string
+      description: 'dropEntry(entry): a lesson made again gives nothing to this Entry any more.'
     TextbookEdit:
       type: object
       required:
@@ -3314,6 +3322,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TextbookRemoveAngle'
+        dropEntries:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextbookDropEntry'
+          description: Only for a lesson made again.
         links:
           type: array
           items:

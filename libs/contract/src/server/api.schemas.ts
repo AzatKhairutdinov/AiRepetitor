@@ -1432,6 +1432,13 @@ export interface TextbookCreateTopic {
 }
 
 /**
+ * dropEntry(entry): a lesson made again gives nothing to this Entry any more.
+ */
+export interface TextbookDropEntry {
+  entry: string;
+}
+
+/**
  * updateEntry(entry, rule?, view?, table?, examples?, exceptions?): only the given parts change.
  */
 export interface TextbookUpdateEntry {
@@ -1476,6 +1483,8 @@ export interface TextbookEdit {
   updateEntries: TextbookUpdateEntry[];
   upsertAngles: TextbookUpsertAngle[];
   removeAngles: TextbookRemoveAngle[];
+  /** Only for a lesson made again. */
+  dropEntries?: TextbookDropEntry[];
   links: TextbookLink[];
 }
 

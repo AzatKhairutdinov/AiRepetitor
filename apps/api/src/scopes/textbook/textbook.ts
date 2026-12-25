@@ -51,7 +51,7 @@ import {
   listedKeys,
   redoWordStatements,
 } from "./dictionary.ts";
-import { sheetViolations } from "./sheet.ts";
+import { sheetViolations, wholeSheets } from "./sheet.ts";
 import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { plainRussianViolations, structured, words } from "../../shared/structured.ts";
 
@@ -407,6 +407,60 @@ export function contributedEntries(view: TextbookView, materialId: string): stri
 
 const quote = (s: string) => `«${s}»`;
 
+/** The short ids of the Entries whose rule a lesson made again gave, so it writes them anew. */
+export const rewrittenEntries = (
+  view: TextbookView,
+  materialId: string,
+  redo: boolean,
+): ReadonlySet<string> =>
+  new Set(
+    redo
+      ? [...view.entryById.values()].filter((e) => e.sources.includes(materialId)).map((e) => e.key)
+      : [],
+  );
+
+/**
+ * The Entries of a lesson made again that the edit neither writes again nor drops. A rule is
+ * written again by `updateEntries`; an Entry that has only the lesson's Angle also by a new Angle.
+ */
+export function leftOutEntries(
+  view: TextbookView,
+  edit: TextbookEdit,
+  materialId: string,
+): ViewEntry[] {
+  const refs = (list: readonly { entry: string }[]) => list.map((x) => x.entry);
+  const rewritten = new Set([...refs(edit.updateEntries), ...refs(edit.dropEntries ?? [])]);
+  const angled = new Set(refs(edit.upsertAngles));
+  return contributedEntries(view, materialId).flatMap((id) => {
+    const e = view.entryById.get(id);
+    if (!e || rewritten.has(e.key)) return [];
+    return !e.sources.includes(materialId) && angled.has(e.key) ? [] : [e];
+  });
+}
+
+/** How an edit writes an Entry of a lesson made again. */
+const writtenAgain = (e: ViewEntry, materialId: string) =>
+  e.sources.includes(materialId)
+    ? "весь Пункт заново в `updateEntries`"
+    : "Ракурс этого урока заново в `upsertAngles`";
+
+/**
+ * The Entries a lesson made again gave before; empty for a lesson that gave none. «общий» marks one
+ * that another lesson also gave: often by a source mark alone, which the Entry in full does not show.
+ */
+export function lessonBlock(view: TextbookView, materialId: string): string {
+  const lines = contributedEntries(view, materialId).flatMap((id) => {
+    const e = view.entryById.get(id);
+    if (!e) return [];
+    const from = [...e.sources, ...e.angles.map((a) => a.materialId)];
+    const mark = from.some((m) => m !== materialId) ? " (общий)" : "";
+    return `- ${e.key} ${quote(e.title)}${mark}: ${writtenAgain(e, materialId)} или \`dropEntries\`.`;
+  });
+  return lines.length
+    ? `# Урок делают заново: его Пункты\n\nПравка пишет каждый из них заново или убирает.\n\n${lines.join("\n")}`
+    : "";
+}
+
 /** An Entry in full; the Angle of `self` (the Material being edited in) is marked. */
 function entryBlock(view: TextbookView, e: ViewEntry, self: string): string {
   const topic = view.topics.find((t) => t.id === e.topicId);
@@ -456,11 +510,13 @@ export interface EditSubject {
   digest: Digest;
   /** The Digest of this Material that is in the Textbook now, when it is processed again. */
   previous: Digest | null;
+  /** The lesson is made again: its Entries are written again or dropped. */
+  redo?: boolean;
 }
 
 /**
  * What the Tutor reads for an edit: the Digest (and the earlier one when the Material is processed
- * again), the outline and the Entries given in full.
+ * again), the outline, the Entries given in full and, for a redo, the Entries of the lesson.
  */
 export function editRequest(
   view: TextbookView,
@@ -474,6 +530,7 @@ export function editRequest(
     previousDigestBlock(subject.previous),
     `# Учебник: Темы и Пункты\n\n${outline(view, titles)}`,
     `# Пункты целиком\n\n${full.length ? full.map((e) => entryBlock(view, e, subject.materialId)).join("\n\n") : "Нет."}`,
+    subject.redo ? lessonBlock(view, subject.materialId) : "",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -511,20 +568,29 @@ const entryWords = (e: {
     ...(e.exceptions ?? []),
   ].reduce((sum, t) => sum + words(t).length, 0);
 
-/** Code Check violations of an edit in Russian, for the Tutor to fix; empty when it passes. */
+/**
+ * Code Check violations of an edit in Russian, for the Tutor to fix; empty when it passes. `redo`:
+ * the lesson is made again.
+ */
 export function checkEdit(
   view: TextbookView,
   edit: TextbookEdit,
   checks: CodeChecks,
   materialId: string,
+  redo = false,
 ): string[] {
-  const v = editViolations(view, edit, checks, materialId).map((x) => x.message);
-  return [...new Set([...v, ...russianViolations(edit, checks)])];
+  const v = editViolations(view, edit, checks, materialId, new Set(), redo).map((x) => x.message);
+  const leftOut = (redo ? leftOutEntries(view, edit, materialId) : []).map(
+    (e) =>
+      `Пункт ${e.key} ${quote(e.title)} дал этот урок, а правка его пропускает. Дайте ${writtenAgain(e, materialId)} или уберите Пункт через \`dropEntries\`.`,
+  );
+  return [...new Set([...v, ...leftOut, ...russianViolations(edit, checks)])];
 }
 
 /**
- * The violations of `checkEdit` that name a piece of the edit: all but the plain-Russian ones.
- * `noExampleNeeded` holds the refs of new Entries that may stay without an example.
+ * The violations of `checkEdit` that name a piece of the edit: all but the plain-Russian ones and
+ * the Entries left out. `noExampleNeeded` holds the refs of the sheets written in full that may
+ * stay without an example.
  */
 export function editViolations(
   view: TextbookView,
@@ -532,8 +598,10 @@ export function editViolations(
   checks: CodeChecks,
   materialId: string,
   noExampleNeeded: ReadonlySet<string> = new Set(),
+  redo = false,
 ): Violation[] {
   const v: Violation[] = [];
+  const rewritten = rewrittenEntries(view, materialId, redo);
   const add = (path: string, message: string, sameAs?: string) =>
     v.push({ path, message, ...(sameAs ? { sameAs } : {}) });
   const newTopics = new Map(edit.createTopics.map((t) => [t.ref, t]));
@@ -581,6 +649,22 @@ export function editViolations(
         `Ракурс Пункта ${r.entry} и заменён, и убран: оставьте что-то одно.`,
       );
   }
+  const own = new Set(redo ? contributedEntries(view, materialId) : []);
+  for (const [i, r] of (edit.dropEntries ?? []).entries()) {
+    const path = `dropEntries.${i}`;
+    const id = view.entryByKey.get(r.entry)?.id;
+    if (!redo) add(path, `Пункт ${r.entry} убирают, только когда урок делают заново.`);
+    else if (!id || !own.has(id))
+      add(path, `Пункт ${r.entry} этот урок не давал: убирать его нельзя.`);
+    else if ([...edit.updateEntries, ...edit.upsertAngles].some((x) => x.entry === r.entry))
+      add(path, `Пункт ${r.entry} и написан заново, и убран: оставьте что-то одно.`);
+  }
+  for (const [i, u] of edit.updateEntries.entries())
+    if (rewritten.has(u.entry) && !u.rule)
+      add(
+        `updateEntries.${i}`,
+        `Пункт ${quote(entryTitle(view, edit, u.entry))} пишите заново целиком: нужен rule.`,
+      );
   for (const [i, l] of edit.links.entries()) {
     if (!isEntry(l.entry) || !isEntry(l.seeAlso))
       add(
@@ -636,14 +720,15 @@ export function editViolations(
     if (count < 1) add(none, message);
     for (let j = 2; j < count; j++) add(`${list}.examples.${j}`, message);
   };
-  for (const [i, e] of edit.createEntries.entries())
+  const whole = wholeSheets(view, edit, rewritten);
+  for (const { path, ref, sheet } of whole)
     if (
-      e.examples.length ||
-      !(noExampleNeeded.has(e.ref) || e.view?.kind === "picture" || e.view?.kind === "simple")
+      sheet.examples.length ||
+      !(noExampleNeeded.has(ref) || sheet.view?.kind === "picture" || sheet.view?.kind === "simple")
     )
-      counted(`createEntries.${i}`, `createEntries.${i}`, e.title, e.examples.length);
+      counted(path, path, sheet.title, sheet.examples.length);
   for (const [i, u] of edit.updateEntries.entries())
-    if (u.examples)
+    if (u.examples && !rewritten.has(u.entry))
       counted(
         `updateEntries.${i}`,
         `updateEntries.${i}.examples`,
@@ -653,14 +738,10 @@ export function editViolations(
 
   // (4) Size of each new or changed Entry.
   const sized = [
-    ...edit.createEntries.map((e, i) => ({
-      path: `createEntries.${i}`,
-      title: e.title,
-      entry: e,
-    })),
+    ...whole.map(({ path, sheet }) => ({ path, title: sheet.title, entry: sheet })),
     ...edit.updateEntries.flatMap((u, i) => {
       const old = view.entryByKey.get(u.entry);
-      if (!old) return [];
+      if (!old || rewritten.has(u.entry)) return [];
       return [
         {
           path: `updateEntries.${i}`,
@@ -686,8 +767,9 @@ export function editViolations(
   }
 
   // (5) The sheets, when the instructions of the lesson ask for views.
-  if (checks.maxCaptionWords !== undefined)
-    v.push(...sheetViolations(view, edit, checks.maxCaptionWords, materialId, noExampleNeeded));
+  const max = checks.maxCaptionWords;
+  if (max !== undefined)
+    v.push(...sheetViolations(view, edit, max, materialId, noExampleNeeded, rewritten));
   return v;
 }
 
@@ -826,6 +908,15 @@ export function editParts(
     });
     gap();
   }
+  for (const [i, r] of (edit.dropEntries ?? []).entries()) {
+    const title = entryTitle(view, edit, r.entry);
+    parts.push({
+      path: `dropEntries.${i}`,
+      line: `## Урок больше не даёт Пункт ${quote(title)}`,
+      values: [title],
+    });
+    gap();
+  }
   for (const [i, l] of edit.links.entries())
     parts.push({
       path: `links.${i}`,
@@ -837,12 +928,13 @@ export function editParts(
 const newTopicTitle = (edit: TextbookEdit, ref: string) =>
   edit.createTopics.find((t) => t.ref === ref)?.title ?? ref;
 
-/** Entries the edit touches before it, for the Methodologist: changed, given or losing an Angle. */
+/** Entries the edit touches before it, for the Methodologist: changed, dropped or with an Angle. */
 export function entriesBefore(view: TextbookView, edit: TextbookEdit, materialId: string): string {
   const keys = new Set([
     ...edit.updateEntries.map((u) => u.entry),
     ...edit.upsertAngles.map((a) => a.entry),
     ...edit.removeAngles.map((a) => a.entry),
+    ...(edit.dropEntries ?? []).map((r) => r.entry),
   ]);
   const entries = [...keys].flatMap((k) => view.entryByKey.get(k) ?? []);
   return entries.length ? entries.map((e) => entryBlock(view, e, materialId)).join("\n\n") : "Нет.";
@@ -852,7 +944,9 @@ export function entriesBefore(view: TextbookView, edit: TextbookEdit, materialId
  * Applies a checked edit in one D1 batch and returns the titles of the Entries it touched, in
  * order. A new or updated Entry remembers this Material as a source of its rule; an Angle carries its
  * own Material, and this Material's earlier Angle of the Entry is replaced. The words of the lesson
- * go into the Dictionary in the same batch; with `redo` they take the place of those it gave before.
+ * go into the Dictionary in the same batch. With `redo` the edit takes the place of all this lesson
+ * gave: its words change, its Angles go, an Entry whose rule it gave is written anew, a dropped Entry
+ * loses its source mark, and then an Entry with no other lesson and a Topic with no Entry go.
  */
 export async function applyEdit(
   env: Env,
@@ -920,6 +1014,10 @@ export async function applyEdit(
       .onConflictDoNothing();
 
   const statements = [];
+  const rewritten = rewrittenEntries(view, ctx.materialId, ctx.redo !== undefined);
+  // Every Angle of this lesson goes; those written again come back with `upsertAngles`.
+  if (ctx.redo)
+    statements.push(d.delete(textbookAngle).where(eq(textbookAngle.materialId, ctx.materialId)));
   for (const t of edit.createTopics) {
     const id = crypto.randomUUID();
     topicIds.set(t.ref, id);
@@ -957,7 +1055,11 @@ export async function applyEdit(
   for (const u of edit.updateEntries) {
     const old = view.entryByKey.get(u.entry);
     if (!old) continue;
+    // A rewrite leaves nothing of the old sheet; the id stays, and so does the rule progress.
     const set = {
+      ...(rewritten.has(u.entry)
+        ? { rule: "[]", viewJson: null, tableJson: null, examples: "[]", exceptions: null }
+        : {}),
       ...(u.rule ? { rule: JSON.stringify(u.rule) } : {}),
       ...(u.view ? { viewJson: JSON.stringify(u.view) } : {}),
       ...(u.table ? { tableJson: JSON.stringify(u.table) } : {}),
@@ -996,6 +1098,20 @@ export async function applyEdit(
     );
     touch(entryTitle(view, edit, r.entry));
   }
+  for (const r of edit.dropEntries ?? []) {
+    const entryId = view.entryByKey.get(r.entry)?.id;
+    if (!entryId) continue;
+    statements.push(
+      d
+        .delete(textbookEntrySource)
+        .where(
+          and(
+            eq(textbookEntrySource.entryId, entryId),
+            eq(textbookEntrySource.materialId, ctx.materialId),
+          ),
+        ),
+    );
+  }
   for (const l of edit.links) {
     const entryId = entryOf(l.entry);
     const seeAlsoId = entryOf(l.seeAlso);
@@ -1019,6 +1135,8 @@ export async function applyEdit(
     markChosenStatement(d, ctx.chosenVersion),
     ...(ctx.alongside ?? []),
     ...statements,
+    // After the inserts: a Topic that got a new Entry stays.
+    ...(ctx.redo ? emptyTextbookStatements(d, ctx.profileId) : []),
     ...(redone?.statements ?? []),
     ...addWordStatements(
       d,
@@ -1048,13 +1166,10 @@ export async function storedEdit(env: Env, materialId: string): Promise<Textbook
 }
 
 /**
- * Statements that take a deleted Material out of its Profile's Textbook; run them in the batch
- * right after the Material's delete, whose cascade already removed its Angles and source marks.
- * Every Entry of the Profile left with neither goes (with the «см. также» links to it), then every
- * Topic left without Entries, and the same for the words of the Dictionary. Inside the batch, so an
- * edit that committed just before is covered.
+ * Deletes every Entry of the Profile with no Angle and no source (with the «см. также» links to
+ * it), then every Topic left without Entries.
  */
-export function forgetMaterialStatements(d: DrizzleD1Database, profileId: string) {
+function emptyTextbookStatements(d: DrizzleD1Database, profileId: string) {
   const profileTopics = d
     .select({ id: textbookTopic.id })
     .from(textbookTopic)
@@ -1092,8 +1207,18 @@ export function forgetMaterialStatements(d: DrizzleD1Database, profileId: string
           ),
         ),
       ),
-    ...forgetWordStatements(d, profileId),
   ] as const;
+}
+
+/**
+ * Statements that take a deleted Material out of its Profile's Textbook; run them in the batch
+ * right after the Material's delete, whose cascade already removed its Angles and source marks.
+ * Every Entry of the Profile left with neither goes (with the «см. также» links to it), then every
+ * Topic left without Entries, and the same for the words of the Dictionary. Inside the batch, so an
+ * edit that committed just before is covered.
+ */
+export function forgetMaterialStatements(d: DrizzleD1Database, profileId: string) {
+  return [...emptyTextbookStatements(d, profileId), ...forgetWordStatements(d, profileId)] as const;
 }
 
 /**
