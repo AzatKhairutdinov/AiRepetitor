@@ -375,8 +375,8 @@ describe("Notes", () => {
 });
 
 describe("a task about a rule", () => {
-  const view = (props: Parameters<typeof TaskView>[0]) =>
-    renderToStaticMarkup(<TaskView {...props} />);
+  const view = (props: Omit<Parameters<typeof TaskView>[0], "speaking">) =>
+    renderToStaticMarkup(<TaskView speaking={speaking} {...props} />);
   const base = { script: same, onAnswer: nothing };
   const sort = {
     kind: "sort" as const,

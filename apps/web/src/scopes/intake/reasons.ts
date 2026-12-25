@@ -1,4 +1,5 @@
-import type { VoiceState } from "@/shared/voice/recorder.ts";
+// A relative path: scripts/s3-stack-check.ts reaches this file, and its type check has no «@/» alias.
+import type { VoiceState } from "../../shared/voice/recorder.ts";
 
 /**
  * What the upload window tells the Learner. A failed step comes with one button: «Повторить»; a
