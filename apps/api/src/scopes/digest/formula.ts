@@ -96,7 +96,7 @@ function shows(word: string, { word: token, ending, beginning }: Token): boolean
  * True when the result of a formula comes from its parts, and when there is no result. At least one
  * part is in the studied language, and the result holds each such part, a form of it or a
  * contraction. A change of ending («-ar» → «-ado») passes. An irregular form cannot be told from
- * another word, so «ser + форма „я“ → soy» passes when the result has as many other words as
+ * another word, so «ir + форма „я“ → voy» passes when the result has as many other words as
  * there are parts it does not show.
  */
 export function builtFromParts({ parts, result }: RuleFormula): boolean {

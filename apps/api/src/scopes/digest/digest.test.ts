@@ -66,7 +66,7 @@ describe("a formula", () => {
     ["hablé", ["habl", "é"]],
     ["me gusta la casa", ["местоимение", "gusta", "существительное"]],
     ["voy a comer", ["ir", "a", "инфинитив"]],
-    ["soy", ["ser", "форма „я“"]],
+    ["he", ["haber", "форма „я“"]],
     ["voy", ["ir", "форма „я“"]],
     ["amo", ["amar", "-o"]],
     ["leo", ["leer", "-o"]],
