@@ -100,7 +100,7 @@ model {
       link ../apps/api/src/scopes/workouts/hear.ts 'Распознавание фразы Ученика'
       link ../apps/api/src/scopes/workouts/spoken.ts 'Проверка услышанного текста'
       link ../apps/web/src/scopes/workouts/SpeakTask.tsx 'Задание «Повторите вслух»'
-      link ../docs/adr/0034-say-it-aloud-checked-by-code.md 'ADR 0034: проверка фразы кодом'
+      link ../docs/adr/0037-say-it-aloud-checked-by-code.md 'ADR 0037: проверка фразы кодом'
       link ../apps/web/src/scopes/workouts/TrainerScreen.tsx 'Экран «Тренажёр»'
       link ../docs/domain/model.md 'Доменная модель: тренировки'
       link ../GLOSSARY.md 'Глоссарий'
