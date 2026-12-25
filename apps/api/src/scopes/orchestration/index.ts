@@ -4,5 +4,5 @@ export { lookForOneTimeJobs } from "./oneTimeJobs.ts";
 export { throttledLook } from "./throttle.ts";
 export { lookForProcessingToResume, recoverProcessing } from "./recovery.ts";
 export { finishTextbookEdit, startQueuedMaterials, takeTextbookTurn } from "./queue.ts";
-export { runIsAlive, startResumedRun } from "./runs.ts";
+export { endRun, runIsAlive, startFirstRun, startResumedRun } from "./runs.ts";
 export { type ProcessingStep, runProcessing } from "./run.ts";

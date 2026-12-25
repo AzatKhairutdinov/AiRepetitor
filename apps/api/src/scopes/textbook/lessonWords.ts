@@ -114,6 +114,7 @@ async function loadLesson(env: Env, materialId: string) {
       profileId: material.profileId,
       language: profile.language,
       digest: materialDigest.digest,
+      redoDigest: material.redoDigest,
     })
     .from(materialDigest)
     .innerJoin(material, eq(material.id, materialDigest.materialId))
@@ -123,7 +124,8 @@ async function loadLesson(env: Env, materialId: string) {
   return {
     profileId: row.profileId,
     language: row.language as LanguageCode,
-    digest: JSON.parse(row.digest) as Digest,
+    // A redo collects the words of its new Digest, which is not in place yet.
+    digest: JSON.parse(row.redoDigest ?? row.digest) as Digest,
   };
 }
 

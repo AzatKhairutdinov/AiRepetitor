@@ -3,6 +3,7 @@
 import { and, eq, inArray, isNull, lt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { material, source } from "../../db/schema.ts";
+import { closeReadSources } from "../extraction/index.ts";
 import type { Env } from "../../shared/env.ts";
 import { objectStoreFor } from "../../shared/storage.ts";
 
@@ -21,6 +22,8 @@ export async function purgeOriginals(env: Env, now = new Date()): Promise<number
       and(
         eq(material.status, "digestReady"),
         lt(material.processedAt, new Date(now.getTime() - KEEP_ORIGINALS_MS)),
+        // «Сделать заново» reads the originals: they stay until it ends.
+        isNull(material.redoState),
         isNull(source.originalDeletedAt),
       ),
     )
@@ -37,5 +40,9 @@ export async function purgeOriginals(env: Env, now = new Date()): Promise<number
         rows.map((r) => r.id),
       ),
     );
+  await closeReadSources(
+    env,
+    rows.map((r) => r.id),
+  );
   return rows.length;
 }

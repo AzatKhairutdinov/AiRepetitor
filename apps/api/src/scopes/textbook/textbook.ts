@@ -3,6 +3,7 @@
 // text, the Code Checks of an edit and applying it in one D1 batch. Shapes come from TypeSpec.
 import type { LessonWord } from "@airepetitor/flows";
 import { type SQLWrapper, and, asc, eq, inArray, notExists } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
   CodeChecks,
@@ -867,6 +868,8 @@ export async function applyEdit(
     digest: Digest;
     /** The words of the lesson, with their rules applied (lessonWords.ts). */
     words: readonly LessonWord[];
+    /** Changes of the caller that go in the same batch: what a redo replaces with this edit. */
+    alongside?: readonly BatchItem<"sqlite">[];
   },
 ): Promise<string[]> {
   const d = drizzle(env.DB);
@@ -1002,6 +1005,7 @@ export async function applyEdit(
       .values({ materialId: ctx.materialId, ...row })
       .onConflictDoUpdate({ target: textbookEdit.materialId, set: row }),
     markChosenStatement(d, ctx.chosenVersion),
+    ...(ctx.alongside ?? []),
     ...statements,
     ...addWordStatements(
       d,

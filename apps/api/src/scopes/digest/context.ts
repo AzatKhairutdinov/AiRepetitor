@@ -89,7 +89,8 @@ export async function loadInput(env: Env, materialId: string): Promise<MaterialI
     profileId: row.material.profileId,
     language: languageName(row.language as LanguageCode),
     languageCode: row.language as LanguageCode,
-    digestJson: row.digest,
+    // A redo goes on with its new Digest, which is not in place yet.
+    digestJson: row.material.redoDigest ?? row.digest,
     runId: row.material.processingRunId,
     forced: row.material.forced,
     playbook: await loadPlaybook(env, row.material.playbookEdition),

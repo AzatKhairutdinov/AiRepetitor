@@ -73,6 +73,19 @@ export const material = sqliteTable("material", {
   costMicroUsd: integer("cost_micro_usd").default(0).notNull(),
   /** When Processing ended successfully (digestReady); originals expire 7 days later. */
   processedAt: integer("processed_at", { mode: "timestamp_ms" }),
+  /**
+   * «Сделать заново», apart from `status` and `textbookStatus`, which keep describing the old
+   * content until the whole redo worked. «running»: the files are read and the new result is
+   * made. «editing»: it waits for or takes its turn of the Textbook queue. «failed»: it waits for
+   * «Повторить». «swapped»: the new content is in place and the Chat is not told yet. Null: none.
+   */
+  redoState: text("redo_state", { enum: ["running", "editing", "failed", "swapped"] }),
+  /** Russian reason shown to the Learner when a redo failed. */
+  redoReason: text("redo_reason"),
+  /** The new Digest of a redo, kept aside until it replaces the one of `materialDigest`. */
+  redoDigest: text("redo_digest"),
+  /** JSON `RedoFacts`: what the redo knows of the old lesson and keeps for the Chat. */
+  redoFacts: text("redo_facts"),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
     .notNull(),

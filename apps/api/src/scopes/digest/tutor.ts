@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { Digest, ModelStep } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { material, materialDigest } from "../../db/schema.ts";
+import { noteRedoWarning } from "../../shared/redo.ts";
 import { flowRunId } from "../../shared/instanceId.ts";
 import { loadPlaybook } from "../playbook/index.ts";
 import { digestErrorsStatement, markChosenStatement, versionId } from "./versions.ts";
@@ -202,6 +203,7 @@ async function asSaved(
 
 /**
  * Stores the best version as the Material's Digest; a new Processing of the Material replaces it.
+ * A redo keeps it aside instead, so the old Digest stays until the whole redo worked.
  * The event says which round the saved version is from and which round was the last. The version
  * is marked as chosen in the same batch. A retelling is saved without what it could teach, and no
  * version is marked: the Methodologist reviewed none of it.
@@ -217,7 +219,11 @@ export async function saveDigest(
   const d = drizzle(env.DB);
   const [[m], reviewed] = await d.batch([
     d
-      .select({ edition: material.playbookEdition, runId: material.processingRunId })
+      .select({
+        edition: material.playbookEdition,
+        runId: material.processingRunId,
+        redo: material.redoState,
+      })
       .from(material)
       .where(eq(material.id, materialId)),
     digestErrorsStatement(d, materialId, best.round),
@@ -237,10 +243,17 @@ export async function saveDigest(
     playbookEdition: m.edition,
     createdAt: new Date(),
   };
-  const insert = d
-    .insert(materialDigest)
-    .values(row)
-    .onConflictDoUpdate({ target: materialDigest.materialId, set: row });
+  const insert = m.redo
+    ? d.update(material).set({ redoDigest: row.digest }).where(eq(material.id, materialId))
+    : d
+        .insert(materialDigest)
+        .values(row)
+        .onConflictDoUpdate({ target: materialDigest.materialId, set: row });
+  // The Chat hears of it once the redo is in place.
+  if (m.redo)
+    await noteRedoWarning(d, materialId, {
+      lesserVersion: !retelling && best.round !== lastRound,
+    });
   if (retelling) await insert;
   else await d.batch([insert, markChosenStatement(d, version)]);
   return { type: "SAVED", pickedRound: best.round, lastRound };

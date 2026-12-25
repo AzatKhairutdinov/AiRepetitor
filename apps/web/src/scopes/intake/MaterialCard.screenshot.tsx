@@ -30,10 +30,11 @@ const card = (material = MATERIAL) =>
     at: `/profiles/${PROFILE.id}/materials/${MATERIAL_ID}`,
     route: "/profiles/:profileId/materials/:materialId",
     inProfile: { profile: PROFILE, materials: [] },
-    // The Chat's key ends with the Material's status.
+    // The Chat's key ends with the Material's status, then the state of its redo.
     seed: (put) => {
       put(getMaterialsGetMaterialQueryKey(MATERIAL_ID), material);
-      put([...getMaterialsListMessagesQueryKey(MATERIAL_ID), material.status], MESSAGES);
+      const redo = material.redoState ? [material.redoState] : [];
+      put([...getMaterialsListMessagesQueryKey(MATERIAL_ID), material.status, ...redo], MESSAGES);
       if (material.status === "digestReady")
         put(getMaterialsGetDigestQueryKey(MATERIAL_ID), DIGEST);
     },
@@ -270,4 +271,103 @@ it("moves to the start when the Learner chooses the lesson that is open", async 
   await expectOnly(MATERIAL);
   await chooseFromBelow(MATERIAL);
   await expectOnly(MATERIAL);
+});
+
+const REDO_QUESTION =
+  "Сделать урок заново? Репетитор ещё раз прочитает файлы и заменит Конспект, вклад урока в «Учебник» и слова урока в «Словаре».";
+const REDOING = "Делаю урок заново. Пока виден прежний Конспект.";
+
+/** Answers the reads of the card with `material`, and keeps the address of each press. */
+const answerAfterPress = (material: Material) => {
+  const presses: string[] = [];
+  vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "POST") presses.push(String(url));
+    else if (!String(url).includes(`/materials/${MATERIAL_ID}`))
+      return new Promise<Response>(() => undefined);
+    const address = String(url);
+    const body = address.includes("/messages")
+      ? MESSAGES
+      : address.includes("/digest")
+        ? DIGEST
+        : material;
+    return Promise.resolve(Response.json(body));
+  });
+  return presses;
+};
+
+const openAbout = () => page.getByRole("button", { name: "О материале" }).click();
+const redoButton = () => page.getByRole("button", { name: "Сделать заново" });
+
+it("makes the lesson again for the Team only after a yes to the question", async () => {
+  const ask = vi.fn(() => false);
+  card();
+  vi.stubGlobal("confirm", ask);
+  const presses = answerAfterPress({ ...MATERIAL, redoState: "running" });
+  await openAbout();
+
+  await redoButton().click();
+  expect(ask).toHaveBeenCalledWith(REDO_QUESTION);
+  expect(presses).toEqual([]);
+
+  ask.mockReturnValue(true);
+  await redoButton().click();
+  // The old lesson stays on the page under the message.
+  await expect.element(page.getByText(REDOING)).toBeVisible();
+  await expect.element(page.getByRole("article", { name: "Конспект" })).toBeVisible();
+  await expect.element(redoButton()).not.toBeInTheDocument();
+  expect(presses).toHaveLength(1);
+  expect(presses[0]).toContain(`/team/materials/${MATERIAL_ID}/redo`);
+});
+
+it("offers no «Сделать заново» to an account that is not of the Team", async () => {
+  show(<MaterialCard />, {
+    at: `/profiles/${PROFILE.id}/materials/${MATERIAL_ID}`,
+    route: "/profiles/:profileId/materials/:materialId",
+    inProfile: { profile: PROFILE, materials: [] },
+    // With no menu, the Team answer is not seeded: the card asks for it.
+    inShell: false,
+    seed: (put) => {
+      put(getMaterialsGetMaterialQueryKey(MATERIAL_ID), MATERIAL);
+      put([...getMaterialsListMessagesQueryKey(MATERIAL_ID), MATERIAL.status], MESSAGES);
+      put(getMaterialsGetDigestQueryKey(MATERIAL_ID), DIGEST);
+    },
+  });
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(Response.json({ message: "Страница только для команды" }, { status: 403 })),
+  );
+  await openAbout();
+  await expect.element(page.getByRole("button", { name: "Удалить материал" })).toBeVisible();
+  await expect.element(redoButton()).not.toBeInTheDocument();
+});
+
+it.each(["pending", "failed"] as const)(
+  "offers no «Сделать заново» while «Учебник» is %s",
+  async (textbookStatus) => {
+    card({ ...MATERIAL, textbookStatus });
+    await openAbout();
+    await expect.element(page.getByRole("button", { name: "Удалить материал" })).toBeVisible();
+    await expect.element(redoButton()).not.toBeInTheDocument();
+  },
+);
+
+it("says why the lesson cannot be made again instead of the button", async () => {
+  const redoBlockedReason = "Сделать заново нельзя: исходный файл уже удалён.";
+  card({ ...MATERIAL, redoBlockedReason });
+  await openAbout();
+  await expect.element(page.getByText(redoBlockedReason)).toBeVisible();
+  await expect.element(redoButton()).not.toBeInTheDocument();
+});
+
+it("shows why the redo failed, with «Повторить» that continues it", async () => {
+  const redoErrorReason = "Новый разбор получился неполным";
+  card({ ...MATERIAL, redoState: "failed", redoErrorReason });
+  const presses = answerAfterPress({ ...MATERIAL, redoState: "running" });
+  await expect.element(page.getByText(redoErrorReason)).toBeVisible();
+
+  await page.getByRole("button", { name: "Повторить" }).click();
+
+  await expect.element(page.getByText(REDOING)).toBeVisible();
+  await expect.element(page.getByText(redoErrorReason)).not.toBeInTheDocument();
+  expect(presses).toHaveLength(1);
+  expect(presses[0]).toContain(`/team/materials/${MATERIAL_ID}/redo`);
 });

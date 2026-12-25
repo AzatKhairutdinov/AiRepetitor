@@ -57,8 +57,10 @@ import {
   simpleTable,
   versionId,
   viewFaults,
+  swapDigestStatements,
 } from "../digest/index.ts";
 import { flowRunId } from "../../shared/instanceId.ts";
+import { noteRedoWarning } from "../../shared/redo.ts";
 
 /** Finding kinds of the edit review, as the review and the measurements read them. */
 export const EDIT_KINDS: ReadonlySet<ReviewError["kind"]> = new Set(EDIT_KIND_LIST);
@@ -74,6 +76,8 @@ interface EditInput {
   runId: string | null;
   playbook: Playbook;
   digest: Digest;
+  /** The new Digest of a redo, as it is kept aside; null when no redo runs. */
+  redoDigest: string | null;
   /** The Digest whose edit is in the Textbook now, when the Material is processed again. */
   previous: Digest | null;
   view: TextbookView;
@@ -119,7 +123,9 @@ async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
     languageCode: row.language as LanguageCode,
     runId: row.material.processingRunId,
     playbook,
-    digest: JSON.parse(stored.digest) as Digest,
+    // A redo edits by its new Digest, which takes the place of the old one with the edit.
+    digest: JSON.parse(row.material.redoDigest ?? stored.digest) as Digest,
+    redoDigest: row.material.redoDigest,
     previous: edited?.digest ? (JSON.parse(edited.digest) as Digest) : null,
     view: buildView({ topics, entries, angles, links, sources }),
     titles: sectionTitles(playbook),
@@ -440,11 +446,21 @@ export async function applyEditStep(
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
   const run = flowRunId(materialId, input.runId, flowKey);
+  const d = drizzle(env.DB);
+  // A redo puts its new Digest in place in the same write as the edit and the words.
+  const swap = input.redoDigest
+    ? [
+        ...swapDigestStatements(d, materialId, input.redoDigest, input.edition),
+        d.update(material).set({ textbookStatus: "done" }).where(eq(material.id, materialId)),
+        noteRedoWarning(d, materialId, { leftOut: skipped }),
+      ]
+    : [];
   const touched = await applyEdit(env, input.view, best.edit, {
     ...input,
     words: words ?? digestWords(input.digest, input.languageCode),
     applyKey: flowKey,
     chosenVersion: versionId(run, "textbook", best.round),
+    alongside: swap,
   });
   return { type: "SAVED", touched, skipped };
 }
