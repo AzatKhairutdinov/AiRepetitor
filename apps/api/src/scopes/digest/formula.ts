@@ -69,6 +69,10 @@ const readings = (text: string) =>
         .map(tokens)
         .filter((reading) => reading.length);
 
+/** The part is only a piece of the word: «-o» of «uso», «ます» of «行きます». */
+const isPiece = (word: string, { word: token, ending, beginning }: Token) =>
+  word !== token && (ending || beginning || GLUED.test(token));
+
 const commonStart = (a: string, b: string) => {
   let at = 0;
   while (at < a.length && a[at] === b[at]) at++;
@@ -92,8 +96,8 @@ function shows(word: string, { word: token, ending, beginning }: Token): boolean
  * True when the result of a formula comes from its parts, and when there is no result. At least one
  * part is in the studied language, and the result holds each such part, a form of it or a
  * contraction. A change of ending («-ar» → «-ado») passes. An irregular form cannot be told from
- * another word, so «ir + a + инфинитив → voy a comer» passes when the result has as many other
- * words as there are parts it does not show.
+ * another word, so «ser + форма „я“ → soy» passes when the result has as many other words as
+ * there are parts it does not show.
  */
 export function builtFromParts({ parts, result }: RuleFormula): boolean {
   if (!result?.trim()) return true;
@@ -106,16 +110,25 @@ export function builtFromParts({ parts, result }: RuleFormula): boolean {
   const whole = lower(result).match(/[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*/gu) ?? [];
   const words = whole.flatMap((word) => word.split(/['’]/));
   const held = new Set<number>();
+  // The words that a part shows, and of them the words that leave no room for another part.
   const used = new Set<string>();
+  const filled = new Set<string>();
   const hold = (word: string, ...at: number[]) => {
     used.add(word);
+    filled.add(word);
     for (const i of at) held.add(i);
   };
 
   for (const i of studied) {
     for (const reading of read[i]!) {
       const found = reading.map((token) => words.find((word) => shows(word, token)));
-      if (found.every((word) => word !== undefined)) for (const word of found) hold(word, i);
+      if (found.every((word) => word !== undefined))
+        for (const [at, word] of found.entries())
+          if (isPiece(word, reading[at]!)) {
+            // «amar + -o» → «amo»: the word of an ending still stands for the changed «amar».
+            used.add(word);
+            held.add(i);
+          } else hold(word, i);
     }
     // Parts written together: «habl + é» → «hablé», «por + qué» → «porqué».
     let joined = [""];
@@ -151,7 +164,6 @@ export function builtFromParts({ parts, result }: RuleFormula): boolean {
 
   const unshown = studied.filter((i) => !held.has(i)).length;
   if (!unshown) return true;
-  // The other words of the result stand for the parts in Russian and for the irregular forms.
-  const others = words.filter((word) => !used.has(word)).length;
-  return others >= unshown + (parts.length - studied.length);
+  // Each part that the result does not show needs a word of its own for its irregular form.
+  return words.filter((word) => !filled.has(word)).length >= unshown;
 }

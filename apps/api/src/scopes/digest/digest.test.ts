@@ -66,6 +66,13 @@ describe("a formula", () => {
     ["hablé", ["habl", "é"]],
     ["me gusta la casa", ["местоимение", "gusta", "существительное"]],
     ["voy a comer", ["ir", "a", "инфинитив"]],
+    ["soy", ["ser", "форма „я“"]],
+    ["voy", ["ir", "форма „я“"]],
+    ["amo", ["amar", "-o"]],
+    ["leo", ["leer", "-o"]],
+    ["行きます", ["行く", "ます"]],
+    ["食べます", ["食べる", "ます"]],
+    ["가요", ["가다", "-요"]],
     ["está en la mesa", ["está / están", "en"]],
     [undefined, ["yo", "paso"]],
   ])("is built from its parts: %s ← %j", (result, parts) => {
@@ -76,6 +83,7 @@ describe("a formula", () => {
     ["paso", ["yo", "paso"]],
     ["tengo", ["глагол", "форма „я“"]],
     ["estoy", ["hay", "un"]],
+    ["です", ["は", "です"]],
   ])("is not built from its parts: %s ← %j", (result, parts) => {
     expect(builtFromParts(formula(result, ...parts))).toBe(false);
   });
