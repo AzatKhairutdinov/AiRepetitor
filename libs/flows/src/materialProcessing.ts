@@ -303,6 +303,11 @@ export const materialProcessing = setup({
           { guard: "noneFits", target: "noLanguage", description: "ни один файл не подходит" },
           { target: "digest", actions: "resetAutoRetries", description: "есть подходящие файлы" },
         ],
+        MODEL_FAILED: {
+          target: "failed",
+          actions: { type: "tutorUnavailable", params: { at: "relevance" } },
+          description: "модель не ответила",
+        },
         PROCESSING_BROKE: [
           {
             guard: "autoRetryLeft",

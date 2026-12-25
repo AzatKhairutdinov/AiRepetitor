@@ -101,6 +101,7 @@ model {
   apiApp -> cloudflare.workflows 'запускает шаги Обработки'
   cloudflare.cronTrigger -> apiApp 'раз в сутки запускает очистку'
   apiApp -> deepinfra 'вызывает модели Репетитора и Методиста'
+  apiApp -> openai 'вызывает модель урока'
   apiApp -> betterAuth 'проверяет вход'
   apiApp -> hono 'принимает запросы'
   apiApp -> drizzle 'строит запросы к базе'
@@ -123,6 +124,6 @@ views {
     include contractLib, flowsLib, formatsLib
     include hono, drizzle, xstate, react
     include cloudflare.d1, s3Storage, cloudflare.workflows, cloudflare.cronTrigger
-    include deepinfra, betterAuth, xberg, tinyasr, pdfium, ffmpeg
+    include deepinfra, openai, betterAuth, xberg, tinyasr, pdfium, ffmpeg
   }
 }

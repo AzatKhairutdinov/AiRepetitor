@@ -73,6 +73,20 @@ model {
     }
   }
 
+  openai = externalModule 'OpenAI' {
+    #vendor
+    description 'Сервис моделей OpenAI. Читает тексты исходников при проверке файлов.'
+    link ../apps/api/src/shared/models/roles.ts 'Модель урока'
+    link ../docs/adr/0042-the-lesson-moves-to-gpt-6-sol.md 'ADR 0042: модель урока'
+
+    lessonModel = externalModule 'GPT-6.2 Sol' {
+      #vendor
+      description 'Модель урока. Одним запросом проверяет, есть ли в каждом файле изучаемый язык.'
+      link ../apps/api/src/shared/models/roles.ts 'Модель урока'
+      link ../apps/api/src/scopes/digest/relevance.ts 'Проверка файлов'
+    }
+  }
+
   betterAuth = externalModule 'Better Auth' {
     #engine
     description 'Библиотека входа. Работает внутри API: хранит аккаунты, сессии и роли.'

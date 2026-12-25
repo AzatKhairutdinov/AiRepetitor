@@ -1,11 +1,17 @@
 // One OpenAI-compatible Chat Completions client for every model. Only the common minimum:
 // messages (with a picture, for a model that reads one), temperature, max_tokens, response_format
-// json_object or a strict json_schema.
+// json_object or a strict json_schema. OpenAI's own API differs in a few fields: see
+// `ModelConfig.openai`.
 
 export interface ModelConfig {
   baseUrl: string;
   model: string;
   apiKey: string | undefined;
+  /**
+   * A model of OpenAI's own API. It takes `max_completion_tokens` and no `temperature`, and it says
+   * when an account has no money left. Nothing is sent to it without a key.
+   */
+  openai?: boolean;
 }
 
 export interface ChatMessage {
@@ -32,9 +38,12 @@ export interface ChatResult {
   outputTokens: number;
   /** Part of outputTokens spent reasoning, when the provider reports it. */
   reasoningTokens: number;
+  /** Parts of inputTokens read from and written to the prompt cache, when the provider reports it. */
+  cachedTokens?: number;
+  cacheWriteTokens?: number;
 }
 
-/** The provider did not answer after all retries. */
+/** The provider did not answer: after all retries, or with an error that no retry changes. */
 export class ModelUnavailable extends Error {
   /** The last answer was a refusal (429 or 5xx): the provider did no work and asks no money. */
   readonly refused: boolean;
@@ -52,6 +61,23 @@ const MODEL_CALL_TIMEOUT_MS = 5 * 60 * 1000;
 const RETRY_PAUSES_MS = [1000, 4000, 16000];
 
 const retryable = (status: number) => status === 429 || status >= 500;
+
+/** OpenAI's 429 for an empty balance or a spending limit: another try gets the same answer. */
+function outOfMoney(body: string): boolean {
+  let error: { code?: unknown; type?: unknown } | undefined;
+  try {
+    error = (JSON.parse(body) as { error?: typeof error }).error;
+  } catch {
+    return false;
+  }
+  const code = String(error?.code ?? "");
+  // `rate_limit_exceeded` is the ordinary limit of requests in a minute, which passes.
+  return (
+    code === "credit_balance_exhausted" ||
+    (code.endsWith("_limit_exceeded") && code !== "rate_limit_exceeded") ||
+    error?.type === "insufficient_quota"
+  );
+}
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface ChatOptions {
@@ -60,6 +86,13 @@ export interface ChatOptions {
   temperature?: number;
   /** Room for the answer, reasoning included. */
   maxTokens?: number;
+  /** OpenAI only: how much the model reasons. */
+  reasoningEffort?: "low" | "medium" | "high";
+  /**
+   * OpenAI only: cache the prompt just up to the marks that the request puts in it. A request puts
+   * none, so nothing is written to the cache.
+   */
+  promptCache?: "explicit";
   /** Limit of one attempt; tests set a short one. Default: `MODEL_CALL_TIMEOUT_MS`. */
   timeoutMs?: number;
   /**
@@ -75,6 +108,19 @@ const responseFormat = (json: ChatOptions["json"]) =>
     : json === true
       ? { response_format: { type: "json_object" } }
       : { response_format: { type: "json_schema", json_schema: json } };
+
+/** The settings of the answer, by the names that the provider takes. */
+const answerFields = (config: ModelConfig, options: ChatOptions) =>
+  config.openai
+    ? {
+        ...(options.maxTokens ? { max_completion_tokens: options.maxTokens } : {}),
+        ...(options.reasoningEffort ? { reasoning_effort: options.reasoningEffort } : {}),
+        ...(options.promptCache ? { prompt_cache_options: { mode: options.promptCache } } : {}),
+      }
+    : {
+        temperature: options.temperature ?? 0.2,
+        ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
+      };
 
 type Attempt = { result: ChatResult } | { error: string; retry: boolean; refused?: boolean };
 
@@ -95,8 +141,7 @@ async function attemptOnce(
       body: JSON.stringify({
         model: config.model,
         messages: messages.map(wireMessage),
-        temperature: options.temperature ?? 0.2,
-        ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
+        ...answerFields(config, options),
         ...responseFormat(options.json),
       }),
       signal: AbortSignal.timeout(timeoutMs),
@@ -106,19 +151,26 @@ async function attemptOnce(
       const detail = await res.text().catch(() => "");
       return {
         error: `HTTP ${res.status}: ${detail.slice(0, 300)}`,
-        retry: retryable(res.status),
+        retry:
+          retryable(res.status) && !(config.openai && res.status === 429 && outOfMoney(detail)),
         refused: retryable(res.status),
       };
     }
     const body = (await res.json()) as {
-      choices?: { message?: { content?: string | null } }[];
+      choices?: { message?: { content?: string | null; refusal?: string | null } }[];
       usage?: {
         prompt_tokens?: number;
+        prompt_tokens_details?: {
+          cached_tokens?: number | null;
+          cache_write_tokens?: number | null;
+        } | null;
         completion_tokens?: number;
         completion_tokens_details?: { reasoning_tokens?: number | null } | null;
       };
     };
-    const text = body.choices?.[0]?.message?.content ?? "";
+    const message = body.choices?.[0]?.message;
+    // OpenAI puts a refusal to answer in its own field. It is an answer, so it is not tried again.
+    const text = message?.content || message?.refusal || "";
     if (!text.trim()) return { error: "empty answer", retry: true };
     return {
       result: {
@@ -126,6 +178,8 @@ async function attemptOnce(
         inputTokens: body.usage?.prompt_tokens ?? 0,
         outputTokens: body.usage?.completion_tokens ?? 0,
         reasoningTokens: body.usage?.completion_tokens_details?.reasoning_tokens ?? 0,
+        cachedTokens: body.usage?.prompt_tokens_details?.cached_tokens ?? 0,
+        cacheWriteTokens: body.usage?.prompt_tokens_details?.cache_write_tokens ?? 0,
       },
     };
   } catch (error) {
@@ -145,6 +199,9 @@ export async function chat(
   messages: ChatMessage[],
   options: ChatOptions = {},
 ): Promise<ChatResult> {
+  // Without a key the call fails for sure, so nothing of the Learner leaves the app.
+  if (config.openai && !config.apiKey)
+    throw new ModelUnavailable(`${config.model}: no OpenAI key`, true);
   let lastError = "";
   let refused = false;
   for (let attempt = 0; attempt <= RETRY_PAUSES_MS.length; attempt++) {

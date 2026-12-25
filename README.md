@@ -78,7 +78,7 @@ Production runs on the product owner's Mac with Docker Compose. It serves the we
    chmod 600 ~/.config/airepetitor/prod.env
    ```
 
-3. Fill in `~/.config/airepetitor/prod.env`. Make `BETTER_AUTH_SECRET` and `WORKER_TOKEN` with `openssl rand -hex 32`. Take `DEEPINFRA_API_KEY` from your DeepInfra account. Set `BETTER_AUTH_URL` and `BETTER_AUTH_TRUSTED_ORIGINS` as the section "Адрес" says. For the file storage, make three more secrets: `GARAGE_RPC_SECRET` and `S3_SECRET_ACCESS_KEY` with `openssl rand -hex 32`, and `S3_ACCESS_KEY_ID` with `echo "GK$(openssl rand -hex 12)"`. Leave `S3_ENDPOINT` and `S3_PUBLIC_ENDPOINT` empty for now (see "Where things live").
+3. Fill in `~/.config/airepetitor/prod.env`. Make `BETTER_AUTH_SECRET` and `WORKER_TOKEN` with `openssl rand -hex 32`. Take `DEEPINFRA_API_KEY` from your DeepInfra account and `OPENAI_API_KEY` from your OpenAI account. Set `BETTER_AUTH_URL` and `BETTER_AUTH_TRUSTED_ORIGINS` as the section "Адрес" says. For the file storage, make three more secrets: `GARAGE_RPC_SECRET` and `S3_SECRET_ACCESS_KEY` with `openssl rand -hex 32`, and `S3_ACCESS_KEY_ID` with `echo "GK$(openssl rand -hex 12)"`. Leave `S3_ENDPOINT` and `S3_PUBLIC_ENDPOINT` empty for now (see "Where things live").
 
 4. Start production with `mise run prod:up`. Docker pulls the images, which takes a few minutes the first time.
 

@@ -212,7 +212,7 @@ export async function ask(
     inputTokens: result.inputTokens,
     outputTokens: result.outputTokens,
     reasoningTokens: result.reasoningTokens,
-    costMicroUsd: costMicroUsd(model.model, result.inputTokens, result.outputTokens),
+    costMicroUsd: costMicroUsd(model.model, result.inputTokens, result.outputTokens, result),
   });
   return result.text;
 }

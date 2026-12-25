@@ -2,6 +2,15 @@ import type { Env } from "../env.ts";
 import type { ModelConfig } from "./chat.ts";
 
 const DEEPINFRA = "https://api.deepinfra.com/v1/openai";
+const OPENAI = "https://api.openai.com/v1";
+
+/** The model of the lesson, from settings. Today it checks the files (ADR 0042). */
+export const lessonModel = (env: Env): ModelConfig => ({
+  baseUrl: env.LESSON_BASE_URL || OPENAI,
+  model: env.LESSON_MODEL || "gpt-6.2-sol",
+  apiKey: env.OPENAI_API_KEY,
+  openai: true,
+});
 
 /** The Tutor's model, from settings. */
 export const tutorModel = (env: Env): ModelConfig => ({
