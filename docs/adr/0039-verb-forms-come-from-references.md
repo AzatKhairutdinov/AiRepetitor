@@ -6,36 +6,36 @@ The app will show a table of the forms of a verb. A wrong form must not reach th
 
 **Sources for each language.**
 
-| Language | Button | Main source                            | Second way                                              |
-| -------- | ------ | -------------------------------------- | ------------------------------------------------------- |
-| Spanish  | yes    | Wiktionary                             | FreeLing Spanish dictionary                             |
-| Serbian  | yes    | srLex 1.3                              | Wiktionary, then the model rule for verbs on `-irati`   |
-| English  | yes    | Wiktionary                             | AGID                                                    |
-| French   | yes    | Wiktionary                             | Lefff, from FreeLing                                    |
-| German   | yes    | Wiktionary                             | Morphy, from FreeLing                                   |
-| Italian  | yes    | Wiktionary                             | Morph-it!, from FreeLing                                |
-| Portuguese | yes  | Wiktionary                             | MorphoBr                                                |
-| Turkish  | yes    | Wiktionary                             | UniMorph Turkish, then fixed rules                      |
-| Japanese | yes    | JMdict (verb class) and fixed rules    | Wiktionary                                              |
-| Korean   | yes    | Wiktionary                             | Rules of model verbs and a list of irregular verbs      |
-| Chinese  | no     | none                                   | none                                                    |
+| Language   | Button | Main source                         | Second way                                            |
+| ---------- | ------ | ----------------------------------- | ----------------------------------------------------- |
+| Spanish    | yes    | Wiktionary                          | FreeLing Spanish dictionary                           |
+| Serbian    | yes    | srLex 1.3                           | Wiktionary, then the model rule for verbs on `-irati` |
+| English    | yes    | Wiktionary                          | AGID                                                  |
+| French     | yes    | Wiktionary                          | Lefff, from FreeLing                                  |
+| German     | yes    | Wiktionary                          | Morphy, from FreeLing                                 |
+| Italian    | yes    | Wiktionary                          | Morph-it!, from FreeLing                              |
+| Portuguese | yes    | Wiktionary                          | MorphoBr                                              |
+| Turkish    | yes    | Wiktionary                          | UniMorph Turkish, then fixed rules                    |
+| Japanese   | yes    | JMdict (verb class) and fixed rules | Wiktionary                                            |
+| Korean     | yes    | Wiktionary                          | Rules of model verbs and a list of irregular verbs    |
+| Chinese    | no     | none                                | none                                                  |
 
 **Chinese gets no button.** A Chinese verb does not change its form. Separate words such as 了, 着 and 过 show time and aspect. A table of forms would show the same word in each cell.
 
 **Licences of the sources.**
 
-| Source                                      | Version that we compared     | Licence                  | Fits PolyForm Noncommercial        |
-| ------------------------------------------- | ---------------------------- | ------------------------ | ---------------------------------- |
-| [Wiktionary][wikt], as the [kaikki.org][kk] extract | data of 2026-10-31   | CC BY-SA 4.0 (also GFDL) | yes, the data stays CC BY-SA 4.0   |
-| [srLex][srlex]                              | 1.3                          | CC BY-SA 4.0             | yes, the data stays CC BY-SA 4.0   |
-| [AGID][agid]                                | 2016.01.19                   | AGID permissive licence  | yes, with the notice               |
-| [JMdict][jmdict]                            | current file of 2026-12-25   | CC BY-SA 4.0 (EDRDG)     | yes, the data stays CC BY-SA 4.0   |
-| [FreeLing][freeling] Spanish dictionary     | commit `0bae6b7f6d`          | LGPL-LR                  | yes, the data stays LGPL-LR        |
-| FreeLing French dictionary (Lefff)          | commit `0bae6b7f6d`          | LGPL-LR                  | yes, the data stays LGPL-LR        |
-| FreeLing German dictionary (Morphy)         | commit `0bae6b7f6d`          | CC BY-SA 3.0             | yes, the data stays CC BY-SA 3.0   |
-| FreeLing Italian dictionary (Morph-it!)     | commit `0bae6b7f6d`          | CC BY-SA 3.0             | yes, the data stays CC BY-SA 3.0   |
-| [MorphoBr][morphobr]                        | commit `ccd83dbaf6`          | Apache 2.0               | yes, with the licence copy         |
-| [UniMorph Turkish][unimorph]                | commit `6c179ace7d`          | CC BY-SA 3.0             | yes, the data stays CC BY-SA 3.0   |
+| Source                                              | Version that we compared   | Licence                  | Fits PolyForm Noncommercial      |
+| --------------------------------------------------- | -------------------------- | ------------------------ | -------------------------------- |
+| [Wiktionary][wikt], as the [kaikki.org][kk] extract | data of 2026-10-31         | CC BY-SA 4.0 (also GFDL) | yes, the data stays CC BY-SA 4.0 |
+| [srLex][srlex]                                      | 1.3                        | CC BY-SA 4.0             | yes, the data stays CC BY-SA 4.0 |
+| [AGID][agid]                                        | 2016.01.19                 | AGID permissive licence  | yes, with the notice             |
+| [JMdict][jmdict]                                    | current file of 2026-12-25 | CC BY-SA 4.0 (EDRDG)     | yes, the data stays CC BY-SA 4.0 |
+| [FreeLing][freeling] Spanish dictionary             | commit `0bae6b7f6d`        | LGPL-LR                  | yes, the data stays LGPL-LR      |
+| FreeLing French dictionary (Lefff)                  | commit `0bae6b7f6d`        | LGPL-LR                  | yes, the data stays LGPL-LR      |
+| FreeLing German dictionary (Morphy)                 | commit `0bae6b7f6d`        | CC BY-SA 3.0             | yes, the data stays CC BY-SA 3.0 |
+| FreeLing Italian dictionary (Morph-it!)             | commit `0bae6b7f6d`        | CC BY-SA 3.0             | yes, the data stays CC BY-SA 3.0 |
+| [MorphoBr][morphobr]                                | commit `ccd83dbaf6`        | Apache 2.0               | yes, with the licence copy       |
+| [UniMorph Turkish][unimorph]                        | commit `6c179ace7d`        | CC BY-SA 3.0             | yes, the data stays CC BY-SA 3.0 |
 
 The licence of FreeLing differs from file to file. Its `COPYING` file lists them. The code of FreeLing is AGPL, and we do not use it. Its Portuguese dictionary is GPL 3, so we do not use it.
 
@@ -105,14 +105,14 @@ These fixed rules make the Serbian table:
 
 **Other languages with a button.** These counts show the verbs of each list that have no table in the main source. The second way or the fixed rules must fill a gap. A verb with no full table gets no button.
 
-| Language   | Gaps | Notes                                                                                        |
-| ---------- | ---- | -------------------------------------------------------------------------------------------- |
-| French     | 1    | `voilà`, which is not a verb                                                                 |
-| German     | 2    | `weiterempfehlen`, `eingeweiht`                                                              |
-| Italian    | 1    | `dimmi`, an error of the list                                                                |
-| Portuguese | 0    |                                                                                              |
-| Turkish    | 52   | many are errors of the list; the rest follow the regular rules                               |
-| Japanese   | 1    | `於く` in JMdict; Wiktionary alone lacks 44, mostly other spellings                          |
+| Language   | Gaps | Notes                                                                        |
+| ---------- | ---- | ---------------------------------------------------------------------------- |
+| French     | 1    | `voilà`, which is not a verb                                                 |
+| German     | 2    | `weiterempfehlen`, `eingeweiht`                                              |
+| Italian    | 1    | `dimmi`, an error of the list                                                |
+| Portuguese | 0    |                                                                              |
+| Turkish    | 52   | many are errors of the list; the rest follow the regular rules               |
+| Japanese   | 1    | `於く` in JMdict; Wiktionary alone lacks 44, mostly other spellings          |
 | Korean     | 39   | 33 end in `하다` or `되다` and follow one rule; the list has some adjectives |
 
 **Tenses and table shape.** A form is red when the regular model of its verb gives another form. A form that does not exist has no line.
@@ -134,11 +134,11 @@ Spanish, French, German, Italian, Portuguese, Turkish and Serbian have a table b
 
 English, Japanese and Korean have a row of forms and then cards.
 
-| Language | Row of forms                                            | Cards                                                                                                      |
-| -------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| English  | base, he/she/it form, past, past participle, `-ing`     | Present Simple, Past Simple, Present Continuous, Present Perfect, Future Simple, Past Continuous           |
-| Japanese | 辞書形, ます形, ない形, て形, た形                      | 〜ます, 〜ました, 〜ません, 〜ませんでした, 〜てください, 〜ています                                        |
-| Korean   | 기본형, -아/어요, -았/었어요, -(으)ㄹ 거예요, -고       | 현재, 과거, 미래, 진행 (-고 있어요), 부정 (안), 부탁 (-(으)세요)                                           |
+| Language | Row of forms                                        | Cards                                                                                            |
+| -------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| English  | base, he/she/it form, past, past participle, `-ing` | Present Simple, Past Simple, Present Continuous, Present Perfect, Future Simple, Past Continuous |
+| Japanese | 辞書形, ます形, ない形, て形, た形                  | 〜ます, 〜ました, 〜ません, 〜ませんでした, 〜てください, 〜ています                             |
+| Korean   | 기본형, -아/어요, -았/었어요, -(으)ㄹ 거예요, -고   | 현재, 과거, 미래, 진행 (-고 있어요), 부정 (안), 부탁 (-(으)세요)                                 |
 
 **Reflexive verbs.** The pronoun is part of each form.
 
