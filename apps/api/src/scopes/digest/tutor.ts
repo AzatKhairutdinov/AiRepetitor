@@ -11,8 +11,8 @@ import { loadPlaybook, standardsFor } from "../playbook/index.ts";
 import { digestErrorsStatement, markChosenStatement, versionId } from "./versions.ts";
 import {
   asksForViews,
-  brokenParts,
   digestShape,
+  fixSections,
   retellingOnly,
   runCodeChecks,
   trimViews,
@@ -213,9 +213,12 @@ export async function fixDraft(
       "revise",
       digestSystemPrompt(input, "digest.md"),
       sourcesBlock(input.sources),
-      fixMessage(input, "digest-fix.md", violationTexts(violations), [
-        `Части Конспекта с ошибками:\n\n${JSON.stringify(brokenParts(draft, violations), null, 2)}`,
-      ]),
+      fixMessage(
+        input,
+        "digest-fix.md",
+        violationTexts(violations),
+        fixSections(draft, violations),
+      ),
     );
     return { type: "DRAFTED", digest: withFixedParts(draft, fix, violations) };
   } catch (error) {

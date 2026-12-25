@@ -482,7 +482,7 @@ describe("the fix of an edit", () => {
       upsertAngles: written.upsertAngles,
       links: written.links,
     });
-    expect(keptRefs(written, faulted)).toEqual(["n2"]);
+    expect(keptRefs(written, faulted)).toEqual(["n2 «Другой пункт»"]);
   });
 
   it("changes only the faulted operations, each in its place", () => {

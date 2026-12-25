@@ -4,7 +4,7 @@ A failed Code Check made the Tutor write the whole Digest or the whole Textbook 
 
 **The call.** A fix call is the first messages of the writing call and one more user message. That message holds a short instruction, the remarks and the broken parts. The answer has the same schema. The standards block «Правка чужого текста» stands in that message. «База» and the packs are already in the system message.
 
-**Parts of a Digest.** `about`, the map, «Частые ошибки», the words and each block by its id. A violation with no one part, such as the length of the Digest, sends the whole draft. A fix never changes a part that is not broken.
+**Parts of a Digest.** `about`, the map, «Частые ошибки», the words and each block by its id. A violation with no one part, such as the length of the Digest, sends the whole draft. A fix never changes a part that is not broken. A broken map goes with the id and title of every block, so the fix can name each one. An empty list of words in the answer is not taken.
 
 **Parts of a Textbook edit.** Its operations. A fix may change the `ref` of a new Topic or Пункт. So the operations that point to a broken one go with it, and the message names the refs that stay taken. An answer replaces the broken operation with the same ref or Entry, or joins its list. A broken operation with no answer is removed.
 

@@ -412,6 +412,9 @@ function faultedParts(violations: readonly DigestViolation[]) {
   };
 }
 
+/** A value as the fix message holds it. */
+const json = (value: unknown) => JSON.stringify(value, null, 2);
+
 /** What the Tutor gets to fix: only the parts of the draft that hold a violation. */
 export function brokenParts(
   draft: Digest,
@@ -431,6 +434,20 @@ export function brokenParts(
 }
 
 /**
+ * The sections of a fix message that follow the remarks: the broken parts and, for a broken map, the
+ * id and title of every block. The fix call does not hold the draft, so without them the Tutor
+ * cannot name a block on the map.
+ */
+export function fixSections(draft: Digest, violations: readonly DigestViolation[]): string[] {
+  const { whole, parts } = faultedParts(violations);
+  const sections = [`Части Конспекта с ошибками:\n\n${json(brokenParts(draft, violations))}`];
+  // A whole draft holds its blocks already.
+  if (whole || !parts.has("map")) return sections;
+  const blocks = draft.blocks.map(({ id, title }) => ({ id, title }));
+  return [...sections, `Все блоки Конспекта, только для карты:\n\n${json(blocks)}`];
+}
+
+/**
  * The draft with its broken parts taken from the fix, and every other part as it was. A block is
  * found by its id; one the fix does not answer stays. The main phrases stay those of the draft.
  */
@@ -447,7 +464,7 @@ export function withFixedParts(
     ...(parts.has("about") && fix.about !== "" && { about: fix.about }),
     ...(parts.has("map") && fix.map.length > 0 && { map: fix.map }),
     ...(parts.has("mistakes") && { mistakes: fix.mistakes }),
-    ...(parts.has("words") && { words: fix.words }),
+    ...(parts.has("words") && fix.words.length > 0 && { words: fix.words }),
     blocks: draft.blocks.map((b) => (parts.has(`blocks.${b.id}`) && fixed.get(b.id)) || b),
   };
 }

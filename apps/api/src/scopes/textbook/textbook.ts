@@ -637,10 +637,15 @@ export function faultedOperations(
   return faulted;
 }
 
-/** The new refs of the operations that a fix does not write: a fix may not take them. */
+/**
+ * The new refs of the operations that a fix does not write, each with its title: a fix may not take
+ * them, and the Tutor does not see those operations.
+ */
 export const keptRefs = (edit: TextbookEdit, faulted: ReadonlySet<string>): string[] =>
   (["createTopics", "createEntries"] as const).flatMap((list) =>
-    edit[list].flatMap((x, i) => (faulted.has(`${list}.${i}`) ? [] : [x.ref])),
+    edit[list].flatMap((x, i) =>
+      faulted.has(`${list}.${i}`) ? [] : [`${x.ref} ${quote(x.title)}`],
+    ),
   );
 
 /** What the Tutor gets to fix: only the faulted operations, each in its list. */

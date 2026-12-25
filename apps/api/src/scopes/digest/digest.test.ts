@@ -10,6 +10,7 @@ import { embeddedPlaybook } from "../playbook/index.ts";
 import {
   type DigestViolation,
   brokenParts,
+  fixSections,
   runCodeChecks,
   violationTexts,
   withFixedParts,
@@ -254,6 +255,18 @@ describe("the fix of a Digest", () => {
     });
   });
 
+  it("gives the fix of a map the id and title of every block", () => {
+    const sent = (section: string) => JSON.parse(section.slice(section.indexOf("\n\n")));
+    const [broken, blocks] = fixSections(draft, inPart("map"));
+    expect(sent(broken!)).toEqual({ map: draft.map });
+    expect(sent(blocks!)).toEqual([
+      { id: "b1", title: "Первое правило" },
+      { id: "b2", title: "Второе правило" },
+    ]);
+    expect(fixSections(draft, inPart("blocks.b2"))).toHaveLength(1);
+    expect(fixSections(draft, inPart("map", undefined))).toHaveLength(1);
+  });
+
   it("takes only the broken parts from the fix", () => {
     expect(withFixedParts(draft, fix, inPart("blocks.b2", "mistakes"))).toEqual({
       ...draft,
@@ -270,6 +283,8 @@ describe("the fix of a Digest", () => {
 
   it("keeps a broken part that the fix does not answer", () => {
     const silent = { ...fix, about: "", map: [], blocks: [] };
-    expect(withFixedParts(draft, silent, inPart("about", "map", "blocks.b2"))).toEqual(draft);
+    const worded = { ...draft, words: [{ word: "ayer", translation: "вчера" }] };
+    const parts = inPart("about", "map", "blocks.b2", "words");
+    expect(withFixedParts(worded, silent, parts)).toEqual(worded);
   });
 });
