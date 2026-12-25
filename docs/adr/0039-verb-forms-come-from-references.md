@@ -43,12 +43,12 @@ The licence of FreeLing differs from file to file. Its `COPYING` file lists them
 
 CC BY-SA 4.0 asks, in section 3(a), to "retain the following if it is supplied by the Licensor": "identification of the creator(s)", "a copyright notice", "a notice that refers to this Public License", "a notice that refers to the disclaimer of warranties" and "a URI or hyperlink to the Licensed Material". It also asks to "indicate if You modified the Licensed Material" and to "indicate the Licensed Material is licensed under this Public License". Section 3(a)(2) allows "any reasonable manner based on the medium". The credits are:
 
-- "Verb forms: Wiktionary contributors, https://en.wiktionary.org/, through kaikki.org. Licence CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/. We changed the data. No warranty."
-- "Verb forms: Nikola Ljubešić, Inflectional lexicon srLex 1.3, http://hdl.handle.net/11356/1233. Licence CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/. We changed the data. No warranty."
+- "Verb forms: Wiktionary contributors, <https://en.wiktionary.org/>, through kaikki.org. Licence CC BY-SA 4.0, <https://creativecommons.org/licenses/by-sa/4.0/>. We changed the data. No warranty."
+- "Verb forms: Nikola Ljubešić, Inflectional lexicon srLex 1.3, <http://hdl.handle.net/11356/1233>. Licence CC BY-SA 4.0, <https://creativecommons.org/licenses/by-sa/4.0/>. We changed the data. No warranty."
 
 EDRDG asks to "acknowledge the usage and source of the files". For a dictionary on a web page, "the acknowledgement must be made on each screen display". Its sample text, for JMdict only, is:
 
-- "This site uses the JMdict/EDICT dictionary files. These files are the property of the Electronic Dictionary Research and Development Group, and are used in conformance with the Group's licence." The names link to https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project and https://www.edrdg.org/edrdg/licence.html.
+- "This site uses the JMdict/EDICT dictionary files. These files are the property of the Electronic Dictionary Research and Development Group, and are used in conformance with the Group's licence." The names link to <https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project> and <https://www.edrdg.org/edrdg/licence.html>.
 
 LGPL-LR says: "You must give prominent notice with each copy of the package that the Linguistic Resource is used in it and that the Linguistic Resource and its use are covered by this License. You must supply a copy of this License." The notices are:
 
@@ -57,9 +57,9 @@ LGPL-LR says: "You must give prominent notice with each copy of the package that
 
 CC BY-SA 3.0 asks, in section 4(c), to "keep intact all copyright notices for the Work" and to give "the name of the Original Author", "the title of the Work" and "the URI". The credits are:
 
-- "Morphy, http://www.wolfganglezius.de/doku.php?id=cl:morphy, by Daniel Naber, http://www.danielnaber.de/morphologie, through FreeLing. Licence CC BY-SA 3.0."
-- "Morph-it!, University of Bologna, http://sslmitdev-online.sslmit.unibo.it/linguistics/morph-it.php, through FreeLing. Licence CC BY-SA 3.0."
-- "UniMorph Turkish, https://github.com/unimorph/tur. Licence CC BY-SA 3.0."
+- "Morphy, <http://www.wolfganglezius.de/doku.php?id=cl:morphy>, by Daniel Naber, <http://www.danielnaber.de/morphologie>, through FreeLing. Licence CC BY-SA 3.0."
+- "Morph-it!, University of Bologna, <http://sslmitdev-online.sslmit.unibo.it/linguistics/morph-it.php>, through FreeLing. Licence CC BY-SA 3.0."
+- "UniMorph Turkish, <https://github.com/unimorph/tur>. Licence CC BY-SA 3.0."
 
 AGID asks that this notice appears "in supporting documentation". It does not ask for a line on the screen:
 
