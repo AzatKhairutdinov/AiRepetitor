@@ -26,6 +26,7 @@ import {
   loadInput,
   onlyMaterialRule,
   sourcesBlock,
+  writtenTexts,
 } from "./context.ts";
 
 /**
@@ -115,7 +116,7 @@ export async function checkDraft(
   round: number,
 ): Promise<MaterialDigestEvent> {
   const input = await loadInput(env, materialId);
-  const violations = runCodeChecks(draft, input.playbook.checks);
+  const violations = runCodeChecks(draft, input.playbook.checks, writtenTexts(input.sources));
   await saveReport(env, {
     materialId,
     kind: "codeChecks",

@@ -4407,6 +4407,31 @@ describe("Словарь", () => {
     ]);
   });
 
+  it("removes an example that only a recording has, and keeps one of a written file", async () => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    const heard = "Las baterías no eran votos, no funcionan.";
+    const written = "La mesa funciona bien.";
+    models.queued.collectWords = [
+      lessonWords(
+        home({ word: "batería", translation: "батарея", example: heard }),
+        home({ word: "mesa", translation: "стол", example: written }),
+      ),
+    ];
+    await upload(learner, profileId, ["lesson.mp3", "one.txt"], "");
+    await work({}, { "lesson.mp3": `[00:12] ${heard}\n\n[00:15] ${written}`, "one.txt": written });
+
+    expect(await topicsOf(learner, profileId)).toEqual([
+      {
+        title: "Дом и быт",
+        words: [
+          { word: "batería", translation: "батарея" },
+          { word: "mesa", translation: "стол", example: written },
+        ],
+      },
+    ]);
+  });
+
   it("fills the Textbook when a translation is a word the glossary avoids", async () => {
     const learner = await reusedLearner();
     const profileId = await profileOf(learner);

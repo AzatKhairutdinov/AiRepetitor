@@ -1,12 +1,12 @@
 // The article, preposition and example of a word as a model writes them, and the rules that remove
 // a wrong one before the word goes into the Dictionary (ADR 0029). The rules never change the word
 // or its translation and never drop the word. A word of a language with no rules keeps its fields.
-// A word of a lesson also has its example checked against the lesson (ADR 0033).
+// A word of a lesson (ADR 0033) also loses an example that only a recording has (ADR 0041).
 import type { LessonWord } from "@airepetitor/flows";
 import { cyrillicToLatin } from "@airepetitor/formats/serbian";
 import { z } from "zod";
 import type { Digest, LanguageCode } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { digestText, ruleTable, viewForms } from "../digest/index.ts";
+import { type SourceInput, ruleTable, viewForms } from "../digest/index.ts";
 import { FIXED_TOPICS } from "./topics.ts";
 
 const PARTS_OF_SPEECH = ["noun", "verb", "adjective", "adverb", "preposition", "phrase"] as const;
@@ -299,21 +299,32 @@ const FIRST_PERSON = new Set(list("yo je j io eu ich ja me m mi mich se"));
 const exact = (s: string) =>
   lower(s.normalize("NFC").replace(/[*_]/g, "")).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 
+/** The stamp of the time that starts each line of the text of a recording. */
+const TIMESTAMP = /^\[[\d:]+\]/gm;
+
 /**
- * Finds whether a Source text or the Digest has a phrase word for word. A paragraph of a Source
- * text is one line: its own lines may cut a sentence.
+ * Finds whether a phrase is heard only: it stands word for word in the text of a recording and in no
+ * written file. Speech recognition may have garbled it. A line of a recording may cut a sentence, so
+ * its whole text is one line. A paragraph of a written file is one line.
  */
-export function lessonText(language: LanguageCode, digest: Digest, sources: readonly string[]) {
+export function heardOnly(language: LanguageCode, sources: readonly SourceInput[]) {
   const gap = UNSPACED.has(language) ? "" : " ";
   // Serbian words are stored in Latin letters; a file may hold them in Cyrillic.
   const inLatin = (s: string) => (language === "sr" ? cyrillicToLatin(s) : s);
   const squeeze = (s: string) => `${gap}${exact(inLatin(s)).join(gap)}${gap}`;
-  const lines = [
-    ...digestText(digest).split("\n"),
-    ...sources.flatMap((s) => s.split(/\n\s*\n/)),
-  ].map(squeeze);
-  return (phrase: string) =>
-    exact(phrase).length > 0 && lines.some((l) => l.includes(squeeze(phrase)));
+  const recorded = sources
+    .filter((s) => s.recording)
+    .map((s) => squeeze(s.text.replace(TIMESTAMP, "")));
+  const written = sources
+    .filter((s) => !s.recording)
+    .flatMap((s) => s.text.split(/\n\s*\n/))
+    .map(squeeze);
+  return (phrase: string) => {
+    if (!exact(phrase).length) return false;
+    const wanted = squeeze(phrase);
+    const stands = (line: string) => line.includes(wanted);
+    return recorded.some(stands) && !written.some(stands);
+  };
 }
 
 /** The «я» form without its pronouns, and the form the Tutor found in the lesson. */
@@ -353,15 +364,15 @@ function storedForm(item: ModelLessonWord, language: LanguageCode): string | und
 
 /**
  * A word of a lesson as it goes into the Dictionary: with the article, preposition and example that
- * pass the rules, and the form of a verb. `has` tells the lesson holds a phrase word for word; it
- * is of `lessonText` with the same Digest and Source texts.
+ * pass the rules, and the form of a verb. An example need not stand in the lesson: the Tutor may
+ * write one. `isHeardOnly` is of `heardOnly` with the Source texts of the lesson.
  */
 export function cleanLessonWord(
   item: ModelLessonWord,
   language: LanguageCode,
   digest: Digest,
   sources: readonly string[],
-  has: (phrase: string) => boolean,
+  isHeardOnly: (phrase: string) => boolean,
 ): LessonWord {
   const optional = (value: string | undefined) => value?.trim() || undefined;
   const word = item.word.trim();
@@ -386,7 +397,7 @@ export function cleanLessonWord(
     translation: item.translation.trim(),
     ...(article ? { article } : {}),
     ...(preposition ? { preposition } : {}),
-    ...(example && has(example) && showsWord(item, example, language) ? { example } : {}),
+    ...(example && !isHeardOnly(example) && showsWord(item, example, language) ? { example } : {}),
     ...(form === undefined ? {} : { form }),
   };
 }

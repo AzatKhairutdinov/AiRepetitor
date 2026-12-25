@@ -77,7 +77,7 @@ model {
     #vendor
     description 'Сервис моделей OpenAI. Читает тексты исходников при проверке файлов.'
     link ../apps/api/src/shared/models/roles.ts 'Модель урока'
-    link ../docs/adr/0041-the-lesson-moves-to-gpt-6-sol.md 'ADR 0041: модель урока'
+    link ../docs/adr/0042-the-lesson-moves-to-gpt-6-sol.md 'ADR 0042: модель урока'
 
     lessonModel = externalModule 'GPT-6.2 Sol' {
       #vendor

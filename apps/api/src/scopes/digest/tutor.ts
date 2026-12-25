@@ -16,6 +16,7 @@ import {
   trimViews,
   withSimpleViews,
   withoutViews,
+  withoutWrongParts,
 } from "./digest.ts";
 import type { Env } from "../../shared/env.ts";
 import type { ChatMessage } from "../../shared/models/chat.ts";
@@ -29,8 +30,11 @@ import {
   fill,
   loadInput,
   onlyMaterialRule,
+  readSources,
   retellingRule,
+  sourceTextsQuery,
   sourcesBlock,
+  writtenTexts,
 } from "./context.ts";
 
 /**
@@ -187,18 +191,22 @@ export const remarksFromReport = (errors: ReviewError[]) =>
   );
 
 /**
- * The reviewed version as it is saved. In a lesson with rule views, a view that is still wrong
- * becomes a simple table, and there are no main phrases: the marker is in the examples.
+ * The reviewed version as it is saved. Code drops what still breaks a Code Check of pairs and
+ * formulas; `written` holds the texts of the written files. In a lesson with rule views, a view
+ * that is still wrong becomes a simple table, and there are no main phrases: the marker is in the
+ * examples.
  */
 async function asSaved(
   env: Env,
   edition: string,
   errors: ReviewError[],
   draft: Digest,
+  written: readonly string[],
 ): Promise<Digest> {
   const { maxCaptionWords } = (await loadPlaybook(env, edition)).checks;
-  if (maxCaptionWords === undefined) return draft;
-  return { ...withSimpleViews(draft, maxCaptionWords, errors), keyPhrases: [] };
+  const sound = withoutWrongParts(draft, written);
+  if (maxCaptionWords === undefined) return sound;
+  return { ...withSimpleViews(sound, maxCaptionWords, errors), keyPhrases: [] };
 }
 
 /**
@@ -217,7 +225,7 @@ export async function saveDigest(
   flowKey: string,
 ): Promise<MaterialDigestEvent> {
   const d = drizzle(env.DB);
-  const [[m], reviewed] = await d.batch([
+  const [[m], reviewed, texts] = await d.batch([
     d
       .select({
         edition: material.playbookEdition,
@@ -227,6 +235,7 @@ export async function saveDigest(
       .from(material)
       .where(eq(material.id, materialId)),
     digestErrorsStatement(d, materialId, best.round),
+    sourceTextsQuery(d, materialId),
   ]);
   // Every Artifact remembers its Playbook edition (ADR 0005); Processing fixed it at the start.
   if (!m?.edition) throw new Error(`Material ${materialId} has no Playbook edition`);
@@ -236,7 +245,13 @@ export async function saveDigest(
   const errors = JSON.parse(found?.errors ?? "[]") as ReviewError[];
   const digest = retelling
     ? retellingOnly(best.draft, asksForViews((await loadPlaybook(env, m.edition)).checks))
-    : await asSaved(env, m.edition, errors, best.draft);
+    : await asSaved(
+        env,
+        m.edition,
+        errors,
+        best.draft,
+        writtenTexts(await readSources(env, texts)),
+      );
   const row = {
     materialId,
     digest: JSON.stringify(digest),

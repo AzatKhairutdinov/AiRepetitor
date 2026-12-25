@@ -15,6 +15,7 @@ import { methodologistModel } from "../../shared/models/roles.ts";
 import { structured } from "../../shared/structured.ts";
 import {
   METHODOLOGIST_MAX_TOKENS,
+  type SourceInput,
   ask,
   askStructured,
   digestText,
@@ -37,7 +38,7 @@ import {
   type ModelLessonWord,
   articlesOf,
   cleanLessonWord,
-  lessonText,
+  heardOnly,
   modelLessonWordSchema,
 } from "./wordFields.ts";
 
@@ -72,9 +73,10 @@ function lessonWords(
   items: readonly ModelLessonWord[],
   language: LanguageCode,
   digest: Digest,
-  sources: readonly string[],
+  sources: readonly SourceInput[],
 ): LessonWord[] {
-  const has = lessonText(language, digest, sources);
+  const texts = sources.map((s) => s.text);
+  const isHeardOnly = heardOnly(language, sources);
   const seen = new Set<string>();
   return items.flatMap((item) => {
     const word = bareWord(item.word, item.article);
@@ -84,7 +86,7 @@ function lessonWords(
     const verb = item.partOfSpeech ? item.partOfSpeech === "verb" : !item.article;
     if (verb && isBasicVerb(word, language)) return [];
     seen.add(key);
-    return [cleanLessonWord(item, language, digest, sources, has)];
+    return [cleanLessonWord(item, language, digest, texts, isHeardOnly)];
   });
 }
 
@@ -145,12 +147,7 @@ export async function collectWords(env: Env, materialId: string): Promise<Lesson
       prompt.system,
       prompt.user,
     );
-    return lessonWords(
-      answer.words,
-      language,
-      digest,
-      sources.map((s) => s.text),
-    );
+    return lessonWords(answer.words, language, digest, sources);
   } catch (error) {
     console.error("Tutor could not collect the words of the lesson", materialId, error);
     return null;

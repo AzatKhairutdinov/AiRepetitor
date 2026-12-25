@@ -55,6 +55,7 @@ import {
   asksForViews,
   digestText,
   fill,
+  mendedView,
   proveReview,
   readReview,
   saveReport,
@@ -361,11 +362,22 @@ export async function reviewEdit(
   }
 }
 
+/** The edit with each view without what code can drop from it: see `mendedView`. */
+function mendedViews(edit: TextbookEdit): TextbookEdit {
+  const mended = <T extends { view?: RuleView }>(part: T): T =>
+    part.view ? { ...part, view: mendedView(part.view) } : part;
+  return {
+    ...edit,
+    createEntries: edit.createEntries.map(mended),
+    updateEntries: edit.updateEntries.map(mended),
+  };
+}
+
 /**
- * Trims an edit that no review accepted (ADR 0027). A sheet written in full whose view stays wrong
- * gets a
- * `simple` table of what the trim leaves, and a long explanation is cut to its first sentences
- * (ADR 0032). A wrong change of a view is removed with the other wrong parts.
+ * Trims an edit that no review accepted (ADR 0027). A table loses its wrong formulas and a
+ * correction view its pairs with two equal sides (ADR 0041). A sheet written in full whose view
+ * stays wrong gets a `simple` table of what the trim leaves, and a long explanation is cut to its
+ * first sentences (ADR 0032). A wrong change of a view is removed with the other wrong parts.
  */
 export function trimSheets(
   input: TrimInput,
@@ -378,12 +390,17 @@ export function trimSheets(
     remark,
     pieces: namedPieces(input, edit, remark.quote),
   }));
+  const mended = mendedViews(edit);
   const rewritten = rewrittenEntries(input.view, input.materialId, input.redo ?? false);
   // The sheets written in full with a wrong view, by ref: what was written and whether the report
   // faults it.
   const failed = new Map<string, { written?: RuleView; reported: boolean }>();
-  for (const { path, ref, sheet } of wholeSheets(input.view, edit, rewritten)) {
-    const reported = found.some((f) => f.pieces.includes(`${path}.view`));
+  for (const { path, ref, sheet } of wholeSheets(input.view, mended, rewritten)) {
+    // A remark about a part that is gone already has had its effect.
+    const reported = found.some(
+      (f) =>
+        f.pieces.includes(`${path}.view`) && namedPieces(input, mended, f.remark.quote).length > 0,
+    );
     const wrong =
       reported ||
       viewFaults(asBlock(sheet), max).length > 0 ||
@@ -397,14 +414,14 @@ export function trimSheets(
   const held = <T extends { view?: RuleView }>(part: T, ref: string): T =>
     failed.has(ref) ? { ...part, view: { kind: "simple" as const } } : part;
   const shortened: TextbookEdit = {
-    ...edit,
-    createEntries: edit.createEntries.map((e) =>
+    ...mended,
+    createEntries: mended.createEntries.map((e) =>
       held({ ...e, rule: shortExplanation(e.rule) }, e.ref),
     ),
-    updateEntries: edit.updateEntries.map((u) =>
+    updateEntries: mended.updateEntries.map((u) =>
       held(u.rule ? { ...u, rule: shortExplanation(u.rule) } : u, u.entry),
     ),
-    upsertAngles: edit.upsertAngles.map((a) => ({
+    upsertAngles: mended.upsertAngles.map((a) => ({
       ...a,
       text: shortExplanation([a.text]).join(" "),
     })),
