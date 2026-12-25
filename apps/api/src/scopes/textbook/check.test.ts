@@ -3,7 +3,7 @@ import type { TextbookEdit } from "../../../../../libs/contract/src/server/api.s
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { checkEdit } from "./index.ts";
 import { cleanSheets } from "./sheet.ts";
-import { buildView } from "./textbook.ts";
+import { buildView, lessonBlock } from "./textbook.ts";
 
 const checks = embeddedPlaybook().checks;
 const example = [{ target: "Hablé con mi madre.", translation: "Я поговорил с мамой." }];
@@ -360,5 +360,24 @@ describe("checkEdit: a lesson made again", () => {
       expect.stringContaining("и написан заново, и убран"),
     ]);
     expect(checkEdit(lessons, edit({ dropEntries: drops }), checks, "m1")).toHaveLength(2);
+  });
+
+  it("marks a Пункт that another lesson also gave, by a source mark alone too", () => {
+    const shared = buildView({
+      topics: [
+        { id: "topic-1", profileId: "p", section: "grammar", title: "Глаголы", position: 0 },
+      ],
+      entries: [row("a", "Окончания", 0), row("b", "Артикли", 1)],
+      angles: [],
+      links: [],
+      sources: [
+        { entryId: "a", materialId: "m1" },
+        { entryId: "b", materialId: "m1" },
+        { entryId: "b", materialId: "m2" },
+      ],
+    });
+    const list = lessonBlock(shared, "m1");
+    expect(list).toContain("- E1 «Окончания»: весь Пункт");
+    expect(list).toContain("- E2 «Артикли» (общий): весь Пункт");
   });
 });

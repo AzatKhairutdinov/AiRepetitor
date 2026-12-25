@@ -444,12 +444,17 @@ const writtenAgain = (e: ViewEntry, materialId: string) =>
     ? "весь Пункт заново в `updateEntries`"
     : "Ракурс этого урока заново в `upsertAngles`";
 
-/** The Entries a lesson made again gave before; empty for a lesson that gave none. */
+/**
+ * The Entries a lesson made again gave before; empty for a lesson that gave none. «общий» marks one
+ * that another lesson also gave: often by a source mark alone, which the Entry in full does not show.
+ */
 export function lessonBlock(view: TextbookView, materialId: string): string {
   const lines = contributedEntries(view, materialId).flatMap((id) => {
     const e = view.entryById.get(id);
     if (!e) return [];
-    return `- ${e.key} ${quote(e.title)}: ${writtenAgain(e, materialId)} или \`dropEntries\`.`;
+    const from = [...e.sources, ...e.angles.map((a) => a.materialId)];
+    const mark = from.some((m) => m !== materialId) ? " (общий)" : "";
+    return `- ${e.key} ${quote(e.title)}${mark}: ${writtenAgain(e, materialId)} или \`dropEntries\`.`;
   });
   return lines.length
     ? `# Урок делают заново: его Пункты\n\nПравка пишет каждый из них заново или убирает.\n\n${lines.join("\n")}`

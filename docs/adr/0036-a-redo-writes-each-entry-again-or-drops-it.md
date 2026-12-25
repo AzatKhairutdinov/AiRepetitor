@@ -8,7 +8,7 @@
 
 **What goes.** All «Ракурсы» of the lesson are deleted, and the edit writes the new ones. A dropped «Пункт» also loses the source mark of the lesson. Then a «Пункт» with no «Ракурс» and no source mark is deleted, and a «Тема» with no «Пункт» is deleted. All of this is in the one write of the redo.
 
-**A shared text.** The text of a rule cannot be split by lesson. The Tutor writes it again and keeps what the other lessons gave. Their «Ракурсы» do not change.
+**A shared text.** The text of a rule cannot be split by lesson. The Tutor writes it again and keeps what the other lessons gave. Their «Ракурсы» do not change. The list of the lesson's «Пункты» marks each shared one, because another lesson can share a «Пункт» by its source mark alone, with no «Ракурс».
 
 **The trim cannot leave one out.** The trim ([0027](0027-add-the-correct-part-of-a-textbook-edit.md)) removes wrong parts. If it would leave a «Пункт» of the lesson neither written nor dropped, the whole edit is rejected. After the retries the redo fails, the old content stays and «Повторить» runs the step again.
 
