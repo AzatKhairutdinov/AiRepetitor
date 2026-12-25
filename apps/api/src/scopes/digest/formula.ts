@@ -2,26 +2,42 @@
 // does not (ADR 0041). Code knows no irregular forms, so it judges only how the words look.
 import type { RuleFormula } from "../../../../../libs/contract/src/server/api.schemas.ts";
 
-/** Two words that a language writes as one: Spanish, French, German, Portuguese and Italian. */
-const CONTRACTIONS = new Map(
+/**
+ * Italian and Portuguese join a preposition to each article: the start of the one word by its
+ * preposition and its end by the article.
+ */
+const JOINED: [starts: Record<string, string>, ends: Record<string, string>][] = [
   [
+    { a: "a", di: "de", da: "da", in: "ne", su: "su" },
+    { il: "l", lo: "llo", la: "lla", i: "i", gli: "gli", le: "lle" },
+  ],
+  [
+    { de: "d", em: "n" },
+    { o: "o", a: "a", os: "os", as: "as", um: "um", uma: "uma" },
+  ],
+  [{ por: "pel" }, { o: "o", a: "a", os: "os", as: "as" }],
+];
+
+/** Two words that a language writes as one: Spanish, French, German, Portuguese and Italian. */
+const CONTRACTIONS = new Map([
+  ...[
     "a+el=al de+el=del con+mí=conmigo con+ti=contigo con+sí=consigo",
     "à+le=au à+les=aux de+le=du de+les=des",
     "in+dem=im in+das=ins an+dem=am an+das=ans zu+dem=zum zu+der=zur von+dem=vom bei+dem=beim",
-    "auf+das=aufs",
-    "de+o=do de+a=da de+os=dos de+as=das em+o=no em+a=na em+os=nos em+as=nas a+o=ao a+a=à",
-    "a+os=aos a+as=às por+o=pelo por+a=pela por+os=pelos por+as=pelas em+um=num em+uma=numa",
-    "de+um=dum de+uma=duma",
-    "a+il=al a+lo=allo a+la=alla a+i=ai a+gli=agli a+le=alle",
-    "di+il=del di+lo=dello di+la=della di+i=dei di+gli=degli di+le=delle",
-    "da+il=dal da+lo=dallo da+la=dalla da+i=dai da+gli=dagli da+le=dalle",
-    "in+il=nel in+lo=nello in+la=nella in+i=nei in+gli=negli in+le=nelle",
-    "su+il=sul su+lo=sullo su+la=sulla su+i=sui su+gli=sugli su+le=sulle con+il=col",
+    "auf+das=aufs a+o=ao a+a=à a+os=aos a+as=às con+il=col",
   ]
     .join(" ")
     .split(" ")
     .map((entry) => entry.split("=") as [string, string]),
-);
+  ...JOINED.flatMap(([starts, ends]) =>
+    Object.entries(starts).flatMap(([preposition, start]) =>
+      Object.entries(ends).map(([article, end]): [string, string] => [
+        `${preposition}+${article}`,
+        start + end,
+      ]),
+    ),
+  ),
+]);
 
 /** Scripts with no spaces between words or with endings glued to a word: a part is a piece. */
 const GLUED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
