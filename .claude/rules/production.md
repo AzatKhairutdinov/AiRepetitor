@@ -11,6 +11,8 @@ Production runs on the product owner's Mac with Docker Compose (`deploy/compose.
 
 Watchtower swaps images only. After a change of `deploy/Caddyfile` run `docker compose -f deploy/compose.yaml restart caddy`: git replaces the file, so the bind mount keeps the old one and `caddy reload` fails. A change of `deploy/compose.yaml` (a new service, port or volume) or a new variable in `prod.env` is an operator step after the merge: make a copy, edit `prod.env`, run `mise run prod:up` from a fresh `main`, check `mise run prod:status`. Name this step in the pull request that needs it.
 
+`mise run prod:up` does not pull images. After a merge that changes the images, run `docker compose -f deploy/compose.yaml pull app worker` first, or wait until `docker logs airepetitor-watchtower-1` shows the update session completed. A `prod:up` while Watchtower swaps the same containers fails: it leaves a stale `<id>_airepetitor-app-1` container in state Created that blocks every later start. Remove only that container (`docker rm`, never the volume), then run `prod:up` again. Check the running revision with `docker inspect airepetitor-app-1 --format '{{index .Config.Labels "org.opencontainers.image.revision"}}'`.
+
 ## Where things live
 
 - Data: Docker volume `airepetitor-data` (`v3/d1`, `v3/r2`). HTTPS authority: volume `airepetitor-caddy-data`.
