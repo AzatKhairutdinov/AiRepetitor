@@ -570,6 +570,8 @@ export const workout = sqliteTable(
     taskNo: integer("task_no").default(0).notNull(),
     /** JSON of the last task given, with its right answer and, once answered, the verdict. */
     task: text("task"),
+    /** The session gives no more «Повторите вслух»: the Learner does not speak, or nothing hears. */
+    voiceOff: integer("voice_off", { mode: "boolean" }).default(false).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),
@@ -620,6 +622,8 @@ export const workoutModelCall = sqliteTable(
     model: text("model").notNull(),
     inputTokens: integer("input_tokens").default(0).notNull(),
     outputTokens: integer("output_tokens").default(0).notNull(),
+    /** The length of the recording that a speech call hears. */
+    audioMinutes: real("audio_minutes").default(0).notNull(),
     /** Millionths of a dollar. */
     costMicroUsd: integer("cost_micro_usd").default(0).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
@@ -658,7 +662,8 @@ export const ruleProgress = sqliteTable("rule_progress", {
  * What the model wrote about one word, kept to use it again. Of kind «sentence»: a new sentence with
  * the word and its Russian, from which code makes tasks. Of kind «description» and «question»: the
  * texts that «Подсказка» shows, see scopes/workouts/wordHelp.ts. Of kind «picture»: the pictures of
- * the meanings of the word, see scopes/workouts/pictures.ts.
+ * the meanings of the word, see scopes/workouts/pictures.ts. Of kind «reply»: a question with the
+ * word, its Russian and a sample reply, see scopes/workouts/replies.ts.
  */
 export const wordTask = sqliteTable(
   "word_task",

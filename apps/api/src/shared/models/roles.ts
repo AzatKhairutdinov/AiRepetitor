@@ -41,6 +41,13 @@ export const pictureCheckModel = (env: Env): ModelConfig => ({
   apiKey: env.DEEPINFRA_API_KEY,
 });
 
+/** The speech recognition of «Повторите вслух». */
+export const speechModel = (env: Env): ModelConfig => ({
+  baseUrl: DEEPINFRA,
+  model: "openai/whisper-large-v3-turbo",
+  apiKey: env.DEEPINFRA_API_KEY,
+});
+
 /** Revision rounds after the Methodologist (REVISION_ROUNDS, default 1). */
 export function revisionRounds(env: Env): number {
   const n = Number(env.REVISION_ROUNDS ?? "1");

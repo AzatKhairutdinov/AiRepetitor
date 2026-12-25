@@ -1,11 +1,13 @@
 // One task of a session and the check of its answer. «Выбор перевода», «Найди пары», «Верно или нет»
-// and «Выберите картинку» are here, the tasks where the Learner builds or writes the word are in
-// BuildTasks.tsx and the tasks about rules are in RuleTasks.tsx.
+// and «Выберите картинку» are here, the tasks where the Learner builds or writes the word and
+// «Ответьте собеседнику» are in BuildTasks.tsx, «Повторите вслух» is in SpeakTask.tsx and the tasks
+// about rules are in RuleTasks.tsx. Voice.tsx records for the two tasks that the Learner can say.
 import { useState } from "react";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
+import { cn } from "@/lib/utils.ts";
 import type {
   AnswerVerdict,
   ChoiceTask,
@@ -14,10 +16,21 @@ import type {
   TrueFalseTask,
   WorkoutTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { Gap, Letters, Sentence, Write } from "./BuildTasks.tsx";
+import { Gap, Letters, Reply, Sentence, Write } from "./BuildTasks.tsx";
 import { type Pairing, type Side, tapPair } from "./pairs.ts";
 import { Change, Corrected, FindError, Form, Sort } from "./RuleTasks.tsx";
-import { Actions, noticeClass, Notes, Option, Stage, type TaskProps, whenBack } from "./task.tsx";
+import { Speak } from "./SpeakTask.tsx";
+import {
+  Actions,
+  type Answer,
+  noticeClass,
+  Notes,
+  Option,
+  Stage,
+  type TaskProps,
+  whenBack,
+} from "./task.tsx";
+import type { Speaking } from "./Voice.tsx";
 
 const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
   choice: "Выберите перевод",
@@ -32,6 +45,8 @@ const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
   sort: "Разложите по группам",
   error: "Нажмите на слово с ошибкой",
   change: "Измените предложение",
+  reply: "Ответьте собеседнику",
+  speak: "Повторите вслух",
 };
 
 function Choice({ task, sent, verdict, script, onAnswer }: TaskProps<ChoiceTask>) {
@@ -177,10 +192,12 @@ function Pairs({ task, sent, verdict, script, onAnswer }: TaskProps<PairsTask>) 
 
 export function TaskView({
   mark,
+  speaking,
   ...props
 }: TaskProps & {
   /** «Уже знаю» of a task about one word, or its mark «Знаю». */
   mark?: React.ReactNode;
+  speaking: Speaking;
 }) {
   const { task } = props;
   return (
@@ -203,10 +220,77 @@ export function TaskView({
       {task.kind === "sort" && <Sort {...props} task={task} />}
       {task.kind === "error" && <FindError {...props} task={task} />}
       {task.kind === "change" && <Change {...props} task={task} />}
+      {task.kind === "reply" && <Reply {...props} task={task} speaking={speaking} />}
+      {task.kind === "speak" && <Speak {...props} task={task} speaking={speaking} />}
       {/* The other tasks put these rows beside their «Проверить». */}
       {["choice", "trueFalse", "pairs", "picture", "gap", "sort", "error"].includes(task.kind) &&
         !props.sent && <Actions hint={props.hint} help={props.help} />}
     </>
+  );
+}
+
+/**
+ * The judgement of a reply: whether it fits the question, then one reply that does. «Показать ответ»
+ * gives the sample reply only, as there was no reply to judge.
+ */
+function ReplyVerdict({
+  verdict,
+  script,
+  shown,
+  known,
+}: {
+  verdict: AnswerVerdict;
+  script: (text: string) => string;
+  /** The Learner pressed «Показать ответ». */
+  shown: boolean;
+  /** The word of the question is marked «Знаю»: it does not come back. */
+  known?: boolean;
+}) {
+  return (
+    <Banner
+      tone={verdict.correct ? "right" : "wrong"}
+      className={noticeClass}
+      title={verdict.correct ? "Ответ подходит" : !shown && "Ответ не подходит"}
+    >
+      <div>Образец ответа</div>
+      <div>
+        <b>{script(verdict.sample!)}</b>
+      </div>
+      {!known && (
+        <div className="mt-2">
+          {verdict.correct
+            ? verdict.days !== undefined && `Слово вернётся ${whenBack(verdict.days)}.`
+            : `Слово вернётся${verdict.again ? " в конце тренировки и завтра." : " завтра."}`}
+        </div>
+      )}
+    </Banner>
+  );
+}
+
+/** Each word of a said phrase, found in the heard text or not. Nothing comes back after it. */
+function SpokenVerdict({
+  verdict,
+  script,
+}: {
+  verdict: AnswerVerdict;
+  script: (text: string) => string;
+}) {
+  return (
+    <Banner
+      tone={verdict.correct ? "right" : "wrong"}
+      className={noticeClass}
+      title={verdict.correct ? "Все слова услышаны" : "Не все слова услышаны"}
+    >
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {verdict.spoken!.map(({ word, found }, i) => (
+          // A phrase can have a word twice.
+          <span key={i} className={cn("min-w-0 wrap-break-word", !found && "font-bold underline")}>
+            {found ? "✓" : "✗"} {script(word)}
+            <span className="sr-only">{found ? " — услышано" : " — не услышано"}</span>
+          </span>
+        ))}
+      </div>
+    </Banner>
   );
 }
 
@@ -218,18 +302,26 @@ export function Verdict({
   verdict,
   script,
   task,
+  sent,
   known,
 }: {
   verdict: AnswerVerdict;
   script: (text: string) => string;
   /** The task of the verdict: «Найди ошибку» marks the corrected letters of its sentence. */
   task?: WorkoutTask;
+  /** The answer of the verdict. */
+  sent?: Answer;
   /** The word of the task is marked «Знаю»: it does not come back. */
   known?: boolean;
 }) {
   const one = verdict.rightAnswers.length === 1;
   const { rule } = verdict;
   if (verdict.reason) return <Banner tone="hint" className={noticeClass} title={verdict.reason} />;
+  if (verdict.spoken) return <SpokenVerdict verdict={verdict} script={script} />;
+  if (verdict.sample !== undefined) {
+    const shown = Boolean(sent?.showAnswer);
+    return <ReplyVerdict verdict={verdict} script={script} shown={shown} known={known} />;
+  }
   if (verdict.correct)
     return (
       <Banner tone="right" className={noticeClass} title="Верно, запомнили">

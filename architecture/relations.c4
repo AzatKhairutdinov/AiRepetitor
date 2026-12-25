@@ -59,6 +59,7 @@ model {
   learnerApp.workouts -> learnerApp.textbook 'берёт правила Учебника'
   learnerApp.workouts -> deepinfra.tutorModel 'пишет упражнения по правилам и предложения для слов, оценивает написанные ответы'
   learnerApp.workouts -> deepinfra.methodologistModel 'проверяет упражнения и предложения'
+  learnerApp.workouts -> deepinfra.speechModel 'распознаёт речь в заданиях с голосом'
   learnerApp.workouts -> teamConsole.playbook 'берёт инструкции'
 
   // Жизненный цикл данных

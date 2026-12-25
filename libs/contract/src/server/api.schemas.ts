@@ -21,7 +21,8 @@ export interface AnswerRequest {
   isTrue?: boolean;
   /**
      * What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
-     * «Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение».
+     * «Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение», the reply
+     * of «Ответьте собеседнику».
      * @maxLength 1000
      */
   text?: string;
@@ -34,6 +35,11 @@ export interface AnswerRequest {
   wrongWord?: number;
   /** The Learner pressed «Показать ответ». The task counts as a mistake. */
   showAnswer?: boolean;
+  /**
+     * «Повторите вслух» and «Ответьте собеседнику»: check the text that `hearTask` gave last, in place
+     * of `text`.
+     */
+  checkHeard?: boolean;
   /**
      * Seconds the session screen was visible from the start of the session.
      * @minimum 0
@@ -51,6 +57,14 @@ export interface RightAnswer {
   translation: string;
   /** «Выберите картинку»: the id of the right picture. */
   picture?: string;
+}
+
+/**
+ * One word of the phrase of «Повторите вслух», and whether the heard text has it.
+ */
+export interface SpokenWord {
+  word: TargetText;
+  found: boolean;
 }
 
 /**
@@ -78,9 +92,11 @@ export interface AnswerVerdict {
      * The words of the task with their right translations; for «Собери предложение», the sentence. For
      * «Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for
      * «Разложи по группам», each word with its group as the translation. Empty when nothing checked the
-     * answer.
+     * answer, and for «Повторите вслух», which has `spoken`.
      */
   rightAnswers: RightAnswer[];
+  /** «Повторите вслух»: each word of the phrase, in order. */
+  spoken?: SpokenWord[];
   /**
      * «Измени предложение»: the answer is right and was only a part of the sentence in
      * `rightAnswers`.
@@ -91,6 +107,7 @@ export interface AnswerVerdict {
      * counts: no mistake, no level, no date.
      */
   reason?: string;
+  sample?: TargetText;
   /** The rule of the task; absent for a task about words. */
   rule?: TaskRule;
   /** Why the answer is wrong. */
@@ -753,6 +770,19 @@ export interface Health {
 }
 
 /**
+ * What the app heard in a recording of «Повторите вслух» or of a reply.
+ */
+export interface Heard {
+  /** Serbian is in Latin script. Empty when the app heard nothing: then nothing counts. */
+  text: string;
+  /**
+     * Why the session uses no more voice: the speech recognition failed, or the session has no money
+     * left for it. Nothing counts.
+     */
+  voiceOff?: string;
+}
+
+/**
  * «Подсказка» for one task.
  */
 export interface Hint {
@@ -795,8 +825,8 @@ export interface LettersTask {
 
 /**
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
- * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is
- * recorded under one of these.
+ * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
+ * judgeAnswer, judgeReply, recognizeSpeech). Every call is recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -828,6 +858,10 @@ export const ModelStep = {
   writeSentences: 'writeSentences',
   reviewSentences: 'reviewSentences',
   judgeAnswer: 'judgeAnswer',
+  writeReplies: 'writeReplies',
+  reviewReplies: 'reviewReplies',
+  judgeReply: 'judgeReply',
+  recognizeSpeech: 'recognizeSpeech',
   describeWords: 'describeWords',
   reviewDescriptions: 'reviewDescriptions',
   describePictures: 'describePictures',
@@ -1103,7 +1137,43 @@ export interface SortTask {
   words: TargetText[];
 }
 
-export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | PictureTask | LettersTask | GapTask | SentenceTask | WriteTask | FormTask | SortTask | FindErrorTask | ChangeTask;
+export type ReplyTaskKind = typeof ReplyTaskKind[keyof typeof ReplyTaskKind];
+
+
+export const ReplyTaskKind = {
+  reply: 'reply',
+} as const;
+
+/**
+ * «Ответьте собеседнику»: a short question; the Learner writes or says a reply.
+ */
+export interface ReplyTask {
+  /** The word the task is about, for «Уже знаю». A task about a rule has none. */
+  wordId?: string;
+  kind: ReplyTaskKind;
+  number: number;
+  question: TargetText;
+}
+
+export type SpeakTaskKind = typeof SpeakTaskKind[keyof typeof SpeakTaskKind];
+
+
+export const SpeakTaskKind = {
+  speak: 'speak',
+} as const;
+
+/**
+ * «Повторите вслух»: a word or a lesson example that the Learner says.
+ */
+export interface SpeakTask {
+  /** The word the task is about, for «Уже знаю». A task about a rule has none. */
+  wordId?: string;
+  kind: SpeakTaskKind;
+  number: number;
+  phrase: TargetText;
+}
+
+export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | PictureTask | LettersTask | GapTask | SentenceTask | WriteTask | FormTask | SortTask | FindErrorTask | ChangeTask | ReplyTask | SpeakTask;
 
 export interface NextTask {
   /** The task to do now; absent when the session has ended. */
@@ -1121,6 +1191,12 @@ export interface NextTaskRequest {
      * answer makes way for another one and counts for nothing.
      */
   skipPictures?: boolean;
+  /**
+     * The Learner cannot speak now, or the browser cannot record: the session gives no more
+     * «Повторите вслух». Such a task with no answer makes way for a word task and counts for nothing.
+     * A reply with no answer stays, and the Learner writes it.
+     */
+  noVoice?: boolean;
 }
 
 export interface NotFoundError {
@@ -1622,5 +1698,12 @@ export interface WorkoutResult {
 
 export type MaterialsDeleteMaterialParams = {
   stopProcessing?: boolean;
+};
+
+export type TrainerHearTaskBody = {
+  /** The number of the task, in digits: a form field is a text. */
+  number: string;
+  /** At most 1 MB. */
+  recording: Blob | File;
 };
 

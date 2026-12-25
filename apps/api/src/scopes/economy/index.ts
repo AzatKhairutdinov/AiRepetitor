@@ -4,9 +4,11 @@ export {
   learnerStepCostMicroUsd,
   listCosts,
   recordCall,
+  reserveAudioCall,
   reserveSessionCall,
   sessionMoneyLeft,
   sessionPays,
+  settleAudioCall,
   settleSessionCall,
   tokensWithin,
 } from "./costs.ts";

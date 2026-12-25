@@ -1,6 +1,7 @@
 // The judgement of a written answer by the model. Code checks each answer first (workouts.ts); the
 // model is asked only about a text that code refuses, because a right answer can be worded in another
-// way. The session pays for the call within its cost limit.
+// way. A reply of «Ответьте собеседнику» has no right wording, so the model judges each one, by its
+// meaning only. The session pays for each call within its cost limit.
 import { z } from "zod";
 import type { LanguageCode } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import type { Env } from "../../shared/env.ts";
@@ -22,16 +23,29 @@ const REQUEST_ROOM = 3_000;
 
 const judged = structured("AnswerJudgement", z.object({ right: z.boolean() }));
 
-async function instructions(env: Env, language: string): Promise<string> {
+/** The instructions of each kind of judgement. */
+const INSTRUCTIONS = {
+  judgeAnswer: "content/tutor/answer.md",
+  judgeReply: "content/tutor/reply.md",
+} as const;
+
+type Judging = keyof typeof INSTRUCTIONS;
+
+async function instructions(env: Env, step: Judging, language: string): Promise<string> {
   const p = await loadPlaybook(env, await currentEdition(env));
-  return fill(p.file("content/tutor/answer.md"), languageName(language as LanguageCode));
+  return fill(p.file(INSTRUCTIONS[step]), languageName(language as LanguageCode));
 }
 
 /** Whether the limit of the session still pays for the judgement of one answer. */
-export async function sessionCanJudge(env: Env, workoutId: string, language: string) {
-  const system = await instructions(env, language);
+export async function sessionCanJudge(
+  env: Env,
+  workoutId: string,
+  language: string,
+  step: Judging = "judgeAnswer",
+) {
+  const system = await instructions(env, step, language);
   return sessionPays(env, workoutId, {
-    step: "judgeAnswer",
+    step,
     model: tutorModel(env).model,
     inputTokens: system.length + REQUEST_ROOM,
     maxTokens: JUDGE_MAX_TOKENS,
@@ -66,26 +80,28 @@ function request({ task, shown, accept = [] }: BuiltTask, text: string, language
 }
 
 /**
- * Whether the model calls the answer right. "atLimit" when the session cannot pay for the call, so
- * the check of code stands. "noReply" when the model gave no answer that can be read.
+ * What the model says about one answer. "atLimit" when the session cannot pay for the call.
+ * "noReply" when the model gave no answer that can be read.
  */
-export async function judgeAnswer(
+type Judgement = "right" | "wrong" | "atLimit" | "noReply";
+
+async function judge(
   env: Env,
+  step: Judging,
   workoutId: string,
   language: string,
-  task: BuiltTask,
-  text: string,
-): Promise<"right" | "wrong" | "atLimit" | "noReply"> {
-  const system = await instructions(env, language);
+  user: string,
+): Promise<Judgement> {
+  const system = await instructions(env, step, language);
   try {
     const answer = await ask(
       env,
       tutorModel(env),
       { workoutId, maxTokens: JUDGE_MAX_TOKENS },
-      "judgeAnswer",
+      step,
       [
         { role: "system", content: system },
-        { role: "user", content: request(task, text, language) },
+        { role: "user", content: user },
       ],
       { json: judged.responseFormat(), temperature: 0, timeoutMs: JUDGE_TIMEOUT_MS },
     );
@@ -98,3 +114,33 @@ export async function judgeAnswer(
     return "noReply";
   }
 }
+
+/** Whether the model calls a written answer right. At "atLimit" the check of code stands. */
+export const judgeAnswer = (
+  env: Env,
+  workoutId: string,
+  language: string,
+  task: BuiltTask,
+  text: string,
+) => judge(env, "judgeAnswer", workoutId, language, request(task, text, language));
+
+/** Whether a reply fits its question: "right" when it does. Nothing but the model can tell. */
+export const judgeReply = (
+  env: Env,
+  workoutId: string,
+  language: string,
+  { task, reply }: BuiltTask,
+  text: string,
+) =>
+  judge(
+    env,
+    "judgeReply",
+    workoutId,
+    language,
+    [
+      `Вопрос: ${task.kind === "reply" ? task.question : ""}`,
+      `Образец ответа: ${reply!.sample}`,
+      // Quoted, as in `request`.
+      `Ответ Ученика: ${JSON.stringify(text)}`,
+    ].join("\n"),
+  );

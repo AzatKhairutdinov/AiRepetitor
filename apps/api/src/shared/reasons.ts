@@ -84,5 +84,16 @@ export const TRAINER_NO_RULE_TASKS =
 /** The answer came for a task that is not the current one, e.g. from another tab. */
 export const TASK_CHANGED = "Это задание уже сменилось.";
 
+/** The speech recognition did not answer: the session uses no more voice. */
+export const TRAINER_NO_SPEECH =
+  "Распознавание речи сейчас не работает. Ошибка не засчитана. Дальше будут задания с текстом.";
+
+/** The limit of the session pays for no more speech recognition. */
+export const TRAINER_NO_SPEECH_MONEY =
+  "Задания с голосом в этом занятии закончились. Дальше будут задания с текстом.";
+
+/** The recording is larger than 30 seconds of sound can be. */
+export const TRAINER_LONG_RECORDING = "Запись слишком длинная. Скажите короче.";
+
 /** The model did not answer, and code alone cannot say that the answer is wrong. */
 export const TRAINER_NO_JUDGEMENT = "Проверка ответа сейчас не работает. Ошибка не засчитана.";

@@ -35,8 +35,10 @@ export function costMicroUsd(model: string, inputTokens: number, outputTokens: n
   return Math.round(price.input * inputTokens + price.output * outputTokens);
 }
 
+export const minutePrice = (model: string) => MINUTE_PRICES[model];
+
 /** Cost of minutes of transcribed audio in millionths of a dollar. Unknown models cost 0 and are logged. */
-function audioCostMicroUsd(model: string, minutes: number): number {
+export function audioCostMicroUsd(model: string, minutes: number): number {
   const price = MINUTE_PRICES[model];
   if (price === undefined) {
     console.warn("No minute price for model", model);

@@ -146,7 +146,7 @@ const ruleText = (r: TextbookRule, number: number) =>
     ...exceptionLines(r.exceptions),
   ].join("\n");
 
-const rulesBlock = (rules: readonly TextbookRule[]) =>
+export const rulesBlock = (rules: readonly TextbookRule[]) =>
   `Пункты Учебника:\n\n${rules.map((r, i) => ruleText(r, i + 1)).join("\n\n")}`;
 
 /** A written task with the number of its rule in the request. */

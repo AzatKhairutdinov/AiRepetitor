@@ -267,6 +267,13 @@
       "when": 1798189013459,
       "tag": "0037_cheerful_red_hulk",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1798197376253,
+      "tag": "0038_nebulous_penance",
+      "breakpoints": true
     }
   ]
 }

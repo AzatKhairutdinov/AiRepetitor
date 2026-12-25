@@ -65,8 +65,9 @@ model {
     }
     speechModel = externalModule 'whisper-large-v3-turbo' {
       #vendor
-      description 'Расшифровывает речь из аудио и видео.'
+      description 'Расшифровывает речь из аудио и видео уроков и фразы Ученика в «Тренажёре».'
       link ../apps/worker/src/asr.rs 'Расшифровка речи'
+      link ../apps/api/src/shared/models/speech.ts 'Распознавание фраз в Тренажёре'
       link ../docs/adr/0003-processing-worker.md 'ADR 0003: Worker'
       link ../docs/research/code-switching-asr.md 'Исследование: речь на двух языках'
     }

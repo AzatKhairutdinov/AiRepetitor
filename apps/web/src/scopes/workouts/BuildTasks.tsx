@@ -1,6 +1,6 @@
 // The tasks where the Learner builds or writes the word: «Слово из букв», «Пропуск в предложении»,
-// «Собери предложение» and «Напиши слово». «Впиши форму» and «Измени предложение» of RuleTasks.tsx use
-// the same field.
+// «Собери предложение» and «Напиши слово»; and «Ответьте собеседнику», where the Learner writes or
+// says a reply. «Впиши форму» and «Измени предложение» of RuleTasks.tsx use the same field.
 import { useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
@@ -8,10 +8,12 @@ import { Text } from "@/components/ui/text.tsx";
 import type {
   GapTask,
   LettersTask,
+  ReplyTask,
   SentenceTask,
   WriteTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Actions, Option, Stage, type TaskProps, chosenClass } from "./task.tsx";
+import { Heard, Quiet, type Speaking, Voice } from "./Voice.tsx";
 
 /** The quiet line of a task: what the Learner builds or writes in the learned language. */
 export function Meaning({ text }: { text: string }) {
@@ -161,54 +163,97 @@ export function Typed({
   onAnswer,
   hint,
   help,
+  speaking,
 }: Pick<TaskProps, "sent" | "verdict" | "onAnswer" | "hint" | "help"> & {
   children: React.ReactNode;
   /** A quiet line under the field: what to write. It goes away with the answer. */
   note?: string;
+  /** The voice of a task that the Learner can also say. */
+  speaking?: Speaking;
 }) {
   const [text, setText] = useState("");
   const locked = sent !== undefined;
+  const typed = Boolean(text.trim());
+  // Typed text takes the place of the heard one, so the screen shows what «Проверить» checks.
+  const heard = speaking && !speaking.quiet && !typed ? speaking.heard : undefined;
+  const said = Boolean(sent?.checkHeard);
   return (
     <form
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!locked && text.trim()) onAnswer({ text });
+        // A recording on its way brings the text to check.
+        if (locked || speaking?.sending) return;
+        if (typed) onAnswer({ text });
+        else if (heard) onAnswer({ checkHeard: true });
       }}
     >
       <Stage>
         {children}
-        <div className="flex flex-col gap-2">
-          <Input
-            variant="answer"
-            // An answer that nothing checked is not struck through as a wrong one.
-            className={verdict && !verdict.correct && !verdict.reason ? "line-through" : undefined}
-            aria-label="Ваш ответ"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            readOnly={locked}
-            maxLength={1000}
-            // The phone does not change the word that the Learner writes.
-            autoCapitalize="none"
-            autoCorrect="off"
-            autoComplete="off"
-            spellCheck={false}
+        {said && heard && <Heard text={heard} />}
+        {/* The reason why voice went off stays on the task where it did. */}
+        {speaking && !locked && (!speaking.quiet || speaking.off !== undefined) && (
+          <Voice
+            speaking={{
+              ...speaking,
+              heard,
+              // A new recording takes the place of the typed text too.
+              onStart: () => {
+                setText("");
+                speaking.onStart();
+              },
+            }}
           />
-          {note && !locked && (
-            <Text variant="caption" className="text-center">
-              {note}
-            </Text>
-          )}
-        </div>
+        )}
+        {/* A said answer is the heard text above: the empty field goes. */}
+        {!said && (
+          <div className="flex flex-col gap-2">
+            <Input
+              variant="answer"
+              // An answer that nothing checked is not struck through as a wrong one.
+              className={
+                verdict && !verdict.correct && !verdict.reason ? "line-through" : undefined
+              }
+              aria-label="Ваш ответ"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              readOnly={locked}
+              maxLength={1000}
+              // The phone does not change the word that the Learner writes.
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {note && !locked && (
+              <Text variant="caption" className="text-center">
+                {note}
+              </Text>
+            )}
+          </div>
+        )}
       </Stage>
       {!locked && (
-        <Actions hint={hint} help={help}>
-          <Button type="submit" size="xl" disabled={!text.trim()}>
-            Проверить
-          </Button>
-        </Actions>
+        <>
+          <Actions hint={hint} help={help}>
+            <Button type="submit" size="xl" disabled={speaking?.sending || !(typed || heard)}>
+              Проверить
+            </Button>
+          </Actions>
+          {speaking && !speaking.quiet && <Quiet speaking={speaking} />}
+        </>
       )}
     </form>
+  );
+}
+
+export function Reply({ task, script, ...props }: TaskProps<ReplyTask> & { speaking: Speaking }) {
+  return (
+    <Typed {...props}>
+      <Text variant="question" className="text-center wrap-break-word">
+        {script(task.question)}
+      </Text>
+    </Typed>
   );
 }
 

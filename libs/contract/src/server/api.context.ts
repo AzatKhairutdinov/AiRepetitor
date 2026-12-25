@@ -20,7 +20,8 @@ AnswerRequest,
   SaveStandardsRequest,
   SetDictionaryWordKnownRequest,
   SignUploadRequest,
-  StartWorkoutRequest
+  StartWorkoutRequest,
+  TrainerHearTaskBody
 } from './api.schemas.ts';
 
 export type HealthContext<E extends Env = any> = Context<E, '/health'>
@@ -137,6 +138,13 @@ export type TrainerAnswerTaskContext<E extends Env = any> = Context<E, '/profile
  profileId: string,
     workoutId: string,
  },json: AnswerRequest, } }>
+export type TrainerHearTaskContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/workouts/:workoutId/heard', { in: { param: {
+ profileId: string,
+    workoutId: string,
+ },form: TrainerHearTaskBody, }, out: { param: {
+ profileId: string,
+    workoutId: string,
+ },form: TrainerHearTaskBody, } }>
 export type TrainerGetHintContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/workouts/:workoutId/hint', { in: { param: {
  profileId: string,
     workoutId: string,

@@ -33,6 +33,7 @@ import { trainerGetStartHandlers } from '../../../../apps/api/src/handlers/train
 import { trainerStartWorkoutHandlers } from '../../../../apps/api/src/handlers/trainerStartWorkout';
 import { trainerGetResultHandlers } from '../../../../apps/api/src/handlers/trainerGetResult';
 import { trainerAnswerTaskHandlers } from '../../../../apps/api/src/handlers/trainerAnswerTask';
+import { trainerHearTaskHandlers } from '../../../../apps/api/src/handlers/trainerHearTask';
 import { trainerGetHintHandlers } from '../../../../apps/api/src/handlers/trainerGetHint';
 import { trainerNextTaskHandlers } from '../../../../apps/api/src/handlers/trainerNextTask';
 import { trainerPrepareRulesHandlers } from '../../../../apps/api/src/handlers/trainerPrepareRules';
@@ -180,6 +181,13 @@ const app = new Hono()
  */
 
   .post('/profiles/:profileId/trainer/workouts/:workoutId/answer', ...trainerAnswerTaskHandlers)
+
+/**
+ * Turns a recording of the current task, «Повторите вслух» or «Ответьте собеседнику», into text,
+ * and keeps the text with the task for its check. The recording is not stored.
+ */
+
+  .post('/profiles/:profileId/trainer/workouts/:workoutId/heard', ...trainerHearTaskHandlers)
 
 /**
  * The hint of the current task. A right answer after it keeps the level of the word.

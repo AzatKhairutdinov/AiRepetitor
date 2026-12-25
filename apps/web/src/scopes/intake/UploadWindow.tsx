@@ -13,7 +13,7 @@ import {
 import { Field, FieldError, FieldLabel } from "@/components/ui/field.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Progress } from "@/components/ui/progress.tsx";
-import type { VoiceState } from "./recorder.ts";
+import type { WindowVoice } from "./reasons.ts";
 
 export interface Picked {
   id: string;
@@ -36,7 +36,7 @@ export type Phase =
 
 /** What a phone or a tablet offers besides the files: the camera always, the voice when the device can record. */
 export interface Capture {
-  voice: VoiceState | null;
+  voice: WindowVoice | null;
 }
 
 const dropZoneClass =
@@ -239,7 +239,7 @@ export function UploadWindow(props: Props) {
 }
 
 interface VoiceProps {
-  voice: VoiceState;
+  voice: WindowVoice;
   locked: boolean;
   onStart: () => void;
   onStop: () => void;

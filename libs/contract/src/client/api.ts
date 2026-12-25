@@ -21,6 +21,7 @@ import type {
   FlowList,
   ForbiddenError,
   Health,
+  Heard,
   Hint,
   HintRequest,
   LanguageList,
@@ -48,6 +49,7 @@ import type {
   Textbook,
   TextbookEdit,
   TextbookEntryIds,
+  TrainerHearTaskBody,
   TrainerStart,
   UnauthorizedError,
   UpgradeRequiredError,
@@ -1417,6 +1419,78 @@ export const trainerAnswerTask = async (profileId: string,
 
   const data: trainerAnswerTaskResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as trainerAnswerTaskResponse
+}
+
+
+
+export type trainerHearTaskResponse200 = {
+  data: Heard
+  status: 200
+}
+
+export type trainerHearTaskResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type trainerHearTaskResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerHearTaskResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerHearTaskResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type trainerHearTaskResponseSuccess = (trainerHearTaskResponse200) & {
+  headers: Headers;
+};
+export type trainerHearTaskResponseError = (trainerHearTaskResponse400 | trainerHearTaskResponse401 | trainerHearTaskResponse404 | trainerHearTaskResponse409) & {
+  headers: Headers;
+};
+
+export type trainerHearTaskResponse = (trainerHearTaskResponseSuccess | trainerHearTaskResponseError)
+
+export const getTrainerHearTaskUrl = (profileId: string,
+    workoutId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer/workouts/${workoutId}/heard`
+}
+
+/**
+ * Turns a recording of the current task, «Повторите вслух» or «Ответьте собеседнику», into text,
+ * and keeps the text with the task for its check. The recording is not stored.
+ */
+export const trainerHearTask = async (profileId: string,
+    workoutId: string,
+    trainerHearTaskBody: TrainerHearTaskBody, options?: RequestInit): Promise<trainerHearTaskResponse> => {
+    const formData = new FormData();
+formData.append(`number`, trainerHearTaskBody.number);
+formData.append(`recording`, trainerHearTaskBody.recording);
+
+  const res = await fetch(getTrainerHearTaskUrl(profileId,workoutId),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerHearTaskResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerHearTaskResponse
 }
 
 
