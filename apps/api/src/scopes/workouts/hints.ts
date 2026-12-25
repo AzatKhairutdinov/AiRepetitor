@@ -124,7 +124,7 @@ function wordHint(
   sentences: readonly Sentence[],
   help: ReadonlyMap<string, WordHelp>,
 ): Note[] {
-  const { description, link } = help.get(word.id) ?? {};
+  const { link } = help.get(word.id) ?? {};
   if (task.kind === "pairs") {
     // Any of the words can be the hard one, so the line does not name the word it describes.
     const [first] = wordIds.flatMap((id) => help.get(id)?.description ?? []);
