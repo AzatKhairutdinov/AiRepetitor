@@ -56,6 +56,37 @@ describe("editReviewMessages", () => {
     expect(again).toContain("Старый конспект.");
     expect(messages([])[1]?.content).not.toContain("Старый конспект.");
   });
+
+  it("shows the Entries of a lesson made again and the one it drops", () => {
+    const view = buildView({
+      topics: [{ id: "t", profileId: "p", section: "grammar", title: "Времена", position: 0 }],
+      entries: [
+        {
+          id: "e",
+          topicId: "t",
+          title: "Окончания",
+          rule: JSON.stringify(["Старое правило."]),
+          tableJson: null,
+          viewJson: null,
+          exceptions: null,
+          examples: "[]",
+          position: 0,
+        },
+      ],
+      angles: [],
+      links: [],
+      sources: [{ entryId: "e", materialId: "m1" }],
+    });
+    const input = {
+      ...reviewInput([], null),
+      view,
+      edit: { ...edit, dropEntries: [{ entry: "E1" }] },
+    };
+    const user = editReviewMessages({ ...input, redo: true })[1]?.content;
+    expect(user).toContain("# Урок делают заново: его Пункты");
+    expect(user).toContain("## Урок больше не даёт Пункт «Окончания»");
+    expect(user).toContain("Старое правило.");
+  });
 });
 
 describe("readReview with the edit kinds", () => {
