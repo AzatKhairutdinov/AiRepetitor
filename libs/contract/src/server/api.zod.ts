@@ -614,7 +614,7 @@ export const TrainerAnswerTaskBody = zod.object({
   "groups": zod.array(zod.string()).optional().describe('«Разложи по группам»: the group the Learner gave each word, in the order of the words.'),
   "wrongWord": zod.int().min(trainerAnswerTaskBodyWrongWordMin).optional().describe('«Найди ошибку»: the place of the word the Learner chose, from 0.'),
   "showAnswer": zod.boolean().optional().describe('The Learner pressed «Показать ответ». The task counts as a mistake.'),
-  "checkHeard": zod.boolean().optional().describe('«Повторите вслух»: check the text that `hearTask` gave last.'),
+  "checkHeard": zod.boolean().optional().describe('«Повторите вслух» and «Ответьте собеседнику»: check the text that `hearTask` gave last, in place\nof `text`.'),
   "activeSeconds": zod.int().min(trainerAnswerTaskBodyActiveSecondsMin).describe('Seconds the session screen was visible from the start of the session.')
 }).describe('The answer to one task: the field that fits its kind.')
 
@@ -658,8 +658,8 @@ export const TrainerHearTaskBody = zod.object({
 
 export const TrainerHearTaskResponse = zod.object({
   "text": zod.string().describe('Serbian is in Latin script. Empty when the app heard nothing: then nothing counts.'),
-  "voiceOff": zod.string().optional().describe('Why the session gives no more voice tasks: the speech recognition failed, or the session has no\nmoney left for it. Nothing counts.')
-}).describe('What the app heard in a recording of «Повторите вслух».')
+  "voiceOff": zod.string().optional().describe('Why the session uses no more voice: the speech recognition failed, or the session has no money\nleft for it. Nothing counts.')
+}).describe('What the app heard in a recording of «Повторите вслух» or of a reply.')
 
 
 export const TrainerGetHintParams = zod.object({
@@ -692,7 +692,7 @@ export const trainerNextTaskBodyActiveSecondsMin = 0;
 export const TrainerNextTaskBody = zod.object({
   "activeSeconds": zod.int().min(trainerNextTaskBodyActiveSecondsMin).describe('Seconds the session screen was visible from the start of the session.'),
   "skipPictures": zod.boolean().optional().describe('A picture did not load in this session: it gets no more «Выберите картинку». Such a task with no\nanswer makes way for another one and counts for nothing.'),
-  "noVoice": zod.boolean().optional().describe('The Learner cannot speak now, or the browser cannot record: the session gives no more\n«Повторите вслух». Such a task with no answer makes way for a word task and counts for nothing.')
+  "noVoice": zod.boolean().optional().describe('The Learner cannot speak now, or the browser cannot record: the session gives no more\n«Повторите вслух». Such a task with no answer makes way for a word task and counts for nothing.\nA reply with no answer stays, and the Learner writes it.')
 })
 
 export const TrainerNextTaskResponse = zod.object({
@@ -770,7 +770,7 @@ export const TrainerNextTaskResponse = zod.object({
   "kind": zod.enum(['reply']),
   "number": zod.int(),
   "question": zod.string().describe('TargetText: text in the target language')
-}).describe('«Ответьте собеседнику»: a short question; the Learner writes a reply.'),zod.object({
+}).describe('«Ответьте собеседнику»: a short question; the Learner writes or says a reply.'),zod.object({
   "wordId": zod.string().optional().describe('The word the task is about, for «Уже знаю». A task about a rule has none.'),
   "kind": zod.enum(['speak']),
   "number": zod.int(),

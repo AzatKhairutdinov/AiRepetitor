@@ -3084,8 +3084,8 @@ export const getTrainerHearTaskUrl = (profileId: string,
 }
 
 /**
- * Turns a recording of the current «Повторите вслух» task into text, and keeps the text with the
- * task for its check. The recording is not stored.
+ * Turns a recording of the current task, «Повторите вслух» or «Ответьте собеседнику», into text,
+ * and keeps the text with the task for its check. The recording is not stored.
  */
 export const trainerHearTask = async (profileId: string,
     workoutId: string,
@@ -3149,8 +3149,8 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type TrainerHearTaskMutationVariables = {profileId: string;workoutId: string;data: TrainerHearTaskBody}
 
     /**
- * Turns a recording of the current «Повторите вслух» task into text, and keeps the text with the
- * task for its check. The recording is not stored.
+ * Turns a recording of the current task, «Повторите вслух» or «Ответьте собеседнику», into text,
+ * and keeps the text with the task for its check. The recording is not stored.
  */
 export const useTrainerHearTask = <TError = BadRequestError | UnauthorizedError | NotFoundError | ConflictError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerHearTask>>, TError,TrainerHearTaskMutationVariables, TContext>, fetch?: RequestInit}

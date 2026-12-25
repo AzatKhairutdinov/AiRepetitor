@@ -1,7 +1,7 @@
 // One task of a session and the check of its answer. «Выбор перевода», «Найди пары», «Верно или нет»
 // and «Выберите картинку» are here, the tasks where the Learner builds or writes the word and
 // «Ответьте собеседнику» are in BuildTasks.tsx, «Повторите вслух» is in SpeakTask.tsx and the tasks
-// about rules are in RuleTasks.tsx.
+// about rules are in RuleTasks.tsx. Voice.tsx records for the two tasks that the Learner can say.
 import { useState } from "react";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
@@ -19,7 +19,7 @@ import type {
 import { Gap, Letters, Reply, Sentence, Write } from "./BuildTasks.tsx";
 import { type Pairing, type Side, tapPair } from "./pairs.ts";
 import { Change, Corrected, FindError, Form, Sort } from "./RuleTasks.tsx";
-import { Speak, type Speaking } from "./SpeakTask.tsx";
+import { Speak } from "./SpeakTask.tsx";
 import {
   Actions,
   type Answer,
@@ -30,6 +30,7 @@ import {
   type TaskProps,
   whenBack,
 } from "./task.tsx";
+import type { Speaking } from "./Voice.tsx";
 
 const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
   choice: "Выберите перевод",
@@ -219,7 +220,7 @@ export function TaskView({
       {task.kind === "sort" && <Sort {...props} task={task} />}
       {task.kind === "error" && <FindError {...props} task={task} />}
       {task.kind === "change" && <Change {...props} task={task} />}
-      {task.kind === "reply" && <Reply {...props} task={task} />}
+      {task.kind === "reply" && <Reply {...props} task={task} speaking={speaking} />}
       {task.kind === "speak" && <Speak {...props} task={task} speaking={speaking} />}
       {/* The other tasks put these rows beside their «Проверить». */}
       {["choice", "trueFalse", "pairs", "picture", "gap", "sort", "error"].includes(task.kind) &&

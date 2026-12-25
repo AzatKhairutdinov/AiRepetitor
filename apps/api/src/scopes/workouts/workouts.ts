@@ -6,7 +6,8 @@
 // the sentence in «Измени предложение» can be right too, and code decides most parts (parts.ts).
 // Every third task of the word steps is «Ответьте собеседнику» or «Повторите вслух», in turns: the
 // model judges each reply to a question of replies.ts, by its meaning, and code compares the heard
-// text with the phrase to say (spoken.ts). «Повторите вслух» changes no level. A right answer moves a word one level up: it is
+// text with the phrase to say (spoken.ts). A reply can be written or said; a said one is judged by
+// the heard text. «Повторите вслух» changes no level. A right answer moves a word one level up: it is
 // recognised, then built from parts, then written. A word or a rule with a mistake comes again at
 // the end of the session; progress.ts says when it comes back. A word with no other task gets new
 // sentences from sentences.ts. A hint leads by the texts that wordHelp.ts wrote ahead. A 60-minute
@@ -162,7 +163,7 @@ type LastTask = BuiltTask & {
   sentencesAsked?: Record<string, number>;
   /** The word of each «Повторите вслух» task the session gave so far. */
   spoken?: string[];
-  /** «Повторите вслух»: what the app heard in the last recording of this task. */
+  /** What the app heard in the last recording of this task: a phrase to say or a reply. */
   heard?: string;
 };
 
@@ -840,9 +841,9 @@ const notRepeated = (last: LastTask): LastTask =>
  * then there is no task. So the Learner always finishes the current task. But a picture task whose
  * picture did not load, which `skipPictures` says, or a task about a word now marked «Знаю» makes
  * way for another one and counts for nothing. `noVoice` turns voice off for the rest of the session:
- * a «Повторите вслух» task on the screen makes way for a usual word task. Null when the session is not this Learner's. When a
- * word of the new task has no other one, `later` gets the writing of new sentences, so the Learner
- * does not wait for it.
+ * a «Повторите вслух» task on the screen makes way for a usual word task, and a reply stays, to be
+ * written. Null when the session is not this Learner's. When a word of the new task has no other one,
+ * `later` gets the writing of new sentences, so the Learner does not wait for it.
  */
 export async function nextTask(
   env: Env,
@@ -967,9 +968,9 @@ export async function getHint(
 const MOST_AUDIO_BYTES = 1_000_000;
 
 /**
- * Hears one recording of «Повторите вслух» and keeps the text for the check: a new recording takes
- * the place of the one before and counts no mistake. A session that cannot use voice gets the reason
- * and no more tasks with voice. "stale" when the session is at another task or voice is off.
+ * Hears one recording of «Повторите вслух» or of a reply and keeps the text for the check: a new
+ * recording takes the place of the one before and counts no mistake. A session that cannot use voice
+ * gets the reason and no more voice. "stale" when the session is at another task or voice is off.
  */
 export async function hearTask(
   env: Env,
@@ -985,8 +986,8 @@ export async function hearTask(
   if (audio.size > MOST_AUDIO_BYTES) return "tooLong";
   const waiting = (task: string | null) => {
     const last = task ? storedTask(task) : undefined;
-    const same = last?.task.kind === "speak" && last.task.number === number && !last.verdict;
-    return same ? last : undefined;
+    if (last?.task.number !== number || last.verdict) return undefined;
+    return last.task.kind === "speak" || last.task.kind === "reply" ? last : undefined;
   };
   if (row.voiceOff || !waiting(row.task)) return "stale";
   const hearing = await hearSpeech(env, row.id, audio, row.language);
@@ -1100,9 +1101,12 @@ export async function answerTask(
       results[0] = judgement === "right";
     }
   }
+  // A said reply is judged as a written one, by the text the app showed, never by one of the browser.
+  const reply = answer.checkHeard ? last.reply && last.heard : answer.text;
+  if (answer.checkHeard && !reply) return "stale";
   // A reply has no right wording, so code cannot check it: only the model can.
-  if (last.reply && !answer.showAnswer && answer.text?.trim()) {
-    const judgement = await judgeReply(env, row.id, row.language, last, answer.text);
+  if (last.reply && !answer.showAnswer && reply?.trim()) {
+    const judgement = await judgeReply(env, row.id, row.language, last, reply);
     if (judgement === "noReply" || judgement === "atLimit")
       return (
         (await leaveUnjudged(d, row, last, answer)) ??

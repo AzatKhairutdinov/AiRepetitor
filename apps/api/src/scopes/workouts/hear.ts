@@ -1,5 +1,6 @@
-// What the app hears in a recording of «Повторите вслух». The session pays for each call within its
-// cost limit. The sound goes to the recognition model only: nothing stores it or writes it to a log.
+// What the app hears in a recording of «Повторите вслух» or of a reply of «Ответьте собеседнику».
+// The session pays for each call within its cost limit. The sound goes to the recognition model only:
+// nothing stores it or writes it to a log.
 import type { Env } from "../../shared/env.ts";
 import { ModelUnavailable } from "../../shared/models/chat.ts";
 import { speechModel } from "../../shared/models/roles.ts";
@@ -10,7 +11,7 @@ import { reserveAudioCall, settleAudioCall } from "../economy/index.ts";
 /** The browser stops a recording here, so a call takes the cost of this length before it starts. */
 const LONGEST_SECONDS = 30;
 
-/** The heard text, or why the session gets no more tasks with voice. */
+/** The heard text, or why the session uses no more voice. */
 export type Hearing = { text: string } | { voiceOff: string };
 
 export async function hearSpeech(

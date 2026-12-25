@@ -770,6 +770,10 @@ describe("«Выберите картинку»", () => {
   });
 });
 
+/** What each request for a task said about voice. */
+const noVoice = (sent: ReturnType<typeof api>) =>
+  sent.filter((s) => s.call === "next").map((s) => s.body.noVoice);
+
 describe("«Повторите вслух»", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -780,8 +784,6 @@ describe("«Повторите вслух»", () => {
     await button("Стоп").click();
     await expect.element(page.getByText("Приложение услышало")).toBeVisible();
   };
-  const noVoice = (sent: ReturnType<typeof api>) =>
-    sent.filter((s) => s.call === "next").map((s) => s.body.noVoice);
 
   it("shows the heard text, records again, then checks it", async () => {
     microphone();
@@ -869,6 +871,123 @@ describe("«Повторите вслух»", () => {
     const sent = await session({ tasks: [CHOICE] });
     await expect.element(page.getByText("Выберите перевод")).toBeVisible();
     expect(noVoice(sent)).toEqual([true]);
+  });
+});
+
+describe("«Ответьте собеседнику» by voice", () => {
+  beforeEach(() => microphone());
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const record = async (name = "Говорить") => {
+    await button(name).click();
+    await button("Стоп").click();
+  };
+  const field = () => page.getByRole("textbox", { name: "Ваш ответ" });
+  const question = () => page.getByText(REPLY.question);
+  const heardTitle = () => page.getByText("Приложение услышало");
+  const NEXT = { ...CHOICE, number: 4 };
+
+  it("shows the heard text, records again, then checks what it showed", async () => {
+    const sent = await session({
+      tasks: [REPLY],
+      heard: [{ text: "en la mesa" }, { text: "en la cama" }],
+      verdicts: [FITS],
+    });
+    await record();
+    await expect.element(page.getByText("en la mesa")).toBeVisible();
+    await record("Сказать ещё раз");
+    await expect.element(page.getByText("en la cama")).toBeVisible();
+    await expect.element(page.getByText("en la mesa")).not.toBeInTheDocument();
+    expect(answers(sent)).toEqual([]);
+
+    await button("Проверить").click();
+    await expect.element(page.getByText("Ответ подходит")).toBeVisible();
+    await expect.element(page.getByText(SAMPLE)).toBeVisible();
+    await expect.element(page.getByText("en la cama")).toBeVisible();
+    await expect.element(field()).not.toBeInTheDocument();
+    expect(answers(sent)).toMatchObject([{ number: 3, checkHeard: true }]);
+    expect(answers(sent)[0]).not.toHaveProperty("text");
+  });
+
+  it("checks either the typed text or the heard one, whichever it shows", async () => {
+    const sent = await session({ tasks: [REPLY], verdicts: [FITS] });
+    await field().fill("En la mesa.");
+    await record();
+    await expect.element(field()).toHaveValue("");
+    await expect.element(heardTitle()).toBeVisible();
+    await field().fill("En la cama.");
+    await expect.element(heardTitle()).not.toBeInTheDocument();
+
+    await button("Проверить").click();
+    await expect.element(page.getByText("Ответ подходит")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 3, text: "En la cama." }]);
+    expect(answers(sent)[0]).not.toHaveProperty("checkHeard");
+  });
+
+  it("counts nothing and says so when it hears nothing", async () => {
+    const sent = await session({ tasks: [REPLY], heard: [{ text: "" }] });
+    await record();
+    await expect.element(page.getByText("Ничего не слышно. Скажите ещё раз.")).toBeVisible();
+    await expect.element(button("Проверить")).toBeDisabled();
+    expect(answers(sent)).toEqual([]);
+  });
+
+  it("keeps the question for typing after «Сейчас не могу говорить»", async () => {
+    const sent = await session({ tasks: [REPLY, NEXT], verdicts: [FITS] });
+    await button("Сейчас не могу говорить").click();
+    await expect.element(button("Говорить")).not.toBeInTheDocument();
+    await expect.element(question()).toBeVisible();
+
+    await field().fill("En la cama.");
+    await button("Проверить").click();
+    await button("Дальше").click();
+    await expect.element(page.getByText("Выберите перевод")).toBeVisible();
+    expect(noVoice(sent)).toEqual([undefined, true]);
+  });
+
+  it.each([
+    ["NotAllowedError", "Нет доступа к микрофону."],
+    ["NotFoundError", "Микрофон не найден."],
+  ])("keeps the question when the microphone gives %s", async (refusal, reason) => {
+    microphone(refusal);
+    await session({ tasks: [REPLY] });
+    await button("Говорить").click();
+    await expect.element(page.getByText(reason, { exact: false })).toBeVisible();
+    await expect.element(question()).toBeVisible();
+    await expect.element(field()).toBeVisible();
+    await expect.element(button("Говорить")).not.toBeInTheDocument();
+    await expect.element(button("Дальше")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    "Распознавание речи сейчас не работает. Ошибка не засчитана.",
+    "Задания с голосом в этом занятии закончились.",
+  ])("keeps the question and says why when voice goes off: %s", async (voiceOff) => {
+    const sent = await session({
+      tasks: [REPLY],
+      heard: [{ text: "", voiceOff }],
+      verdicts: [FITS],
+    });
+    await record();
+    await expect.element(page.getByText(voiceOff)).toBeVisible();
+    await expect.element(question()).toBeVisible();
+    await expect.element(button("Говорить")).not.toBeInTheDocument();
+    await expect.element(button("Дальше")).not.toBeInTheDocument();
+
+    await field().fill("En la cama.");
+    await button("Проверить").click();
+    await expect.element(page.getByText("Ответ подходит")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 3, text: "En la cama." }]);
+  });
+
+  it("shows no «Говорить» in a browser that cannot record", async () => {
+    vi.stubGlobal("MediaRecorder", undefined);
+    await session({ tasks: [REPLY] });
+    await expect.element(field()).toBeVisible();
+    await expect.element(button("Говорить")).not.toBeInTheDocument();
+    await expect.element(button("Сейчас не могу говорить")).not.toBeInTheDocument();
   });
 });
 

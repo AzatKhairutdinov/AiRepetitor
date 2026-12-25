@@ -35,7 +35,10 @@ export interface AnswerRequest {
   wrongWord?: number;
   /** The Learner pressed «Показать ответ». The task counts as a mistake. */
   showAnswer?: boolean;
-  /** «Повторите вслух»: check the text that `hearTask` gave last. */
+  /**
+     * «Повторите вслух» and «Ответьте собеседнику»: check the text that `hearTask` gave last, in place
+     * of `text`.
+     */
   checkHeard?: boolean;
   /**
      * Seconds the session screen was visible from the start of the session.
@@ -767,14 +770,14 @@ export interface Health {
 }
 
 /**
- * What the app heard in a recording of «Повторите вслух».
+ * What the app heard in a recording of «Повторите вслух» or of a reply.
  */
 export interface Heard {
   /** Serbian is in Latin script. Empty when the app heard nothing: then nothing counts. */
   text: string;
   /**
-     * Why the session gives no more voice tasks: the speech recognition failed, or the session has no
-     * money left for it. Nothing counts.
+     * Why the session uses no more voice: the speech recognition failed, or the session has no money
+     * left for it. Nothing counts.
      */
   voiceOff?: string;
 }
@@ -1142,7 +1145,7 @@ export const ReplyTaskKind = {
 } as const;
 
 /**
- * «Ответьте собеседнику»: a short question; the Learner writes a reply.
+ * «Ответьте собеседнику»: a short question; the Learner writes or says a reply.
  */
 export interface ReplyTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
@@ -1191,6 +1194,7 @@ export interface NextTaskRequest {
   /**
      * The Learner cannot speak now, or the browser cannot record: the session gives no more
      * «Повторите вслух». Such a task with no answer makes way for a word task and counts for nothing.
+     * A reply with no answer stays, and the Learner writes it.
      */
   noVoice?: boolean;
 }

@@ -1,6 +1,7 @@
 // A session of «Тренажёр»: one task at a time until the chosen time is over, then «Готово». A
 // session of 60 minutes offers one break in the middle. «Уже знаю» marks the word of a task. A
-// recording of «Повторите вслух» goes to the server, which keeps the heard text for the check.
+// recording of «Повторите вслух» or of a reply goes to the server, which keeps the heard text for the
+// check.
 import {
   useTrainerAnswerTask,
   useTrainerGetHint,
@@ -20,6 +21,7 @@ import { cn } from "@/lib/utils.ts";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
 import { blockDomId } from "@/shared/study/parts.tsx";
 import { latinToCyrillic } from "@airepetitor/formats/serbian";
+import { canRecord } from "@/shared/voice/recorder.ts";
 import type {
   AnswerVerdict,
   LanguageCode,
@@ -31,9 +33,9 @@ import { useKnownMark } from "../textbook/index.ts";
 import { breakDue, useSessionClock } from "./clock.ts";
 import { FAILED, Failure, NO_LINK, type Problem } from "./Failure.tsx";
 import { ResultScreen } from "./ResultView.tsx";
-import type { Speaking } from "./SpeakTask.tsx";
 import { type Answer, noticeClass, Notes } from "./task.tsx";
 import { TaskView, Verdict } from "./TaskView.tsx";
+import type { Speaking } from "./Voice.tsx";
 
 /** Sending a task request, a hint request or an answer twice does no harm, so a lost one is sent again. */
 export const SEND_AGAIN = { mutation: { retry: 2, networkMode: "always" } } as const;
@@ -62,11 +64,14 @@ export function SessionScreen({
   // The break of the session: it opens once, and stays until the next task arrives.
   const [rest, setRest] = useState<"ahead" | "open" | "over">("ahead");
   const [hint, setHint] = useState<{ number: number; lines: Note[] }>();
-  // What became of the last recording of a task of «Повторите вслух».
+  // What became of the last recording of a task.
   const [speech, setSpeech] = useState<
     { number: number } & Pick<Speaking, "heard" | "off" | "trouble">
   >();
-  // Set once the Learner or the device cannot use voice: no more tasks with voice.
+  // Voice is off once the Learner or the device cannot use it, or the session gives no more: no more
+  // tasks with voice.
+  const [quiet, setQuiet] = useState(() => !canRecord());
+  // Set when the server has to learn it with the next task, in the same tap too.
   const noVoice = useRef(false);
   const [problem, setProblem] = useState<Problem>();
   // Set once a picture did not load: the session then asks for no more picture tasks. `skipped` says
@@ -100,6 +105,11 @@ export function SessionScreen({
         ? { reason: reason || FAILED, action: "Выбрать время", run: onLeave }
         : { reason: reason || FAILED, action: "Повторить", run: retry },
     );
+
+  const goQuiet = () => {
+    noVoice.current = true;
+    setQuiet(true);
+  };
 
   const next = async () => {
     setProblem(undefined);
@@ -195,30 +205,40 @@ export function SessionScreen({
       if (unanswered.current !== number) return;
       if (res.status === 200) {
         const { text, voiceOff } = res.data;
+        if (voiceOff) goQuiet();
         return setSpeech({ number, ...(voiceOff ? { off: voiceOff } : { heard: text }) });
       }
-      if (res.status === 409) return await next();
+      if (res.status === 409) {
+        await next();
+        // The same task again: voice is off on the server, e.g. from a second window.
+        if (unanswered.current === number) goQuiet();
+        return;
+      }
       // The same recording would be refused again: the Learner says it once more.
       if (res.status === 400) return setSpeech({ number, trouble: res.data.message });
       fail(res.status, res.data.message, retry);
     } catch {
+      // A reply can be written while the app listens: then the lost recording is of no use.
+      if (unanswered.current !== number) return;
       setProblem({ reason: NO_LINK, action: "Повторить", run: retry });
     }
   };
 
   const speaking: Speaking = {
     ...said,
+    quiet,
     sending: hearTask.isPending,
     leaving: nextTask.isPending,
+    onStart: () => setSpeech({ number: task.number }),
     onRecorded: (recording) => void hear(recording),
     onNoMicrophone: (reason) => {
-      noVoice.current = true;
+      goQuiet();
       setSpeech({ number: task.number, off: reason });
     },
-    // A usual word task takes the place of this one.
+    // A reply stays, to be written. A usual word task takes the place of a phrase to say.
     onQuiet: () => {
-      noVoice.current = true;
-      void next();
+      goQuiet();
+      if (task.kind === "speak") void next();
     },
   };
 
@@ -348,7 +368,8 @@ export function SessionScreen({
             </>
           )}
           {problem && <Failure {...problem} />}
-          {(verdict || said?.off) && !problem && (
+          {/* A phrase to say has no other way on without voice; a reply waits for its text. */}
+          {(verdict || (task.kind === "speak" && said?.off)) && !problem && (
             <div className="flex flex-wrap items-center gap-3">
               {verdict?.rule && !verdict.correct && rest !== "open" && (
                 <Button asChild variant="tint" size="xl">
