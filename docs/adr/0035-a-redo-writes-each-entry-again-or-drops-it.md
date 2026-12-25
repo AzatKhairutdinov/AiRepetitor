@@ -10,7 +10,7 @@
 
 **A shared text.** The text of a rule cannot be split by lesson. The Tutor writes it again and keeps what the other lessons gave. Their «Ракурсы» do not change.
 
-**The trim cannot leave one out.** The trim ([0027](0027-a-textbook-edit-can-go-in-partly.md)) removes wrong parts. If it would leave a «Пункт» of the lesson neither written nor dropped, the whole edit is rejected. After the retries the redo fails, the old content stays and «Повторить» runs the step again.
+**The trim cannot leave one out.** The trim ([0027](0027-add-the-correct-part-of-a-textbook-edit.md)) removes wrong parts. If it would leave a «Пункт» of the lesson neither written nor dropped, the whole edit is rejected. After the retries the redo fails, the old content stays and «Повторить» runs the step again.
 
 **Considered options:**
 
@@ -18,7 +18,7 @@
 - To keep the old «Пункт» when the trim removes its new text. Rejected: the redo would end with a «Пункт» that nobody decided about.
 - To delete what the lesson gave and add all again. Rejected: the Student would lose the rule progress.
 
-**Related:** [0027](0027-a-textbook-edit-can-go-in-partly.md), [0032](0032-textbook-sheets-show-views.md), [0034](0034-a-redo-replaces-the-lesson-in-one-write.md).
+**Related:** [0027](0027-add-the-correct-part-of-a-textbook-edit.md), [0032](0032-textbook-sheets-show-views.md), [0034](0034-a-redo-replaces-the-lesson-in-one-write.md).
 
 **Consequences:**
 
