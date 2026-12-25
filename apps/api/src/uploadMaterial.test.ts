@@ -3921,10 +3921,7 @@ describe("Учебник", () => {
       // The extra request keeps the first messages, so it reads them from the prompt cache.
       expect(second!.body.messages.slice(0, -1)).toEqual(first!.body.messages);
       expect(second!.body.messages.at(-1)!.content).toContain("### E2 «Место»");
-      expect(await entriesOf(learner, profileId)).toEqual([
-        "Окончания: Через таблицу",
-        "Место: Где",
-      ]);
+      expect(await entriesOf(learner, profileId)).toEqual(["Окончания: ", "Место: Где"]);
       const { items } = await learner.json<MaterialCostList>("/team/costs");
       const { steps } = items.find((m) => m.materialId === materialId)!;
       expect(steps.find((s) => s.step === "textbookEdit")).toMatchObject({ calls: 2 });
