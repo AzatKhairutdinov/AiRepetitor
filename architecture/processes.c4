@@ -19,6 +19,7 @@ views {
     worker -> learnerApp.extraction 'берёт задание и сдаёт текст'
     learnerApp.extraction -> s3Storage 'пишет тексты исходников'
     learnerApp.orchestration -> learnerApp.digest 'просит написать Конспект'
+    learnerApp.digest -> openai.lessonModel 'Репетитор проверяет файлы'
     learnerApp.digest -> deepinfra.tutorModel 'Репетитор пишет Конспект'
     learnerApp.digest -> deepinfra.methodologistModel 'Методист проверяет Конспект'
     learner -> learnerApp.digest 'читает Конспект'

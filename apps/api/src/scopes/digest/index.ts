@@ -43,7 +43,7 @@ export {
 export { markChosenStatement, versionId } from "./versions.ts";
 export { swapDigestStatements } from "./redo.ts";
 export { hasOldLessons, markOldLessons } from "./oldLessons.ts";
-export { judgeFiles, judgeOptions, judgeText } from "./relevance.ts";
+export { judgeFiles, judgeOptions, judgeTexts } from "./relevance.ts";
 export {
   TUTOR_MAX_TOKENS,
   askStructured,

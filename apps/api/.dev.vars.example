@@ -13,6 +13,11 @@ DEEPINFRA_API_KEY=
 # METHODOLOGIST_MODEL=Qwen/Qwen3.6-27B
 # Methodologist of Textbook edits
 # TEXTBOOK_METHODOLOGIST_MODEL=Qwen/Qwen3.6-27B
+# Key of OpenAI for the lesson model, which checks the files. Without it a lesson stops at the check
+# with «Репетитор сейчас недоступен».
+OPENAI_API_KEY=
+# LESSON_BASE_URL=https://api.openai.com/v1
+# LESSON_MODEL=gpt-6.2-sol
 # Keys of the Methodologist eval for the Jev and Clef 2 variants (empty means not set)
 TYPESAFE_API_KEY=
 CLOUDFLARE_ACCOUNT_ID=

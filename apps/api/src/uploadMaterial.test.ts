@@ -213,15 +213,24 @@ const DESCRIPTION = { text: "Está en la cama.", translation: "Это лежит
 const numbered = (request: string, kind: string) =>
   [...request.matchAll(new RegExp(`^## ${kind} (\\d+)$`, "gm"))].map((m) => Number(m[1]));
 
-/** The answer of the check of a file. */
-const verdict = (value: "fits" | "doesNotFit" | "unsure") => JSON.stringify({ verdict: value });
+type Verdict = "fits" | "doesNotFit" | "unsure";
+
+/** The answer of the check of the files: the verdict on each file of the request, by its number. */
+const verdicts = (request: string, of: (file: string) => Verdict) =>
+  JSON.stringify({
+    files: request
+      .split(/^(?=## Файл \d+$)/m)
+      .map((file, i) => ({ number: i + 1, verdict: of(file) })),
+  });
+/** The same verdict on every file. */
+const verdict = (value: Verdict) => (request: string) => verdicts(request, () => value);
 
 /** The answer about the forms of verbs: the form of each word, in the order of the question. */
 const formsOf = (...forms: (string | null)[]) =>
   JSON.stringify({ words: forms.map((form, i) => ({ number: i + 1, form })) });
 
 const DEFAULTS: Record<Role, (user: string) => Reply> = {
-  relevance: () => verdict("fits"),
+  relevance: verdict("fits"),
   digest: () => digest(),
   revise: () => digest(),
   reviewDigest: () => PASSED,
@@ -568,6 +577,8 @@ beforeAll(async () => {
       create: async () => ({ status: async () => ({ status: "complete" }) }),
     } as unknown as Env["ONE_TIME_JOBS"],
     DEEPINFRA_API_KEY: "test-key",
+    OPENAI_API_KEY: "test-openai-key",
+    LESSON_BASE_URL: MODELS,
     TUTOR_BASE_URL: MODELS,
     METHODOLOGIST_BASE_URL: MODELS,
     TEXTBOOK_METHODOLOGIST_BASE_URL: MODELS,
@@ -773,7 +784,7 @@ const analyzeAnyway = (learner: Learner, materialId: string) =>
 
 /** A Material of which the check of the files found nothing about the language. */
 async function materialWithNothing(learner: Learner, profileId: string, files = ["sums.txt"]) {
-  models.answers.relevance = () => verdict("doesNotFit");
+  models.answers.relevance = verdict("doesNotFit");
   const materialId = await upload(learner, profileId, files);
   await work();
   expect((await materialOf(learner, materialId)).status).toBe("noLanguage");
@@ -800,7 +811,8 @@ describe("Проверка файлов", () => {
   /** A file of sums: the fake judge answers by the text it gets. */
   const BILL = "Вода 120, свет 240, итого 360.";
   const judgeByText = () => {
-    models.answers.relevance = (user) => verdict(user.includes("итого") ? "doesNotFit" : "fits");
+    models.answers.relevance = (user) =>
+      verdicts(user, (file) => (file.includes("итого") ? "doesNotFit" : "fits"));
   };
   const marksOf = async (materialId: string) =>
     (
@@ -841,13 +853,15 @@ describe("Проверка файлов", () => {
       expect(await skippedLines(learner, materialId)).toEqual([
         `Пропущен файл bill.txt: ${reason}`,
       ]);
-      expect(models.calls.filter((r) => r === "relevance")).toHaveLength(2);
+      // One request holds both files.
+      expect(models.calls.filter((r) => r === "relevance")).toHaveLength(1);
+      expect(requestOf("relevance")).toContain("## Файл 2");
     },
   );
 
   it.each([
-    ["is not sure", verdict("unsure")],
-    ["does not answer", "DOWN"],
+    ["is not sure", JSON.stringify({ files: [{ number: 1, verdict: "unsure" }] })],
+    ["says nothing of the file", JSON.stringify({ files: [] })],
     ["answers outside the schema", "Это счёт."],
   ])("analyses a file when the judge %s", async (_, reply) => {
     models.queued.relevance = [reply];
@@ -860,6 +874,59 @@ describe("Проверка файлов", () => {
     expect(await marksOf(materialId)).toMatchObject([{ relevance: "fits" }]);
     expect(requestOf("digest")).toContain("### lesson.txt");
     expect(await skippedLines(learner, materialId)).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
+  it("stops at no answer of the model, and «Повторить» checks without a new reading", async () => {
+    models.queued.relevance = ["DOWN"];
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt", "bill.txt"]);
+    await work({}, { "bill.txt": BILL });
+
+    expect(await materialOf(learner, materialId)).toMatchObject({
+      status: "failed",
+      errorReason: "Репетитор сейчас недоступен",
+    });
+    expect(await marksOf(materialId)).toMatchObject([
+      { relevance: null, status: "extracted" },
+      { relevance: null, status: "extracted" },
+    ]);
+    expect(models.calls).not.toContain("digest");
+
+    judgeByText();
+    expect((await learner.call(`/materials/${materialId}/retry`, post())).status).toBe(200);
+    await workflows.settle();
+
+    // No file goes to the worker again.
+    expect(await claim()).toBeNull();
+    expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+    expect(await marksOf(materialId)).toMatchObject([
+      { relevance: "fits" },
+      { relevance: "skipped" },
+    ]);
+    vi.restoreAllMocks();
+  });
+
+  it("stops the lesson and sends no check without the OpenAI key", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    const key = env.OPENAI_API_KEY;
+    env.OPENAI_API_KEY = "";
+    let materialId: string;
+    try {
+      materialId = await upload(learner, profileId, ["lesson.txt"]);
+      await work();
+    } finally {
+      env.OPENAI_API_KEY = key;
+    }
+
+    expect(await materialOf(learner, materialId)).toMatchObject({
+      status: "failed",
+      errorReason: "Репетитор сейчас недоступен",
+    });
+    expect(models.calls).not.toContain("relevance");
     vi.restoreAllMocks();
   });
 
@@ -887,7 +954,7 @@ describe("Проверка файлов", () => {
   );
 
   it("still names a file that could not be read when no other file fits", async () => {
-    models.answers.relevance = () => verdict("doesNotFit");
+    models.answers.relevance = verdict("doesNotFit");
     const learner = await reusedLearner();
     const materialId = await upload(learner, await profileOf(learner), ["one.txt", "bad.txt"]);
     await work({ "bad.txt": "не удалось прочитать" });
@@ -937,7 +1004,7 @@ describe("Проверка файлов", () => {
       mistakes: [],
     });
     // No second check, and no file stays skipped.
-    expect(models.calls.filter((r) => r === "relevance")).toHaveLength(2);
+    expect(models.calls.filter((r) => r === "relevance")).toHaveLength(1);
     expect(await marksOf(materialId)).toMatchObject([{ relevance: null }, { relevance: null }]);
     for (const role of ["digest", "reviewDigest"] as const) {
       expect(requestOf(role)).toContain("### one.txt");
@@ -1693,14 +1760,15 @@ describe("Обработка", () => {
       .bind(materialId)
       .first<{ cost: number }>();
     // Adds up: the worker's call plus every model call of the API, 1000 + 500 tokens each, by
-    // the price table (DeepSeek 0.2 / 0.6, Qwen 0.32 / 3.2 dollars per million tokens). Only the
-    // Methodologist runs on Qwen.
+    // the price table (DeepSeek 0.2 / 0.6, Qwen 0.32 / 3.2, GPT-6.2 Sol 2 / 10 dollars per million
+    // tokens). Only the Methodologist runs on Qwen, only the check of the files on GPT-6.2 Sol.
+    const sol = models.calls.filter((r) => r === "relevance").length;
     const qwen = models.calls.filter(
       (r) => r === "reviewDigest" || r === "reviewTextbookEdit",
     ).length;
-    const deepseek = models.calls.length - qwen;
+    const deepseek = models.calls.length - qwen - sol;
     expect(qwen).toBeGreaterThan(0);
-    expect(row!.cost).toBe(237 + deepseek * 500 + qwen * 1920);
+    expect(row!.cost).toBe(237 + deepseek * 500 + qwen * 1920 + sol * 7000);
   });
 
   it("revises a draft that fails the Code Checks before the Methodologist sees it", async () => {
@@ -3837,6 +3905,13 @@ describe("Учебник", () => {
     }
   });
 
+  /** What 1000 tokens in and 500 out cost on each model, in millionths of a dollar. */
+  const PRICE_OF_CALL: Record<string, number> = {
+    "gpt-6.2-sol": 7000,
+    "Qwen/Qwen3.6-27B": 1920,
+    "deepseek-ai/DeepSeek-V4.1-Flash": 500,
+  };
+
   it("records role, step, model, tokens and price of every call; they add up", async () => {
     models.queued.textbookEdit = [firstEdit];
     const learner = await signUp({ team: true });
@@ -3859,7 +3934,7 @@ describe("Учебник", () => {
     );
     for (const c of cost.calls) {
       expect(c).toMatchObject({ inputTokens: 1000, outputTokens: 500 });
-      expect(c.costMicroUsd).toBe(c.model.startsWith("Qwen") ? 1920 : 500);
+      expect(c.costMicroUsd).toBe(PRICE_OF_CALL[c.model]);
     }
     const sum = (xs: { costMicroUsd: number }[]) => xs.reduce((n, x) => n + x.costMicroUsd, 0);
     expect(cost.costMicroUsd).toBe(sum(cost.calls));
