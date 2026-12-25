@@ -1,3 +1,5 @@
+import type { VoiceState } from "@/shared/voice/recorder.ts";
+
 /**
  * What the upload window tells the Learner. A failed step comes with one button: «Повторить»; a
  * removed Material leaves only «Отмена» and the cross.
@@ -17,6 +19,17 @@ export const REASONS = {
     "Не удалось записать голос: микрофон не отвечает или запись не поддерживается. Нажмите «Повторить».",
   link: "Ссылки пока нельзя загрузить. Загрузите файл или вставьте текст.",
 } as const;
+
+/** The voice as the upload window shows it: a failure has its reason in words. */
+export type WindowVoice =
+  | Exclude<VoiceState, { kind: "failed" }>
+  | { kind: "failed"; reason: string };
+
+export function windowVoice(voice: VoiceState): WindowVoice {
+  if (voice.kind !== "failed") return voice;
+  const reason = voice.problem === "refused" ? REASONS.microphone : REASONS.recording;
+  return { kind: "failed", reason };
+}
 
 /** The reason the API gives a Material whose upload stopped halfway; no file is left to retry. */
 export const UPLOAD_INTERRUPTED = "Загрузка прервалась. Удалите материал и загрузите файл снова.";

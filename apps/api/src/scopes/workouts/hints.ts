@@ -118,6 +118,9 @@ function wordHint(
   help: ReadonlyMap<string, WordHelp>,
 ): Note[] {
   const { description, questions } = help.get(word.id) ?? {};
+  // The phrase is on the screen already, so the hint says what the word means.
+  if (task.kind === "speak")
+    return [description ? described(description) : { text: `Перевод слова: ${word.translation}` }];
   // Each word of the sentence is a part of the answer, so the hint does not quote the sentence.
   if (task.kind === "sentence") {
     const question = questions?.get(shown[0]!);

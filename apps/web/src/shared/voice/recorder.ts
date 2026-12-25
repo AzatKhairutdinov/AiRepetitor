@@ -1,10 +1,14 @@
-import { REASONS } from "./reasons.ts";
+// The microphone of the Learner: the upload window records a lesson with it, and «Тренажёр» records
+// what the Learner says.
 
-/** The voice of the Learner: not recording, recording, or failed with a reason shown in the window. */
+/** Why there is no recording: the Learner refused the microphone, the device has none, or it failed. */
+export type RecordingProblem = "refused" | "noMicrophone" | "failed";
+
+/** The voice of the Learner: not recording, recording, or failed. */
 export type VoiceState =
   | { kind: "idle" }
   | { kind: "recording" }
-  | { kind: "failed"; reason: string };
+  | { kind: "failed"; problem: RecordingProblem };
 
 /** A recording format: what MediaRecorder is asked for, and what the file is called and typed. */
 interface RecordingType {
@@ -36,35 +40,31 @@ export function recordingName(at: Date, extension: string): string {
   return `Запись голоса ${date} ${time}.${extension}`;
 }
 
-export interface CaptureEnv {
-  hasMediaDevices: boolean;
-  hasRecorder: boolean;
-  coarsePointer: boolean;
+/** Whether the browser of the Learner can record. */
+export function canRecord(): boolean {
+  return (
+    typeof navigator !== "undefined" &&
+    Boolean(navigator.mediaDevices) &&
+    typeof MediaRecorder !== "undefined" &&
+    pickRecordingType((mimeType) => MediaRecorder.isTypeSupported(mimeType)) !== undefined
+  );
 }
 
-/** The controls the device offers: «Снять фото» and «Записать голос» show only on a phone or a tablet. */
-export function captureSupport(env: CaptureEnv): { photo: boolean; voice: boolean } {
-  const photo = env.hasMediaDevices && env.coarsePointer;
-  return { photo, voice: photo && env.hasRecorder };
-}
-
-/** Reads the device of the Learner. */
-export function detectCapture(): { photo: boolean; voice: boolean } {
-  return captureSupport({
-    hasMediaDevices: typeof navigator !== "undefined" && Boolean(navigator.mediaDevices),
-    hasRecorder: typeof MediaRecorder !== "undefined",
-    coarsePointer: typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches,
-  });
-}
-
-/** A failure to record, with the reason to show the Learner. */
+/** A failure to record; the screen puts it into words. */
 export class RecordingFailure extends Error {
-  readonly reason: string;
+  readonly problem: RecordingProblem;
 
-  constructor(reason: string) {
-    super(reason);
-    this.reason = reason;
+  constructor(problem: RecordingProblem) {
+    super(problem);
+    this.problem = problem;
   }
+}
+
+/** What the browser's error says about the microphone. */
+function microphoneProblem(error: unknown): RecordingProblem {
+  const name = error instanceof DOMException ? error.name : "";
+  if (name === "NotAllowedError" || name === "SecurityError") return "refused";
+  return name === "NotFoundError" ? "noMicrophone" : "failed";
 }
 
 export interface Recording {
@@ -74,18 +74,16 @@ export interface Recording {
   abort: () => void;
 }
 
-/** Asks for the microphone and starts recording; throws a RecordingFailure with the reason. */
-export async function startRecording(): Promise<Recording> {
+/** Asks for the microphone and starts recording; throws a RecordingFailure that says what failed. */
+export async function startRecording(bitsPerSecond?: number): Promise<Recording> {
   const type = pickRecordingType((mimeType) => MediaRecorder.isTypeSupported(mimeType));
-  if (!type) throw new RecordingFailure(REASONS.recording);
+  if (!type) throw new RecordingFailure("failed");
 
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (e) {
-    const refused =
-      e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "SecurityError");
-    throw new RecordingFailure(refused ? REASONS.microphone : REASONS.recording);
+    throw new RecordingFailure(microphoneProblem(e));
   }
   const release = () => {
     for (const track of stream.getTracks()) track.stop();
@@ -93,11 +91,14 @@ export async function startRecording(): Promise<Recording> {
 
   let recorder: MediaRecorder;
   try {
-    recorder = new MediaRecorder(stream, { mimeType: type.recorder });
+    recorder = new MediaRecorder(stream, {
+      mimeType: type.recorder,
+      ...(bitsPerSecond && { audioBitsPerSecond: bitsPerSecond }),
+    });
     recorder.start();
   } catch {
     release();
-    throw new RecordingFailure(REASONS.recording);
+    throw new RecordingFailure("failed");
   }
   const chunks: Blob[] = [];
   let failed = false;
@@ -114,7 +115,7 @@ export async function startRecording(): Promise<Recording> {
         const finish = () => {
           release();
           if (failed || chunks.length === 0) {
-            reject(new RecordingFailure(REASONS.recording));
+            reject(new RecordingFailure("failed"));
             return;
           }
           resolve(new File(chunks, recordingName(new Date(), type.extension), { type: type.file }));

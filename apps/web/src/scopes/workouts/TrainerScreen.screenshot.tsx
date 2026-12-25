@@ -116,6 +116,45 @@ const CHANGE = {
   change: "много фильмов",
 };
 const RULE = { entryId: "e1", topicId: "t1" };
+const SPEAK = { kind: "speak", number: 1, phrase: "La manta es roja.", wordId: "w1" };
+/** What the check of SPEAK finds in «la manta roja». */
+const SAID = {
+  correct: false,
+  rightAnswers: [],
+  spoken: [
+    { word: "La", found: true },
+    { word: "manta", found: true },
+    { word: "es", found: false },
+    { word: "roja.", found: true },
+  ],
+};
+
+/** A recorder of the browser that gives one chunk when it stops. */
+class FakeRecorder {
+  static isTypeSupported = () => true;
+  state: "inactive" | "recording" = "inactive";
+  ondataavailable: ((e: { data: Blob }) => void) | null = null;
+  onstop: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  start() {
+    this.state = "recording";
+  }
+  stop() {
+    this.state = "inactive";
+    this.ondataavailable?.({ data: new Blob(["voice"]) });
+    this.onstop?.();
+  }
+}
+
+/** A device whose microphone records, or refuses with the error of this name. */
+function microphone(refusal?: string) {
+  vi.stubGlobal("MediaRecorder", FakeRecorder);
+  const stream = { getTracks: () => [] } as unknown as MediaStream;
+  vi.spyOn(navigator.mediaDevices, "getUserMedia").mockImplementation(async () => {
+    if (refusal) throw new DOMException("no", refusal);
+    return stream;
+  });
+}
 /** An answer that nothing checked: the model gave no answer. */
 const UNCHECKED = {
   correct: false,
@@ -162,7 +201,9 @@ function api({
   minutes = 10,
   preparation = {} as { reason?: string },
   hint = HINT as object,
+  heard = [{ text: "la manta roja" }] as object[],
 } = {}) {
+  let heardCount = 0;
   const sent: { call: string; body: Record<string, unknown> }[] = [];
   let given = 0;
   let checked = 0;
@@ -171,7 +212,14 @@ function api({
     const call = String(input).endsWith("/known")
       ? "known"
       : String(input).split("/trainer")[1]!.split("/").at(-1) || "start";
-    sent.push({ call, body: init?.body ? JSON.parse(String(init.body)) : {} });
+    // A recording is sent as a form, every other body as JSON.
+    const body =
+      init?.body instanceof FormData
+        ? Object.fromEntries(init.body)
+        : init?.body
+          ? JSON.parse(String(init.body))
+          : {};
+    sent.push({ call, body });
     const reply = (status: number, data: object) =>
       Promise.resolve(new Response(JSON.stringify(data), { status }));
     if (failures[call]) {
@@ -182,6 +230,7 @@ function api({
     if (call === "rules") return reply(200, preparation);
     if (call === "next") return reply(200, { task: tasks[given++] });
     if (call === "hint") return reply(200, hint);
+    if (call === "heard") return reply(200, heard[heardCount++]!);
     if (call === "known") return reply(200, sent.at(-1)!.body);
     if (call === "answer") return reply(200, verdicts[checked++]!);
     if (call === "w1")
@@ -721,6 +770,108 @@ describe("«Выберите картинку»", () => {
   });
 });
 
+describe("«Повторите вслух»", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const say = async () => {
+    await button("Говорить").click();
+    await button("Стоп").click();
+    await expect.element(page.getByText("Приложение услышало")).toBeVisible();
+  };
+  const noVoice = (sent: ReturnType<typeof api>) =>
+    sent.filter((s) => s.call === "next").map((s) => s.body.noVoice);
+
+  it("shows the heard text, records again, then checks it", async () => {
+    microphone();
+    const sent = await session({
+      tasks: [SPEAK],
+      heard: [{ text: "la manta" }, { text: "la manta roja" }],
+      verdicts: [SAID],
+    });
+    await say();
+    await expect.element(page.getByText("la manta", { exact: true })).toBeVisible();
+    await button("Сказать ещё раз").click();
+    await button("Стоп").click();
+    await expect.element(page.getByText("la manta roja")).toBeVisible();
+    expect(answers(sent)).toEqual([]);
+
+    await button("Проверить").click();
+    await expect.element(page.getByText("Не все слова услышаны")).toBeVisible();
+    await expect.element(button("Дальше")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 1, checkHeard: true }]);
+    const recordings = sent.filter((s) => s.call === "heard");
+    expect(recordings.map((s) => s.body.number)).toEqual(["1", "1"]);
+    expect(recordings[0]!.body.recording).toBeInstanceOf(File);
+  });
+
+  it("stops a recording of 30 seconds", async () => {
+    microphone();
+    const timers = vi.spyOn(window, "setTimeout");
+    await session({ tasks: [SPEAK] });
+    await button("Говорить").click();
+    await expect.element(button("Стоп")).toBeVisible();
+    // The end of the time, without the wait.
+    const limit = timers.mock.calls.find(([, ms]) => ms === 30_000)![0] as () => void;
+    limit();
+    await expect.element(page.getByText("Приложение услышало")).toBeVisible();
+  });
+
+  it("gives a task with text after «Сейчас не могу говорить», with no answer", async () => {
+    const sent = await session({ tasks: [SPEAK, { ...CHOICE, number: 2 }] });
+    await button("Сейчас не могу говорить").click();
+    await expect.element(page.getByText("Выберите перевод")).toBeVisible();
+    expect(noVoice(sent)).toEqual([undefined, true]);
+    expect(answers(sent)).toEqual([]);
+  });
+
+  it.each([
+    ["NotAllowedError", "Нет доступа к микрофону."],
+    ["NotFoundError", "Микрофон не найден."],
+  ])("turns voice off when the microphone gives %s", async (refusal, reason) => {
+    microphone(refusal);
+    const sent = await session({ tasks: [SPEAK, { ...CHOICE, number: 2 }] });
+    await button("Говорить").click();
+    await expect.element(page.getByText(reason, { exact: false })).toBeVisible();
+    await button("Дальше").click();
+    await expect.element(page.getByText("Выберите перевод")).toBeVisible();
+    expect(noVoice(sent)).toEqual([undefined, true]);
+  });
+
+  it("gives the reason of the server when voice goes off, and goes on", async () => {
+    microphone();
+    const voiceOff = "Распознавание речи сейчас не работает. Ошибка не засчитана.";
+    await session({
+      tasks: [SPEAK, { ...CHOICE, number: 2 }],
+      heard: [{ text: "", voiceOff }],
+    });
+    await button("Говорить").click();
+    await button("Стоп").click();
+    await expect.element(page.getByText(voiceOff)).toBeVisible();
+    await button("Дальше").click();
+    await expect.element(page.getByText("Выберите перевод")).toBeVisible();
+  });
+
+  it("sends the same recording again by «Повторить»", async () => {
+    microphone();
+    const sent = await session({ tasks: [SPEAK], failures: { heard: 1 } });
+    await button("Говорить").click();
+    await button("Стоп").click();
+    await button("Повторить").click();
+    await expect.element(page.getByText("Приложение услышало")).toBeVisible();
+    const [first, second] = sent.filter((s) => s.call === "heard");
+    expect(second!.body.recording).toEqual(first!.body.recording);
+  });
+
+  it("asks for no voice from the start in a browser that cannot record", async () => {
+    vi.stubGlobal("MediaRecorder", undefined);
+    const sent = await session({ tasks: [CHOICE] });
+    await expect.element(page.getByText("Выберите перевод")).toBeVisible();
+    expect(noVoice(sent)).toEqual([true]);
+  });
+});
+
 describe("«Уже знаю» in a session", () => {
   const marks = (sent: ReturnType<typeof api>) =>
     sent.filter((s) => s.call === "known").map((s) => s.body);
@@ -954,6 +1105,32 @@ describe("pictures", () => {
     await expect.element(button("Проверить")).toBeVisible();
     await parkPointer();
     await matchScreen("trainer-write");
+  });
+
+  it("of a heard phrase, on a phone", async () => {
+    await page.viewport(360, 800);
+    microphone();
+    api({ tasks: [SPEAK] });
+    open();
+    await start();
+    await button("Говорить").click();
+    await button("Стоп").click();
+    await expect.element(page.getByText("Приложение услышало")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-speak-phone", undefined, 360);
+  });
+
+  it("of the check of a said phrase", async () => {
+    microphone();
+    api({ tasks: [SPEAK], verdicts: [SAID] });
+    open();
+    await start();
+    await button("Говорить").click();
+    await button("Стоп").click();
+    await button("Проверить").click();
+    await expect.element(button("Дальше")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-speak-checked");
   });
 
   it("of a reply that fits", async () => {

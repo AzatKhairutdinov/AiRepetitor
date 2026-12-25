@@ -9,10 +9,11 @@ import type { WorkoutTask } from "../../../../../libs/contract/src/server/api.sc
 export type Exercise = WorkoutTask["kind"];
 
 /**
- * An exercise about words that code makes from them. «Ответьте собеседнику» is made from a written
- * question (replies.ts), and the other ones are about a rule of «Учебник».
+ * An exercise about words that code makes from them and answers by a choice or a text. «Ответьте
+ * собеседнику» is made from a written question (replies.ts), «Повторите вслух» is answered by voice,
+ * and the other ones are about a rule of «Учебник».
  */
-type WordExercise = Exclude<Exercise, "reply" | "form" | "sort" | "error" | "change">;
+type WordExercise = Exclude<Exercise, "reply" | "speak" | "form" | "sort" | "error" | "change">;
 
 /** How well the Learner knows a word: recognises it, builds it from parts or writes it. */
 export type Level = "recognise" | "build" | "write";

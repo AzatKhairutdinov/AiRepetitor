@@ -370,6 +370,16 @@ model ReplyTask {
   question: TargetText;
 }
 
+/** «Повторите вслух»: a word or a lesson example that the Learner says. */
+model SpeakTask {
+  ...OneWordTask;
+  kind: "speak";
+  number: int32;
+
+  // A word with its article, or a lesson example of 8 words or fewer.
+  phrase: TargetText;
+}
+
 union WorkoutTask {
   ChoiceTask,
   PairsTask,
@@ -384,6 +394,7 @@ union WorkoutTask {
   FindErrorTask,
   ChangeTask,
   ReplyTask,
+  SpeakTask,
 }
 
 model NextTaskRequest {
@@ -396,6 +407,12 @@ model NextTaskRequest {
    * answer makes way for another one and counts for nothing.
    */
   skipPictures?: boolean;
+
+  /**
+   * The Learner cannot speak now, or the browser cannot record: the session gives no more
+   * «Повторите вслух». Such a task with no answer makes way for a word task and counts for nothing.
+   */
+  noVoice?: boolean;
 }
 
 model NextTask {
@@ -438,9 +455,32 @@ model AnswerRequest {
   /** The Learner pressed «Показать ответ». The task counts as a mistake. */
   showAnswer?: boolean;
 
+  /** «Повторите вслух»: check the text that `hearTask` gave last. */
+  checkHeard?: boolean;
+
   /** Seconds the session screen was visible from the start of the session. */
   @minValue(0)
   activeSeconds: int32;
+}
+
+/** What the app heard in a recording of «Повторите вслух». */
+model Heard {
+  /** Serbian is in Latin script. Empty when the app heard nothing: then nothing counts. */
+  text: string;
+
+  /**
+   * Why the session gives no more voice tasks: the speech recognition failed, or the session has no
+   * money left for it. Nothing counts.
+   */
+  voiceOff?: string;
+}
+
+/** One word of the phrase of «Повторите вслух», and whether the heard text has it. */
+model SpokenWord {
+  // As the phrase writes it, with its punctuation.
+  word: TargetText;
+
+  found: boolean;
 }
 
 /** One line of a hint or of an explanation. */
@@ -482,9 +522,12 @@ model AnswerVerdict {
    * The words of the task with their right translations; for «Собери предложение», the sentence. For
    * «Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for
    * «Разложи по группам», each word with its group as the translation. Empty when nothing checked the
-   * answer.
+   * answer, and for «Повторите вслух», which has `spoken`.
    */
   rightAnswers: RightAnswer[];
+
+  /** «Повторите вслух»: each word of the phrase, in order. */
+  spoken?: SpokenWord[];
 
   /**
    * «Измени предложение»: the answer is right and was only a part of the sentence in
@@ -605,6 +648,25 @@ interface Trainer {
     @path workoutId: string,
     @body body: HintRequest,
   ): Hint | UnauthorizedError | NotFoundError | ConflictError;
+
+  /**
+   * Turns a recording of the current «Повторите вслух» task into text, and keeps the text with the
+   * task for its check. The recording is not stored.
+   */
+  @route("/workouts/{workoutId}/heard")
+  @post
+  hearTask(
+    @path profileId: string,
+    @path workoutId: string,
+    @header contentType: "multipart/form-data",
+    @multipartBody body: {
+      /** The number of the task, in digits: a form field is a text. */
+      number: HttpPart<string>;
+
+      /** At most 1 MB. */
+      recording: HttpPart<bytes>;
+    },
+  ): Heard | BadRequestError | UnauthorizedError | NotFoundError | ConflictError;
 
   /** Checks and saves the answer. The first answer to a task stays. */
   @route("/workouts/{workoutId}/answer")
@@ -1635,7 +1697,7 @@ op teamGetTextbookEdit(@path materialId: string): TextbookEdit | UnauthorizedErr
 /**
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
  * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
- * judgeAnswer, judgeReply). Every call is recorded under one of these.
+ * judgeAnswer, judgeReply, recognizeSpeech). Every call is recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -1667,6 +1729,7 @@ union ModelStep {
   "writeReplies",
   "reviewReplies",
   "judgeReply",
+  "recognizeSpeech",
   "describeWords",
   "reviewDescriptions",
   "describePictures",

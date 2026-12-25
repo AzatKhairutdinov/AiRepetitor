@@ -17,7 +17,7 @@ import {
   workoutModelCall,
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
-import { costMicroUsd, tokenPrice } from "./prices.ts";
+import { audioCostMicroUsd, costMicroUsd, minutePrice, tokenPrice } from "./prices.ts";
 
 /** Who calls the model in each step. */
 const STEP_ROLE: Readonly<Record<ModelStep, ModelRole>> = {
@@ -48,6 +48,7 @@ const STEP_ROLE: Readonly<Record<ModelStep, ModelRole>> = {
   writeReplies: "tutor",
   reviewReplies: "methodologist",
   judgeReply: "tutor",
+  recognizeSpeech: "tutor",
   describeWords: "tutor",
   reviewDescriptions: "methodologist",
   describePictures: "tutor",
@@ -235,6 +236,44 @@ export async function settleSessionCall(
       outputTokens,
       costMicroUsd: costMicroUsd(model, inputTokens, outputTokens),
     })
+    .where(eq(workoutModelCall.id, id));
+}
+
+/** A call of a session that hears a recording, before it is made. */
+interface AudioCall {
+  step: ModelStep;
+  model: string;
+  /** The longest the recording can be. */
+  minutes: number;
+}
+
+/**
+ * Takes the cost of the longest recording out of the session's limit, before the call. Returns
+ * nothing when the limit does not pay for it, or when the model has no price. `settleAudioCall` then
+ * writes the real length and what it cost.
+ */
+export async function reserveAudioCall(
+  env: Env,
+  workoutId: string,
+  { step, model, minutes }: AudioCall,
+): Promise<{ id: string } | null> {
+  if (minutePrice(model) === undefined) return null;
+  const id = crypto.randomUUID();
+  const cost = audioCostMicroUsd(model, minutes);
+  // One statement checks and takes, as `reserveSessionCall` does.
+  const taken = await drizzle(env.DB).run(sql`
+    insert into ${workoutModelCall}
+      (id, workout_id, role, step, model, audio_minutes, cost_micro_usd)
+    select ${id}, ${workoutId}, ${STEP_ROLE[step]}, ${step}, ${model}, ${minutes}, ${cost}
+    where ${spentBy(workoutId)} + ${cost} <= ${limitOf(step)}`);
+  return taken.meta.changes ? { id } : null;
+}
+
+/** Writes the length and the cost of a speech call in place of what was taken for it. */
+export async function settleAudioCall(env: Env, id: string, model: string, minutes: number) {
+  await drizzle(env.DB)
+    .update(workoutModelCall)
+    .set({ audioMinutes: minutes, costMicroUsd: audioCostMicroUsd(model, minutes) })
     .where(eq(workoutModelCall.id, id));
 }
 
