@@ -24,4 +24,4 @@
 
 - One wrong part that the app cannot trim can fail a whole redo.
 - A shared rule rests on the Tutor to keep what other lessons gave. The Methodologist and the Code Checks do not prove it.
-- Words that the new version drops stay in «Словарь». A later task may remove them.
+- The words of the lesson have their own rules ([0035](0035-the-words-of-a-lesson-follow-its-redo.md)).

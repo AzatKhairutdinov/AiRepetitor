@@ -42,12 +42,14 @@ import {
 import type { Env } from "../../shared/env.ts";
 import {
   type EditPart,
+  type ForgetHelp,
   type Violation,
   addWordStatements,
   chosenTopic,
   dictionaryStatements,
   forgetWordStatements,
   listedKeys,
+  redoWordStatements,
 } from "./dictionary.ts";
 import { sheetViolations, wholeSheets } from "./sheet.ts";
 import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
@@ -938,8 +940,8 @@ export function entriesBefore(view: TextbookView, edit: TextbookEdit, materialId
  * order. A new or updated Entry remembers this Material as a source of its rule; an Angle carries its
  * own Material, and this Material's earlier Angle of the Entry is replaced. The words of the lesson
  * go into the Dictionary in the same batch. With `redo` the edit takes the place of all this lesson
- * gave: its Angles go, an Entry whose rule it gave is written anew, a dropped Entry loses its source
- * mark, and then an Entry with no other lesson and a Topic with no Entry go.
+ * gave: its words change, its Angles go, an Entry whose rule it gave is written anew, a dropped Entry
+ * loses its source mark, and then an Entry with no other lesson and a Topic with no Entry go.
  */
 export async function applyEdit(
   env: Env,
@@ -957,10 +959,10 @@ export async function applyEdit(
     digest: Digest;
     /** The words of the lesson, with their rules applied (lessonWords.ts). */
     words: readonly LessonWord[];
-    /** The lesson is made again. */
-    redo?: boolean;
     /** Changes of the caller that go in the same batch: what a redo replaces with this edit. */
     alongside?: readonly BatchItem<"sqlite">[];
+    /** Set when the lesson is made again (`redoWordStatements`). */
+    redo?: { forgetHelp: ForgetHelp };
   },
 ): Promise<string[]> {
   const d = drizzle(env.DB);
@@ -973,6 +975,14 @@ export async function applyEdit(
     ...dictionaryStatements(d, ctx.profileId),
   ]);
   if (done?.applyKey === ctx.applyKey) return JSON.parse(done.touched) as string[];
+  const dictionary = { topics: dictionaryTopics, words: dictionaryWords };
+  const redone =
+    ctx.redo &&
+    (await redoWordStatements(d, dictionary, {
+      materialId: ctx.materialId,
+      words: ctx.words,
+      forgetHelp: ctx.redo.forgetHelp,
+    }));
 
   const topicIds = new Map<string, string>();
   const entryIds = new Map<string, string>();
@@ -999,7 +1009,7 @@ export async function applyEdit(
       .onConflictDoNothing();
 
   const statements = [];
-  const rewritten = rewrittenEntries(view, ctx.materialId, ctx.redo ?? false);
+  const rewritten = rewrittenEntries(view, ctx.materialId, ctx.redo !== undefined);
   // Every Angle of this lesson goes; those written again come back with `upsertAngles`.
   if (ctx.redo)
     statements.push(d.delete(textbookAngle).where(eq(textbookAngle.materialId, ctx.materialId)));
@@ -1122,9 +1132,10 @@ export async function applyEdit(
     ...statements,
     // After the inserts: a Topic that got a new Entry stays.
     ...(ctx.redo ? emptyTextbookStatements(d, ctx.profileId) : []),
+    ...(redone?.statements ?? []),
     ...addWordStatements(
       d,
-      { topics: dictionaryTopics, words: dictionaryWords },
+      dictionary,
       ctx.words.map((w) => ({
         ...w,
         topic: chosenTopic(w.topic),
@@ -1133,6 +1144,7 @@ export async function applyEdit(
       {
         profileId: ctx.profileId,
         listed: listedKeys(ctx.digest, ctx.languageCode),
+        replaced: redone?.replaced,
       },
     ),
   ]);

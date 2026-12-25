@@ -4786,7 +4786,15 @@ describe("Словарь", () => {
       });
 
       expect(
-        await applyEditStep(env, materialId, { round: 0, edit: JSON.parse(late) }, [], "late", []),
+        await applyEditStep(
+          env,
+          materialId,
+          { round: 0, edit: JSON.parse(late) },
+          [],
+          "late",
+          [],
+          forgetHelpStatements,
+        ),
       ).toEqual({ type: "SAVED", touched: ["Предметы"], skipped: [] });
       expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
 
@@ -5607,6 +5615,197 @@ describe("Сделать заново", () => {
     expect((await materialOf(learner, materialId)).redoState).toBeUndefined();
     expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через время"]);
     expect(await progressOf(materialId)).toEqual([]);
+  });
+
+  interface StoredWord {
+    id: string;
+    word: string;
+    translation: string;
+  }
+  /** The words of «Словарь» by their spelling, each with the title of its Topic. */
+  const dictionaryWords = async (learner: Learner, profileId: string) => {
+    const { topics } = (await learner.json(`/profiles/${profileId}/dictionary`)) as {
+      topics: { title: string; words: StoredWord[] }[];
+    };
+    return Object.fromEntries(
+      topics.flatMap((t) => t.words.map((w) => [w.word, { ...w, topic: t.title }])),
+    );
+  };
+
+  it("replaces the words of the lesson, and keeps those the Student used", async () => {
+    const noun = (word: string, translation: string, fields: Record<string, string> = {}) =>
+      oldWord({
+        topic: "Дом и быт",
+        word,
+        translation,
+        article: "la",
+        partOfSpeech: "noun",
+        ...fields,
+      });
+    const dream = (translation: string, form: string, fields: Record<string, string> = {}) =>
+      oldWord({ topic: "Дом и быт", word: "soñar", translation, form, ...fields });
+    const oldExample = "La mesa es grande.";
+    const texts = { "one.txt": `${oldExample} Pongo la mesa. Voy a soñar con Roma.` };
+
+    models.queued.collectWords = [
+      lessonWords(
+        noun("mesa", "стол", { example: oldExample }),
+        noun("mano", "рука", { article: "el" }),
+        dream("мечтать", "sueño", { preposition: "con", partOfSpeech: "verb" }),
+        noun("cama", "кровать"),
+        noun("silla", "стул"),
+        noun("gata", "кошка"),
+        noun("rana", "лягушка"),
+        noun("casa", "дом"),
+        noun("ventana", "окно"),
+        noun("llave", "ключ"),
+        noun("puerta", "дверь"),
+      ),
+    ];
+    const learner = await signUp({ team: true });
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["one.txt"]);
+    await work({}, texts);
+    // Another lesson gives two of the words: one the new version keeps, one it lacks.
+    models.queued.collectWords = [lessonWords(noun("cama", "кровать"), noun("ventana", "окно"))];
+    await upload(learner, profileId, ["two.txt"]);
+    await work();
+
+    const before = await dictionaryWords(learner, profileId);
+    const idOf = (word: string) => before[word]!.id;
+    const path = (word: string, end: string) =>
+      `/profiles/${profileId}/dictionary/words/${idOf(word)}/${end}`;
+    const move = async (word: string, to: object) =>
+      (await (await learner.call(path(word, "topic"), put(to))).json()) as {
+        previousTopicId: string;
+      };
+    // A level record, an answer, «Уже знаю», two moves by hand and a move that was taken back.
+    await plainDb
+      .prepare("INSERT INTO word_progress (word_id, level, interval_step) VALUES (?, 'build', 2)")
+      .bind(idOf("gata"))
+      .run();
+    const workoutId = crypto.randomUUID();
+    await plainDb.batch([
+      plainDb
+        .prepare("INSERT INTO workout (id, profile_id, minutes) VALUES (?, ?, 10)")
+        .bind(workoutId, profileId),
+      plainDb
+        .prepare(
+          "INSERT INTO workout_answer (id, workout_id, word_id, task_no, exercise, correct) VALUES (?, ?, ?, 1, 'choose', 0)",
+        )
+        .bind(crypto.randomUUID(), workoutId, idOf("rana")),
+    ]);
+    expect((await learner.call(path("casa", "known"), put({ known: true }))).status).toBe(200);
+    await move("mesa", { topic: "health" });
+    await move("llave", { topic: "health" });
+    const { previousTopicId } = await move("puerta", { topic: "health" });
+    await move("puerta", { topicId: previousTopicId });
+
+    const help = (word: string, kind: string, body: object) =>
+      plainDb
+        .prepare(
+          "INSERT INTO word_task (id, word_id, kind, body, source_hash, playbook_edition) VALUES (?, ?, ?, ?, 'redo', 'old')",
+        )
+        .bind(crypto.randomUUID(), idOf(word), kind, JSON.stringify(body))
+        .run();
+    const helpOf = async (word: string) =>
+      (
+        await plainDb
+          .prepare(
+            "SELECT kind FROM word_task WHERE word_id = ? AND source_hash = 'redo' ORDER BY kind",
+          )
+          .bind(idOf(word))
+          .all<{ kind: string }>()
+      ).results.map((r) => r.kind);
+    for (const word of ["mesa", "mano", "cama"]) {
+      await help(word, "description", { text: "Está aquí." });
+      await help(word, "question", { sentence: oldExample, question: "Что это?" });
+    }
+
+    models.reset();
+    models.answers.digest = () => digest(NEW_ABOUT);
+    models.answers.textbookEdit = () => secondEdit;
+    models.queued.collectWords = [
+      lessonWords(
+        noun("mesa", "таблица", { example: "Pongo la mesa." }),
+        noun("mano", "кисть"),
+        dream("видеть сны", "me sueño", { partOfSpeech: "verb" }),
+        noun("cama", "постель"),
+        noun("lámpara", "лампа"),
+      ),
+    ];
+    expect((await redo(learner, materialId)).status).toBe(200);
+    await workflows.settle();
+    await work({}, texts);
+    expect((await materialOf(learner, materialId)).redoState).toBeUndefined();
+
+    const after = await dictionaryWords(learner, profileId);
+    expect(Object.keys(after).sort()).toEqual(
+      [
+        "cama",
+        "casa",
+        "gata",
+        "llave",
+        "lámpara",
+        "mano",
+        "mesa",
+        "rana",
+        "soñar",
+        "ventana",
+      ].sort(),
+    );
+    // A word that only this lesson gave takes the new fields and stays where the Learner put it.
+    expect(after.mesa).toEqual({
+      id: idOf("mesa"),
+      word: "mesa",
+      translation: "таблица",
+      article: "la",
+      example: "Pongo la mesa.",
+      topic: "Здоровье и уход",
+    });
+    expect(after.mano).toMatchObject({ id: idOf("mano"), translation: "кисть", article: "la" });
+    expect(after["soñar"]).toEqual({
+      id: idOf("soñar"),
+      word: "soñar",
+      translation: "видеть сны",
+      form: "me sueño",
+      topic: "Дом и быт",
+    });
+    // A word of two lessons is added to, as in a first processing.
+    expect(after.cama).toMatchObject({ id: idOf("cama"), translation: "кровать; постель" });
+    expect(after.casa).toMatchObject({ known: true });
+    expect(after.llave).toMatchObject({ topic: "Здоровье и уход" });
+    // The help written from a changed article or example is gone.
+    expect(await helpOf("mesa")).toEqual(["description"]);
+    expect(await helpOf("mano")).toEqual(["question"]);
+    expect(await helpOf("cama")).toEqual(["description", "question"]);
+    // The kept words still have this lesson, but for the one another lesson gives.
+    const { results } = await plainDb
+      .prepare(
+        "SELECT w.word FROM dictionary_word w JOIN dictionary_word_source s ON s.word_id = w.id WHERE s.material_id = ?",
+      )
+      .bind(materialId)
+      .all<{ word: string }>();
+    expect(results.map((r) => r.word).sort()).toEqual(
+      Object.keys(after)
+        .filter((w) => w !== "ventana")
+        .sort(),
+    );
+  });
+
+  it("keeps the old words when the redo fails", async () => {
+    const { learner, profileId, materialId } = await finishedLesson();
+    const before = await dictionaryWords(learner, profileId);
+
+    models.answers.digest = () => digest(NEW_ABOUT);
+    models.answers.textbookEdit = () => "DOWN";
+    models.queued.collectWords = [lessonWords(houseWord("la silla", "стул"))];
+    await redo(learner, materialId);
+    await workflows.settle();
+    await work();
+
+    expect((await materialOf(learner, materialId)).redoState).toBe("failed");
+    expect(await dictionaryWords(learner, profileId)).toEqual(before);
   });
 
   it("goes on after an app restart", async () => {

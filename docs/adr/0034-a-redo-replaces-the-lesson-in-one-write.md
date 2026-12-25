@@ -20,6 +20,6 @@ A finished lesson stays as the rules of its day wrote it. A Team member can now 
 **Consequences:**
 
 - A redo costs the model calls of a whole Processing and the reading of every file.
-- Words that the new version drops stay. A later task may remove them. For parts of «Учебник» see [0035](0035-a-redo-writes-each-entry-again-or-drops-it.md).
+- The words of the lesson follow the new version ([0035](0035-the-words-of-a-lesson-follow-its-redo.md)). For parts of «Учебник» see [0036](0036-a-redo-writes-each-entry-again-or-drops-it.md).
 - A redo needs every original file. It is refused when one is deleted, and the originals are kept while it runs.
 - The flows of «Обработка материала» and of reading a Source have new versions.
