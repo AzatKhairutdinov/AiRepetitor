@@ -22,10 +22,12 @@ import { currentEdition } from "../playbook/index.ts";
 import {
   hasWordsWithoutHelp,
   passesDescription,
+  passesLink,
   passesQuestion,
   storedHelp,
   writeWordHelp,
 } from "./wordHelp.ts";
+import type { Link } from "./tasks.ts";
 
 const MODELS = "https://models.test/v1";
 const db = () => drizzle((workerEnv as unknown as Pick<Env, "DB">).DB);
@@ -87,6 +89,39 @@ describe("the code checks of a question", () => {
   });
 });
 
+describe("the code checks of a link", () => {
+  const link = (of: Link["language"], word: string, bare: string, language = "es") =>
+    passesLink({ language: of, word }, { bare }, language);
+
+  it("keeps a word with the root of the answer that is not almost the answer", () => {
+    expect(link("learned", "dormir", "dormitorio")).toBe(true);
+    expect(link("ru", "вентиляция", "ventana")).toBe(true);
+    expect(link("en", "library", "libro")).toBe(true);
+    expect(link("learned", "bed", "bedroom", "en")).toBe(true);
+    expect(link("ru", "спальня", "bedroom", "en")).toBe(true);
+  });
+
+  it("refuses the word itself and a word that is almost it, in either alphabet", () => {
+    expect(link("learned", "Dormitorio", "dormitorio")).toBe(false);
+    expect(link("en", "dormitory", "dormitorio")).toBe(false);
+    expect(link("ru", "лампа", "lámpara")).toBe(false);
+    expect(link("ru", "вода", "voda", "sr")).toBe(false);
+    expect(link("ru", "вода", "вода", "sr")).toBe(false);
+    // Serbian writes «ж» as «ž», which counts as «z».
+    expect(link("ru", "жаба", "žaba", "sr")).toBe(false);
+    // Also almost one word of the answer.
+    expect(link("learned", "gana", "tener ganas")).toBe(false);
+  });
+
+  it("refuses more than one word, other letters and an English word for English", () => {
+    expect(link("learned", "el sueño", "dormitorio")).toBe(false);
+    expect(link("learned", "", "dormitorio")).toBe(false);
+    expect(link("learned", "сон", "dormitorio")).toBe(false);
+    expect(link("ru", "son", "dormitorio")).toBe(false);
+    expect(link("en", "library", "libro", "en")).toBe(false);
+  });
+});
+
 // --- The job -------------------------------------------------------------------------------------
 
 /** The words the fake Tutor gets a text for: the texts it writes, and what the Methodologist says. */
@@ -95,6 +130,7 @@ const models = {
   down: false,
   description: (_word: string, _again: boolean) => GOOD,
   question: (_sentence: string) => "О чём это и какое оно?",
+  links: (_word: string): { bases: string[]; related?: Link } => ({ bases: [] }),
   passes: (_block: string) => true,
 };
 
@@ -121,6 +157,12 @@ function written(request: string) {
     questions: blocks
       .filter((b) => b.kind === "Предложение")
       .map(({ number, lines }) => ({ number, question: models.question(lines[1]!) })),
+    links: blocks
+      .filter((b) => b.kind === "Слово")
+      .map(({ number, lines }) => ({
+        number,
+        ...models.links(lines[1]!.replace("Слово: ", "")),
+      })),
   };
 }
 
@@ -229,7 +271,80 @@ describe("the job that writes the help of words", () => {
     models.down = false;
     models.description = () => GOOD;
     models.question = () => "О чём это и какое оно?";
+    models.links = () => ({ bases: [] });
     models.passes = () => true;
+  });
+
+  const linkOf = async (words: { manta: string; sabana: string }) =>
+    (await help(words)).get(words.manta)!.link;
+  const linksOfManta = (named: { bases: string[]; related?: Link }) => (word: string) =>
+    word === "la manta" ? named : { bases: [] };
+
+  it("keeps one link, a base that is in «Словарь» before another one", async () => {
+    models.links = linksOfManta({ bases: ["mantel", "sábana"] });
+    const words = await learner();
+    await run();
+
+    expect(await linkOf(words)).toEqual({ language: "learned", word: "sábana" });
+    // The descriptions and the links are written and reviewed in the same two calls.
+    expect(models.calls.map((c) => c.role)).toEqual(["tutor", "methodologist"]);
+    const marked = blocksOf(models.calls[1]!.user)
+      .filter((b) => b.kind === "Ссылка")
+      .map((b) => b.block.includes("есть в «Словаре»"));
+    expect(marked).toEqual([false, true]);
+    expect((await help(words)).get(words.sabana)!.link).toBeUndefined();
+  });
+
+  it("keeps the first base that passes, else the related word", async () => {
+    models.links = linksOfManta({ bases: ["mantel", "mantón"] });
+    const first = await learner();
+    await run();
+    expect(await linkOf(first)).toEqual({ language: "learned", word: "mantel" });
+
+    await db().delete(dictionaryWord);
+    // One base is almost the word, the Methodologist refuses the other.
+    const related: Link = { language: "en", word: "mantle" };
+    models.links = linksOfManta({ bases: ["mantas", "mantón"], related });
+    models.passes = (block) => !block.includes("mantón");
+    const second = await learner();
+    await run();
+    expect(await linkOf(second)).toEqual(related);
+  });
+
+  it("asks for a link once: a word with no good one keeps an empty row", async () => {
+    models.links = linksOfManta({ bases: ["mantel"], related: { language: "ru", word: "мантия" } });
+    models.passes = (block) => !block.startsWith("## Ссылка");
+    const words = await learner();
+    await run();
+
+    // No second try.
+    expect(models.calls.map((c) => c.role)).toEqual(["tutor", "methodologist"]);
+    expect(await linkOf(words)).toBeUndefined();
+    const rows = await db().select().from(wordTask).where(eq(wordTask.kind, "link"));
+    expect(rows.map((r) => JSON.parse(r.body) as Link)).toEqual([
+      { language: "learned", word: "" },
+      { language: "learned", word: "" },
+    ]);
+    expect(await hasWordsWithoutHelp(env)).toBe(false);
+  });
+
+  it("asks only for the link of a word that has its other texts", async () => {
+    const words = await learner();
+    await run();
+    await db().delete(wordTask).where(eq(wordTask.kind, "link"));
+    models.calls = [];
+    models.links = linksOfManta({ bases: ["mantel"] });
+    models.description = () => ({ ...GOOD, text: "Otra cosa." });
+    await run();
+
+    const only = "Нужна только ссылка на слово.";
+    expect(models.calls[0]!.user).toBe(
+      `Описания слов.\n\n## Слово 1\nСлово: la manta\nПеревод: ${MANTA.translation}\n${only}\n\n## Слово 2\nСлово: la sábana\nПеревод: простыня\n${only}`,
+    );
+    expect((await help(words)).get(words.manta)).toMatchObject({
+      description: GOOD,
+      link: { language: "learned", word: "mantel" },
+    });
   });
 
   it("writes a description of each word and a question about each sentence, once", async () => {

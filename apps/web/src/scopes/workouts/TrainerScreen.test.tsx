@@ -410,6 +410,16 @@ describe("SessionScreen", () => {
     const rule = { kind: "form" as const, number: 1, cue: "tener · yo" };
     for (const task of [pairs, rule]) expect(draw(task)).not.toContain("Уже знаю");
   });
+
+  it("offers the answer at once on a task with no hint", () => {
+    const write = { kind: "write" as const, number: 1, translation: "подушка", wordId: "w2" };
+    const hinted = draw(write);
+    expect(hinted).toContain(">Показать подсказку</button>");
+    expect(hinted).not.toContain("Показать ответ");
+    const bare = draw({ ...write, noHint: true });
+    expect(bare).toContain(">Показать ответ</button>");
+    expect(bare).not.toContain("Показать подсказку");
+  });
 });
 
 describe("Notes", () => {

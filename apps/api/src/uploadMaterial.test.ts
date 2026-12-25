@@ -240,6 +240,7 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
     JSON.stringify({
       descriptions: numbered(user, "Слово").map((number) => ({ number, ...DESCRIPTION })),
       questions: numbered(user, "Предложение").map((number) => ({ number, question: "Что это?" })),
+      links: [],
     }),
   reviewDescriptions: (user) =>
     JSON.stringify({

@@ -1562,6 +1562,25 @@ async function done({
   return task;
 }
 
+/** Gives every word of the Profile a word with the same root, as the job of the help does. */
+async function linkWords(profileId: string) {
+  const rows = await db()
+    .select({ id: dictionaryWord.id })
+    .from(dictionaryWord)
+    .where(eq(dictionaryWord.profileId, profileId));
+  for (const { id: wordId } of rows)
+    await db()
+      .insert(wordTask)
+      .values({
+        id: crypto.randomUUID(),
+        wordId,
+        kind: "link",
+        body: JSON.stringify({ language: "learned", word: "mantel" }),
+        sourceHash: "h",
+        playbookEdition: "e",
+      });
+}
+
 const storedFor = async (profileId: string) => {
   const rows = await db()
     .select({ body: wordTask.body })
@@ -1661,45 +1680,52 @@ describe("new sentences for a word with no other task", () => {
     expect(kinds).not.toContain("sentence");
   });
 
-  it("gives a stored sentence with a blank as the hint", async () => {
-    const first = await oneWord();
-    await done(first);
-    await done(first);
-    models.calls = [];
-
-    const second = await newSession(first);
-    const { number } = (await second.next(0))!;
-    const shown = await (await first.call(`${second.at}/hint`, { number })).json<Hint>();
-    expect(shown.lines).toEqual([
-      { text: "Слово в предложении:", target: "La ___ es muy suave." },
+  it("gives a word with the same root as the hint of a word to build", async () => {
+    const s = await oneWord();
+    await linkWords(s.profileId);
+    const task = (await s.next(0))!;
+    expect(task.kind).toBe("letters");
+    expect(task).not.toHaveProperty("noHint");
+    expect((await (await s.hint(task.number)).json<Hint>()).lines).toEqual([
+      { text: "От слова", target: "mantel" },
       { text: "Артикль:", target: "la" },
     ]);
     expect(models.calls).toEqual([]);
   });
 
-  it("gives the stored description of the word as the hint, with its Russian", async () => {
+  it("says that a task has no hint until its word has a link, and never for a sentence", async () => {
     const s = await oneWord();
-    const [word] = await db()
-      .select({ id: dictionaryWord.id })
-      .from(dictionaryWord)
-      .where(eq(dictionaryWord.profileId, s.profileId));
-    const description = { text: "Está en la cama.", translation: "Это лежит на кровати." };
-    await db()
-      .insert(wordTask)
-      .values({
-        id: crypto.randomUUID(),
-        wordId: word!.id,
-        kind: "description",
-        body: JSON.stringify(description),
-        sourceHash: "h",
-        playbookEdition: "e",
-      });
-    const { number } = (await s.next(0))!;
-    expect((await (await s.hint(number)).json<Hint>()).lines).toEqual([
-      { text: "", target: description.text, translation: description.translation },
-      { text: "Артикль:", target: "la" },
-    ]);
-    expect(models.calls).toEqual([]);
+    expect(await done(s)).toMatchObject({ kind: "letters", noHint: true });
+    await linkWords(s.profileId);
+    const write = await done(s);
+    expect(write.kind).toBe("write");
+    expect(write).not.toHaveProperty("noHint");
+    expect(await done(s)).toMatchObject({ kind: "sentence", noHint: true });
+  });
+
+  it("says the same of a gap, and nothing of a task to choose", async () => {
+    const s = await session(SPANISH.map((w) => ({ ...w, example: `Aquí está ${w.word} azul.` })));
+    /** Whether each kind of task says that it has no hint, over the first tasks of a session. */
+    const told = async ({ next, verdict }: Pick<typeof s, "next" | "verdict">, seconds: number) => {
+      const out = new Map<string, boolean>();
+      for (let i = 0; i < 12; i++) {
+        const task = (await next(seconds))!;
+        out.set(task.kind, "noHint" in task && task.noHint === true);
+        // A phrase to say has no answer to show.
+        await verdict(
+          task.kind === "speak"
+            ? answerTo(task, seconds)
+            : { number: task.number, activeSeconds: seconds, showAnswer: true },
+        );
+      }
+      return out;
+    };
+    // The first step gives tasks to choose, the second one tasks to build.
+    expect(new Set((await told(s, 0)).values())).toContain(false);
+    const bare = await told(await newSession(s), 200);
+    expect(bare.get("gap")).toBe(true);
+    await linkWords(s.profileId);
+    expect((await told(await newSession(s), 200)).get("gap")).toBe(false);
   });
 
   it("shows no sentence that fails a code check or the review", async () => {
