@@ -1809,7 +1809,9 @@ describe("Обработка", () => {
     await work();
 
     // The remarks come before the Digest itself in the request.
-    const remarks = models.requests.find((r) => r.role === "digestFix")!.user.split("Части Конспекта с ошибками:")[0]!;
+    const remarks = models.requests
+      .find((r) => r.role === "digestFix")!
+      .user.split("Части Конспекта с ошибками:")[0]!;
     expect(remarks).toContain("Конспект длиннее 1200 слов");
     expect(remarks).toContain("Предложение длиннее 20 слов");
     expect(remarks).not.toContain("hablé hablé");

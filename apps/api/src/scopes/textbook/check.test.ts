@@ -58,7 +58,8 @@ const edit = (part: Partial<TextbookEdit>): TextbookEdit => ({
   ...part,
 });
 
-const messages = (...args: Parameters<typeof checkEdit>) => checkEdit(...args).map((v) => v.message);
+const messages = (...args: Parameters<typeof checkEdit>) =>
+  checkEdit(...args).map((v) => v.message);
 const check = (part: Partial<TextbookEdit>) => messages(view, edit(part), checks, "m1");
 
 describe("checkEdit: a repeated Topic", () => {

@@ -861,9 +861,11 @@ describe("«Конспект»: fallback paths", () => {
       { type: "CHECKED", violations: Array.from({ length: count }, (_, i) => `${about} ${i}`) },
     ];
     const reviewed = (...counts: number[]) =>
-      run(materialDigest, start(), [
-        ...counts.flatMap((count, i) => written(`черновик ${i}`, count)),
-      ]).snapshot.context as MaterialDigestContext;
+      run(
+        materialDigest,
+        start(),
+        counts.flatMap((count, i) => written(`черновик ${i}`, count)),
+      ).snapshot.context as MaterialDigestContext;
     expect(reviewed(2, 1, 3)).toMatchObject({
       draft: { about: "черновик 1" },
       violations: ["черновик 1 0"],
@@ -1028,8 +1030,11 @@ describe("«Правка Учебника»: fallback paths", () => {
       { type: "CHECKED", violations: Array.from({ length: count }, (_, i) => `${heading} ${i}`) },
     ];
     const reviewed = (...counts: number[]) =>
-      run(textbookEdit, start(), [...counts.flatMap((count, i) => written(`правка ${i}`, count))])
-        .snapshot.context as TextbookEditContext;
+      run(
+        textbookEdit,
+        start(),
+        counts.flatMap((count, i) => written(`правка ${i}`, count)),
+      ).snapshot.context as TextbookEditContext;
     expect(reviewed(2, 1, 3)).toMatchObject({
       edit: { upsertAngles: [{ heading: "правка 1" }] },
       violations: ["правка 1 0"],
