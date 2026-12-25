@@ -78,7 +78,7 @@ AGID takes its parts of speech from WordNet 1.6. So the page also keeps the Prin
 | German     | GSD `f223fbc336`                           | CC BY-SA 4.0    | yes                               |
 | Italian    | ISDT `155bd688b8`                          | CC BY-NC-SA 3.0 | yes, for noncommercial use only   |
 | Portuguese | Bosque `036da549f7`                        | CC BY-SA 4.0    | yes                               |
-| Turkish    | BOUN `09521f40c9`                          | CC BY-SA 4.0    | yes                               |
+| Turkish    | Boğaziçi `09521f40c9` | CC BY-SA 4.0    | yes                               |
 | Japanese   | GSD `c662dc96ed`                           | CC BY-SA 4.0    | yes                               |
 | Korean     | GSD `e2f8773ea4`, Kaist `74e5160f76`       | CC BY-SA 4.0    | yes                               |
 
@@ -86,7 +86,7 @@ A file that holds a list starts with its credit: the name of the treebank, "Univ
 
 - Japanese: a base form that does not end as a verb gets する.
 - Korean: the base form is the stem up to the verb ending mark (`xsv`), or the first verb stem, and then 다.
-- Turkish: the base form gets `-mek` or `-mak` by vowel harmony.
+- Turkish: the base form gets the infinitive ending by vowel harmony.
 
 **Spanish, 500 of 500.** Wiktionary has a full table for each verb. It marks a form that does not exist with a dash, and that cell has no line. The FreeLing dictionary has all 500 verbs. It lacks some cells of two of them. We compared 24,977 cells, and 24,974 agree. In the other three cells, Wiktionary is right.
 
@@ -97,7 +97,7 @@ These fixed rules make the Serbian table:
 - The table has Ekavian forms. The build drops a form with `je` or `ije` when the same cell has the form with `e`.
 - Perfekat is the past participle and `sam, si, je, smo, ste, su`.
 - Potencijal is the past participle and `bih, bi, bi, bismo, biste, bi`.
-- Futur is the infinitive and `ću, ćeš, će, ćemo, ćete, će`. A verb on `-ti` loses `-ti` and joins the word: `radiću`. A verb on `-ći` stays apart: `ići ću`.
+- The future is the infinitive and `ću, ćeš, će, ćemo, ćete, će`. A verb on `-ti` loses `-ti` and joins the word: `radiću`. A verb on `-ći` stays apart: `ići ću`.
 - `biti`, `hteti` and `moći` have a fixed list of the forms to show. `moći` has no imperative.
 - Latin and Cyrillic come from the transliteration in `libs/formats/src/serbian.ts`. A verb where two letters do not make one sound, such as `nadživeti`, goes on a list of exceptions.
 
@@ -117,17 +117,17 @@ These fixed rules make the Serbian table:
 
 **Tenses and table shape.** A form is red when the regular model of its verb gives another form. A form that does not exist has no line.
 
-Spanish, French, German, Italian, Portuguese, Turkish and Serbian have a table by person, one block for each tense.
+Spanish, French, German, Italian, Portuguese, Turkish and Serbian have a table by person, one block for each tense. The screen shows each name in the language of the verb. An English word in the lists below stands for that name.
 
 | Language   | Persons                                            | Tenses                                                                                                                                                                                                                                                          | Head of the window      |
 | ---------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| Spanish    | yo, tú, él/ella, nosotros, vosotros, ellos/ellas   | Presente, Pretérito perfecto, Pretérito indefinido, Pretérito imperfecto, Pluscuamperfecto, Futuro, Condicional, Subjuntivo presente, Subjuntivo imperfecto, Imperativo                                                                                         | Gerundio · Participio   |
-| French     | je, tu, il/elle, nous, vous, ils/elles             | Présent, Passé composé, Imparfait, Plus-que-parfait, Futur simple, Conditionnel présent, Subjonctif présent, Impératif                                                                                                                                           | Participes              |
-| German     | ich, du, er/sie/es, wir, ihr, sie/Sie              | Präsens, Perfekt, Präteritum, Plusquamperfekt, Futur I, Konjunktiv II, Imperativ                                                                                                                                                                                 | Partizip II · haben, sein |
+| Spanish    | yo, tú, él/ella, nosotros, vosotros, ellos/ellas   | Presente, Pretérito perfecto, Pretérito indefinido, Pretérito imperfecto, Pluscuamperfecto, Futuro, the conditional, Subjuntivo presente, Subjuntivo imperfecto, Imperativo                                                                                         | Gerundio · Participio   |
+| French     | je, tu, il/elle, nous, vous, ils/elles             | Présent, Passé composé, Imparfait, Plus-que-parfait, the future simple, Conditionnel présent, Subjonctif présent, Impératif                                                                                                                                           | Participes              |
+| German     | ich, du, er/sie/es, wir, ihr, sie/Sie              | Präsens, Perfekt, Präteritum, Plusquamperfekt, the future I, Konjunktiv II, Imperativ                                                                                                                                                                                 | Partizip II · haben, sein |
 | Italian    | io, tu, lui/lei, noi, voi, loro                    | Presente, Passato prossimo, Imperfetto, Passato remoto, Trapassato prossimo, Futuro semplice, Condizionale presente, Congiuntivo presente, Congiuntivo imperfetto, Imperativo                                                                                    | Gerundio · Participio   |
 | Portuguese | eu, tu, ele/ela, nós, vós, eles/elas               | Presente, Pretérito perfeito, Pretérito imperfeito, Pretérito mais-que-perfeito composto, Futuro do presente, Futuro do pretérito, Presente do subjuntivo, Imperfeito do subjuntivo, Futuro do subjuntivo, Imperativo                                             | Gerúndio · Particípio   |
-| Turkish    | ben, sen, o, biz, siz, onlar                       | Şimdiki zaman, Geniş zaman, Görülen geçmiş zaman, Öğrenilen geçmiş zaman, Gelecek zaman, Gereklilik kipi, Dilek-şart kipi, Emir kipi                                                                                                                             | the infinitive          |
-| Serbian    | ja, ti, on/ona/ono, mi, vi, oni/one/ona            | Prezent, Perfekat, Futur, Potencijal, Imperativ                                                                                                                                                                                                                  | Пара                    |
+| Turkish    | ben, sen, o, biz, the plural "you", onlar                       | Şimdiki zaman, Geniş zaman, Görülen geçmiş zaman, Öğrenilen geçmiş zaman, Gelecek zaman, Gereklilik kipi, Dilek-şart kipi, Emir kipi                                                                                                                             | the infinitive          |
+| Serbian    | ja, ti, on/ona/ono, mi, vi, oni/one/ona            | Prezent, Perfekat, the future, Potencijal, Imperativ                                                                                                                                                                                                                  | Пара                    |
 
 - The imperative has no `yo` form. Spanish shows `usted` and `ustedes` there. Serbian shows `ti`, `mi` and `vi` only.
 - Portuguese shows the Brazilian form where Brazil and Portugal differ.
