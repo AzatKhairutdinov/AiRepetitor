@@ -41,6 +41,7 @@ import {
   unseenEntries,
   viewStatements,
 } from "./textbook.ts";
+import type { ForgetHelp } from "./dictionary.ts";
 import { digestWords } from "./lessonWords.ts";
 import { asBlock, cleanSheets, shortExplanation } from "./sheet.ts";
 import { type TrimInput, namedPieces, trimEdit } from "./trim.ts";
@@ -434,7 +435,8 @@ export async function trimEditStep(
  * Applies the edit to save: the best accepted one, or a trimmed one. The event names the Entries it
  * touched and what was skipped, for the Chat. The version of its round is marked as chosen in the
  * batch of the edit. `flowKey` is the one of its review. `words` are those of the word step; null
- * when it failed, and then the words of the «Конспект» go into «Словарь».
+ * when it failed, and then the words of the «Конспект» go into «Словарь». `forgetHelp` is for the
+ * words a redo replaces.
  */
 export async function applyEditStep(
   env: Env,
@@ -443,6 +445,7 @@ export async function applyEditStep(
   skipped: string[],
   flowKey: string,
   words: readonly LessonWord[] | null,
+  forgetHelp: ForgetHelp,
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
   const run = flowRunId(materialId, input.runId, flowKey);
@@ -461,6 +464,7 @@ export async function applyEditStep(
     applyKey: flowKey,
     chosenVersion: versionId(run, "textbook", best.round),
     alongside: swap,
+    redo: input.redoDigest ? { forgetHelp } : undefined,
   });
   return { type: "SAVED", touched, skipped };
 }

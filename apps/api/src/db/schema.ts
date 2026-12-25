@@ -517,6 +517,11 @@ export const dictionaryWord = sqliteTable(
      * of it.
      */
     extra: integer("extra", { mode: "boolean" }).default(false).notNull(),
+    /**
+     * The title of the Topic the word was in before the Learner first moved it by hand. No value: not
+     * moved, or moved back there. A lesson made again does not drop a moved word (ADR 0035).
+     */
+    topicBeforeMove: text("topic_before_move"),
   },
   (table) => [
     uniqueIndex("dictionary_word_profile_key_uq").on(table.profileId, table.wordKey),
