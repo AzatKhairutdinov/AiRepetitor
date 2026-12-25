@@ -39,6 +39,8 @@ export interface Word {
   exampleTranslation?: string;
   /** The pictures of its meanings. */
   pictures?: readonly WordPicture[];
+  /** Marked «Знаю»: no task asks about it. It can still be a wrong answer of another word. */
+  known?: boolean;
 }
 
 /** The picture of one meaning of a word. */
@@ -258,7 +260,7 @@ const built = (task: WorkoutTask, words: Ready[], answer: Partial<BuiltTask> = {
 });
 
 function pairsTask({ target, number, queue, random }: Draft): BuiltTask | null {
-  const choosable = queue.filter((w) => w.level !== "write");
+  const choosable = queue.filter((w) => w.level !== "write" && !w.known);
   const others = companions(target, choosable, PAIRS - 1);
   if (others.length < PAIRS - 1) return null;
   const words = shuffled([target, ...others], random);
@@ -482,7 +484,7 @@ function groupTask(
       first.get(w.id) ?? asked.length,
     ] as const;
   // The sort is stable: words of the same rank keep their order.
-  const asks = draft.queue.filter((w) => !only || w.id === only);
+  const asks = draft.queue.filter((w) => !w.known && (!only || w.id === only));
   const targets = asks.sort((a, b) => {
     const [aLast, aMet, aCount, aFirst] = rank(a);
     const [bLast, bMet, bCount, bFirst] = rank(b);
@@ -598,7 +600,7 @@ export function otherTasks({
 }): BuiltTask[] {
   const queue = words.map(ready);
   const target = queue.find((w) => w.id === wordId);
-  if (!target) return [];
+  if (!target || target.known) return [];
   const withSentences = [
     target,
     ...sentences.map((s) => ({

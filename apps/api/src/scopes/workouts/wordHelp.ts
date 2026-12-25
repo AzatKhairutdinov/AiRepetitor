@@ -5,7 +5,7 @@
 // row, so the job leaves it until the instructions change. A good one stays as long as the word. A
 // Material that gave a word of the call pays for it.
 import type { WorkflowStep } from "cloudflare:workers";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
 import type {
@@ -178,6 +178,8 @@ async function lackingWords(env: Env, ids?: readonly string[]): Promise<Lacking[
     .where(
       and(
         inArray(profile.language, TRAINER_LANGUAGES),
+        // «Тренажёр» does not ask a word marked «Знаю».
+        isNull(dictionaryWord.knownAt),
         ids && inArray(dictionaryWord.id, [...ids]),
       ),
     )

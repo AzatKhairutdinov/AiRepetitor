@@ -448,6 +448,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotFoundError'
+  /profiles/{profileId}/dictionary/words/{wordId}/known:
+    put:
+      operationId: Profiles_setDictionaryWordKnown
+      description: Marks a word of the Profile's Dictionary as known, or removes the mark.
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: wordId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetDictionaryWordKnownResponse'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetDictionaryWordKnownRequest'
   /profiles/{profileId}/dictionary/words/{wordId}/topic:
     put:
       operationId: Profiles_moveDictionaryWord
@@ -1399,6 +1445,9 @@ components:
         - word
         - options
       properties:
+        wordId:
+          type: string
+          description: The word the task is about, for «Уже знаю». A task about a rule has none.
         kind:
           type: string
           enum:
@@ -1611,6 +1660,11 @@ components:
         preposition:
           $ref: '#/components/schemas/TargetText'
         example:
+          $ref: '#/components/schemas/TargetText'
+        known:
+          type: boolean
+          description: 'True for a word with the mark «Знаю»: «Тренажёр» does not ask it.'
+        form:
           $ref: '#/components/schemas/TargetText'
     Digest:
       type: object
@@ -1857,6 +1911,9 @@ components:
         - options
         - translation
       properties:
+        wordId:
+          type: string
+          description: The word the task is about, for «Уже знаю». A task about a rule has none.
         kind:
           type: string
           enum:
@@ -1952,6 +2009,9 @@ components:
         - translation
         - letters
       properties:
+        wordId:
+          type: string
+          description: The word the task is about, for «Уже знаю». A task about a rule has none.
         kind:
           type: string
           enum:
@@ -1995,6 +2055,11 @@ components:
         errorReason:
           type: string
           description: Russian reason for the Learner, set when status is failed.
+        wordsErrorReason:
+          type: string
+          description: |-
+            Russian reason for the Learner, set when not all the words of the lesson were taken into the
+            Dictionary. «Повторить» on the Material takes the missing ones.
         sources:
           type: array
           items:
@@ -2187,12 +2252,15 @@ components:
         - reviewUpdate
         - textbookEdit
         - reviewTextbookEdit
+        - collectWords
+        - reviewWords
         - chat
         - transcribe
         - vision
         - keyPhrases
         - moveWords
         - sortWords
+        - verbForms
         - writeRuleTasks
         - reviewRuleTasks
         - writeSentences
@@ -2311,6 +2379,13 @@ components:
           type: string
           description: The Russian of `target`. The screen keeps it closed until the Learner asks for it.
       description: One line of a hint or of an explanation.
+    OneWordTask:
+      type: object
+      properties:
+        wordId:
+          type: string
+          description: The word the task is about, for «Уже знаю». A task about a rule has none.
+      description: A task about one word of the Dictionary.
     PairsTask:
       type: object
       required:
@@ -2391,6 +2466,9 @@ components:
         - word
         - pictures
       properties:
+        wordId:
+          type: string
+          description: The word the task is about, for «Уже знаю». A task about a rule has none.
         kind:
           type: string
           enum:
@@ -2664,6 +2742,9 @@ components:
         - translation
         - blocks
       properties:
+        wordId:
+          type: string
+          description: The word the task is about, for «Уже знаю». A task about a rule has none.
         kind:
           type: string
           enum:
@@ -2678,6 +2759,21 @@ components:
           items:
             $ref: '#/components/schemas/TargetText'
       description: '«Собери предложение»: a translation and the words of the sentence, mixed.'
+    SetDictionaryWordKnownRequest:
+      type: object
+      required:
+        - known
+      properties:
+        known:
+          type: boolean
+          description: True puts the mark «Знаю» on the word, false removes it.
+    SetDictionaryWordKnownResponse:
+      type: object
+      required:
+        - known
+      properties:
+        known:
+          type: boolean
     SignUploadRequest:
       type: object
       required:
@@ -3151,26 +3247,6 @@ components:
         title:
           type: string
       description: createTopic(section, title).
-    TextbookDictionaryWord:
-      type: object
-      required:
-        - word
-        - translation
-      properties:
-        topic:
-          type: string
-          description: A fixed Topic of the Dictionary, by its title. None when the Tutor is not sure.
-        word:
-          $ref: '#/components/schemas/TargetText'
-        translation:
-          type: string
-        article:
-          $ref: '#/components/schemas/TargetText'
-        preposition:
-          $ref: '#/components/schemas/TargetText'
-        example:
-          $ref: '#/components/schemas/TargetText'
-      description: A word of the Digest for the Dictionary.
     TextbookEdit:
       type: object
       required:
@@ -3180,7 +3256,6 @@ components:
         - upsertAngles
         - removeAngles
         - links
-        - dictionaryWords
       properties:
         createTopics:
           type: array
@@ -3206,11 +3281,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TextbookLink'
-        dictionaryWords:
-          type: array
-          items:
-            $ref: '#/components/schemas/TextbookDictionaryWord'
-          description: An edit stored before the Dictionary has no list; it is read as empty.
       description: 'One edit of the Textbook after one Digest. Empty lists: nothing to add.'
     TextbookEntry:
       type: object
@@ -3396,7 +3466,12 @@ components:
           items:
             $ref: '#/components/schemas/WorkoutPlan'
         levels:
-          $ref: '#/components/schemas/WordLevels'
+          allOf:
+            - $ref: '#/components/schemas/WordLevels'
+          description: Without the words marked «Знаю».
+        allKnown:
+          type: boolean
+          description: True when the Dictionary has words and each one is marked «Знаю».
     TrueFalseTask:
       type: object
       required:
@@ -3405,6 +3480,9 @@ components:
         - word
         - translation
       properties:
+        wordId:
+          type: string
+          description: The word the task is about, for «Уже знаю». A task about a rule has none.
         kind:
           type: string
           enum:
@@ -3645,6 +3723,9 @@ components:
         - number
         - translation
       properties:
+        wordId:
+          type: string
+          description: The word the task is about, for «Уже знаю». A task about a rule has none.
         kind:
           type: string
           enum:

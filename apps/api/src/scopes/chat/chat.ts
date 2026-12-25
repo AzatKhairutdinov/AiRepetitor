@@ -17,7 +17,12 @@ import { languageName } from "../profiles/index.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
 import { type Playbook, currentEdition, loadPlaybook, standardsFor } from "../playbook/index.ts";
 import { ask, fill } from "../digest/index.ts";
-import { FAILURE_REASON, PROCESSING_BROKE, languageDative } from "../../shared/reasons.ts";
+import {
+  FAILURE_REASON,
+  PROCESSING_BROKE,
+  WORDS_NOT_TAKEN,
+  languageDative,
+} from "../../shared/reasons.ts";
 
 /** Something the Learner hears about, keyed by its section in `content/templates/chat.md`. */
 export type ChatEvent =
@@ -43,6 +48,8 @@ export type ChatEvent =
   | { kind: "Учебник, повторю сам" }
   /** The Textbook edit did not go in again: the Learner gets «Повторить». */
   | { kind: "Учебник не дополнен" }
+  /** The word step failed: only the words of the «Конспект» are in, the Learner gets «Повторить». */
+  | { kind: "Слова не взяты"; reason: string }
   /** The worker read a recording by the backup speech path: the text may hold mistakes. */
   | { kind: "Речь прочитана запасным способом" }
   /** Processing broke outside the machine; «Повторить» cannot pick it up, so it is not offered. */
@@ -77,6 +84,7 @@ const FIXED_WORDING: readonly ChatEvent["kind"][] = [
   "Пропущено из урока",
   "Нет конспекта",
   "Только пересказ",
+  "Слова не взяты",
 ];
 
 /** Lines that the edition of an older Material does not have: the current edition says them. */
@@ -84,6 +92,7 @@ const NEWER_LINES: readonly ChatEvent["kind"][] = [
   "Пропущено из урока",
   "Нет конспекта",
   "Только пересказ",
+  "Слова не взяты",
 ];
 
 /**
@@ -107,6 +116,8 @@ export function materialChatEvents(from: FlowStep | null, to: FlowStep, event: E
   if (to.snapshot.value === "retrying") events.push({ kind: "Сбой, повторю сам" });
   if (to.snapshot.value === "textbookRetrying") events.push({ kind: "Учебник, повторю сам" });
   if (to.snapshot.value === "textbookFailed") events.push({ kind: "Учебник не дополнен" });
+  if (to.snapshot.value === "wordsFailed")
+    events.push({ kind: "Слова не взяты", reason: WORDS_NOT_TAKEN });
   if (to.snapshot.value === "failed" && from.snapshot.value !== "failed")
     events.push(
       after.failure === "processingBroke"
@@ -194,6 +205,7 @@ function factsOf(
       return { names: event.names.map((t) => `«${t}»`).join(", ") };
     case "Ошибка материала":
     case "Сбой обработки":
+    case "Слова не взяты":
       return { reason: event.reason };
     case "Пропущен файл":
       // The window shows the reason as a sentence; in the line it follows a colon.

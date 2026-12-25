@@ -26,6 +26,7 @@ const CHOICE = {
   number: 1,
   word: "la manta",
   options: ["простыня", "одеяло", "подушка", "пуховое одеяло"],
+  wordId: "w1",
 };
 const PAIRS = {
   kind: "pairs",
@@ -33,7 +34,13 @@ const PAIRS = {
   words: ["la manta", "la sábana", "la almohada"],
   translations: ["подушка", "одеяло", "простыня"],
 };
-const LETTERS = { kind: "letters", number: 1, translation: "кот", letters: ["t", "a", "o", "g"] };
+const LETTERS = {
+  kind: "letters",
+  number: 1,
+  translation: "кот",
+  letters: ["t", "a", "o", "g"],
+  wordId: "w5",
+};
 const GAP = {
   kind: "gap",
   number: 2,
@@ -41,14 +48,16 @@ const GAP = {
   after: " el pan.",
   options: ["bebo", "como", "vivo"],
   translation: "Я ем хлеб.",
+  wordId: "w6",
 };
 const SENTENCE = {
   kind: "sentence",
   number: 3,
   translation: "Я ем хлеб.",
   blocks: ["pan", "como", "leche", "Yo", "el"],
+  wordId: "w7",
 };
-const WRITE = { kind: "write", number: 4, translation: "подушка" };
+const WRITE = { kind: "write", number: 4, translation: "подушка", wordId: "w2" };
 const REPLY = { kind: "reply", number: 3, question: "¿Dónde está la manta?" };
 const SAMPLE = "La manta está en la cama.";
 /** A reply that fits REPLY, and one that does not. */
@@ -158,7 +167,10 @@ function api({
   let given = 0;
   let checked = 0;
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
-    const call = String(input).split("/trainer")[1]!.split("/").at(-1) || "start";
+    // The mark «Знаю» is a call of «Словарь», not of «Тренажёр».
+    const call = String(input).endsWith("/known")
+      ? "known"
+      : String(input).split("/trainer")[1]!.split("/").at(-1) || "start";
     sent.push({ call, body: init?.body ? JSON.parse(String(init.body)) : {} });
     const reply = (status: number, data: object) =>
       Promise.resolve(new Response(JSON.stringify(data), { status }));
@@ -170,6 +182,7 @@ function api({
     if (call === "rules") return reply(200, preparation);
     if (call === "next") return reply(200, { task: tasks[given++] });
     if (call === "hint") return reply(200, hint);
+    if (call === "known") return reply(200, sent.at(-1)!.body);
     if (call === "answer") return reply(200, verdicts[checked++]!);
     if (call === "w1")
       return reply(200, { minutes: 1, tasks: 2, rightFirst: 1, written: 1, returns, reread });
@@ -705,6 +718,35 @@ describe("«Выберите картинку»", () => {
     await expect.element(page.getByText("Выберите перевод")).toBeVisible();
     await button("Закончить").click();
     await expect.element(button(/^10 минут/)).toBeVisible();
+  });
+});
+
+describe("«Уже знаю» in a session", () => {
+  const marks = (sent: ReturnType<typeof api>) =>
+    sent.filter((s) => s.call === "known").map((s) => s.body);
+
+  it("gives the next task in place of one with no answer, and offers «Отменить»", async () => {
+    const sent = await session({ tasks: [CHOICE, PAIRS] });
+    await button("Уже знаю").click();
+    await expect.element(page.getByText("Найдите пары")).toBeVisible();
+    await expect.element(page.getByText("Слово «la manta» отмечено «Знаю»")).toBeVisible();
+
+    await button("Отменить").click();
+    await vi.waitFor(() => expect(marks(sent)).toEqual([{ known: true }, { known: false }]));
+    expect(answers(sent)).toEqual([]);
+  });
+
+  it("keeps a task with an answer, with the mark in place of the button", async () => {
+    const sent = await session({ tasks: [CHOICE] });
+    await button(/^простыня/).click();
+    await expect.element(page.getByText("Правильно: la manta — одеяло")).toBeVisible();
+
+    await button("Уже знаю").click();
+    await expect.element(page.getByText("Знаю", { exact: true })).toBeVisible();
+    await expect.element(page.getByText(/Слово вернётся/)).not.toBeInTheDocument();
+    await button("Отменить").click();
+    await expect.element(button("Уже знаю")).toBeVisible();
+    expect(sent.filter((s) => s.call === "next")).toHaveLength(1);
   });
 });
 

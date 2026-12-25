@@ -253,6 +253,19 @@ describe("the job that writes the help of words", () => {
     expect(await hasWordsWithoutHelp(env)).toBe(false);
   });
 
+  it("writes no text about a word marked «Знаю»", async () => {
+    const words = await learner();
+    await db()
+      .update(dictionaryWord)
+      .set({ knownAt: new Date() })
+      .where(eq(dictionaryWord.id, words.manta));
+    await run();
+    expect(models.calls[0]!.user).not.toContain("Слово: la manta");
+    expect((await help(words)).get(words.manta)).toBeUndefined();
+    expect((await help(words)).get(words.sabana)!.description).toEqual(GOOD);
+    expect(await hasWordsWithoutHelp(env)).toBe(false);
+  });
+
   it("writes a refused text once more, and keeps the good ones", async () => {
     models.description = (word, again) =>
       word === "la sábana" && !again ? { ...GOOD, text: "Es una sábana." } : GOOD;

@@ -92,6 +92,7 @@ export async function deleteMaterial(
     d.delete(material).where(deletable).returning({
       status: material.status,
       textbookStatus: material.textbookStatus,
+      wordsError: material.wordsError,
       runId: material.processingRunId,
     }),
     ...forgetMaterialStatements(d, row.profileId),
@@ -115,7 +116,8 @@ export async function deleteMaterial(
   if (
     HAS_RUN.has(gone.status as MaterialStatus) ||
     gone.textbookStatus === "pending" ||
-    gone.textbookStatus === "failed"
+    gone.textbookStatus === "failed" ||
+    gone.wordsError
   ) {
     // Its Workflow runs, or waits for the Learner or for its Textbook turn, which can no longer come.
     try {

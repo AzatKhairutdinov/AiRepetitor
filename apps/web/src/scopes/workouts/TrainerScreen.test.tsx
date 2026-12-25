@@ -2,13 +2,21 @@ import { getTrainerGetStartQueryKey } from "@airepetitor/contract/react-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Outlet, Route, Routes, matchRoutes } from "react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type * as SerbianScript from "@/shared/serbian/script.tsx";
 import { TRAINER_START } from "../../screenshot/fixtures.ts";
 import { ResultView, resultText } from "./ResultView.tsx";
 import { workoutsRoutes } from "./routes.tsx";
+import { SessionScreen } from "./SessionScreen.tsx";
 import { TaskView, Verdict } from "./TaskView.tsx";
 import { Notes } from "./task.tsx";
 import { TrainerScreen } from "./TrainerScreen.tsx";
+
+// The choice of Serbian script lives in the browser, so a static page has none to read.
+vi.mock("@/shared/serbian/script.tsx", async (original) => ({
+  ...(await original<typeof SerbianScript>()),
+  useSerbianScript: () => ["latin", () => undefined],
+}));
 
 const draw = (answer?: object, language = "es") => {
   const client = new QueryClient();
@@ -87,6 +95,20 @@ describe("TrainerScreen", () => {
     expect(out).not.toContain("Вспомнить слова");
     expect(out).not.toContain("Как закрепились");
     expect(out).toContain("Слов мало, это не страшно");
+  });
+
+  it("says how to return a word when every word is known and there are no rule tasks", () => {
+    const data = { ...TRAINER_START, ready: false, allKnown: true };
+    const out = text(draw({ status: 200, data }));
+    expect(out).toContain(
+      "|Все слова отмечены «Знаю». Чтобы тренировать слово, верните его в «Словаре».|",
+    );
+    expect(out).not.toContain("Загрузить материал");
+    expect(out).not.toContain("Вспомнить слова");
+    // With rule tasks there is still a session to start.
+    const rules = text(draw({ status: 200, data: { ...TRAINER_START, allKnown: true } }));
+    expect(rules).toContain("Вспомнить слова");
+    expect(rules).not.toContain("Все слова отмечены");
   });
 
   it("shows no levels to a Learner with rules and no words", () => {
@@ -254,6 +276,34 @@ describe("TaskView", () => {
     expect(out).toContain('aria-label="Ваш ответ"');
     expect(out).toContain(">Проверить<");
     expect(out).not.toContain("Послушать");
+  });
+});
+
+describe("SessionScreen", () => {
+  const draw = (first: Parameters<typeof SessionScreen>[0]["first"]) =>
+    renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <SessionScreen
+          profileId="p1"
+          language="es"
+          workout={{ id: "s1", minutes: 10 }}
+          first={first}
+          onAgain={nothing}
+          onLeave={nothing}
+        />
+      </QueryClientProvider>,
+    );
+
+  it("shows «Уже знаю» on a task about one word", () => {
+    expect(draw({ ...choice, wordId: "w1" })).toContain(">Уже знаю</button>");
+    const write = { kind: "write" as const, number: 1, translation: "подушка", wordId: "w2" };
+    expect(draw(write)).toContain(">Уже знаю</button>");
+  });
+
+  it("shows no «Уже знаю» on «Найдите пары» and on a task about a rule", () => {
+    const pairs = { kind: "pairs" as const, number: 1, words: ["la manta"], translations: ["x"] };
+    const rule = { kind: "form" as const, number: 1, cue: "tener · yo" };
+    for (const task of [pairs, rule]) expect(draw(task)).not.toContain("Уже знаю");
   });
 });
 
@@ -446,6 +496,23 @@ describe("Verdict", () => {
     expect(out).toContain("|Целиком: W0 — дом|");
     expect(out.indexOf("Целиком:")).toBeLessThan(out.indexOf("Слово вернётся"));
     expect(read({ days: 3 })).not.toContain("Целиком:");
+  });
+
+  it("does not say that a known word comes back", () => {
+    for (const verdict of [{ days: 3 }, { correct: false, again: true, days: 1 }]) {
+      const out = renderToStaticMarkup(
+        <Verdict
+          verdict={{
+            correct: true,
+            rightAnswers: [{ word: "la manta", translation: "одеяло" }],
+            ...verdict,
+          }}
+          script={same}
+          known
+        />,
+      );
+      expect(out).not.toContain("вернётся");
+    }
   });
 
   it("shows only the reason when nothing checked the answer", () => {

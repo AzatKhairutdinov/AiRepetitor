@@ -24,6 +24,10 @@ export const UPLOAD_INTERRUPTED = "Загрузка прервалась. Уда
 /** A wait that timed out or a step that kept failing, where the machine could not take it. */
 export const PROCESSING_BROKE = FAILURE_REASON.processingBroke;
 
+/** The word step failed: only the words of the «Конспект» went into «Словарь». */
+export const WORDS_NOT_TAKEN =
+  "Не удалось взять из урока все слова. В «Словарь» попали слова из Конспекта.";
+
 /** A Source whose job kept losing its lease, or whose stored text is gone: it has to be read again. */
 export const SOURCE_NOT_PROCESSED = "не удалось обработать файл";
 
