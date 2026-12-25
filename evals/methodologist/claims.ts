@@ -1,8 +1,8 @@
 // The claims of a case and the text they must come from, found by code with no call to a model. A
-// claim is one thing the work says that a source can confirm: a sentence of a rule, a table row, a word
-// with its translation, the right form of a mistake with its note, or the text of an Angle. A field
-// decides what a claim is, never a guess: code cannot tell an example the Tutor made up from one taken
-// from a source, so every example is a claim of its own group. Pure functions.
+// claim is one thing the work says that a source can confirm: a sentence of a rule, a table row, or a
+// sentence of an Angle. A field decides what a claim is, never a guess: code cannot tell an example the
+// Tutor made up from one taken from a source, so every example is a claim of its own group. Pure
+// functions.
 import type {
   Digest,
   DigestExample,
@@ -12,7 +12,7 @@ import { digestText, tableLines } from "../../apps/api/src/scopes/digest/index.t
 import type { MethodologistCase, TextbookTopicData } from "./case.ts";
 
 /** What a claim is, for the people who read a run. */
-type ClaimKind = "rule" | "table-row" | "word" | "mistake" | "angle" | "example";
+type ClaimKind = "rule" | "table-row" | "angle" | "example";
 
 /**
  * `main` claims count in the numbers of a variant. `example` claims are the examples of the work: they
@@ -46,8 +46,6 @@ function sentences(paragraph: string): string[] {
 /** The rows of a table in the text form of `tableLines`, without the line of column headings. */
 const tableRows = (table: DigestTable): string[] => tableLines(table).slice(1);
 
-const withNote = (text: string, note: string | undefined) => (note ? `${text} (${note})` : text);
-
 /** The claims of one work, in the order of the work. */
 class Claims {
   readonly list: Claim[] = [];
@@ -70,44 +68,24 @@ class Claims {
       this.add("example", "example", `${e.target} — ${e.translation}`, e.target);
   }
 
-  word(word: string, translation: string, note: string | undefined) {
-    this.add("word", "main", withNote(`${word} — ${translation}`, note));
-  }
-
-  /** Only the right form: the wrong one is wrong on purpose. */
-  mistake(right: string, note: string | undefined) {
-    this.add("mistake", "main", withNote(right, note));
-  }
-
   angle(text: string) {
     for (const sentence of sentences(text)) this.add("angle", "main", sentence);
   }
 }
 
 /**
- * The claims of a case. Never a claim: `about` (the Tutor's own framing), the map, every id, `ref`,
- * `topic`, `entry`, `blockId`, `section`, `title`, `heading` and `seeAlso`, the column headings and the
- * `changed` marks of a table, and `mistakes[].wrong`.
+ * The claims of a case. Never a claim: every id, `ref`, `topic`, `entry`, `section`, `title`,
+ * `heading` and `seeAlso`, the column headings and the `changed` marks of a table.
  */
 export function extractClaims(c: MethodologistCase): Claim[] {
   const claims = new Claims();
-  if (c.type === "digest") {
-    for (const block of c.digest.blocks) {
-      claims.rules(block.rules);
-      claims.table(block.table);
-      claims.examples(block.examples);
-    }
-    for (const m of c.digest.mistakes) claims.mistake(m.right, m.note);
-    for (const w of c.digest.words) claims.word(w.word, w.translation, w.note);
-  } else {
-    const { createEntries, updateEntries, upsertAngles } = c.edit;
-    for (const entry of [...createEntries, ...updateEntries]) {
-      claims.rules(entry.rule ?? []);
-      claims.table(entry.table);
-      claims.examples(entry.examples);
-    }
-    for (const angle of upsertAngles) claims.angle(angle.text);
+  const { createEntries, updateEntries, upsertAngles } = c.edit;
+  for (const entry of [...createEntries, ...updateEntries]) {
+    claims.rules(entry.rule ?? []);
+    claims.table(entry.table);
+    claims.examples(entry.examples);
   }
+  for (const angle of upsertAngles) claims.angle(angle.text);
   return claims.list;
 }
 
@@ -130,11 +108,10 @@ function textbookText(textbook: TextbookTopicData[]): string {
 const part = (title: string, body: string) => `=== ${title} ===\n${body}`;
 
 /**
- * The text a claim must come from. A Digest case: its Sources. An edit case: the Digest, the previous
- * Digest of the Material and the Textbook before the edit, as the Methodologist of the edit reads them.
+ * The text a claim must come from: the Digest, the previous Digest of the Material and the Textbook
+ * before the edit, as the Methodologist of the edit reads them.
  */
 export function referenceText(c: MethodologistCase): string {
-  if (c.type === "digest") return c.sources.map((s) => part(s.fileName, s.text)).join("\n\n");
   const digest = (title: string, d: Digest) => part(title, digestText(d));
   return [
     digest("Digest", c.digest),

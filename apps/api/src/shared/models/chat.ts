@@ -89,10 +89,11 @@ export interface ChatOptions {
   /** OpenAI only: how much the model reasons. */
   reasoningEffort?: "low" | "medium" | "high";
   /**
-   * OpenAI only: cache the prompt just up to the marks that the request puts in it. A request puts
-   * none, so nothing is written to the cache.
+   * OpenAI only. `explicit`: cache the prompt just up to the marks that the request puts in it; a
+   * request puts none, so nothing is written to the cache. `key`: cache the prompt for 30 minutes,
+   * so a later call of the same key reads its first messages from the cache.
    */
-  promptCache?: "explicit";
+  promptCache?: "explicit" | { key: string };
   /** Limit of one attempt; tests set a short one. Default: `MODEL_CALL_TIMEOUT_MS`. */
   timeoutMs?: number;
   /**
@@ -109,13 +110,18 @@ const responseFormat = (json: ChatOptions["json"]) =>
       ? { response_format: { type: "json_object" } }
       : { response_format: { type: "json_schema", json_schema: json } };
 
+const cacheFields = (cache: NonNullable<ChatOptions["promptCache"]>) =>
+  cache === "explicit"
+    ? { prompt_cache_options: { mode: cache } }
+    : { prompt_cache_options: { mode: "implicit", ttl: "30m" }, prompt_cache_key: cache.key };
+
 /** The settings of the answer, by the names that the provider takes. */
 const answerFields = (config: ModelConfig, options: ChatOptions) =>
   config.openai
     ? {
         ...(options.maxTokens ? { max_completion_tokens: options.maxTokens } : {}),
         ...(options.reasoningEffort ? { reasoning_effort: options.reasoningEffort } : {}),
-        ...(options.promptCache ? { prompt_cache_options: { mode: options.promptCache } } : {}),
+        ...(options.promptCache ? cacheFields(options.promptCache) : {}),
       }
     : {
         temperature: options.temperature ?? 0.2,

@@ -1,7 +1,7 @@
 // The versions of one Processing: every draft the Methodologist reviewed, kept for the Team page
 // «Цена обработки». Rows are written in the batches of the steps that exist, so no D1 call is added.
 import type { ReviewError } from "@airepetitor/flows";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import type { ProcessingFlow } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { processingVersion } from "../../db/schema.ts";
@@ -41,22 +41,6 @@ export function saveVersionStatement(d: DrizzleD1Database, v: VersionRecord) {
     .values({ id: versionId(v.run, v.flow, v.round), ...row })
     .onConflictDoUpdate({ target: processingVersion.id, set: row });
 }
-
-/**
- * The findings of the Methodologist about the Digests that were reviewed in one round, of every
- * run: the caller picks its own by `versionId`. Run it in the batch of a read that exists.
- */
-export const digestErrorsStatement = (d: DrizzleD1Database, materialId: string, round: number) =>
-  d
-    .select({ id: processingVersion.id, errors: processingVersion.errors })
-    .from(processingVersion)
-    .where(
-      and(
-        eq(processingVersion.materialId, materialId),
-        eq(processingVersion.flow, "digest"),
-        eq(processingVersion.round, round),
-      ),
-    );
 
 /** Marks the version that was saved or applied; run it in the batch of that write. */
 export const markChosenStatement = (d: DrizzleD1Database, id: string) =>

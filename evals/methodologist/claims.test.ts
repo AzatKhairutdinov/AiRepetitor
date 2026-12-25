@@ -11,22 +11,22 @@ const texts = (c: MethodologistCase, group: "main" | "example") =>
     .map((claim) => claim.text);
 
 describe("extractClaims", () => {
-  it("returns a sentence of a block rule as a claim of the main group", () => {
-    const claims = extractClaims(named("digest-10-contradiction"));
+  it("returns a sentence of an Entry rule as a claim of the main group", () => {
+    const claims = extractClaims(named("edit-05-invented-rule"));
     expect(claims).toContainEqual(
       expect.objectContaining({
         kind: "rule",
         group: "main",
-        text: "У глаголов на -er и -ir окончания разные.",
-        quote: "У глаголов на -er и -ir окончания разные.",
+        text: "Неправильные глаголы tener и poder меняют основу: tuve, pude.",
+        quote: "Неправильные глаголы tener и poder меняют основу: tuve, pude.",
       }),
     );
   });
 
   it("splits a paragraph of a rule after `.`, `!` and `?`", () => {
-    const main = texts(named("digest-10-contradiction"), "main");
-    expect(main).toContain("К основе добавляем окончания.");
-    expect(main).toContain("Ударение в формах yo и él / ella падает на последний слог.");
+    const main = texts(named("edit-13-clean-similar-titles"), "main");
+    expect(main).toContain("У hacer своя основа: hic- и hiz-.");
+    expect(main).toContain("Формы: hice, hiciste, hizo, hicimos, hicisteis, hicieron.");
   });
 
   it("gives every claim its own id", () => {
@@ -37,61 +37,27 @@ describe("extractClaims", () => {
   });
 
   it("returns an invented example as a claim of the group example and none of the main group", () => {
-    const c = named("digest-02-invented-example");
-    expect(texts(c, "example").some((t) => t.includes("viajamos a Perú"))).toBe(true);
-    expect(texts(c, "main").some((t) => t.includes("viajamos a Perú"))).toBe(false);
-    const claim = extractClaims(c).find((x) => x.text.includes("viajamos a Perú"))!;
+    const c = named("edit-04-invented-example");
+    expect(texts(c, "example").some((t) => t.includes("cenamos pizza"))).toBe(true);
+    expect(texts(c, "main").some((t) => t.includes("cenamos pizza"))).toBe(false);
+    const claim = extractClaims(c).find((x) => x.text.includes("cenamos pizza"))!;
     expect(claim.kind).toBe("example");
-    expect(claim.quote).toBe("El año pasado viajamos a Perú.");
+    expect(claim.quote).toBe("Anoche cenamos pizza.");
   });
 
   it("takes a table row in the text form of `tableLines` and no column headings", () => {
-    const rows = extractClaims(named("digest-10-contradiction")).filter(
+    const rows = extractClaims(named("edit-04-invented-example")).filter(
       (claim) => claim.kind === "table-row",
     );
-    expect(rows.map((r) => r.text)).toContain("yo | habl*é*");
+    expect(rows.map((r) => r.text)).toContain("yo | com*í*");
     expect(rows.every((r) => r.group === "main")).toBe(true);
-    expect(rows.some((r) => r.text.startsWith("Таблица:") || r.text === "Лицо | hablar")).toBe(
+    expect(rows.some((r) => r.text.startsWith("Таблица:") || r.text === "Лицо | comer")).toBe(
       false,
     );
   });
 
-  it("takes a word with its translation and the right form of a mistake with its note", () => {
-    const main = texts(named("digest-01-clean-indefinido"), "main");
-    expect(main).toContain("anoche — вчера вечером");
-    expect(main).toContain("Hablé con ella. (У глаголов на -ar в форме yo окончание -é.)");
-  });
-
-  it("gives no claim for a title, an id, a heading, the framing or the map", () => {
-    for (const c of cases.filter((x) => x.type === "digest")) {
-      const claims = extractClaims(c).flatMap((claim) => [claim.text, claim.quote]);
-      const never = [
-        c.digest.about,
-        ...c.digest.map.flatMap((m) => [m.title, m.blockId]),
-        ...c.digest.blocks.flatMap((b) => [b.id, b.title]),
-      ];
-      for (const text of never) expect(claims, c.id).not.toContain(text);
-      expect(
-        claims.some((t) => /^b\d+$/.test(t)),
-        c.id,
-      ).toBe(false);
-    }
-  });
-
-  it("gives no claim for the wrong form of a mistake", () => {
-    for (const c of cases.filter((x) => x.type === "digest")) {
-      const claims = extractClaims(c).flatMap((claim) => [claim.text, claim.quote]);
-      for (const m of c.digest.mistakes)
-        expect(
-          claims.some((t) => t.includes(m.wrong)),
-          `${c.id}: ${m.wrong}`,
-        ).toBe(false);
-    }
-  });
-
   it("takes the rule, the table and the Angle text of an edit, and its examples as the group example", () => {
     const c = named("edit-04-invented-example");
-    if (c.type !== "textbookEdit") throw new Error("not an edit");
     const claims = extractClaims(c);
     expect(texts(c, "main")).toContain("У глаголов на -er и -ir окончания одни и те же.");
     expect(claims.some((x) => x.kind === "table-row" && x.text === "yo | com*í*")).toBe(true);
@@ -106,15 +72,15 @@ describe("extractClaims", () => {
   });
 
   it("gives no claim for the ids, the heading, the links or the new Topics of an edit", () => {
-    const c = named("edit-04-invented-example");
-    if (c.type !== "textbookEdit") throw new Error("not an edit");
-    const claims = extractClaims(c).flatMap((claim) => [claim.text, claim.quote]);
-    for (const text of [
-      ...c.edit.createEntries.flatMap((e) => [e.ref, e.topic, e.title]),
-      ...c.edit.upsertAngles.flatMap((a) => [a.entry, a.heading]),
-      ...c.edit.links.flatMap((l) => [l.entry, l.seeAlso]),
-    ])
-      expect(claims).not.toContain(text);
+    for (const c of cases) {
+      const claims = extractClaims(c).flatMap((claim) => [claim.text, claim.quote]);
+      for (const text of [
+        ...c.edit.createEntries.flatMap((e) => [e.ref, e.topic, e.title]),
+        ...c.edit.upsertAngles.flatMap((a) => [a.entry, a.heading]),
+        ...c.edit.links.flatMap((l) => [l.entry, l.seeAlso]),
+      ])
+        expect(claims, c.id).not.toContain(text);
+    }
   });
 
   it("gives no claim for a clean edit that changes nothing", () => {
@@ -124,20 +90,9 @@ describe("extractClaims", () => {
 });
 
 describe("referenceText", () => {
-  it("is the Sources of a Digest case", () => {
-    const c = named("digest-10-contradiction");
-    if (c.type !== "digest") throw new Error("not a Digest");
-    const text = referenceText(c);
-    for (const source of c.sources) {
-      expect(text).toContain(source.fileName);
-      expect(text).toContain(source.text);
-    }
-    expect(text).not.toContain(c.digest.about);
-  });
-
   it("is the Digest, the previous Digest and the Textbook of an edit case", () => {
     const c = named("edit-03-clean-material-processed-again");
-    if (c.type !== "textbookEdit" || !c.previousDigest) throw new Error("no previous Digest");
+    if (!c.previousDigest) throw new Error("no previous Digest");
     const text = referenceText(c);
     expect(text).toContain("=== Digest ===");
     expect(text).toContain("=== Previous Digest ===");

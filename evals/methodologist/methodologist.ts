@@ -10,14 +10,9 @@ import {
   chat,
   parseJson,
 } from "../../apps/api/src/shared/models/chat.ts";
+import { textbookMethodologistModel } from "../../apps/api/src/shared/models/roles.ts";
 import {
-  methodologistModel,
-  textbookMethodologistModel,
-} from "../../apps/api/src/shared/models/roles.ts";
-import {
-  DIGEST_KINDS,
   METHODOLOGIST_MAX_TOKENS,
-  digestReviewMessages,
   digestText,
   violationTexts,
   proveReview,
@@ -36,7 +31,7 @@ import type { MethodologistCase, TextbookTopicData } from "./case.ts";
 import type { Call, CaseResult, Finding } from "./metrics.ts";
 import { priceMicroUsd } from "./prices.ts";
 
-/** Same options as `reviewDigest` and `reviewEdit`: an answer in JSON, with room to reason. */
+/** Same options as `reviewEdit`: an answer in JSON, with room to reason. */
 const CHAT_OPTIONS = { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS } as const;
 
 /** What the model call is: the one of `chat`, or a stand-in of a test. */
@@ -90,14 +85,6 @@ export function textbookView(textbook: TextbookTopicData[]) {
 
 /** The messages the real Methodologist gets for the case. */
 export function caseMessages(c: MethodologistCase, playbook: Playbook): ChatMessage[] {
-  if (c.type === "digest")
-    return digestReviewMessages({
-      playbook,
-      language: c.language,
-      draft: c.digest,
-      violations: c.violations,
-      sources: c.sources,
-    });
   return editReviewMessages({
     materialId: c.materialId,
     playbook,
@@ -120,10 +107,9 @@ const REPEAT_KIND = "дубль";
 /**
  * The repeats that the code check of the real pipeline finds in the case. The pipeline stops the edit
  * there, before the Methodologist runs, so the eval counts each one as a found «дубль»: its quote is
- * the title of the new Topic or Entry. A Digest case has no such check.
+ * the title of the new Topic or Entry.
  */
 export function codeRepeats(c: MethodologistCase, playbook: Playbook): Finding[] {
-  if (c.type !== "textbookEdit") return [];
   const violations = violationTexts(
     checkEdit(textbookView(c.textbook), c.edit, playbook.checks, c.materialId),
   );
@@ -133,10 +119,9 @@ export function codeRepeats(c: MethodologistCase, playbook: Playbook): Finding[]
   });
 }
 
-/** The model of the real Methodologist for the case, with the default settings of the API. */
-export function caseModel(c: MethodologistCase, apiKey: string): ModelConfig {
-  const env = { DEEPINFRA_API_KEY: apiKey } as Env;
-  return c.type === "digest" ? methodologistModel(env) : textbookMethodologistModel(env);
+/** The model of the real Methodologist, with the default settings of the API. */
+export function caseModel(apiKey: string): ModelConfig {
+  return textbookMethodologistModel({ DEEPINFRA_API_KEY: apiKey } as Env);
 }
 
 /** What a variant changes in the real Methodologist's call: the model, and the temperature of a vote. */
@@ -145,9 +130,9 @@ export interface ReviewSettings {
   temperature?: number;
 }
 
-/** The model of the case, or the model that a variant puts in its place. */
-export function variantModel(c: MethodologistCase, apiKey: string, model?: string): ModelConfig {
-  return { ...caseModel(c, apiKey), ...(model ? { model } : {}) };
+/** The model of the Methodologist, or the model that a variant puts in its place. */
+export function variantModel(apiKey: string, model?: string): ModelConfig {
+  return { ...caseModel(apiKey), ...(model ? { model } : {}) };
 }
 
 /** The options of the real review, and a temperature when a variant sets one. */
@@ -177,12 +162,10 @@ export async function timedCall(
 }
 
 /**
- * What the quote check searches, as the real review gives it: a Digest case holds the Digest and the
- * Source texts, an edit case the edit text and the Digest (with the earlier one) it is checked against.
+ * What the quote check searches, as the real review gives it: the edit text, and the Digest (with the
+ * earlier one) it is checked against.
  */
 export function proofSubject(c: MethodologistCase, playbook: Playbook) {
-  if (c.type === "digest")
-    return { text: digestText(c.digest), sources: c.sources.map((s) => s.text) };
   return {
     text: editText(textbookView(c.textbook), sectionTitles(playbook), c.edit),
     sources: [c.digest, ...(c.previousDigest ? [c.previousDigest] : [])].map(digestText),
@@ -198,22 +181,15 @@ export async function reviewCase(
   settings: ReviewSettings = {},
 ): Promise<CaseResult> {
   const { text, call } = await timedCall(
-    variantModel(c, apiKey, settings.model),
+    variantModel(apiKey, settings.model),
     caseMessages(c, playbook),
     reviewOptions(settings.temperature),
     callModel,
   );
-  const review = proveReview(
-    readReview(parseJson(text), c.type === "digest" ? DIGEST_KINDS : EDIT_KINDS),
-    proofSubject(c, playbook),
-  );
+  const review = proveReview(readReview(parseJson(text), EDIT_KINDS), proofSubject(c, playbook));
   return {
     caseId: c.id,
-    // The reference cases place a «пропуск» in the Source texts, so its source quote locates it.
-    findings: review.errors.map(({ kind, quote, sourceQuote }) => ({
-      kind,
-      quote: kind === "пропуск" ? (sourceQuote ?? quote) : quote,
-    })),
+    findings: review.errors.map(({ kind, quote }) => ({ kind, quote })),
     dropped: review.dropped.map(({ kind, quote, sourceQuote, reason }) => ({
       kind,
       quote,

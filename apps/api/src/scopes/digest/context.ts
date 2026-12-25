@@ -1,4 +1,4 @@
-// What the Tutor and the Methodologist read in one Processing: the Material's Source texts,
+// What the models read in one Processing: the Material's Source texts,
 // the Profile's language and the Playbook edition fixed at the start.
 import { and, asc, eq, isNull, ne, or } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
@@ -125,14 +125,14 @@ export const fill = (template: string, language: string) =>
   template.replaceAll("{{language}}", language);
 
 /**
- * The rule of «Всё равно разобрать» for the Tutor and the Methodologist: nothing of their own. It
+ * The rule of «Всё равно разобрать» for the writer of «Конспект»: nothing of its own. It
  * is from the current Playbook: the edition of an older Material may have no such file.
  */
 export const onlyMaterialRule = (language: string) =>
   fill(embeddedPlaybook().file("content/templates/digest-only-material.md"), language);
 
 /**
- * The rule of a retelling for the Tutor: the Source texts hold nothing about the language. It is
+ * The rule of a retelling for the writer: the Source texts hold nothing about the language. It is
  * from the edition of the lesson, which says how a retelling looks; from the current Playbook when
  * that edition has no such file.
  */

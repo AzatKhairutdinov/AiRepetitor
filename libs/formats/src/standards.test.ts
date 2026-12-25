@@ -66,19 +66,16 @@ describe("standardsFor the Tutor", () => {
     },
   );
 
-  it.each(["revise.md", "textbook-revise.md"] as const)(
-    "adds «Правка чужого текста» after «База» for %s",
-    (prompt) => {
-      expect(
-        standardsFor(source(), {
-          agent: "tutor",
-          prompt,
-          learnedLanguage: "Сербский",
-          replyLanguage: "ru",
-        }),
-      ).toBe(`${base}\n\nREVISE\n\nПАКЕТ РУССКИЙ\n\nПАКЕТ СЕРБСКИЙ`);
-    },
-  );
+  it("adds «Правка чужого текста» after «База» for textbook-revise.md", () => {
+    expect(
+      standardsFor(source(), {
+        agent: "tutor",
+        prompt: "textbook-revise.md",
+        learnedLanguage: "Сербский",
+        replyLanguage: "ru",
+      }),
+    ).toBe(`${base}\n\nREVISE\n\nПАКЕТ РУССКИЙ\n\nПАКЕТ СЕРБСКИЙ`);
+  });
 
   // A fix call also has the system message of the writing call, which holds «База» and the packs.
   it.each(["digest-fix.md", "textbook-fix.md"] as const)(
@@ -97,7 +94,7 @@ describe("standardsFor the Tutor", () => {
 });
 
 describe("standardsFor the Methodologist", () => {
-  it.each(["digest.md", "textbook.md"] as const)(
+  it.each(["textbook.md", "exercises.md"] as const)(
     "gives «База» and «Строгий регистр» for %s",
     (prompt) => {
       expect(
@@ -163,8 +160,8 @@ describe("standardsFor an old Edition", () => {
   it("gives the old Russian rules when the Edition has no standards", () => {
     const old = source({}, ["content/standards.json"]);
     for (const agent of [
-      { agent: "tutor", prompt: "revise.md" },
-      { agent: "methodologist", prompt: "digest.md" },
+      { agent: "tutor", prompt: "textbook-revise.md" },
+      { agent: "methodologist", prompt: "textbook.md" },
     ] as const)
       expect(
         standardsFor(old, { ...agent, learnedLanguage: "Сербский", replyLanguage: "ru" }),

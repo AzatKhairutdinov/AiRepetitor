@@ -2,6 +2,8 @@
 
 This report is for the owner. It says which change to the Methodologist gives better quality, and what the change costs in price and time. The owner reads it and chooses between two limits.
 
+**The review of «Конспект» is removed ([ADR 0044](adr/0044-gpt-6-sol-writes-the-digest-and-the-words.md)).** The Methodologist now reviews the Textbook edit only, and the eval runs the edit cases only. The Digest cases, the chains of versions, the stop rules and the pairwise comparison are gone. All numbers about the Digest below are history. The totals of the three runs count the Digest cases too, so do not compare them with a new run.
+
 **Status: three paid runs, all on 2026-12-17.** «Third run» right below holds the current numbers: Qwen3.6-27B with the quote check. «Second run» is the narrower instructions on Qwen3.5-397B with the decision models. The tables after it, from «What was measured» on, are the first run; they stay for comparison.
 
 **From 2026-12-17 the base model of `today` is `Qwen/Qwen3.6-27B`. The numbers in this report were measured with `Qwen/Qwen3.5-397B-A17B`.**

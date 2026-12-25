@@ -6,15 +6,15 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
-import { type MethodologistCase, loadCases } from "./case.ts";
+import { loadCases } from "./case.ts";
 import { D1_MISSING, describeChoice, locateDatabase, parseChoice, readRules } from "./edition.ts";
 import { caseMessages } from "./methodologist.ts";
 import { D1_DIRECTORY } from "./settings.ts";
 
 const embedded = embeddedPlaybook();
-const digestCase = loadCases().find((c) => c.type === "digest") as MethodologistCase;
+const editCase = loadCases()[0]!;
 const systemOf = (rules: { playbook: Parameters<typeof caseMessages>[1] }) =>
-  caseMessages(digestCase, rules.playbook)[0]!.content;
+  caseMessages(editCase, rules.playbook)[0]!.content;
 
 /** The standards of the repository files: what revision 1 holds. */
 function seed() {
@@ -42,11 +42,11 @@ function seed() {
 const OLD_RULES = "ПРЕЖНИЕ ПРАВИЛА РУССКОГО";
 const NEW_BASE = "НОВАЯ БАЗА ПРАВИЛ";
 const NEW_STOP_WORD = "стопслово";
-/** The files that the Methodologist reads for a Digest. */
+/** The files that the Methodologist reads for a Textbook edit. */
 const OLD_EDITION_PATHS = [
   "GLOSSARY.md",
-  "content/templates/digest.md",
-  "content/methodologist/digest.md",
+  "content/templates/textbook.md",
+  "content/methodologist/textbook.md",
 ];
 
 let folder: string;
@@ -186,7 +186,7 @@ describe("readRules", () => {
     expect(rules.revision).toBe(1);
     expect(rules.edition).toBe(embedded.edition);
     expect(systemOf(rules)).not.toContain(NEW_BASE);
-    expect(caseMessages(digestCase, rules.playbook)).toEqual(caseMessages(digestCase, embedded));
+    expect(caseMessages(editCase, rules.playbook)).toEqual(caseMessages(editCase, embedded));
   });
 
   it("fails and names the revisions there are when the revision is not there", async () => {

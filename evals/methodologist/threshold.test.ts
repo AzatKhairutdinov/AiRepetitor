@@ -7,9 +7,9 @@ import {
   DECISION_KINDS,
   DEFAULT_THRESHOLD,
   type GroundedCase,
+  FINDING_KIND,
   THRESHOLD_GRID,
   decisionResult,
-  findingKind,
   findingsAtThreshold,
   tuneThreshold,
 } from "./threshold.ts";
@@ -30,10 +30,22 @@ function grounded(c: MethodologistCase, probability: (text: string) => number): 
   return { case: c, grounding };
 }
 
-const WRONG_DIGEST = "У глаголов на -er и -ir окончания разные.";
 const WRONG_EDIT = "Неправильные глаголы tener и poder меняют основу: tuve, pude.";
-const digest = named("digest-10-contradiction");
+const WRONG_SECOND = "У глаголов на -er и -ir окончания разные.";
 const edit = named("edit-05-invented-rule");
+
+/** A second case with a wrong claim of the main group: the reference set holds only one. */
+const second: MethodologistCase = (() => {
+  const base = named("edit-01-clean-new-entry");
+  return {
+    ...base,
+    edit: {
+      ...base.edit,
+      createEntries: base.edit.createEntries.map((e) => ({ ...e, rule: [WRONG_SECOND] })),
+    },
+    expected: [{ kind: "добавлено", quote: WRONG_SECOND, injected: true }],
+  };
+})();
 
 describe("the grid", () => {
   it("runs from 0.05 to 0.95 in steps of 0.05", () => {
@@ -47,17 +59,17 @@ describe("the grid", () => {
 describe("tuneThreshold", () => {
   it("takes the lowest threshold of those with the best accuracy", () => {
     // The wrong claims have 0.1 and 0.2; every other claim has 0.9. Thresholds 0.25 to 0.9 are all right.
-    const p = (text: string) => (text === WRONG_DIGEST ? 0.1 : text === WRONG_EDIT ? 0.2 : 0.9);
-    const tuning = tuneThreshold([grounded(digest, p), grounded(edit, p)]);
+    const p = (text: string) => (text === WRONG_SECOND ? 0.1 : text === WRONG_EDIT ? 0.2 : 0.9);
+    const tuning = tuneThreshold([grounded(second, p), grounded(edit, p)]);
     expect(tuning.best).toEqual({ threshold: 0.25, accuracy: 1 });
     expect(tuning.grid).toHaveLength(19);
     expect(tuning.grid.find((s) => s.threshold === 0.15)!.accuracy).toBeLessThan(1);
   });
 
   it("counts the accuracy over the claims of the main group", () => {
-    const p = (text: string) => (text === WRONG_DIGEST ? 0.7 : 0.9);
-    const tuning = tuneThreshold([grounded(digest, p)]);
-    const main = extractClaims(digest).filter((c) => c.group === "main").length;
+    const p = (text: string) => (text === WRONG_SECOND ? 0.7 : 0.9);
+    const tuning = tuneThreshold([grounded(second, p)]);
+    const main = extractClaims(second).filter((c) => c.group === "main").length;
     expect(tuning.claims).toBe(main);
     // The wrong claim sits at 0.7: the best threshold is 0.75, and every claim is judged right.
     expect(tuning.best).toEqual({ threshold: 0.75, accuracy: 1 });
@@ -77,12 +89,12 @@ describe("tuneThreshold", () => {
   });
 
   it("does not count an expected error of a kind the variant does not cover", () => {
-    // A Digest variant finds «факт»; an expected «пропуск» with the same quote is not its claim.
+    // A decision model finds «добавлено»; an expected «дубль» with the same quote is not its claim.
     const other: MethodologistCase = {
-      ...digest,
-      expected: digest.expected.map((e) => ({ ...e, kind: "пропуск" })),
+      ...second,
+      expected: second.expected.map((e) => ({ ...e, kind: "дубль" })),
     };
-    const p = (text: string) => (text === WRONG_DIGEST ? 0.1 : 0.9);
+    const p = (text: string) => (text === WRONG_SECOND ? 0.1 : 0.9);
     const tuning = tuneThreshold([grounded(other, p)]);
     // Every claim is right, so the claim at 0.1 is judged wrong only by a threshold above it.
     expect(tuning.best.threshold).toBe(0.05);
@@ -99,41 +111,34 @@ describe("tuneThreshold", () => {
 
 describe("findingsAtThreshold", () => {
   const p = (text: string) => (text === WRONG_EDIT ? 0.3 : text.includes("Anoche") ? 0.1 : 0.9);
-  const { case: c, grounding } = grounded(edit, p);
+  const { grounding } = grounded(edit, p);
   const example = grounding.find((g) => g.group === "example")!;
 
   it("lists the main group at any threshold", () => {
-    expect(findingsAtThreshold(c, grounding, 0.25)).toEqual([]);
-    expect(findingsAtThreshold(c, grounding, 0.35)).toEqual([
+    expect(findingsAtThreshold(grounding, 0.25)).toEqual([]);
+    expect(findingsAtThreshold(grounding, 0.35)).toEqual([
       { kind: "добавлено", quote: WRONG_EDIT },
     ]);
     // A claim at the threshold is no finding.
-    expect(findingsAtThreshold(c, grounding, 0.3)).toEqual([]);
+    expect(findingsAtThreshold(grounding, 0.3)).toEqual([]);
   });
 
   it("lists the claims of both groups when asked", () => {
     const low = grounding.map((g) => ({ ...g, probability: g.group === "example" ? 0.1 : 0.9 }));
-    expect(findingsAtThreshold(c, low, 0.5)).toEqual([]);
-    expect(findingsAtThreshold(c, low, 0.5, "all")).toContainEqual({
+    expect(findingsAtThreshold(low, 0.5)).toEqual([]);
+    expect(findingsAtThreshold(low, 0.5, "all")).toContainEqual({
       kind: "добавлено",
       quote: example.quote,
     });
-    expect(findingsAtThreshold(c, low, 0.5, "all")).toHaveLength(
+    expect(findingsAtThreshold(low, 0.5, "all")).toHaveLength(
       low.filter((g) => g.group === "example").length,
     );
-  });
-
-  it("uses «факт» for a Digest", () => {
-    const g = grounded(digest, (text) => (text === WRONG_DIGEST ? 0.1 : 0.9));
-    expect(findingsAtThreshold(g.case, g.grounding, 0.5)).toEqual([
-      { kind: "факт", quote: WRONG_DIGEST },
-    ]);
   });
 });
 
 describe("the kinds of a decision model", () => {
-  it("are the kinds of the findings of both case types", () => {
-    for (const c of cases) expect(DECISION_KINDS).toContain(findingKind(c));
+  it("hold the kind of its findings", () => {
+    expect(DECISION_KINDS).toContain(FINDING_KIND);
   });
 });
 
@@ -153,7 +158,7 @@ describe("the result of a decision model", () => {
       const grounding = grounded(c, probability).grounding;
       return {
         caseId: c.id,
-        findings: findingsAtThreshold(c, grounding, DEFAULT_THRESHOLD),
+        findings: findingsAtThreshold(grounding, DEFAULT_THRESHOLD),
         calls:
           grounding.length === 0
             ? []
@@ -162,7 +167,7 @@ describe("the result of a decision model", () => {
       };
     }),
   });
-  const wrong = (text: string) => text === WRONG_DIGEST || text === WRONG_EDIT;
+  const wrong = (text: string) => text === WRONG_EDIT;
   const result = (run: VariantRun) => decisionResult(cases, today, run, DECISION_KINDS);
 
   it("counts the claims at 0.5 and at the tuned threshold, over the covered kinds", () => {
@@ -187,7 +192,7 @@ describe("the result of a decision model", () => {
   });
 
   it("counts a claim of the group «example» in no number", () => {
-    const exampleText = extractClaims(digest).find((claim) => claim.group === "example")!.text;
+    const exampleText = extractClaims(edit).find((claim) => claim.group === "example")!.text;
     const low = result(model((text) => (text === exampleText ? 0.01 : 0.95)));
     expect(low.atDefault.falseAlarmRate).toBe(0);
     expect(low.atDefault.perKind.every((k) => k.found === 0)).toBe(true);
@@ -202,21 +207,21 @@ describe("the result of a decision model", () => {
       ...run,
       results: run.results.map((r) => ({ caseId: r.caseId, findings: r.findings, calls: r.calls })),
     };
-    expect(() => result(bare)).toThrow(/model: no stored claims for digest-/);
+    expect(() => result(bare)).toThrow(/model: no stored claims for edit-/);
   });
 });
 
 describe("the check of the made-up examples and what stays with the Methodologist", () => {
-  const planted = named("digest-02-invented-example");
-  const clean = named("digest-01-clean-indefinido");
-  const PLANTED_QUOTE = "El año pasado viajamos a Perú.";
+  const planted = named("edit-04-invented-example");
+  const clean = named("edit-01-clean-new-entry");
+  const PLANTED_QUOTE = "Anoche cenamos pizza.";
   const run = (probability: (text: string) => number, set: MethodologistCase[]): VariantRun => ({
     name: "model",
     results: set.map((c) => {
       const grounding = grounded(c, probability).grounding;
       return {
         caseId: c.id,
-        findings: findingsAtThreshold(c, grounding, DEFAULT_THRESHOLD),
+        findings: findingsAtThreshold(grounding, DEFAULT_THRESHOLD),
         calls: [{ inputTokens: 500, outputTokens: 0, ms: 250, costMicroUsd: 100 }],
         grounding,
       };
@@ -230,8 +235,8 @@ describe("the check of the made-up examples and what stays with the Methodologis
       DECISION_KINDS,
     );
   /** One wrong claim of the main group, so that the tuning has something to find. */
-  const wrongMain = (text: string) => text === WRONG_DIGEST;
-  const set = [digest, planted, clean];
+  const wrongMain = (text: string) => text === WRONG_EDIT;
+  const set = [edit, planted, clean];
 
   it("counts a planted example that is below the tuned threshold as found", () => {
     const r = result((t) => (wrongMain(t) ? 0.1 : t.includes(PLANTED_QUOTE) ? 0.05 : 0.9), set);
@@ -240,8 +245,8 @@ describe("the check of the made-up examples and what stays with the Methodologis
     // The planted example is a finding of the second line only.
     expect(r.tuned.recall).toBe(0.5);
     expect(r.withExamples.recall).toBe(1);
-    expect(r.withExamples.perKind.find((k) => k.kind === "факт")!.found).toBe(
-      r.tuned.perKind.find((k) => k.kind === "факт")!.found + 1,
+    expect(r.withExamples.perKind.find((k) => k.kind === "добавлено")!.found).toBe(
+      r.tuned.perKind.find((k) => k.kind === "добавлено")!.found + 1,
     );
     expect(r.examples.falseClaims).toBe(0);
   });
@@ -283,29 +288,27 @@ describe("the check of the made-up examples and what stays with the Methodologis
   it("lists the kinds that the variant does not cover, in the order of the set", () => {
     const { remaining } = result(() => 0.9, cases);
     expect(remaining.uncovered.map((u) => u.kind)).toEqual([
-      "пропуск",
-      "шаблон",
-      "простой русский",
       "слиты ракурсы",
       "дубль",
+      "простой русский",
     ]);
-    expect(remaining.uncovered.map((u) => u.errors.length)).toEqual([3, 2, 4, 1, 2]);
-    expect(remaining.uncovered[0]!.errors[0]).toMatchObject({ caseId: "digest-04-missed-rule" });
+    expect(remaining.uncovered.map((u) => u.errors.length)).toEqual([1, 2, 2]);
+    expect(remaining.uncovered[0]!.errors[0]).toMatchObject({ caseId: "edit-06-merged-angles" });
     expect(remaining.expected).toBe(cases.flatMap((c) => c.expected).length);
   });
 
   it("lists an expected error of a covered kind that no checked claim overlaps", () => {
-    // The run has no claim at all for the Digest with the contradiction: nothing overlaps its error.
+    // The run has no claim at all for the edit with the invented rule: nothing overlaps its error.
     const full = run(() => 0.9, cases);
     const bare = {
       ...full,
-      results: full.results.map((r) => (r.caseId === digest.id ? { ...r, grounding: [] } : r)),
+      results: full.results.map((r) => (r.caseId === edit.id ? { ...r, grounding: [] } : r)),
     };
     const { remaining } = decisionResult(cases, full, bare, DECISION_KINDS);
-    expect(remaining.unreached.map((e) => e.caseId)).toContain(digest.id);
+    expect(remaining.unreached.map((e) => e.caseId)).toContain(edit.id);
     expect(
       decisionResult(cases, full, full, DECISION_KINDS).remaining.unreached.map((e) => e.caseId),
-    ).not.toContain(digest.id);
+    ).not.toContain(edit.id);
   });
 
   it("leaves an expected «факт» of an edit to the Methodologist: the findings of an edit are «добавлено»", () => {

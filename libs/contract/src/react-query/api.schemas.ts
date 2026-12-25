@@ -678,6 +678,63 @@ export interface Digest {
   keyPhrases?: string[];
 }
 
+/**
+ * The part of speech of a lesson word. The app reads it for the word rules and does not store it.
+ */
+export type PartOfSpeech = typeof PartOfSpeech[keyof typeof PartOfSpeech];
+
+
+export const PartOfSpeech = {
+  noun: 'noun',
+  verb: 'verb',
+  adjective: 'adjective',
+  adverb: 'adverb',
+  preposition: 'preposition',
+  phrase: 'phrase',
+} as const;
+
+/**
+ * A word of a lesson for «Словарь», as the model writes it (content/tutor/words.md).
+ */
+export interface LessonWordAnswer {
+  /** The title of one of the fixed Topics, which the instructions list. */
+  topic?: string;
+  word: TargetText;
+  translation: string;
+  article?: TargetText;
+  preposition?: TargetText;
+  example?: TargetText;
+  partOfSpeech?: PartOfSpeech;
+  /** The «я» form of a verb. */
+  form?: TargetText;
+  /** The form of the word that stands in the example. */
+  used?: TargetText;
+}
+
+/**
+ * The answer of the lesson model that writes «Конспект»: the Digest, the words of the lesson for
+ * «Словарь» and the language flag.
+ */
+export interface DigestAnswer {
+  /** «О чём материал»: two or three sentences. */
+  about: string;
+  /** «Карта материала». */
+  map: DigestMapItem[];
+  blocks: DigestBlock[];
+  /** «Частые ошибки». */
+  mistakes: DigestMistake[];
+  /** «Слова». */
+  words: DigestWord[];
+  /**
+     * A few short main phrases, copied word for word from `about` and the block rules. The lesson page
+     * puts a yellow marker behind each one.
+     */
+  keyPhrases?: string[];
+  lessonWords: LessonWordAnswer[];
+  /** The Source texts hold nothing in the studied language and nothing about it. */
+  noLanguage: boolean;
+}
+
 export type FindErrorTaskKind = typeof FindErrorTaskKind[keyof typeof FindErrorTaskKind];
 
 

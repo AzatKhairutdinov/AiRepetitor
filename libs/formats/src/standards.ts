@@ -166,13 +166,12 @@ export type StandardsPrompt =
         | "chat.md"
         | "digest.md"
         | "textbook.md"
-        | "revise.md"
         | "textbook-revise.md"
         | "digest-fix.md"
         | "textbook-fix.md"
         | "exercises.md";
     }
-  | { agent: "methodologist"; prompt: "digest.md" | "textbook.md" | "exercises.md" };
+  | { agent: "methodologist"; prompt: "textbook.md" | "exercises.md" };
 
 export type StandardsCall = StandardsPrompt & {
   /** The Profile's language by its Russian name; a language without a pack adds nothing. */
@@ -203,8 +202,7 @@ export function standardsFor(playbook: StandardsSource, call: StandardsCall): st
   const fix = call.agent === "tutor" && FIX_PROMPTS.has(call.prompt);
   const blocks: StandardsBlock[] = fix ? ["revise"] : ["base"];
   if (call.agent === "methodologist") blocks.push("strict");
-  else if (call.prompt === "revise.md" || call.prompt === "textbook-revise.md")
-    blocks.push("revise");
+  else if (call.prompt === "textbook-revise.md") blocks.push("revise");
 
   const parts = blocks
     .filter((block) => assigned.blocks.includes(block))

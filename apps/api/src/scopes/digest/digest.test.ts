@@ -11,6 +11,7 @@ import {
   type DigestViolation,
   brokenParts,
   fixSections,
+  heardOnlyExamples,
   runCodeChecks,
   violationTexts,
   withFixedParts,
@@ -180,7 +181,7 @@ describe("runCodeChecks: formulas and pairs", () => {
 });
 
 describe("the Digest at the fix limit", () => {
-  const save = (of: Digest) => withSimpleViews(withoutWrongParts(of, []), 6, []);
+  const save = (of: Digest) => withSimpleViews(withoutWrongParts(of, []), 6);
 
   it("drops the pairs that teach no mistake", () => {
     const real = { wrong: "Voy a el cine.", right: "Voy al cine." };
@@ -286,5 +287,33 @@ describe("the fix of a Digest", () => {
     const worded = { ...draft, words: [{ word: "ayer", translation: "вчера" }] };
     const parts = inPart("about", "map", "blocks.b2", "words");
     expect(withFixedParts(worded, silent, parts)).toEqual(worded);
+  });
+
+  const lessonWord = (word: string, example: string) => ({ word, translation: "—", example });
+  const lesson = {
+    ...draft,
+    lessonWords: [lessonWord("ir", "Voy al cine."), lessonWord("pan", "Compro pan.")],
+  };
+  const answered = { ...fix, lessonWords: [lessonWord("pan", "El pan es rico.")] };
+
+  it("faults the lesson words whose example is heard only", () => {
+    const heard = (phrase: string) => phrase === "Compro pan.";
+    expect(heardOnlyExamples(lesson.lessonWords, heard)).toEqual([
+      { message: expect.stringContaining("«pan»"), part: "lessonWords" },
+    ]);
+    expect(heardOnlyExamples(lesson.lessonWords, () => false)).toEqual([]);
+  });
+
+  it("fixes the lesson words by their text, and only when they hold a violation", () => {
+    const parts = inPart("lessonWords");
+    expect(brokenParts(lesson, parts)).toEqual({ lessonWords: lesson.lessonWords });
+    expect(withFixedParts(lesson, answered, parts)).toEqual({
+      ...lesson,
+      lessonWords: [lesson.lessonWords[0], answered.lessonWords[0]],
+    });
+    expect(brokenParts(lesson, inPart(undefined))).not.toHaveProperty("lessonWords");
+    expect(withFixedParts(lesson, answered, inPart(undefined)).lessonWords).toEqual(
+      lesson.lessonWords,
+    );
   });
 });

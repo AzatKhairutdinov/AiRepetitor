@@ -35,7 +35,7 @@ export type ChatEvent =
   | { kind: "Нет конспекта" }
   /** The saved Digest only retells the files: there is nothing about the language in them. */
   | { kind: "Только пересказ" }
-  /** The saved Digest is an earlier version: it has fewer errors than the last one. */
+  /** An earlier version was saved. Only a redo that started before ADR 0044 says it. */
   | { kind: "Взята лучшая версия" }
   /** Titles of the Entries the Textbook edit touched. */
   | { kind: "Учебник дополнен"; entries: string[] }
@@ -71,8 +71,6 @@ type Event = {
   touched?: string[];
   skipped?: string[];
   skippedFiles?: SkippedFile[];
-  pickedRound?: number;
-  lastRound?: number;
 };
 
 /** Longest wait for the Tutor's model; then the fallback line is written. */
@@ -143,18 +141,11 @@ function progressEvents(from: FlowStep | null, to: FlowStep, event: Event): Chat
   return events;
 }
 
-/**
- * The Chat events of one «Конспект» transition: the Digest is saved, and when the saved version is
- * not the last one, the Learner hears that it was picked on purpose. A retelling has its own line.
- * Pure.
- */
+/** The Chat events of one «Конспект» transition: it is saved. A retelling has its own line. Pure. */
 export function digestChatEvents(to: FlowStep, event: Event): ChatEvent[] {
   if (event.type !== "SAVED" || to.snapshot.value !== "saved") return [];
-  if ((to.snapshot.context as MaterialDigestContext).retelling)
-    return [{ kind: "Только пересказ" }];
-  const earlier = event.pickedRound !== undefined && event.pickedRound !== event.lastRound;
-  return earlier
-    ? [{ kind: "Конспект готов" }, { kind: "Взята лучшая версия" }]
+  return (to.snapshot.context as MaterialDigestContext).retelling
+    ? [{ kind: "Только пересказ" }]
     : [{ kind: "Конспект готов" }];
 }
 

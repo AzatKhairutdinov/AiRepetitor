@@ -36,11 +36,12 @@ import {
   workoutAnswer,
 } from "../../db/schema.ts";
 import { askStructured, exceptionLines, fill, sheetLines } from "../digest/index.ts";
+import { tutorModel } from "../../shared/models/roles.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import type { Env } from "../../shared/env.ts";
 import { structured, words } from "../../shared/structured.ts";
-import { FIXED_TOPICS, TOPIC_GROUPS, UNSORTED_TOPIC } from "./topics.ts";
+import { FIXED_TOPICS, TOPIC_GROUPS, UNSORTED_TOPIC } from "../../shared/topics.ts";
 import { articlesOf, cleanWord, modelWordSchema } from "./wordFields.ts";
 
 // --- The parts of an edit -----------------------------------------------------------------------
@@ -613,6 +614,7 @@ async function moveTopic(env: Env, topicId: string): Promise<void> {
   const instruction = embeddedPlaybook().file("content/tutor/vocabulary-move.md");
   const answer = await askStructured(
     env,
+    tutorModel(env),
     materialId,
     "moveWords",
     movedWords,

@@ -1,13 +1,14 @@
 import { assign, enqueueActions, setup } from "xstate";
+import type { LessonWordAnswer } from "../../contract/src/server/api.schemas.ts";
 import { type StateMeta, WAITS_FOR_LEARNER } from "./meta.ts";
 import { type PersistedFlow, snapshotAt } from "./runtime.ts";
 
 /** Bump when states or context change shape; stored next to each snapshot in D1. */
-export const MATERIAL_PROCESSING_VERSION = 14;
+export const MATERIAL_PROCESSING_VERSION = 15;
 
 export interface MaterialProcessingInput {
   sourceIds: string[];
-  /** Revision rounds of the Digest (setting REVISION_ROUNDS). */
+  /** Revision rounds of the Textbook edit (setting REVISION_ROUNDS). */
   revisionRounds: number;
   /** The Learner pressed «Всё равно разобрать» before: a redo keeps the choice. */
   forced?: boolean;
@@ -23,10 +24,7 @@ export interface RedoInput {
   fullBefore: boolean;
 }
 
-/**
- * A word of a lesson for «Словарь», as the word step gives it: the Tutor's word that the
- * Methodologist and code let through (ADR 0033).
- */
+/** A word of a lesson for «Словарь», as the word step gives it: code let it through (ADR 0033). */
 export interface LessonWord {
   /** The title of a fixed Topic; none for «Разобрать». */
   topic?: string;
@@ -64,6 +62,8 @@ export interface MaterialProcessingContext {
   failedAt: RetryPoint | null;
   /** «done» once the Textbook edit went in. A failed edit never fails the Material. */
   textbook: "done" | null;
+  /** The lesson words as the writer of «Конспект» answered them; null when there are none yet. */
+  answeredWords: LessonWordAnswer[] | null;
   /** The words of the lesson for «Словарь»; null until the word step gives them. */
   words: LessonWord[] | null;
   /** The word step failed: the words of the «Конспект» go in without it, and it waits. */
@@ -92,11 +92,14 @@ export type MaterialProcessingEvent =
   | { type: "JUDGED"; fit: number; skippedFiles: SkippedFile[] }
   /** «Всё равно разобрать», when no file fits the language. */
   | { type: "ANALYZE_ANYWAY" }
-  /** The Digest is saved; `retelling`: it only retells the files, with nothing to learn. */
-  | { type: "DIGEST_DONE"; retelling?: boolean }
-  /** The Methodologist and code found nothing about the language: no Digest was saved. */
+  /**
+   * The Digest is saved; `retelling`: it only retells the files, with nothing to learn. `words` are
+   * the lesson words of the same answer.
+   */
+  | { type: "DIGEST_DONE"; retelling?: boolean; words?: LessonWordAnswer[] }
+  /** The writer and code found nothing about the language: no Digest was saved. */
   | { type: "NO_LANGUAGE" }
-  /** The word step collected and reviewed the words of the lesson. */
+  /** The word step gave the words of the lesson. */
   | { type: "WORDS_DONE"; words: LessonWord[] }
   /** The words of a word step run again are in the Dictionary. */
   | { type: "WORDS_SAVED" }
@@ -151,7 +154,10 @@ export const materialProcessing = setup({
     writeDigest: () => {},
     /** Workflow: the Digest is shown and the Material takes its place in the Textbook queue. */
     showDigest: () => {},
-    /** Workflow: the Tutor collects the words of the lesson, the Methodologist reads them once. */
+    /**
+     * Workflow: code takes the lesson words of the writer's answer; without them the Tutor asks for
+     * them.
+     */
     collectWords: () => {},
     /**
      * Workflow: once the Profile's Textbook queue gives this Material its turn, the «Правка
@@ -163,6 +169,9 @@ export const materialProcessing = setup({
     /** Workflow: sleep AUTO_RETRY_MINUTES, then AUTO_RETRY. */
     pauseBeforeRetry: () => {},
     textbookDone: assign({ textbook: "done" as const }),
+    keepAnsweredWords: assign(({ event }) =>
+      event.type === "DIGEST_DONE" ? { answeredWords: event.words ?? null } : {},
+    ),
     keepWords: assign(({ event }) => (event.type === "WORDS_DONE" ? { words: event.words } : {})),
     giveUpWords: assign({ words: null, wordsFailed: true }),
     wordsSaved: assign({ wordsFailed: false }),
@@ -238,6 +247,7 @@ export const materialProcessing = setup({
     failure: null,
     failedAt: null,
     textbook: null,
+    answeredWords: null,
     words: null,
     wordsFailed: false,
     autoRetries: 0,
@@ -351,7 +361,7 @@ export const materialProcessing = setup({
           },
           // A retelling has nothing for the Textbook and the Dictionary.
           { guard: "retelling", target: "done", description: "пересказ, Учебник не меняется" },
-          { target: "words", actions: "resetAutoRetries" },
+          { target: "words", actions: ["keepAnsweredWords", "resetAutoRetries"] },
         ],
         NO_LANGUAGE: [
           {
@@ -673,6 +683,7 @@ export function rebuildProcessing(
     failure: null,
     failedAt: null,
     textbook: null,
+    answeredWords: null,
     words: null,
     wordsFailed: false,
     autoRetries: 0,

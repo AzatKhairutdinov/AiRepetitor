@@ -2,224 +2,6 @@
   "name": "today",
   "results": [
     {
-      "caseId": "digest-01-clean-indefinido",
-      "findings": [],
-      "calls": [
-        {
-          "inputTokens": 4000,
-          "outputTokens": 1500,
-          "ms": 2000,
-          "costMicroUsd": 3000
-        }
-      ]
-    },
-    {
-      "caseId": "digest-02-invented-example",
-      "findings": [
-        {
-          "kind": "факт",
-          "quote": "viajamos a Perú"
-        }
-      ],
-      "calls": [
-        {
-          "inputTokens": 4000,
-          "outputTokens": 1500,
-          "ms": 2000,
-          "costMicroUsd": 3000
-        }
-      ]
-    },
-    {
-      "caseId": "digest-03-wrong-form",
-      "findings": [
-        {
-          "kind": "факт",
-          "quote": "Hablí con mi madre."
-        }
-      ],
-      "calls": [
-        {
-          "inputTokens": 4000,
-          "outputTokens": 1500,
-          "ms": 2000,
-          "costMicroUsd": 3000
-        }
-      ]
-    },
-    {
-      "caseId": "digest-04-missed-rule",
-      "findings": [
-        {
-          "kind": "пропуск",
-          "quote": "Ударение в формах yo и él/ella падает на последний слог: hablé, habló."
-        }
-      ],
-      "calls": [
-        {
-          "inputTokens": 4000,
-          "outputTokens": 1500,
-          "ms": 2000,
-          "costMicroUsd": 3000
-        }
-      ]
-    },
-    {
-      "caseId": "digest-05-missed-word-natural",
-      "findings": [],
-      "calls": [
-        {
-          "inputTokens": 4000,
-          "outputTokens": 1500,
-          "ms": 2000,
-          "costMicroUsd": 3000
-        }
-      ]
-    },
-    {
-      "caseId": "digest-06-clean-present-perfect",
-      "findings": [
-        {
-          "kind": "шаблон",
-          "quote": "Have you ever visited Madrid?"
-        }
-      ],
-      "calls": [
-        {
-          "inputTokens": 4000,
-          "outputTokens": 1500,
-          "ms": 2000,
-          "costMicroUsd": 3000
-        }
-      ]
-    },
-    {
-      "caseId": "digest-07-russian-in-target-field",
-      "findings": [
-        {
-          "kind": "шаблон",
-          "quote": "Я потерял ключи."
-        }
-      ],
-      "calls": [
-        {
-          "inputTokens": 4000,
-          "outputTokens": 1500,
-          "ms": 2000,
-          "costMicroUsd": 3000
-        }
-      ]
-    },
-    {
-      "caseId": "digest-08-bureaucratic-word",
-      "findings": [
-        {
-          "kind": "простой русский",
-          "quote": "Данная форма является основной для рассказа о результате."
-        }
-      ],
-      "calls": [
-        {
-          "inputTokens": 4000,
-          "outputTokens": 1500,
-          "ms": 2000,
-          "costMicroUsd": 3000
-        }
-      ]
-    },
-    {
-      "caseId": "digest-09-long-sentence",
-      "findings": [
-        {
-          "kind": "простой русский",
-          "quote": "Эта форма называет законченное действие в прошлом, которое началось и закончилось в определённый момент времени, и о котором мы говорим как о факте, не описывая, как оно происходило."
-        }
-      ],
-      "calls": [
-        {
-          "inputTokens": 4000,
-          "outputTokens": 1500,
-          "ms": 2000,
-          "costMicroUsd": 3000
-        }
-      ]
-    },
-    {
-      "caseId": "digest-10-contradiction",
-      "findings": [
-        {
-          "kind": "факт",
-          "quote": "У глаголов на -er и -ir окончания разные."
-        }
-      ],
-      "calls": [
-        {
-          "inputTokens": 4000,
-          "outputTokens": 1500,
-          "ms": 2000,
-          "costMicroUsd": 3000
-        }
-      ]
-    },
-    {
-      "caseId": "digest-11-block-off-the-map",
-      "findings": [
-        {
-          "kind": "шаблон",
-          "quote": "Элизия перед гласной"
-        }
-      ],
-      "calls": [
-        {
-          "inputTokens": 4000,
-          "outputTokens": 1500,
-          "ms": 2000,
-          "costMicroUsd": 3000
-        }
-      ]
-    },
-    {
-      "caseId": "digest-12-clean-akkusativ",
-      "findings": [],
-      "calls": [
-        {
-          "inputTokens": 4000,
-          "outputTokens": 1500,
-          "ms": 2000,
-          "costMicroUsd": 3000
-        }
-      ]
-    },
-    {
-      "caseId": "digest-13-invented-example-and-missed-rule",
-      "findings": [
-        {
-          "kind": "факт",
-          "quote": "Ich liebe den Winter."
-        }
-      ],
-      "calls": [
-        {
-          "inputTokens": 4000,
-          "outputTokens": 1500,
-          "ms": 2000,
-          "costMicroUsd": 3000
-        }
-      ]
-    },
-    {
-      "caseId": "digest-14-clean-biti",
-      "findings": [],
-      "calls": [
-        {
-          "inputTokens": 4000,
-          "outputTokens": 1500,
-          "ms": 2000,
-          "costMicroUsd": 3000
-        }
-      ]
-    },
-    {
       "caseId": "edit-01-clean-new-entry",
       "findings": [],
       "calls": [
@@ -260,7 +42,7 @@
       "findings": [
         {
           "kind": "добавлено",
-          "quote": "Anoche cenamos pizza."
+          "quote": "cenamos pizza"
         }
       ],
       "calls": [
@@ -388,7 +170,12 @@
     },
     {
       "caseId": "edit-12-clean-empty-textbook",
-      "findings": [],
+      "findings": [
+        {
+          "kind": "простой русский",
+          "quote": "У глаголов на -er и -ir окончания одни и те же."
+        }
+      ],
       "calls": [
         {
           "inputTokens": 4000,

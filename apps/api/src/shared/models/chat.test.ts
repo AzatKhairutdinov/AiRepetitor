@@ -231,6 +231,24 @@ describe("a model of OpenAI", () => {
     expect(sent[1]).toEqual({ model: "m1", messages, temperature: 0.2, max_tokens: 100 });
   });
 
+  it("caches the prompt for 30 minutes under a key, and only for OpenAI", async () => {
+    const sent: Record<string, unknown>[] = [];
+    stubFetch((init) => {
+      sent.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return Promise.resolve(answer());
+    });
+    await chat(openai, messages, { promptCache: { key: "material-1" } });
+    expect(sent[0]).toEqual({
+      model: "m1",
+      messages,
+      prompt_cache_options: { mode: "implicit", ttl: "30m" },
+      prompt_cache_key: "material-1",
+    });
+
+    await chat(config, messages, { promptCache: { key: "material-1" } });
+    expect(sent[1]).toEqual({ model: "m1", messages, temperature: 0.2 });
+  });
+
   it("is not called without a key", async () => {
     stubFetch(() => Promise.resolve(answer()));
     await expect(chat({ ...openai, apiKey: "" }, messages)).rejects.toMatchObject({

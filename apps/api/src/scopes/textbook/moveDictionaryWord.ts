@@ -12,7 +12,7 @@ import type {
 import { dictionaryTopic, dictionaryWord, profile } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { titleKey, topicIdsOf } from "./dictionary.ts";
-import { FIXED_TOPICS } from "./topics.ts";
+import { FIXED_TOPICS } from "../../shared/topics.ts";
 
 /**
  * Moves a word of the Learner's Dictionary to the fixed Topic `topic`, or back to the stored Topic

@@ -2,7 +2,7 @@
 // lessons, so the word step never puts one into «Словарь»: the Tutor gets the list, and code drops
 // a verb of it. A verb a Learner often gets wrong, such as «pedir» or «dormir», is not in a list.
 import { cyrillicToLatin } from "@airepetitor/formats/serbian";
-import type { LanguageCode } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import type { LanguageCode } from "../../../../libs/contract/src/server/api.schemas.ts";
 
 const list = (text: string) => text.split(" ");
 

@@ -40,7 +40,14 @@ const PLAYBOOK_WEIGHTS = {
   },
 };
 
-const draft = { about: "О прошедшем времени.", map: [], blocks: [], mistakes: [], words: [] };
+const draft = {
+  about: "О прошедшем времени.",
+  map: [],
+  blocks: [],
+  mistakes: [],
+  words: [],
+  lessonWords: [],
+};
 const emptyEdit = {
   createTopics: [],
   createEntries: [],
@@ -111,15 +118,13 @@ const SIMULATION: Record<
     },
   },
   [materialDigest.id]: {
-    inputs: [false, true].map((forced) => ({ revisionRounds: 1, forced })),
+    inputs: [false, true].map((forced) => ({ forced })),
     events: [
       { type: "DRAFTED", digest: draft },
+      { type: "DRAFTED", digest: draft, noLanguage: true },
       { type: "CHECKED", violations: [] },
       { type: "CHECKED", violations: ["Нет раздела «Примеры»."] },
-      { type: "REVIEWED", passed: true, errors: [] },
-      { type: "REVIEWED", passed: false, errors: [factError] },
-      { type: "REVIEWED", passed: true, errors: [], noLanguage: true },
-      { type: "SAVED", pickedRound: 0, lastRound: 1 },
+      { type: "SAVED" },
       { type: "MODEL_FAILED" },
     ] as EventObject[],
   },
@@ -403,6 +408,17 @@ describe("«Обработка материала»: fallback paths", () => {
     /** The word step failed, the Textbook went on without it and is done. */
     const notTaken = () => run(materialProcessing, digested(), [{ type: "MODEL_FAILED" }, applied]);
 
+    it("go on from the answer of the writer of the Digest to the word step", () => {
+      const answered = [{ word: "mesa", translation: "стол" }];
+      expect(ctx(digested()).answeredWords).toBeNull();
+      const step = run(materialProcessing, start(), [
+        ...checked,
+        { type: "DIGEST_DONE", words: answered },
+      ]);
+      expect(step.snapshot.value).toBe("words");
+      expect(ctx(step).answeredWords).toEqual(answered);
+    });
+
     it("are collected after the Digest is shown, and go on with the Textbook edit", () => {
       expect(digested().snapshot.value).toBe("words");
       expect(digested().actions.map((a) => a.type)).toEqual(["showDigest", "collectWords"]);
@@ -654,6 +670,7 @@ describe("«Обработка материала»: rebuilt from facts", () => 
       failure: null,
       failedAt: null,
       textbook: null,
+      answeredWords: null,
       words: null,
       wordsFailed: false,
       autoRetries: 0,
@@ -851,160 +868,84 @@ describe("Picking the best version", () => {
 });
 
 describe("«Конспект»: fallback paths", () => {
-  const start = (forced = false) => startFlow(materialDigest, { revisionRounds: 1, forced });
+  const start = (forced = false) => startFlow(materialDigest, { forced });
   const drafted = { type: "DRAFTED", digest: draft };
+  const clean = { type: "CHECKED", violations: [] };
   const violated = { type: "CHECKED", violations: ["Нет раздела «Примеры»."] };
+  const nothing = { ...drafted, noLanguage: true };
+  const context = (step: FlowStep) => step.snapshot.context as MaterialDigestContext;
 
-  it(`sends remaining violations to review after ${MAX_CODE_FIXES} fixes by code`, () => {
+  it("saves a draft that passes the Code Checks with no other call of a model", () => {
+    const saving = run(materialDigest, start(), [drafted, clean]);
+    expect(saving.snapshot.value).toBe("saving");
+    expect(saving.actions.map((a) => a.type)).toEqual(["saveDigest"]);
+    expect(run(materialDigest, saving, [{ type: "SAVED" }]).snapshot.value).toBe("saved");
+  });
+
+  it(`saves the draft after ${MAX_CODE_FIXES} fixes by code, with violations left`, () => {
+    const fixing = run(materialDigest, start(), [drafted, violated]);
+    expect(fixing.actions.map((a) => a.type)).toEqual(["fixByChecks"]);
     const step = run(materialDigest, start(), [
       drafted,
       ...Array.from({ length: MAX_CODE_FIXES }, () => [violated, drafted]).flat(),
       violated,
     ]);
-    expect(step.snapshot.value).toBe("reviewing");
+    expect(step.snapshot.value).toBe("saving");
   });
 
-  it("reviews the draft with the fewest violations, a tie goes to the later one", () => {
+  it("saves the draft with the fewest violations, a tie goes to the later one", () => {
     const written = (about: string, count: number) => [
       { type: "DRAFTED", digest: { ...draft, about } },
       { type: "CHECKED", violations: Array.from({ length: count }, (_, i) => `${about} ${i}`) },
     ];
-    const reviewed = (...counts: number[]) =>
-      run(
-        materialDigest,
-        start(),
-        counts.flatMap((count, i) => written(`черновик ${i}`, count)),
-      ).snapshot.context as MaterialDigestContext;
-    expect(reviewed(2, 1, 3)).toMatchObject({
+    const saved = (...counts: number[]) =>
+      context(
+        run(
+          materialDigest,
+          start(),
+          counts.flatMap((count, i) => written(`черновик ${i}`, count)),
+        ),
+      );
+    expect(saved(2, 1, 3)).toMatchObject({
       draft: { about: "черновик 1" },
       violations: ["черновик 1 0"],
     });
-    expect(reviewed(1, 1, 2).draft?.about).toBe("черновик 1");
-    expect(reviewed(3, 2, 1).draft?.about).toBe("черновик 2");
-
-    // A review starts over: the draft of the round before is not taken back.
-    const next = run(materialDigest, start(), [
-      drafted,
-      { type: "CHECKED", violations: [] },
-      { type: "REVIEWED", passed: false, errors: [factError] },
-      ...written("вторая", 1),
-      ...written("третья", 1),
-      ...written("четвёртая", 2),
-    ]);
-    expect(next.snapshot.value).toBe("reviewing");
-    expect((next.snapshot.context as MaterialDigestContext).draft?.about).toBe("третья");
+    expect(saved(1, 1, 2).draft?.about).toBe("черновик 1");
+    expect(saved(3, 2, 1).draft?.about).toBe("черновик 2");
   });
 
-  it("revises once after a Methodologist error, then saves when rounds run out", () => {
-    const clean = { type: "CHECKED", violations: [] };
-    const wrong = { type: "REVIEWED", passed: false, errors: [factError] };
-    const revising = run(materialDigest, start(), [drafted, clean, wrong]);
-    expect(revising.snapshot.value).toBe("revising");
-    const saving = run(materialDigest, revising, [drafted, clean, wrong]);
-    expect(saving.snapshot.value).toBe("saving");
-    expect(
-      run(materialDigest, saving, [{ type: "SAVED", pickedRound: 1, lastRound: 1 }]).snapshot.value,
-    ).toBe("saved");
-  });
-
-  describe("picks the version with the lowest score", () => {
-    const clean = { type: "CHECKED", violations: [] };
-    const review = (score?: number) => ({
-      type: "REVIEWED",
-      passed: false,
-      errors: [factError],
-      score,
-    });
-    const drafted = (about: string) => ({ type: "DRAFTED", digest: { ...draft, about } });
-    const best = (step: FlowStep) => (step.snapshot.context as MaterialDigestContext).best;
-
-    it("keeps the first version when the last one is worse", () => {
-      const saving = run(materialDigest, start(), [
-        drafted("первая"),
-        clean,
-        review(5),
-        drafted("вторая"),
-        clean,
-        review(10),
-      ]);
-      expect(saving.snapshot.value).toBe("saving");
-      expect(best(saving)).toMatchObject({ round: 0, score: 5, draft: { about: "первая" } });
-    });
-
-    it("keeps the later version on a tie, and the better later one", () => {
-      const run2 = (second: number) =>
-        run(materialDigest, start(), [
-          drafted("первая"),
-          clean,
-          review(5),
-          drafted("вторая"),
-          clean,
-          review(second),
-        ]);
-      expect(best(run2(5))).toMatchObject({ round: 1, draft: { about: "вторая" } });
-      expect(best(run2(2))).toMatchObject({ round: 1, score: 2 });
-    });
-
-    it("goes on without an error when a stored review event has no score", () => {
-      const saving = run(materialDigest, start(), [
-        drafted("первая"),
-        clean,
-        review(),
-        drafted("вторая"),
-        clean,
-        review(),
-      ]);
-      expect(saving.snapshot.value).toBe("saving");
-      expect(best(saving)).toMatchObject({ round: 1, score: null, draft: { about: "вторая" } });
-    });
-
-    it("keeps a version that passed review", () => {
-      const saving = run(materialDigest, start(), [
-        drafted("первая"),
-        clean,
-        { type: "REVIEWED", passed: true, errors: [], score: 0 },
-      ]);
-      expect(best(saving)).toMatchObject({ round: 0, score: 0 });
-    });
-  });
-
-  describe("the Methodologist finds nothing about the language", () => {
-    const clean = { type: "CHECKED", violations: [] };
-    const nothing = { type: "REVIEWED", passed: false, errors: [factError], noLanguage: true };
-
-    it("saves no Digest and runs no more correction rounds", () => {
-      const step = run(materialDigest, start(), [drafted, clean, nothing]);
+  describe("the writer finds nothing about the language", () => {
+    it("saves no Digest and checks nothing", () => {
+      const step = run(materialDigest, start(), [nothing]);
       expect(step.snapshot.value).toBe("noLanguage");
       expect(step.actions).toEqual([]);
       expect(isFinal(step.snapshot)).toBe(true);
     });
 
-    it("retells the files after «Всё равно разобрать», and saves with no other review", () => {
-      const retelling = run(materialDigest, start(true), [drafted, clean, nothing]);
+    it("retells the files after «Всё равно разобрать», and saves the retelling unchecked", () => {
+      const retelling = run(materialDigest, start(true), [nothing]);
       expect(retelling.snapshot.value).toBe("retelling");
       expect(retelling.actions.map((a) => a.type)).toEqual(["writeRetelling"]);
 
       const retold = { ...draft, about: "Пересказ." };
       const saving = run(materialDigest, retelling, [{ type: "DRAFTED", digest: retold }]);
       expect(saving.snapshot.value).toBe("saving");
-      expect(saving.snapshot.context).toMatchObject({ retelling: true, best: { draft: retold } });
-      const saved = run(materialDigest, saving, [{ type: "SAVED", pickedRound: 0, lastRound: 0 }]);
-      expect(saved.snapshot.value).toBe("saved");
+      expect(saving.snapshot.context).toMatchObject({ retelling: true, draft: retold });
+      expect(run(materialDigest, saving, [{ type: "SAVED" }]).snapshot.value).toBe("saved");
     });
 
-    it("fails when the Tutor cannot retell the files", () => {
-      const step = run(materialDigest, start(true), [
-        drafted,
-        clean,
-        nothing,
-        { type: "MODEL_FAILED" },
-      ]);
+    it("fails when the model cannot retell the files", () => {
+      const step = run(materialDigest, start(true), [nothing, { type: "MODEL_FAILED" }]);
       expect(step.snapshot.value).toBe("failed");
     });
   });
 
-  it("fails when the model is unavailable", () => {
-    expect(run(materialDigest, start(), [{ type: "MODEL_FAILED" }]).snapshot.value).toBe("failed");
+  it.each([
+    ["writing", [] as Ev[]],
+    ["a fix", [drafted, violated] as Ev[]],
+  ])("fails when the model gives no answer for %s", (_, path) => {
+    const step = run(materialDigest, start(), [...path, { type: "MODEL_FAILED" }]);
+    expect(step.snapshot.value).toBe("failed");
   });
 });
 

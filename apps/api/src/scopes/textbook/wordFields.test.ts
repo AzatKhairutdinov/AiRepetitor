@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Digest, LanguageCode } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import {
-  type ModelLessonWord,
-  type ModelWord,
-  cleanLessonWord,
-  cleanWord,
-  heardOnly,
-} from "./wordFields.ts";
+import type {
+  Digest,
+  LanguageCode,
+  LessonWordAnswer,
+} from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { heardOnly } from "../../shared/heardOnly.ts";
+import { type ModelWord, cleanLessonWord, cleanWord } from "./wordFields.ts";
 
 /** Lesson notes with the given words, rules, table rows and example phrases. */
 const notes = ({
@@ -205,7 +204,7 @@ it("keeps the three fields of a word of a language with no rules", () => {
 
 describe("a word of a lesson", () => {
   const lesson = (
-    item: Partial<ModelLessonWord> & { word: string },
+    item: Partial<LessonWordAnswer> & { word: string },
     sources: string[] = [],
     language: LanguageCode = "es",
     recordings: string[] = [],

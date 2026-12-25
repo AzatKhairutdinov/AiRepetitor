@@ -11,7 +11,20 @@ import {
   sweepThresholds,
 } from "./proofThreshold.ts";
 
-const cases = loadCases();
+// A quote of a near sentence, which is in no work: the edit cases hold 7 of its 8 words. It is the
+// quote that sets the threshold (ADR 0021): the quotes of the edit cases alone tell no value apart.
+const NEAR = "У глаголов на -er и -ir окончания разные.";
+const base = loadCases()[0]!;
+const near = {
+  ...base,
+  id: "near-quote",
+  expected: [{ kind: "факт", quote: NEAR, injected: true }],
+  edit: {
+    ...base.edit,
+    createEntries: base.edit.createEntries.map((e) => ({ ...e, rule: [NEAR] })),
+  },
+};
+const cases = [...loadCases(), near];
 const results = sweepThresholds(cases);
 const at = (threshold: number) => results.find((r) => r.threshold === threshold)!;
 
@@ -51,12 +64,12 @@ describe("the damage", () => {
 describe("the reference quotes", () => {
   it("are enough to tell thresholds apart", () => {
     const quotes = proofQuotes(cases);
-    expect(quotes.length).toBeGreaterThanOrEqual(10);
+    expect(quotes).toHaveLength(6);
     expect(quotes.every((q) => q.words >= 4)).toBe(true);
     expect(quotes.some((q) => q.words >= MIN_WORDS_FOR_CHANGED_WORD)).toBe(true);
     for (const r of results) {
-      expect(r.damaged).toBeGreaterThan(100);
-      expect(r.wrong).toBeGreaterThan(300);
+      expect(r.damaged).toBe(82);
+      expect(r.wrong).toBe(78);
     }
   });
 });

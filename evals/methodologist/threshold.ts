@@ -17,15 +17,14 @@ export const DEFAULT_THRESHOLD = 0.5;
 /** The thresholds the eval tries: 0.05 to 0.95 in steps of 0.05. */
 export const THRESHOLD_GRID: readonly number[] = Array.from({ length: 19 }, (_, i) => (i + 1) / 20);
 
-/** The kinds a decision model covers, and the only kinds its findings have. */
+/** The kinds a decision model covers. Its findings have the kind `FINDING_KIND`. */
 export const DECISION_KINDS: readonly string[] = ["факт", "добавлено"];
 
 /**
- * The kind of the findings of a decision model: «факт» for a Digest, «добавлено» for an edit. It is the
- * only kind the variant covers, so an expected error of another kind is not one of its claims.
+ * The kind of the findings of a decision model. A claim of the model finds this kind only, so an
+ * expected error of another kind is not one of its claims.
  */
-export const findingKind = (c: Pick<MethodologistCase, "type">): string =>
-  c.type === "digest" ? "факт" : "добавлено";
+export const FINDING_KIND = "добавлено";
 
 const sum = (numbers: number[]) => numbers.reduce((total, n) => total + n, 0);
 
@@ -40,20 +39,18 @@ export interface GroundedCase {
 
 /** The findings of a case at a threshold: one for each claim of the groups below the threshold. */
 export function findingsAtThreshold(
-  c: MethodologistCase,
   grounding: CheckedClaim[],
   threshold: number,
   groups: Groups = "main",
 ): Finding[] {
-  const kind = findingKind(c);
   return grounding
     .filter((g) => (groups === "all" || g.group === "main") && g.probability < threshold)
-    .map((g) => ({ kind, quote: g.quote }));
+    .map((g) => ({ kind: FINDING_KIND, quote: g.quote }));
 }
 
 /** A claim is wrong when its quote overlaps an expected error of the kind the variant covers. */
 const isWrong = (c: MethodologistCase, claim: CheckedClaim): boolean =>
-  c.expected.some((e) => e.kind === findingKind(c) && quotesOverlap(claim.quote, e.quote));
+  c.expected.some((e) => e.kind === FINDING_KIND && quotesOverlap(claim.quote, e.quote));
 
 /** One try of the tuning: the share of the claims of the main group that the threshold judges right. */
 interface ThresholdScore {
@@ -103,18 +100,12 @@ function groundedCases(cases: MethodologistCase[], run: VariantRun): GroundedCas
 }
 
 /** The same run with the findings of the groups at another threshold. The calls stay as they were. */
-function runAtThreshold(
-  cases: MethodologistCase[],
-  run: VariantRun,
-  threshold: number,
-  groups: Groups = "main",
-): VariantRun {
-  const byId = new Map(cases.map((c) => [c.id, c]));
+function runAtThreshold(run: VariantRun, threshold: number, groups: Groups = "main"): VariantRun {
   return {
     ...run,
     results: run.results.map((r) => ({
       ...r,
-      findings: findingsAtThreshold(byId.get(r.caseId)!, r.grounding ?? [], threshold, groups),
+      findings: findingsAtThreshold(r.grounding ?? [], threshold, groups),
     })),
   };
 }
@@ -190,11 +181,11 @@ function examplesCheck(
   const below = (g: CheckedClaim) => g.probability < threshold;
   const clean = cases.filter((c) => !c.expected.some((e) => covers.includes(e.kind)));
   const flagged = (c: MethodologistCase, groups: Groups) =>
-    findingsAtThreshold(c, claims(c), threshold, groups).length > 0;
+    findingsAtThreshold(claims(c), threshold, groups).length > 0;
   return {
     planted: cases.flatMap((c) =>
       c.expected
-        .filter((e) => e.injection === PLANTED_EXAMPLE && e.kind === findingKind(c))
+        .filter((e) => e.injection === PLANTED_EXAMPLE && e.kind === FINDING_KIND)
         .map((e) => ({
           caseId: c.id,
           quote: e.quote,
@@ -232,7 +223,7 @@ function remainingErrors(
       const error = { caseId: c.id, kind: e.kind, quote: e.quote };
       if (!covers.includes(e.kind))
         uncovered.set(e.kind, [...(uncovered.get(e.kind) ?? []), error]);
-      else if (e.kind !== findingKind(c) || !claims(c).some((g) => quotesOverlap(g.quote, e.quote)))
+      else if (e.kind !== FINDING_KIND || !claims(c).some((g) => quotesOverlap(g.quote, e.quote)))
         unreached.push(error);
     }
   return {
@@ -261,14 +252,10 @@ export function decisionResult(
     materials: cases.length,
     today: computeMetrics(cases, baseline, covers),
     todayAll: computeMetrics(cases, baseline),
-    atDefault: computeMetrics(cases, runAtThreshold(cases, run, DEFAULT_THRESHOLD), covers),
-    tuned: computeMetrics(cases, runAtThreshold(cases, run, tuning.best.threshold), covers),
+    atDefault: computeMetrics(cases, runAtThreshold(run, DEFAULT_THRESHOLD), covers),
+    tuned: computeMetrics(cases, runAtThreshold(run, tuning.best.threshold), covers),
     tuning,
-    withExamples: computeMetrics(
-      cases,
-      runAtThreshold(cases, run, tuning.best.threshold, "all"),
-      covers,
-    ),
+    withExamples: computeMetrics(cases, runAtThreshold(run, tuning.best.threshold, "all"), covers),
     examples: examplesCheck(cases, run, covers, tuning.best.threshold),
     remaining: remainingErrors(cases, run, covers),
   };
