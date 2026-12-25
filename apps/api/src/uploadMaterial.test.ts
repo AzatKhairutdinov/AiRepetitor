@@ -1760,14 +1760,15 @@ describe("Обработка", () => {
       .bind(materialId)
       .first<{ cost: number }>();
     // Adds up: the worker's call plus every model call of the API, 1000 + 500 tokens each, by
-    // the price table (DeepSeek 0.2 / 0.6, Qwen 0.32 / 3.2 dollars per million tokens). Only the
-    // Methodologist runs on Qwen.
+    // the price table (DeepSeek 0.2 / 0.6, Qwen 0.32 / 3.2, GPT-6.2 Sol 2 / 10 dollars per million
+    // tokens). Only the Methodologist runs on Qwen, only the check of the files on GPT-6.2 Sol.
+    const sol = models.calls.filter((r) => r === "relevance").length;
     const qwen = models.calls.filter(
       (r) => r === "reviewDigest" || r === "reviewTextbookEdit",
     ).length;
-    const deepseek = models.calls.length - qwen;
+    const deepseek = models.calls.length - qwen - sol;
     expect(qwen).toBeGreaterThan(0);
-    expect(row!.cost).toBe(237 + deepseek * 500 + qwen * 1920);
+    expect(row!.cost).toBe(237 + deepseek * 500 + qwen * 1920 + sol * 7000);
   });
 
   it("revises a draft that fails the Code Checks before the Methodologist sees it", async () => {
