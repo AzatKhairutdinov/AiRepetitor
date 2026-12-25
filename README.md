@@ -122,7 +122,7 @@ docker compose -f deploy/compose.yaml exec -w /app/apps/api app /app/node_module
 
 ### Restore of a copy
 
-Every day at 03:15 the backup service writes `airepetitor-<time>.tar.gz` into `~/Backups/airepetitor` and keeps the 14 newest days. For the seconds of the copy it stops the app and Garage.
+Every day at 03:15 the backup service writes `airepetitor-<time>.tar.gz` into `~/Backups/airepetitor` and keeps the 5 newest days. For the seconds of the copy it stops the app and Garage.
 
 1. List the copies with `ls ~/Backups/airepetitor`.
 
