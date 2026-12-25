@@ -1,12 +1,13 @@
 // Queues of a Profile. Processing of its Materials starts at once and Digests are written in
 // parallel. Textbook edits go strictly one at a time, in upload order: the Profile is held by the
 // Material whose Digest goes into the Textbook now. Different Profiles never wait for each other.
-import { and, asc, eq, exists, inArray, isNull, notInArray } from "drizzle-orm";
+import { type SQLWrapper, and, asc, eq, exists, inArray, isNull, notInArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 import { RETRY_EVENT_TYPE, TEXTBOOK_TURN_EVENT_TYPE } from "@airepetitor/flows";
 import { material, materialFlow, profile } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
-import { processingInstance } from "../../shared/instanceId.ts";
+import { processingInstance, runInstance } from "../../shared/instanceId.ts";
 import { runIsAlive, startFirstRun, startResumedRun } from "./runs.ts";
 
 /**
@@ -60,33 +61,49 @@ export async function isResumed(env: Env, materialId: string): Promise<boolean> 
   return row?.status === "processing";
 }
 
+type Db = ReturnType<typeof drizzle>;
+
+/** What a step writes to its Material in the call that reads the queue. */
+type MaterialChange = SQLiteUpdateSetSource<typeof material>;
+
 /**
- * Gives the Profile to the next Textbook edit, if the Profile is free: the Material that has
- * waited longest to go into the Textbook (by upload, or by its last «Повторить» of the edit).
- * When that one has no Digest yet, nobody goes before it.
+ * The statements that read the queue of a Profile, for one batch: a holder whose edit is over (or
+ * that is gone) never frees the Profile itself any more, so it is freed first, and the next
+ * Material is read after that, with the holder of the Profile.
  */
-export async function takeTextbookTurn(env: Env, profileId: string): Promise<void> {
-  const d = drizzle(env.DB);
-  const waiting = d
-    .select({ id: material.id })
-    .from(material)
-    .where(and(eq(material.profileId, profileId), eq(material.textbookStatus, "pending")));
-  // One call: a holder whose edit is over (or that is gone) never frees the Profile itself any
-  // more, and the next Material is read after that.
-  const [, [next]] = await d.batch([
+function queueRead(d: Db, profileId: string | SQLWrapper) {
+  const waits = and(eq(material.profileId, profileId), eq(material.textbookStatus, "pending"));
+  const waiting = d.select({ id: material.id }).from(material).where(waits);
+  return [
     d
       .update(profile)
       .set({ activeMaterialId: null })
       .where(and(eq(profile.id, profileId), notInArray(profile.activeMaterialId, waiting))),
     d
-      .select({ id: material.id, status: material.status })
+      .select({
+        id: material.id,
+        status: material.status,
+        runId: material.processingRunId,
+        holder: profile.activeMaterialId,
+      })
       .from(material)
-      .where(and(eq(material.profileId, profileId), eq(material.textbookStatus, "pending")))
+      .innerJoin(profile, eq(profile.id, material.profileId))
+      .where(waits)
       .orderBy(asc(material.textbookQueuedAt), asc(material.createdAt))
       .limit(1),
-  ]);
-  if (!next || next.status !== "digestReady") return;
+  ] as const;
+}
 
+/** The Material that waits longest, as `queueRead` reads it. */
+type Next = Awaited<ReturnType<typeof queueRead>[1]>[number];
+
+/**
+ * Gives the Profile to `next` and wakes its run, when the Profile is free. When `next` has no
+ * Digest yet, nobody goes before it.
+ */
+async function giveTurn(env: Env, profileId: string, next: Next | undefined): Promise<void> {
+  if (!next || next.status !== "digestReady" || next.holder !== null) return;
+  const d = drizzle(env.DB);
   // Taken only while `next` still waits: its edit may have ended since it was read.
   const free = and(
     eq(profile.id, profileId),
@@ -121,7 +138,7 @@ export async function takeTextbookTurn(env: Env, profileId: string): Promise<voi
   if (taken.length !== 1) return; // A Textbook edit is running.
 
   try {
-    const instance = await processingInstance(env, next.id);
+    const instance = await runInstance(env, next.id, next.runId);
     await instance.sendEvent({ type: TEXTBOOK_TURN_EVENT_TYPE, payload: {} });
   } catch (error) {
     // Free the Profile, so the next finish or the waiting Material's daily look tries again.
@@ -134,24 +151,64 @@ export async function takeTextbookTurn(env: Env, profileId: string): Promise<voi
 }
 
 /**
- * Frees the Profile if this Material holds it, then gives it to the next Textbook edit. A Material
- * that is gone frees nothing. The Profile is read and freed in one call.
+ * Gives the Profile to the next Textbook edit, if the Profile is free: the Material that has
+ * waited longest to go into the Textbook (by upload, or by its last «Повторить» of the edit).
  */
-export async function finishTextbookEdit(env: Env, materialId: string): Promise<void> {
+export async function takeTextbookTurn(env: Env, profileId: string): Promise<void> {
   const d = drizzle(env.DB);
-  const profileOfMaterial = d
-    .select({ id: material.profileId })
-    .from(material)
-    .where(eq(material.id, materialId));
-  const [[row]] = await d.batch([
-    d.select({ profileId: material.profileId }).from(material).where(eq(material.id, materialId)),
+  const [, [next]] = await d.batch(queueRead(d, profileId));
+  await giveTurn(env, profileId, next);
+}
+
+/**
+ * Writes `change` to the Material, then gives its Profile to the next Textbook edit, as
+ * `takeTextbookTurn` does. The write and the read of the queue are one call.
+ */
+export async function changeAndTakeTurn(
+  env: Env,
+  materialId: string,
+  change: MaterialChange,
+): Promise<void> {
+  const d = drizzle(env.DB);
+  const ofMaterial = eq(material.id, materialId);
+  const profileOfMaterial = d.select({ id: material.profileId }).from(material).where(ofMaterial);
+  const [[row], , [next]] = await d.batch([
+    d.update(material).set(change).where(ofMaterial).returning({ profileId: material.profileId }),
+    ...queueRead(d, profileOfMaterial),
+  ]);
+  if (!row) throw new Error(`Material ${materialId} not found`);
+  await giveTurn(env, row.profileId, next);
+}
+
+/**
+ * Frees the Profile if this Material holds it, then gives it to the next Textbook edit. A Material
+ * that is gone frees nothing. `change` is written to the Material first. The write, the freeing
+ * and the read of the queue are one call.
+ */
+export async function finishTextbookEdit(
+  env: Env,
+  materialId: string,
+  change?: MaterialChange,
+): Promise<void> {
+  const d = drizzle(env.DB);
+  const ofMaterial = eq(material.id, materialId);
+  const profileOfMaterial = d.select({ id: material.profileId }).from(material).where(ofMaterial);
+  const [[row], , , [next]] = await d.batch([
+    change
+      ? d
+          .update(material)
+          .set(change)
+          .where(ofMaterial)
+          .returning({ profileId: material.profileId })
+      : d.select({ profileId: material.profileId }).from(material).where(ofMaterial),
     d
       .update(profile)
       .set({ activeMaterialId: null })
       .where(and(eq(profile.activeMaterialId, materialId), inArray(profile.id, profileOfMaterial))),
+    ...queueRead(d, profileOfMaterial),
   ]);
   if (!row) return;
-  await takeTextbookTurn(env, row.profileId);
+  await giveTurn(env, row.profileId, next);
 }
 
 /**

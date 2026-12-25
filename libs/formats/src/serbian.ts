@@ -57,3 +57,15 @@ export function latinToCyrillic(text: string): string {
   }
   return out;
 }
+
+const BACK = new Map(
+  Object.entries({ ...DIGRAPHS, ...LETTERS }).map(([latin, cyrillic]) => [cyrillic, latin]),
+);
+
+/** Serbian Cyrillic → Latin. Latin letters and Cyrillic letters Serbian has not stay as they are. */
+export const cyrillicToLatin = (text: string): string =>
+  text.normalize("NFC").replace(/\p{Script=Cyrillic}/gu, (ch) => {
+    const latin = BACK.get(ch.toLowerCase());
+    if (latin === undefined) return ch;
+    return isUpper(ch) ? latin[0]!.toUpperCase() + latin.slice(1) : latin;
+  });

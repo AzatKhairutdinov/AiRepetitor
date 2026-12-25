@@ -3,6 +3,7 @@
 // the machine; a model that does not answer becomes MODEL_FAILED.
 import {
   EDIT_KINDS as EDIT_KIND_LIST,
+  type LessonWord,
   type ReviewError,
   type TextbookEditEvent,
   errorScore,
@@ -40,10 +41,9 @@ import {
   unseenEntries,
   viewStatements,
 } from "./textbook.ts";
-import { shortenedExamples } from "./dictionary.ts";
+import { digestWords } from "./lessonWords.ts";
 import { asBlock, cleanSheets, shortExplanation } from "./sheet.ts";
 import { type TrimInput, namedPieces, trimEdit } from "./trim.ts";
-import { type ModelEdit, cleanEdit } from "./wordFields.ts";
 import {
   METHODOLOGIST_MAX_TOKENS,
   ask,
@@ -152,16 +152,12 @@ const fullEntries = (input: EditInput, extra: readonly string[]) => [
   ]),
 ];
 
-/** The Tutor's answer as the edit: its words and its sheets cleaned. */
-const answeredEdit = (input: EditInput, answer: ModelEdit) =>
-  cleanSheets(
-    cleanEdit(answer, input.languageCode, input.digest),
-    asksForViews(input.playbook.checks),
-    input.view,
-  );
+/** The Tutor's answer as the edit: its sheets cleaned. */
+const answeredEdit = (input: EditInput, answer: TextbookEdit) =>
+  cleanSheets(answer, asksForViews(input.playbook.checks), input.view);
 
-/** What the Tutor reads to write an edit. The run of the word set of «Словарь» sends the same. */
-export const writePrompt = (
+/** What the Tutor reads to write an edit. */
+const writePrompt = (
   input: Parameters<typeof system>[0] & Parameters<typeof editRequest>[2] & TextbookOutline,
   full: readonly string[],
 ) => ({
@@ -237,7 +233,7 @@ export async function checkEditStep(
   round: number,
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
-  const violations = checkEdit(input.view, edit, input.playbook.checks, materialId, input.digest);
+  const violations = checkEdit(input.view, edit, input.playbook.checks, materialId);
   await saveReport(env, {
     materialId,
     kind: "textbookCodeChecks",
@@ -265,15 +261,6 @@ export interface EditReviewInput {
   violations: readonly string[];
 }
 
-/**
- * Tells the Methodologist which word examples the Code Check let through with the middle of a
- * sentence left out. It is in code: the Edition of an old Material has no such instruction.
- */
-const shortenedNote = (examples: readonly string[]) =>
-  examples.length
-    ? `Примеры слов, сокращённые из предложения Конспекта: ${examples.map((x) => `«${x}»`).join(", ")}. Это не «добавлено», если фраза законченная и смысл тот же. Если фраза незаконченная или смысл другой, это «факт».`
-    : "";
-
 /** The messages of the edit review. */
 export function editReviewMessages(input: EditReviewInput): ChatMessage[] {
   return [
@@ -284,7 +271,6 @@ export function editReviewMessages(input: EditReviewInput): ChatMessage[] {
         input.violations.length
           ? `Нарушения Проверок кодом, которые остались:\n${input.violations.join("\n")}`
           : "",
-        shortenedNote(shortenedExamples(input.edit, input.digest)),
         `# Конспект нового материала\n\n${digestText(input.digest)}`,
         previousDigestBlock(input.previous),
         `# Пункты до правки\n\n${entriesBefore(input.view, input.edit, input.materialId)}`,
@@ -418,25 +404,31 @@ export function trimSheets(
   };
 }
 
-/** Removes what the remarks and the Code Checks find wrong in an edit that was not accepted. */
+/**
+ * Removes what the remarks and the Code Checks find wrong in an edit that was not accepted.
+ * A lesson with `words` for «Словарь» has something to add with no rule left.
+ */
 export async function trimEditStep(
   env: Env,
   materialId: string,
   reviewed: { edit: TextbookEdit; errors: readonly ReviewError[] },
+  words: readonly LessonWord[] | null,
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
+  const hasWords = (words ?? digestWords(input.digest, input.languageCode)).length > 0;
   const trimmed = trimSheets(
     { ...input, checks: input.playbook.checks },
     reviewed.edit,
     reviewed.errors,
   );
-  return { type: "TRIMMED", ...trimmed };
+  return { type: "TRIMMED", ...trimmed, empty: trimmed.empty && !hasWords };
 }
 
 /**
  * Applies the edit to save: the best accepted one, or a trimmed one. The event names the Entries it
  * touched and what was skipped, for the Chat. The version of its round is marked as chosen in the
- * batch of the edit. `flowKey` is the one of its review.
+ * batch of the edit. `flowKey` is the one of its review. `words` are those of the word step; null
+ * when it failed, and then the words of the «Конспект» go into «Словарь».
  */
 export async function applyEditStep(
   env: Env,
@@ -444,11 +436,13 @@ export async function applyEditStep(
   best: { round: number; edit: TextbookEdit },
   skipped: string[],
   flowKey: string,
+  words: readonly LessonWord[] | null,
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
   const run = flowRunId(materialId, input.runId, flowKey);
   const touched = await applyEdit(env, input.view, best.edit, {
     ...input,
+    words: words ?? digestWords(input.digest, input.languageCode),
     applyKey: flowKey,
     chosenVersion: versionId(run, "textbook", best.round),
   });

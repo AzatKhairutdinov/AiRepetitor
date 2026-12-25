@@ -17,7 +17,7 @@ export {
   viewLines,
 } from "./digest.ts";
 export { PROOF_THRESHOLD, type ProofText, proofText, quoteFound } from "./proof.ts";
-export { type Payer, SessionLimitReached, ask, fill, sourcesBlock } from "./context.ts";
+export { type Payer, SessionLimitReached, ask, fill, loadInput, sourcesBlock } from "./context.ts";
 export {
   DIGEST_KINDS,
   type DigestReviewInput,

@@ -15,14 +15,13 @@ import { askStructured, fill } from "../digest/index.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import { batchesByProfile } from "./dictionary.ts";
+import { fitsForm } from "./wordFields.ts";
 
 /** Words of one Profile that one durable step asks about. */
 const BATCH = 50;
 /** Tries of one word after each start of the app: every try can cost money. */
 const TRIES = 3;
 const tries = new Map<string, number>();
-/** A form is a word or two: a longer answer explains something. */
-const FORM_LENGTH = 60;
 
 /** The words not checked yet, of all Profiles or of `ids`. Chinese verbs have no forms. */
 const uncheckedWords = (env: Env, ids?: readonly string[]) =>
@@ -73,9 +72,6 @@ const wordText = (
     "\n",
   );
 
-/** No learned language is written in Cyrillic here: Serbian is stored in Latin letters. */
-const fits = (form: string) => form.length <= FORM_LENGTH && !/\p{Script=Cyrillic}/u.test(form);
-
 /**
  * Asks the Tutor about these words of one Profile and saves their forms in one D1 batch. A word with
  * no fit answer stays unchecked. Throws when the Tutor gives no answer.
@@ -99,7 +95,7 @@ async function writeBatch(env: Env, ids: readonly string[]): Promise<void> {
   const [first, ...rest] = words.flatMap((w, i) => {
     const found = answer.words.find((a) => a.number === i + 1);
     const form = found?.form?.trim() ?? "";
-    if (!found || !fits(form)) return [];
+    if (!found || !fitsForm(form)) return [];
     return [
       d
         .update(dictionaryWord)

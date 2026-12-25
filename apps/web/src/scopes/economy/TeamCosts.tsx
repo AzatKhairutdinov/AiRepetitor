@@ -23,6 +23,8 @@ const STEPS: Record<ModelStep, string> = {
   revise: "правка Конспекта",
   reviewDigest: "проверка Конспекта",
   reviewUpdate: "проверка новой версии",
+  collectWords: "слова урока",
+  reviewWords: "проверка слов урока",
   textbookEdit: "правка Учебника",
   reviewTextbookEdit: "проверка правки Учебника",
   chat: "Реплика в Чате",

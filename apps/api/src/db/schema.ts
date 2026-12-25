@@ -54,6 +54,11 @@ export const material = sqliteTable("material", {
    * Textbook queue), done or failed after the edit; null while the Material is in «ошибка».
    */
   textbookStatus: text("textbook_status"),
+  /**
+   * Russian reason shown to the Learner when not all the words of the lesson were taken into the
+   * Dictionary; null otherwise.
+   */
+  wordsError: text("words_error"),
   /** Place in the Profile's Textbook queue: the upload, or the last «Повторить» of the edit. */
   textbookQueuedAt: integer("textbook_queued_at", { mode: "timestamp_ms" }),
   /** Playbook edition fixed when Processing started; every call of this Processing uses it. */
@@ -494,6 +499,11 @@ export const dictionaryWord = sqliteTable(
      * is not checked yet. An empty text: checked, with no form to show.
      */
     form: text("form"),
+    /**
+     * No «Слова» list of a lesson's Digest holds the word (ADR 0033): «Тренажёр» draws no picture
+     * of it.
+     */
+    extra: integer("extra", { mode: "boolean" }).default(false).notNull(),
   },
   (table) => [
     uniqueIndex("dictionary_word_profile_key_uq").on(table.profileId, table.wordKey),
