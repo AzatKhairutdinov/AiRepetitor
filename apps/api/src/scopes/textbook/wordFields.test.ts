@@ -5,7 +5,7 @@ import {
   type ModelWord,
   cleanLessonWord,
   cleanWord,
-  lessonText,
+  heardOnly,
 } from "./wordFields.ts";
 
 /** Lesson notes with the given words, rules, table rows and example phrases. */
@@ -208,10 +208,16 @@ describe("a word of a lesson", () => {
     item: Partial<ModelLessonWord> & { word: string },
     sources: string[] = [],
     language: LanguageCode = "es",
+    recordings: string[] = [],
+    digest = notes({}),
   ) => {
-    const digest = notes({});
-    const has = lessonText(language, digest, sources);
-    return cleanLessonWord({ translation: "т", ...item }, language, digest, sources, has);
+    const files = [
+      ...sources.map((text) => ({ fileName: "a.pdf", text })),
+      ...recordings.map((text) => ({ fileName: "a.m4a", text, recording: true })),
+    ];
+    const texts = files.map((f) => f.text);
+    const onlyHeard = heardOnly(language, files);
+    return cleanLessonWord({ translation: "т", ...item }, language, digest, texts, onlyHeard);
   };
   const pedir = {
     word: "pedir",
@@ -230,22 +236,59 @@ describe("a word of a lesson", () => {
     });
   });
 
+  it("keeps a new short sentence that holds the word", () => {
+    const example = "Siempre pido un café.";
+    expect(lesson({ ...pedir, example }, ["Siempre pido café."]).example).toBe(example);
+  });
+
+  it("loses an example that does not hold the word", () => {
+    const example = "La casa es grande.";
+    expect(lesson({ ...pedir, example }, [example]).example).toBeUndefined();
+  });
+
+  const funcionar = { word: "funcionar", partOfSpeech: "verb" as const, form: "yo funciono" };
+  const broken = "Las baterías no eran votos, no funcionan.";
+  const recorded = `[00:12] ${broken}`;
+
   it.each([
-    ["is not word for word in the lesson", "Siempre pido un café.", "Siempre pido café."],
-    ["does not hold the word", "La casa es grande.", "La casa es grande."],
-    ["is cut across two paragraphs", "Siempre pido café.", "Siempre pido\n\ncafé."],
-  ])("loses an example that %s", (_, example, source) => {
-    expect(lesson({ ...pedir, example }, [source]).example).toBeUndefined();
+    ["es", funcionar, broken, recorded],
+    ["es", funcionar, broken, "[00:12] Las baterías no eran votos,\n\n[00:15] no funcionan."],
+    ["es", { word: "producir", used: "produzco" }, "Produzco de Krasna.", "Produzco de Krasna."],
+    ["sr", { word: "čitati" }, "Čitam knjigu.", "Читам књигу."],
+    [
+      "ja",
+      { word: "食べる", form: "食べます" },
+      "パンを食べます",
+      "[1:02:03] 私はパンを食べます。",
+    ],
+  ] as const)(
+    "loses an example that only a recording has: %s %o",
+    (language, item, example, recording) => {
+      expect(lesson({ ...item, example }, [], language, [recording]).example).toBeUndefined();
+    },
+  );
+
+  it("loses an example of a recording that the «Конспект» repeats", () => {
+    const rule = { id: "a", title: "Глаголы", rules: [broken], examples: [] };
+    const digest = notes({ blocks: [rule] });
+    const item = { ...funcionar, example: broken };
+    expect(lesson(item, [], "es", [recorded], digest).example).toBeUndefined();
   });
 
-  it("finds a Serbian example in a Cyrillic file", () => {
-    const item = { word: "čitati", partOfSpeech: "verb" as const, example: "Čitam knjigu." };
-    expect(lesson(item, ["Читам књигу."], "sr").example).toBe("Čitam knjigu.");
-  });
+  it.each([
+    ["es", funcionar, broken, broken, recorded],
+    ["sr", { word: "čitati" }, "Čitam knjigu.", "Читам књигу.", "Čitam knjigu."],
+  ] as const)(
+    "keeps an example that a written file has too: %s",
+    (language, item, example, file, recording) => {
+      expect(lesson({ ...item, example }, [file], language, [recording]).example).toBe(example);
+    },
+  );
 
-  it("finds an example of a language with no spaces", () => {
-    const item = { word: "食べる", form: "食べます", example: "パンを食べます" };
-    expect(lesson(item, ["私はパンを食べます。"], "ja").example).toBe("パンを食べます");
+  it("does not take a sentence cut across two paragraphs for one of a written file", () => {
+    const file = "Las baterías no eran votos,\n\nno funcionan.";
+    const item = { ...funcionar, example: broken };
+    expect(lesson(item, [file], "es", [recorded]).example).toBeUndefined();
   });
 
   it("keeps a preposition that the files give after a form of the verb", () => {

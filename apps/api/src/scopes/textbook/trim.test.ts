@@ -214,6 +214,49 @@ describe("trimSheets: a new sheet that stays wrong", () => {
     expect(out.skipped).toEqual([]);
   });
 
+  const formula = (result: string, ...parts: string[]) => ({
+    parts: parts.map((text) => ({ text, changed: false })),
+    result,
+  });
+  const sound = formula("en la", "en", "la");
+  const unbuilt = formula("paso", "yo", "paso");
+  const viewed = (view: object) => ({
+    createTopics: [home],
+    createEntries: [{ ...rooms, table: undefined, view } as TextbookEdit["createEntries"][number]],
+  });
+  const viewOf = (out: ReturnType<typeof sheets>) => out.edit.createEntries[0]?.view;
+  const table = { kind: "table", table: rooms.table, formulas: [sound, unbuilt] };
+
+  it("removes only the wrong formula of a table view", () => {
+    const out = sheets(viewed(table));
+    expect(viewOf(out)).toEqual({ ...table, formulas: [sound] });
+    expect(out.skipped).toEqual([]);
+  });
+
+  it("keeps the table view when the report faults the formula that is gone", () => {
+    const out = sheets(viewed(table), [remark("yo + paso → paso")]);
+    expect(viewOf(out)).toEqual({ ...table, formulas: [sound] });
+    expect(out.skipped).toEqual([]);
+  });
+
+  it("shows a simple table in place of a wrong formula view", () => {
+    const out = sheets(viewed({ kind: "formula", formulas: [unbuilt] }));
+    expect(viewOf(out)).toEqual(simple);
+  });
+
+  const equal = { wrong: "No me gustáis", right: cell("No me gustáis") };
+  const real = { wrong: "en cocina", right: cell("en la cocina") };
+
+  it("removes a pair of two equal sides from a correction view", () => {
+    const out = sheets(viewed({ kind: "correction", corrections: [equal, real] }));
+    expect(viewOf(out)).toEqual({ kind: "correction", corrections: [real] });
+  });
+
+  it("shows a simple table where a correction view has no pair left", () => {
+    const out = sheets(viewed({ kind: "correction", corrections: [equal] }));
+    expect(viewOf(out)).toEqual(simple);
+  });
+
   it("cuts a long explanation to three sentences", () => {
     const rule = ["Это стол. Это стул.", "Это дом. Это пол."];
     const out = sheets({ createTopics: [home], createEntries: [{ ...rooms, rule }] });

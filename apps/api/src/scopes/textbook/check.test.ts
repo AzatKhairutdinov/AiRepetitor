@@ -215,6 +215,54 @@ describe("checkEdit: the sheets", () => {
       expect(checkSheets(created(parts))).toEqual([expect.stringContaining("длиннее 6 слов")]);
   });
 
+  const formula = (result: string, ...parts: string[]) => ({
+    parts: parts.map((text) => ({ text, changed: false })),
+    result,
+  });
+  const pair = (wrong: string, right: string) => ({ wrong, right: cell(right) });
+
+  it.each([
+    ["yo + paso → paso", formula("paso", "yo", "paso")],
+    ["глагол + форма „я“ → tengo", formula("tengo", "глагол", "форма „я“")],
+  ])("refuses a new sheet with the formula «%s»", (_, wrong) => {
+    expect(
+      checkSheets(created({ view: { kind: "formula", formulas: [wrong] }, examples: [hay] })),
+    ).toEqual([expect.stringContaining("не собирается из своих частей")]);
+  });
+
+  it("refuses a new sheet with a pair of two equal sides", () => {
+    const corrections = [pair("No me gustáis", "No me gustáis.")];
+    expect(
+      checkSheets(created({ view: { kind: "correction", corrections }, examples: [hay] })),
+    ).toEqual([expect.stringContaining("обе части одинаковые")]);
+  });
+
+  it("lets a change leave out a wrong formula of an older lesson", () => {
+    const sound = formula("al", "a", "el");
+    const view = (...formulas: ReturnType<typeof formula>[]) => ({
+      kind: "formula" as const,
+      formulas,
+    });
+    const older = buildView({
+      topics: [
+        { id: "topic-1", profileId: "p", section: "grammar", title: "Глаголы", position: 0 },
+      ],
+      entries: [
+        row(
+          "old-1",
+          "Слияние",
+          { viewJson: JSON.stringify(view(sound, formula("paso", "yo", "paso"))) },
+          0,
+        ),
+      ],
+      angles: [],
+      links: [],
+      sources: [],
+    });
+    const change = { entry: "E1", view: view(sound) };
+    expect(checkEdit(older, edit({ updateEntries: [change] }), checks, "m1")).toEqual([]);
+  });
+
   it("limits each explanation to three sentences", () => {
     expect(checkSheets(created({ rule: [long] }))).toEqual([
       expect.stringContaining("объяснение длиннее трёх предложений"),

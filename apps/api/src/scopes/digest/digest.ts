@@ -1,7 +1,7 @@
 // The Digest of a Material («Карта материала»): its JSON Schema for the model, reading the
-// model's answer, the Code Checks (content/checks.yaml), the simple table that takes the place of
-// a wrong rule view, the short lines of a retelling and the plain text the Methodologist reads. The
-// shape comes from the TypeSpec model `Digest`; nothing here restates it.
+// model's answer, the Code Checks (content/checks.yaml), what code drops or turns into a simple
+// table when a rule view stays wrong, the short lines of a retelling and the plain text the
+// Methodologist reads. The shape comes from the TypeSpec model `Digest`; nothing here restates it.
 import type { ReviewError } from "@airepetitor/flows";
 import { pointPieces, pointStarts } from "@airepetitor/formats/phrases";
 import { PICTURE_PLACES } from "@airepetitor/formats/pictures";
@@ -20,6 +20,8 @@ import type {
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { MaterialsGetDigestResponse as DigestSchema } from "../../../../../libs/contract/src/server/api.zod.ts";
 import { plainRussianViolations, sentences, structured, words } from "../../shared/structured.ts";
+import { builtFromParts } from "./formula.ts";
+import { sameSides, usedAsCorrect } from "./pairs.ts";
 import { proofText, quoteFound } from "./proof.ts";
 
 /** The Digest as the Tutor answers it: strict schema, reading the answer, its text fields. */
@@ -86,6 +88,41 @@ const writtenKind = ({ kind }: RuleView) =>
 const formulaText = ({ parts, result }: RuleFormula) =>
   [parts.map((p) => p.text).join(" + "), ...(result ? [result] : [])].join(" → ");
 
+/** The formulas that the page draws: those of a formula view and those beside a table. */
+const drawnFormulas = ({ view }: DigestBlock) =>
+  view?.kind === "formula" || view?.kind === "table" ? (view.formulas ?? []) : [];
+
+/** The pairs «было → надо» of a correction view. */
+const viewPairs = ({ view }: DigestBlock) =>
+  view?.kind === "correction" ? (view.corrections ?? []) : [];
+
+const sameSidesFault = (place: string, wrong: string) =>
+  `${place} в паре «было → надо» обе части одинаковые: «${wrong}». Напишите настоящую ошибку или уберите пару.`;
+
+/** A view with only the formulas and pairs that pass; an emptied list goes too. */
+function filtered(
+  view: RuleView,
+  formula: (f: RuleFormula) => boolean,
+  pair: (c: NonNullable<RuleView["corrections"]>[number]) => boolean,
+): RuleView {
+  const out = { ...view };
+  if (view.formulas) out.formulas = view.formulas.filter(formula);
+  if (view.corrections) out.corrections = view.corrections.filter(pair);
+  if (!out.formulas?.length) delete out.formulas;
+  if (!out.corrections?.length) delete out.corrections;
+  return out;
+}
+
+/** A view without its wrong formulas and without its pairs with two equal sides. */
+export const soundView = (view: RuleView) =>
+  filtered(view, builtFromParts, (c) => !sameSides(c.wrong, cellText(c.right)));
+
+/**
+ * A view as code mends it at the fix limit: a table loses its wrong formulas and a correction view
+ * its wrong pairs. A formula view stays as written and becomes a simple table.
+ */
+export const mendedView = (view: RuleView) => (view.kind === "formula" ? view : soundView(view));
+
 /** Every short text of a view, which the page shows as a caption. */
 export const viewCaptions = ({ table, formulas, fork, picture, scale, corrections }: RuleView) => [
   ...(table ? [...table.columns, ...table.rows.flat().map(cellText)] : []),
@@ -133,6 +170,15 @@ export function viewFaults(
     ...viewCaptions(view)
       .filter((caption) => tooLong(caption, max))
       .map((caption) => `${place} подпись длиннее ${max} слов: «${caption}». Сократите подпись.`),
+    ...drawnFormulas(block)
+      .filter((f) => !builtFromParts(f))
+      .map(
+        (f) =>
+          `${place} формула «${formulaText(f)}» не собирается из своих частей: в result нужна каждая часть на изучаемом языке или её форма. Исправьте parts или result.`,
+      ),
+    ...viewPairs(block)
+      .filter((c) => sameSides(c.wrong, cellText(c.right)))
+      .map((c) => sameSidesFault(place, c.wrong)),
   ];
 }
 
@@ -192,8 +238,61 @@ function viewViolations(digest: Digest, max: number): string[] {
   ];
 }
 
-/** Code Check violations in Russian, for the Tutor to fix; empty when the Digest passes. */
-export function runCodeChecks(digest: Digest, checks: CodeChecks): string[] {
+/** For each block, its formulas that an earlier block already has, each with that block. */
+function repeatedFormulas(blocks: readonly DigestBlock[]) {
+  const first = new Map<string, DigestBlock>();
+  return blocks.map((block) => {
+    const repeated = new Map<RuleFormula, DigestBlock>();
+    for (const formula of drawnFormulas(block)) {
+      const text = formulaText(formula).toLowerCase();
+      const earlier = first.get(text);
+      if (!earlier) first.set(text, block);
+      else if (earlier !== block) repeated.set(formula, earlier);
+    }
+    return repeated;
+  });
+}
+
+/** The texts that show a phrase as correct: the written files, the examples and the tables. */
+const correctTexts = (digest: Digest, written: readonly string[]) => [
+  ...written,
+  ...digest.blocks.flatMap((block) => [
+    ...block.examples.map((e) => e.target),
+    ...(ruleTable(block)?.rows.flat().map(cellText) ?? []),
+  ]),
+];
+
+/** The pairs that teach no mistake: two equal sides, or a «wrong» side that is correct. */
+function pairViolations(digest: Digest, written: readonly string[]): string[] {
+  const texts = correctTexts(digest, written);
+  const used = (place: string, wrong: string, right: string) =>
+    usedAsCorrect(wrong, right, texts)
+      ? [
+          `${place} ошибка «${wrong}» стоит в уроке как верная фраза. Напишите настоящую ошибку или уберите пару.`,
+        ]
+      : [];
+  return [
+    ...digest.mistakes.flatMap(({ wrong, right }) =>
+      sameSides(wrong, right)
+        ? [sameSidesFault("В «Частых ошибках»", wrong)]
+        : used("В «Частых ошибках»", wrong, right),
+    ),
+    // Two equal sides of a correction view are among the faults of the view (viewFaults).
+    ...digest.blocks.flatMap((block) =>
+      viewPairs(block).flatMap((c) => used(`В блоке «${block.title}»`, c.wrong, cellText(c.right))),
+    ),
+  ];
+}
+
+/**
+ * Code Check violations in Russian, for the Tutor to fix; empty when the Digest passes. `written`
+ * holds the texts of the written files of the Material: those of audio and video are not among them.
+ */
+export function runCodeChecks(
+  digest: Digest,
+  checks: CodeChecks,
+  written: readonly string[] = [],
+): string[] {
   const violations: string[] = [];
 
   // (1) Every branch of the map leads to a block, every block is on the map.
@@ -231,6 +330,14 @@ export function runCodeChecks(digest: Digest, checks: CodeChecks): string[] {
   // (4) Rule views, when the instructions of the lesson ask for them.
   if (checks.maxCaptionWords !== undefined)
     violations.push(...viewViolations(digest, checks.maxCaptionWords));
+  // (5) A formula stands in one block, and a pair «было → надо» shows a real mistake.
+  repeatedFormulas(digest.blocks).forEach((repeated, i) => {
+    for (const [formula, earlier] of repeated)
+      violations.push(
+        `В блоке «${digest.blocks[i]!.title}» формула «${formulaText(formula)}» уже есть в блоке «${earlier.title}». Уберите её или напишите другую.`,
+      );
+  });
+  violations.push(...pairViolations(digest, written));
   return [...new Set(violations)];
 }
 
@@ -312,7 +419,7 @@ export function simpleTable(block: DigestBlock, reported: boolean): DigestTable 
     ...(ruleTable(block)?.rows.flat().map(cellText) ?? [])
       .filter((text) => text && !RUSSIAN.test(text))
       .map((form) => ({ form, caption: undefined })),
-    ...viewForms(block.view ?? {}),
+    ...viewForms(block.view ? soundView(block.view) : {}),
   ];
   if (!forms.length) return undefined;
   const captioned = forms.some((f) => f.caption);
@@ -322,6 +429,30 @@ export function simpleTable(block: DigestBlock, reported: boolean): DigestTable 
       cell(form),
       ...(captioned ? [cell(caption ?? "")] : []),
     ]),
+  };
+}
+
+/**
+ * The Digest without what code drops at the fix limit: a pair that teaches no mistake, a formula
+ * that an earlier block has, and a wrong formula of a table. `written` is as in `runCodeChecks`.
+ */
+export function withoutWrongParts(digest: Digest, written: readonly string[]): Digest {
+  const texts = correctTexts(digest, written);
+  const teaches = (wrong: string, right: string) =>
+    !sameSides(wrong, right) && !usedAsCorrect(wrong, right, texts);
+  const repeated = repeatedFormulas(digest.blocks);
+  return {
+    ...digest,
+    mistakes: digest.mistakes.filter((m) => teaches(m.wrong, m.right)),
+    blocks: digest.blocks.map((block, i) => {
+      if (!block.view) return block;
+      const view = filtered(
+        mendedView(block.view),
+        (f) => !repeated[i]!.has(f),
+        (c) => teaches(c.wrong, cellText(c.right)),
+      );
+      return { ...block, view };
+    }),
   };
 }
 
