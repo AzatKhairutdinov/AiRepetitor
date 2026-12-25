@@ -4,33 +4,31 @@
 import type { ReviewError } from "@airepetitor/flows";
 import type {
   CodeChecks,
-  Digest,
   DigestExample,
   DigestTable,
   TextbookEdit,
   TextbookSectionKey,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { proofText, quoteFound, tableLines } from "../digest/index.ts";
-import { type EditPart, bareWord, dictionaryWordsOf, folded } from "./dictionary.ts";
+import { type EditPart, folded } from "./dictionary.ts";
 import { type TextbookView, editParts, editViolations, russianViolations } from "./textbook.ts";
 
 export interface TrimInput {
   view: TextbookView;
   titles: Record<TextbookSectionKey, string>;
   materialId: string;
-  digest: Digest;
   checks: CodeChecks;
 }
 
 interface TrimmedEdit {
   edit: TextbookEdit;
-  /** The rules and words of which nothing from this lesson goes in. */
+  /** The rules of which nothing from this lesson goes in. */
   skipped: string[];
   /** Nothing is left to add. */
   empty: boolean;
 }
 
-/** The lists of an edit that change rules; the other one, the words, goes into the Dictionary. */
+/** The lists of an edit: all of them change rules. */
 const RULE_LISTS = [
   "createTopics",
   "createEntries",
@@ -39,9 +37,6 @@ const RULE_LISTS = [
   "removeAngles",
   "links",
 ] as const;
-
-/** Remarks about repeats: their quotes are not proven, so one may name no line of the edit. */
-const REPEAT_KINDS: ReadonlySet<ReviewError["kind"]> = new Set(["дубль", "слиты ракурсы"]);
 
 const piecesOf = (edit: TextbookEdit, lists: readonly (keyof TextbookEdit)[]) =>
   lists.flatMap((list) =>
@@ -90,11 +85,8 @@ function remarkedPieces(
   return remarks.flatMap((remark) => {
     const found = named(parts, remark.quote);
     if (found.length) return found;
-    // With no place, no rule change can be trusted; for another kind, no word either.
-    return piecesOf(
-      edit,
-      REPEAT_KINDS.has(remark.kind) ? RULE_LISTS : [...RULE_LISTS, "dictionaryWords"],
-    );
+    // With no place, no rule change can be trusted.
+    return piecesOf(edit, RULE_LISTS);
   });
 }
 
@@ -114,11 +106,7 @@ function prune(value: unknown, path: string, paths: ReadonlySet<string>): unknow
 
 /** The edit without the pieces at `paths`, and without what pointed to a removed new part. */
 function without(edit: TextbookEdit, paths: ReadonlySet<string>): TextbookEdit {
-  // A word may repeat its article: the article that goes takes that along.
-  const dictionaryWords = dictionaryWordsOf(edit).map((w, i) =>
-    paths.has(`dictionaryWords.${i}.article`) ? { ...w, word: bareWord(w.word, w.article) } : w,
-  );
-  const kept = prune({ ...edit, dictionaryWords }, "", paths) as TextbookEdit;
+  const kept = prune(edit, "", paths) as TextbookEdit;
   const gone = (before: { ref: string }[], after: { ref: string }[]) =>
     new Set(before.map((x) => x.ref).filter((ref) => !after.some((x) => x.ref === ref)));
   const topics = gone(edit.createTopics, kept.createTopics);
@@ -187,7 +175,7 @@ function moved(edit: TextbookEdit, from: string, to: string): TextbookEdit {
   return { ...edit, createEntries };
 }
 
-/** The names of the rules and words of `edit` of which `kept` holds nothing. */
+/** The names of the rules of `edit` of which `kept` holds nothing. */
 function skippedNames(view: TextbookView, edit: TextbookEdit, kept: TextbookEdit): string[] {
   const rules = (e: TextbookEdit) => [
     ...e.createEntries.map((x) => x.title),
@@ -198,13 +186,11 @@ function skippedNames(view: TextbookView, edit: TextbookEdit, kept: TextbookEdit
         [],
     ),
   ];
-  const words = (e: TextbookEdit) =>
-    dictionaryWordsOf(e).flatMap((w) => bareWord(w.word, w.article) || []);
   const missing = (all: string[], left: string[]) => {
     const found = new Set(left.map(folded));
     return all.filter((name) => !found.has(folded(name)));
   };
-  return [...new Set([...missing(rules(edit), rules(kept)), ...missing(words(edit), words(kept))])];
+  return [...new Set(missing(rules(edit), rules(kept)))];
 }
 
 /**
@@ -216,14 +202,14 @@ export function trimEdit(
   edit: TextbookEdit,
   remarks: readonly ReviewError[],
 ): TrimmedEdit {
-  const { view, titles, materialId, digest, checks } = input;
+  const { view, titles, materialId, checks } = input;
   // A new rule may lose its example here and still go in.
   const hadExample = new Set(edit.createEntries.filter((e) => e.examples.length).map((e) => e.ref));
   let kept = without(edit, new Set(remarkedPieces(input, edit, remarks)));
   for (;;) {
     let wrong = emptyPieces(view, kept);
     if (!wrong.length) {
-      const violations = editViolations(view, kept, checks, materialId, digest, hadExample);
+      const violations = editViolations(view, kept, checks, materialId, hadExample);
       for (const { path, sameAs } of violations) {
         const topic = kept.createTopics[Number(path.split(".")[1])];
         if (sameAs && topic) kept = moved(kept, topic.ref, sameAs);
@@ -239,6 +225,6 @@ export function trimEdit(
   return {
     edit: kept,
     skipped: skippedNames(view, edit, kept),
-    empty: piecesOf(kept, [...RULE_LISTS, "dictionaryWords"]).length === 0,
+    empty: piecesOf(kept, RULE_LISTS).length === 0,
   };
 }

@@ -18,6 +18,7 @@ AnswerRequest,
   MoveDictionaryWordRequest,
   NextTaskRequest,
   SaveStandardsRequest,
+  SetDictionaryWordKnownRequest,
   SignUploadRequest,
   StartWorkoutRequest
 } from './api.schemas.ts';
@@ -83,6 +84,13 @@ export type ProfilesGetDictionaryContext<E extends Env = any> = Context<E, '/pro
  }, }, out: { param: {
  profileId: string,
  }, } }>
+export type ProfilesSetDictionaryWordKnownContext<E extends Env = any> = Context<E, '/profiles/:profileId/dictionary/words/:wordId/known', { in: { param: {
+ profileId: string,
+    wordId: string,
+ },json: SetDictionaryWordKnownRequest, }, out: { param: {
+ profileId: string,
+    wordId: string,
+ },json: SetDictionaryWordKnownRequest, } }>
 export type ProfilesMoveDictionaryWordContext<E extends Env = any> = Context<E, '/profiles/:profileId/dictionary/words/:wordId/topic', { in: { param: {
  profileId: string,
     wordId: string,

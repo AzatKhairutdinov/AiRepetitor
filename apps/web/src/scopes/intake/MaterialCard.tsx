@@ -159,6 +159,11 @@ export function MaterialCard() {
     );
 
   const title = materialTitle(material);
+  // Above the lesson: what did not go into «Учебник» or «Словарь».
+  const editError =
+    material.textbookStatus === "failed"
+      ? TEXTBOOK_STATUS[material.textbookStatus]
+      : material.wordsErrorReason;
   const retryMaterialNow = () =>
     void retry("top", () => retryMaterial.mutateAsync({ materialId: material.id }));
   const textbookLink = (
@@ -181,9 +186,9 @@ export function MaterialCard() {
   // On paper the page prints its Digest only: the rest hides.
   return (
     <main className="flex w-full min-w-0 flex-col gap-4 print:block">
-      {material.status === "digestReady" && material.textbookStatus === "failed" && (
+      {material.status === "digestReady" && editError && (
         <div className="flex flex-col items-start gap-3 print:hidden">
-          <Banner tone="error">{TEXTBOOK_STATUS[material.textbookStatus]}</Banner>
+          <Banner tone="error">{editError}</Banner>
           <Button type="button" onClick={retryMaterialNow}>
             Повторить
           </Button>

@@ -13,3 +13,10 @@ iz = "iz"
 sur = "sur"
 unter = "unter"
 vor = "vor"
+
+# «ser», the Spanish and Portuguese verb, in the lists of the simplest verbs (ADR 0033). Review: 2027-06-24.
+[type.basicverbs]
+extend-glob = ["basicVerbs.ts"]
+
+[type.basicverbs.extend-words]
+ser = "ser"

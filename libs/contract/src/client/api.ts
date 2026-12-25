@@ -38,6 +38,8 @@ import type {
   Profile,
   ProfileList,
   SaveStandardsRequest,
+  SetDictionaryWordKnownRequest,
+  SetDictionaryWordKnownResponse,
   SignUploadRequest,
   SignedUpload,
   SourceText,
@@ -901,6 +903,67 @@ export const profilesGetDictionary = async (profileId: string, options?: Request
 
   const data: profilesGetDictionaryResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as profilesGetDictionaryResponse
+}
+
+
+
+export type profilesSetDictionaryWordKnownResponse200 = {
+  data: SetDictionaryWordKnownResponse
+  status: 200
+}
+
+export type profilesSetDictionaryWordKnownResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type profilesSetDictionaryWordKnownResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesSetDictionaryWordKnownResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type profilesSetDictionaryWordKnownResponseSuccess = (profilesSetDictionaryWordKnownResponse200) & {
+  headers: Headers;
+};
+export type profilesSetDictionaryWordKnownResponseError = (profilesSetDictionaryWordKnownResponse400 | profilesSetDictionaryWordKnownResponse401 | profilesSetDictionaryWordKnownResponse404) & {
+  headers: Headers;
+};
+
+export type profilesSetDictionaryWordKnownResponse = (profilesSetDictionaryWordKnownResponseSuccess | profilesSetDictionaryWordKnownResponseError)
+
+export const getProfilesSetDictionaryWordKnownUrl = (profileId: string,
+    wordId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/dictionary/words/${wordId}/known`
+}
+
+/**
+ * Marks a word of the Profile's Dictionary as known, or removes the mark.
+ */
+export const profilesSetDictionaryWordKnown = async (profileId: string,
+    wordId: string,
+    setDictionaryWordKnownRequest: SetDictionaryWordKnownRequest, options?: RequestInit): Promise<profilesSetDictionaryWordKnownResponse> => {
+
+  const res = await fetch(getProfilesSetDictionaryWordKnownUrl(profileId,wordId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', setDictionaryWordKnownRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesSetDictionaryWordKnownResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesSetDictionaryWordKnownResponse
 }
 
 

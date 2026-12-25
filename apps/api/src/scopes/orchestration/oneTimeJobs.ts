@@ -2,7 +2,12 @@
 // an update, and on new words of «Словарь».
 import type { Env } from "../../shared/env.ts";
 import { hasOldLessons } from "../digest/index.ts";
-import { hasOldVocabulary, hasUncleanedWords, hasUnsortedWords } from "../textbook/index.ts";
+import {
+  hasOldVocabulary,
+  hasUncleanedWords,
+  hasUnsortedWords,
+  hasWordsWithoutForm,
+} from "../textbook/index.ts";
 import { hasPicturesToDraw, hasWordsWithoutHelp } from "../workouts/index.ts";
 import { runStatusEnded } from "./runs.ts";
 import { throttledLook } from "./throttle.ts";
@@ -27,6 +32,7 @@ async function startOneTimeJobs(env: Env): Promise<void> {
     (await hasOldVocabulary(env)) ||
     (await hasUnsortedWords(env)) ||
     (await hasUncleanedWords(env)) ||
+    (await hasWordsWithoutForm(env)) ||
     (await hasWordsWithoutHelp(env)) ||
     (await hasPicturesToDraw(env));
   if (!work) return;

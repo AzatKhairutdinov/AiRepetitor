@@ -4,14 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { TUTOR_MAX_TOKENS } from "../../apps/api/src/scopes/digest/index.ts";
-import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
-import { languageName } from "../../apps/api/src/scopes/profiles/index.ts";
-import {
-  buildView,
-  editShape,
-  sectionTitles,
-  writePrompt,
-} from "../../apps/api/src/scopes/textbook/index.ts";
+import { wordsPrompt, wordsShape } from "../../apps/api/src/scopes/textbook/index.ts";
 import type { Env } from "../../apps/api/src/shared/env.ts";
 import { chat } from "../../apps/api/src/shared/models/chat.ts";
 import { tutorModel } from "../../apps/api/src/shared/models/roles.ts";
@@ -31,25 +24,17 @@ const model = tutorModel({
   TUTOR_BASE_URL: readKey(settings, "TUTOR_BASE_URL") ?? undefined,
   TUTOR_MODEL: readKey(settings, "TUTOR_MODEL") ?? undefined,
 } as Env);
-const playbook = embeddedPlaybook();
 
-/** The Tutor's words for a lesson that goes into an empty Textbook. */
+/** The Tutor's words for a lesson whose files hold its word list only. */
 async function ask({ language, about, words }: Lesson) {
-  const prompt = writePrompt(
+  const prompt = wordsPrompt(
+    language,
     {
-      playbook,
-      language: languageName(language),
-      view: buildView({ topics: [], entries: [], angles: [], links: [], sources: [] }),
-      titles: sectionTitles(playbook),
-      materialId: "word-set",
-      digest: {
-        about,
-        map: [],
-        blocks: [],
-        mistakes: [],
-        words: words.map(([word, translation]) => ({ word, translation })),
-      },
-      previous: null,
+      about,
+      map: [],
+      blocks: [],
+      mistakes: [],
+      words: words.map(([word, translation]) => ({ word, translation })),
     },
     [],
   );
@@ -59,11 +44,11 @@ async function ask({ language, about, words }: Lesson) {
       { role: "system", content: prompt.system },
       { role: "user", content: prompt.user },
     ],
-    { json: editShape.responseFormat(), maxTokens: TUTOR_MAX_TOKENS },
+    { json: wordsShape.responseFormat(), maxTokens: TUTOR_MAX_TOKENS },
   );
-  const read = editShape.read(answer.text);
+  const read = wordsShape.read(answer.text);
   if (!read.ok) throw new Error(read.errors.join("; "));
-  return read.value.dictionaryWords;
+  return read.value.words;
 }
 
 console.log(`The Tutor's model: ${model.model}`);

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Digest, LanguageCode } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { type ModelWord, cleanWord } from "./wordFields.ts";
+import {
+  type ModelLessonWord,
+  type ModelWord,
+  cleanLessonWord,
+  cleanWord,
+  lessonText,
+} from "./wordFields.ts";
 
 /** Lesson notes with the given words, rules, table rows and example phrases. */
 const notes = ({
@@ -194,5 +200,67 @@ it("keeps the three fields of a word of a language with no rules", () => {
     word: "mesa",
     translation: "т",
     ...fields,
+  });
+});
+
+describe("a word of a lesson", () => {
+  const lesson = (
+    item: Partial<ModelLessonWord> & { word: string },
+    sources: string[] = [],
+    language: LanguageCode = "es",
+  ) => {
+    const digest = notes({});
+    const has = lessonText(language, digest, sources);
+    return cleanLessonWord({ translation: "т", ...item }, language, digest, sources, has);
+  };
+  const pedir = {
+    word: "pedir",
+    partOfSpeech: "verb" as const,
+    form: "yo pido",
+    used: "pido",
+    example: "Siempre pido café.",
+  };
+
+  it("keeps an example of an irregular verb that holds a form of it", () => {
+    expect(lesson(pedir, ["Siempre pido\ncafé."])).toEqual({
+      word: "pedir",
+      translation: "т",
+      form: "yo pido",
+      example: "Siempre pido café.",
+    });
+  });
+
+  it.each([
+    ["is not word for word in the lesson", "Siempre pido un café.", "Siempre pido café."],
+    ["does not hold the word", "La casa es grande.", "La casa es grande."],
+    ["is cut across two paragraphs", "Siempre pido café.", "Siempre pido\n\ncafé."],
+  ])("loses an example that %s", (_, example, source) => {
+    expect(lesson({ ...pedir, example }, [source]).example).toBeUndefined();
+  });
+
+  it("finds a Serbian example in a Cyrillic file", () => {
+    const item = { word: "čitati", partOfSpeech: "verb" as const, example: "Čitam knjigu." };
+    expect(lesson(item, ["Читам књигу."], "sr").example).toBe("Čitam knjigu.");
+  });
+
+  it("finds an example of a language with no spaces", () => {
+    const item = { word: "食べる", form: "食べます", example: "パンを食べます" };
+    expect(lesson(item, ["私はパンを食べます。"], "ja").example).toBe("パンを食べます");
+  });
+
+  it("keeps a preposition that the files give after a form of the verb", () => {
+    const item = { word: "soñar", partOfSpeech: "verb" as const, preposition: "con" };
+    const source = ["Sueño con el mar."];
+    expect(lesson({ ...item, used: "sueño" }, source).preposition).toBe("con");
+    expect(lesson(item, source).preposition).toBeUndefined();
+  });
+
+  it.each([
+    ["a regular verb has none", { partOfSpeech: "verb" as const }, ""],
+    ["a noun has none", { partOfSpeech: "noun" as const, form: "yo mesa" }, ""],
+    ["with no part of speech it is checked later", {}, undefined],
+    ["a long answer is not a form", { form: "x".repeat(61) }, undefined],
+  ])("stores the form: %s", (_, fields, form) => {
+    expect(lesson({ word: "mesa", ...fields }).form).toBe(form);
   });
 });

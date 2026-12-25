@@ -110,5 +110,8 @@ export function useWordMoves(profileId: string) {
     setMessage({ move: next, onAction: () => void undo() });
   };
 
-  return { message, move };
+  /** Takes the message away, for the message of another change. */
+  const dismiss = () => setMessage(undefined);
+
+  return { message, move, dismiss };
 }

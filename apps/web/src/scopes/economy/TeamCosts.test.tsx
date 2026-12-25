@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 import type { MaterialCost } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { TeamCosts } from "./TeamCosts.tsx";
 
-const call = (step: "describePictures" | "drawPicture" | "checkPicture") => ({
+const call = (
+  step: "collectWords" | "reviewWords" | "describePictures" | "drawPicture" | "checkPicture",
+) => ({
   step,
   role: "tutor" as const,
   models: ["model-a"],
@@ -22,14 +24,20 @@ const material: MaterialCost = {
   materialId: "m1",
   title: "Урок 1",
   createdAt: "2026-03-14T09:36:10Z",
-  costMicroUsd: 3_000,
-  steps: [call("describePictures"), call("drawPicture"), call("checkPicture")],
+  costMicroUsd: 5_000,
+  steps: [
+    call("collectWords"),
+    call("reviewWords"),
+    call("describePictures"),
+    call("drawPicture"),
+    call("checkPicture"),
+  ],
   calls: [],
   versions: [],
 };
 
 describe("TeamCosts", () => {
-  it("names the costs of the pictures", () => {
+  it("names the costs of the word steps and of the pictures", () => {
     const client = new QueryClient();
     client.setQueryData(getTeamListCostsQueryKey(), { status: 200, data: { items: [material] } });
     const out = renderToStaticMarkup(
@@ -39,7 +47,13 @@ describe("TeamCosts", () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    for (const name of ["описания картинок", "рисование картинок", "проверка картинок"])
+    for (const name of [
+      "слова урока",
+      "проверка слов урока",
+      "описания картинок",
+      "рисование картинок",
+      "проверка картинок",
+    ])
       expect(out).toContain(`>${name}<`);
   });
 });

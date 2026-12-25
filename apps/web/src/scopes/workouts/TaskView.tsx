@@ -175,13 +175,22 @@ function Pairs({ task, sent, verdict, script, onAnswer }: TaskProps<PairsTask>) 
   );
 }
 
-export function TaskView(props: TaskProps) {
+export function TaskView({
+  mark,
+  ...props
+}: TaskProps & {
+  /** «Уже знаю» of a task about one word, or its mark «Знаю». */
+  mark?: React.ReactNode;
+}) {
   const { task } = props;
   return (
     <>
-      <Text as="h1" variant="muted" className="font-normal">
-        {INSTRUCTIONS[task.kind]}
-      </Text>
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <Text as="h1" variant="muted" className="font-normal">
+          {INSTRUCTIONS[task.kind]}
+        </Text>
+        {mark}
+      </div>
       {task.kind === "choice" && <Choice {...props} task={task} />}
       {task.kind === "trueFalse" && <TrueFalse {...props} task={task} />}
       {task.kind === "pairs" && <Pairs {...props} task={task} />}
@@ -209,11 +218,14 @@ export function Verdict({
   verdict,
   script,
   task,
+  known,
 }: {
   verdict: AnswerVerdict;
   script: (text: string) => string;
   /** The task of the verdict: «Найди ошибку» marks the corrected letters of its sentence. */
   task?: WorkoutTask;
+  /** The word of the task is marked «Знаю»: it does not come back. */
+  known?: boolean;
 }) {
   const one = verdict.rightAnswers.length === 1;
   const { rule } = verdict;
@@ -228,7 +240,8 @@ export function Verdict({
             {verdict.rightAnswers[0]!.translation}
           </div>
         )}
-        {verdict.days !== undefined &&
+        {!known &&
+          verdict.days !== undefined &&
           `${rule ? "Правило вернётся" : one ? "Слово вернётся" : "Слова вернутся"} ${whenBack(verdict.days)}.`}
       </Banner>
     );
@@ -251,8 +264,12 @@ export function Verdict({
       {!one && lines.map((line, i) => <div key={verdict.rightAnswers[i]!.word}>{line}</div>)}
       <div className="mt-2">
         <Notes lines={verdict.explanation ?? []} script={script} />
-        {rule ? "Правило вернётся" : one ? "Слово вернётся" : "Слова с ошибкой вернутся"}
-        {verdict.again ? " в конце тренировки и завтра." : " завтра."}
+        {!known && (
+          <>
+            {rule ? "Правило вернётся" : one ? "Слово вернётся" : "Слова с ошибкой вернутся"}
+            {verdict.again ? " в конце тренировки и завтра." : " завтра."}
+          </>
+        )}
       </div>
     </Banner>
   );

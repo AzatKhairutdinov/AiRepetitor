@@ -7,7 +7,7 @@ import type {
   LanguageCode,
   ModelStep,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { material, profile, source, sourceText } from "../../db/schema.ts";
+import { material, materialDigest, profile, source, sourceText } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { objectStoreFor } from "../../shared/storage.ts";
 import { languageName } from "../profiles/index.ts";
@@ -35,6 +35,9 @@ export interface MaterialInput {
   materialId: string;
   profileId: string;
   language: string;
+  languageCode: LanguageCode;
+  /** The saved Digest as stored, which is JSON; null until it is written. */
+  digestJson: string | null;
   /** The Material's Workflow run, which tells one Processing's versions from another's. */
   runId: string | null;
   /** The Learner pressed «Всё равно разобрать»: the Digest holds only what the Material holds. */
@@ -44,15 +47,17 @@ export interface MaterialInput {
 }
 
 /**
- * The Material with its Profile and its Source texts, without those of skipped files. One D1 batch.
+ * The Material with its Profile, its saved Digest and its Source texts, without those of skipped
+ * files. One D1 batch.
  */
 export async function loadInput(env: Env, materialId: string): Promise<MaterialInput> {
   const d = drizzle(env.DB);
   const [[row], texts] = await d.batch([
     d
-      .select({ material, language: profile.language })
+      .select({ material, language: profile.language, digest: materialDigest.digest })
       .from(material)
       .innerJoin(profile, eq(profile.id, material.profileId))
+      .leftJoin(materialDigest, eq(materialDigest.materialId, material.id))
       .where(eq(material.id, materialId)),
     d
       .select({ fileName: source.fileName, textKey: sourceText.textKey })
@@ -83,6 +88,8 @@ export async function loadInput(env: Env, materialId: string): Promise<MaterialI
     materialId,
     profileId: row.material.profileId,
     language: languageName(row.language as LanguageCode),
+    languageCode: row.language as LanguageCode,
+    digestJson: row.digest,
     runId: row.material.processingRunId,
     forced: row.material.forced,
     playbook: await loadPlaybook(env, row.material.playbookEdition),
