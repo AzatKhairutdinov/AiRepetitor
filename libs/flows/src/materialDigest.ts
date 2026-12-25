@@ -5,9 +5,10 @@ import { type ReviewError, pickBest } from "./review.ts";
 
 /**
  * Was «Конспект темы» up to version 2. Version 4 keeps the best version of the draft. Version 5
- * stops when the Material holds nothing about the language.
+ * stops when the Material holds nothing about the language. Version 6 keeps the draft with the
+ * fewest Code Check violations of its fixes.
  */
-export const MATERIAL_DIGEST_VERSION = 5;
+export const MATERIAL_DIGEST_VERSION = 6;
 
 /** Code-check fixes per draft before it goes to the Methodologist anyway; not a revision round. */
 export const MAX_CODE_FIXES = 2;
@@ -28,12 +29,20 @@ export interface BestDraft {
   draft: Digest;
 }
 
+/** The draft with the fewest Code Check violations since the last review. */
+export interface FewestDraft {
+  draft: Digest;
+  violations: string[];
+}
+
 export interface MaterialDigestContext {
   /** The current draft, already valid by the Digest schema. */
   draft: Digest | null;
   /** Code Check violations of the current draft. */
   violations: string[];
   codeFixes: number;
+  /** The one to review when the fixes end with violations left; a tie goes to the later draft. */
+  fewest: FewestDraft | null;
   /** Methodologist findings of the last review. */
   errors: ReviewError[];
   /** Revision rounds done. */
@@ -96,6 +105,13 @@ export const materialDigest = setup({
     keepViolations: assign(({ event }) =>
       event.type === "CHECKED" ? { violations: event.violations } : {},
     ),
+    keepFewest: assign(({ context, event }) => {
+      if (event.type !== "CHECKED" || !context.draft) return {};
+      if (context.fewest && context.fewest.violations.length < event.violations.length) return {};
+      return { fewest: { draft: context.draft, violations: event.violations } };
+    }),
+    /** After the last fix: the draft with the fewest violations is the current one again. */
+    takeFewest: assign(({ context }) => context.fewest ?? {}),
     /** Runs before `startRound` on every review: the reviewed draft is a version to pick from. */
     keepBest: assign(({ context, event }) => {
       if (event.type !== "REVIEWED" || !context.draft) return {};
@@ -115,7 +131,7 @@ export const materialDigest = setup({
     countCodeFix: assign(({ context }) => ({ codeFixes: context.codeFixes + 1 })),
     startRound: assign(({ context, event }) =>
       event.type === "REVIEWED"
-        ? { errors: event.errors, rounds: context.rounds + 1, codeFixes: 0 }
+        ? { errors: event.errors, rounds: context.rounds + 1, codeFixes: 0, fewest: null }
         : {},
     ),
   },
@@ -135,6 +151,7 @@ export const materialDigest = setup({
     draft: null,
     violations: [],
     codeFixes: 0,
+    fewest: null,
     errors: [],
     rounds: 0,
     revisionRounds: input.revisionRounds,
@@ -165,12 +182,12 @@ export const materialDigest = setup({
           {
             guard: "codeFixesLeft",
             target: "fixingByChecks",
-            actions: "keepViolations",
+            actions: ["keepViolations", "keepFewest"],
             description: "есть нарушения, правка кодом не кончилась",
           },
           {
             target: "reviewing",
-            actions: "keepViolations",
+            actions: ["keepViolations", "keepFewest", "takeFewest"],
             description: "нарушения остались, идут в отчёт",
           },
         ],

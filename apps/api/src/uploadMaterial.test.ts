@@ -66,9 +66,11 @@ type Role =
   | "relevance"
   | "digest"
   | "revise"
+  | "digestFix"
   | "reviewDigest"
   | "textbookEdit"
   | "textbookRevise"
+  | "textbookFix"
   | "reviewTextbookEdit"
   | "chat"
   | "keyPhrases"
@@ -99,6 +101,15 @@ const ROLE_BY_HEADING: Record<string, Role> = {
   "# Репетитор: формы глаголов": "verbForms",
   "# Репетитор: слова урока": "collectWords",
   "# Методист: проверка слов урока": "reviewWords",
+};
+
+/**
+ * A fix by Code Checks has the system message of the writing call: the first line of its last
+ * instruction tells it apart.
+ */
+const FIX_BY_HEADING: Record<string, Role> = {
+  "# Репетитор: исправление частей Конспекта": "digestFix",
+  "# Репетитор: исправление операций правки Учебника": "textbookFix",
 };
 
 /**
@@ -224,9 +235,11 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
   relevance: () => verdict("fits"),
   digest: () => digest(),
   revise: () => digest(),
+  digestFix: () => digest(),
   reviewDigest: () => PASSED,
   textbookEdit: () => EMPTY_EDIT,
   textbookRevise: () => EMPTY_EDIT,
+  textbookFix: () => EMPTY_EDIT,
   reviewTextbookEdit: () => PASSED,
   // Echo the event, so a test sees which Message it was.
   chat: (user) => `Реплика: ${/^Событие: (.+)\.$/m.exec(user)?.[1] ?? "?"}`,
@@ -283,7 +296,12 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   };
   const system = body.messages.find((m) => m.role === "system")?.content ?? "";
   const user = body.messages.find((m) => m.role === "user")?.content ?? "";
-  const role = ROLE_BY_HEADING[system.split("\n")[0]!.trim()];
+  const heading = (content: string) => content.split("\n")[0]!.trim();
+  const fix = body.messages
+    .filter((m) => m.role === "user")
+    .map((m) => FIX_BY_HEADING[heading(m.content)])
+    .find(Boolean);
+  const role = fix ?? ROLE_BY_HEADING[heading(system)];
   if (!role) throw new Error(`Unknown model role: ${system.slice(0, 80)}`);
   models.calls.push(role);
   models.requests.push({
@@ -994,7 +1012,7 @@ describe("Проверка файлов", () => {
       textbookStatus: "done",
     });
     // The first draft is saved: no fix by Code Checks took the word out of it.
-    expect(models.calls).not.toContain("revise");
+    expect(models.calls).not.toContain("digestFix");
     const saved = await learner.json(`/materials/${materialId}/digest`);
     expect(saved.words).toContainEqual(expect.objectContaining({ word: "ayer" }));
     expect(await chatOf(learner, materialId)).toContain("Реплика: Конспект готов");
@@ -1710,8 +1728,32 @@ describe("Обработка", () => {
     await work();
 
     expect((await materialOf(learner, materialId)).status).toBe("digestReady");
-    expect(models.calls.filter((r) => r === "revise")).toHaveLength(1);
-    expect(models.calls.indexOf("revise")).toBeLessThan(models.calls.indexOf("reviewDigest"));
+    expect(models.calls.filter((r) => r === "digestFix")).toHaveLength(1);
+    expect(models.calls.indexOf("digestFix")).toBeLessThan(models.calls.indexOf("reviewDigest"));
+  });
+
+  it("asks only for the broken part, keeps the others and says nothing in the Chat", async () => {
+    const about = "Данный материал о прошедшем времени.";
+    const other = { word: "hoy", translation: "сегодня" };
+    models.queued.digest = [digest(about)];
+    models.answers.digestFix = () => digest("Новое начало.", { words: [other] });
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+
+    const request = models.requests.find((r) => r.role === "digestFix")!;
+    const sent = request.user.split("Части Конспекта с ошибками:\n\n")[1]!;
+    expect(JSON.parse(sent)).toEqual({ about });
+    const saved = (await learner.json(`/materials/${materialId}/digest`)) as Digest;
+    expect(saved.about).toBe("Новое начало.");
+    expect(saved.words.map((w) => w.word)).toEqual(["ayer"]);
+    // The Chat of a lesson with a fix is that of a lesson with none.
+    expect(await chatOf(learner, materialId)).toEqual([
+      "Реплика: Материал принят",
+      "Реплика: Исходник прочитан",
+      "Реплика: Конспект готов",
+      "Реплика: Учебник дополнен",
+    ]);
   });
 
   it("asks the Tutor again with the schema errors when the answer is outside the schema", async () => {
@@ -1767,7 +1809,7 @@ describe("Обработка", () => {
     await work();
 
     // The remarks come before the Digest itself in the request.
-    const remarks = models.requests.find((r) => r.role === "revise")!.user.split("Конспект:\n")[0]!;
+    const remarks = models.requests.find((r) => r.role === "digestFix")!.user.split("Части Конспекта с ошибками:")[0]!;
     expect(remarks).toContain("Конспект длиннее 1200 слов");
     expect(remarks).toContain("Предложение длиннее 20 слов");
     expect(remarks).not.toContain("hablé hablé");
@@ -1796,7 +1838,7 @@ describe("Обработка", () => {
       expect(models.requests.find((r) => r.role === "reviewDigest")!.user).toContain(
         "# Слова\n\n## Глаголы урока\n\n- comer — есть\n\n## Спальня\n\n- la cama — кровать",
       );
-      expect(models.calls).not.toContain("revise");
+      expect(models.calls).not.toContain("digestFix");
     });
 
     it("sends a topic heading of more than six words back to the Tutor", async () => {
@@ -1808,7 +1850,7 @@ describe("Обработка", () => {
       await upload(learner, await profileOf(learner), ["lesson.txt"]);
       await work();
 
-      expect(models.requests.find((r) => r.role === "revise")!.user).toContain(
+      expect(models.requests.find((r) => r.role === "digestFix")!.user).toContain(
         `Название темы слов «${long}» длиннее 6 слов`,
       );
     });
@@ -1956,9 +1998,9 @@ describe("Обработка", () => {
       models.queued.digest = [draft];
 
       expect((await savedRule()).view?.kind).toBe("table");
-      expect(models.calls.filter((r) => r === "revise")).toHaveLength(1);
-      expect(models.calls.indexOf("revise")).toBeLessThan(models.calls.indexOf("reviewDigest"));
-      expect(models.requests.find((r) => r.role === "revise")!.user).toContain(fault);
+      expect(models.calls.filter((r) => r === "digestFix")).toHaveLength(1);
+      expect(models.calls.indexOf("digestFix")).toBeLessThan(models.calls.indexOf("reviewDigest"));
+      expect(models.requests.find((r) => r.role === "digestFix")!.user).toContain(fault);
     });
 
     it.each(Object.entries(NEW_VIEWS))(
@@ -1970,7 +2012,7 @@ describe("Обработка", () => {
         ];
 
         expect((await savedRule()).view).toEqual(view);
-        expect(models.calls).not.toContain("revise");
+        expect(models.calls).not.toContain("digestFix");
       },
     );
 
@@ -1993,12 +2035,12 @@ describe("Обработка", () => {
       ];
 
       expect((await savedRule()).view).toEqual(forkWith(long));
-      expect(models.calls).not.toContain("revise");
+      expect(models.calls).not.toContain("digestFix");
     });
 
     it("keeps a fork whose sentence the fixes leave unknown", async () => {
       models.answers.digest = () => strayExample;
-      models.answers.revise = () => strayExample;
+      models.answers.digestFix = () => strayExample;
 
       expect((await savedRule()).view).toEqual(forkWith("Hablo con Eva."));
     });
@@ -2012,7 +2054,7 @@ describe("Обработка", () => {
       ];
 
       expect((await savedRule()).view).toEqual(NEW_VIEWS.picture);
-      expect(models.calls).not.toContain("revise");
+      expect(models.calls).not.toContain("digestFix");
     });
 
     it("gives the Methodologist the text of each view", async () => {
@@ -2030,7 +2072,7 @@ describe("Обработка", () => {
         b.examples = [];
       });
       models.answers.digest = () => draft;
-      models.answers.revise = () => draft;
+      models.answers.digestFix = () => draft;
 
       expect((await savedRule()).view).toEqual({
         kind: "simple",
@@ -2047,13 +2089,13 @@ describe("Обработка", () => {
 
     it("saves a simple table for a view that the fixes leave wrong", async () => {
       models.answers.digest = () => longCaption;
-      models.answers.revise = () => longCaption;
+      models.answers.digestFix = () => longCaption;
 
       const rule = await savedRule();
       expect(rule.view).toEqual(SIMPLE);
       expect(rule.rules).toEqual(["У глаголов на -ar окончание -é."]);
       // The two fixes by the Code Checks, and no model call for the simple table.
-      expect(models.calls.filter((r) => r === "revise")).toHaveLength(2);
+      expect(models.calls.filter((r) => r === "digestFix")).toHaveLength(2);
       expect(models.calls.filter((r) => r === "digest")).toHaveLength(1);
     });
 
@@ -2105,7 +2147,7 @@ describe("Обработка", () => {
       expect(saved.blocks).toEqual(old.blocks);
       expect(saved.words).toEqual(old.words);
       expect(saved.keyPhrases).toEqual(["окончание -é"]);
-      expect(models.calls).not.toContain("revise");
+      expect(models.calls).not.toContain("digestFix");
     });
   });
 
@@ -3946,6 +3988,29 @@ describe("Учебник", () => {
     ]);
   });
 
+  it("asks only for the wrong operation, and removes it when the fixes leave it wrong", async () => {
+    const wrong = editWithExtra.replace(
+      "После глагола часто стоит предлог.",
+      "Раз. Два. Три. Четыре.",
+    );
+    models.queued.textbookEdit = [wrong];
+    models.answers.textbookFix = () => wrong;
+    models.answers.textbookRevise = () => wrong;
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["lesson.txt"]);
+    await work();
+
+    const request = models.requests.find((r) => r.role === "textbookFix")!;
+    const sent = request.user.split("Операции с ошибками:\n\n")[1]!;
+    expect(sent).toContain("Предлоги");
+    expect(sent).not.toContain("Через таблицу");
+    // Two fixes of the first edit, and two of its revision by the report.
+    expect(models.calls.filter((r) => r === "textbookFix")).toHaveLength(4);
+    expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
+    expect((await chatOf(learner, materialId)).at(-1)).toBe(SKIPPED_LINE);
+  });
+
   it("ends an attempt that started before the release as it did then", async () => {
     // The first attempt replays the run id as a release before trimming saved it.
     savedSteps.set("-textbook-run", JSON.stringify(crypto.randomUUID()));
@@ -5577,12 +5642,12 @@ describe("Сделать заново", () => {
     models.answers.digest = () => digest(NEW_ABOUT);
     // A new Angle alone does not write the rule of the lesson again.
     models.answers.textbookEdit = () => edit({ upsertAngles: [newAngle] });
-    models.answers.textbookRevise = () => secondEdit;
+    models.answers.textbookFix = () => secondEdit;
     await redo(learner, materialId);
     await workflows.settle();
     await work();
 
-    const request = models.requests.find((r) => r.role === "textbookRevise")!;
+    const request = models.requests.find((r) => r.role === "textbookFix")!;
     expect(request.user).toContain("Пункт E1 «Окончания» дал этот урок, а правка его пропускает.");
     expect(request.user).toContain("# Урок делают заново: его Пункты");
     expect(await entriesOf(learner, profileId)).toEqual(NEW_ENTRIES);

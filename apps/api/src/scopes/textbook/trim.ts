@@ -12,6 +12,7 @@ import type {
 import { proofText, quoteFound, tableLines } from "../digest/index.ts";
 import { type EditPart, folded } from "./dictionary.ts";
 import {
+  EDIT_LISTS,
   type TextbookView,
   editParts,
   editViolations,
@@ -35,17 +36,6 @@ interface TrimmedEdit {
   /** Nothing is left to add. */
   empty: boolean;
 }
-
-/** The lists of an edit: all of them change rules. */
-const RULE_LISTS = [
-  "createTopics",
-  "createEntries",
-  "updateEntries",
-  "upsertAngles",
-  "removeAngles",
-  "dropEntries",
-  "links",
-] as const;
 
 const piecesOf = (edit: TextbookEdit, lists: readonly (keyof TextbookEdit)[]) =>
   lists.flatMap((list) =>
@@ -94,8 +84,8 @@ function remarkedPieces(
   return remarks.flatMap((remark) => {
     const found = named(parts, remark.quote);
     if (found.length) return found;
-    // With no place, no rule change can be trusted.
-    return piecesOf(edit, RULE_LISTS);
+    // With no place, no rule change can be trusted: all the lists of an edit change rules.
+    return piecesOf(edit, EDIT_LISTS);
   });
 }
 
@@ -245,6 +235,6 @@ export function trimEdit(
   return {
     edit: kept,
     skipped: skippedNames(view, edit, kept),
-    empty: piecesOf(kept, RULE_LISTS).length === 0,
+    empty: piecesOf(kept, EDIT_LISTS).length === 0,
   };
 }

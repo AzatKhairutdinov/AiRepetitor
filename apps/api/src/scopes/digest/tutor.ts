@@ -7,13 +7,17 @@ import type { Digest, ModelStep } from "../../../../../libs/contract/src/server/
 import { material, materialDigest } from "../../db/schema.ts";
 import { noteRedoWarning } from "../../shared/redo.ts";
 import { flowRunId } from "../../shared/instanceId.ts";
-import { loadPlaybook } from "../playbook/index.ts";
+import { loadPlaybook, standardsFor } from "../playbook/index.ts";
 import { digestErrorsStatement, markChosenStatement, versionId } from "./versions.ts";
 import {
   asksForViews,
+  brokenParts,
   digestShape,
   retellingOnly,
+  runCodeChecks,
   trimViews,
+  violationTexts,
+  withFixedParts,
   withSimpleViews,
   withoutViews,
   withoutWrongParts,
@@ -49,7 +53,8 @@ const SCHEMA_RETRIES = 2;
 /**
  * Asks the Tutor for an answer in a contract shape, in strict schema mode. An empty, cut or wrong
  * answer is read as far as it goes; if it still does not fit, the Tutor gets the schema errors and
- * tries again. `what` names the shape for the Tutor, e.g. «Конспекта».
+ * tries again. `what` names the shape for the Tutor, e.g. «Конспекта». `fix` is the message of a fix
+ * by Code Checks (`fixMessage`), which follows those of the writing call.
  */
 export async function askStructured<T>(
   env: Env,
@@ -59,10 +64,12 @@ export async function askStructured<T>(
   what: string,
   system: string,
   user: string,
+  fix?: string,
 ): Promise<T> {
   const messages: ChatMessage[] = [
     { role: "system", content: system },
     { role: "user", content: user },
+    ...(fix ? [{ role: "user" as const, content: fix }] : []),
   ];
   for (let attempt = 0; ; attempt++) {
     const answer = await ask(env, tutorModel(env), payer, step, messages, {
@@ -109,9 +116,19 @@ async function askDigest(
   step: ModelStep,
   system: string,
   user: string,
+  fix?: string,
 ): Promise<Digest> {
   const { materialId } = input;
-  const answer = await askStructured(env, materialId, step, digestShape, "Конспекта", system, user);
+  const answer = await askStructured(
+    env,
+    materialId,
+    step,
+    digestShape,
+    "Конспекта",
+    system,
+    user,
+    fix,
+  );
   const digest = asksForViews(input.playbook.checks) ? trimViews(answer) : withoutViews(answer);
   return { ...digest, keyPhrases: digest.keyPhrases ?? [] };
 }
@@ -157,7 +174,57 @@ export async function writeRetelling(env: Env, materialId: string): Promise<Mate
   }
 }
 
-/** A revision of the draft: by Code Check violations or by the Methodologist's report. */
+const numbered = (remarks: readonly string[]) =>
+  `Замечания:\n${remarks.map((r, i) => `${i + 1}. ${r}`).join("\n")}`;
+
+/**
+ * The message of a fix by Code Checks, which follows the messages of the writing call: the
+ * instructions of the fix, the remarks and `broken`, the sections with what is written again.
+ */
+export function fixMessage(
+  input: Pick<MaterialInput, "playbook" | "language">,
+  prompt: "digest-fix.md" | "textbook-fix.md",
+  remarks: readonly string[],
+  broken: readonly string[],
+): string {
+  return [
+    fill(input.playbook.file(`content/tutor/${prompt}`), input.language),
+    standardsFor(input.playbook, { agent: "tutor", prompt, learnedLanguage: input.language }),
+    numbered(remarks),
+    ...broken,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** A fix by Code Checks: the Tutor writes only the broken parts of the draft, the others stay. */
+export async function fixDraft(
+  env: Env,
+  materialId: string,
+  draft: Digest,
+): Promise<MaterialDigestEvent> {
+  const input = await loadInput(env, materialId);
+  // The checks are pure: they find again what the flow sent here, now with the parts.
+  const violations = runCodeChecks(draft, input.playbook.checks, writtenTexts(input.sources));
+  try {
+    const fix = await askDigest(
+      env,
+      input,
+      "revise",
+      digestSystemPrompt(input, "digest.md"),
+      sourcesBlock(input.sources),
+      fixMessage(input, "digest-fix.md", violationTexts(violations), [
+        `Части Конспекта с ошибками:\n\n${JSON.stringify(brokenParts(draft, violations), null, 2)}`,
+      ]),
+    );
+    return { type: "DRAFTED", digest: withFixedParts(draft, fix, violations) };
+  } catch (error) {
+    console.error("Tutor could not fix the digest", materialId, error);
+    return { type: "MODEL_FAILED" };
+  }
+}
+
+/** A revision of the draft by the Methodologist's report: the Tutor writes it whole again. */
 export async function reviseDraft(
   env: Env,
   materialId: string,
@@ -172,7 +239,7 @@ export async function reviseDraft(
       "revise",
       digestSystemPrompt(input, "revise.md"),
       [
-        `Замечания:\n${remarks.map((r, i) => `${i + 1}. ${r}`).join("\n")}`,
+        numbered(remarks),
         `Конспект:\n\n${JSON.stringify(draft, null, 2)}`,
         sourcesBlock(input.sources),
       ].join("\n\n"),

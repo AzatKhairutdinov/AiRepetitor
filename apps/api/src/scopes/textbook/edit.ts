@@ -34,6 +34,9 @@ import {
   editShape,
   editText,
   entriesBefore,
+  faultedEdit,
+  faultedOperations,
+  keptRefs,
   leftOutEntries,
   lessonBlock,
   previousDigestBlock,
@@ -43,6 +46,7 @@ import {
   touchedEntries,
   unseenEntries,
   viewStatements,
+  withFixedOperations,
 } from "./textbook.ts";
 import type { ForgetHelp } from "./dictionary.ts";
 import { digestWords } from "./lessonWords.ts";
@@ -55,6 +59,7 @@ import {
   asksForViews,
   digestText,
   fill,
+  fixMessage,
   mendedView,
   proveReview,
   readReview,
@@ -62,6 +67,7 @@ import {
   simpleTable,
   versionId,
   viewFaults,
+  violationTexts,
   swapDigestStatements,
 } from "../digest/index.ts";
 import { flowRunId } from "../../shared/instanceId.ts";
@@ -213,7 +219,42 @@ export async function writeEdit(
   }
 }
 
-/** A revision of the edit: by Code Check violations or by the Methodologist's report. */
+/** A fix by Code Checks: the Tutor writes only the faulted operations, the others stay. */
+export async function fixEdit(
+  env: Env,
+  materialId: string,
+  edit: TextbookEdit,
+  extraEntries: readonly string[],
+): Promise<TextbookEditEvent> {
+  const input = await loadEditInput(env, materialId);
+  // The checks are pure: they find again what the flow sent here, now with the operations.
+  const violations = checkEdit(input.view, edit, input.playbook.checks, materialId, input.redo);
+  const faulted = faultedOperations(edit, violations);
+  const taken = keptRefs(edit, faulted);
+  const prompt = writePrompt(input, fullEntries(input, extraEntries));
+  try {
+    const answer = await askStructured(
+      env,
+      materialId,
+      "textbookEdit",
+      editShape,
+      "правки Учебника",
+      prompt.system,
+      prompt.user,
+      fixMessage(input, "textbook-fix.md", violationTexts(violations), [
+        `Операции с ошибками:\n\n${JSON.stringify(faultedEdit(edit, faulted), null, 2)}`,
+        taken.length ? `Новые ref остальной правки уже заняты: ${taken.join(", ")}.` : "",
+      ]),
+    );
+    const fix = answeredEdit(input, answer);
+    return { type: "DRAFTED", edit: withFixedOperations(edit, fix, violations) };
+  } catch (error) {
+    console.error("Tutor could not fix the Textbook edit", materialId, error);
+    return { type: "MODEL_FAILED" };
+  }
+}
+
+/** A revision of the edit by the Methodologist's report: the Tutor writes it whole again. */
 export async function reviseEdit(
   env: Env,
   materialId: string,
@@ -251,7 +292,9 @@ export async function checkEditStep(
   round: number,
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
-  const violations = checkEdit(input.view, edit, input.playbook.checks, materialId, input.redo);
+  const violations = violationTexts(
+    checkEdit(input.view, edit, input.playbook.checks, materialId, input.redo),
+  );
   await saveReport(env, {
     materialId,
     kind: "textbookCodeChecks",

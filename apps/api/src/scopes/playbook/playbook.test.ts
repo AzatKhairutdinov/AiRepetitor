@@ -55,6 +55,8 @@ describe("standardsFor the embedded edition", () => {
     expect(standardsFor(playbook, { agent: "tutor", prompt: "digest.md", ...call })).not.toContain(
       revise,
     );
+    for (const prompt of ["digest-fix.md", "textbook-fix.md"] as const)
+      expect(standardsFor(playbook, { agent: "tutor", prompt, ...call })).toBe(revise);
   });
 
   it("gives the Methodologist «Строгий регистр» and «База»", () => {

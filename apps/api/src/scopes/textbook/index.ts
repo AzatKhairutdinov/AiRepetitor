@@ -4,6 +4,7 @@ export {
   applyEditStep,
   checkEditStep,
   editReviewMessages,
+  fixEdit,
   reviewEdit,
   reviseEdit,
   trimEditStep,

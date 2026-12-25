@@ -855,6 +855,35 @@ describe("«Конспект»: fallback paths", () => {
     expect(step.snapshot.value).toBe("reviewing");
   });
 
+  it("reviews the draft with the fewest violations, a tie goes to the later one", () => {
+    const written = (about: string, count: number) => [
+      { type: "DRAFTED", digest: { ...draft, about } },
+      { type: "CHECKED", violations: Array.from({ length: count }, (_, i) => `${about} ${i}`) },
+    ];
+    const reviewed = (...counts: number[]) =>
+      run(materialDigest, start(), [
+        ...counts.flatMap((count, i) => written(`черновик ${i}`, count)),
+      ]).snapshot.context as MaterialDigestContext;
+    expect(reviewed(2, 1, 3)).toMatchObject({
+      draft: { about: "черновик 1" },
+      violations: ["черновик 1 0"],
+    });
+    expect(reviewed(1, 1, 2).draft?.about).toBe("черновик 1");
+    expect(reviewed(3, 2, 1).draft?.about).toBe("черновик 2");
+
+    // A review starts over: the draft of the round before is not taken back.
+    const next = run(materialDigest, start(), [
+      drafted,
+      { type: "CHECKED", violations: [] },
+      { type: "REVIEWED", passed: false, errors: [factError] },
+      ...written("вторая", 1),
+      ...written("третья", 1),
+      ...written("четвёртая", 2),
+    ]);
+    expect(next.snapshot.value).toBe("reviewing");
+    expect((next.snapshot.context as MaterialDigestContext).draft?.about).toBe("третья");
+  });
+
   it("revises once after a Methodologist error, then saves when rounds run out", () => {
     const clean = { type: "CHECKED", violations: [] };
     const wrong = { type: "REVIEWED", passed: false, errors: [factError] };
@@ -991,6 +1020,34 @@ describe("«Правка Учебника»: fallback paths", () => {
       violated,
     ]);
     expect(step.snapshot.value).toBe("reviewing");
+  });
+
+  it("reviews the edit with the fewest violations, a tie goes to the later one", () => {
+    const written = (heading: string, count: number) => [
+      { type: "DRAFTED", edit: { ...emptyEdit, upsertAngles: [{ entry: "E1", heading }] } },
+      { type: "CHECKED", violations: Array.from({ length: count }, (_, i) => `${heading} ${i}`) },
+    ];
+    const reviewed = (...counts: number[]) =>
+      run(textbookEdit, start(), [...counts.flatMap((count, i) => written(`правка ${i}`, count))])
+        .snapshot.context as TextbookEditContext;
+    expect(reviewed(2, 1, 3)).toMatchObject({
+      edit: { upsertAngles: [{ heading: "правка 1" }] },
+      violations: ["правка 1 0"],
+    });
+    expect(reviewed(1, 1, 2).violations).toEqual(["правка 1 0"]);
+    expect(reviewed(3, 2, 1).violations).toEqual(["правка 2 0"]);
+
+    // A review starts over: the edit of the round before is not taken back.
+    const next = run(textbookEdit, start(), [
+      drafted,
+      clean,
+      notAccepted,
+      ...written("вторая", 1),
+      ...written("третья", 1),
+      ...written("четвёртая", 2),
+    ]);
+    expect(next.snapshot.value).toBe("reviewing");
+    expect((next.snapshot.context as TextbookEditContext).violations).toEqual(["третья 0"]);
   });
 
   it("does not apply an edit with Code Check violations left, even if the Methodologist passes it", () => {

@@ -7,7 +7,15 @@ import type {
   RuleView,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
-import { runCodeChecks, withSimpleViews, withoutWrongParts } from "./digest.ts";
+import {
+  type DigestViolation,
+  brokenParts,
+  runCodeChecks,
+  violationTexts,
+  withFixedParts,
+  withSimpleViews,
+  withoutWrongParts,
+} from "./digest.ts";
 import { builtFromParts } from "./formula.ts";
 import { sameSides, usedAsCorrect } from "./pairs.ts";
 
@@ -127,7 +135,7 @@ describe("a pair «было → надо»", () => {
 describe("runCodeChecks: formulas and pairs", () => {
   const written = ["Tengo que estudiar."];
   const check = (blocks: DigestBlock[], mistakes: Digest["mistakes"] = []) =>
-    runCodeChecks(digest(blocks, mistakes), checks, written);
+    violationTexts(runCodeChecks(digest(blocks, mistakes), checks, written));
 
   it("passes sound formulas and pairs", () => {
     expect(
@@ -206,5 +214,62 @@ describe("the Digest at the fix limit", () => {
       kind: "simple",
       table: { columns: ["Форма", "Пример", "Перевод"] },
     });
+  });
+});
+
+describe("the fix of a Digest", () => {
+  const wrong = { wrong: "Hay unos libros", right: "Hay unos libros" };
+  const draft = digest([first(tableView(contraction)), second(formulaView(paso))], [wrong]);
+  const inPart = (...parts: DigestViolation["part"][]) =>
+    parts.map((part) => ({ message: "Плохо.", ...(part && { part }) }));
+  const renamed = (id: string) => block(id, "Новое правило", tableView(contraction));
+  const fix: Digest = {
+    about: "Новое.",
+    map: [{ title: "Другая ветка", blockId: "b1" }],
+    blocks: [renamed("b1"), renamed("b2")],
+    mistakes: [],
+    words: [],
+  };
+
+  it("names the part of each violation", () => {
+    const map = [...draft.map, { title: "Третье правило", blockId: "b3" }];
+    const violations = runCodeChecks({ ...draft, map }, checks);
+    expect(new Set(violations.map((v) => v.part))).toEqual(
+      new Set(["map", "blocks.b2", "mistakes"]),
+    );
+  });
+
+  it("asks only for the broken parts, or for all when a violation has no one part", () => {
+    expect(brokenParts(draft, inPart("blocks.b2", "mistakes"))).toEqual({
+      blocks: [draft.blocks[1]],
+      mistakes: draft.mistakes,
+    });
+    const { about, map, blocks, mistakes, words } = draft;
+    expect(brokenParts(draft, inPart("map", undefined))).toEqual({
+      about,
+      map,
+      blocks,
+      mistakes,
+      words,
+    });
+  });
+
+  it("takes only the broken parts from the fix", () => {
+    expect(withFixedParts(draft, fix, inPart("blocks.b2", "mistakes"))).toEqual({
+      ...draft,
+      blocks: [draft.blocks[0], fix.blocks[1]],
+      mistakes: [],
+    });
+    expect(withFixedParts(draft, fix, inPart("about", "map"))).toEqual({
+      ...draft,
+      about: fix.about,
+      map: fix.map,
+    });
+    expect(withFixedParts(draft, fix, inPart(undefined))).toEqual(fix);
+  });
+
+  it("keeps a broken part that the fix does not answer", () => {
+    const silent = { ...fix, about: "", map: [], blocks: [] };
+    expect(withFixedParts(draft, silent, inPart("about", "map", "blocks.b2"))).toEqual(draft);
   });
 });

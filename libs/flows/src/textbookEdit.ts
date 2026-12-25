@@ -4,8 +4,11 @@ import { MAX_CODE_FIXES } from "./materialDigest.ts";
 import type { StateMeta } from "./meta.ts";
 import { type ReviewError, pickBest } from "./review.ts";
 
-/** Version 3 adds the correct part of an edit that stays not accepted. */
-export const TEXTBOOK_EDIT_VERSION = 3;
+/**
+ * Version 3 adds the correct part of an edit that stays not accepted. Version 4 keeps the edit with
+ * the fewest Code Check violations of its fixes.
+ */
+export const TEXTBOOK_EDIT_VERSION = 4;
 
 export interface TextbookEditInput {
   /** Revision rounds after the Methodologist (setting REVISION_ROUNDS, default 1). */
@@ -31,6 +34,12 @@ export interface BestEdit {
   edit: TextbookEdit;
 }
 
+/** The edit with the fewest Code Check violations since the last review. */
+export interface FewestEdit {
+  edit: TextbookEdit;
+  violations: string[];
+}
+
 export interface TextbookEditContext {
   /** The current edit, already valid by the TextbookEdit schema. */
   edit: TextbookEdit | null;
@@ -43,6 +52,8 @@ export interface TextbookEditContext {
   widened: boolean;
   violations: string[];
   codeFixes: number;
+  /** The one to review when the fixes end with violations left; a tie goes to the later edit. */
+  fewest: FewestEdit | null;
   errors: ReviewError[];
   rounds: number;
   revisionRounds: number;
@@ -115,6 +126,13 @@ export const textbookEdit = setup({
     keepViolations: assign(({ event }) =>
       event.type === "CHECKED" ? { violations: event.violations } : {},
     ),
+    keepFewest: assign(({ context, event }) => {
+      if (event.type !== "CHECKED" || !context.edit) return {};
+      if (context.fewest && context.fewest.violations.length < event.violations.length) return {};
+      return { fewest: { edit: context.edit, violations: event.violations } };
+    }),
+    /** After the last fix: the edit with the fewest violations is the current one again. */
+    takeFewest: assign(({ context }) => context.fewest ?? {}),
     /** Runs before `startRound` on every review: an accepted edit is a version to pick from. */
     keepBest: assign(({ context, event }) => {
       if (event.type !== "REVIEWED" || !isAccepted(context, event) || !context.edit) return {};
@@ -147,7 +165,7 @@ export const textbookEdit = setup({
     countCodeFix: assign(({ context }) => ({ codeFixes: context.codeFixes + 1 })),
     startRound: assign(({ context, event }) =>
       event.type === "REVIEWED"
-        ? { errors: event.errors, rounds: context.rounds + 1, codeFixes: 0 }
+        ? { errors: event.errors, rounds: context.rounds + 1, codeFixes: 0, fewest: null }
         : {},
     ),
   },
@@ -169,6 +187,7 @@ export const textbookEdit = setup({
     widened: false,
     violations: [],
     codeFixes: 0,
+    fewest: null,
     errors: [],
     rounds: 0,
     revisionRounds: input.revisionRounds,
@@ -210,12 +229,12 @@ export const textbookEdit = setup({
           {
             guard: "codeFixesLeft",
             target: "fixingByChecks",
-            actions: "keepViolations",
+            actions: ["keepViolations", "keepFewest"],
             description: "есть нарушения, правка кодом не кончилась",
           },
           {
             target: "reviewing",
-            actions: "keepViolations",
+            actions: ["keepViolations", "keepFewest", "takeFewest"],
             description: "нарушения остались, идут в отчёт",
           },
         ],
