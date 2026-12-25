@@ -83,19 +83,40 @@ function cleanSheet<T extends SheetAnswer>(
 
 /**
  * The edit with its sheets as the page draws them. Instructions that ask for no views get no view
- * and no exceptions, whatever the model answers.
+ * and no exceptions, whatever the model answers. A change of an Entry in `rewritten` adds to no
+ * old sheet.
  */
 export const cleanSheets = (
   edit: TextbookEdit,
   views: boolean,
   entries: Entries,
+  rewritten: ReadonlySet<string> = new Set(),
 ): TextbookEdit => ({
   ...edit,
   createEntries: edit.createEntries.map((e) => cleanSheet(e, views)),
   updateEntries: edit.updateEntries.map((u) =>
-    cleanSheet(u, views, entries.entryByKey.get(u.entry)),
+    cleanSheet(u, views, rewritten.has(u.entry) ? undefined : entries.entryByKey.get(u.entry)),
   ),
 });
+
+/**
+ * The sheets an edit writes in full: the new Entries, and the Entries in `rewritten` that a lesson
+ * made again writes anew, of which nothing old stays. `ref` is the new ref or the short id.
+ */
+export const wholeSheets = (
+  entries: Entries,
+  edit: TextbookEdit,
+  rewritten: ReadonlySet<string>,
+): { path: string; ref: string; sheet: SheetParts }[] => [
+  ...edit.createEntries.map((e, i) => ({ path: `createEntries.${i}`, ref: e.ref, sheet: e })),
+  ...edit.updateEntries.flatMap((u, i) => {
+    const old = entries.entryByKey.get(u.entry);
+    if (!old || !rewritten.has(u.entry)) return [];
+    const { rule = [], view, table, examples = [], exceptions } = u;
+    const sheet = { title: old.title, rule, view, table, examples, exceptions };
+    return [{ path: `updateEntries.${i}`, ref: u.entry, sheet }];
+  }),
+];
 
 const rowTexts = (table?: DigestTable) =>
   table?.rows.map((row) => row.map((c) => c.segments.map((s) => s.text).join("")).join(" | ")) ??
@@ -231,7 +252,8 @@ function sheetChangeFaults(
 /**
  * The Code Checks of the sheets of an edit, for instructions that ask for views: captions of at
  * most `max` words, explanations of at most three sentences, and what a change of a sheet may do.
- * `noExampleNeeded` holds the refs of new Entries that may stay without an example.
+ * `noExampleNeeded` holds the refs of the sheets written in full that may stay without an example.
+ * The Entries in `rewritten` are checked as new sheets.
  */
 export function sheetViolations(
   entries: Entries,
@@ -239,20 +261,22 @@ export function sheetViolations(
   max: number,
   materialId: string,
   noExampleNeeded: ReadonlySet<string> = new Set(),
+  rewritten: ReadonlySet<string> = new Set(),
 ): Violation[] {
   const v: Violation[] = [];
-  for (const [i, e] of edit.createEntries.entries()) {
-    const path = `createEntries.${i}`;
+  /** The Entry before the edit, when the edit adds to it. */
+  const kept = (ref: string) => (rewritten.has(ref) ? undefined : entries.entryByKey.get(ref));
+  for (const { path, ref, sheet: e } of wholeSheets(entries, edit, rewritten)) {
     // Code builds a `simple` table itself, so it needs no check. A view that passed and then lost
     // its examples in the trim stays.
-    const trimmed = !e.examples.length && noExampleNeeded.has(e.ref);
+    const trimmed = !e.examples.length && noExampleNeeded.has(ref);
     if (e.view?.kind !== "simple" && !(trimmed && e.view))
       for (const message of viewFaults(asBlock(e), max, `У Пункта «${e.title}»`))
         v.push({ path: e.view ? `${path}.view` : path, message });
     v.push(...longCaptions(path, e.title, e, max), ...longRule(path, e.title, e.rule));
   }
   for (const [i, u] of edit.updateEntries.entries()) {
-    const old = entries.entryByKey.get(u.entry);
+    const old = kept(u.entry);
     if (!old) continue;
     const path = `updateEntries.${i}`;
     v.push(...(old.view ? sheetChangeFaults(path, old, u, max) : oldSheetFaults(path, old, u)));
@@ -265,7 +289,7 @@ export function sheetViolations(
         path,
         message: `Ракурс «${a.heading}» длиннее трёх предложений (${count}). Оставьте два-три.`,
       });
-    const old = entries.entryByKey.get(a.entry);
+    const old = kept(a.entry);
     if (old && !old.view && !old.angles.some((x) => x.materialId === materialId))
       v.push({
         path,
@@ -273,7 +297,7 @@ export function sheetViolations(
       });
   }
   for (const [i, l] of edit.links.entries()) {
-    const old = entries.entryByKey.get(l.entry);
+    const old = kept(l.entry);
     const target = entries.entryByKey.get(l.seeAlso);
     if (old && !old.view && !(target && old.seeAlso.includes(target.id)))
       v.push({

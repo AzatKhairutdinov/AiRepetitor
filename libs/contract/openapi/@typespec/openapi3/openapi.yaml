@@ -1109,6 +1109,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ForbiddenError'
+  /team/materials/{materialId}/redo:
+    post:
+      operationId: teamRedoMaterial
+      description: |-
+        «Сделать заново»: reads the files of the caller's own finished lesson again and replaces its
+        content. The same call continues a redo that failed. It changes nothing while a redo runs.
+      parameters:
+        - name: materialId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Material'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
   /team/materials/{materialId}/textbook-edit:
     get:
       operationId: teamGetTextbookEdit
@@ -2147,6 +2190,18 @@ components:
           description: |-
             Russian reason for the Learner, set when not all the words of the lesson were taken into the
             Dictionary. «Повторить» on the Material takes the missing ones.
+        redoState:
+          allOf:
+            - $ref: '#/components/schemas/RedoState'
+          description: |-
+            Set while the lesson is made again («Сделать заново»), or after that failed. The old content
+            stays until the whole redo worked.
+        redoErrorReason:
+          type: string
+          description: Russian reason why the redo failed, set when redoState is failed.
+        redoBlockedReason:
+          type: string
+          description: 'Russian reason why «Сделать заново» cannot start: an original file is deleted.'
         sources:
           type: array
           items:
@@ -2643,6 +2698,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Profile'
+    RedoState:
+      type: string
+      enum:
+        - running
+        - failed
     ReplyTask:
       type: object
       required:
@@ -3374,6 +3434,14 @@ components:
         title:
           type: string
       description: createTopic(section, title).
+    TextbookDropEntry:
+      type: object
+      required:
+        - entry
+      properties:
+        entry:
+          type: string
+      description: 'dropEntry(entry): a lesson made again gives nothing to this Entry any more.'
     TextbookEdit:
       type: object
       required:
@@ -3404,6 +3472,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TextbookRemoveAngle'
+        dropEntries:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextbookDropEntry'
+          description: Only for a lesson made again.
         links:
           type: array
           items:

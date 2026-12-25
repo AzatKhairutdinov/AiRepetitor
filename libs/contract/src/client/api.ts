@@ -1946,6 +1946,72 @@ export const teamListFlows = async ( options?: RequestInit): Promise<teamListFlo
 
 
 
+export type teamRedoMaterialResponse200 = {
+  data: Material
+  status: 200
+}
+
+export type teamRedoMaterialResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type teamRedoMaterialResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamRedoMaterialResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type teamRedoMaterialResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type teamRedoMaterialResponseSuccess = (teamRedoMaterialResponse200) & {
+  headers: Headers;
+};
+export type teamRedoMaterialResponseError = (teamRedoMaterialResponse401 | teamRedoMaterialResponse403 | teamRedoMaterialResponse404 | teamRedoMaterialResponse409) & {
+  headers: Headers;
+};
+
+export type teamRedoMaterialResponse = (teamRedoMaterialResponseSuccess | teamRedoMaterialResponseError)
+
+export const getTeamRedoMaterialUrl = (materialId: string,) => {
+
+
+
+
+  return `/team/materials/${materialId}/redo`
+}
+
+/**
+ * «Сделать заново»: reads the files of the caller's own finished lesson again and replaces its
+ * content. The same call continues a redo that failed. It changes nothing while a redo runs.
+ */
+export const teamRedoMaterial = async (materialId: string, options?: RequestInit): Promise<teamRedoMaterialResponse> => {
+
+  const res = await fetch(getTeamRedoMaterialUrl(materialId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: teamRedoMaterialResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamRedoMaterialResponse
+}
+
+
+
 export type teamGetTextbookEditResponse200 = {
   data: TextbookEdit
   status: 200

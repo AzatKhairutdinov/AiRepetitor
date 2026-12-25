@@ -63,7 +63,15 @@ const SIMULATION: Record<
   }
 > = {
   [materialProcessing.id]: {
-    inputs: [{ sourceIds: ["a", "b"], revisionRounds: 1 }],
+    inputs: [
+      { sourceIds: ["a", "b"], revisionRounds: 1 },
+      // «Сделать заново»: a redo of a full and of a thin «Конспект».
+      ...[true, false].map((fullBefore) => ({
+        sourceIds: ["a", "b"],
+        revisionRounds: 1,
+        redo: { readBefore: ["a"], fullBefore },
+      })),
+    ],
     events: [
       { type: "SOURCE_DONE", sourceId: "a", ok: true },
       { type: "SOURCE_DONE", sourceId: "a", ok: false },
@@ -93,6 +101,8 @@ const SIMULATION: Record<
       { type: "SUCCEED" },
       { type: "FAIL" },
       { type: "RETRY" },
+      { type: "READ_AGAIN" },
+      { type: "ORIGINAL_DELETED" },
     ],
     // «Повторить» raises both counters; only the attempts since then matter to the machine.
     serializeState: ({ value, context }) => {
@@ -501,6 +511,121 @@ describe("«Обработка материала»: fallback paths", () => {
   });
 });
 
+describe("«Обработка материала»: «Сделать заново»", () => {
+  const redo = { readBefore: ["a"], fullBefore: true };
+  const start = (over: { forced?: boolean; fullBefore?: boolean } = {}) =>
+    startFlow(materialProcessing, {
+      sourceIds: ["a", "b"],
+      revisionRounds: 1,
+      forced: over.forced,
+      redo: { ...redo, fullBefore: over.fullBefore ?? true },
+    });
+  const read = (a: boolean, b = true): Ev[] => [
+    { type: "SOURCE_DONE", sourceId: "a", ok: a },
+    { type: "SOURCE_DONE", sourceId: "b", ok: b },
+  ];
+  const judged: Ev = { type: "JUDGED", fit: 1, skippedFiles: [] };
+  const checked: Ev[] = [...read(true), judged];
+  const collected: Ev = { type: "WORDS_DONE", words: [] };
+  const broke: Ev = { type: "PROCESSING_BROKE" };
+  const retry: Ev = { type: "RETRY" };
+  const notApplied: Ev = { type: "TEXTBOOK_DONE", applied: false };
+
+  it("never shows the new Digest on its own: the words step only collects the words", () => {
+    const step = run(materialProcessing, start(), [...checked, { type: "DIGEST_DONE" }]);
+    expect(step.snapshot.value).toBe("words");
+    expect(step.actions.map((a) => a.type)).toEqual(["collectWords"]);
+    const done = run(materialProcessing, step, [
+      collected,
+      { type: "TEXTBOOK_DONE", applied: true },
+    ]);
+    expect(done.snapshot.value).toBe("done");
+  });
+
+  it("fails as weaker when a file that was read before cannot be read, and reads it again", () => {
+    const failed = run(materialProcessing, start(), read(false));
+    expect(failed.snapshot.value).toBe("failed");
+    expect(ctx(failed)).toMatchObject({ failure: "weakerResult", failedAt: null });
+    const retried = run(materialProcessing, failed, [retry]);
+    expect(retried.snapshot.value).toBe("extracting");
+    expect(ctx(retried).awaiting).toEqual(["a"]);
+    // A file that was not read before does not make the result weaker.
+    expect(run(materialProcessing, start(), read(true, false)).snapshot.value).toBe("relevance");
+  });
+
+  it("keeps «Всё равно разобрать»: no check of the files", () => {
+    const step = run(materialProcessing, start({ forced: true }), read(true));
+    expect(step.snapshot.value).toBe("digest");
+    expect(step.actions.map((a) => a.type)).toEqual(["writeDigest"]);
+  });
+
+  const weaker: [string, Ev[], string][] = [
+    [
+      "no file fits the language",
+      [...read(true), { type: "JUDGED", fit: 0, skippedFiles: [] }],
+      "relevance",
+    ],
+    ["there is nothing about the language", [...checked, { type: "NO_LANGUAGE" }], "digest"],
+    [
+      "a full Digest would become a retelling",
+      [...checked, { type: "DIGEST_DONE", retelling: true }],
+      "digest",
+    ],
+    [
+      "the words are not taken",
+      [...checked, { type: "DIGEST_DONE" }, { type: "MODEL_FAILED" }],
+      "words",
+    ],
+    [
+      "the word step keeps breaking",
+      [...checked, { type: "DIGEST_DONE" }, broke, { type: "AUTO_RETRY" }, broke],
+      "words",
+    ],
+  ];
+  it.each(weaker)("fails as weaker when %s, and goes on there on «Повторить»", (_, path, at) => {
+    const failed = run(materialProcessing, start(), path);
+    expect(failed.snapshot.value).toBe("failed");
+    expect(ctx(failed)).toMatchObject({ failure: "weakerResult", failedAt: at });
+    expect(run(materialProcessing, failed, [retry]).snapshot.value).toBe(at);
+  });
+
+  it("takes a retelling in place of a retelling", () => {
+    const step = run(materialProcessing, start({ fullBefore: false }), [
+      ...checked,
+      { type: "DIGEST_DONE", retelling: true },
+    ]);
+    expect(step.snapshot.value).toBe("done");
+  });
+
+  it("fails when the Textbook edit does not go in, and keeps the words for «Повторить»", () => {
+    const words = [{ word: "pedir", translation: "просить" }];
+    const failed = run(materialProcessing, start(), [
+      ...checked,
+      { type: "DIGEST_DONE" },
+      { type: "WORDS_DONE", words },
+      notApplied,
+      { type: "AUTO_RETRY" },
+      notApplied,
+    ]);
+    expect(failed.snapshot.value).toBe("failed");
+    expect(ctx(failed)).toMatchObject({ failure: "processingBroke", failedAt: "textbook" });
+    const retried = run(materialProcessing, failed, [retry]);
+    expect(retried.snapshot.value).toBe("textbook");
+    expect(retried.actions.map((a) => a.type)).toEqual(["editTextbook"]);
+    expect(ctx(retried).words).toEqual(words);
+  });
+
+  it("is rebuilt from facts as a redo, never past a file that was read before", () => {
+    const facts = { sourceIds: ["a", "b"], revisionRounds: 1, forced: false, redo };
+    const going = rebuildProcessing({ ...facts, read: ["a"], failed: ["b"], digestShown: false });
+    expect(going.value).toBe("relevance");
+    expect(going.context).toMatchObject({ redo });
+    const lost = rebuildProcessing({ ...facts, read: ["b"], failed: ["a"], digestShown: false });
+    expect(lost.value).toBe("failed");
+    expect(lost.context).toMatchObject({ failure: "weakerResult" });
+  });
+});
+
 describe("«Обработка материала»: rebuilt from facts", () => {
   const facts = { sourceIds: ["a", "b", "c"], revisionRounds: 2, forced: false };
 
@@ -524,6 +649,7 @@ describe("«Обработка материала»: rebuilt from facts", () => 
       wordsFailed: false,
       autoRetries: 0,
       forced: false,
+      redo: null,
     });
   });
 
@@ -601,6 +727,20 @@ describe("«Извлечение исходника»: fallback paths", () => {
 
     const retried = run(sourceExtraction, failed, [{ type: "RETRY" }, ...lease]);
     expect(retried.snapshot.value).toBe("queued");
+  });
+
+  it("reads a Source again for «Сделать заново», until its original is deleted", () => {
+    const read = run(sourceExtraction, startFlow(sourceExtraction, undefined as never), [
+      { type: "CLAIM" },
+      { type: "SUCCEED" },
+    ]);
+    const again = run(sourceExtraction, read, [{ type: "READ_AGAIN" }]);
+    expect(again.snapshot.value).toBe("queued");
+    // The attempts go on counting, with a fresh set of them.
+    expect(again.snapshot.context).toEqual({ attempts: 1, attemptsBase: 1 });
+    const gone = run(sourceExtraction, read, [{ type: "ORIGINAL_DELETED" }]);
+    expect(gone.snapshot.value).toBe("closed");
+    expect(isFinal(gone.snapshot)).toBe(true);
   });
 
   it("fails at once when the worker reports a failure", () => {

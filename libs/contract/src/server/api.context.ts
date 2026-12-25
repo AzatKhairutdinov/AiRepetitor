@@ -179,6 +179,11 @@ export type GetSourceTextContext<E extends Env = any> = Context<E, '/sources/:so
 export type TeamGetChecksContext<E extends Env = any> = Context<E, '/team/checks'>
 export type TeamListCostsContext<E extends Env = any> = Context<E, '/team/costs'>
 export type TeamListFlowsContext<E extends Env = any> = Context<E, '/team/flows'>
+export type TeamRedoMaterialContext<E extends Env = any> = Context<E, '/team/materials/:materialId/redo', { in: { param: {
+ materialId: string,
+ }, }, out: { param: {
+ materialId: string,
+ }, } }>
 export type TeamGetTextbookEditContext<E extends Env = any> = Context<E, '/team/materials/:materialId/textbook-edit', { in: { param: {
  materialId: string,
  }, }, out: { param: {

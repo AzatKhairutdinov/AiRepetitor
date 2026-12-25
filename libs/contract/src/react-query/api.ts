@@ -4123,6 +4123,129 @@ export function useTeamListFlows<TData = Awaited<ReturnType<typeof teamListFlows
 
 
 
+export type teamRedoMaterialResponse200 = {
+  data: Material
+  status: 200
+}
+
+export type teamRedoMaterialResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type teamRedoMaterialResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamRedoMaterialResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type teamRedoMaterialResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type teamRedoMaterialResponseSuccess = (teamRedoMaterialResponse200) & {
+  headers: Headers;
+};
+export type teamRedoMaterialResponseError = (teamRedoMaterialResponse401 | teamRedoMaterialResponse403 | teamRedoMaterialResponse404 | teamRedoMaterialResponse409) & {
+  headers: Headers;
+};
+
+export type teamRedoMaterialResponse = (teamRedoMaterialResponseSuccess | teamRedoMaterialResponseError)
+
+export const getTeamRedoMaterialUrl = (materialId: string,) => {
+
+
+
+
+  return `/team/materials/${materialId}/redo`
+}
+
+/**
+ * «Сделать заново»: reads the files of the caller's own finished lesson again and replaces its
+ * content. The same call continues a redo that failed. It changes nothing while a redo runs.
+ */
+export const teamRedoMaterial = async (materialId: string, options?: RequestInit): Promise<teamRedoMaterialResponse> => {
+
+  const res = await fetch(getTeamRedoMaterialUrl(materialId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: teamRedoMaterialResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamRedoMaterialResponse
+}
+
+
+
+
+
+export const getTeamRedoMaterialMutationKey = () => ['teamRedoMaterial'] as const;
+
+export const getTeamRedoMaterialMutationOptions = <TError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError,
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof teamRedoMaterial>>, TError,TeamRedoMaterialMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof teamRedoMaterial>>, TError,TeamRedoMaterialMutationVariables, TContext> => {
+
+const mutationKey = getTeamRedoMaterialMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof teamRedoMaterial>>, TeamRedoMaterialMutationVariables> = (props) => {
+          const {materialId} = props ?? {};
+
+          return  teamRedoMaterial(materialId,fetchOptions)
+        }
+
+  const onSuccess = (data: Awaited<ReturnType<typeof teamRedoMaterial>>, variables: TeamRedoMaterialMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => (typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/materials/')) || (typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/materials/')) || (typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/profiles/')) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
+
+
+
+
+  return  { ...mutationOptions, mutationFn, onSuccess }}
+
+    export type TeamRedoMaterialMutationResult = NonNullable<Awaited<ReturnType<typeof teamRedoMaterial>>>
+
+    export type TeamRedoMaterialMutationError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError
+    export type TeamRedoMaterialMutationVariables = {materialId: string}
+
+    /**
+ * «Сделать заново»: reads the files of the caller's own finished lesson again and replaces its
+ * content. The same call continues a redo that failed. It changes nothing while a redo runs.
+ */
+export const useTeamRedoMaterial = <TError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof teamRedoMaterial>>, TError,TeamRedoMaterialMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof teamRedoMaterial>>,
+        TError,
+        TeamRedoMaterialMutationVariables,
+        TContext
+      > => {
+      const backupQueryClient = useQueryClient();
+      return useMutation(getTeamRedoMaterialMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
+    }
+
 export type teamGetTextbookEditResponse200 = {
   data: TextbookEdit
   status: 200

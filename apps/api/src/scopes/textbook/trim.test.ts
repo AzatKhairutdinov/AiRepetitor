@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { trimSheets } from "./edit.ts";
-import { buildView, sectionTitles } from "./textbook.ts";
+import { buildView, leftOutEntries, sectionTitles } from "./textbook.ts";
 import { trimEdit } from "./trim.ts";
 
 const playbook = embeddedPlaybook();
@@ -226,5 +226,51 @@ describe("trimSheets: a new sheet that stays wrong", () => {
     const older = { ...input, checks: { ...playbook.checks, maxCaptionWords: undefined } };
     const out = trimSheets(older, edit({ createTopics: [home], createEntries: [bare] }), []);
     expect(out.edit.createEntries).toEqual([bare]);
+  });
+});
+
+describe("trimEdit: a lesson made again", () => {
+  /** E1 is the Entry of the fixture above, and its rule is from `m1`. */
+  const lesson = buildView({
+    topics: [{ id: "topic-1", profileId: "p", section: "grammar", title: "Времена", position: 0 }],
+    entries: [
+      {
+        id: "entry-1",
+        topicId: "topic-1",
+        title: "Окончания",
+        rule: JSON.stringify([OLD_LINE]),
+        tableJson: null,
+        viewJson: null,
+        exceptions: null,
+        examples: JSON.stringify([oldExample]),
+        position: 0,
+      },
+    ],
+    angles: [],
+    links: [],
+    sources: [{ entryId: "entry-1", materialId: "m1" }],
+  });
+  const redo = (part: Partial<TextbookEdit>, remarks: ReviewError[] = []) =>
+    trimEdit({ ...input, view: lesson, redo: true }, edit(part), remarks);
+
+  it("keeps a rule written again without its wrong example and with no old line", () => {
+    const whole = { entry: "E1", rule: ["Новая строка."], view: rooms.view, examples: [kitchen] };
+    const out = redo({ updateEntries: [whole] }, [remark(kitchen.target)]);
+    expect(out.edit.updateEntries).toEqual([{ ...whole, examples: [] }]);
+    expect(leftOutEntries(lesson, out.edit, "m1")).toEqual([]);
+  });
+
+  it("counts a dropped Пункт as something to apply", () => {
+    const out = redo({ dropEntries: [{ entry: "E1" }] });
+    expect(out.edit.dropEntries).toEqual([{ entry: "E1" }]);
+    expect(out.empty).toBe(false);
+  });
+
+  it("leaves the Пункт out when a remark names its drop", () => {
+    const out = redo({ dropEntries: [{ entry: "E1" }] }, [
+      remark("Урок больше не даёт Пункт «Окончания»"),
+    ]);
+    expect(out.edit.dropEntries).toEqual([]);
+    expect(leftOutEntries(lesson, out.edit, "m1")).toHaveLength(1);
   });
 });

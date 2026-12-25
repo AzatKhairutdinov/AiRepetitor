@@ -54,7 +54,7 @@ export default defineConfig({
               invalidates: ["profileMaterialsListMaterials"],
             },
             {
-              onMutations: ["materialsRetryMaterial", "materialsAnalyzeAnyway"],
+              onMutations: ["materialsRetryMaterial", "materialsAnalyzeAnyway", "teamRedoMaterial"],
               invalidates: [
                 "materialsGetMaterial",
                 "materialsListMessages",

@@ -34,15 +34,19 @@ import {
   editShape,
   editText,
   entriesBefore,
+  leftOutEntries,
+  lessonBlock,
   previousDigestBlock,
+  rewrittenEntries,
   russianViolations,
   sectionTitles,
   touchedEntries,
   unseenEntries,
   viewStatements,
 } from "./textbook.ts";
+import type { ForgetHelp } from "./dictionary.ts";
 import { digestWords } from "./lessonWords.ts";
-import { asBlock, cleanSheets, shortExplanation } from "./sheet.ts";
+import { asBlock, cleanSheets, shortExplanation, wholeSheets } from "./sheet.ts";
 import { type TrimInput, namedPieces, trimEdit } from "./trim.ts";
 import {
   METHODOLOGIST_MAX_TOKENS,
@@ -57,8 +61,10 @@ import {
   simpleTable,
   versionId,
   viewFaults,
+  swapDigestStatements,
 } from "../digest/index.ts";
 import { flowRunId } from "../../shared/instanceId.ts";
+import { noteRedoWarning } from "../../shared/redo.ts";
 
 /** Finding kinds of the edit review, as the review and the measurements read them. */
 export const EDIT_KINDS: ReadonlySet<ReviewError["kind"]> = new Set(EDIT_KIND_LIST);
@@ -74,6 +80,9 @@ interface EditInput {
   runId: string | null;
   playbook: Playbook;
   digest: Digest;
+  /** The new Digest of a redo, as it is kept aside; null when no redo runs. */
+  redoDigest: string | null;
+  redo: boolean;
   /** The Digest whose edit is in the Textbook now, when the Material is processed again. */
   previous: Digest | null;
   view: TextbookView;
@@ -119,7 +128,10 @@ async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
     languageCode: row.language as LanguageCode,
     runId: row.material.processingRunId,
     playbook,
-    digest: JSON.parse(stored.digest) as Digest,
+    // A redo edits by its new Digest, which takes the place of the old one with the edit.
+    digest: JSON.parse(row.material.redoDigest ?? stored.digest) as Digest,
+    redoDigest: row.material.redoDigest,
+    redo: row.material.redoDigest !== null,
     previous: edited?.digest ? (JSON.parse(edited.digest) as Digest) : null,
     view: buildView({ topics, entries, angles, links, sources }),
     titles: sectionTitles(playbook),
@@ -154,7 +166,12 @@ const fullEntries = (input: EditInput, extra: readonly string[]) => [
 
 /** The Tutor's answer as the edit: its sheets cleaned. */
 const answeredEdit = (input: EditInput, answer: TextbookEdit) =>
-  cleanSheets(answer, asksForViews(input.playbook.checks), input.view);
+  cleanSheets(
+    answer,
+    asksForViews(input.playbook.checks),
+    input.view,
+    rewrittenEntries(input.view, input.materialId, input.redo),
+  );
 
 /** What the Tutor reads to write an edit. */
 const writePrompt = (
@@ -233,7 +250,7 @@ export async function checkEditStep(
   round: number,
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
-  const violations = checkEdit(input.view, edit, input.playbook.checks, materialId);
+  const violations = checkEdit(input.view, edit, input.playbook.checks, materialId, input.redo);
   await saveReport(env, {
     materialId,
     kind: "textbookCodeChecks",
@@ -254,6 +271,8 @@ export interface EditReviewInput {
   digest: Digest;
   /** The Digest whose edit is in the Textbook now, when the Material is processed again. */
   previous: Digest | null;
+  /** The lesson is made again. */
+  redo?: boolean;
   view: TextbookView;
   titles: Record<TextbookSectionKey, string>;
   edit: TextbookEdit;
@@ -273,6 +292,7 @@ export function editReviewMessages(input: EditReviewInput): ChatMessage[] {
           : "",
         `# Конспект нового материала\n\n${digestText(input.digest)}`,
         previousDigestBlock(input.previous),
+        input.redo ? lessonBlock(input.view, input.materialId) : "",
         `# Пункты до правки\n\n${entriesBefore(input.view, input.edit, input.materialId)}`,
         `# Правка\n\n${editText(input.view, input.titles, input.edit)}`,
       ]
@@ -342,7 +362,8 @@ export async function reviewEdit(
 }
 
 /**
- * Trims an edit that no review accepted (ADR 0027). A new sheet whose view stays wrong gets a
+ * Trims an edit that no review accepted (ADR 0027). A sheet written in full whose view stays wrong
+ * gets a
  * `simple` table of what the trim leaves, and a long explanation is cut to its first sentences
  * (ADR 0032). A wrong change of a view is removed with the other wrong parts.
  */
@@ -357,28 +378,31 @@ export function trimSheets(
     remark,
     pieces: namedPieces(input, edit, remark.quote),
   }));
-  // The new sheets with a wrong view, by ref: what was written and whether the report faults it.
+  const rewritten = rewrittenEntries(input.view, input.materialId, input.redo ?? false);
+  // The sheets written in full with a wrong view, by ref: what was written and whether the report
+  // faults it.
   const failed = new Map<string, { written?: RuleView; reported: boolean }>();
-  const createEntries = edit.createEntries.map((e, i) => {
-    const rule = shortExplanation(e.rule);
-    const reported = found.some((f) => f.pieces.includes(`createEntries.${i}.view`));
+  for (const { path, ref, sheet } of wholeSheets(input.view, edit, rewritten)) {
+    const reported = found.some((f) => f.pieces.includes(`${path}.view`));
     const wrong =
       reported ||
-      viewFaults(asBlock(e), max).length > 0 ||
-      russianViolations({ createEntries: [{ view: e.view }] } as TextbookEdit, input.checks)
+      viewFaults(asBlock(sheet), max).length > 0 ||
+      russianViolations({ createEntries: [{ view: sheet.view }] } as TextbookEdit, input.checks)
         .length > 0;
     // With no example and no form there is no table to show: the trim leaves the sheet out.
-    const shown = e.examples.length || (!reported && simpleTable(asBlock(e), false));
-    if (!wrong || !shown) return { ...e, rule };
-    failed.set(e.ref, { written: e.view, reported });
-    // It holds the place of the table until the trim has settled the examples.
-    return { ...e, rule, view: { kind: "simple" as const } };
-  });
+    const shown = sheet.examples.length || (!reported && simpleTable(asBlock(sheet), false));
+    if (wrong && shown) failed.set(ref, { written: sheet.view, reported });
+  }
+  // It holds the place of the table until the trim has settled the examples.
+  const held = <T extends { view?: RuleView }>(part: T, ref: string): T =>
+    failed.has(ref) ? { ...part, view: { kind: "simple" as const } } : part;
   const shortened: TextbookEdit = {
     ...edit,
-    createEntries,
+    createEntries: edit.createEntries.map((e) =>
+      held({ ...e, rule: shortExplanation(e.rule) }, e.ref),
+    ),
     updateEntries: edit.updateEntries.map((u) =>
-      u.rule ? { ...u, rule: shortExplanation(u.rule) } : u,
+      held(u.rule ? { ...u, rule: shortExplanation(u.rule) } : u, u.entry),
     ),
     upsertAngles: edit.upsertAngles.map((a) => ({
       ...a,
@@ -390,23 +414,33 @@ export function trimSheets(
     .filter((f) => !f.pieces.length || namedPieces(input, shortened, f.remark.quote).length)
     .map((f) => f.remark);
   const trimmed = trimEdit(input, shortened, left);
+  const settled = new Map(
+    wholeSheets(input.view, trimmed.edit, rewritten).flatMap(({ ref, sheet }) => {
+      const was = failed.get(ref);
+      if (!was) return [];
+      const table = simpleTable(asBlock({ ...sheet, view: was.written }), was.reported);
+      return [[ref, { kind: "simple" as const, ...(table && { table }) }] as const];
+    }),
+  );
+  const withTable = <T extends { view?: RuleView }>(part: T, ref: string): T => {
+    const view = settled.get(ref);
+    return view ? { ...part, view } : part;
+  };
   return {
     ...trimmed,
     edit: {
       ...trimmed.edit,
-      createEntries: trimmed.edit.createEntries.map((e) => {
-        const was = failed.get(e.ref);
-        if (!was) return e;
-        const table = simpleTable(asBlock({ ...e, view: was.written }), was.reported);
-        return { ...e, view: { kind: "simple" as const, ...(table && { table }) } };
-      }),
+      createEntries: trimmed.edit.createEntries.map((e) => withTable(e, e.ref)),
+      updateEntries: trimmed.edit.updateEntries.map((u) => withTable(u, u.entry)),
     },
   };
 }
 
 /**
  * Removes what the remarks and the Code Checks find wrong in an edit that was not accepted.
- * A lesson with `words` for «Словарь» has something to add with no rule left.
+ * A lesson with `words` for «Словарь» has something to add with no rule left. A redo whose trimmed
+ * edit leaves out an Entry of the lesson adds nothing: the edit is rejected, the redo fails after
+ * its retries and the old content stays (ADR 0036).
  */
 export async function trimEditStep(
   env: Env,
@@ -421,14 +455,17 @@ export async function trimEditStep(
     reviewed.edit,
     reviewed.errors,
   );
-  return { type: "TRIMMED", ...trimmed, empty: trimmed.empty && !hasWords };
+  const leftOut = input.redo ? leftOutEntries(input.view, trimmed.edit, materialId) : [];
+  const empty = leftOut.length > 0 || (trimmed.empty && !hasWords);
+  return { type: "TRIMMED", ...trimmed, empty };
 }
 
 /**
  * Applies the edit to save: the best accepted one, or a trimmed one. The event names the Entries it
  * touched and what was skipped, for the Chat. The version of its round is marked as chosen in the
  * batch of the edit. `flowKey` is the one of its review. `words` are those of the word step; null
- * when it failed, and then the words of the «Конспект» go into «Словарь».
+ * when it failed, and then the words of the «Конспект» go into «Словарь». `forgetHelp` is for the
+ * words a redo replaces.
  */
 export async function applyEditStep(
   env: Env,
@@ -437,14 +474,26 @@ export async function applyEditStep(
   skipped: string[],
   flowKey: string,
   words: readonly LessonWord[] | null,
+  forgetHelp: ForgetHelp,
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
   const run = flowRunId(materialId, input.runId, flowKey);
+  const d = drizzle(env.DB);
+  // A redo puts its new Digest in place in the same write as the edit and the words.
+  const swap = input.redoDigest
+    ? [
+        ...swapDigestStatements(d, materialId, input.redoDigest, input.edition),
+        d.update(material).set({ textbookStatus: "done" }).where(eq(material.id, materialId)),
+        noteRedoWarning(d, materialId, { leftOut: skipped }),
+      ]
+    : [];
   const touched = await applyEdit(env, input.view, best.edit, {
     ...input,
     words: words ?? digestWords(input.digest, input.languageCode),
     applyKey: flowKey,
     chosenVersion: versionId(run, "textbook", best.round),
+    alongside: swap,
+    redo: input.redoDigest ? { forgetHelp } : undefined,
   });
   return { type: "SAVED", touched, skipped };
 }
