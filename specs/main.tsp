@@ -214,6 +214,9 @@ model Workout {
 model OneWordTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
 }
 
 /** «Выбор перевода»: one word and translations to choose from. */

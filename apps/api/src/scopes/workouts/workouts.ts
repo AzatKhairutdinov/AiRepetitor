@@ -10,9 +10,10 @@
 // the heard text. «Повторите вслух» changes no level. A right answer moves a word one level up: it is
 // recognised, then built from parts, then written. A word or a rule with a mistake comes again at
 // the end of the session; progress.ts says when it comes back. A word with no other task gets new
-// sentences from sentences.ts. A hint leads by the texts that wordHelp.ts wrote ahead. A 60-minute
-// session takes the words and the rules of the last lesson first (lesson.ts). «Выберите картинку»
-// shows the pictures that pictures.ts stored.
+// sentences from sentences.ts. A hint leads by the texts that wordHelp.ts wrote ahead; a task to
+// build, to write or to fill a gap with no word with the same root has no hint. A 60-minute session
+// takes the words and the rules of the last lesson first (lesson.ts). «Выберите картинку» shows the
+// pictures that pictures.ts stored.
 import { cyrillicToLatin } from "@airepetitor/formats/serbian";
 import { and, desc, eq, getTableColumns, inArray, ne } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
@@ -806,15 +807,25 @@ async function repeatTask(turn: Turn, rules: readonly Rule[]): Promise<LastTask 
 /** A link of a picture works this long: a task can wait on the screen. */
 const PICTURE_LINK_SECONDS = 60 * 60;
 
+/** «Собери предложение» has no hint; the other tasks to build or write have one with a link. */
+async function lacksHint(env: Env, kind: WorkoutTask["kind"], wordId: string): Promise<boolean> {
+  if (kind === "sentence") return true;
+  if (kind !== "letters" && kind !== "write" && kind !== "gap") return false;
+  return !(await storedHelp(drizzle(env.DB), [wordId])).get(wordId)?.link;
+}
+
 /**
- * The task as the browser gets it: a task about one word names it, for «Уже знаю», and «Выберите
- * картинку» has a signed read link for each picture.
+ * The task as the browser gets it: a task about one word names it, for «Уже знаю», and says when it
+ * has no hint; «Выберите картинку» has a signed read link for each picture.
  */
 async function asGiven(env: Env, built: BuiltTask): Promise<WorkoutTask> {
   const { task, pictures, wordIds, rule } = built;
   if (rule || task.kind === "pairs") return task;
   const wordId = wordIds[0]!;
-  if (task.kind !== "picture") return { ...task, wordId } as WorkoutTask;
+  if (task.kind !== "picture") {
+    const noHint = await lacksHint(env, task.kind, wordId);
+    return { ...task, wordId, ...(noHint && { noHint }) } as WorkoutTask;
+  }
   // The address the Learner uses: behind a proxy, the request has another one.
   const storage = storageFor(env, new URL(env.BETTER_AUTH_URL).origin);
   return {

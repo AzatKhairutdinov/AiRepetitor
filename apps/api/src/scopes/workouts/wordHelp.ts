@@ -1,10 +1,12 @@
-// The help by meaning that «Подсказка» shows for a word of «Словарь»: a description of the word in
-// the learned language with its Russian, and a Russian question about each sentence with the word.
-// A job writes them ahead (orchestration/workflow.ts): the Tutor writes, code checks them and the
-// Methodologist reviews them. A refused text is written once more; refused again, it gets an empty
-// row, so the job leaves it until the instructions change. A good one stays as long as the word. A
-// Material that gave a word of the call pays for it.
+// The help that «Подсказка» shows for a word of «Словарь»: a word with the same root, a description
+// of the word in the learned language with its Russian, and a Russian question about each sentence
+// with the word. A job writes them ahead (orchestration/workflow.ts): the Tutor writes, code checks
+// them and the Methodologist reviews them. A refused description or question is written once more;
+// refused again, it gets an empty row, so the job leaves it until the instructions change. A link is
+// asked for once: a word with no good one gets an empty row for good (ADR 0039). A good text stays as
+// long as the word. A Material that gave a word of the call pays for it.
 import type { WorkflowStep } from "cloudflare:workers";
+import { cyrillicToLatin } from "@airepetitor/formats/serbian";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
@@ -24,6 +26,7 @@ import { instructions, review, sha256Hex } from "./rules.ts";
 import { SENTENCE_KIND } from "./sentences.ts";
 import {
   type Description,
+  type Link,
   SENTENCE_PARTS,
   type WordHelp,
   headword,
@@ -33,9 +36,10 @@ import {
   wholeWord,
 } from "./tasks.ts";
 
-/** What `word_task.kind` says about a description and about a question. */
+/** What `word_task.kind` says about a description, a question and a link. */
 const DESCRIPTION = "description";
 const QUESTION = "question";
+const LINK = "link";
 
 /** What `word_task.body` of a question keeps. An empty `question`: none could be written. */
 interface Question {
@@ -68,14 +72,20 @@ export async function storedHelp(
     .select({ wordId: wordTask.wordId, kind: wordTask.kind, body: wordTask.body })
     .from(wordTask)
     .where(
-      and(inArray(wordTask.wordId, [...wordIds]), inArray(wordTask.kind, [DESCRIPTION, QUESTION])),
+      and(
+        inArray(wordTask.wordId, [...wordIds]),
+        inArray(wordTask.kind, [DESCRIPTION, QUESTION, LINK]),
+      ),
     )
     .orderBy(wordTask.id);
-  const out = new Map<string, { description?: Description; questions: Map<string, string> }>();
+  const out = new Map<string, WordHelp & { questions: Map<string, string> }>();
   for (const { wordId, kind, body } of rows) {
     const help = out.get(wordId) ?? { questions: new Map<string, string>() };
     out.set(wordId, help);
-    if (kind === DESCRIPTION) {
+    if (kind === LINK) {
+      const link = JSON.parse(body) as Link;
+      if (link.word) help.link = link;
+    } else if (kind === DESCRIPTION) {
       const description = JSON.parse(body) as Description;
       if (description.text) help.description = description;
     } else {
@@ -141,6 +151,69 @@ export const passesQuestion = (question: string): boolean =>
   /\p{Script=Cyrillic}/u.test(question) &&
   !/\p{Script=Latin}/u.test(question);
 
+const pairs = (list: string) => list.split(" ").map((p) => p.split(":") as [string, string]);
+/** Russian letters in Latin ones, as they sound. */
+const ROMAN = new Map(
+  pairs(
+    "а:a б:b в:v г:g д:d е:e ё:e ж:zh з:z и:i й:y к:k л:l м:m н:n о:o п:p р:r с:s т:t у:u ф:f " +
+      "х:h ц:ts ч:ch ш:sh щ:shch ъ: ы:y ь: э:e ю:yu я:ya",
+  ),
+);
+/** The same for the letters Serbian has not, as Serbian Latin would write them. */
+const SERBIAN_ROMAN = new Map([...ROMAN, ...pairs("й:j щ:sc ы:i ю:ju я:ja")]);
+
+/** A word as its sound is compared: lower case, Latin letters, no accents. */
+function sounds(text: string, language: string): string {
+  const roman = language === "sr" ? SERBIAN_ROMAN : ROMAN;
+  // The letters are replaced before the accents go: «й» and «ё» are letters with an accent.
+  return (language === "sr" ? cyrillicToLatin(text) : text.normalize("NFC"))
+    .toLowerCase()
+    .replace(/\p{Script=Cyrillic}/gu, (letter) => roman.get(letter) ?? letter)
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "");
+}
+
+/** The number of letters to add, drop or change to make `b` from `a`. */
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++)
+      next.push(
+        Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)),
+      );
+    row = next;
+  }
+  return row[b.length]!;
+}
+
+/** Two words are almost the same when they differ in this part of the longer one, or in less. */
+const ALMOST_SAME = 0.3;
+
+/**
+ * Whether a word named as a link passes the code checks: it is one word in the letters of its
+ * language, and it is not almost the word itself, or a part of it, so it does not give the answer
+ * away. A Learner of English gets no related word in English: such a word is a `learned` one.
+ */
+export function passesLink(
+  { language: of, word }: Link,
+  { bare }: { bare: string },
+  language: string,
+): boolean {
+  const letters =
+    of === "ru" ? /^[\p{Script=Cyrillic}\p{M}-]+$/u : /^[\p{Script=Latin}\p{M}'’-]+$/u;
+  if (!letters.test(word) || (of === "en" && language === "en")) return false;
+  const named = sounds(word, language);
+  return [bare, ...bare.split(/[\s'’]+/)].filter(Boolean).every((part) => {
+    const answer = sounds(part, language);
+    return distance(named, answer) > ALMOST_SAME * Math.max(named.length, answer.length);
+  });
+}
+
+/** A word as it is looked up in «Словарь»: a Serbian one in Latin letters. */
+const lookedUp = (word: string, language: string) =>
+  (language === "sr" ? cyrillicToLatin(word) : word.normalize("NFC")).toLowerCase();
+
 /** A word of «Словарь» with the texts it still has to get. */
 interface Lacking {
   id: string;
@@ -152,6 +225,8 @@ interface Lacking {
   bare: string;
   translation: string;
   description: boolean;
+  /** Whether no link was looked for yet. */
+  link: boolean;
   /** The sentences with no question. */
   sentences: string[];
 }
@@ -193,10 +268,14 @@ async function lackingWords(env: Env, ids?: readonly string[]): Promise<Lacking[
   const key = (wordId: string, sentence = "") => `${wordId}\n${sentence}`;
   /** The texts that are written, or were refused under the current instructions. */
   const done = new Set<string>();
+  /** The words a link was looked for, found or not. */
+  const linked = new Set<string>();
   const stored = new Map<string, string[]>();
   for (const { wordId, kind, body, playbookEdition } of texts) {
     const current = playbookEdition === edition;
-    if (kind === DESCRIPTION) {
+    if (kind === LINK) {
+      linked.add(wordId);
+    } else if (kind === DESCRIPTION) {
       if (current || (JSON.parse(body) as Description).text) done.add(key(wordId));
     } else if (kind === QUESTION) {
       const { sentence, question } = JSON.parse(body) as Question;
@@ -221,12 +300,14 @@ async function lackingWords(env: Env, ids?: readonly string[]): Promise<Lacking[
       if (find(example)) sentences.add(example);
     }
     const description = !done.has(key(word.id));
-    if (description || sentences.size > 0)
+    const link = !linked.has(word.id);
+    if (description || link || sentences.size > 0)
       out.push({
         ...word,
         bare,
         word: headword(bare, article),
         description,
+        link,
         sentences: [...sentences],
       });
   }
@@ -239,19 +320,25 @@ const wordsToTry = async (env: Env) =>
 
 export const hasWordsWithoutHelp = async (env: Env) => (await wordsToTry(env)).length > 0;
 
-/** One text to write: the description of a word, or the question about `sentence`. */
+/** What one block of a request asks for: texts about a word, or the question about `sentence`. */
 interface Item {
   word: Lacking;
   sentence?: string;
+  description?: boolean;
+  link?: boolean;
   /** The text refused before. */
   refused?: string;
 }
 
-/** A written text for its item. */
+/** A written text for its word. */
 interface Written {
-  item: Item;
-  body: Description | Question;
+  word: Lacking;
+  kind: string;
+  body: Description | Question | Link;
 }
+
+/** A description or a question as the Tutor wrote it, and whether it passes the code checks. */
+type Tried = Written & { body: Description | Question; fits: boolean };
 
 /** The Tutor's answer. `number` is the number of an item in the request. */
 const written = structured(
@@ -261,23 +348,43 @@ const written = structured(
       z.object({ number: z.number().int(), text: z.string(), translation: z.string() }),
     ),
     questions: z.array(z.object({ number: z.number().int(), question: z.string() })),
+    links: z.array(
+      z.object({
+        number: z.number().int(),
+        bases: z.array(z.string()),
+        related: z.object({ language: z.enum(["ru", "en"]), word: z.string() }).optional(),
+      }),
+    ),
   }),
 );
 
 const wordBlock = ({ word, translation }: Lacking) => `Слово: ${word}\nПеревод: ${translation}`;
 
-const itemText = ({ word, sentence, refused }: Item, number: number) =>
+const itemText = ({ word, sentence, description, refused }: Item, number: number) =>
   [
     ...(sentence === undefined
       ? [`## Слово ${number}`, wordBlock(word)]
       : [`## Предложение ${number}`, sentence]),
+    ...(sentence === undefined && !description ? ["Нужна только ссылка на слово."] : []),
     ...(refused ? [`Прошлый вариант не прошёл проверку: ${refused}`] : []),
   ].join("\n");
 
-const writtenText = ({ item, body }: Written, number: number) =>
-  "question" in body
-    ? `## Вопрос ${number}\nПредложение: ${body.sentence}\nВопрос: ${body.question}`
-    : `## Описание ${number}\n${wordBlock(item.word)}\nОписание: ${body.text}\nПеревод описания: ${body.translation}`;
+/** A written text as the Methodologist reads it. `known` are the words of «Словарь». */
+function writtenText({ word, body }: Written, number: number, known: ReadonlySet<string>): string {
+  if ("question" in body)
+    return `## Вопрос ${number}\nПредложение: ${body.sentence}\nВопрос: ${body.question}`;
+  if ("text" in body)
+    return `## Описание ${number}\n${wordBlock(word)}\nОписание: ${body.text}\nПеревод описания: ${body.translation}`;
+  const of = body.language === "learned" ? word.language : body.language;
+  const inDictionary = body.language === "learned" && known.has(lookedUp(body.word, word.language));
+  return [
+    `## Ссылка ${number}`,
+    wordBlock(word),
+    `Названное слово: ${body.word}`,
+    `Язык названного слова: ${languageName(of as LanguageCode)}`,
+    ...(inDictionary ? ["Это слово есть в «Словаре» Ученика."] : []),
+  ].join("\n");
+}
 
 const request = (blocks: readonly string[]) => `Описания слов.\n\n${blocks.join("\n\n")}`;
 
@@ -289,13 +396,13 @@ async function save(env: Env, edition: string, texts: readonly Written[]): Promi
   const left = await d
     .select({ id: dictionaryWord.id })
     .from(dictionaryWord)
-    .where(inArray(dictionaryWord.id, [...new Set(texts.map((t) => t.item.word.id))]));
+    .where(inArray(dictionaryWord.id, [...new Set(texts.map((t) => t.word.id))]));
   const kept = new Set(left.map((w) => w.id));
   const rows = await Promise.all(
     texts
-      .filter((t) => kept.has(t.item.word.id))
-      .map(async ({ item: { word, sentence = null }, body }) => {
-        const kind = sentence === null ? DESCRIPTION : QUESTION;
+      .filter((t) => kept.has(t.word.id))
+      .map(async ({ word, kind, body }) => {
+        const sentence = "sentence" in body ? body.sentence : null;
         return {
           id: await sha256Hex([word.id, kind, sentence, edition]),
           wordId: word.id,
@@ -310,9 +417,39 @@ async function save(env: Env, edition: string, texts: readonly Written[]): Promi
   if (first) await d.batch([first, ...rest]);
 }
 
+/** The words of «Словарь» of a Profile, as `lookedUp` gives them. */
+async function dictionaryOf(env: Env, { profileId, language }: Lacking): Promise<Set<string>> {
+  const rows = await drizzle(env.DB)
+    .select({ word: dictionaryWord.word })
+    .from(dictionaryWord)
+    .where(eq(dictionaryWord.profileId, profileId));
+  return new Set(rows.map((r) => lookedUp(r.word, language)));
+}
+
 /**
- * One call of the Tutor and one of the Methodologist for these items. Stores the good texts and
- * returns the refused items. Throws when a model gives no answer.
+ * The one link to keep of those that passed, the bases first, in the order the Tutor named them: a
+ * base that is a word of «Словарь», else the first base, else the related word. None: an empty one.
+ */
+function chosenLink(passed: readonly Link[], language: string, known: ReadonlySet<string>): Link {
+  return (
+    passed.find((l) => l.language === "learned" && known.has(lookedUp(l.word, language))) ??
+    passed[0] ?? { language: "learned", word: "" }
+  );
+}
+
+/** The links that the Tutor named for the word of one block, the bases first. */
+function named(found?: { bases: string[]; related?: Link }): Link[] {
+  const { bases = [], related } = found ?? {};
+  return [
+    ...bases.slice(0, 2).map((word): Link => ({ language: "learned", word })),
+    ...(related ? [related] : []),
+  ].map((link) => ({ ...link, word: link.word.trim() }));
+}
+
+/**
+ * One call of the Tutor and one of the Methodologist for these items. Stores the good texts and, for
+ * each word asked for a link, the chosen one or an empty one. Returns the refused descriptions and
+ * questions. When a model gives no answer, it throws and stores nothing.
  */
 async function writeOnce(
   env: Env,
@@ -320,7 +457,8 @@ async function writeOnce(
   p: Playbook,
   items: readonly Item[],
 ): Promise<Item[]> {
-  const { language, materialId } = items[0]!.word;
+  const first = items[0]!.word;
+  const { language, materialId } = first;
   const name = languageName(language as LanguageCode);
   const answer = await askStructured(
     env,
@@ -331,17 +469,29 @@ async function writeOnce(
     instructions(p, "tutor", name),
     request(items.map((item, i) => itemText(item, i + 1))),
   );
-  const tried = items.map((item, i) => {
-    const { word, sentence } = item;
-    if (sentence === undefined) {
-      const found = answer.descriptions.find((d) => d.number === i + 1);
-      const body = { text: found?.text.trim() ?? "", translation: found?.translation.trim() ?? "" };
-      return { item, body, fits: passesDescription(body, word, language, p.checks) };
+  const tried = items.flatMap((item, i): Tried[] => {
+    const { word, sentence, description } = item;
+    if (sentence !== undefined) {
+      const question = answer.questions.find((q) => q.number === i + 1)?.question.trim() ?? "";
+      const body = { sentence, question };
+      return [{ word, kind: QUESTION, body, fits: passesQuestion(question) }];
     }
-    const question = answer.questions.find((q) => q.number === i + 1)?.question.trim() ?? "";
-    return { item, body: { sentence, question }, fits: passesQuestion(question) };
+    if (!description) return [];
+    const found = answer.descriptions.find((d) => d.number === i + 1);
+    const body = { text: found?.text.trim() ?? "", translation: found?.translation.trim() ?? "" };
+    const fits = passesDescription(body, word, language, p.checks);
+    return [{ word, kind: DESCRIPTION, body, fits }];
   });
-  const candidates = tried.filter((t) => t.fits);
+  /** For each word asked for a link, those that pass the code checks. */
+  const links = items.flatMap(({ word, link }, i) => {
+    if (!link) return [];
+    const texts = named(answer.links.find((l) => l.number === i + 1))
+      .filter((body) => passesLink(body, word, language))
+      .map((body) => ({ word, kind: LINK, body }));
+    return [{ word, texts }];
+  });
+  const candidates = [...tried.filter((t) => t.fits), ...links.flatMap((l) => l.texts)];
+  const known = links.length > 0 ? await dictionaryOf(env, first) : new Set<string>();
   const passed =
     candidates.length > 0
       ? await review(
@@ -350,25 +500,35 @@ async function writeOnce(
           "reviewDescriptions",
           p,
           name,
-          request(candidates.map((c, i) => writtenText(c, i + 1))),
+          request(candidates.map((c, i) => writtenText(c, i + 1, known))),
         )
       : new Set<number>();
-  const good = candidates.filter((_, i) => passed.has(i + 1));
-  await save(env, edition, good);
+  const good = new Set<Written>(candidates.filter((_, i) => passed.has(i + 1)));
+  await save(env, edition, [
+    ...tried.filter((t) => good.has(t)),
+    ...links.map(({ word, texts }) => {
+      const kept = texts.filter((t) => good.has(t)).map((t) => t.body);
+      return { word, kind: LINK, body: chosenLink(kept, language, known) };
+    }),
+  ]);
   return tried
-    .filter((t) => !good.includes(t))
-    .map(({ item, body }) => ({
-      ...item,
-      refused: "question" in body ? body.question : body.text,
-    }));
+    .filter((t) => !good.has(t))
+    .map(({ word, body }) =>
+      "question" in body
+        ? { word, sentence: body.sentence, refused: body.question }
+        : { word, description: true, refused: body.text },
+    );
 }
 
 /** Writes the texts these words of one Profile lack; the refused ones once more. */
 async function writeBatch(env: Env, ids: readonly string[]): Promise<void> {
-  const items = (await lackingWords(env, ids)).flatMap((word): Item[] => [
-    ...(word.description ? [{ word }] : []),
-    ...word.sentences.map((sentence) => ({ word, sentence })),
-  ]);
+  const items = (await lackingWords(env, ids)).flatMap((word): Item[] => {
+    const { description, link } = word;
+    return [
+      ...(description || link ? [{ word, description, link }] : []),
+      ...word.sentences.map((sentence) => ({ word, sentence })),
+    ];
+  });
   if (items.length === 0) return;
   const edition = await currentEdition(env);
   const p = await loadPlaybook(env, edition);
@@ -378,13 +538,11 @@ async function writeBatch(env: Env, ids: readonly string[]): Promise<void> {
   await save(
     env,
     edition,
-    again.map((item) => ({
-      item,
-      body:
-        item.sentence === undefined
-          ? { text: "", translation: "" }
-          : { sentence: item.sentence, question: "" },
-    })),
+    again.map(({ word, sentence }) =>
+      sentence === undefined
+        ? { word, kind: DESCRIPTION, body: { text: "", translation: "" } }
+        : { word, kind: QUESTION, body: { sentence, question: "" } },
+    ),
   );
 }
 

@@ -23,7 +23,7 @@ export interface TaskProps<T extends WorkoutTask = WorkoutTask> {
   onAnswer: (answer: Answer) => void;
   /** The open hint. */
   hint?: React.ReactNode;
-  /** «Показать подсказку», then «Показать ответ». */
+  /** «Показать подсказку», then «Показать ответ»; a task with no hint has only the second one. */
   help?: React.ReactNode;
   /** A picture of the task did not load. */
   onBroken?: () => void;

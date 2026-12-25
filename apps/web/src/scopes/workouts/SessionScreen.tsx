@@ -331,7 +331,7 @@ export function SessionScreen({
                   )
                 }
                 help={
-                  lines ? (
+                  lines || ("noHint" in task && task.noHint) ? (
                     // The phrase to say is on the screen: there is no answer to show.
                     task.kind !== "speak" && (
                       <Button

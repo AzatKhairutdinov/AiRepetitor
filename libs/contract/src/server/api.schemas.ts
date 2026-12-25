@@ -179,6 +179,8 @@ export const ChoiceTaskKind = {
 export interface ChoiceTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: ChoiceTaskKind;
   /** The number of the task in its session, from 1. */
   number: number;
@@ -749,6 +751,8 @@ export const GapTaskKind = {
 export interface GapTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: GapTaskKind;
   number: number;
   before: TargetText;
@@ -817,6 +821,8 @@ export const LettersTaskKind = {
 export interface LettersTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: LettersTaskKind;
   number: number;
   translation: string;
@@ -1049,6 +1055,8 @@ export const TrueFalseTaskKind = {
 export interface TrueFalseTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: TrueFalseTaskKind;
   number: number;
   word: TargetText;
@@ -1077,6 +1085,8 @@ export interface PictureOption {
 export interface PictureTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: PictureTaskKind;
   number: number;
   word: TargetText;
@@ -1096,6 +1106,8 @@ export const SentenceTaskKind = {
 export interface SentenceTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: SentenceTaskKind;
   number: number;
   translation: string;
@@ -1115,6 +1127,8 @@ export const WriteTaskKind = {
 export interface WriteTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: WriteTaskKind;
   number: number;
   translation: string;
@@ -1150,6 +1164,8 @@ export const ReplyTaskKind = {
 export interface ReplyTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: ReplyTaskKind;
   number: number;
   question: TargetText;
@@ -1168,6 +1184,8 @@ export const SpeakTaskKind = {
 export interface SpeakTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: SpeakTaskKind;
   number: number;
   phrase: TargetText;
@@ -1209,6 +1227,8 @@ export interface NotFoundError {
 export interface OneWordTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
 }
 
 /**

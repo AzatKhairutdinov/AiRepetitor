@@ -103,8 +103,15 @@ export interface Description {
   translation: string;
 }
 
+/** A word with the same root as a word of «Словарь»: of the learned language, Russian or English. */
+export interface Link {
+  language: "learned" | "ru" | "en";
+  word: string;
+}
+
 /** What is written ahead about one word, for «Подсказка». */
 export interface WordHelp {
+  link?: Link;
   description?: Description;
   /** The question about each sentence with the word, by the sentence. */
   questions: ReadonlyMap<string, string>;

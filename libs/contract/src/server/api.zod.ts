@@ -698,6 +698,7 @@ export const TrainerNextTaskBody = zod.object({
 export const TrainerNextTaskResponse = zod.object({
   "task": zod.union([zod.object({
   "wordId": zod.string().optional().describe('The word the task is about, for «Уже знаю». A task about a rule has none.'),
+  "noHint": zod.boolean().optional().describe('The task has no «Подсказка»: the screen offers «Показать ответ» at once.'),
   "kind": zod.enum(['choice']),
   "number": zod.int().describe('The number of the task in its session, from 1.'),
   "word": zod.string().describe('TargetText: text in the target language'),
@@ -709,12 +710,14 @@ export const TrainerNextTaskResponse = zod.object({
   "translations": zod.array(zod.string())
 }).describe('«Найди пары»: words and their translations in another order.'),zod.object({
   "wordId": zod.string().optional().describe('The word the task is about, for «Уже знаю». A task about a rule has none.'),
+  "noHint": zod.boolean().optional().describe('The task has no «Подсказка»: the screen offers «Показать ответ» at once.'),
   "kind": zod.enum(['trueFalse']),
   "number": zod.int(),
   "word": zod.string().describe('TargetText: text in the target language'),
   "translation": zod.string()
 }).describe('«Верно или нет»: a word and a translation that is right or wrong.'),zod.object({
   "wordId": zod.string().optional().describe('The word the task is about, for «Уже знаю». A task about a rule has none.'),
+  "noHint": zod.boolean().optional().describe('The task has no «Подсказка»: the screen offers «Показать ответ» at once.'),
   "kind": zod.enum(['picture']),
   "number": zod.int(),
   "word": zod.string().describe('TargetText: text in the target language'),
@@ -724,12 +727,14 @@ export const TrainerNextTaskResponse = zod.object({
 }).describe('One picture of «Выберите картинку». Nothing in it says which word it shows.'))
 }).describe('«Выберите картинку»: a word and four pictures to choose from.'),zod.object({
   "wordId": zod.string().optional().describe('The word the task is about, for «Уже знаю». A task about a rule has none.'),
+  "noHint": zod.boolean().optional().describe('The task has no «Подсказка»: the screen offers «Показать ответ» at once.'),
   "kind": zod.enum(['letters']),
   "number": zod.int(),
   "translation": zod.string(),
   "letters": zod.array(zod.string().describe('TargetText: text in the target language'))
 }).describe('«Слово из букв»: a translation and the letters of the word, mixed.'),zod.object({
   "wordId": zod.string().optional().describe('The word the task is about, for «Уже знаю». A task about a rule has none.'),
+  "noHint": zod.boolean().optional().describe('The task has no «Подсказка»: the screen offers «Показать ответ» at once.'),
   "kind": zod.enum(['gap']),
   "number": zod.int(),
   "before": zod.string().describe('TargetText: text in the target language'),
@@ -738,12 +743,14 @@ export const TrainerNextTaskResponse = zod.object({
   "translation": zod.string().describe('The translation of the sentence; of the word when the sentence has none.')
 }).describe('«Пропуск в предложении»: a sentence without the word, and words to choose from.'),zod.object({
   "wordId": zod.string().optional().describe('The word the task is about, for «Уже знаю». A task about a rule has none.'),
+  "noHint": zod.boolean().optional().describe('The task has no «Подсказка»: the screen offers «Показать ответ» at once.'),
   "kind": zod.enum(['sentence']),
   "number": zod.int(),
   "translation": zod.string(),
   "blocks": zod.array(zod.string().describe('TargetText: text in the target language'))
 }).describe('«Собери предложение»: a translation and the words of the sentence, mixed.'),zod.object({
   "wordId": zod.string().optional().describe('The word the task is about, for «Уже знаю». A task about a rule has none.'),
+  "noHint": zod.boolean().optional().describe('The task has no «Подсказка»: the screen offers «Показать ответ» at once.'),
   "kind": zod.enum(['write']),
   "number": zod.int(),
   "translation": zod.string()
@@ -767,11 +774,13 @@ export const TrainerNextTaskResponse = zod.object({
   "change": zod.string().describe('What to change, in Russian: «много фильмов».')
 }).describe('«Измени предложение»: the Learner writes a sentence again with one change, by a rule of the Textbook.'),zod.object({
   "wordId": zod.string().optional().describe('The word the task is about, for «Уже знаю». A task about a rule has none.'),
+  "noHint": zod.boolean().optional().describe('The task has no «Подсказка»: the screen offers «Показать ответ» at once.'),
   "kind": zod.enum(['reply']),
   "number": zod.int(),
   "question": zod.string().describe('TargetText: text in the target language')
 }).describe('«Ответьте собеседнику»: a short question; the Learner writes or says a reply.'),zod.object({
   "wordId": zod.string().optional().describe('The word the task is about, for «Уже знаю». A task about a rule has none.'),
+  "noHint": zod.boolean().optional().describe('The task has no «Подсказка»: the screen offers «Показать ответ» at once.'),
   "kind": zod.enum(['speak']),
   "number": zod.int(),
   "phrase": zod.string().describe('TargetText: text in the target language')
