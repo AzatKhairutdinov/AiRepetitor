@@ -36,7 +36,7 @@ export interface AnswerRequest {
   /** The Learner pressed «Показать ответ». The task counts as a mistake. */
   showAnswer?: boolean;
   /**
-     * «Повторите вслух» and «Ответьте собеседнику»: check the text that `hearTask` gave last, in place
+     * «Переведите вслух» and «Ответьте собеседнику»: check the text that `hearTask` gave last, in place
      * of `text`.
      */
   checkHeard?: boolean;
@@ -57,14 +57,6 @@ export interface RightAnswer {
   translation: string;
   /** «Выберите картинку»: the id of the right picture. */
   picture?: string;
-}
-
-/**
- * One word of the phrase of «Повторите вслух», and whether the heard text has it.
- */
-export interface SpokenWord {
-  word: TargetText;
-  found: boolean;
 }
 
 /**
@@ -91,12 +83,10 @@ export interface AnswerVerdict {
   /**
      * The words of the task with their right translations; for «Собери предложение», the sentence. For
      * «Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for
-     * «Разложи по группам», each word with its group as the translation. Empty when nothing checked the
-     * answer, and for «Повторите вслух», which has `spoken`.
+     * «Разложи по группам», each word with its group as the translation. For «Переведите вслух», the
+     * phrase of the lesson with its Russian. Empty when nothing checked the answer.
      */
   rightAnswers: RightAnswer[];
-  /** «Повторите вслух»: each word of the phrase, in order. */
-  spoken?: SpokenWord[];
   /**
      * «Измени предложение»: the answer is right and was only a part of the sentence in
      * `rightAnswers`.
@@ -774,7 +764,7 @@ export interface Health {
 }
 
 /**
- * What the app heard in a recording of «Повторите вслух» or of a reply.
+ * What the app heard in a recording of «Переведите вслух» or of a reply.
  */
 export interface Heard {
   /** Serbian is in Latin script. Empty when the app heard nothing: then nothing counts. */
@@ -832,7 +822,8 @@ export interface LettersTask {
 /**
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
  * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
- * judgeAnswer, judgeReply, recognizeSpeech). Every call is recorded under one of these.
+ * judgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of
+ * these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -867,6 +858,7 @@ export const ModelStep = {
   writeReplies: 'writeReplies',
   reviewReplies: 'reviewReplies',
   judgeReply: 'judgeReply',
+  judgeTranslation: 'judgeTranslation',
   recognizeSpeech: 'recognizeSpeech',
   describeWords: 'describeWords',
   reviewDescriptions: 'reviewDescriptions',
@@ -1179,7 +1171,7 @@ export const SpeakTaskKind = {
 } as const;
 
 /**
- * «Повторите вслух»: a word or a lesson example that the Learner says.
+ * «Переведите вслух»: a Russian phrase that the Learner says in the learned language.
  */
 export interface SpeakTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
@@ -1188,7 +1180,11 @@ export interface SpeakTask {
   noHint?: boolean;
   kind: SpeakTaskKind;
   number: number;
-  phrase: TargetText;
+  /**
+     * The Russian of a lesson example of 8 words or fewer, else of a word. The phrase to say comes
+     * with the verdict only.
+     */
+  text: string;
 }
 
 export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | PictureTask | LettersTask | GapTask | SentenceTask | WriteTask | FormTask | SortTask | FindErrorTask | ChangeTask | ReplyTask | SpeakTask;
@@ -1211,7 +1207,7 @@ export interface NextTaskRequest {
   skipPictures?: boolean;
   /**
      * The Learner cannot speak now, or the browser cannot record: the session gives no more
-     * «Повторите вслух». Such a task with no answer makes way for a word task and counts for nothing.
+     * «Переведите вслух». Such a task with no answer makes way for a word task and counts for nothing.
      * A reply with no answer stays, and the Learner writes it.
      */
   noVoice?: boolean;

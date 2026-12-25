@@ -41,7 +41,7 @@ export const pictureCheckModel = (env: Env): ModelConfig => ({
   apiKey: env.DEEPINFRA_API_KEY,
 });
 
-/** The speech recognition of «Повторите вслух». */
+/** The speech recognition of «Переведите вслух» and of a said reply. */
 export const speechModel = (env: Env): ModelConfig => ({
   baseUrl: DEEPINFRA,
   model: "openai/whisper-large-v3-turbo",

@@ -1,13 +1,12 @@
 // One task of a session and the check of its answer. «Выбор перевода», «Найди пары», «Верно или нет»
 // and «Выберите картинку» are here, the tasks where the Learner builds or writes the word and
-// «Ответьте собеседнику» are in BuildTasks.tsx, «Повторите вслух» is in SpeakTask.tsx and the tasks
+// «Ответьте собеседнику» are in BuildTasks.tsx, «Переведите вслух» is in SpeakTask.tsx and the tasks
 // about rules are in RuleTasks.tsx. Voice.tsx records for the two tasks that the Learner can say.
 import { useState } from "react";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
-import { cn } from "@/lib/utils.ts";
 import type {
   AnswerVerdict,
   ChoiceTask,
@@ -46,7 +45,7 @@ const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
   error: "Нажмите на слово с ошибкой",
   change: "Измените предложение",
   reply: "Ответьте собеседнику",
-  speak: "Повторите вслух",
+  speak: "Переведите вслух",
 };
 
 function Choice({ task, sent, verdict, script, onAnswer }: TaskProps<ChoiceTask>) {
@@ -267,29 +266,35 @@ function ReplyVerdict({
   );
 }
 
-/** Each word of a said phrase, found in the heard text or not. Nothing comes back after it. */
-function SpokenVerdict({
+/**
+ * The judgement of a translation said aloud: whether it fits, the phrase of the lesson, then what was
+ * wrong. «Показать ответ» gives the phrase only. No word comes back after it.
+ */
+function TranslationVerdict({
   verdict,
   script,
+  shown,
 }: {
   verdict: AnswerVerdict;
   script: (text: string) => string;
+  /** The Learner pressed «Показать ответ». */
+  shown: boolean;
 }) {
   return (
     <Banner
       tone={verdict.correct ? "right" : "wrong"}
       className={noticeClass}
-      title={verdict.correct ? "Все слова услышаны" : "Не все слова услышаны"}
+      title={verdict.correct ? "Ответ подходит" : !shown && "Ответ не подходит"}
     >
-      <div className="flex flex-wrap gap-x-4 gap-y-1">
-        {verdict.spoken!.map(({ word, found }, i) => (
-          // A phrase can have a word twice.
-          <span key={i} className={cn("min-w-0 wrap-break-word", !found && "font-bold underline")}>
-            {found ? "✓" : "✗"} {script(word)}
-            <span className="sr-only">{found ? " — услышано" : " — не услышано"}</span>
-          </span>
-        ))}
+      <div>Фраза из урока</div>
+      <div>
+        <b>{script(verdict.rightAnswers[0]!.word)}</b>
       </div>
+      {verdict.explanation && (
+        <div className="mt-2">
+          <Notes lines={verdict.explanation} script={script} />
+        </div>
+      )}
     </Banner>
   );
 }
@@ -317,11 +322,11 @@ export function Verdict({
   const one = verdict.rightAnswers.length === 1;
   const { rule } = verdict;
   if (verdict.reason) return <Banner tone="hint" className={noticeClass} title={verdict.reason} />;
-  if (verdict.spoken) return <SpokenVerdict verdict={verdict} script={script} />;
-  if (verdict.sample !== undefined) {
-    const shown = Boolean(sent?.showAnswer);
+  const shown = Boolean(sent?.showAnswer);
+  if (task?.kind === "speak")
+    return <TranslationVerdict verdict={verdict} script={script} shown={shown} />;
+  if (verdict.sample !== undefined)
     return <ReplyVerdict verdict={verdict} script={script} shown={shown} known={known} />;
-  }
   if (verdict.correct)
     return (
       <Banner tone="right" className={noticeClass} title="Верно, запомнили">

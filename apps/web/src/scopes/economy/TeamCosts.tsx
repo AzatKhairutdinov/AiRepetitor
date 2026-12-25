@@ -43,6 +43,7 @@ const STEPS: Record<ModelStep, string> = {
   writeReplies: "вопросы собеседника",
   reviewReplies: "проверка вопросов собеседника",
   judgeReply: "проверка ответа собеседнику",
+  judgeTranslation: "проверка перевода вслух",
   describeWords: "описания слов для подсказок",
   reviewDescriptions: "проверка описаний слов",
   describePictures: "описания картинок",

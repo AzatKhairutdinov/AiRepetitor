@@ -1,9 +1,8 @@
-// The phrase of «Повторите вслух» and the check of what the app heard: which words of the phrase the
-// heard text has, in their order. Capitals and punctuation do not count, Latin and Cyrillic are one
-// script of Serbian, and a number in digits equals the same number in words. The heard text can have
-// more words. Nothing here judges how a word sounds.
+// The phrase of «Переведите вслух» and the check of code: whether the heard text is that phrase, with
+// all its words in their order and no other word. Capitals and punctuation do not count, Latin and
+// Cyrillic are one script of Serbian, and a number in digits equals the same number in words. Code
+// cannot see that another text means the same: the model judges it (judge.ts).
 import { cyrillicToLatin } from "@airepetitor/formats/serbian";
-import type { SpokenWord } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { numberWords } from "./numberWords.ts";
 import { type Word, plain, tokens } from "./tasks.ts";
 
@@ -13,9 +12,19 @@ const PHRASE_WORDS = 8;
 /** More words than a number up to 9999 takes in any of the languages. */
 const NUMBER_WORDS = 10;
 
-/** What the Learner says for a word: its short lesson example, else the word with its article. */
-export const phraseOf = ({ word, example }: Word): string =>
-  example && tokens(example).length <= PHRASE_WORDS ? example : word;
+/**
+ * What the Learner says about a word, and the Russian the screen shows for it: a short lesson example
+ * with its Russian, else the word with its article. `ofWord` says that it is the word.
+ */
+export function phraseOf({ word, translation, example, exampleTranslation }: Word): {
+  phrase: string;
+  russian: string;
+  ofWord: boolean;
+} {
+  return example && exampleTranslation && tokens(example).length <= PHRASE_WORDS
+    ? { phrase: example, russian: exampleTranslation, ofWord: false }
+    : { phrase: word, russian: translation, ofWord: true };
+}
 
 /** The number that these words write in digits: «25», «1.000» or «1 000». */
 function digits(words: readonly string[]): number | undefined {
@@ -39,56 +48,34 @@ function sameAs(language: string) {
   };
 }
 
-/**
- * Each word of the phrase, found in the heard text or missing. Of all ways to line the two up in
- * order, it takes one that finds the most words of the phrase.
- */
-export function spokenWords(phrase: string, heard: string, language: string): SpokenWord[] {
+/** Whether the heard text has every word of the phrase in order, and no other word. */
+export function saysPhrase(phrase: string, heard: string, language: string): boolean {
   const key = (word: string) => {
     const clean = plain(word, language);
     // Serbian comes out in Cyrillic; Latin is the one script both texts can be read in.
     return language === "sr" ? cyrillicToLatin(clean) : clean;
   };
   // A mark that stands alone, as before «?» in French, is no word.
-  const words = phrase
-    .split(/\s+/)
-    .map((word) => ({ word, key: key(word) }))
-    .filter((w) => w.key);
-  const said = heard.split(/\s+/).map(key).filter(Boolean);
-  const keys = words.map((w) => w.key);
+  const keys = (text: string) => text.split(/\s+/).map(key).filter(Boolean);
+  const [words, said] = [keys(phrase), keys(heard)];
   const same = sameAs(language);
 
-  // `best[i][j]`: the most words of the phrase from `i` that the heard words from `j` have, and the
-  // step that finds them: how many words of each side it takes.
-  const best = Array.from({ length: keys.length + 1 }, () =>
-    Array.from({ length: said.length + 1 }, () => ({ found: 0, take: 0, use: 0 })),
+  // `rest[i][j]`: the words of the phrase from `i` and the heard words from `j` say the same.
+  const rest = Array.from({ length: words.length + 1 }, () =>
+    Array.from({ length: said.length + 1 }, () => false),
   );
-  for (let i = keys.length - 1; i >= 0; i--) {
-    for (let j = said.length; j >= 0; j--) {
-      let step = { found: -1, take: 0, use: 0 };
-      for (let take = 1; take <= Math.min(NUMBER_WORDS, keys.length - i); take++) {
+  rest[words.length]![said.length] = true;
+  for (let i = words.length - 1; i >= 0; i--) {
+    for (let j = said.length - 1; j >= 0; j--) {
+      for (let take = 1; take <= Math.min(NUMBER_WORDS, words.length - i); take++) {
         for (let use = 1; use <= Math.min(NUMBER_WORDS, said.length - j); use++) {
           // Only one side of a number takes many words: the other has its digits or its hyphen.
           if (take > 2 && use > 2) break;
-          const found = take + best[i + take]![j + use]!.found;
-          if (found > step.found && same(keys.slice(i, i + take), said.slice(j, j + use)))
-            step = { found, take, use };
+          rest[i]![j] ||=
+            rest[i + take]![j + use]! && same(words.slice(i, i + take), said.slice(j, j + use));
         }
       }
-      const without = best[i + 1]![j]!.found;
-      if (without > step.found) step = { found: without, take: 1, use: 0 };
-      const later = j < said.length ? best[i]![j + 1]!.found : -1;
-      if (later > step.found) step = { found: later, take: 0, use: 1 };
-      best[i]![j] = step;
     }
   }
-
-  const found = words.map(() => false);
-  for (let i = 0, j = 0; i < keys.length;) {
-    const { take, use } = best[i]![j]!;
-    if (use > 0) found.fill(take > 0, i, i + take);
-    i += take;
-    j += use;
-  }
-  return words.map(({ word }, i) => ({ word, found: found[i]! }));
+  return rest[0]![0]!;
 }

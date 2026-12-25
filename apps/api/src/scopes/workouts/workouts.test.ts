@@ -48,6 +48,7 @@ import {
   TRAINER_NO_RULE_TASKS,
   TRAINER_NO_SPEECH,
   TRAINER_NO_SPEECH_MONEY,
+  TRAINER_WRONG_MEANING,
 } from "../../shared/reasons.ts";
 import { UNSORTED_TOPIC } from "../textbook/index.ts";
 import { sha256Hex, sourceHash } from "./rules.ts";
@@ -179,7 +180,7 @@ async function addLesson(
     await db().insert(textbookEntrySource).values({ entryId, materialId });
 }
 
-/** A recording of «Повторите вслух», as the browser sends it. */
+/** A recording of «Переведите вслух», as the browser sends it. */
 function recording(number: number, bytes = 1000) {
   const form = new FormData();
   form.set("number", String(number));
@@ -263,6 +264,28 @@ async function setProgress(
     .onConflictDoUpdate({ target: wordProgress.wordId, set: progress });
 }
 
+/** The ids of the words of the Profile, by the word without its article. */
+async function idsOf(profileId: string) {
+  const rows = await db()
+    .select({ id: dictionaryWord.id, word: dictionaryWord.word })
+    .from(dictionaryWord)
+    .where(eq(dictionaryWord.profileId, profileId));
+  return new Map(rows.map((r) => [r.word, r.id]));
+}
+
+const knownPath = (profileId: string, wordId: string) =>
+  `/profiles/${profileId}/dictionary/words/${wordId}/known`;
+
+/** Puts the mark «Знаю» on these words of the Profile, or removes it. */
+async function mark(call: Call, profileId: string, words: string[], known = true) {
+  const ids = await idsOf(profileId);
+  for (const word of words) {
+    const res = await call(knownPath(profileId, ids.get(word)!), { known }, "PUT");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ known });
+  }
+}
+
 const DAY = 86_400_000;
 /** The start of the day this many days from today, in UTC. */
 const inDays = (days: number) => new Date(Math.floor(Date.now() / DAY + days) * DAY);
@@ -270,7 +293,7 @@ const inDays = (days: number) => new Date(Math.floor(Date.now() / DAY + days) * 
 const bareIn = (task: WorkoutTask) => bareOf(RIGHT.get(wordsOf(task)[0]!)!);
 
 /**
- * The answer to a task: the right one, or a wrong one. For «Повторите вслух» it also sets what the
+ * The answer to a task: the right one, or a wrong one. For «Переведите вслух» it also sets what the
  * model hears.
  */
 function answerTo(task: WorkoutTask, activeSeconds: number, right = true): AnswerRequest {
@@ -280,7 +303,7 @@ function answerTo(task: WorkoutTask, activeSeconds: number, right = true): Answe
     return { ...base, pairs: right ? pairs : [...pairs.slice(1), pairs[0]!] };
   }
   if (task.kind === "speak") {
-    models.hears = right ? task.phrase : "nada";
+    models.hears = right ? headwordOf(task.text) : "nada";
     return { ...base, checkHeard: true };
   }
   if (task.kind === "letters") return { ...base, text: right ? bareOf(task.translation) : "x" };
@@ -297,8 +320,8 @@ function answerTo(task: WorkoutTask, activeSeconds: number, right = true): Answe
 /** The words a task asks about, with their articles. */
 function wordsOf(task: WorkoutTask): string[] {
   if (task.kind === "pairs") return task.words;
-  // These words have no examples, so the phrase to say is the word with its article.
-  if (task.kind === "speak") return [task.phrase];
+  // These words have no examples, so the Russian to say is the translation of the word.
+  if (task.kind === "speak") return [headwordOf(task.text)];
   if (task.kind === "choice" || task.kind === "trueFalse") return [task.word];
   if (task.kind === "letters" || task.kind === "write") return [headwordOf(task.translation)];
   throw new Error(`No ${task.kind} task here`);
@@ -908,6 +931,8 @@ const models = {
   sentences: (): object[] | Promise<object[]> => [],
   /** Whether the judge calls an answer right, by the request about it. */
   right: (_request: string) => false,
+  /** The line the judge writes about a wrong translation. */
+  mistake: undefined as string | undefined,
   /** The question the Tutor writes about a word. */
   question: (word: string): object => questionOf(word),
   /** What the speech model hears in a recording, and the status it answers with. */
@@ -969,14 +994,14 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   const [system, user] = body.messages.map((m) => m.content);
   const role = system!.startsWith("# Методист")
     ? "methodologist"
-    : /^# Репетитор: (проверка ответа|ответ собеседнику)/.test(system!)
+    : /^# Репетитор: (проверка ответа|ответ собеседнику|перевод вслух)/.test(system!)
       ? "judge"
       : "tutor";
   models.calls.push({ role, system: system!, user: user!, maxTokens: body.max_tokens });
   if (models.down) return new Response("unavailable", { status: 400 });
   const answer =
     role === "judge"
-      ? { right: models.right(user!) }
+      ? { right: models.right(user!), mistake: models.mistake }
       : role === "methodologist"
         ? reviewed(user!)
         : user!.startsWith("Слово:")
@@ -1034,6 +1059,7 @@ function resetModels() {
   models.passes = () => true;
   models.right = () => false;
   models.question = questionOf;
+  models.mistake = undefined;
   models.hears = "";
   models.speechStatus = 200;
   models.heard = [];
@@ -1711,12 +1737,7 @@ describe("new sentences for a word with no other task", () => {
       for (let i = 0; i < 12; i++) {
         const task = (await next(seconds))!;
         out.set(task.kind, "noHint" in task && task.noHint === true);
-        // A phrase to say has no answer to show.
-        await verdict(
-          task.kind === "speak"
-            ? answerTo(task, seconds)
-            : { number: task.number, activeSeconds: seconds, showAnswer: true },
-        );
+        await verdict({ number: task.number, activeSeconds: seconds, showAnswer: true });
       }
       return out;
     };
@@ -2012,7 +2033,7 @@ describe("«Ответьте собеседнику»", () => {
     for (const { title } of RULES) expect(writer.user).toContain(title);
   });
 
-  it("takes turns with «Повторите вслух», about another word each time", async () => {
+  it("takes turns with «Переведите вслух», about another word each time", async () => {
     const { profileId, s } = await replyLearner();
     models.right = () => true;
     const kinds = [];
@@ -2341,28 +2362,6 @@ describe("«Ответьте собеседнику»", () => {
 });
 
 describe("«Уже знаю»", () => {
-  /** The ids of the words of the Profile, by the word without its article. */
-  async function idsOf(profileId: string) {
-    const rows = await db()
-      .select({ id: dictionaryWord.id, word: dictionaryWord.word })
-      .from(dictionaryWord)
-      .where(eq(dictionaryWord.profileId, profileId));
-    return new Map(rows.map((r) => [r.word, r.id]));
-  }
-
-  const knownPath = (profileId: string, wordId: string) =>
-    `/profiles/${profileId}/dictionary/words/${wordId}/known`;
-
-  /** Puts the mark «Знаю» on these words of the Profile, or removes it. */
-  async function mark(call: Call, profileId: string, words: string[], known = true) {
-    const ids = await idsOf(profileId);
-    for (const word of words) {
-      const res = await call(knownPath(profileId, ids.get(word)!), { known }, "PUT");
-      expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ known });
-    }
-  }
-
   /** The words of «Словарь», each with its mark. */
   async function dictionaryOf(call: Call, profileId: string) {
     const res = await call(`/profiles/${profileId}/dictionary`);
@@ -2464,7 +2463,7 @@ describe("«Уже знаю»", () => {
   });
 });
 
-describe("«Повторите вслух»", () => {
+describe("«Переведите вслух»", () => {
   beforeEach(() => {
     resetModels();
     models.sentences = () => [];
@@ -2524,62 +2523,190 @@ describe("«Повторите вслух»", () => {
   const speechCalls = async (workoutId: string) =>
     (await callsOf(workoutId)).filter((c) => c.step === "recognizeSpeech");
 
-  it("shows a word with its article, or a lesson example of 8 words or fewer", async () => {
-    const manta = SPANISH[0]!;
-    const short = await speakLearner([{ ...manta, example: "La manta es muy roja." }]);
-    expect((await speakOf(short.s)).phrase).toBe("La manta es muy roja.");
-    const long = await speakLearner([
-      { ...manta, example: "La manta de mi abuela es muy roja y grande." },
-    ]);
-    expect((await speakOf(long.s)).phrase).toBe("la manta");
+  /** The lesson phrase of the word a task asks about, and its Russian, as a verdict gives them. */
+  const lesson = ({ text }: Speak) => [{ word: headwordOf(text), translation: text }];
+
+  /** Gives the examples their Russian, as «Учебник» keeps it. */
+  async function translate(profileId: string, examples: { target: string; translation: string }[]) {
+    const topicId = crypto.randomUUID();
+    await db()
+      .insert(textbookTopic)
+      .values({ id: topicId, profileId, section: "grammar", title: "Дом", position: 0 });
+    await db()
+      .insert(textbookEntry)
+      .values({
+        id: crypto.randomUUID(),
+        topicId,
+        title: "Прилагательные",
+        rule: "[]",
+        examples: JSON.stringify(examples),
+        position: 0,
+      });
+  }
+
+  const counted = async (call: Call, s: Session) =>
+    (await (await call(s.at)).json<WorkoutResult>()).tasks;
+
+  it("shows the Russian of a word, and no text in the learned language", async () => {
+    const { s } = await speakLearner();
+    const task = await speakOf(s);
+    const wordId = expect.any(String);
+    expect(task).toEqual({ kind: "speak", number: 6, text: task.text, wordId, noHint: true });
+    expect([...RIGHT.values()]).toContain(task.text);
   });
 
-  it("shows the heard text first, and replaces it on «Сказать ещё раз»", async () => {
+  it("asks a lesson example of 8 words or fewer by its Russian", async () => {
+    const example = "La manta es muy roja.";
+    const russian = "Одеяло очень красное.";
+    const { call, profileId, s } = await speakLearner([{ ...SPANISH[0]!, example }]);
+    await translate(profileId, [{ target: example, translation: russian }]);
+    const task = await speakOf(s);
+    const wordId = expect.any(String);
+    expect(task).toEqual({ kind: "speak", number: 6, text: russian, wordId, noHint: true });
+    await say(call, s, task, "La manta es muy roja");
+    expect(await s.verdict(check(task))).toEqual({
+      correct: true,
+      rightAnswers: [{ word: example, translation: russian }],
+    });
+    expect(judgeCalls()).toEqual([]);
+  });
+
+  it.each([
+    ["is longer than 8 words", "La manta de mi abuela es muy roja y grande.", true],
+    ["has no Russian", "La manta es muy roja.", false],
+  ])("asks the word when its example %s", async (_, example, translated) => {
+    const { profileId, s } = await speakLearner([{ ...SPANISH[0]!, example }]);
+    if (translated) await translate(profileId, [{ target: example, translation: "Одеяло." }]);
+    expect((await speakOf(s)).text).toBe("одеяло; плед");
+  });
+
+  it("asks no word marked «Знаю»", async () => {
+    const { call, profileId, s } = await speakLearner();
+    await mark(call, profileId, ["manta", "sábana", "edredón"]);
+    expect((await speakOf(s)).text).toBe("подушка");
+  });
+
+  it("shows the heard text first, and accepts the lesson phrase with no model call", async () => {
     const { call, profileId, s } = await speakLearner();
     const task = await speakOf(s);
     const before = await progressOf(profileId);
     expect(await say(call, s, task, "nada")).toEqual({ text: "nada" });
     expect(await answersAt(s.id, task.number)).toEqual([]);
-    const text = `${task.phrase.toUpperCase()}, sí.`;
+    // «Сказать ещё раз» replaces the text. Capitals and punctuation do not count.
+    const text = `¡${headwordOf(task.text).toUpperCase()}!`;
     expect(await say(call, s, task, ` ${text} `)).toEqual({ text });
     expect(models.heard).toEqual(["es", "es"]);
-    const [article, word] = task.phrase.split(" ");
-    expect(await s.verdict(check(task))).toEqual({
-      correct: true,
-      rightAnswers: [],
-      spoken: [
-        { word: article, found: true },
-        { word, found: true },
-      ],
-    });
+    expect(await s.verdict(check(task))).toEqual({ correct: true, rightAnswers: lesson(task) });
+    expect(judgeCalls()).toEqual([]);
     expect(await answersAt(s.id, task.number)).toMatchObject([
       { exercise: "speak", correct: true, wordId: null, entryId: null },
     ]);
     expect(await progressOf(profileId)).toEqual(before);
   });
 
-  it("marks a missing word, changes no level and counts the task in the result", async () => {
+  it("accepts another word of «Словарь» with the same translation by code", async () => {
+    const frazada = { word: "frazada", article: "la", translation: "плед" };
+    const { call, profileId, s } = await speakLearner([SPANISH[0]!, frazada]);
+    await mark(call, profileId, ["frazada"]);
+    const task = await speakOf(s);
+    await say(call, s, task, "La frazada.");
+    expect(await s.verdict(check(task))).toEqual({
+      correct: true,
+      rightAnswers: [{ word: "la manta", translation: "одеяло; плед" }],
+    });
+    expect(judgeCalls()).toEqual([]);
+  });
+
+  it("lets the model judge other words, and says what was wrong", async () => {
     const { call, profileId, s } = await speakLearner();
     const task = await speakOf(s);
     const before = await progressOf(profileId);
-    const counted = async () => (await (await call(s.at)).json<WorkoutResult>()).tasks;
-    const tasks = await counted();
-    const [article, word] = task.phrase.split(" ");
-    await say(call, s, task, article!);
+    const tasks = await counted(call, s);
+    models.mistake = "Это другое слово.";
+    await say(call, s, task, "no sé");
     expect(await s.verdict(check(task))).toEqual({
       correct: false,
-      rightAnswers: [],
-      spoken: [
-        { word: article, found: true },
-        { word, found: false },
-      ],
+      rightAnswers: lesson(task),
+      explanation: [{ text: "Это другое слово." }],
     });
+    const [asked] = judgeCalls();
+    expect(asked!.system).toContain("# Репетитор: перевод вслух");
+    for (const part of [task.text, headwordOf(task.text), '"no sé"'])
+      expect(asked!.user).toContain(part);
+    expect((await callsOf(s.id)).map((c) => c.step)).toContain("judgeTranslation");
     // Sent twice, it counts once.
     await s.verdict(check(task));
-    expect(await counted()).toBe(tasks + 1);
+    expect(judgeCalls()).toHaveLength(1);
+    expect(await counted(call, s)).toBe(tasks + 1);
     expect(await progressOf(profileId)).toEqual(before);
     // The mistake brings no word back at the end.
     expect((await s.next(0))!.number).toBe(task.number + 1);
+  });
+
+  it("takes the answer the model accepts, with no line about a mistake", async () => {
+    const { call, s } = await speakLearner();
+    const task = await speakOf(s);
+    models.right = () => true;
+    models.mistake = "Не тот артикль.";
+    await say(call, s, task, "una manta");
+    expect(await s.verdict(check(task))).toEqual({ correct: true, rightAnswers: lesson(task) });
+  });
+
+  it("has its own line for a wrong answer the model does not explain", async () => {
+    const { call, s } = await speakLearner();
+    const task = await speakOf(s);
+    await say(call, s, task, "nada");
+    expect(await s.verdict(check(task))).toMatchObject({
+      correct: false,
+      explanation: [{ text: TRAINER_WRONG_MEANING }],
+    });
+  });
+
+  it("counts nothing when the model cannot judge, and says why", async () => {
+    const { call, s } = await speakLearner();
+    const task = await speakOf(s);
+    const tasks = await counted(call, s);
+    models.down = true;
+    await say(call, s, task, "nada");
+    expect(await s.verdict(check(task))).toEqual({
+      correct: false,
+      rightAnswers: [],
+      reason: TRAINER_NO_JUDGEMENT,
+    });
+    expect(await answersAt(s.id, task.number)).toEqual([]);
+    expect(await counted(call, s)).toBe(tasks);
+  });
+
+  it("shows the lesson phrase on «Показать ответ», with no model call", async () => {
+    const { s } = await speakLearner();
+    const task = await speakOf(s);
+    expect(await s.verdict({ number: task.number, activeSeconds: 0, showAnswer: true })).toEqual({
+      correct: false,
+      rightAnswers: lesson(task),
+    });
+    expect(judgeCalls()).toEqual([]);
+  });
+
+  it("gives a word task when the session cannot pay for a judgement", async () => {
+    const { s } = await speakLearner();
+    await spend(s.id);
+    expect((await sixth(s)).kind).not.toBe("speak");
+  });
+
+  it("gives a new task for a stored one of «Повторите вслух», and counts nothing", async () => {
+    const { call, s } = await speakLearner();
+    const task = await speakOf(s);
+    const [row] = await db().select().from(workout).where(eq(workout.id, s.id));
+    const stored = JSON.parse(row!.task!) as { task: object };
+    stored.task = { kind: "speak", number: task.number, phrase: "la manta" };
+    await db()
+      .update(workout)
+      .set({ task: JSON.stringify(stored) })
+      .where(eq(workout.id, s.id));
+    const shown = { number: task.number, activeSeconds: 0, showAnswer: true };
+    expect((await call(`${s.at}/answer`, shown)).status).toBe(409);
+    expect((await s.next(0))!.number).toBe(task.number + 1);
+    expect(await answersAt(s.id, task.number)).toEqual([]);
   });
 
   it("counts nothing when the app hears nothing", async () => {
@@ -2595,7 +2722,7 @@ describe("«Повторите вслух»", () => {
   it("records the cost and the minutes of each recognition", async () => {
     const { call, s } = await speakLearner();
     const task = await speakOf(s);
-    await say(call, s, task, task.phrase);
+    await say(call, s, task, headwordOf(task.text));
     expect(await speechCalls(s.id)).toMatchObject([
       { model: "openai/whisper-large-v3-turbo", audioMinutes: 0.05, costMicroUsd: 10 },
     ]);
@@ -2608,34 +2735,25 @@ describe("«Повторите вслух»", () => {
     expect(await s.verdict(check(task))).toMatchObject({ correct: true });
   });
 
-  it("gives the stored description of the word as the hint", async () => {
+  it("gives the word with the same root and the article as the hint", async () => {
     const { call, profileId, s } = await speakLearner();
+    await linkWords(profileId);
     const task = await speakOf(s);
-    const [, bare] = task.phrase.split(" ");
-    const [word] = await db()
-      .select({ id: dictionaryWord.id })
-      .from(dictionaryWord)
-      .where(and(eq(dictionaryWord.profileId, profileId), eq(dictionaryWord.word, bare!)));
-    const description = { text: "Sirve para dormir.", translation: "Для сна." };
-    await db().delete(wordTask).where(eq(wordTask.wordId, word!.id));
-    await db()
-      .insert(wordTask)
-      .values({
-        id: crypto.randomUUID(),
-        wordId: word!.id,
-        kind: "description",
-        body: JSON.stringify(description),
-        sourceHash: "h",
-        playbookEdition: "e",
-      });
+    expect(task).not.toHaveProperty("noHint");
     // The hint keeps what the app heard.
-    await say(call, s, task, task.phrase);
+    await say(call, s, task, headwordOf(task.text));
     const shown = await call(`${s.at}/hint`, { number: task.number });
     expect((await shown.json<Hint>()).lines).toEqual([
-      { text: "", target: description.text, translation: description.translation },
+      { text: "От слова", target: "mantel" },
+      { text: "Артикль:", target: headwordOf(task.text).split(" ")[0] },
     ]);
     expect(await s.verdict(check(task))).toMatchObject({ correct: true });
     expect(await answersAt(s.id, task.number)).toMatchObject([{ hintUsed: true }]);
+  });
+
+  it("says that it has no hint when no word has the same root", async () => {
+    const { s } = await speakLearner();
+    expect(await speakOf(s)).toMatchObject({ noHint: true });
   });
 
   it("gives word tasks for it after «Сейчас не могу говорить», and keeps typed replies", async () => {

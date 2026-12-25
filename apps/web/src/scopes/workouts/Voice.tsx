@@ -1,4 +1,4 @@
-// The voice of a task, for «Повторите вслух» and «Ответьте собеседнику»: the Learner records, reads
+// The voice of a task, for «Переведите вслух» and «Ответьте собеседнику»: the Learner records, reads
 // what the app heard, and records again at no cost to the word. Without voice the session goes on in
 // text.
 import { Banner } from "@/components/kit/banner.tsx";

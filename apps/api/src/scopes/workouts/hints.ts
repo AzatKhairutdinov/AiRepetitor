@@ -1,8 +1,8 @@
 // The lines of «Подсказка» and of the explanation of a wrong answer. A rule task brings its own
 // lines. For a task about words code builds them from the data of «Словарь», the texts written ahead
 // about the word (wordHelp.ts) and its stored sentences, so no model is called. A hint does not give
-// the whole answer: for a word to build, to write or to put into a gap it names a word with the same
-// root, never the word or one almost like it. With no such word these tasks have no hint.
+// the whole answer: for a word to build, to write, to say or to put into a gap it names a word with
+// the same root, never the word or one almost like it. With no such word these tasks have no hint.
 import type { AnswerRequest, Note } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { partOf } from "./parts.ts";
 import {
@@ -46,8 +46,8 @@ function sameRoot({ language, word }: Link): Note {
 }
 
 /**
- * The lines for a word that the Learner builds or writes from its Russian: the word with the same
- * root, then the article and the preposition. With no such word there are none.
+ * The lines for a word that the Learner builds, writes or says from its Russian: the word with the
+ * same root, then the article and the preposition. With no such word there are none.
  */
 const toWrite = (word: Word, link?: Link): Note[] =>
   link ? [sameRoot(link), ...grammar(word)] : [];
@@ -124,10 +124,7 @@ function wordHint(
   sentences: readonly Sentence[],
   help: ReadonlyMap<string, WordHelp>,
 ): Note[] {
-  const { description, link } = help.get(word.id) ?? {};
-  // The phrase is on the screen already, so the hint says what the word means.
-  if (task.kind === "speak")
-    return [description ? described(description) : { text: `Перевод слова: ${word.translation}` }];
+  const { link } = help.get(word.id) ?? {};
   if (task.kind === "pairs") {
     // Any of the words can be the hard one, so the line does not name the word it describes.
     const [first] = wordIds.flatMap((id) => help.get(id)?.description ?? []);
@@ -138,7 +135,9 @@ function wordHint(
   // The word is on the screen, so its example can stand as it is.
   if (task.kind === "choice" || task.kind === "trueFalse" || task.kind === "picture")
     return word.example ? [inSentence(word.example)] : fromTopic(word);
-  if (task.kind === "letters" || task.kind === "write") return toWrite(word, link);
+  // A translation to say is on the screen in Russian: nothing that says its meaning again helps.
+  if (task.kind === "letters" || task.kind === "write" || task.kind === "speak")
+    return toWrite(word, link);
   // «Собери предложение» has no hint: each of its words is a part of the answer.
   return task.kind === "gap" && link ? [sameRoot(link)] : [];
 }
