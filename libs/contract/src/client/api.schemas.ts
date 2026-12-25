@@ -21,7 +21,8 @@ export interface AnswerRequest {
   isTrue?: boolean;
   /**
      * What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
-     * «Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение».
+     * «Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение», the reply
+     * of «Ответьте собеседнику».
      * @maxLength 1000
      */
   text?: string;
@@ -91,6 +92,7 @@ export interface AnswerVerdict {
      * counts: no mistake, no level, no date.
      */
   reason?: string;
+  sample?: TargetText;
   /** The rule of the task; absent for a task about words. */
   rule?: TaskRule;
   /** Why the answer is wrong. */
@@ -764,8 +766,8 @@ export interface LettersTask {
 
 /**
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
- * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is
- * recorded under one of these.
+ * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
+ * judgeAnswer, judgeReply). Every call is recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -794,6 +796,9 @@ export const ModelStep = {
   writeSentences: 'writeSentences',
   reviewSentences: 'reviewSentences',
   judgeAnswer: 'judgeAnswer',
+  writeReplies: 'writeReplies',
+  reviewReplies: 'reviewReplies',
+  judgeReply: 'judgeReply',
   describeWords: 'describeWords',
   reviewDescriptions: 'reviewDescriptions',
   describePictures: 'describePictures',
@@ -1061,7 +1066,23 @@ export interface SortTask {
   words: TargetText[];
 }
 
-export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | PictureTask | LettersTask | GapTask | SentenceTask | WriteTask | FormTask | SortTask | FindErrorTask | ChangeTask;
+export type ReplyTaskKind = typeof ReplyTaskKind[keyof typeof ReplyTaskKind];
+
+
+export const ReplyTaskKind = {
+  reply: 'reply',
+} as const;
+
+/**
+ * «Ответьте собеседнику»: a short question; the Learner writes a reply.
+ */
+export interface ReplyTask {
+  kind: ReplyTaskKind;
+  number: number;
+  question: TargetText;
+}
+
+export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | PictureTask | LettersTask | GapTask | SentenceTask | WriteTask | FormTask | SortTask | FindErrorTask | ChangeTask | ReplyTask;
 
 export interface NextTask {
   /** The task to do now; absent when the session has ended. */

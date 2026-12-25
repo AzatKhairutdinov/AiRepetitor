@@ -333,6 +333,15 @@ model ChangeTask {
   change: string;
 }
 
+/** «Ответьте собеседнику»: a short question; the Learner writes a reply. */
+model ReplyTask {
+  kind: "reply";
+  number: int32;
+
+  // The question in the learned language.
+  question: TargetText;
+}
+
 union WorkoutTask {
   ChoiceTask,
   PairsTask,
@@ -346,6 +355,7 @@ union WorkoutTask {
   SortTask,
   FindErrorTask,
   ChangeTask,
+  ReplyTask,
 }
 
 model NextTaskRequest {
@@ -384,7 +394,8 @@ model AnswerRequest {
 
   /**
    * What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
-   * «Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение».
+   * «Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение», the reply
+   * of «Ответьте собеседнику».
    */
   @maxLength(1000)
   text?: string;
@@ -458,6 +469,9 @@ model AnswerVerdict {
    * counts: no mistake, no level, no date.
    */
   reason?: string;
+
+  // «Ответьте собеседнику»: one reply that fits the question, shown after the judgement.
+  sample?: TargetText;
 
   /** The rule of the task; absent for a task about words. */
   rule?: TaskRule;
@@ -1586,8 +1600,8 @@ op teamGetTextbookEdit(@path materialId: string): TextbookEdit | UnauthorizedErr
 
 /**
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
- * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is
- * recorded under one of these.
+ * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
+ * judgeAnswer, judgeReply). Every call is recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -1613,6 +1627,9 @@ union ModelStep {
   "writeSentences",
   "reviewSentences",
   "judgeAnswer",
+  "writeReplies",
+  "reviewReplies",
+  "judgeReply",
   "describeWords",
   "reviewDescriptions",
   "describePictures",

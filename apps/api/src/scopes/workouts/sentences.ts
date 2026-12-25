@@ -41,8 +41,8 @@ export interface Lacking {
   known: readonly Sentence[];
 }
 
-/** What a sentence is written from. A word that changes gets new ones. */
-const sourceHash = ({ bare, article, preposition, translation }: Word, language: string) =>
+/** What a sentence or a question about a word is written from. A word that changes gets new ones. */
+export const wordHash = ({ bare, article, preposition, translation }: Word, language: string) =>
   sha256Hex([language, bare, article ?? null, preposition ?? null, translation]);
 
 /** The stored sentences that fit what the word says now and the current instructions. */
@@ -59,7 +59,7 @@ export async function storedSentences(
       and(
         eq(wordTask.wordId, word.id),
         eq(wordTask.kind, SENTENCE_KIND),
-        eq(wordTask.sourceHash, await sourceHash(word, language)),
+        eq(wordTask.sourceHash, await wordHash(word, language)),
         eq(wordTask.playbookEdition, await currentEdition(env)),
       ),
     )
@@ -85,7 +85,7 @@ function passesCodeChecks(
   );
 }
 
-const wordBlock = ({ word, translation }: Word) => `Слово: ${word}\nПеревод: ${translation}`;
+export const wordBlock = ({ word, translation }: Word) => `Слово: ${word}\nПеревод: ${translation}`;
 
 const sentenceText = ({ sentence, translation }: Sentence, number: number) =>
   `## Предложение ${number}\n${sentence}\nПеревод: ${translation}`;
@@ -132,7 +132,7 @@ async function writeFor(
     name,
     `${wordBlock(word)}\n\n${candidates.map((s, i) => sentenceText(s, i + 1)).join("\n\n")}`,
   );
-  const hash = await sourceHash(word, language);
+  const hash = await wordHash(word, language);
   const rows = await Promise.all(
     candidates
       .filter((_, i) => passed.has(i + 1))

@@ -1,6 +1,6 @@
 // One task of a session and the check of its answer. «Выбор перевода», «Найди пары», «Верно или нет»
-// and «Выберите картинку» are here, the tasks where the Learner builds or writes the word are in
-// BuildTasks.tsx and the tasks about rules are in RuleTasks.tsx.
+// and «Выберите картинку» are here, the tasks where the Learner builds or writes the word and
+// «Ответьте собеседнику» are in BuildTasks.tsx and the tasks about rules are in RuleTasks.tsx.
 import { useState } from "react";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
@@ -14,10 +14,19 @@ import type {
   TrueFalseTask,
   WorkoutTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { Gap, Letters, Sentence, Write } from "./BuildTasks.tsx";
+import { Gap, Letters, Reply, Sentence, Write } from "./BuildTasks.tsx";
 import { type Pairing, type Side, tapPair } from "./pairs.ts";
 import { Change, Corrected, FindError, Form, Sort } from "./RuleTasks.tsx";
-import { Actions, noticeClass, Notes, Option, Stage, type TaskProps, whenBack } from "./task.tsx";
+import {
+  Actions,
+  type Answer,
+  noticeClass,
+  Notes,
+  Option,
+  Stage,
+  type TaskProps,
+  whenBack,
+} from "./task.tsx";
 
 const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
   choice: "Выберите перевод",
@@ -32,6 +41,7 @@ const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
   sort: "Разложите по группам",
   error: "Нажмите на слово с ошибкой",
   change: "Измените предложение",
+  reply: "Ответьте собеседнику",
 };
 
 function Choice({ task, sent, verdict, script, onAnswer }: TaskProps<ChoiceTask>) {
@@ -194,10 +204,44 @@ export function TaskView(props: TaskProps) {
       {task.kind === "sort" && <Sort {...props} task={task} />}
       {task.kind === "error" && <FindError {...props} task={task} />}
       {task.kind === "change" && <Change {...props} task={task} />}
+      {task.kind === "reply" && <Reply {...props} task={task} />}
       {/* The other tasks put these rows beside their «Проверить». */}
       {["choice", "trueFalse", "pairs", "picture", "gap", "sort", "error"].includes(task.kind) &&
         !props.sent && <Actions hint={props.hint} help={props.help} />}
     </>
+  );
+}
+
+/**
+ * The judgement of a reply: whether it fits the question, then one reply that does. «Показать ответ»
+ * gives the sample reply only, as there was no reply to judge.
+ */
+function ReplyVerdict({
+  verdict,
+  script,
+  shown,
+}: {
+  verdict: AnswerVerdict;
+  script: (text: string) => string;
+  /** The Learner pressed «Показать ответ». */
+  shown: boolean;
+}) {
+  return (
+    <Banner
+      tone={verdict.correct ? "right" : "wrong"}
+      className={noticeClass}
+      title={verdict.correct ? "Ответ подходит" : !shown && "Ответ не подходит"}
+    >
+      <div>Образец ответа</div>
+      <div>
+        <b>{script(verdict.sample!)}</b>
+      </div>
+      <div className="mt-2">
+        {verdict.correct
+          ? verdict.days !== undefined && `Слово вернётся ${whenBack(verdict.days)}.`
+          : `Слово вернётся${verdict.again ? " в конце тренировки и завтра." : " завтра."}`}
+      </div>
+    </Banner>
   );
 }
 
@@ -209,15 +253,20 @@ export function Verdict({
   verdict,
   script,
   task,
+  sent,
 }: {
   verdict: AnswerVerdict;
   script: (text: string) => string;
   /** The task of the verdict: «Найди ошибку» marks the corrected letters of its sentence. */
   task?: WorkoutTask;
+  /** The answer of the verdict. */
+  sent?: Answer;
 }) {
   const one = verdict.rightAnswers.length === 1;
   const { rule } = verdict;
   if (verdict.reason) return <Banner tone="hint" className={noticeClass} title={verdict.reason} />;
+  if (verdict.sample !== undefined)
+    return <ReplyVerdict verdict={verdict} script={script} shown={Boolean(sent?.showAnswer)} />;
   if (verdict.correct)
     return (
       <Banner tone="right" className={noticeClass} title="Верно, запомнили">

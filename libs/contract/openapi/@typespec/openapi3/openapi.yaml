@@ -1272,7 +1272,8 @@ components:
           maxLength: 1000
           description: |-
             What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
-            «Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение».
+            «Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение», the reply
+            of «Ответьте собеседнику».
         groups:
           type: array
           items:
@@ -1319,6 +1320,8 @@ components:
           description: |-
             Why nothing checked the answer: the AI model did not answer. Then `correct` is false, and nothing
             counts: no mistake, no level, no date.
+        sample:
+          $ref: '#/components/schemas/TargetText'
         rule:
           allOf:
             - $ref: '#/components/schemas/TaskRule'
@@ -2195,6 +2198,9 @@ components:
         - writeSentences
         - reviewSentences
         - judgeAnswer
+        - writeReplies
+        - reviewReplies
+        - judgeReply
         - describeWords
         - reviewDescriptions
         - describePictures
@@ -2202,8 +2208,8 @@ components:
         - checkPicture
       description: |-
         Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
-        (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, judgeAnswer). Every call is
-        recorded under one of these.
+        (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
+        judgeAnswer, judgeReply). Every call is recorded under one of these.
         split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
         before #58 carry them, and the Team costs page still shows those.
     ModelUsage:
@@ -2466,6 +2472,23 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Profile'
+    ReplyTask:
+      type: object
+      required:
+        - kind
+        - number
+        - question
+      properties:
+        kind:
+          type: string
+          enum:
+            - reply
+        number:
+          type: integer
+          format: int32
+        question:
+          $ref: '#/components/schemas/TargetText'
+      description: '«Ответьте собеседнику»: a short question; the Learner writes a reply.'
     ReturningWord:
       type: object
       required:
@@ -3600,6 +3623,7 @@ components:
         - $ref: '#/components/schemas/SortTask'
         - $ref: '#/components/schemas/FindErrorTask'
         - $ref: '#/components/schemas/ChangeTask'
+        - $ref: '#/components/schemas/ReplyTask'
     WriteLink:
       type: object
       required:

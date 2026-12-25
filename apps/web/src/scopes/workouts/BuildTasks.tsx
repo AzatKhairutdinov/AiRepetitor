@@ -1,6 +1,6 @@
 // The tasks where the Learner builds or writes the word: «Слово из букв», «Пропуск в предложении»,
-// «Собери предложение» and «Напиши слово». «Впиши форму» and «Измени предложение» of RuleTasks.tsx use
-// the same field.
+// «Собери предложение» and «Напиши слово»; and «Ответьте собеседнику», where the Learner writes a
+// reply. «Впиши форму» and «Измени предложение» of RuleTasks.tsx use the same field.
 import { useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
@@ -8,6 +8,7 @@ import { Text } from "@/components/ui/text.tsx";
 import type {
   GapTask,
   LettersTask,
+  ReplyTask,
   SentenceTask,
   WriteTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
@@ -209,6 +210,16 @@ export function Typed({
         </Actions>
       )}
     </form>
+  );
+}
+
+export function Reply({ task, script, ...props }: TaskProps<ReplyTask>) {
+  return (
+    <Typed {...props}>
+      <Text variant="question" className="text-center wrap-break-word">
+        {script(task.question)}
+      </Text>
+    </Typed>
   );
 }
 

@@ -42,6 +42,9 @@ const STEP_ROLE: Readonly<Record<ModelStep, ModelRole>> = {
   writeSentences: "tutor",
   reviewSentences: "methodologist",
   judgeAnswer: "tutor",
+  writeReplies: "tutor",
+  reviewReplies: "methodologist",
+  judgeReply: "tutor",
   describeWords: "tutor",
   reviewDescriptions: "methodologist",
   describePictures: "tutor",
@@ -159,7 +162,8 @@ const spentBy = (workoutId: string) =>
 
 /** The part of the session's limit that calls of this step can take. */
 const limitOf = (step: ModelStep) =>
-  SESSION_LIMIT_MICRO_USD - (step === "judgeAnswer" ? 0 : JUDGEMENT_ROOM_MICRO_USD);
+  SESSION_LIMIT_MICRO_USD -
+  (step === "judgeAnswer" || step === "judgeReply" ? 0 : JUDGEMENT_ROOM_MICRO_USD);
 
 /** What the limit of the session still pays for calls of this step, in millionths of a dollar. */
 export async function sessionMoneyLeft(

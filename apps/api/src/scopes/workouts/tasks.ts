@@ -8,8 +8,11 @@ import type { WorkoutTask } from "../../../../../libs/contract/src/server/api.sc
 
 export type Exercise = WorkoutTask["kind"];
 
-/** An exercise about words. The other ones are about a rule of «Учебник». */
-type WordExercise = Exclude<Exercise, "form" | "sort" | "error" | "change">;
+/**
+ * An exercise about words that code makes from them. «Ответьте собеседнику» is made from a written
+ * question (replies.ts), and the other ones are about a rule of «Учебник».
+ */
+type WordExercise = Exclude<Exercise, "reply" | "form" | "sort" | "error" | "change">;
 
 /** How well the Learner knows a word: recognises it, builds it from parts or writes it. */
 export type Level = "recognise" | "build" | "write";
@@ -64,6 +67,8 @@ export interface BuiltTask {
   levels: Level[];
   /** «Выберите картинку»: the pictures of the task in its order, each with the word it shows. */
   pictures?: { id: string; wordId: string; fileKey: string }[];
+  /** «Ответьте собеседнику»: the Russian of the question and a reply that fits it. */
+  reply?: { translation: string; sample: string };
   /** The rule a rule task asks about; a task about words has none. */
   rule?: {
     entryId: string;

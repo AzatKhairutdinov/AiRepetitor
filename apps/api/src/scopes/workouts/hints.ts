@@ -89,7 +89,8 @@ const NO_HINT: Note = { text: "Для этого задания подсказк
 
 /**
  * The hint of a task. `words` are the words of the Dictionary, `sentences` the stored ones of the
- * first word of the task, `help` what is written ahead about the words of the task.
+ * first word of the task, `help` what is written ahead about the words of the task. The hint of a
+ * reply task is its question in Russian.
  */
 export function hint(
   built: BuiltTask,
@@ -98,8 +99,9 @@ export function hint(
   sentences: readonly Sentence[],
   help: ReadonlyMap<string, WordHelp>,
 ): Note[] {
-  const { wordIds, rule } = built;
+  const { wordIds, rule, reply } = built;
   if (rule) return [{ text: rule.hint }];
+  if (reply) return [{ text: reply.translation }];
   const word = words.find((w) => w.id === wordIds[0]);
   // A deleted Material can take the word away while its task is on the screen.
   if (!word) return [NO_HINT];

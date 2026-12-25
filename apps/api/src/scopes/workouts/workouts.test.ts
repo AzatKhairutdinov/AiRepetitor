@@ -1,6 +1,6 @@
 // The HTTP API of «Тренажёр» with a real D1: the test runs inside workerd (apps/api/vitest.config.ts).
-// The models that write and check the rule tasks and the new sentences, and that judge written
-// answers, are faked.
+// The models that write and check the rule tasks, the new sentences and the questions, and that
+// judge written answers and replies, are faked.
 import { env as workerEnv } from "cloudflare:workers";
 import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
@@ -867,7 +867,23 @@ const models = {
   sentences: (): object[] | Promise<object[]> => [],
   /** Whether the judge calls an answer right, by the request about it. */
   right: (_request: string) => false,
+  /** The question the Tutor writes about a word. */
+  question: (word: string): object => questionOf(word),
 };
+
+/** A question of «Ответьте собеседнику» about a word, with its article. */
+const questionOf = (word: string) => ({
+  question: `¿Dónde está ${word}?`,
+  translation: "Где это?",
+  sample: "Está en la cama.",
+});
+
+const questions = (request: string) => ({
+  questions: [...request.matchAll(/## Слово (\d+)\nСлово: (.+)/g)].map(([, number, word]) => ({
+    number: Number(number),
+    ...models.question(word!),
+  })),
+});
 
 function written(request: string) {
   const out = {
@@ -887,7 +903,7 @@ function written(request: string) {
 
 const reviewed = (request: string) => ({
   checks: request
-    .split(/(?=## (?:Задание|Предложение) )/)
+    .split(/(?=## (?:Задание|Предложение|Вопрос) )/)
     .slice(1)
     .map((task, i) => ({ number: i + 1, ok: models.passes(task), problem: "" })),
 });
@@ -902,7 +918,7 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   const [system, user] = body.messages.map((m) => m.content);
   const role = system!.startsWith("# Методист")
     ? "methodologist"
-    : system!.startsWith("# Репетитор: проверка ответа")
+    : /^# Репетитор: (проверка ответа|ответ собеседнику)/.test(system!)
       ? "judge"
       : "tutor";
   models.calls.push({ role, system: system!, user: user!, maxTokens: body.max_tokens });
@@ -914,7 +930,9 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
         ? reviewed(user!)
         : user!.startsWith("Слово:")
           ? { sentences: await models.sentences() }
-          : written(user!);
+          : user!.startsWith("Вопросы собеседника.")
+            ? questions(user!)
+            : written(user!);
   return Response.json({
     choices: [{ message: { content: JSON.stringify(answer) } }],
     usage: { prompt_tokens: 1000, completion_tokens: 500 },
@@ -964,6 +982,7 @@ function resetModels() {
   models.write = (title) => WRITINGS[title]!;
   models.passes = () => true;
   models.right = () => false;
+  models.question = questionOf;
 }
 
 /** The calls to the judge of written answers. */
@@ -990,7 +1009,9 @@ describe("«Потренировать правило»", () => {
     // The first word task came before any call of a model.
     expect(models.calls).toEqual([]);
     expect(await first.prepare()).toEqual({});
-    expect(models.calls.map((c) => c.role)).toEqual(["tutor", "methodologist"]);
+    // Rule tasks first, then the questions of «Ответьте собеседнику».
+    const bothSteps = ["tutor", "methodologist", "tutor", "methodologist"];
+    expect(models.calls.map((c) => c.role)).toEqual(bothSteps);
     expect(models.calls[0]!.system).toContain("# Репетитор: задания по правилам");
     expect((await tasksOf(learner.ids)).map((t) => t.kind).sort()).toEqual([
       "error",
@@ -1001,16 +1022,19 @@ describe("«Потренировать правило»", () => {
     ]);
     const calls = await callsOf(first.id);
     expect(calls.map((c) => [c.step, c.costMicroUsd]).sort()).toEqual([
+      ["reviewReplies", 1920],
       ["reviewRuleTasks", 1920],
+      ["writeReplies", 500],
       ["writeRuleTasks", 500],
     ]);
     // Even a whole answer of each call stays within $0.035.
     expect(models.calls[1]!.maxTokens * 3.2).toBeLessThan(35_000);
 
-    // The two rules store 5 tasks, and 4 rule minutes need 12: the next session asks again.
+    // The two rules store 5 tasks, and 4 rule minutes need 12: the next session asks again. The
+    // stored questions serve it.
     const second = await newSession(learner);
     expect(await second.prepare()).toEqual({});
-    expect(models.calls).toHaveLength(4);
+    expect(models.calls).toHaveLength(6);
     // Five minutes are the word steps.
     expect(RULE_KINDS).toContain((await second.next(5 * 60))!.kind);
     const third = await newSession(learner);
@@ -1057,7 +1081,12 @@ describe("«Потренировать правило»", () => {
       const learner = await ruleLearner({ rules: titled(...SEVEN) });
       await (await newSession(learner, minutes)).prepare();
       expect(new Set(rulesAsked()).size).toBe(count);
-      expect(models.calls.map((c) => c.role)).toEqual(["tutor", "methodologist"]);
+      expect(models.calls.map((c) => c.role)).toEqual([
+        "tutor",
+        "methodologist",
+        "tutor",
+        "methodologist",
+      ]);
     },
   );
 
@@ -1161,7 +1190,8 @@ describe("«Потренировать правило»", () => {
     const learner = await ruleLearner();
     const s = await newSession(learner);
     expect(await s.prepare()).toEqual({});
-    expect(models.calls.map((c) => c.role)).toEqual(["tutor"]);
+    // No rule task to review; then the questions.
+    expect(models.calls.map((c) => c.role)).toEqual(["tutor", "tutor", "methodologist"]);
     const task = (await s.next(8 * 60))!;
     expect(RULE_KINDS).not.toContain(task.kind);
   });
@@ -1802,5 +1832,278 @@ describe("«Выберите картинку»", () => {
 
     const task = (await without(s, 600))!;
     expect(wordsOf(task)).toEqual([s.task.word]);
+  });
+});
+
+// --- «Ответьте собеседнику» ----------------------------------------------------------------------
+
+describe("«Ответьте собеседнику»", () => {
+  beforeEach(() => {
+    resetModels();
+    models.sentences = () => [];
+  });
+
+  type Session = Awaited<ReturnType<typeof newSession>>;
+
+  /** A Learner with words whose session has its questions. */
+  async function replyLearner(words: Parameters<typeof addWords>[1] = SPANISH) {
+    const first = await session(words);
+    const s = await newSession(first);
+    await s.prepare();
+    models.calls = [];
+    return { call: first.call, profileId: first.profileId, s };
+  }
+
+  /** Answers two word tasks; the third task is returned as it comes. */
+  async function third(s: Session, answer = (task: WorkoutTask) => answerTo(task, 0)) {
+    for (let i = 0; i < 2; i++) await s.verdict(answer((await s.next(0))!));
+    return (await s.next(0))!;
+  }
+
+  async function replyOf(s: Session, answer?: (task: WorkoutTask) => AnswerRequest) {
+    const task = await third(s, answer);
+    if (task.kind !== "reply") throw new Error(`Got ${task.kind}`);
+    return task;
+  }
+
+  /** The word of the Dictionary a question was written about. */
+  const askedAbout = (question: string) => SPANISH.find((w) => question.includes(w.word))!;
+
+  const reply = (task: { number: number }, text = "Sí, claro.") => ({
+    number: task.number,
+    activeSeconds: 0,
+    text,
+  });
+
+  const answersAt = async (workoutId: string, taskNo: number) =>
+    db()
+      .select()
+      .from(workoutAnswer)
+      .where(and(eq(workoutAnswer.workoutId, workoutId), eq(workoutAnswer.taskNo, taskNo)));
+
+  const questionsOf = async (profileId: string) =>
+    (await storedFor(profileId)) as unknown as ReturnType<typeof questionOf>[];
+
+  it("writes and reviews a question for each word as the session starts", async () => {
+    const first = await session();
+    const s = await newSession(first);
+    await s.prepare();
+    expect(models.calls.map((c) => c.role)).toEqual(["tutor", "methodologist"]);
+    const [writer, checker] = models.calls;
+    expect(writer!.system).toContain("## Вопросы собеседника");
+    expect(writer!.user.match(/## Слово/g)).toHaveLength(4);
+    expect(checker!.user.match(/## Вопрос \d/g)).toHaveLength(4);
+    // Even a whole answer of the review stays within $0.035.
+    expect(checker!.maxTokens * 3.2).toBeLessThan(35_000);
+    expect(await questionsOf(first.profileId)).toHaveLength(4);
+
+    // The stored questions serve the next session, until a word changes.
+    models.calls = [];
+    await (await newSession(first)).prepare();
+    expect(models.calls).toEqual([]);
+    await db()
+      .update(dictionaryWord)
+      .set({ translation: "плед" })
+      .where(and(eq(dictionaryWord.profileId, first.profileId), eq(dictionaryWord.word, "manta")));
+    await (await newSession(first)).prepare();
+    expect(models.calls[0]!.user.match(/## Слово/g)).toHaveLength(1);
+    expect(models.calls[0]!.user).toContain("la manta");
+  });
+
+  it("writes the questions with the rules of the session", async () => {
+    const learner = await ruleLearner();
+    await (await newSession(learner)).prepare();
+    const writer = models.calls.find((c) => c.user.startsWith("Вопросы собеседника."))!;
+    for (const { title } of RULES) expect(writer.user).toContain(title);
+  });
+
+  it("gives it as every third task, about another word each time", async () => {
+    const { s } = await replyLearner();
+    models.right = () => true;
+    const kinds = [];
+    const words = [];
+    for (let i = 0; i < 6; i++) {
+      const task = (await s.next(0))!;
+      kinds.push(task.kind === "reply");
+      if (task.kind === "reply") {
+        expect(task).toEqual({ kind: "reply", number: i + 1, question: task.question });
+        words.push(askedAbout(task.question).word);
+        await s.verdict(reply(task));
+      } else await s.verdict(answerTo(task, 0));
+    }
+    expect(kinds).toEqual([false, false, true, false, false, true]);
+    expect(new Set(words).size).toBe(2);
+  });
+
+  it("gives none in the rule part", async () => {
+    const learner = await ruleLearner();
+    const s = await newSession(learner);
+    await s.prepare();
+    for (let i = 0; i < 2; i++) await s.verdict(answerTo((await s.next(0))!, 0));
+    expect(RULE_KINDS).toContain((await s.next(5 * 60))!.kind);
+  });
+
+  it("gives none in the closing repeat round", async () => {
+    const { s } = await replyLearner();
+    for (let i = 0; i < 2; i++) await s.verdict(answerTo((await s.next(0))!, 0, false));
+    expect((await s.next(540))!.kind).not.toBe("reply");
+  });
+
+  it("gives none to a Learner without words", async () => {
+    const learner = await ruleLearner({ words: false });
+    const s = await newSession(learner);
+    await s.prepare();
+    expect(models.calls.filter((c) => c.user.startsWith("Вопросы"))).toEqual([]);
+    for (let i = 0; i < 3; i++) {
+      const task = (await s.next(0))!;
+      expect(RULE_KINDS).toContain(task.kind);
+      await s.verdict(ruleAnswer(task, 0));
+    }
+  });
+
+  it("shows no question that fails a code check or the review", async () => {
+    const good = questionOf("la almohada");
+    const written: Record<string, object> = {
+      // No question mark.
+      "la manta": { ...questionOf("la manta"), question: "La manta." },
+      // Without the word.
+      "la sábana": questionOf("la cama"),
+      // Not Russian.
+      "el edredón": { ...questionOf("el edredón"), translation: "Where is it?" },
+      "la almohada": good,
+    };
+    models.question = (word) => written[word]!;
+    models.passes = () => false;
+    const first = await session();
+    const s = await newSession(first);
+    await s.prepare();
+    expect(models.calls[1]!.user.match(/## Вопрос \d/g)).toHaveLength(1);
+    expect(models.calls[1]!.user).toContain(good.question);
+    expect(await questionsOf(first.profileId)).toEqual([]);
+    // No question is ready: the third task is a word task.
+    expect((await third(s)).kind).not.toBe("reply");
+  });
+
+  it("gives a word task when the money cannot pay for the check of a reply", async () => {
+    const { s } = await replyLearner();
+    await spend(s.id);
+    expect((await third(s)).kind).not.toBe("reply");
+  });
+
+  it("keeps the money of a judgement for the reply", async () => {
+    const { s } = await replyLearner();
+    models.right = () => true;
+    // The questions cost 2420: the session has spent all it gives to other calls.
+    await db().insert(workoutModelCall).values({
+      id: crypto.randomUUID(),
+      workoutId: s.id,
+      role: "tutor",
+      step: "writeRuleTasks",
+      model: "deepseek-ai/DeepSeek-V4.1-Flash",
+      costMicroUsd: 29_580,
+    });
+    expect(await s.verdict(reply(await replyOf(s)))).toMatchObject({ correct: true });
+  });
+
+  it("counts a right answer for a reply that fits, also without the word", async () => {
+    const { profileId, s } = await replyLearner();
+    const task = await replyOf(s);
+    const word = askedAbout(task.question);
+    const before = (await progressOf(profileId)).get(word.word)?.level ?? "recognise";
+    models.right = () => true;
+    const verdict = await s.verdict(reply(task));
+    expect(verdict).toMatchObject({
+      correct: true,
+      rightAnswers: [{ word: `${word.article} ${word.word}`, translation: word.translation }],
+      sample: "Está en la cama.",
+    });
+    const [judge] = judgeCalls();
+    // Spelling and grammar do not fail a reply: the judge looks at the meaning only.
+    expect(judge!.system).toContain("Оценивайте только смысл.");
+    for (const part of [task.question, "Está en la cama.", "Sí, claro."])
+      expect(judge!.user).toContain(part);
+    expect((await callsOf(s.id)).map((c) => c.step)).toContain("judgeReply");
+    expect(await answersAt(s.id, task.number)).toMatchObject([
+      { exercise: "reply", correct: true, reachedWriting: false },
+    ]);
+    expect((await progressOf(profileId)).get(word.word)!.level).not.toBe(before);
+  });
+
+  it("does not count a word as written for a reply", async () => {
+    const { profileId, call, s } = await replyLearner();
+    for (const w of SPANISH) await setProgress(profileId, w.word, { level: "build" });
+    models.right = () => true;
+    const task = await replyOf(s, (t) => ({ ...answerTo(t, 0), showAnswer: true }));
+    expect((await s.verdict(reply(task))).correct).toBe(true);
+    expect((await progressOf(profileId)).get(askedAbout(task.question).word)!.level).toBe("write");
+    expect((await (await call(s.at)).json<WorkoutResult>()).written).toBe(0);
+  });
+
+  it("counts a mistake for a reply that does not fit, and gives the word again", async () => {
+    const { profileId, s } = await replyLearner();
+    const task = await replyOf(s);
+    const word = askedAbout(task.question);
+    const verdict = await s.verdict(reply(task));
+    expect(verdict).toMatchObject({ correct: false, again: true, sample: "Está en la cama." });
+    expect(verdict.explanation).toBeUndefined();
+    expect((await progressOf(profileId)).get(word.word)).toMatchObject({ mistakes: 1 });
+
+    const repeat = (await s.next(540))!;
+    expect(repeat.kind).not.toBe("reply");
+    expect(wordsOf(repeat)).toEqual([`${word.article} ${word.word}`]);
+  });
+
+  it("shows the sample reply without a model when the Learner asks for the answer", async () => {
+    const { s } = await replyLearner();
+    const task = await replyOf(s);
+    const shown = await s.verdict({ number: task.number, activeSeconds: 0, showAnswer: true });
+    expect(shown).toMatchObject({ correct: false, sample: "Está en la cama." });
+    expect(judgeCalls()).toEqual([]);
+  });
+
+  it("gives the question in Russian as the hint, and then does not raise the word", async () => {
+    const { call, profileId, s } = await replyLearner();
+    const task = await replyOf(s);
+    const word = askedAbout(task.question).word;
+    const level = (await progressOf(profileId)).get(word)?.level ?? "recognise";
+    const shown = await call(`${s.at}/hint`, { number: task.number });
+    expect((await shown.json<Hint>()).lines).toEqual([{ text: "Где это?" }]);
+    models.right = () => true;
+    expect(await s.verdict(reply(task))).toMatchObject({ correct: true, days: 1 });
+    expect((await progressOf(profileId)).get(word)!.level).toBe(level);
+  });
+
+  it("keeps the return date of a rule", async () => {
+    const learner = await ruleLearner();
+    await db()
+      .insert(ruleProgress)
+      .values(learner.ids.map((entryId) => ({ entryId, intervalStep: 1, dueAt: inDays(2) })));
+    const s = await newSession(learner);
+    await s.prepare();
+    models.right = () => true;
+    await s.verdict(reply(await replyOf(s)));
+    const rows = await db()
+      .select()
+      .from(ruleProgress)
+      .where(inArray(ruleProgress.entryId, learner.ids));
+    expect(rows.map((r) => [r.intervalStep, r.dueAt])).toEqual([
+      [1, inDays(2)],
+      [1, inDays(2)],
+    ]);
+  });
+
+  it("counts nothing and says why when the model does not judge", async () => {
+    const { profileId, s } = await replyLearner();
+    const task = await replyOf(s);
+    const before = await progressOf(profileId);
+    models.down = true;
+    expect(await s.verdict(reply(task))).toEqual({
+      correct: false,
+      rightAnswers: [],
+      reason: TRAINER_NO_JUDGEMENT,
+    });
+    expect(await answersAt(s.id, task.number)).toEqual([]);
+    expect(await progressOf(profileId)).toEqual(before);
+    expect((await s.next(0))!.number).toBe(task.number + 1);
   });
 });
