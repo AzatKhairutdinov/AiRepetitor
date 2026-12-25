@@ -5,9 +5,14 @@
 import type { LessonWord } from "@airepetitor/flows";
 import { cyrillicToLatin } from "@airepetitor/formats/serbian";
 import { z } from "zod";
-import type { Digest, LanguageCode } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { type SourceInput, ruleTable, viewForms } from "../digest/index.ts";
-import { FIXED_TOPICS } from "./topics.ts";
+import type {
+  Digest,
+  LanguageCode,
+  LessonWordAnswer,
+} from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { lower } from "../../shared/heardOnly.ts";
+import { FIXED_TOPICS } from "../../shared/topics.ts";
+import { ruleTable, viewForms } from "../digest/index.ts";
 
 const PARTS_OF_SPEECH = ["noun", "verb", "adjective", "adverb", "preposition", "phrase"] as const;
 
@@ -27,16 +32,6 @@ export const modelWordSchema = z.object({
 });
 
 export type ModelWord = z.infer<typeof modelWordSchema>;
-
-/** A word of a lesson as the Tutor writes it (content/tutor/words.md). */
-export const modelLessonWordSchema = modelWordSchema.extend({
-  /** The «я» form of a verb. */
-  form: z.string().optional(),
-  /** The form of the word that stands in the example. */
-  used: z.string().optional(),
-});
-
-export type ModelLessonWord = z.infer<typeof modelLessonWordSchema>;
 
 /** A form is a word or two: a longer answer explains something. */
 const FORM_LENGTH = 60;
@@ -121,9 +116,6 @@ const RULES: Partial<Record<LanguageCode, LanguageRules>> = {
   },
 };
 
-const APOSTROPHES = /[’‘ʼ´`]/g;
-/** Lower case with one kind of apostrophe. */
-const lower = (s: string) => s.toLowerCase().replace(APOSTROPHES, "'");
 /** The words of a text in lower case without accents; an elided article is a word of its own. */
 const tokens = (s: string): string[] =>
   lower(s.normalize("NFD").replace(/\p{M}/gu, "")).match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -289,46 +281,12 @@ export function cleanWord<T extends Omit<ModelWord, "topic">>(
 
 /** Languages that glue endings to a word: a form is looked for as a piece of the text. */
 const GLUED: ReadonlySet<LanguageCode> = new Set(["zh", "ja", "ko", "tr"]);
-/** Languages that write no spaces between words. */
-const UNSPACED: ReadonlySet<LanguageCode> = new Set(["zh", "ja"]);
 
 /** The pronouns a «я» form is written with: an example need not hold them. */
 const FIRST_PERSON = new Set(list("yo je j io eu ich ja me m mi mich se"));
 
-/** The letters and digits of a text in lower case, its accents kept. */
-const exact = (s: string) =>
-  lower(s.normalize("NFC").replace(/[*_]/g, "")).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
-
-/** The stamp of the time that starts each line of the text of a recording. */
-const TIMESTAMP = /^\[[\d:]+\]/gm;
-
-/**
- * Finds whether a phrase is heard only: it stands word for word in the text of a recording and in no
- * written file. Speech recognition may have garbled it. A line of a recording may cut a sentence, so
- * its whole text is one line. A paragraph of a written file is one line.
- */
-export function heardOnly(language: LanguageCode, sources: readonly SourceInput[]) {
-  const gap = UNSPACED.has(language) ? "" : " ";
-  // Serbian words are stored in Latin letters; a file may hold them in Cyrillic.
-  const inLatin = (s: string) => (language === "sr" ? cyrillicToLatin(s) : s);
-  const squeeze = (s: string) => `${gap}${exact(inLatin(s)).join(gap)}${gap}`;
-  const recorded = sources
-    .filter((s) => s.recording)
-    .map((s) => squeeze(s.text.replace(TIMESTAMP, "")));
-  const written = sources
-    .filter((s) => !s.recording)
-    .flatMap((s) => s.text.split(/\n\s*\n/))
-    .map(squeeze);
-  return (phrase: string) => {
-    if (!exact(phrase).length) return false;
-    const wanted = squeeze(phrase);
-    const stands = (line: string) => line.includes(wanted);
-    return recorded.some(stands) && !written.some(stands);
-  };
-}
-
 /** The «я» form without its pronouns, and the form the Tutor found in the lesson. */
-const formsOf = (item: ModelLessonWord) => [
+const formsOf = (item: LessonWordAnswer) => [
   tokens(item.form ?? "")
     .filter((w) => !FIRST_PERSON.has(w))
     .join(" "),
@@ -336,7 +294,7 @@ const formsOf = (item: ModelLessonWord) => [
 ];
 
 /** The example holds the word, its «я» form or the form the Tutor found in it. */
-function showsWord(item: ModelLessonWord, example: string, language: LanguageCode): boolean {
+function showsWord(item: LessonWordAnswer, example: string, language: LanguageCode): boolean {
   const forms = formsOf(item);
   const found = tokens(example);
   const holds = (form: string) => {
@@ -355,7 +313,7 @@ function showsWord(item: ModelLessonWord, example: string, language: LanguageCod
  * The form to store with a word: the one to show, an empty text when there is none, no value when
  * it is not checked yet (verbForms.ts checks it then). Chinese verbs have no forms.
  */
-function storedForm(item: ModelLessonWord, language: LanguageCode): string | undefined {
+function storedForm(item: LessonWordAnswer, language: LanguageCode): string | undefined {
   if (language === "zh" || (item.partOfSpeech && item.partOfSpeech !== "verb")) return "";
   const form = item.form?.trim() ?? "";
   if (!form) return item.partOfSpeech ? "" : undefined;
@@ -368,7 +326,7 @@ function storedForm(item: ModelLessonWord, language: LanguageCode): string | und
  * write one. `isHeardOnly` is of `heardOnly` with the Source texts of the lesson.
  */
 export function cleanLessonWord(
-  item: ModelLessonWord,
+  item: LessonWordAnswer,
   language: LanguageCode,
   digest: Digest,
   sources: readonly string[],

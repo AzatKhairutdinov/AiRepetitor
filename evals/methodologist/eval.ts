@@ -1,10 +1,9 @@
 // `mise run eval:methodologist`: runs the current Methodologist and its variants on every case of the
-// reference set with promptfoo, then prints the metrics, the two recommendations, the stop rules and
-// the pairwise comparison. It also saves the findings of each case to a file. It calls a paid model,
-// so it is manual: `check` and CI never run it. Without a DeepInfra key it stops before any call. A
-// model id that no source confirms, and a variant with a missing setting, are not run. The decision
-// models (Jev, Clef 2) get a block of their own after the variants side by side and stay out of the
-// frontier and the limits.
+// reference set with promptfoo, then prints the metrics and the two recommendations. It also saves
+// the findings of each case to a file. It calls a paid model, so it is manual: `check` and CI never
+// run it. Without a DeepInfra key it stops before any call. A model id that no source confirms, and a
+// variant with a missing setting, are not run. The decision models (Jev, Clef 2) get a block of their
+// own after the variants side by side and stay out of the frontier and the limits.
 //
 // The rules come from the database (ADR 0022): `--revision <N>` names a revision of the text
 // standards, `--edition <hash>` an older Edition, and the current revision is the default. Without a
@@ -13,7 +12,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { evaluate } from "promptfoo";
-import { type MethodologistCase, chainVersionCase, loadCases, loadChains } from "./case.ts";
+import { type MethodologistCase, loadCases } from "./case.ts";
 import { D1_MISSING, describeChoice, locateDatabase, parseChoice, readRules } from "./edition.ts";
 import { caseModel } from "./methodologist.ts";
 import { type VariantRun, analyze, computeMetrics } from "./metrics.ts";
@@ -23,12 +22,10 @@ import {
   findingsFile,
   formatComparison,
   formatDecisionModel,
-  formatPairwise,
   formatReport,
-  formatStopRules,
   formatThreshold,
 } from "./report.ts";
-import { IMPORTANCE_THRESHOLD, metricsAtThreshold, pairwiseMetrics } from "./scoring.ts";
+import { IMPORTANCE_THRESHOLD, metricsAtThreshold } from "./scoring.ts";
 import { RULES_FILE, addEntry, countRules, formatRulesReport, readRulesFile } from "./rules.ts";
 import {
   KEY_MISSING,
@@ -39,7 +36,6 @@ import {
 } from "./settings.ts";
 import { decisionResult } from "./threshold.ts";
 import { type Variant, VARIANTS, isDecisionModel, status } from "./variants.ts";
-import { comparePairs } from "./wrappers.ts";
 
 /** Calls at once. The provider answers slowly and the Methodologist reasons for a long time. */
 const MAX_CONCURRENCY = 4;
@@ -99,19 +95,19 @@ const { playbook } = rules;
 console.log(`Rules: ${choiceName}; revision ${rules.revision ?? "none"}; Edition ${rules.edition}`);
 
 /** One variant on a list of cases: promptfoo runs the provider, `collectRun` reads what it returns. */
-async function runVariant(variant: Variant, onCases: MethodologistCase[], name = variant.name) {
+async function runVariant(variant: Variant, onCases: MethodologistCase[]) {
   const review = variant.review(apiKey, playbook, undefined, variantSettings);
   const record = await evaluate(
     {
       prompts: [PROMPT],
-      providers: [methodologistProvider(onCases, apiKey, playbook, (c) => review(c), name)],
+      providers: [methodologistProvider(onCases, apiKey, playbook, (c) => review(c), variant.name)],
       tests: onCases.map((c) => ({ description: c.id, vars: { caseId: c.id } })),
     },
     // The provider calls the model itself, so promptfoo has no answer to cache.
     { cache: false, maxConcurrency: MAX_CONCURRENCY },
   );
   const summary = await record.toEvaluateSummary();
-  return collectRun(name, onCases, summary.results);
+  return collectRun(variant.name, onCases, summary.results);
 }
 
 function reportFailed(name: string, failed: { caseId: string; error: string }[]) {
@@ -120,7 +116,6 @@ function reportFailed(name: string, failed: { caseId: string; error: string }[])
 }
 
 const cases = loadCases();
-const chains = loadChains();
 const [today, ...others] = VARIANTS as [Variant, ...Variant[]];
 
 const skipped = others.filter((v) => status(v, variantSettings) !== null);
@@ -138,8 +133,7 @@ const runs: VariantRun[] = [];
 /** The runs of the decision models: they cover some kinds only, so they stay out of the frontier and the limits. */
 const decisions: { variant: Variant & { covers: readonly string[] }; run: VariantRun }[] = [];
 const models = new Map<string, string>();
-const modelsOf = (v: Variant) =>
-  v.model ?? [...new Set(cases.map((c) => caseModel(c, apiKey).model))].join(", ");
+const modelsOf = (v: Variant) => v.model ?? caseModel(apiKey).model;
 models.set(today.name, modelsOf(today));
 for (const variant of others.filter((v) => status(v, variantSettings) === null)) {
   const { run, failed } = await runVariant(variant, cases);
@@ -190,25 +184,4 @@ console.log(
   )}`,
 );
 
-// The chains of hand-made versions: today's Methodologist reviews each version, and the stop rules
-// read what it stored.
-const versions = chains.flatMap((chain) =>
-  chain.versions.map((_, round) => chainVersionCase(chain, round)),
-);
-const reviewed = await runVariant(today, versions, `${today.name}-chains`);
-if (reviewed.failed.length > 0) reportFailed(`${today.name} on the chains`, reviewed.failed);
-else {
-  const findings = new Map(reviewed.run.results.map((r) => [r.caseId, r.findings]));
-  const stored = {
-    name: today.name,
-    chains: chains.map((chain) => ({
-      caseId: chain.id,
-      rounds: chain.versions.map((_, round) => findings.get(`${chain.id}#${round}`)!),
-    })),
-  };
-  console.log(`\n${formatStopRules(chains, stored, IMPORTANCE_THRESHOLD)}`);
-}
-
-const pairwise = await Promise.all(chains.map((chain) => comparePairs(chain, apiKey, undefined)));
-console.log(`\n${formatPairwise("today's model", pairwiseMetrics(chains, pairwise))}`);
 process.exit(0);

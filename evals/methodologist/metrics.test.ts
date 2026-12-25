@@ -23,7 +23,7 @@ const recorded = (name: string) =>
   ) as VariantRun;
 
 // today: the current Methodologist. tuned: as dear as today, finds more, no false alarm.
-// double: two calls, finds more again. cheap: a cheap model that skips the Textbook edits.
+// double: two calls, finds more again. cheap: a cheap model that misses the added claims.
 // unpriced: finds all, the model has no price. big: finds all, four times today's price.
 const today = recorded("today");
 // The recorded answers are a snapshot of the reference set when they were made; a case added later
@@ -71,37 +71,35 @@ describe("metrics of the baseline", () => {
     expect(m.perKind.map((k) => k.kind)).toEqual([
       "добавлено",
       "дубль",
-      "пропуск",
       "простой русский",
       "слиты ракурсы",
       "факт",
-      "шаблон",
     ]);
-    // It misses two «пропуск» of three, and says «простой русский» where «факт» is expected.
-    expect(kind(m, "пропуск")).toMatchObject({ recall: 1 / 3, precision: 1 });
-    expect(kind(m, "простой русский")).toMatchObject({ recall: 3 / 4, precision: 3 / 4 });
-    expect(kind(m, "факт")).toMatchObject({ recall: 4 / 5, precision: 1 });
-    // One false alarm in a clean case puts «шаблон» down to 2 right of 3.
-    expect(kind(m, "шаблон")).toMatchObject({ recall: 1, precision: 2 / 3 });
+    // It says «простой русский» where «факт» is expected. With one false alarm in a clean case,
+    // that puts «простой русский» down to 1 right of 3, and it misses one of its two errors.
+    expect(kind(m, "простой русский")).toMatchObject({ recall: 1 / 2, precision: 1 / 3 });
+    expect(kind(m, "факт")).toMatchObject({ recall: 0, precision: null });
+    expect(kind(m, "добавлено")).toMatchObject({ recall: 1, precision: 1 });
+    expect(kind(m, "слиты ракурсы")).toMatchObject({ recall: 1, precision: 1 });
     expect(kind(m, "дубль")).toMatchObject({ recall: 1, precision: 1 });
-    expect(m.recall).toBe(15 / 19);
-    expect(m.precision).toBe(15 / 17);
+    expect(m.recall).toBe(6 / 8);
+    expect(m.precision).toBe(6 / 8);
   });
 
   it("counts a quote cut short as a match", () => {
-    const factOfDigest02 = today.results.find((r) => r.caseId === "digest-02-invented-example");
-    expect(factOfDigest02?.findings[0]?.quote).toBe("viajamos a Perú");
-    expect(kind(m, "факт").expectedFound).toBe(4);
+    const addedOfEdit04 = today.results.find((r) => r.caseId === "edit-04-invented-example");
+    expect(addedOfEdit04?.findings[0]?.quote).toBe("cenamos pizza");
+    expect(kind(m, "добавлено").expectedFound).toBe(2);
   });
 
   it("gives the false alarm rate as the share of clean cases with a finding", () => {
-    expect(cases.filter((c) => c.clean)).toHaveLength(8);
-    expect(m.falseAlarmRate).toBe(1 / 8);
+    expect(cases.filter((c) => c.clean)).toHaveLength(4);
+    expect(m.falseAlarmRate).toBe(1 / 4);
     expect(computeMetrics(cases, tuned).falseAlarmRate).toBe(0);
   });
 
   it("gives one quality value, the mean F1 of the kinds", () => {
-    expect(m.quality).toBeCloseTo((8 / 9 + 1 / 2 + 4 / 5 + 3 / 4 + 3) / 7, 10);
+    expect(m.quality).toBeCloseTo((1 + 1 + 2 / 5 + 1 + 0) / 5, 10);
   });
 
   it("gives price, time and tokens for each Material", () => {
@@ -117,19 +115,21 @@ describe("metrics over the covered kinds", () => {
 
   it("counts only the errors and the findings of those kinds", () => {
     expect(m.perKind.map((k) => k.kind)).toEqual(["добавлено", "факт"]);
-    expect(kind(m, "факт")).toMatchObject({
-      expected: 5,
-      expectedFound: 4,
-      found: 4,
-      foundRight: 4,
+    expect(kind(m, "добавлено")).toMatchObject({
+      expected: 2,
+      expectedFound: 2,
+      found: 2,
+      foundRight: 2,
     });
-    expect(m.recall).toBe(6 / 7);
+    expect(kind(m, "факт")).toMatchObject({ expected: 1, expectedFound: 0, found: 0 });
+    expect(m.recall).toBe(2 / 3);
     expect(m.precision).toBe(1);
   });
 
   it("leaves a finding of another kind out of the false alarms", () => {
-    // Today's one false alarm is a «шаблон» in a clean case: it is no false alarm over these kinds.
-    expect(computeMetrics(cases, today).falseAlarmRate).toBe(1 / 8);
+    // Today's one false alarm is a «простой русский» in a clean case: it is no false alarm over
+    // these kinds.
+    expect(computeMetrics(cases, today).falseAlarmRate).toBe(1 / 4);
     expect(m.falseAlarmRate).toBe(0);
   });
 
@@ -191,8 +191,8 @@ describe("metrics of the variants", () => {
   it("gives a kind nobody found no precision, and a quality of 0 for the kind", () => {
     const m = computeMetrics(cases, cheap);
     expect(kind(m, "добавлено")).toMatchObject({ recall: 0, precision: null });
-    expect(m.falseAlarmRate).toBe(1 / 8);
-    expect(m.quality).toBeCloseTo((4 / 5 + 1 + 1 + 2 / 3) / 7, 10);
+    expect(m.falseAlarmRate).toBe(1 / 4);
+    expect(m.quality).toBeCloseTo((0 + 2 / 3 + 1 / 2 + 0 + 0) / 5, 10);
   });
 
   it("shows an unknown price as «price unknown», never as 0", () => {

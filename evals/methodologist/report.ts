@@ -1,6 +1,5 @@
 // The text the eval prints: recall and precision for each error kind, the false alarm rate, and the
 // price and time of each Material.
-import type { ChainCase } from "./case.ts";
 import type {
   Analysis,
   Case,
@@ -10,13 +9,7 @@ import type {
   VariantRun,
 } from "./metrics.ts";
 import { formatPrice, isMatch } from "./metrics.ts";
-import {
-  ERROR_WEIGHTS,
-  type PairwiseMetrics,
-  STOP_RULES,
-  type StoredChains,
-  applyStopRule,
-} from "./scoring.ts";
+import { ERROR_WEIGHTS } from "./scoring.ts";
 import { DEFAULT_THRESHOLD, type DecisionResult, type Remaining } from "./threshold.ts";
 
 const NONE = "–";
@@ -216,37 +209,6 @@ export function formatThreshold(metrics: VariantMetrics[], threshold: number): s
       ]),
     ),
   ].join("\n");
-}
-
-/** The round where each stop rule ends each chain of versions, and what the known errors leave there. */
-export function formatStopRules(
-  chains: ChainCase[],
-  stored: StoredChains,
-  threshold: number,
-): string {
-  const outcomes = STOP_RULES.map((rule) => ({
-    rule,
-    ends: applyStopRule(chains, stored, rule, threshold),
-  }));
-  return [
-    `Stop rules over the chains of versions of «${stored.name}» (round: reason; the weight of the errors left)`,
-    "",
-    ...table(
-      ["stop rule", ...chains.map((c) => c.id)],
-      [
-        ...outcomes.map(({ rule, ends }) => [
-          rule.name,
-          ...ends.map((o) => `${o.round}: ${o.reason}; ${o.leftover}`),
-        ]),
-        ["best round", ...outcomes[0]!.ends.map((o) => String(o.idealRound))],
-      ],
-    ),
-  ].join("\n");
-}
-
-/** How often the comparison of the version before and after says what the known errors say. */
-export function formatPairwise(name: string, metrics: PairwiseMetrics): string {
-  return `Pairwise comparison (${name}): ${metrics.agreed} of ${metrics.pairs} pairs right (${percent(metrics.agreement)}); a chain costs ${formatPrice(metrics.priceMicroUsdPerChain)} and ${seconds(metrics.msPerChain)}`;
 }
 
 /** Where the eval saves the findings of each case. `.reports/` is ignored by git. */

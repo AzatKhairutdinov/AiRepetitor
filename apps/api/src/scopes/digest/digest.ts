@@ -2,7 +2,6 @@
 // model's answer, the Code Checks (content/checks.yaml), what code drops or turns into a simple
 // table when a rule view stays wrong, the short lines of a retelling and the plain text the
 // Methodologist reads. The shape comes from the TypeSpec model `Digest`; nothing here restates it.
-import type { ReviewError } from "@airepetitor/flows";
 import { pointPieces, pointStarts } from "@airepetitor/formats/phrases";
 import { PICTURE_PLACES } from "@airepetitor/formats/pictures";
 import { wordGroups } from "@airepetitor/formats/words";
@@ -13,6 +12,7 @@ import type {
   DigestExample,
   DigestTable,
   DigestWord,
+  LessonWordAnswer,
   RuleFormula,
   RuleView,
   RuleViewKind,
@@ -28,10 +28,9 @@ import {
 } from "../../shared/structured.ts";
 import { builtFromParts } from "./formula.ts";
 import { sameSides, usedAsCorrect } from "./pairs.ts";
-import { proofText, quoteFound } from "./proof.ts";
 
-/** The Digest as the Tutor answers it: strict schema, reading the answer, its text fields. */
-export const digestShape = structured<Digest>("digest", DigestSchema);
+/** The Digest shape, for the walk of its text fields. */
+const digestShape = structured<Digest>("digest", DigestSchema);
 
 /** The most sentences of the explanation of a rule, which stands behind «Почему?». */
 export const MAX_WHY_SENTENCES = 3;
@@ -232,10 +231,13 @@ const ungrouped = ({ word, translation, note }: DigestWord): DigestWord => ({
 });
 
 /**
- * The part of a Digest that holds a violation, which a fix writes again: `about`, the map, «Частые
- * ошибки», the words or a block by its id.
+ * The part of the writer's answer that holds a violation, which a fix writes again: `about`, the map,
+ * «Частые ошибки», the words, a block by its id or the lesson words.
  */
-type DigestPart = "about" | "map" | "mistakes" | "words" | `blocks.${string}`;
+type DigestPart = "about" | "map" | "mistakes" | "words" | "lessonWords" | `blocks.${string}`;
+
+/** A draft as a fix takes it: a Digest, from the writer with the lesson words. */
+type Draft = Digest & { lessonWords?: LessonWordAnswer[] };
 
 export interface DigestViolation {
   /** In Russian, for the Tutor to fix. */
@@ -404,6 +406,25 @@ export function runCodeChecks(
   return [...new Map(violations.map((v) => [`${v.part} ${v.message}`, v])).values()];
 }
 
+/**
+ * The examples of lesson words that stand in a recording only (ADR 0041): speech may be recognized
+ * wrong. `isHeardOnly` is of `heardOnly` with the Source texts of the lesson.
+ */
+export const heardOnlyExamples = (
+  lessonWords: readonly LessonWordAnswer[],
+  isHeardOnly: (phrase: string) => boolean,
+): DigestViolation[] =>
+  inPart(
+    "lessonWords",
+    lessonWords.flatMap(({ word, example }) =>
+      example && isHeardOnly(example)
+        ? [
+            `В словах урока пример слова «${word}» есть только в записи урока: «${example}». Напишите своё новое короткое предложение или возьмите фразу из письменного файла.`,
+          ]
+        : [],
+    ),
+  );
+
 /** The parts a fix writes again; `whole` when a violation has no one part. */
 function faultedParts(violations: readonly DigestViolation[]) {
   return {
@@ -416,13 +437,11 @@ function faultedParts(violations: readonly DigestViolation[]) {
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 
 /** What the Tutor gets to fix: only the parts of the draft that hold a violation. */
-export function brokenParts(
-  draft: Digest,
-  violations: readonly DigestViolation[],
-): Partial<Digest> {
-  const { about, map, blocks, mistakes, words } = draft;
+export function brokenParts(draft: Draft, violations: readonly DigestViolation[]): Partial<Draft> {
+  const { about, map, blocks, mistakes, words, lessonWords } = draft;
   const { whole, parts } = faultedParts(violations);
-  if (whole) return { about, map, blocks, mistakes, words };
+  const lesson = parts.has("lessonWords") && { lessonWords };
+  if (whole) return { about, map, blocks, mistakes, words, ...lesson };
   const broken = blocks.filter((b) => parts.has(`blocks.${b.id}`));
   return {
     ...(parts.has("about") && { about }),
@@ -430,6 +449,7 @@ export function brokenParts(
     ...(broken.length > 0 && { blocks: broken }),
     ...(parts.has("mistakes") && { mistakes }),
     ...(parts.has("words") && { words }),
+    ...lesson,
   };
 }
 
@@ -438,7 +458,7 @@ export function brokenParts(
  * id and title of every block. The fix call does not hold the draft, so without them the Tutor
  * cannot name a block on the map.
  */
-export function fixSections(draft: Digest, violations: readonly DigestViolation[]): string[] {
+export function fixSections(draft: Draft, violations: readonly DigestViolation[]): string[] {
   const { whole, parts } = faultedParts(violations);
   const sections = [`Части Конспекта с ошибками:\n\n${json(brokenParts(draft, violations))}`];
   // A whole draft holds its blocks already.
@@ -449,18 +469,26 @@ export function fixSections(draft: Digest, violations: readonly DigestViolation[
 
 /**
  * The draft with its broken parts taken from the fix, and every other part as it was. A block is
- * found by its id; one the fix does not answer stays. The main phrases stay those of the draft.
+ * found by its id and a lesson word by its text; one the fix does not answer stays. The main phrases
+ * stay those of the draft.
  */
-export function withFixedParts(
-  draft: Digest,
-  fix: Digest,
+export function withFixedParts<D extends Draft>(
+  draft: D,
+  fix: D,
   violations: readonly DigestViolation[],
-): Digest {
+): D {
   const { whole, parts } = faultedParts(violations);
-  if (whole) return { ...fix, keyPhrases: draft.keyPhrases };
+  const rewritten = new Map(
+    parts.has("lessonWords") ? fix.lessonWords?.map((w) => [w.word, w]) : [],
+  );
+  const lesson = draft.lessonWords && {
+    lessonWords: draft.lessonWords.map((w) => rewritten.get(w.word) ?? w),
+  };
+  if (whole) return { ...fix, keyPhrases: draft.keyPhrases, ...lesson };
   const fixed = new Map(fix.blocks.map((b) => [b.id, b]));
   return {
     ...draft,
+    ...lesson,
     ...(parts.has("about") && fix.about !== "" && { about: fix.about }),
     ...(parts.has("map") && fix.map.length > 0 && { map: fix.map }),
     ...(parts.has("mistakes") && { mistakes: fix.mistakes }),
@@ -514,9 +542,6 @@ export function trimViews(digest: Digest): Digest {
     }),
   };
 }
-
-/** The findings that make a view wrong. A «пропуск» is about what is not in it. */
-const WRONG_VIEW: ReadonlySet<ReviewError["kind"]> = new Set(["факт", "шаблон", "простой русский"]);
 
 const cell = (text: string): TableCell => ({ segments: [{ text, changed: false }] });
 
@@ -585,22 +610,15 @@ export function withoutWrongParts(digest: Digest, written: readonly string[]): D
 }
 
 /**
- * The Digest to save: each view that a Code Check or the Methodologist's report still faults
- * becomes a simple table of the forms and examples of its rule. Code builds it, with no model call.
+ * The Digest to save: each view that a Code Check still faults becomes a simple table of the forms
+ * and examples of its rule. Code builds it, with no model call.
  */
-export function withSimpleViews(
-  digest: Digest,
-  maxCaptionWords: number,
-  errors: readonly ReviewError[],
-): Digest {
-  const quotes = errors.filter((e) => WRONG_VIEW.has(e.kind)).map((e) => e.quote);
+export function withSimpleViews(digest: Digest, maxCaptionWords: number): Digest {
   return {
     ...digest,
     blocks: digest.blocks.map((block) => {
-      const text = block.view && proofText(viewLines(block).join("\n"));
-      const reported = !!text && quotes.some((quote) => quoteFound(text, quote));
-      if (!reported && !viewFaults(block, maxCaptionWords).length) return block;
-      const simple = simpleTable(block, reported);
+      if (!viewFaults(block, maxCaptionWords).length) return block;
+      const simple = simpleTable(block, false);
       const { id, title, rules, examples } = block;
       return {
         id,

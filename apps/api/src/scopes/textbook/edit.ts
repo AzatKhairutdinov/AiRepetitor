@@ -22,7 +22,7 @@ import { material, materialDigest, profile, textbookEdit } from "../../db/schema
 import type { Env } from "../../shared/env.ts";
 import { languageName } from "../profiles/index.ts";
 import { type ChatMessage, parseJson } from "../../shared/models/chat.ts";
-import { textbookMethodologistModel } from "../../shared/models/roles.ts";
+import { textbookMethodologistModel, tutorModel } from "../../shared/models/roles.ts";
 import { type Playbook, loadPlaybook, standardsFor } from "../playbook/index.ts";
 import {
   type TextbookView,
@@ -201,6 +201,7 @@ export async function writeEdit(
   try {
     const answer = await askStructured(
       env,
+      tutorModel(env),
       materialId,
       "textbookEdit",
       editShape,
@@ -235,6 +236,7 @@ export async function fixEdit(
   try {
     const answer = await askStructured(
       env,
+      tutorModel(env),
       materialId,
       "textbookEdit",
       editShape,
@@ -266,6 +268,7 @@ export async function reviseEdit(
   try {
     const revised = await askStructured(
       env,
+      tutorModel(env),
       materialId,
       "textbookEdit",
       editShape,

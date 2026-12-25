@@ -16,49 +16,21 @@ const here = import.meta.dirname;
 /** What was planted on purpose. A found error that nobody planted has no `injection`. */
 type Injection =
   | "invented-example"
-  | "missed-rule"
   | "merged-angles"
   | "duplicate"
   | "long-sentence"
   | "wrong-form"
-  | "template-break"
-  | "contradiction"
   | "invented-rule"
   | "bureaucratic-word";
 
 interface ExpectedError {
-  /** One of the kinds the prompt of the matching Methodologist names. */
+  /** One of the kinds the prompt of the Methodologist names. */
   kind: string;
-  /** Text of the input that locates the error: of the Source texts for «пропуск», else of the work. */
+  /** Text of the work that locates the error. */
   quote: string;
   /** True when the error was planted on purpose; then `injection` says how. */
   injected: boolean;
   injection?: Injection;
-}
-
-interface SourceText {
-  fileName: string;
-  text: string;
-}
-
-interface CaseBase {
-  /** The file name without `.json`. */
-  id: string;
-  /** What the case is about, for the people who read the set. */
-  summary: string;
-  /** The name the prompt gets: «Испанский». */
-  language: string;
-  /** Code Checks violations that are left when the Methodologist reads the work. */
-  violations: string[];
-  /** True when the work has no error: the case counts false alarms. */
-  clean: boolean;
-  expected: ExpectedError[];
-}
-
-interface DigestCase extends CaseBase {
-  type: "digest";
-  digest: Digest;
-  sources: SourceText[];
 }
 
 /** The rows of one Entry as `buildView` reads them, with its Angles, Sources and links. */
@@ -80,7 +52,18 @@ export interface TextbookTopicData {
   entries: TextbookEntryData[];
 }
 
-interface EditCase extends CaseBase {
+export interface MethodologistCase {
+  /** The file name without `.json`. */
+  id: string;
+  /** What the case is about, for the people who read the set. */
+  summary: string;
+  /** The name the prompt gets: «Испанский». */
+  language: string;
+  /** Code Checks violations that are left when the Methodologist reads the work. */
+  violations: string[];
+  /** True when the work has no error: the case counts false alarms. */
+  clean: boolean;
+  expected: ExpectedError[];
   type: "textbookEdit";
   /** The id the edit's own Angles carry; it marks «Ракурс этого материала». */
   materialId: string;
@@ -91,8 +74,6 @@ interface EditCase extends CaseBase {
   textbook: TextbookTopicData[];
   edit: TextbookEdit;
 }
-
-export type MethodologistCase = DigestCase | EditCase;
 
 /** Section keys in the order of the Textbook, as `buildView` sorts the Topics. */
 export const SECTION_ORDER: readonly TextbookSectionKey[] = ["sounds", "grammar", "functions"];
@@ -132,68 +113,7 @@ function strings(value: unknown): string[] {
   return [];
 }
 
-/** Every text of the work under review: the Digest, or the Textbook edit. */
+/** Every text of the work under review: the Textbook edit. */
 export function workTexts(c: MethodologistCase): string[] {
-  return strings(c.type === "digest" ? c.digest : c.edit);
-}
-
-/** Every text of the inputs that are not the work: Source texts, the Digest of an edit, the Textbook. */
-export function contextTexts(c: MethodologistCase): string[] {
-  return c.type === "digest"
-    ? strings(c.sources)
-    : strings([c.digest, c.previousDigest, c.textbook]);
-}
-
-/** One version of a Digest in a chain, with the errors that are known to be in it. */
-interface ChainVersion {
-  /** «draft», «after round 1»: where in the chain the version stands. */
-  label: string;
-  digest: Digest;
-  expected: ExpectedError[];
-}
-
-/**
- * A small chain of hand-made versions of one Digest: the draft, the version after round 1 and the
- * version after round 2. It tests the stop rules over stored reports, with no call to the Tutor.
- * One JSON file per chain in `cases/chains/`.
- */
-export interface ChainCase {
-  /** The file name without `.json`. */
-  id: string;
-  summary: string;
-  language: string;
-  violations: string[];
-  sources: SourceText[];
-  /** The draft first, then one version for each round. */
-  versions: ChainVersion[];
-}
-
-const chainsDir = path.join(casesDir, "chains");
-
-/** Every chain, in the order of their file names. Well-formedness is the test's job. */
-export function loadChains(dir: string = chainsDir): ChainCase[] {
-  return readdirSync(dir)
-    .filter((f) => f.endsWith(".json"))
-    .sort()
-    .map((f) => ({
-      ...(JSON.parse(readFileSync(path.join(dir, f), "utf8")) as Omit<ChainCase, "id">),
-      id: f.slice(0, -".json".length),
-    }));
-}
-
-/** One version of a chain as a Digest case, so that the Methodologist reviews it like any other. */
-export function chainVersionCase(chain: ChainCase, round: number): MethodologistCase {
-  const version = chain.versions[round];
-  if (!version) throw new Error(`${chain.id}: no version for round ${round}`);
-  return {
-    id: `${chain.id}#${round}`,
-    summary: `${chain.summary} (${version.label})`,
-    type: "digest",
-    language: chain.language,
-    violations: chain.violations,
-    clean: version.expected.length === 0,
-    expected: version.expected,
-    digest: version.digest,
-    sources: chain.sources,
-  };
+  return strings(c.edit);
 }

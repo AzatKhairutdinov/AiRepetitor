@@ -476,7 +476,7 @@ export const dictionaryTopic = sqliteTable(
     title: text("title").notNull(),
     /** The order the Topics were made in. */
     position: integer("position").notNull(),
-    /** Marks a fixed Topic and «Разобрать» (textbook/topics.ts); null for an older Topic. */
+    /** Marks a fixed Topic and «Разобрать» (shared/topics.ts); null for an older Topic. */
     key: text("key"),
   },
   (table) => [

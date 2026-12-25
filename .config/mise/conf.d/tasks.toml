@@ -228,7 +228,7 @@ run = "node evals/methodologist/eval.ts"
 description = "Manual, paid: send the word set of «Словарь» to the Tutor and list each word with a Topic that is not accepted (needs DEEPINFRA_API_KEY in apps/api/.dev.vars)"
 run = "node evals/dictionary-topics/run.ts"
 
-# The same key and the same rule: manual, paid, never in `check` or CI.
+# The same rule: manual, paid, never in `check` or CI.
 [tasks."eval:relevance"]
-description = "Manual, paid: judge the files of the five cases of the check of a file, and ask for the mark «по языку ничего нет» on the forced sheet of sums; fail on a wrong answer (needs OPENAI_API_KEY and DEEPINFRA_API_KEY in apps/api/.dev.vars)"
+description = "Manual, paid: judge the files of the five cases of the check of a file, and ask for the mark «по языку ничего нет» on the forced sheet of sums; fail on a wrong answer (needs OPENAI_API_KEY in apps/api/.dev.vars)"
 run = "node evals/relevance/eval.ts"

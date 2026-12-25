@@ -12,6 +12,7 @@ import { dictionaryWord, dictionaryWordSource, profile } from "../../db/schema.t
 import type { Env } from "../../shared/env.ts";
 import { structured } from "../../shared/structured.ts";
 import { askStructured, fill } from "../digest/index.ts";
+import { tutorModel } from "../../shared/models/roles.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import { batchesByProfile } from "./dictionary.ts";
@@ -84,6 +85,7 @@ async function writeBatch(env: Env, ids: readonly string[]): Promise<void> {
   const instruction = embeddedPlaybook().file("content/tutor/forms.md");
   const answer = await askStructured(
     env,
+    tutorModel(env),
     materialId,
     "verbForms",
     answered,

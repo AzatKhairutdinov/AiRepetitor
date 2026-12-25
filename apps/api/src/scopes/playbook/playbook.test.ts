@@ -22,7 +22,7 @@ describe("embeddedPlaybook", () => {
   it("reads the files and the checks of the embedded edition", () => {
     const playbook = embeddedPlaybook();
     expect(playbook.edition).toBe(PLAYBOOK_EDITION);
-    expect(playbook.file("content/methodologist/digest.md")).toContain("Методист");
+    expect(playbook.file("content/methodologist/textbook.md")).toContain("Методист");
     expect(playbook.checks.forbiddenWords.length).toBeGreaterThan(0);
   });
 
@@ -46,9 +46,6 @@ describe("standardsFor the embedded edition", () => {
   it("gives the Tutor «Правка чужого текста» only when it revises", () => {
     const revise = playbook.file("content/standards/revise.md").trim();
     const call = { learnedLanguage: "Английский" };
-    expect(standardsFor(playbook, { agent: "tutor", prompt: "revise.md", ...call })).toContain(
-      revise,
-    );
     expect(
       standardsFor(playbook, { agent: "tutor", prompt: "textbook-revise.md", ...call }),
     ).toContain(revise);
@@ -61,7 +58,7 @@ describe("standardsFor the embedded edition", () => {
 
   it("gives the Methodologist «Строгий регистр» and «База»", () => {
     const strict = playbook.file("content/standards/strict.md").trim();
-    for (const prompt of ["digest.md", "textbook.md"] as const) {
+    for (const prompt of ["textbook.md", "exercises.md"] as const) {
       const text = standardsFor(playbook, { agent: "methodologist", prompt, learnedLanguage: "" });
       expect(text).toContain(strict);
       expect(text).toContain("Write every word in Russian.");

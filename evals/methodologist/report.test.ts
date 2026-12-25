@@ -2,23 +2,16 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadCases, loadChains } from "./case.ts";
+import { loadCases } from "./case.ts";
 import { PRICE_UNKNOWN, type VariantRun, analyze, computeMetrics } from "./metrics.ts";
 import {
   findingsFile,
   formatComparison,
   formatDecisionModel,
-  formatPairwise,
   formatReport,
-  formatStopRules,
   formatThreshold,
 } from "./report.ts";
-import {
-  type PairwiseResult,
-  type StoredChains,
-  metricsAtThreshold,
-  pairwiseMetrics,
-} from "./scoring.ts";
+import { metricsAtThreshold } from "./scoring.ts";
 import { DECISION_KINDS, decisionResult } from "./threshold.ts";
 
 const recorded = (name: string) =>
@@ -42,7 +35,7 @@ describe("formatReport", () => {
 
   it("gives recall and precision for each error kind and for all kinds", () => {
     expect(text).toMatch(/^kind\s+expected\s+found\s+recall\s+precision$/m);
-    for (const kind of ["факт", "пропуск", "all kinds"]) expect(text).toContain(kind);
+    for (const kind of ["факт", "дубль", "all kinds"]) expect(text).toContain(kind);
     expect(text).toMatch(/^all kinds\s+\d+\s+\d+\s+\d+%\s+\d+%$/m);
   });
 
@@ -52,7 +45,7 @@ describe("formatReport", () => {
 
   it("gives the price and the time of each Material, and the mean", () => {
     for (const c of cases) expect(text).toContain(c.id);
-    expect(text).toMatch(/^digest-01-clean-indefinido\s+\$0\.0030\s+2\.0 s\s+5500$/m);
+    expect(text).toMatch(/^edit-01-clean-new-entry\s+\$0\.0030\s+2\.0 s\s+5500$/m);
     expect(text).toContain("Mean for a Material: $0.0030, 2.0 s, 5500 tokens");
   });
 
@@ -103,17 +96,17 @@ describe("formatDecisionModel", () => {
 
   it("shows recall, precision and false alarms of today, at 0.50 and at the tuned threshold", () => {
     expect(jev).toMatch(/^variant\s+threshold\s+recall\s+precision\s+false alarms$/m);
-    expect(jev).toMatch(/^today\s+–\s+86%\s+100%\s+0%$/m);
-    expect(jev).toMatch(/^jev\s+0\.50\s+43%\s+100%\s+0%$/m);
-    expect(jev).toMatch(/^jev \(tuned\)\s+0\.25\s+43%\s+100%\s+0%$/m);
+    expect(jev).toMatch(/^today\s+–\s+67%\s+100%\s+0%$/m);
+    expect(jev).toMatch(/^jev\s+0\.50\s+33%\s+100%\s+0%$/m);
+    expect(jev).toMatch(/^jev \(tuned\)\s+0\.20\s+33%\s+100%\s+0%$/m);
   });
 
   it("shows price and time as multiples of today over the whole set", () => {
-    // 126 to 1800 millionths of a dollar for a Material against 3000 of today; 1.0 s against 2.0 s.
+    // Up to 144 millionths of a dollar for a Material against 3000 of today; 0.8 s against 2.0 s.
     expect(jev).toMatch(
-      /^Price for a Material: \$0\.0001 \(0\.05× today\); time: 1\.0 s \(0\.50× today\)$/m,
+      /^Price for a Material: \$0\.0001 \(0\.04× today\); time: 0\.8 s \(0\.42× today\)$/m,
     );
-    expect(model("clef-2")).toMatch(/\(0\.27× today\); time: 0\.7 s \(0\.36× today\)/);
+    expect(model("clef-2")).toMatch(/\(0\.24× today\); time: 0\.6 s \(0\.28× today\)/);
   });
 
   it("says that the tuned threshold is optimistic, with the number of Materials and claims", () => {
@@ -153,16 +146,16 @@ describe("formatDecisionModel: examples checked and what stays with the Methodol
   const jev = block("jev");
 
   it("adds a second line with the same threshold as the tuned one", () => {
-    expect(jev).toMatch(/^jev \(tuned\)\s+0\.25\s/m);
-    expect(jev).toMatch(/^jev \(with examples checked\)\s+0\.25\s+\d+%\s+\d+%\s+\d+%$/m);
+    expect(jev).toMatch(/^jev \(tuned\)\s+0\.20\s/m);
+    expect(jev).toMatch(/^jev \(with examples checked\)\s+0\.20\s+\d+%\s+\d+%\s+\d+%$/m);
     expect(jev).toContain(
-      "the same threshold 0.25, tuned on the main group only, serves both lines",
+      "the same threshold 0.20, tuned on the main group only, serves both lines",
     );
   });
 
   it("gives the planted example errors that the check finds, case by case", () => {
     expect(jev).toMatch(
-      /^Planted example errors found: \d of 3 \(digest-02-invented-example: (found|missed), digest-13-invented-example-and-missed-rule: (found|missed), edit-04-invented-example: (found|missed)\)$/m,
+      /^Planted example errors found: \d of 1 \(edit-04-invented-example: (found|missed)\)$/m,
     );
   });
 
@@ -173,16 +166,16 @@ describe("formatDecisionModel: examples checked and what stays with the Methodol
   });
 
   it("does not change the lines of the main numbers", () => {
-    expect(jev).toMatch(/^today\s+–\s+86%\s+100%\s+0%$/m);
-    expect(jev).toMatch(/^jev\s+0\.50\s+43%\s+100%\s+0%$/m);
-    expect(jev).toMatch(/^jev \(tuned\)\s+0\.25\s+43%\s+100%\s+0%$/m);
+    expect(jev).toMatch(/^today\s+–\s+67%\s+100%\s+0%$/m);
+    expect(jev).toMatch(/^jev\s+0\.50\s+33%\s+100%\s+0%$/m);
+    expect(jev).toMatch(/^jev \(tuned\)\s+0\.20\s+33%\s+100%\s+0%$/m);
   });
 
-  it("has a part «What stays with the Methodologist» with the five kinds the variant does not cover", () => {
+  it("has a part «What stays with the Methodologist» with the kinds the variant does not cover", () => {
     const part = jev.slice(jev.indexOf("What stays with the Methodologist"));
     expect(part).toMatch(/^\d+ of \d+ expected errors\./m);
     expect(part).toMatch(/^kind\s+expected\s+Materials$/m);
-    for (const kind of ["пропуск", "шаблон", "простой русский", "слиты ракурсы", "дубль"])
+    for (const kind of ["простой русский", "слиты ракурсы", "дубль"])
       expect(part).toMatch(new RegExp(`^${kind}\\s+\\d+\\s+\\S`, "m"));
     expect(part).toContain("Errors of the covered kinds that no checked claim overlaps:");
   });
@@ -198,30 +191,7 @@ describe("formatThreshold", () => {
     const text = formatThreshold([metricsAtThreshold(cases, recorded("today"), 2)], 2);
     expect(text).toContain("Only errors with a weight of 2 or more count");
     expect(text).toContain("факт 3");
-    expect(text).toMatch(/^today\s+77%\s+100%\s+0%$/m);
-  });
-});
-
-describe("formatStopRules and formatPairwise", () => {
-  const chains = loadChains();
-  const stored = JSON.parse(
-    readFileSync(path.join(import.meta.dirname, "recorded", "chains.json"), "utf8"),
-  ) as StoredChains;
-
-  it("shows the round and the reason of each stop rule for each chain", () => {
-    const text = formatStopRules(chains, stored, 2);
-    expect(text).toMatch(/^two rounds\s+2: clean; 0\s+1: clean; 0\s+2: round limit; 3$/m);
-    expect(text).toMatch(/^two rounds, stop when stuck\s.*1: no progress; 3$/m);
-    expect(text).toMatch(/^best round\s+2\s+1\s+0$/m);
-  });
-
-  it("gives the share of pairs that the comparison got right", () => {
-    const { results } = JSON.parse(
-      readFileSync(path.join(import.meta.dirname, "recorded", "pairwise.json"), "utf8"),
-    ) as { results: PairwiseResult[] };
-    expect(formatPairwise("pairwise", pairwiseMetrics(chains, results))).toBe(
-      "Pairwise comparison (pairwise): 5 of 6 pairs right (83%); a chain costs $0.0080 and 6.0 s",
-    );
+    expect(text).toMatch(/^today\s+83%\s+100%\s+0%$/m);
   });
 });
 

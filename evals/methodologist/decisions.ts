@@ -248,8 +248,8 @@ type GroundedResult = CaseResult & { grounding: CheckedClaim[] };
 
 /**
  * A review that asks, for each claim of the case, if the reference text confirms it. A claim of the
- * main group below `threshold` becomes one finding: «факт» for a Digest, «добавлено» for an edit. A
- * claim of the group `example` is asked too, but gives no finding: its probability goes to `grounding`
+ * main group below `threshold` becomes one finding of the kind «добавлено». A claim of the group
+ * `example` is asked too, but gives no finding: its probability goes to `grounding`
  * with the others, so that a later step can count it apart from the main group.
  */
 export function groundingReview(ask: Ask, threshold: number) {
@@ -276,7 +276,7 @@ export function groundingReview(ask: Ask, threshold: number) {
     });
     return {
       caseId: c.id,
-      findings: findingsAtThreshold(c, grounding, threshold),
+      findings: findingsAtThreshold(grounding, threshold),
       calls,
       grounding,
     };

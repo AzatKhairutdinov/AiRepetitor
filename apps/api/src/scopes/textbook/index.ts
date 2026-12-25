@@ -20,7 +20,7 @@ export {
   hasOldVocabulary,
   hasUncleanedWords,
 } from "./dictionary.ts";
-export { collectWords, reviewWords, saveWords, wordsPrompt, wordsShape } from "./lessonWords.ts";
+export { collectWords, saveWords, wordsPrompt, wordsShape } from "./lessonWords.ts";
 export { hasUnsortedWords, sortOldWords } from "./sortWords.ts";
 export { hasWordsWithoutForm, writeVerbForms } from "./verbForms.ts";
 export {
@@ -35,6 +35,6 @@ export {
   storedEdit,
   textbookRules,
 } from "./textbook.ts";
-export { FIXED_TOPICS, UNSORTED_TOPIC } from "./topics.ts";
+export { FIXED_TOPICS, UNSORTED_TOPIC } from "../../shared/topics.ts";
 export { moveDictionaryWord } from "./moveDictionaryWord.ts";
 export { setDictionaryWordKnown } from "./setDictionaryWordKnown.ts";

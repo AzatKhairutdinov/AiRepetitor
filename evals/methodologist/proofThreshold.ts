@@ -48,13 +48,9 @@ function strings(value: unknown): string[] {
   return [];
 }
 
-/**
- * The texts a quote of this kind is searched in, as the check does it: a quote of «пропуск» in each
- * Source text alone, any other quote in the text of the work.
- */
-function searchedTexts(c: MethodologistCase, kind: string): ProofText[] {
-  if (kind === "пропуск") return c.type === "digest" ? c.sources.map((s) => proofText(s.text)) : [];
-  return [proofText(strings(c.type === "digest" ? c.digest : c.edit).join("\n"))];
+/** The texts a quote is searched in, as the check does it: the text of the work. */
+function searchedTexts(c: MethodologistCase): ProofText[] {
+  return [proofText(strings(c.edit).join("\n"))];
 }
 
 /** A light damage of a quote, with the name the report gives it. */
@@ -106,10 +102,10 @@ export function sweepThresholds(
   const quotes = proofQuotes(cases).map((q) => ({
     q,
     damage: lightDamage(q),
-    own: searchedTexts(cases.find((c) => c.id === q.caseId) as MethodologistCase, q.kind),
+    own: searchedTexts(cases.find((c) => c.id === q.caseId) as MethodologistCase),
     others: cases
       .filter((c) => c.id !== q.caseId)
-      .map((c) => searchedTexts(c, q.kind))
+      .map((c) => searchedTexts(c))
       .filter((texts) => !texts.some((t) => quoteFound(t, q.quote, 1))),
   }));
   return grid.map((threshold) => {

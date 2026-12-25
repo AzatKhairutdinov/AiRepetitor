@@ -1,10 +1,8 @@
-// Wrappers around the base call of the Methodologist: voting over several runs, a check of each
-// finding, and the comparison of two versions of a Digest. Each wrapper takes the base review and
-// answers with the same kind of result, and its `calls` hold every call it made, so that price,
+// Wrappers around the base call of the Methodologist: voting over several runs and a check of each
+// finding. Each wrapper takes the base review and answers with the same kind of result, and its `calls` hold every call it made, so that price,
 // time and tokens count all of them. Nothing here changes the pipeline: the wrappers call the model
 // only through `timedCall`.
 import type { Playbook } from "../../apps/api/src/scopes/playbook/index.ts";
-import { digestText } from "../../apps/api/src/scopes/digest/index.ts";
 import { type ChatMessage, parseJson } from "../../apps/api/src/shared/models/chat.ts";
 import {
   type CallModel,
@@ -13,9 +11,8 @@ import {
   timedCall,
   variantModel,
 } from "./methodologist.ts";
-import { type ChainCase, type MethodologistCase, chainVersionCase } from "./case.ts";
+import type { MethodologistCase } from "./case.ts";
 import { type Call, type CaseResult, type Finding, isMatch } from "./metrics.ts";
-import type { PairwiseResult, Verdict } from "./scoring.ts";
 
 /** One review of one case. The base call and every wrapper over it have this shape. */
 export type Review = (c: MethodologistCase) => Promise<CaseResult>;
@@ -91,7 +88,7 @@ export function verifyClaim(
       },
     ];
     const { text, call } = await timedCall(
-      variantModel(c, apiKey, model),
+      variantModel(apiKey, model),
       messages,
       reviewOptions(),
       callModel,
@@ -100,84 +97,4 @@ export function verifyClaim(
     if (typeof answer?.confirmed !== "boolean") throw new Error("confirmed is not a boolean");
     return { confirmed: answer.confirmed, call };
   };
-}
-
-const PAIRWISE_SYSTEM = [
-  "Вы — Методист. Вам дают две версии одного Конспекта и тексты материала. Решите, какая версия лучше.",
-  "Лучше та версия, в которой меньше ошибок: неверных правил и примеров, пропущенных правил, нарушений Шаблона и Простого русского. Стиль не считайте.",
-  'Ответьте только JSON такого вида: { "better": "first" }. `better` — `first`, `second` или `same`, если версии равны.',
-].join("\n");
-
-const WINNERS = new Set(["first", "second", "same"]);
-
-/**
- * Pairwise comparison of two versions of a Digest, the one before a revision and the one after. The model
- * reads the pair in both orders, so its liking for the first place cancels out: when the two answers
- * disagree, the pair is «same».
- */
-export async function comparePair(
-  chain: ChainCase,
-  from: number,
-  to: number,
-  apiKey: string,
-  model: string | undefined,
-  callModel?: CallModel,
-): Promise<{ verdict: Verdict; calls: Call[] }> {
-  const sources = chain.sources.map((s) => `${s.fileName}:\n${s.text}`).join("\n\n");
-  const ask = async (first: number, second: number) => {
-    const messages: ChatMessage[] = [
-      { role: "system", content: PAIRWISE_SYSTEM },
-      {
-        role: "user",
-        content: [
-          `Версия 1:\n\n${digestText(chain.versions[first]!.digest)}`,
-          `Версия 2:\n\n${digestText(chain.versions[second]!.digest)}`,
-          `Тексты материала:\n\n${sources}`,
-        ].join("\n\n"),
-      },
-    ];
-    const { text, call } = await timedCall(
-      variantModel(chainVersionCase(chain, from), apiKey, model),
-      messages,
-      reviewOptions(),
-      callModel,
-    );
-    const answer = parseJson(text) as { better?: unknown } | null;
-    if (typeof answer?.better !== "string" || !WINNERS.has(answer.better))
-      throw new Error("better is not first, second or same");
-    return { better: answer.better, call };
-  };
-  const [forward, backward] = await Promise.all([ask(from, to), ask(to, from)]);
-  const calls = [forward.call, backward.call];
-  // `forward` reads (before, after) and `backward` reads (after, before).
-  if (forward.better === "same" && backward.better === "same") return { verdict: "same", calls };
-  if (forward.better === "second" && backward.better === "first")
-    return { verdict: "after", calls };
-  if (forward.better === "first" && backward.better === "second")
-    return { verdict: "before", calls };
-  return { verdict: "same", calls };
-}
-
-/** Pairwise variant: every pair of neighbouring versions of a chain, the one before against the one after. */
-export async function comparePairs(
-  chain: ChainCase,
-  apiKey: string,
-  model: string | undefined,
-  callModel?: CallModel,
-): Promise<PairwiseResult> {
-  const pairs: PairwiseResult["pairs"] = [];
-  const calls: Call[] = [];
-  for (let from = 0; from + 1 < chain.versions.length; from++) {
-    const { verdict, calls: pairCalls } = await comparePair(
-      chain,
-      from,
-      from + 1,
-      apiKey,
-      model,
-      callModel,
-    );
-    pairs.push({ from, to: from + 1, verdict });
-    calls.push(...pairCalls);
-  }
-  return { caseId: chain.id, pairs, calls };
 }

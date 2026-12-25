@@ -2,14 +2,14 @@
 // and reads the answer with its reader. A stand-in answers for the model, so no key and no call. The
 // rules are the Edition built into this code, as a test fixture: the eval itself reads them from D1.
 import { describe, expect, it } from "vitest";
-import {
-  DIGEST_KINDS,
-  METHODOLOGIST_MAX_TOKENS,
-  digestReviewMessages,
-  digestText,
-} from "../../apps/api/src/scopes/digest/index.ts";
+import { METHODOLOGIST_MAX_TOKENS, digestText } from "../../apps/api/src/scopes/digest/index.ts";
 import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
-import { checkEdit } from "../../apps/api/src/scopes/textbook/index.ts";
+import {
+  EDIT_KINDS,
+  checkEdit,
+  editReviewMessages,
+  sectionTitles,
+} from "../../apps/api/src/scopes/textbook/index.ts";
 import { type MethodologistCase, loadCases } from "./case.ts";
 import { isMatch } from "./metrics.ts";
 import {
@@ -22,40 +22,28 @@ import {
 } from "./methodologist.ts";
 
 const cases = loadCases();
-const first = <T extends MethodologistCase["type"]>(type: T) =>
-  cases.find((c) => c.type === type) as Extract<MethodologistCase, { type: T }>;
-const digestCase = first("digest");
+const editCase = cases[0]!;
 const playbook = embeddedPlaybook();
 
 describe("the code check of an edit", () => {
-  const repeats = (c: Extract<MethodologistCase, { type: "textbookEdit" }>) =>
+  const repeats = (c: MethodologistCase) =>
     checkEdit(textbookView(c.textbook), c.edit, playbook.checks, c.materialId).filter((v) =>
       /уже есть|повторяет/.test(v.message),
     );
 
   it("stops the duplicate cases, so that the Methodologist need not find them", () => {
-    const duplicates = cases.filter(
-      (c) => c.type === "textbookEdit" && c.expected.some((e) => e.injection === "duplicate"),
-    );
+    const duplicates = cases.filter((c) => c.expected.some((e) => e.injection === "duplicate"));
     expect(duplicates.map((c) => c.id)).toEqual([
       "edit-07-duplicate-entry",
       "edit-08-duplicate-topic",
     ]);
-    for (const c of duplicates) {
-      if (c.type !== "textbookEdit") continue;
-      expect(repeats(c), c.id).toHaveLength(1);
-    }
+    for (const c of duplicates) expect(repeats(c), c.id).toHaveLength(1);
   });
 
   it("lets every other edit case pass, the clean ones with similar titles too", () => {
-    const others = cases.filter(
-      (c) => c.type === "textbookEdit" && !c.expected.some((e) => e.injection === "duplicate"),
-    );
+    const others = cases.filter((c) => !c.expected.some((e) => e.injection === "duplicate"));
     expect(others.map((c) => c.id)).toContain("edit-13-clean-similar-titles");
-    for (const c of others) {
-      if (c.type !== "textbookEdit") continue;
-      expect(repeats(c), c.id).toEqual([]);
-    }
+    for (const c of others) expect(repeats(c), c.id).toEqual([]);
   });
 });
 
@@ -81,21 +69,25 @@ describe("codeRepeats", () => {
     }
   });
 
-  it("finds nothing in a clean edit, an edit with another error, or a Digest", () => {
+  it("finds nothing in a clean edit, or an edit with another error", () => {
     for (const c of cases.filter((c) => !c.expected.some((e) => e.kind === "дубль")))
       expect(codeRepeats(c, playbook), c.id).toEqual([]);
   });
 });
 
 describe("caseMessages", () => {
-  it("gives a Digest case the messages of the real Digest review", () => {
-    expect(caseMessages(digestCase, playbook)).toEqual(
-      digestReviewMessages({
+  it("gives a case the messages of the real review of the edit", () => {
+    expect(caseMessages(editCase, playbook)).toEqual(
+      editReviewMessages({
+        materialId: editCase.materialId,
         playbook,
-        language: digestCase.language,
-        draft: digestCase.digest,
-        violations: digestCase.violations,
-        sources: digestCase.sources,
+        language: editCase.language,
+        digest: editCase.digest,
+        previous: editCase.previousDigest,
+        view: textbookView(editCase.textbook),
+        titles: sectionTitles(playbook),
+        edit: editCase.edit,
+        violations: editCase.violations,
       }),
     );
   });
@@ -107,14 +99,12 @@ describe("caseMessages", () => {
       expect(system?.role, c.id).toBe("system");
       expect(system?.content, c.id).not.toContain("{{language}}");
       expect(user?.role, c.id).toBe("user");
-      expect(user?.content, c.id).toContain(c.type === "digest" ? "Конспект:" : "# Правка");
+      expect(user?.content, c.id).toContain("# Правка");
     }
   });
 
   it("shows an edit the Entries it changes, under the short ids of the case", () => {
-    const edits = cases.filter((c) => c.type === "textbookEdit");
-    expect(edits.length).toBeGreaterThan(0);
-    for (const c of edits) {
+    for (const c of cases) {
       const user = caseMessages(c, playbook)[1]!.content;
       // The title of an Entry that the edit updates is in «Пункты до правки», not only in the edit.
       const before = user.slice(user.indexOf("# Пункты до правки"), user.indexOf("# Правка"));
@@ -133,11 +123,9 @@ describe("caseMessages", () => {
 
 describe("caseModel", () => {
   it("is the model of the real Methodologist, with the key", () => {
-    for (const c of cases) {
-      const model = caseModel(c, "key-1");
-      expect(model.model).toBe("Qwen/Qwen3.6-27B");
-      expect(model.apiKey).toBe("key-1");
-    }
+    const model = caseModel("key-1");
+    expect(model.model).toBe("Qwen/Qwen3.6-27B");
+    expect(model.apiKey).toBe("key-1");
   });
 });
 
@@ -149,14 +137,14 @@ describe("reviewCase", () => {
     reasoningTokens: 0,
   });
   const review = (errors: unknown[]) => JSON.stringify({ passed: errors.length === 0, errors });
-  const editCase = first("textbookEdit");
+  const title = editCase.edit.createEntries[0]!.title;
 
   it("calls the model with the real messages and options, and returns findings, tokens, time and price", async () => {
     let seen: unknown[] = [];
-    const result = await reviewCase(digestCase, "key-1", playbook, async (...args) => {
+    const result = await reviewCase(editCase, "key-1", playbook, async (...args) => {
       seen = args;
       return answer(
-        '```json\n{"passed": false, "errors": [{"kind": "шаблон", "quote": "Ayer comí paella.", "fix": "убрать"}, {"kind": "не тот вид", "quote": "x", "fix": "y"}]}\n```',
+        `\`\`\`json\n{"passed": false, "errors": [{"kind": "простой русский", "quote": "${title}", "fix": "убрать"}, {"kind": "не тот вид", "quote": "x", "fix": "y"}]}\n\`\`\``,
       )();
     });
     expect(seen).toEqual([
@@ -165,13 +153,13 @@ describe("reviewCase", () => {
         model: "Qwen/Qwen3.6-27B",
         apiKey: "key-1",
       },
-      caseMessages(digestCase, playbook),
+      caseMessages(editCase, playbook),
       { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS },
     ]);
-    expect(result.caseId).toBe(digestCase.id);
+    expect(result.caseId).toBe(editCase.id);
     // `readReview` drops a kind that the prompt does not name, and the fix is not a metric.
-    expect(DIGEST_KINDS.has("не тот вид" as never)).toBe(false);
-    expect(result.findings).toEqual([{ kind: "шаблон", quote: "Ayer comí paella." }]);
+    expect(EDIT_KINDS.has("не тот вид" as never)).toBe(false);
+    expect(result.findings).toEqual([{ kind: "простой русский", quote: title }]);
     expect(result.dropped).toEqual([]);
     expect(result.calls).toHaveLength(1);
     expect(result.calls[0]).toMatchObject({
@@ -183,79 +171,57 @@ describe("reviewCase", () => {
   });
 
   it("returns no finding for a clean answer", async () => {
-    const result = await reviewCase(digestCase, "k", playbook, answer(review([])));
+    const result = await reviewCase(editCase, "k", playbook, answer(review([])));
     expect(result.findings).toEqual([]);
     expect(result.dropped).toEqual([]);
   });
 
   it("fails, as the real Methodologist does, on an answer it cannot read", async () => {
-    await expect(reviewCase(digestCase, "k", playbook, answer("not json"))).rejects.toThrow();
-    await expect(reviewCase(digestCase, "k", playbook, answer('{"errors": []}'))).rejects.toThrow(
+    await expect(reviewCase(editCase, "k", playbook, answer("not json"))).rejects.toThrow();
+    await expect(reviewCase(editCase, "k", playbook, answer('{"errors": []}'))).rejects.toThrow(
       "passed is not a boolean",
     );
   });
 
-  it("drops a finding whose quote is not in the Digest, and lists it with its reason", async () => {
+  it("drops a finding whose quote is not found, and lists it with its reason", async () => {
     const result = await reviewCase(
-      digestCase,
+      editCase,
       "k",
       playbook,
       answer(
         review([
-          { kind: "шаблон", quote: "Ayer comí paella.", fix: "a" },
-          { kind: "шаблон", quote: "Mañana viajamos a Perú con amigos", fix: "b" },
-          { kind: "факт", quote: "Ayer comí paella.", fix: "c" },
+          { kind: "простой русский", quote: title, fix: "a" },
+          { kind: "простой русский", quote: "Mañana viajamos a Perú con amigos", fix: "b" },
+          { kind: "факт", quote: title, fix: "c" },
           {
             kind: "факт",
-            quote: "Ayer comí paella.",
+            quote: title,
             sourceQuote: "Ayer cenamos pizza en Roma con todos",
             fix: "d",
           },
         ]),
       ),
     );
-    expect(result.findings).toEqual([{ kind: "шаблон", quote: "Ayer comí paella." }]);
+    expect(result.findings).toEqual([{ kind: "простой русский", quote: title }]);
     // The text of the Methodologist that the rules count is the fix of each kept finding.
     expect(result.fixes).toEqual(["a"]);
     expect(result.dropped).toEqual([
       {
-        kind: "шаблон",
+        kind: "простой русский",
         quote: "Mañana viajamos a Perú con amigos",
         reason: "text quote not found",
       },
-      { kind: "факт", quote: "Ayer comí paella.", reason: "no quote given" },
+      { kind: "факт", quote: title, reason: "no quote given" },
       {
         kind: "факт",
-        quote: "Ayer comí paella.",
+        quote: title,
         sourceQuote: "Ayer cenamos pizza en Roma con todos",
         reason: "source quote not found",
       },
     ]);
   });
 
-  it("counts a «пропуск» by its source quote, which the reference cases place in the Source texts", async () => {
-    const sourceQuote = "Ударение в формах yo и él/ella падает на последний слог";
-    const result = await reviewCase(
-      digestCase,
-      "k",
-      playbook,
-      answer(
-        review([
-          {
-            kind: "пропуск",
-            quote: "Эта форма называет законченное действие в прошлом.",
-            sourceQuote,
-            fix: "добавить",
-          },
-        ]),
-      ),
-    );
-    expect(result.findings).toEqual([{ kind: "пропуск", quote: sourceQuote }]);
-    expect(result.dropped).toEqual([]);
-  });
-
   it("checks the quotes of an edit case in the edit text", async () => {
-    const title = editCase.edit.createEntries[0]!.title;
     const result = await reviewCase(
       editCase,
       "k",
@@ -274,16 +240,9 @@ describe("reviewCase", () => {
 });
 
 describe("proofSubject", () => {
-  it("holds the Digest and each Source text of a Digest case", () => {
-    const subject = proofSubject(digestCase, playbook);
-    expect(subject.text).toBe(digestText(digestCase.digest));
-    expect(subject.sources).toEqual(digestCase.sources.map((s) => s.text));
-  });
-
   it("holds the edit text and the Digest of an edit case, and the earlier Digest when there is one", () => {
-    const edits = cases.filter((c) => c.type === "textbookEdit");
-    expect(edits.some((c) => c.previousDigest)).toBe(true);
-    for (const c of edits) {
+    expect(cases.some((c) => c.previousDigest)).toBe(true);
+    for (const c of cases) {
       const subject = proofSubject(c, playbook);
       for (const e of c.edit.createEntries) expect(subject.text, c.id).toContain(e.title);
       expect(subject.sources, c.id).toEqual(

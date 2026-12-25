@@ -1,55 +1,37 @@
 // `mise run eval:relevance`: the model of the lesson judges the files of the five cases, the files of
 // a case in one request, with the instruction and the code of the app. It prints each verdict and
-// fails on a wrong one. Then the Tutor writes the forced «конспект» of the sheet of sums, and the
-// Methodologist must report that it holds nothing about the language. It calls paid models, so it is
-// manual: `check` and CI never run it. Without an OpenAI and a DeepInfra key it stops before any
-// call.
+// fails on a wrong one. Then the same model writes the forced «конспект» of the sheet of sums, as the
+// writer of the app does. Its answer must say that the sheet holds nothing about the language. The
+// model is paid, so the eval is manual: `check` and CI never run it. Without an OpenAI key it stops
+// before any call.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
-  DIGEST_KINDS,
-  METHODOLOGIST_MAX_TOKENS,
   TUTOR_MAX_TOKENS,
   acceptsNoLanguage,
-  digestReviewMessages,
-  digestShape,
+  answerShape,
   digestSystemPrompt,
   judgeOptions,
   judgeTexts,
-  readReview,
-  runCodeChecks,
-  violationTexts,
   sourcesBlock,
 } from "../../apps/api/src/scopes/digest/index.ts";
 import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
 import { languageName } from "../../apps/api/src/scopes/profiles/index.ts";
 import type { Env } from "../../apps/api/src/shared/env.ts";
-import { type ChatMessage, chat, parseJson } from "../../apps/api/src/shared/models/chat.ts";
-import {
-  lessonModel,
-  methodologistModel,
-  tutorModel,
-} from "../../apps/api/src/shared/models/roles.ts";
-import { KEY_MISSING, SETTINGS_FILE, readKey } from "../methodologist/settings.ts";
+import { type ChatMessage, chat } from "../../apps/api/src/shared/models/chat.ts";
+import { lessonModel } from "../../apps/api/src/shared/models/roles.ts";
+import { SETTINGS_FILE, readKey } from "../methodologist/settings.ts";
 import { CASES } from "./cases.ts";
 
 const settings = path.join(import.meta.dirname, "../..", SETTINGS_FILE);
 const local = existsSync(settings) ? readFileSync(settings, "utf8") : null;
-const key = readKey(local);
-if (!key) {
-  console.error(KEY_MISSING);
-  process.exit(1);
-}
 const openaiKey = readKey(local, "OPENAI_API_KEY");
 if (!openaiKey) {
-  console.error(
-    `The eval needs an OpenAI key too. Set OPENAI_API_KEY=<your key> in ${SETTINGS_FILE}.`,
-  );
+  console.error(`The eval needs an OpenAI key. Set OPENAI_API_KEY=<your key> in ${SETTINGS_FILE}.`);
   process.exit(1);
 }
 
-const env = { DEEPINFRA_API_KEY: key, OPENAI_API_KEY: openaiKey } as Env;
-const model = tutorModel(env);
+const env = { OPENAI_API_KEY: openaiKey } as Env;
 const playbook = embeddedPlaybook();
 const instruction = playbook.file("content/tutor/relevance.md");
 const call = async (messages: ChatMessage[]) =>
@@ -80,39 +62,27 @@ try {
   const language = languageName("es");
   const sources = CASES[0]!.files;
   const answer = await chat(
-    model,
+    lessonModel(env),
     [
       {
         role: "system",
-        content: digestSystemPrompt({ playbook, language, forced: true }, "digest.md"),
+        content: digestSystemPrompt({ playbook, language, languageCode: "es", forced: true }),
       },
       { role: "user", content: sourcesBlock(sources) },
     ],
-    { json: digestShape.responseFormat(), maxTokens: TUTOR_MAX_TOKENS },
+    { json: answerShape.responseFormat(), maxTokens: TUTOR_MAX_TOKENS, reasoningEffort: "medium" },
   );
-  const draft = digestShape.read(answer.text);
-  if (!draft.ok) throw new Error(`Конспект не по схеме: ${draft.errors.join("; ")}`);
-  const reviewed = await chat(
-    methodologistModel(env),
-    digestReviewMessages({
-      playbook,
-      language,
-      draft: draft.value,
-      violations: violationTexts(runCodeChecks(draft.value, playbook.checks)),
-      sources,
-      forced: true,
-    }),
-    { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS },
-  );
-  const reported = readReview(parseJson(reviewed.text), DIGEST_KINDS).noLanguage === true;
+  const read = answerShape.read(answer.text);
+  if (!read.ok) throw new Error(`Конспект не по схеме: ${read.errors.join("; ")}`);
+  const reported = read.value.noLanguage === true;
   // The app takes the mark only when no word or example of the draft is in the file.
   const taken = acceptsNoLanguage(
-    draft.value,
+    read.value,
     sources.map((f) => f.text),
   );
   if (!reported || !taken) wrong += 1;
   console.log(
-    `   ${reported ? "верно  " : "НЕВЕРНО"} метка Методиста «по языку ничего нет»: ${reported ? "есть" : "нет"}`,
+    `   ${reported ? "верно  " : "НЕВЕРНО"} метка «по языку ничего нет»: ${reported ? "есть" : "нет"}`,
   );
   console.log(
     `   ${taken ? "верно  " : "НЕВЕРНО"} слова и примеры Конспекта в файле: ${taken ? "нет" : "есть"}`,

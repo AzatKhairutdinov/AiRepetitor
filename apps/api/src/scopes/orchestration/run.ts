@@ -52,9 +52,7 @@ import { flowRunId } from "../../shared/instanceId.ts";
 import {
   checkDraft,
   remarksFromReport,
-  reviewDigest,
   fixDraft,
-  reviseDraft,
   saveDigest,
   writeDraft,
   writeRetelling,
@@ -65,7 +63,6 @@ import {
   checkEditStep,
   collectWords,
   reviewEdit,
-  reviewWords,
   fixEdit,
   reviseEdit,
   saveWords,
@@ -266,7 +263,7 @@ export async function runProcessing(
   };
 
   /** «Конспект» of this Material, as a child flow of this instance (one per `key`). */
-  const digestMaterial = (rounds: number, forced: boolean, redo: boolean, key: string) => {
+  const digestMaterial = (forced: boolean, redo: boolean, key: string) => {
     const ctx = (context: unknown) => context as MaterialDigestContext;
     /** Every action after the draft has one; the machine stores it on DRAFTED. */
     const draft = (context: unknown) => {
@@ -274,35 +271,19 @@ export async function runProcessing(
       if (!d) throw new Error("materialDigest has no draft");
       return d;
     };
-    /** The saved version: the one with the lowest score. */
-    const best = (context: unknown) => {
-      const b = ctx(context).best;
-      if (!b) throw new Error("materialDigest has no reviewed draft");
-      return b;
-    };
-    // The run of this flow for its versions: the Material's run and the key of this action.
-    const flowKey = `${key}-digest`;
     return runFlow({
       machine: materialDigest,
-      prefix: `${flowKey}-`,
-      input: { revisionRounds: rounds, forced },
+      prefix: `${key}-digest-`,
+      input: { forced },
       actions: {
         writeDraft: { step: () => writeDraft(env, materialId) },
-        runCodeChecks: { step: (c) => checkDraft(env, materialId, draft(c), ctx(c).rounds) },
+        runCodeChecks: { step: (c) => checkDraft(env, materialId, draft(c)) },
         fixByChecks: {
           step: (c) => fixDraft(env, materialId, draft(c)),
         },
-        reviewDigest: {
-          step: (c) =>
-            reviewDigest(env, materialId, draft(c), ctx(c).rounds, ctx(c).violations, flowKey),
-        },
-        reviseByReport: {
-          step: (c) => reviseDraft(env, materialId, draft(c), remarksFromReport(ctx(c).errors)),
-        },
         writeRetelling: { step: () => writeRetelling(env, materialId) },
         saveDigest: {
-          step: (c) =>
-            saveDigest(env, materialId, best(c), ctx(c).rounds, ctx(c).retelling, flowKey),
+          step: (c) => saveDigest(env, materialId, draft(c), ctx(c).retelling),
         },
       },
       ...(redo
@@ -539,16 +520,11 @@ export async function runProcessing(
         judgeFiles: { step: () => judgeFiles(env, materialId) },
         writeDigest: {
           flow: async (c, key) => {
-            const done = await digestMaterial(
-              mp(c).revisionRounds,
-              mp(c).forced,
-              redo !== null,
-              key,
-            );
+            const done = await digestMaterial(mp(c).forced, redo !== null, key);
             if (done.snapshot.value === "failed") return { type: "MODEL_FAILED" };
             if (done.snapshot.value === "noLanguage") return { type: "NO_LANGUAGE" };
-            const { retelling } = done.snapshot.context as MaterialDigestContext;
-            return { type: "DIGEST_DONE", retelling };
+            const { retelling, draft } = done.snapshot.context as MaterialDigestContext;
+            return { type: "DIGEST_DONE", retelling, words: draft?.lessonWords };
           },
         },
         // The Material stays «обрабатывается» meanwhile, so «Повторить» cannot come and there is
@@ -561,10 +537,10 @@ export async function runProcessing(
         },
         showDigest: { step: showDigest },
         collectWords: {
-          flow: async (_c, key) => {
-            const found = await stepJson(`${key}-collect`, () => collectWords(env, materialId));
-            const words =
-              found && (await stepJson(`${key}-review`, () => reviewWords(env, materialId, found)));
+          flow: async (c, key) => {
+            const words = await stepJson(`${key}-collect`, () =>
+              collectWords(env, materialId, mp(c).answeredWords),
+            );
             return words ? { type: "WORDS_DONE", words } : { type: "MODEL_FAILED" };
           },
         },

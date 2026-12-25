@@ -3,9 +3,9 @@
 import { describe, expect, it } from "vitest";
 import type { Digest } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
-import { isBasicVerb } from "./basicVerbs.ts";
+import { isBasicVerb } from "../../shared/basicVerbs.ts";
 import { digestWords, wordsPrompt, wordsShape } from "./lessonWords.ts";
-import { FIXED_TOPICS } from "./topics.ts";
+import { FIXED_TOPICS } from "../../shared/topics.ts";
 
 const digest = (words: Digest["words"] = []): Digest => ({
   about: "Про дом.",

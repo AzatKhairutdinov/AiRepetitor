@@ -4,7 +4,10 @@ import type { ModelConfig } from "./chat.ts";
 const DEEPINFRA = "https://api.deepinfra.com/v1/openai";
 const OPENAI = "https://api.openai.com/v1";
 
-/** The model of the lesson, from settings. Today it checks the files (ADR 0042). */
+/**
+ * The model of the lesson, from settings. It checks the files (ADR 0042) and writes «Конспект» and
+ * the lesson words (ADR 0044).
+ */
 export const lessonModel = (env: Env): ModelConfig => ({
   baseUrl: env.LESSON_BASE_URL || OPENAI,
   model: env.LESSON_MODEL || "gpt-6.2-sol",

@@ -1,25 +1,15 @@
-// Offline check of the wrappers: voting, the check of each finding, and the pairwise comparison. A
-// stand-in answers for the model, so no key and no call.
+// Offline check of the wrappers: voting and the check of each finding. A stand-in answers for the
+// model, so no key and no call.
 import { describe, expect, it } from "vitest";
 import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
-import { digestText } from "../../apps/api/src/scopes/digest/index.ts";
 import type { ChatMessage } from "../../apps/api/src/shared/models/chat.ts";
-import { loadCases, loadChains } from "./case.ts";
+import { loadCases } from "./case.ts";
 import type { Call, CaseResult, Finding } from "./metrics.ts";
-import {
-  type Review,
-  comparePair,
-  comparePairs,
-  verification,
-  verifyClaim,
-  voteFindings,
-  voting,
-} from "./wrappers.ts";
+import { type Review, verification, verifyClaim, voteFindings, voting } from "./wrappers.ts";
 
 // The Edition built into this code stands for the rules the eval reads from D1.
 const playbook = embeddedPlaybook();
-const digestCase = loadCases().find((c) => c.type === "digest")!;
-const chain = loadChains()[0]!;
+const editCase = loadCases()[0]!;
 const call = (costMicroUsd: number | null = 1000): Call => ({
   inputTokens: 100,
   outputTokens: 50,
@@ -77,8 +67,8 @@ describe("voting", () => {
       findings: answers[n++]!,
       calls: [call(), call()],
     });
-    const result = await voting(review, 3)(digestCase);
-    expect(result.caseId).toBe(digestCase.id);
+    const result = await voting(review, 3)(editCase);
+    expect(result.caseId).toBe(editCase.id);
     expect(result.findings).toEqual([perú, form]);
     expect(result.calls).toHaveLength(6);
   });
@@ -91,12 +81,12 @@ describe("voting", () => {
       dropped: [dropped],
       calls: [call()],
     });
-    expect((await voting(review, 2)(digestCase)).dropped).toEqual([dropped, dropped]);
+    expect((await voting(review, 2)(editCase)).dropped).toEqual([dropped, dropped]);
   });
 
   it("keeps a call without a price as it is", async () => {
     const review: Review = async (c) => ({ caseId: c.id, findings: [], calls: [call(null)] });
-    expect((await voting(review, 2)(digestCase)).calls.map((x) => x.costMicroUsd)).toEqual([
+    expect((await voting(review, 2)(editCase)).calls.map((x) => x.costMicroUsd)).toEqual([
       null,
       null,
     ]);
@@ -111,7 +101,7 @@ describe("verification", () => {
     const result = await verification(base, async (_c, f) => {
       checked.push(f);
       return { confirmed: f === form, call: call(100) };
-    })(digestCase);
+    })(editCase);
     expect(checked).toEqual([perú, form]);
     expect(result.findings).toEqual([form]);
     expect(result.calls.map((x) => x.costMicroUsd)).toEqual([500, 100, 100]);
@@ -123,7 +113,7 @@ describe("verification", () => {
     const result = await verification(withDropped, async () => ({
       confirmed: true,
       call: call(100),
-    }))(digestCase);
+    }))(editCase);
     expect(result.dropped).toEqual([dropped]);
   });
 
@@ -131,7 +121,7 @@ describe("verification", () => {
     const clean: Review = async (c) => ({ caseId: c.id, findings: [], calls: [call()] });
     const result = await verification(clean, async () => {
       throw new Error("no check expected");
-    })(digestCase);
+    })(editCase);
     expect(result).toMatchObject({ findings: [], calls: [expect.anything()] });
   });
 });
@@ -141,86 +131,26 @@ describe("verifyClaim", () => {
     const { callModel, asked } = standIn(
       '```json\n{"confirmed": true, "reason": "нет в тексте"}\n```',
     );
-    const result = await verifyClaim(
-      "key-1",
-      playbook,
-      "vendor/model",
-      callModel,
-    )(digestCase, perú);
+    const result = await verifyClaim("key-1", playbook, "vendor/model", callModel)(editCase, perú);
     expect(result.confirmed).toBe(true);
     expect(result.call).toMatchObject({ inputTokens: 300, outputTokens: 40 });
     const messages = asked[0]!.messages;
     expect(messages.map((m) => m.role)).toEqual(["system", "user"]);
-    expect(messages[1]!.content).toContain("Конспект:");
+    expect(messages[1]!.content).toContain("# Правка");
     expect(messages[1]!.content).toContain(`Вид: факт\nЦитата: ${perú.quote}`);
   });
 
   it("reads «false» as a claim that is wrong", async () => {
     const { callModel } = standIn('{"confirmed": false}');
-    expect(
-      (await verifyClaim("k", playbook, undefined, callModel)(digestCase, perú)).confirmed,
-    ).toBe(false);
+    expect((await verifyClaim("k", playbook, undefined, callModel)(editCase, perú)).confirmed).toBe(
+      false,
+    );
   });
 
   it("fails on an answer that does not say yes or no", async () => {
     const { callModel } = standIn('{"confirmed": "yes"}');
-    await expect(
-      verifyClaim("k", playbook, undefined, callModel)(digestCase, perú),
-    ).rejects.toThrow("confirmed is not a boolean");
-  });
-});
-
-describe("comparePair", () => {
-  const answers = (forward: string, backward: string) =>
-    standIn(`{"better": "${forward}"}`, `{"better": "${backward}"}`);
-
-  it("says «after» when the model prefers the second version in one order and the first in the other", async () => {
-    const { callModel, asked } = answers("second", "first");
-    const result = await comparePair(chain, 0, 1, "key-1", undefined, callModel);
-    expect(result.verdict).toBe("after");
-    expect(result.calls).toHaveLength(2);
-    // One order reads the version before first, the other reads it last.
-    const [forward, backward] = asked.map((a) => a.messages[1]!.content);
-    const before = digestText(chain.versions[0]!.digest);
-    const after = digestText(chain.versions[1]!.digest);
-    expect(forward!.indexOf(before)).toBeLessThan(forward!.indexOf(after));
-    expect(backward!.indexOf(after)).toBeLessThan(backward!.indexOf(before));
-  });
-
-  it("says «before» when the model prefers the version before in both orders", async () => {
-    const { callModel } = answers("first", "second");
-    expect((await comparePair(chain, 0, 1, "k", undefined, callModel)).verdict).toBe("before");
-  });
-
-  it("says «same» for a model that likes the first place and for one that finds no difference", async () => {
-    expect(
-      (await comparePair(chain, 0, 1, "k", undefined, answers("first", "first").callModel)).verdict,
-    ).toBe("same");
-    expect(
-      (await comparePair(chain, 0, 1, "k", undefined, answers("same", "same").callModel)).verdict,
-    ).toBe("same");
-    expect(
-      (await comparePair(chain, 0, 1, "k", undefined, answers("second", "second").callModel))
-        .verdict,
-    ).toBe("same");
-  });
-
-  it("fails on a verdict that is none of the three", async () => {
-    await expect(
-      comparePair(chain, 0, 1, "k", undefined, answers("both", "both").callModel),
-    ).rejects.toThrow("better is not first, second or same");
-  });
-});
-
-describe("comparePairs", () => {
-  it("compares each version with the next, and counts the calls of all pairs", async () => {
-    const { callModel } = standIn('{"better": "second"}', '{"better": "first"}');
-    const result = await comparePairs(chain, "k", undefined, callModel);
-    expect(result.caseId).toBe(chain.id);
-    expect(result.pairs).toEqual([
-      { from: 0, to: 1, verdict: "after" },
-      { from: 1, to: 2, verdict: "after" },
-    ]);
-    expect(result.calls).toHaveLength(4);
+    await expect(verifyClaim("k", playbook, undefined, callModel)(editCase, perú)).rejects.toThrow(
+      "confirmed is not a boolean",
+    );
   });
 });

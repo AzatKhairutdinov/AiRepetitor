@@ -2,7 +2,7 @@
 // recorded answers, which follow the public pages of the two services; the first paid call confirms them.
 import { describe, expect, it } from "vitest";
 import { type MethodologistCase, loadCases } from "./case.ts";
-import { extractClaims } from "./claims.ts";
+import { extractClaims, referenceText } from "./claims.ts";
 import {
   type FetchFn,
   type Question,
@@ -69,14 +69,14 @@ const asksJev =
   (s, q) =>
     askJev(s, q, KEY, fetchFn);
 
-describe("a Digest case with a wrong claim", () => {
-  const c = named("digest-10-contradiction");
-  const wrong = "У глаголов на -er и -ir окончания разные.";
+describe("an edit case with a wrong claim", () => {
+  const c = named("edit-05-invented-rule");
+  const wrong = "Неправильные глаголы tener и poder меняют основу: tuve, pude.";
 
-  it("gives one finding of kind «факт» for the claim below the threshold", async () => {
+  it("gives one finding of kind «добавлено» for the claim below the threshold", async () => {
     const { fetchFn, sent } = standIn(jevAnswer((q) => (q.includes(wrong) ? 0.08 : 0.97)));
     const result = await groundingReview(asksJev(fetchFn), 0.5)(c);
-    expect(result.findings).toEqual([{ kind: "факт", quote: wrong }]);
+    expect(result.findings).toEqual([{ kind: "добавлено", quote: wrong }]);
     expect(result.caseId).toBe(c.id);
     expect(result.grounding.find((g) => g.text === wrong)).toMatchObject({
       group: "main",
@@ -86,15 +86,17 @@ describe("a Digest case with a wrong claim", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("sends the Sources as the state and the pinned model with the key", async () => {
+  it("sends the reference text as the state and the pinned model with the key", async () => {
     const { fetchFn, sent } = standIn(jevAnswer(() => 0.9));
     await groundingReview(asksJev(fetchFn), 0.5)(c);
     const [request] = sent;
     expect(request!.url).toBe("https://api.typesafe.ai/v1/systemone");
     expect(request!.headers.Authorization).toBe(`Bearer ${KEY}`);
     expect(request!.body.model).toBe("jev-1.13.0");
-    if (c.type !== "digest") throw new Error("not a Digest");
-    expect(request!.body.state).toContain(c.sources[0]!.text);
+    // The reference text is the Digest, the Textbook before the edit, and no Source file.
+    expect(request!.body.state).toBe(referenceText(c));
+    expect(request!.body.state).toContain("=== Digest ===");
+    expect(request!.body.state).toContain("=== Textbook ===");
     const questions = Object.values(request!.body.questions);
     expect(questions.every((q) => q.type === "noul")).toBe(true);
     expect(questions.some((q) => q.instructions.includes(wrong))).toBe(true);
@@ -115,9 +117,9 @@ describe("a Digest case with a wrong claim", () => {
   });
 });
 
-describe("a clean Digest case", () => {
+describe("a clean edit case", () => {
   it("gives no finding when the text confirms every claim, and keeps the examples apart", async () => {
-    const c = named("digest-01-clean-indefinido");
+    const c = named("edit-01-clean-new-entry");
     const { fetchFn } = standIn(jevAnswer(() => 0.97));
     const result = await groundingReview(asksJev(fetchFn), 0.5)(c);
     expect(result.findings).toEqual([]);
@@ -127,17 +129,6 @@ describe("a clean Digest case", () => {
 });
 
 describe("an edit case", () => {
-  it("gives a finding of kind «добавлено» for a main claim below the threshold", async () => {
-    const c = named("edit-05-invented-rule");
-    const invented = "Неправильные глаголы tener и poder меняют основу: tuve, pude.";
-    const { fetchFn, sent } = standIn(jevAnswer((q) => (q.includes(invented) ? 0.1 : 0.9)));
-    const result = await groundingReview(asksJev(fetchFn), 0.5)(c);
-    expect(result.findings).toEqual([{ kind: "добавлено", quote: invented }]);
-    // The reference text is the Digest, the Textbook before the edit, and no Source file.
-    expect(sent[0]!.body.state).toContain("=== Digest ===");
-    expect(sent[0]!.body.state).toContain("=== Textbook ===");
-  });
-
   it("asks a made-up example, and keeps it out of the findings", async () => {
     const c = named("edit-04-invented-example");
     const { fetchFn } = standIn(
@@ -221,25 +212,25 @@ describe("chunks", () => {
   });
 
   it("splits the claims of a case with more than 32 claims", async () => {
-    // The reference set may hold no case that large, so the test makes one: the biggest Digest case
-    // with its blocks written twice, each copy with its own words.
-    const base = cases
-      .filter((c) => c.type === "digest")
-      .reduce((a, b) => (extractClaims(b).length > extractClaims(a).length ? b : a));
-    if (base.type !== "digest") throw new Error("the reference set has no Digest case");
-    const copy = (block: (typeof base.digest.blocks)[number], n: number) => ({
-      ...block,
-      rules: block.rules.map((r) => `${r} (${n})`),
-      examples: block.examples.map((e) => ({ ...e, target: `${e.target} (${n})` })),
+    // The reference set may hold no case that large, so the test makes one: the case with the most
+    // claims, with its entries written three times, each copy with its own words.
+    const base = cases.reduce((a, b) =>
+      extractClaims(b).length > extractClaims(a).length ? b : a,
+    );
+    type Entry = { rule?: string[]; examples?: { target: string; translation: string }[] };
+    const copy = <T extends Entry>(entry: T, n: number): T => ({
+      ...entry,
+      rule: entry.rule?.map((r) => `${r} (${n})`),
+      examples: entry.examples?.map((e) => ({ ...e, target: `${e.target} (${n})` })),
     });
+    const thrice = <T extends Entry>(entries: T[]) =>
+      [1, 2, 3].flatMap((n) => entries.map((e) => copy(e, n)));
     const biggest = {
       ...base,
-      digest: {
-        ...base.digest,
-        blocks: [
-          ...base.digest.blocks.map((b) => copy(b, 1)),
-          ...base.digest.blocks.map((b) => copy(b, 2)),
-        ],
+      edit: {
+        ...base.edit,
+        createEntries: thrice(base.edit.createEntries),
+        updateEntries: thrice(base.edit.updateEntries),
       },
     };
     const n = extractClaims(biggest).length;
@@ -315,7 +306,7 @@ describe("a failing call", () => {
   });
 
   it("fails the review when the service fails", async () => {
-    const c: MethodologistCase = named("digest-10-contradiction");
+    const c: MethodologistCase = named("edit-05-invented-rule");
     const fetchFn = fixed({ answers: {} });
     await expect(groundingReview(asksJev(fetchFn), 0.5)(c)).rejects.toThrow(/Jev/);
   });

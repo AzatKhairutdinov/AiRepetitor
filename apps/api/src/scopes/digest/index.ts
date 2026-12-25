@@ -1,13 +1,11 @@
 export {
   MAX_WHY_SENTENCES,
   asksForViews,
-  digestShape,
   digestText,
   drawnView,
   exceptionLines,
   mendedView,
   ruleTable,
-  runCodeChecks,
   sheetLines,
   simpleTable,
   soundView,
@@ -30,17 +28,14 @@ export {
   sourcesBlock,
 } from "./context.ts";
 export {
-  DIGEST_KINDS,
-  type DigestReviewInput,
   METHODOLOGIST_MAX_TOKENS,
   acceptsNoLanguage,
   checkDraft,
-  digestReviewMessages,
   proveReview,
   readReview,
-  reviewDigest,
   saveReport,
 } from "./review.ts";
+export { answerShape, lessonWordSchema, wordRules } from "./answer.ts";
 export { markChosenStatement, versionId } from "./versions.ts";
 export { swapDigestStatements } from "./redo.ts";
 export { hasOldLessons, markOldLessons } from "./oldLessons.ts";
@@ -52,7 +47,6 @@ export {
   fixDraft,
   fixMessage,
   remarksFromReport,
-  reviseDraft,
   saveDigest,
   writeDraft,
   writeRetelling,

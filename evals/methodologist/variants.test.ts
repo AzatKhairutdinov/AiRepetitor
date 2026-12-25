@@ -9,9 +9,9 @@ import { type VariantSettings, readVariantSettings } from "./settings.ts";
 import { DECISION_KINDS } from "./threshold.ts";
 import { NOT_CONFIRMED, VARIANTS, isDecisionModel, status } from "./variants.ts";
 
-// The planted case: its Digest holds the quote of the stand-in finding, and its Sources the proof,
-// so the quote check of the review keeps the finding.
-const digestCase = loadCases().find((c) => c.id === "digest-02-invented-example")!;
+// The planted case: its edit holds the quote of the stand-in finding, and its Digest the proof, so
+// the quote check of the review keeps the finding.
+const editCase = loadCases().find((c) => c.id === "edit-04-invented-example")!;
 // The Edition built into this code stands for the rules the eval reads from D1.
 const playbook = embeddedPlaybook();
 const named = (name: string) => VARIANTS.find((v) => v.name === name)!;
@@ -36,7 +36,7 @@ function standIn() {
     return {
       text: check
         ? '{"confirmed": true}'
-        : '{"passed": false, "errors": [{"kind": "факт", "quote": "viajamos a Perú", "sourceQuote": "Ayer comí paella", "fix": "убрать"}]}',
+        : '{"passed": false, "errors": [{"kind": "факт", "quote": "cenamos pizza", "sourceQuote": "Comí paella", "fix": "убрать"}]}',
       inputTokens: 1000,
       outputTokens: 200,
       reasoningTokens: 0,
@@ -145,7 +145,7 @@ describe("a decision model review", () => {
 describe("a variant review", () => {
   const run = async (name: string) => {
     const { callModel, asked } = standIn();
-    const result = await named(name).review("key-1", playbook, callModel as never)(digestCase);
+    const result = await named(name).review("key-1", playbook, callModel as never)(editCase);
     return { result, asked };
   };
 
@@ -153,7 +153,7 @@ describe("a variant review", () => {
     const today = await run("today");
     expect(today.result.calls).toHaveLength(1);
     expect(today.asked).toEqual([{ model: "Qwen/Qwen3.6-27B", temperature: undefined }]);
-    expect(today.result.findings).toEqual([{ kind: "факт", quote: "viajamos a Perú" }]);
+    expect(today.result.findings).toEqual([{ kind: "факт", quote: "cenamos pizza" }]);
     const flash = await run("deepseek-flash");
     expect(flash.asked.map((a) => a.model)).toEqual(["deepseek-ai/DeepSeek-V4.1-Flash"]);
   });
@@ -169,7 +169,7 @@ describe("a variant review", () => {
         asked.every((a) => a.temperature === 0.7),
         name,
       ).toBe(true);
-      expect(result.findings, name).toEqual([{ kind: "факт", quote: "viajamos a Perú" }]);
+      expect(result.findings, name).toEqual([{ kind: "факт", quote: "cenamos pizza" }]);
     }
   });
 
