@@ -69,18 +69,18 @@ AGID takes its parts of speech from WordNet 1.6. So the page also keeps the Prin
 
 **Frequent verbs.** The lists come from [Universal Dependencies][ud] treebanks. These are texts in which people marked each word. The treebanks are not form sources, so the coverage test is fair. A list is the 500 base forms that have the most words marked `VERB`. Equal counts go in the order of the letters. Later tests use these lists.
 
-| Language   | Treebank and commit                        | Licence         | Fits                              |
-| ---------- | ------------------------------------------ | --------------- | --------------------------------- |
-| Spanish    | AnCora `3ea1f74722`, GSD `1b694f5c6b`      | CC BY 4.0, CC BY-SA 4.0 | yes                       |
-| Serbian    | SET `81798c1cf1`                           | CC BY-SA 4.0    | yes                               |
-| English    | EWT `491be069d3`                           | CC BY-SA 4.0    | yes                               |
-| French     | GSD `7110d4660b`                           | CC BY-SA 4.0    | yes                               |
-| German     | GSD `f223fbc336`                           | CC BY-SA 4.0    | yes                               |
-| Italian    | ISDT `155bd688b8`                          | CC BY-NC-SA 3.0 | yes, for noncommercial use only   |
-| Portuguese | Bosque `036da549f7`                        | CC BY-SA 4.0    | yes                               |
-| Turkish    | Boğaziçi `09521f40c9` | CC BY-SA 4.0    | yes                               |
-| Japanese   | GSD `c662dc96ed`                           | CC BY-SA 4.0    | yes                               |
-| Korean     | GSD `e2f8773ea4`, Kaist `74e5160f76`       | CC BY-SA 4.0    | yes                               |
+| Language   | Treebank and commit                   | Licence                 | Fits                            |
+| ---------- | ------------------------------------- | ----------------------- | ------------------------------- |
+| Spanish    | AnCora `3ea1f74722`, GSD `1b694f5c6b` | CC BY 4.0, CC BY-SA 4.0 | yes                             |
+| Serbian    | SET `81798c1cf1`                      | CC BY-SA 4.0            | yes                             |
+| English    | EWT `491be069d3`                      | CC BY-SA 4.0            | yes                             |
+| French     | GSD `7110d4660b`                      | CC BY-SA 4.0            | yes                             |
+| German     | GSD `f223fbc336`                      | CC BY-SA 4.0            | yes                             |
+| Italian    | ISDT `155bd688b8`                     | CC BY-NC-SA 3.0         | yes, for noncommercial use only |
+| Portuguese | Bosque `036da549f7`                   | CC BY-SA 4.0            | yes                             |
+| Turkish    | Boğaziçi `09521f40c9`                 | CC BY-SA 4.0            | yes                             |
+| Japanese   | GSD `c662dc96ed`                      | CC BY-SA 4.0            | yes                             |
+| Korean     | GSD `e2f8773ea4`, Kaist `74e5160f76`  | CC BY-SA 4.0            | yes                             |
 
 A file that holds a list starts with its credit: the name of the treebank, "Universal Dependencies contributors", the address, the licence and the fact that we changed the data. Three languages need one more step:
 
@@ -119,15 +119,15 @@ These fixed rules make the Serbian table:
 
 Spanish, French, German, Italian, Portuguese, Turkish and Serbian have a table by person, one block for each tense. The screen shows each name in the language of the verb. An English word in the lists below stands for that name.
 
-| Language   | Persons                                            | Tenses                                                                                                                                                                                                                                                          | Head of the window      |
-| ---------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| Spanish    | yo, tú, él/ella, nosotros, vosotros, ellos/ellas   | Presente, Pretérito perfecto, Pretérito indefinido, Pretérito imperfecto, Pluscuamperfecto, Futuro, the conditional, Subjuntivo presente, Subjuntivo imperfecto, Imperativo                                                                                         | Gerundio · Participio   |
-| French     | je, tu, il/elle, nous, vous, ils/elles             | Présent, Passé composé, Imparfait, Plus-que-parfait, the future simple, Conditionnel présent, Subjonctif présent, Impératif                                                                                                                                           | Participes              |
-| German     | ich, du, er/sie/es, wir, ihr, sie/Sie              | Präsens, Perfekt, Präteritum, Plusquamperfekt, the future I, Konjunktiv II, Imperativ                                                                                                                                                                                 | Partizip II · haben, sein |
-| Italian    | io, tu, lui/lei, noi, voi, loro                    | Presente, Passato prossimo, Imperfetto, Passato remoto, Trapassato prossimo, Futuro semplice, Condizionale presente, Congiuntivo presente, Congiuntivo imperfetto, Imperativo                                                                                    | Gerundio · Participio   |
-| Portuguese | eu, tu, ele/ela, nós, vós, eles/elas               | Presente, Pretérito perfeito, Pretérito imperfeito, Pretérito mais-que-perfeito composto, Futuro do presente, Futuro do pretérito, Presente do subjuntivo, Imperfeito do subjuntivo, Futuro do subjuntivo, Imperativo                                             | Gerúndio · Particípio   |
-| Turkish    | ben, sen, o, biz, the plural "you", onlar                       | Şimdiki zaman, Geniş zaman, Görülen geçmiş zaman, Öğrenilen geçmiş zaman, Gelecek zaman, Gereklilik kipi, Dilek-şart kipi, Emir kipi                                                                                                                             | the infinitive          |
-| Serbian    | ja, ti, on/ona/ono, mi, vi, oni/one/ona            | Prezent, Perfekat, the future, Potencijal, Imperativ                                                                                                                                                                                                                  | Пара                    |
+| Language   | Persons                                          | Tenses                                                                                                                                                                                                                | Head of the window        |
+| ---------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| Spanish    | yo, tú, él/ella, nosotros, vosotros, ellos/ellas | Presente, Pretérito perfecto, Pretérito indefinido, Pretérito imperfecto, Pluscuamperfecto, Futuro, the conditional, Subjuntivo presente, Subjuntivo imperfecto, Imperativo                                           | Gerundio · Participio     |
+| French     | je, tu, il/elle, nous, vous, ils/elles           | Présent, Passé composé, Imparfait, Plus-que-parfait, the future simple, Conditionnel présent, Subjonctif présent, Impératif                                                                                           | Participes                |
+| German     | ich, du, er/sie/es, wir, ihr, sie/Sie            | Präsens, Perfekt, Präteritum, Plusquamperfekt, the future I, Konjunktiv II, Imperativ                                                                                                                                 | Partizip II · haben, sein |
+| Italian    | io, tu, lui/lei, noi, voi, loro                  | Presente, Passato prossimo, Imperfetto, Passato remoto, Trapassato prossimo, Futuro semplice, Condizionale presente, Congiuntivo presente, Congiuntivo imperfetto, Imperativo                                         | Gerundio · Participio     |
+| Portuguese | eu, tu, ele/ela, nós, vós, eles/elas             | Presente, Pretérito perfeito, Pretérito imperfeito, Pretérito mais-que-perfeito composto, Futuro do presente, Futuro do pretérito, Presente do subjuntivo, Imperfeito do subjuntivo, Futuro do subjuntivo, Imperativo | Gerúndio · Particípio     |
+| Turkish    | ben, sen, o, biz, the plural "you", onlar        | Şimdiki zaman, Geniş zaman, Görülen geçmiş zaman, Öğrenilen geçmiş zaman, Gelecek zaman, Gereklilik kipi, Dilek-şart kipi, Emir kipi                                                                                  | the infinitive            |
+| Serbian    | ja, ti, on/ona/ono, mi, vi, oni/one/ona          | Prezent, Perfekat, the future, Potencijal, Imperativ                                                                                                                                                                  | Пара                      |
 
 - The imperative has no `yo` form. Spanish shows `usted` and `ustedes` there. Serbian shows `ti`, `mi` and `vi` only.
 - Portuguese shows the Brazilian form where Brazil and Portugal differ.
