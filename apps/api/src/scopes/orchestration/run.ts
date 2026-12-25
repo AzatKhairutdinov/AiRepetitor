@@ -21,16 +21,16 @@ import {
   textbookEdit,
 } from "@airepetitor/flows";
 import type { WorkflowStep } from "cloudflare:workers";
-import { asc, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { material, materialFlow, source } from "../../db/schema.ts";
+import { material, materialFlow } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { fixCurrentEdition, repinMissingFiles } from "../playbook/index.ts";
 import { logTransition, saveMaterialFlow } from "../observability/index.ts";
 import { confirmSourceDone, enqueueExtraction, sourcesToRetry } from "../extraction/index.ts";
 import { finishProcessing } from "./finish.ts";
 import { resumeFlow } from "./recovery.ts";
-import { failRedo, queueRedoEdit, redoOfRun, redoResumed } from "./redo.ts";
+import { failRedo, queueRedoEdit, redoResumed, startOfRun } from "./redo.ts";
 import {
   changeAndTakeTurn,
   finishTextbookEdit,
@@ -503,15 +503,8 @@ export async function runProcessing(
       await step.do("fix-playbook-edition", async () => {
         await fixCurrentEdition(env, materialId);
       });
-    const redo = await stepJson("redo", () => redoOfRun(env, materialId, !resumed));
-    const sourceIds = await stepJson("sources", async () => {
-      const rows = await drizzle(env.DB)
-        .select({ id: source.id })
-        .from(source)
-        .where(eq(source.materialId, materialId))
-        .orderBy(asc(source.position));
-      return rows.map((r) => r.id);
-    });
+    const start = await stepJson("sources", () => startOfRun(env, materialId, !resumed));
+    const { sourceIds, redo } = Array.isArray(start) ? { sourceIds: start, redo: null } : start;
 
     const processing = (prefix: string, resume: FlowStep | null): FlowSpec => ({
       machine: materialProcessing,

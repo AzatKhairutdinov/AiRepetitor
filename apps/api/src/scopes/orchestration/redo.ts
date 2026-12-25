@@ -1,8 +1,8 @@
 // «Сделать заново» in a run of Processing. The redo state of the Material moves apart from its
 // status: the old lesson stays shown until the new one takes its place.
-import { and, eq, ne } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { material } from "../../db/schema.ts";
+import { material, source } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { flowRunId } from "../../shared/instanceId.ts";
 import { redoFactsOf } from "../../shared/redo.ts";
@@ -10,29 +10,38 @@ import { readAgain } from "../extraction/index.ts";
 import { changeAndTakeTurn, finishTextbookEdit } from "./queue.ts";
 
 /**
- * What a run has to know of the redo it works on; null when the Material has none. A run from the
- * beginning (`fromStart`) sends the files back to be read, so no result of the reading comes
- * before the run that waits for it.
+ * The Sources of a run, in order; a redo adds what the run has to know of it. One call to D1 for
+ * both, since every run makes it. A run from the beginning (`fromStart`) of a redo sends the files
+ * back to be read, so no result of the reading comes before the run that waits for it. With no
+ * redo the answer is the plain list, as a run started before the redo recorded it.
  */
-export async function redoOfRun(env: Env, materialId: string, fromStart: boolean) {
-  const [row] = await drizzle(env.DB)
+export async function startOfRun(env: Env, materialId: string, fromStart: boolean) {
+  const rows = await drizzle(env.DB)
     .select({
+      sourceId: source.id,
       state: material.redoState,
       facts: material.redoFacts,
       forced: material.forced,
       runId: material.processingRunId,
     })
-    .from(material)
-    .where(eq(material.id, materialId));
+    .from(source)
+    .innerJoin(material, eq(material.id, source.materialId))
+    .where(eq(source.materialId, materialId))
+    .orderBy(asc(source.position));
+  const sourceIds = rows.map((r) => r.sourceId);
+  const [row] = rows;
   const facts = row && redoFactsOf({ redoFacts: row.facts });
-  if (!row?.state || !facts) return null;
+  if (!row?.state || !facts) return sourceIds;
   if (fromStart) await readAgain(env, materialId);
   return {
-    /** Tells the Chat Messages of this run from those of the lesson before. */
-    run: flowRunId(materialId, row.runId, "redo"),
-    forced: row.forced,
-    readBefore: facts.readBefore,
-    fullBefore: facts.fullBefore,
+    sourceIds,
+    redo: {
+      /** Tells the Chat Messages of this run from those of the lesson before. */
+      run: flowRunId(materialId, row.runId, "redo"),
+      forced: row.forced,
+      readBefore: facts.readBefore,
+      fullBefore: facts.fullBefore,
+    },
   };
 }
 

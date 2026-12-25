@@ -5373,12 +5373,12 @@ describe("Сделать заново", () => {
     oldWord({ topic: "Дом и быт", word, article: "la", translation });
   const mesa = houseWord("la mesa", "стол");
   const NEW_ABOUT = "Новый рассказ о прошедшем времени.";
-  /** The redo adds an Angle to the Entry that the lesson made. */
+  /** An edit of the Entry that the lesson made: its Angle takes the place of the lesson's one. */
   const secondEdit = edit({
     upsertAngles: [{ entry: "E1", heading: "По-новому", text: "Иначе." }],
   });
   const OLD_ENTRIES = ["Окончания: Через таблицу"];
-  const NEW_ENTRIES = ["Окончания: Через таблицу, По-новому"];
+  const NEW_ENTRIES = ["Окончания: По-новому"];
 
   /** A finished lesson of a Team member, with one Entry in «Учебник» and one word. */
   async function finishedLesson() {
