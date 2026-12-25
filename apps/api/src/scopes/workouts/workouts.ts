@@ -3,12 +3,14 @@
 // words from the Dictionary of that Profile and its rules from the Textbook. The server keeps the
 // right answer of a task, so the browser never gets it before. Code checks each answer; a written one
 // that it refuses in «Напиши слово» or «Измени предложение» goes to the model (judge.ts). A part of
-// the sentence in «Измени предложение» can be right too, and code decides most parts (parts.ts). A
-// right answer moves a word one level up: it is recognised, then built from parts, then written. A word or
-// a rule with a mistake comes again at the end of the session; progress.ts says when it comes back. A
-// word with no other task gets new sentences from sentences.ts. A hint leads by the texts that
-// wordHelp.ts wrote ahead. A 60-minute session takes the words and the rules of the last lesson
-// first (lesson.ts). «Выберите картинку» shows the pictures that pictures.ts stored.
+// the sentence in «Измени предложение» can be right too, and code decides most parts (parts.ts).
+// Every third task of the word steps is «Ответьте собеседнику»: the model judges each reply to a
+// question of replies.ts, by its meaning. A right answer moves a word one level up: it is
+// recognised, then built from parts, then written. A word or a rule with a mistake comes again at
+// the end of the session; progress.ts says when it comes back. A word with no other task gets new
+// sentences from sentences.ts. A hint leads by the texts that wordHelp.ts wrote ahead. A 60-minute
+// session takes the words and the rules of the last lesson first (lesson.ts). «Выберите картинку»
+// shows the pictures that pictures.ts stored.
 import { and, desc, eq, getTableColumns, inArray, ne } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
@@ -48,11 +50,12 @@ import {
   textbookRules,
 } from "../textbook/index.ts";
 import { explanation, hint } from "./hints.ts";
-import { judgeAnswer, sessionCanJudge } from "./judge.ts";
+import { judgeAnswer, judgeReply, sessionCanJudge } from "./judge.ts";
 import { lastLesson } from "./lesson.ts";
 import { judgePart, partOf } from "./parts.ts";
 import { wordPictures } from "./pictures.ts";
 import { NEW_WORD, afterAnswer, daysUntil, startOfDay } from "./progress.ts";
+import { replyTask, writeQuestions } from "./replies.ts";
 import { storedRuleTasks, writeRuleTasks } from "./rules.ts";
 import { type RuleTask, ruleTaskOf } from "./ruleTasks.ts";
 import { type Lacking, storedSentences, writeSentences } from "./sentences.ts";
@@ -362,6 +365,8 @@ const MINUTES_PER_RULE = 3;
 const TASKS_PER_RULE_MINUTE = 3;
 /** The most tasks the Tutor writes about one rule (content/tutor/exercises.md). */
 const TASKS_WRITTEN_PER_RULE = 3;
+/** The most words one session gets questions of «Ответьте собеседнику» for, one a word. */
+const QUESTIONS_PER_SESSION = 8;
 
 /**
  * The rules that bring the stored tasks up to the rule time, beside the ones already `taken`: those
@@ -387,9 +392,69 @@ function moreRules(
 /**
  * Writes the rule tasks the session still lacks, with one request: for its first rules that have too
  * few stored ones. A Learner with words also gets tasks for more rules, or new ones for the same
- * rules, while all stored tasks are short for the rule time. The session asks for this once, as it
- * starts, and word tasks go on meanwhile. A failure leaves the session with the tasks it has; a
- * reason comes back only when it has no task at all. Null when the session is not this Learner's.
+ * rules, while all stored tasks are short for the rule time.
+ */
+async function writeLackingRuleTasks(
+  env: Env,
+  d: DrizzleD1Database,
+  row: Session,
+  rules: readonly Rule[],
+  hasWords: boolean,
+): Promise<void> {
+  const minutes = hasWords ? minutesOf(row.minutes, ["practiceRule"]) : taskMinutes(row.minutes);
+  const count = Math.min(
+    RULES_PER_SESSION.max,
+    Math.max(RULES_PER_SESSION.min, Math.ceil(minutes / MINUTES_PER_RULE)),
+  );
+  const stored = await storedRuleTasks(env, d, row.profileId, rules, row.language);
+  const tasksOf = (rule: Rule) => stored.get(rule.id)?.length ?? 0;
+  const lacking = rules.slice(0, count).filter((r) => tasksOf(r) < ENOUGH_TASKS);
+  if (hasWords) lacking.push(...moreRules(rules, lacking, tasksOf, minutes));
+  if (lacking.length === 0) return;
+  try {
+    await writeRuleTasks(env, row.id, row.language, lacking);
+  } catch (error) {
+    console.error("No rule tasks for the session", row.id, error);
+  }
+}
+
+/**
+ * Writes the questions of «Ответьте собеседнику» that the first words of the session still lack. As
+ * many words as the word steps have minutes, up to the most. A failure leaves the session with its
+ * word tasks.
+ */
+async function writeLackingQuestions(
+  env: Env,
+  d: DrizzleD1Database,
+  row: Session,
+  words: Awaited<ReturnType<typeof dictionaryWords>>,
+  rules: readonly Rule[],
+  lesson?: ReadonlySet<string>,
+): Promise<void> {
+  const minutes = rules.length > 0 ? minutesOf(row.minutes, WORD_STEPS) : taskMinutes(row.minutes);
+  const first = (await inOrder(d, row, words, lesson)).slice(
+    0,
+    Math.min(QUESTIONS_PER_SESSION, minutes),
+  );
+  try {
+    await writeQuestions(
+      env,
+      row.id,
+      row.profileId,
+      row.language,
+      first,
+      rules.slice(0, RULES_PER_SESSION.max),
+    );
+  } catch (error) {
+    console.error("No questions for the session", row.id, error);
+  }
+}
+
+/**
+ * Writes what the session still lacks: rule tasks, then questions of «Ответьте собеседнику» about
+ * its words. The session asks for this once, as it starts, and word tasks go on meanwhile. A failure
+ * leaves the session with the tasks it has; a reason comes back only when it has no task at all. Null
+ * when the session is not this Learner's.
  */
 export async function prepareRules(
   env: Env,
@@ -400,27 +465,14 @@ export async function prepareRules(
   const d = drizzle(env.DB);
   const row = await ownWorkout(d, userId, profileId, workoutId);
   if (!row) return null;
-  const lesson = (await lessonOf(d, row))?.rules;
-  const rules = await inOrder(d, row, await profileRules(d, row.profileId), lesson);
-  if (rules.length === 0) return {};
-  const hasWords = await hasWordsToAsk(d, row.profileId);
-  const minutes = hasWords ? minutesOf(row.minutes, ["practiceRule"]) : taskMinutes(row.minutes);
-  const count = Math.min(
-    RULES_PER_SESSION.max,
-    Math.max(RULES_PER_SESSION.min, Math.ceil(minutes / MINUTES_PER_RULE)),
-  );
-  const stored = await storedRuleTasks(env, d, row.profileId, rules, row.language);
-  const tasksOf = (rule: Rule) => stored.get(rule.id)?.length ?? 0;
-  const lacking = rules.slice(0, count).filter((r) => tasksOf(r) < ENOUGH_TASKS);
-  if (hasWords) lacking.push(...moreRules(rules, lacking, tasksOf, minutes));
-  if (lacking.length > 0) {
-    try {
-      await writeRuleTasks(env, row.id, row.language, lacking);
-    } catch (error) {
-      console.error("No rule tasks for the session", row.id, error);
-    }
-  }
-  if (hasWords) return {};
+  const lesson = await lessonOf(d, row);
+  const rules = await inOrder(d, row, await profileRules(d, row.profileId), lesson?.rules);
+  const words = (await dictionaryWords(d, row.profileId)).filter((w) => !w.known);
+  const hasWords = words.length > 0;
+  // One after the other, so their calls do not take the money of each other.
+  if (rules.length > 0) await writeLackingRuleTasks(env, d, row, rules, hasWords);
+  if (hasWords) await writeLackingQuestions(env, d, row, words, rules, lesson?.words);
+  if (hasWords || rules.length === 0) return {};
   const ready = await storedRuleTasks(env, d, row.profileId, rules, row.language);
   return ready.size > 0 ? {} : { reason: TRAINER_NO_RULE_TASKS };
 }
@@ -562,6 +614,41 @@ async function wordTask(turn: Turn, step: Step, only?: string): Promise<BuiltTas
   const had = new Set(last?.had);
   if (!built || !variantsOf(built).every((v) => had.has(v))) return built;
   return (await otherTask(turn, step, built, only)) ?? built;
+}
+
+/** Every third task of the word steps is «Ответьте собеседнику». */
+const REPLY_EVERY = 3;
+
+/**
+ * «Ответьте собеседнику» about a word that has a question and no reply in this session, in the order
+ * of the session; a word of the last task comes after the others. A word marked «Знаю» gets none,
+ * also when its question is stored. Null when no word has one, or when the session cannot pay for
+ * the check of a reply.
+ */
+async function replyStepTask({ env, d, session, asked, last }: Turn): Promise<BuiltTask | null> {
+  const replied = new Set(asked.filter((a) => a.exercise === "reply").map((a) => a.wordId));
+  const lesson = (await lessonOf(d, session))?.words;
+  const previous = new Set(last?.wordIds);
+  const words = (await inOrder(d, session, await dictionaryWords(d, session.profileId), lesson))
+    .filter((w) => !w.known && !replied.has(w.id))
+    .sort((a, b) => Number(previous.has(a.id)) - Number(previous.has(b.id)));
+  const task = await replyTask(
+    env,
+    d,
+    session.profileId,
+    words,
+    session.language,
+    session.taskNo + 1,
+  );
+  if (!task || !(await sessionCanJudge(env, session.id, session.language, "judgeReply")))
+    return null;
+  return task;
+}
+
+/** A task of a word step: every third one is «Ответьте собеседнику», when one can be given. */
+async function wordStepTask(turn: Turn, step: Step): Promise<BuiltTask | null> {
+  const due = (turn.session.taskNo + 1) % REPLY_EVERY === 0;
+  return (due ? await replyStepTask(turn) : null) ?? wordTask(turn, step);
 }
 
 /** Less money than this does not pay for new sentences and their review, in millionths of a dollar. */
@@ -753,14 +840,16 @@ export async function nextTask(
       ? await repeatTask(turn, rules)
       : step === "practiceRule"
         ? await ruleStepTask(turn, rules, hasWords)
-        : await wordTask(turn, step);
+        : await wordStepTask(turn, step);
   if (!built) {
     await saveTime();
     return {};
   }
   const given = [...(last?.rules ?? []), ...(built.rule ? [built.rule.taskId] : [])];
   const had = new Set([...(last?.had ?? []), ...(built.rule ? [] : variantsOf(built))]);
-  const lacking = built.rule ? [] : await lackingWords(turn, built, had);
+  // A reply needs no sentence of its word.
+  const lacking =
+    built.rule || built.task.kind === "reply" ? [] : await lackingWords(turn, built, had);
   const sentencesAsked = {
     ...last?.sentencesAsked,
     ...Object.fromEntries(lacking.map((l) => [l.word.id, l.known.length])),
@@ -898,6 +987,16 @@ export async function answerTask(
       results[0] = judgement === "right";
     }
   }
+  // A reply has no right wording, so code cannot check it: only the model can.
+  if (last.reply && !answer.showAnswer && answer.text?.trim()) {
+    const judgement = await judgeReply(env, row.id, row.language, last, answer.text);
+    if (judgement === "noReply" || judgement === "atLimit")
+      return (
+        (await leaveUnjudged(d, row, last, answer)) ??
+        answerTask(env, userId, profileId, workoutId, answer)
+      );
+    results[0] = judgement === "right";
+  }
   if (last.rule) return answerRule(d, row, last, answer, last.rule, Boolean(results[0]));
 
   // One transaction: the words and the earlier answers are those of the task before its answer, so a
@@ -950,8 +1049,12 @@ export async function answerTask(
       translation: last.right[i]!,
       ...(last.task.kind === "picture" && { picture: rightPicture(last) }),
     })),
+    ...(last.reply && { sample: last.reply.sample }),
     ...(!correct && {
-      explanation: explanation(last, answer, await dictionaryWords(d, profileId), row.language),
+      // A reply has no one right answer to explain: the sample shows one.
+      ...(!last.reply && {
+        explanation: explanation(last, answer, await dictionaryWords(d, profileId), row.language),
+      }),
       again: !last.repeat,
     }),
     ...(days.size === 1 && { days: [...days][0]! }),
@@ -975,7 +1078,8 @@ export async function answerTask(
           exercise: last.task.kind,
           correct: a.correct,
           hintUsed: hinted,
-          reachedWriting: a.correct && !hinted && a.from === "build",
+          // A reply does not show that the Learner writes the word: it need not use it.
+          reachedWriting: !last.reply && a.correct && !hinted && a.from === "build",
         })
         .onConflictDoNothing(),
     ),

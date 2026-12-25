@@ -276,7 +276,15 @@ export function SessionScreen({
                   )
                 }
               />
-              {verdict && <Verdict verdict={verdict} script={script} task={task} known={isKnown} />}
+              {verdict && (
+                <Verdict
+                  verdict={verdict}
+                  script={script}
+                  task={task}
+                  sent={sent}
+                  known={isKnown}
+                />
+              )}
             </>
           )}
           {problem && <Failure {...problem} />}

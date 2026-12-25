@@ -58,6 +58,16 @@ const SENTENCE = {
   wordId: "w7",
 };
 const WRITE = { kind: "write", number: 4, translation: "подушка", wordId: "w2" };
+const REPLY = { kind: "reply", number: 3, question: "¿Dónde está la manta?", wordId: "w1" };
+const SAMPLE = "La manta está en la cama.";
+/** A reply that fits REPLY, and one that does not. */
+const FITS = {
+  correct: true,
+  rightAnswers: [{ word: "la manta", translation: "одеяло" }],
+  sample: SAMPLE,
+  days: 3,
+};
+const FITS_NOT = { ...FITS, correct: false, again: true, days: 1 };
 /** A right answer to each of LETTERS, GAP, SENTENCE and WRITE. */
 const BUILT = [
   { word: "el gato", translation: "кот" },
@@ -145,7 +155,7 @@ const RULED = [
 /** Answers the calls of a session in place of the API, and keeps what the screen sent. */
 function api({
   tasks = [CHOICE, PAIRS] as object[],
-  verdicts = VERDICTS,
+  verdicts = VERDICTS as object[],
   failures = {} as Record<string, number>,
   returns = RETURNS,
   reread = [] as string[],
@@ -288,6 +298,18 @@ describe("a session", () => {
     await button("Проверить").click();
     await expect.element(page.getByText("Верно, запомнили")).toBeVisible();
     expect(answers(sent)).toMatchObject([{ number: 4, text: "la almohada" }]);
+  });
+
+  it("sends a reply and shows the sample reply", async () => {
+    const sent = await session({ tasks: [REPLY], verdicts: [FITS] });
+    await expect.element(page.getByText("Ответьте собеседнику")).toBeVisible();
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill("En la cama.");
+    await button("Проверить").click();
+    await expect.element(page.getByText("Ответ подходит")).toBeVisible();
+    await expect.element(page.getByText("Образец ответа")).toBeVisible();
+    await expect.element(page.getByText(SAMPLE)).toBeVisible();
+    await expect.element(button("Дальше")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 3, text: "En la cama." }]);
   });
 
   it("shows a hint, then the answer on request", async () => {
@@ -496,6 +518,19 @@ describe("a phone 360 px wide, with rule tasks", () => {
     });
     await block(word).click();
     await expect.element(button("Дальше")).toBeVisible();
+    phoneFits();
+  });
+
+  it("has no sideways scroll in «Ответьте собеседнику»", async () => {
+    await page.viewport(360, 800);
+    await session({
+      tasks: [{ ...REPLY, question: `${word}?` }],
+      verdicts: [{ ...FITS_NOT, sample: word }],
+    });
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill(word);
+    phoneFits();
+    await button("Проверить").click();
+    await expect.element(page.getByText("Ответ не подходит")).toBeVisible();
     phoneFits();
   });
 
@@ -919,6 +954,29 @@ describe("pictures", () => {
     await expect.element(button("Проверить")).toBeVisible();
     await parkPointer();
     await matchScreen("trainer-write");
+  });
+
+  it("of a reply that fits", async () => {
+    api({ tasks: [{ ...REPLY, number: 1 }], verdicts: [FITS] });
+    open();
+    await start();
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill("En la cama.");
+    await button("Проверить").click();
+    await expect.element(button("Дальше")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-reply-right");
+  });
+
+  it("of a reply that does not fit, on a phone", async () => {
+    await page.viewport(360, 800);
+    api({ tasks: [{ ...REPLY, number: 1 }], verdicts: [FITS_NOT] });
+    open();
+    await start();
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill("Me gusta el pan.");
+    await button("Проверить").click();
+    await expect.element(button("Дальше")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-reply-wrong-phone", undefined, 360);
   });
 
   it("of the result", async () => {

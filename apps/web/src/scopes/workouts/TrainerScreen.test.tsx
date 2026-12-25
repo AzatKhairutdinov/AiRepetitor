@@ -241,6 +241,7 @@ describe("TaskView", () => {
       choice,
       { kind: "write" as const, number: 1, translation: "подушка" },
       { kind: "sentence" as const, number: 1, translation: "Я пью воду.", blocks: ["Ja"] },
+      { kind: "reply" as const, number: 1, question: "¿Dónde está la manta?" },
     ];
     for (const task of tasks) {
       const props = { task, hint: <p>подсказка</p>, help: <button>помощь</button> };
@@ -267,6 +268,15 @@ describe("TaskView", () => {
     expect(out).toContain('spellCheck="false"');
     expect(out).toContain('autoCapitalize="none"');
   });
+
+  it("asks to reply to a question of «Ответьте собеседнику», in the field of the written tasks", () => {
+    const out = view({ task: { kind: "reply", number: 1, question: "¿Dónde está la manta?" } });
+    expect(out).toContain("Ответьте собеседнику");
+    expect(out).toContain("¿Dónde está la manta?");
+    expect(out).toContain('aria-label="Ваш ответ"');
+    expect(out).toContain(">Проверить<");
+    expect(out).not.toContain("Послушать");
+  });
 });
 
 describe("SessionScreen", () => {
@@ -288,6 +298,8 @@ describe("SessionScreen", () => {
     expect(draw({ ...choice, wordId: "w1" })).toContain(">Уже знаю</button>");
     const write = { kind: "write" as const, number: 1, translation: "подушка", wordId: "w2" };
     expect(draw(write)).toContain(">Уже знаю</button>");
+    const reply = { kind: "reply" as const, number: 1, question: "¿La manta?", wordId: "w3" };
+    expect(draw(reply)).toContain(">Уже знаю</button>");
   });
 
   it("shows no «Уже знаю» on «Найдите пары» and on a task about a rule", () => {
@@ -505,6 +517,23 @@ describe("Verdict", () => {
     }
   });
 
+  it("does not say that a known word comes back after a reply", () => {
+    for (const verdict of [
+      { correct: true, days: 3 },
+      { correct: false, again: true, days: 1 },
+    ]) {
+      const out = renderToStaticMarkup(
+        <Verdict
+          verdict={{ rightAnswers: [], sample: "Está en la cama.", ...verdict }}
+          script={same}
+          known
+        />,
+      );
+      expect(out).toContain("Образец ответа");
+      expect(out).not.toContain("вернётся");
+    }
+  });
+
   it("shows only the reason when nothing checked the answer", () => {
     const reason = "Проверка ответа сейчас не работает. Ошибка не засчитана.";
     const out = read({ correct: false, rightAnswers: [], reason });
@@ -530,6 +559,38 @@ describe("Verdict", () => {
       "Слова с ошибкой вернутся в конце тренировки и завтра.",
     );
     expect(read({ correct: false, again: false })).toContain("Слово вернётся завтра.");
+  });
+
+  const sample = "Está en la cama.";
+
+  it("says that a reply fits the question and shows the sample reply", () => {
+    const out = read({ sample, days: 3 });
+    expect(out).toContain("Ответ подходит");
+    expect(out).toContain("|Образец ответа|");
+    expect(out).toContain("|ESTÁ EN LA CAMA.|");
+    expect(out).toContain("Слово вернётся через 3 дня.");
+    expect(out).not.toContain("Верно, запомнили");
+  });
+
+  it("says that a reply does not fit, without a right answer to copy", () => {
+    const out = read({ correct: false, sample, again: true, days: 1 });
+    expect(out).toContain("Ответ не подходит");
+    expect(out).toContain("|Образец ответа|");
+    expect(out).toContain("Слово вернётся в конце тренировки и завтра.");
+    expect(out).not.toContain("Правильно");
+    expect(read({ correct: false, sample, again: false })).toContain("Слово вернётся завтра.");
+  });
+
+  it("gives the sample reply without a judgement after «Показать ответ»", () => {
+    const out = renderToStaticMarkup(
+      <Verdict
+        verdict={{ correct: false, rightAnswers: [], sample, again: true }}
+        sent={{ showAnswer: true }}
+        script={same}
+      />,
+    );
+    expect(out).toContain(sample);
+    expect(out).not.toContain("подходит");
   });
 });
 

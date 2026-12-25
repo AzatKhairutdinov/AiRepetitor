@@ -640,7 +640,8 @@ export const ruleProgress = sqliteTable("rule_progress", {
  * What the model wrote about one word, kept to use it again. Of kind «sentence»: a new sentence with
  * the word and its Russian, from which code makes tasks. Of kind «description» and «question»: the
  * texts that «Подсказка» shows, see scopes/workouts/wordHelp.ts. Of kind «picture»: the pictures of
- * the meanings of the word, see scopes/workouts/pictures.ts.
+ * the meanings of the word, see scopes/workouts/pictures.ts. Of kind «reply»: a question with the
+ * word, its Russian and a sample reply, see scopes/workouts/replies.ts.
  */
 export const wordTask = sqliteTable(
   "word_task",
