@@ -3,6 +3,8 @@ import {
   type MaterialsGetMaterialQueryResult,
   type MaterialsRetryMaterialMutationResult,
   type RetrySourceMutationResult,
+  type TeamRedoMaterialMutationResult,
+  getMaterialsGetDigestQueryKey,
   getMaterialsListMessagesQueryKey,
   useMaterialsAnalyzeAnyway,
   useMaterialsDeleteMaterial,
@@ -11,9 +13,11 @@ import {
   useMaterialsListMessages,
   useMaterialsRetryMaterial,
   useRetrySource,
+  useTeamListFlows,
+  useTeamRedoMaterial,
 } from "@airepetitor/contract/react-query";
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
@@ -36,14 +40,19 @@ import { AboutMaterial } from "./AboutMaterial.tsx";
 import { dropFromLessons } from "./lessonList.ts";
 import { UPLOAD_INTERRUPTED } from "./reasons.ts";
 
+const REDO_QUESTION =
+  "Сделать урок заново? Репетитор ещё раз прочитает файлы и заменит Конспект, вклад урока в «Учебник» и слова урока в «Словаре».";
+
 /**
  * Read the Material and its Chat every 5 s until the Material reaches a final state and its
- * Textbook edit is over. A call that failed or has no answer yet is read again.
+ * Textbook edit and «Сделать заново» are over. A call that failed or has no answer yet is read again.
  */
 const shouldPoll = (res: MaterialsGetMaterialQueryResult | undefined) =>
   !res ||
   (res.status === 200 &&
-    (!FINAL_STATUSES.has(res.data.status) || res.data.textbookStatus === "pending"));
+    (!FINAL_STATUSES.has(res.data.status) ||
+      res.data.textbookStatus === "pending" ||
+      res.data.redoState === "running"));
 
 /** The reason an action failed, shown beside its button. */
 interface ActionError {
@@ -65,21 +74,27 @@ export function MaterialCard() {
   const material = materialQuery.data?.status === 200 ? materialQuery.data.data : null;
   const missing = materialQuery.data !== undefined && materialQuery.data.status !== 200;
 
-  // The status is part of the Chat's key: when it changes, the Chat is read again after it. The
-  // Chat's last line is written before the status changes.
+  // The status and the redo's state are part of the Chat's key: when one changes, the Chat is read
+  // again after it. The Chat's last line is written before either changes.
+  const redoState = material?.redoState;
   const chat = useMaterialsListMessages(materialId, {
     query: {
       enabled: material !== null,
-      queryKey: [...getMaterialsListMessagesQueryKey(materialId), material?.status],
+      queryKey: [
+        ...getMaterialsListMessagesQueryKey(materialId),
+        material?.status,
+        ...(redoState ? [redoState] : []),
+      ],
       placeholderData: keepPreviousData,
       refetchInterval: shouldPoll(materialQuery.data) ? POLL_MS : false,
     },
   });
   const messages = chat.data?.status === 200 ? chat.data.data.items : [];
 
-  // The Digest is final once shown; the Textbook edit after it does not change it.
+  // Only «Сделать заново» changes a Digest once it is shown. A visit reads it again, over the one
+  // that is kept.
   const digestQuery = useMaterialsGetDigest(materialId, {
-    query: { enabled: material?.status === "digestReady", staleTime: Infinity },
+    query: { enabled: material?.status === "digestReady" },
   });
   const digest = digestQuery.data?.status === 200 ? digestQuery.data.data : null;
   // Materials processed before one Digest per Material have none.
@@ -89,19 +104,34 @@ export function MaterialCard() {
   const retrySource = useRetrySource();
   const analyzeAnyway = useMaterialsAnalyzeAnyway();
   const deleteMaterial = useMaterialsDeleteMaterial();
+  const redoMaterial = useTeamRedoMaterial();
+  // As the menu does: the account is of the Team when the Team endpoint lets it in.
+  const team = useTeamListFlows().data?.status === 200;
+
+  // A redo that ends while the lesson is open puts a new Digest in the place of the shown one.
+  const redoing = useRef<string | null>(null);
+  useEffect(() => {
+    if (!material) return;
+    if (material.redoState === "running") redoing.current = material.id;
+    else if (redoing.current === material.id) {
+      redoing.current = null;
+      void queryClient.invalidateQueries({ queryKey: getMaterialsGetDigestQueryKey(material.id) });
+    }
+  }, [material, queryClient]);
 
   // An upload that stopped halfway has no file to retry: the Learner deletes the Material.
   const interrupted = material?.errorReason === UPLOAD_INTERRUPTED;
   const status = material?.status;
   // The list of «Конспекты» shows the Material's name and status: read it again with each new status,
-  // so a Material just uploaded or retried is there while its Processing runs.
+  // so a Material just uploaded or retried is there while its Processing runs. A redo changes the
+  // lesson with no new status.
   useEffect(() => {
     if (status !== undefined) reload();
-  }, [status, reload]);
+  }, [status, redoState, reload]);
 
   /**
-   * «Повторить» and «Всё равно разобрать»: the API answers with the Material back in the queue, or
-   * why it cannot.
+   * «Повторить», «Всё равно разобрать» and «Сделать заново»: the API answers with the Material back
+   * in work, or why it cannot.
    */
   const retry = async (
     at: ActionError["at"],
@@ -109,6 +139,7 @@ export function MaterialCard() {
       | MaterialsRetryMaterialMutationResult
       | RetrySourceMutationResult
       | MaterialsAnalyzeAnywayMutationResult
+      | TeamRedoMaterialMutationResult
     >,
   ) => {
     setActionError(null);
@@ -166,6 +197,14 @@ export function MaterialCard() {
       : material.wordsErrorReason;
   const retryMaterialNow = () =>
     void retry("top", () => retryMaterial.mutateAsync({ materialId: material.id }));
+  const redo = (at: ActionError["at"]) =>
+    void retry(at, () => redoMaterial.mutateAsync({ materialId: material.id }));
+  // «Сделать заново» is for the Team, on a lesson whose «Конспект» and «Учебник» are done.
+  const canRedo =
+    team &&
+    digest !== null &&
+    !material.redoState &&
+    (!material.textbookStatus || material.textbookStatus === "done");
   const textbookLink = (
     <Button asChild variant="outline">
       <Link to={`/profiles/${profile.id}/textbook`}>Открыть учебник</Link>
@@ -192,6 +231,19 @@ export function MaterialCard() {
           <Button type="button" onClick={retryMaterialNow}>
             Повторить
           </Button>
+        </div>
+      )}
+      {material.redoState === "running" && (
+        <Banner className="print:hidden">Делаю урок заново. Пока виден прежний Конспект.</Banner>
+      )}
+      {material.redoState === "failed" && (
+        <div className="flex flex-col items-start gap-3 print:hidden">
+          <Banner tone="error">{material.redoErrorReason}</Banner>
+          {team && (
+            <Button type="button" disabled={redoMaterial.isPending} onClick={() => redo("top")}>
+              Повторить
+            </Button>
+          )}
         </div>
       )}
       {topError && <Banner tone="error">{topError}</Banner>}
@@ -273,6 +325,17 @@ export function MaterialCard() {
           void retry("about", () => retrySource.mutateAsync({ sourceId }))
         }
         onDelete={() => void remove(material)}
+        redo={
+          canRedo
+            ? {
+                blocked: material.redoBlockedReason,
+                pending: redoMaterial.isPending,
+                onStart: () => {
+                  if (window.confirm(REDO_QUESTION)) redo("about");
+                },
+              }
+            : undefined
+        }
       />
     </main>
   );

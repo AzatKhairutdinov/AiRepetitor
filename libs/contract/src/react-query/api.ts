@@ -42,6 +42,7 @@ import type {
   FlowList,
   ForbiddenError,
   Health,
+  Heard,
   Hint,
   HintRequest,
   LanguageList,
@@ -69,6 +70,7 @@ import type {
   Textbook,
   TextbookEdit,
   TextbookEntryIds,
+  TrainerHearTaskBody,
   TrainerStart,
   UnauthorizedError,
   UpgradeRequiredError,
@@ -3038,6 +3040,129 @@ export const useTrainerAnswerTask = <TError = UnauthorizedError | NotFoundError 
       return useMutation(getTrainerAnswerTaskMutationOptions(options), queryClient);
     }
 
+export type trainerHearTaskResponse200 = {
+  data: Heard
+  status: 200
+}
+
+export type trainerHearTaskResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type trainerHearTaskResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type trainerHearTaskResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type trainerHearTaskResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type trainerHearTaskResponseSuccess = (trainerHearTaskResponse200) & {
+  headers: Headers;
+};
+export type trainerHearTaskResponseError = (trainerHearTaskResponse400 | trainerHearTaskResponse401 | trainerHearTaskResponse404 | trainerHearTaskResponse409) & {
+  headers: Headers;
+};
+
+export type trainerHearTaskResponse = (trainerHearTaskResponseSuccess | trainerHearTaskResponseError)
+
+export const getTrainerHearTaskUrl = (profileId: string,
+    workoutId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/trainer/workouts/${workoutId}/heard`
+}
+
+/**
+ * Turns a recording of the current «Повторите вслух» task into text, and keeps the text with the
+ * task for its check. The recording is not stored.
+ */
+export const trainerHearTask = async (profileId: string,
+    workoutId: string,
+    trainerHearTaskBody: TrainerHearTaskBody, options?: RequestInit): Promise<trainerHearTaskResponse> => {
+    const formData = new FormData();
+formData.append(`number`, trainerHearTaskBody.number);
+formData.append(`recording`, trainerHearTaskBody.recording);
+
+  const res = await fetch(getTrainerHearTaskUrl(profileId,workoutId),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: trainerHearTaskResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as trainerHearTaskResponse
+}
+
+
+
+
+
+export const getTrainerHearTaskMutationKey = () => ['trainerHearTask'] as const;
+
+export const getTrainerHearTaskMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError | ConflictError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerHearTask>>, TError,TrainerHearTaskMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof trainerHearTask>>, TError,TrainerHearTaskMutationVariables, TContext> => {
+
+const mutationKey = getTrainerHearTaskMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof trainerHearTask>>, TrainerHearTaskMutationVariables> = (props) => {
+          const {profileId,workoutId,data} = props ?? {};
+
+          return  trainerHearTask(profileId,workoutId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TrainerHearTaskMutationResult = NonNullable<Awaited<ReturnType<typeof trainerHearTask>>>
+    export type TrainerHearTaskMutationBody = TrainerHearTaskBody
+    export type TrainerHearTaskMutationError = BadRequestError | UnauthorizedError | NotFoundError | ConflictError
+    export type TrainerHearTaskMutationVariables = {profileId: string;workoutId: string;data: TrainerHearTaskBody}
+
+    /**
+ * Turns a recording of the current «Повторите вслух» task into text, and keeps the text with the
+ * task for its check. The recording is not stored.
+ */
+export const useTrainerHearTask = <TError = BadRequestError | UnauthorizedError | NotFoundError | ConflictError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerHearTask>>, TError,TrainerHearTaskMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof trainerHearTask>>,
+        TError,
+        TrainerHearTaskMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTrainerHearTaskMutationOptions(options), queryClient);
+    }
+
 export type trainerGetHintResponse200 = {
   data: Hint
   status: 200
@@ -3997,6 +4122,129 @@ export function useTeamListFlows<TData = Awaited<ReturnType<typeof teamListFlows
 
 
 
+
+export type teamRedoMaterialResponse200 = {
+  data: Material
+  status: 200
+}
+
+export type teamRedoMaterialResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type teamRedoMaterialResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamRedoMaterialResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type teamRedoMaterialResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type teamRedoMaterialResponseSuccess = (teamRedoMaterialResponse200) & {
+  headers: Headers;
+};
+export type teamRedoMaterialResponseError = (teamRedoMaterialResponse401 | teamRedoMaterialResponse403 | teamRedoMaterialResponse404 | teamRedoMaterialResponse409) & {
+  headers: Headers;
+};
+
+export type teamRedoMaterialResponse = (teamRedoMaterialResponseSuccess | teamRedoMaterialResponseError)
+
+export const getTeamRedoMaterialUrl = (materialId: string,) => {
+
+
+
+
+  return `/team/materials/${materialId}/redo`
+}
+
+/**
+ * «Сделать заново»: reads the files of the caller's own finished lesson again and replaces its
+ * content. The same call continues a redo that failed. It changes nothing while a redo runs.
+ */
+export const teamRedoMaterial = async (materialId: string, options?: RequestInit): Promise<teamRedoMaterialResponse> => {
+
+  const res = await fetch(getTeamRedoMaterialUrl(materialId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: teamRedoMaterialResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamRedoMaterialResponse
+}
+
+
+
+
+
+export const getTeamRedoMaterialMutationKey = () => ['teamRedoMaterial'] as const;
+
+export const getTeamRedoMaterialMutationOptions = <TError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError,
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof teamRedoMaterial>>, TError,TeamRedoMaterialMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof teamRedoMaterial>>, TError,TeamRedoMaterialMutationVariables, TContext> => {
+
+const mutationKey = getTeamRedoMaterialMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof teamRedoMaterial>>, TeamRedoMaterialMutationVariables> = (props) => {
+          const {materialId} = props ?? {};
+
+          return  teamRedoMaterial(materialId,fetchOptions)
+        }
+
+  const onSuccess = (data: Awaited<ReturnType<typeof teamRedoMaterial>>, variables: TeamRedoMaterialMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => (typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/materials/')) || (typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/materials/')) || (typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/profiles/')) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
+
+
+
+
+  return  { ...mutationOptions, mutationFn, onSuccess }}
+
+    export type TeamRedoMaterialMutationResult = NonNullable<Awaited<ReturnType<typeof teamRedoMaterial>>>
+
+    export type TeamRedoMaterialMutationError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError
+    export type TeamRedoMaterialMutationVariables = {materialId: string}
+
+    /**
+ * «Сделать заново»: reads the files of the caller's own finished lesson again and replaces its
+ * content. The same call continues a redo that failed. It changes nothing while a redo runs.
+ */
+export const useTeamRedoMaterial = <TError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof teamRedoMaterial>>, TError,TeamRedoMaterialMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof teamRedoMaterial>>,
+        TError,
+        TeamRedoMaterialMutationVariables,
+        TContext
+      > => {
+      const backupQueryClient = useQueryClient();
+      return useMutation(getTeamRedoMaterialMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
+    }
 
 export type teamGetTextbookEditResponse200 = {
   data: TextbookEdit

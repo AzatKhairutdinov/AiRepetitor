@@ -785,6 +785,71 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AnswerRequest'
+  /profiles/{profileId}/trainer/workouts/{workoutId}/heard:
+    post:
+      operationId: Trainer_hearTask
+      description: |-
+        Turns a recording of the current «Повторите вслух» task into text, and keeps the text with the
+        task for its check. The recording is not stored.
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: workoutId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Heard'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                number:
+                  type: string
+                  description: 'The number of the task, in digits: a form field is a text.'
+                recording:
+                  type: string
+                  format: binary
+                  description: At most 1 MB.
+              required:
+                - number
+                - recording
   /profiles/{profileId}/trainer/workouts/{workoutId}/hint:
     post:
       operationId: Trainer_getHint
@@ -1044,6 +1109,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ForbiddenError'
+  /team/materials/{materialId}/redo:
+    post:
+      operationId: teamRedoMaterial
+      description: |-
+        «Сделать заново»: reads the files of the caller's own finished lesson again and replaces its
+        content. The same call continues a redo that failed. It changes nothing while a redo runs.
+      parameters:
+        - name: materialId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Material'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
   /team/materials/{materialId}/textbook-edit:
     get:
       operationId: teamGetTextbookEdit
@@ -1333,6 +1441,9 @@ components:
         showAnswer:
           type: boolean
           description: The Learner pressed «Показать ответ». The task counts as a mistake.
+        checkHeard:
+          type: boolean
+          description: '«Повторите вслух»: check the text that `hearTask` gave last.'
         activeSeconds:
           type: integer
           format: int32
@@ -1355,7 +1466,12 @@ components:
             The words of the task with their right translations; for «Собери предложение», the sentence. For
             «Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for
             «Разложи по группам», each word with its group as the translation. Empty when nothing checked the
-            answer.
+            answer, and for «Повторите вслух», which has `spoken`.
+        spoken:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpokenWord'
+          description: '«Повторите вслух»: each word of the phrase, in order.'
         part:
           type: boolean
           description: |-
@@ -1942,6 +2058,20 @@ components:
           type: string
           enum:
             - ok
+    Heard:
+      type: object
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          description: 'Serbian is in Latin script. Empty when the app heard nothing: then nothing counts.'
+        voiceOff:
+          type: string
+          description: |-
+            Why the session gives no more voice tasks: the speech recognition failed, or the session has no
+            money left for it. Nothing counts.
+      description: What the app heard in a recording of «Повторите вслух».
     Hint:
       type: object
       required:
@@ -2060,6 +2190,18 @@ components:
           description: |-
             Russian reason for the Learner, set when not all the words of the lesson were taken into the
             Dictionary. «Повторить» on the Material takes the missing ones.
+        redoState:
+          allOf:
+            - $ref: '#/components/schemas/RedoState'
+          description: |-
+            Set while the lesson is made again («Сделать заново»), or after that failed. The old content
+            stays until the whole redo worked.
+        redoErrorReason:
+          type: string
+          description: Russian reason why the redo failed, set when redoState is failed.
+        redoBlockedReason:
+          type: string
+          description: 'Russian reason why «Сделать заново» cannot start: an original file is deleted.'
         sources:
           type: array
           items:
@@ -2269,6 +2411,7 @@ components:
         - writeReplies
         - reviewReplies
         - judgeReply
+        - recognizeSpeech
         - describeWords
         - reviewDescriptions
         - describePictures
@@ -2277,7 +2420,7 @@ components:
       description: |-
         Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
         (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
-        judgeAnswer, judgeReply). Every call is recorded under one of these.
+        judgeAnswer, judgeReply, recognizeSpeech). Every call is recorded under one of these.
         split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
         before #58 carry them, and the Team costs page still shows those.
     ModelUsage:
@@ -2358,6 +2501,11 @@ components:
           description: |-
             A picture did not load in this session: it gets no more «Выберите картинку». Such a task with no
             answer makes way for another one and counts for nothing.
+        noVoice:
+          type: boolean
+          description: |-
+            The Learner cannot speak now, or the browser cannot record: the session gives no more
+            «Повторите вслух». Such a task with no answer makes way for a word task and counts for nothing.
     NotFoundError:
       type: object
       required:
@@ -2550,6 +2698,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Profile'
+    RedoState:
+      type: string
+      enum:
+        - running
+        - failed
     ReplyTask:
       type: object
       required:
@@ -2930,6 +3083,37 @@ components:
             True when the storage takes a file in parts: the browser sends a big file through the signed
             calls of «signUpload». False when one PUT to the link is the only way (the local storage).
       description: Where the browser PUTs one file.
+    SpeakTask:
+      type: object
+      required:
+        - kind
+        - number
+        - phrase
+      properties:
+        wordId:
+          type: string
+          description: The word the task is about, for «Уже знаю». A task about a rule has none.
+        kind:
+          type: string
+          enum:
+            - speak
+        number:
+          type: integer
+          format: int32
+        phrase:
+          $ref: '#/components/schemas/TargetText'
+      description: '«Повторите вслух»: a word or a lesson example that the Learner says.'
+    SpokenWord:
+      type: object
+      required:
+        - word
+        - found
+      properties:
+        word:
+          $ref: '#/components/schemas/TargetText'
+        found:
+          type: boolean
+      description: One word of the phrase of «Повторите вслух», and whether the heard text has it.
     Standards:
       type: object
       required:
@@ -3250,6 +3434,14 @@ components:
         title:
           type: string
       description: createTopic(section, title).
+    TextbookDropEntry:
+      type: object
+      required:
+        - entry
+      properties:
+        entry:
+          type: string
+      description: 'dropEntry(entry): a lesson made again gives nothing to this Entry any more.'
     TextbookEdit:
       type: object
       required:
@@ -3280,6 +3472,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TextbookRemoveAngle'
+        dropEntries:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextbookDropEntry'
+          description: Only for a lesson made again.
         links:
           type: array
           items:
@@ -3705,6 +3902,7 @@ components:
         - $ref: '#/components/schemas/FindErrorTask'
         - $ref: '#/components/schemas/ChangeTask'
         - $ref: '#/components/schemas/ReplyTask'
+        - $ref: '#/components/schemas/SpeakTask'
     WriteLink:
       type: object
       required:

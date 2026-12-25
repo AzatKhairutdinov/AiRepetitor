@@ -1,7 +1,7 @@
 import { assign, setup } from "xstate";
 import { type StateMeta, WAITS_FOR_LEARNER } from "./meta.ts";
 
-export const SOURCE_EXTRACTION_VERSION = 2;
+export const SOURCE_EXTRACTION_VERSION = 3;
 
 /** A Source gets this many leases; one more expiry fails it. */
 export const MAX_ATTEMPTS = 3;
@@ -19,7 +19,11 @@ export type SourceExtractionEvent =
   | { type: "SUCCEED" }
   | { type: "FAIL" }
   /** «Повторить» from the Learner: the Source goes back to the queue with fresh attempts. */
-  | { type: "RETRY" };
+  | { type: "RETRY" }
+  /** «Сделать заново»: a Source that was read goes back to the queue with fresh attempts. */
+  | { type: "READ_AGAIN" }
+  /** The original file is deleted, so a Source that was read cannot be read again. */
+  | { type: "ORIGINAL_DELETED" };
 
 /** «Извлечение исходника»: one worker job, from the queue to a Source text or an error. */
 export const sourceExtraction = setup({
@@ -52,8 +56,11 @@ export const sourceExtraction = setup({
       },
     },
     extracted: {
-      type: "final",
       meta: { owner: "worker", title: "Текст извлечён" } satisfies StateMeta,
+      on: {
+        READ_AGAIN: { target: "queued", actions: "freshAttempts", description: "«Сделать заново»" },
+        ORIGINAL_DELETED: { target: "closed", description: "оригинал удалён" },
+      },
     },
     failed: {
       // Not final: the Source waits here for «Повторить» from the Learner.
@@ -62,6 +69,10 @@ export const sourceExtraction = setup({
       on: {
         RETRY: { target: "queued", actions: "freshAttempts", description: "«Повторить»" },
       },
+    },
+    closed: {
+      type: "final",
+      meta: { owner: "system", title: "Прочитан, оригинал удалён" } satisfies StateMeta,
     },
   },
 });

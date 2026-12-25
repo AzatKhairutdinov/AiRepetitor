@@ -73,6 +73,19 @@ export const material = sqliteTable("material", {
   costMicroUsd: integer("cost_micro_usd").default(0).notNull(),
   /** When Processing ended successfully (digestReady); originals expire 7 days later. */
   processedAt: integer("processed_at", { mode: "timestamp_ms" }),
+  /**
+   * «Сделать заново», apart from `status` and `textbookStatus`, which keep describing the old
+   * content until the whole redo worked. «running»: the files are read and the new result is
+   * made. «editing»: it waits for or takes its turn of the Textbook queue. «failed»: it waits for
+   * «Повторить». «swapped»: the new content is in place and the Chat is not told yet. Null: none.
+   */
+  redoState: text("redo_state", { enum: ["running", "editing", "failed", "swapped"] }),
+  /** Russian reason shown to the Learner when a redo failed. */
+  redoReason: text("redo_reason"),
+  /** The new Digest of a redo, kept aside until it replaces the one of `materialDigest`. */
+  redoDigest: text("redo_digest"),
+  /** JSON `RedoFacts`: what the redo knows of the old lesson and keeps for the Chat. */
+  redoFacts: text("redo_facts"),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
     .notNull(),
@@ -504,6 +517,11 @@ export const dictionaryWord = sqliteTable(
      * of it.
      */
     extra: integer("extra", { mode: "boolean" }).default(false).notNull(),
+    /**
+     * The title of the Topic the word was in before the Learner first moved it by hand. No value: not
+     * moved, or moved back there. A lesson made again does not drop a moved word (ADR 0035).
+     */
+    topicBeforeMove: text("topic_before_move"),
   },
   (table) => [
     uniqueIndex("dictionary_word_profile_key_uq").on(table.profileId, table.wordKey),
@@ -552,6 +570,8 @@ export const workout = sqliteTable(
     taskNo: integer("task_no").default(0).notNull(),
     /** JSON of the last task given, with its right answer and, once answered, the verdict. */
     task: text("task"),
+    /** The session gives no more «Повторите вслух»: the Learner does not speak, or nothing hears. */
+    voiceOff: integer("voice_off", { mode: "boolean" }).default(false).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),
@@ -602,6 +622,8 @@ export const workoutModelCall = sqliteTable(
     model: text("model").notNull(),
     inputTokens: integer("input_tokens").default(0).notNull(),
     outputTokens: integer("output_tokens").default(0).notNull(),
+    /** The length of the recording that a speech call hears. */
+    audioMinutes: real("audio_minutes").default(0).notNull(),
     /** Millionths of a dollar. */
     costMicroUsd: integer("cost_micro_usd").default(0).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })

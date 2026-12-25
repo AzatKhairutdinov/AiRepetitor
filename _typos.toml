@@ -20,3 +20,12 @@ extend-glob = ["basicVerbs.ts"]
 
 [type.basicverbs.extend-words]
 ser = "ser"
+
+# Number words of German, French and Italian in the check of «Повторите вслух» (ADR 0037). Review: 2027-06-25.
+[type.numberwords]
+extend-glob = ["numberWords.ts"]
+
+[type.numberwords.extend-words]
+ein = "ein"
+quarante = "quarante"
+tre = "tre"

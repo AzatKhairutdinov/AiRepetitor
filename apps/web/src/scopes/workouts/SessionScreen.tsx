@@ -1,8 +1,10 @@
 // A session of «Тренажёр»: one task at a time until the chosen time is over, then «Готово». A
-// session of 60 minutes offers one break in the middle. «Уже знаю» marks the word of a task.
+// session of 60 minutes offers one break in the middle. «Уже знаю» marks the word of a task. A
+// recording of «Повторите вслух» goes to the server, which keeps the heard text for the check.
 import {
   useTrainerAnswerTask,
   useTrainerGetHint,
+  useTrainerHearTask,
   useTrainerNextTask,
 } from "@airepetitor/contract/react-query";
 import { useRef, useState } from "react";
@@ -29,6 +31,7 @@ import { useKnownMark } from "../textbook/index.ts";
 import { breakDue, useSessionClock } from "./clock.ts";
 import { FAILED, Failure, NO_LINK, type Problem } from "./Failure.tsx";
 import { ResultScreen } from "./ResultView.tsx";
+import type { Speaking } from "./SpeakTask.tsx";
 import { type Answer, noticeClass, Notes } from "./task.tsx";
 import { TaskView, Verdict } from "./TaskView.tsx";
 
@@ -59,6 +62,12 @@ export function SessionScreen({
   // The break of the session: it opens once, and stays until the next task arrives.
   const [rest, setRest] = useState<"ahead" | "open" | "over">("ahead");
   const [hint, setHint] = useState<{ number: number; lines: Note[] }>();
+  // What became of the last recording of a task of «Повторите вслух».
+  const [speech, setSpeech] = useState<
+    { number: number } & Pick<Speaking, "heard" | "off" | "trouble">
+  >();
+  // Set once the Learner or the device cannot use voice: no more tasks with voice.
+  const noVoice = useRef(false);
   const [problem, setProblem] = useState<Problem>();
   // Set once a picture did not load: the session then asks for no more picture tasks. `skipped` says
   // that the task of that picture had no answer, so it went and counts for nothing.
@@ -71,8 +80,10 @@ export function SessionScreen({
   const answerTask = useTrainerAnswerTask(SEND_AGAIN);
   const nextTask = useTrainerNextTask(SEND_AGAIN);
   const getHint = useTrainerGetHint(SEND_AGAIN);
+  const hearTask = useTrainerHearTask(SEND_AGAIN);
   // A late reply for an earlier task opens nothing.
   const lines = hint?.number === task.number ? hint.lines : undefined;
+  const said = speech?.number === task.number ? speech : undefined;
   const [chosenScript, setScript] = useSerbianScript();
   const script = (text: string) =>
     language === "sr" && chosenScript === "cyrillic" ? latinToCyrillic(text) : text;
@@ -96,7 +107,11 @@ export function SessionScreen({
     try {
       const res = await nextTask.mutateAsync({
         ...ids,
-        data: { activeSeconds: clock.read(), ...(broken.current && { skipPictures: true }) },
+        data: {
+          activeSeconds: clock.read(),
+          ...(broken.current && { skipPictures: true }),
+          ...(noVoice.current && { noVoice: true }),
+        },
       });
       if (res.status !== 200) return fail(res.status, res.data.message, retry);
       if (!res.data.task) return setEnded(true);
@@ -166,6 +181,47 @@ export function SessionScreen({
     }
   };
 
+  const hear = async (recording: File) => {
+    setProblem(undefined);
+    const retry = () => void hear(recording);
+    const { number } = task;
+    setSpeech({ number });
+    try {
+      const res = await hearTask.mutateAsync({
+        ...ids,
+        data: { number: String(number), recording },
+      });
+      // The session went on while the app listened.
+      if (unanswered.current !== number) return;
+      if (res.status === 200) {
+        const { text, voiceOff } = res.data;
+        return setSpeech({ number, ...(voiceOff ? { off: voiceOff } : { heard: text }) });
+      }
+      if (res.status === 409) return await next();
+      // The same recording would be refused again: the Learner says it once more.
+      if (res.status === 400) return setSpeech({ number, trouble: res.data.message });
+      fail(res.status, res.data.message, retry);
+    } catch {
+      setProblem({ reason: NO_LINK, action: "Повторить", run: retry });
+    }
+  };
+
+  const speaking: Speaking = {
+    ...said,
+    sending: hearTask.isPending,
+    leaving: nextTask.isPending,
+    onRecorded: (recording) => void hear(recording),
+    onNoMicrophone: (reason) => {
+      noVoice.current = true;
+      setSpeech({ number: task.number, off: reason });
+    },
+    // A usual word task takes the place of this one.
+    onQuiet: () => {
+      noVoice.current = true;
+      void next();
+    },
+  };
+
   // A task with no answer goes at once, and counts no mistake.
   const markKnown = (id: string) => {
     const { number } = task;
@@ -229,6 +285,7 @@ export function SessionScreen({
                 script={script}
                 onAnswer={(given) => void answer(given)}
                 onBroken={onBroken}
+                speaking={speaking}
                 mark={
                   wordId &&
                   (isKnown ? (
@@ -255,14 +312,17 @@ export function SessionScreen({
                 }
                 help={
                   lines ? (
-                    <Button
-                      type="button"
-                      variant="tint"
-                      size="xl"
-                      onClick={() => void answer({ showAnswer: true })}
-                    >
-                      Показать ответ
-                    </Button>
+                    // The phrase to say is on the screen: there is no answer to show.
+                    task.kind !== "speak" && (
+                      <Button
+                        type="button"
+                        variant="tint"
+                        size="xl"
+                        onClick={() => void answer({ showAnswer: true })}
+                      >
+                        Показать ответ
+                      </Button>
+                    )
                   ) : (
                     <Button
                       type="button"
@@ -288,9 +348,9 @@ export function SessionScreen({
             </>
           )}
           {problem && <Failure {...problem} />}
-          {verdict && !problem && (
+          {(verdict || said?.off) && !problem && (
             <div className="flex flex-wrap items-center gap-3">
-              {verdict.rule && !verdict.correct && rest !== "open" && (
+              {verdict?.rule && !verdict.correct && rest !== "open" && (
                 <Button asChild variant="tint" size="xl">
                   {/* A new tab, so the session stays as it is. */}
                   <Link

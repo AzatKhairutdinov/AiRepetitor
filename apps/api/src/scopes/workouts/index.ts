@@ -3,6 +3,7 @@ export {
   getHint,
   getTrainerStart,
   getWorkoutResult,
+  hearTask,
   nextTask,
   prepareRules,
   startWorkout,

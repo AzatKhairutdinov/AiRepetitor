@@ -1,14 +1,26 @@
-import { assign, setup } from "xstate";
+import { assign, enqueueActions, setup } from "xstate";
 import { type StateMeta, WAITS_FOR_LEARNER } from "./meta.ts";
 import { type PersistedFlow, snapshotAt } from "./runtime.ts";
 
 /** Bump when states or context change shape; stored next to each snapshot in D1. */
-export const MATERIAL_PROCESSING_VERSION = 12;
+export const MATERIAL_PROCESSING_VERSION = 13;
 
 export interface MaterialProcessingInput {
   sourceIds: string[];
   /** Revision rounds of the Digest (setting REVISION_ROUNDS). */
   revisionRounds: number;
+  /** The Learner pressed «Всё равно разобрать» before: a redo keeps the choice. */
+  forced?: boolean;
+  /** «Сделать заново» of a finished lesson; absent for its first Processing. */
+  redo?: RedoInput;
+}
+
+/** What a redo knows of the old lesson, so that a weaker result never replaces it. */
+export interface RedoInput {
+  /** Sources whose text was read before. */
+  readBefore: string[];
+  /** The old «Конспект» is a full one: neither «Нет конспекта» nor «Только пересказ». */
+  fullBefore: boolean;
 }
 
 /**
@@ -28,7 +40,12 @@ export interface LessonWord {
 }
 
 /** Why a Material ended in «ошибка». */
-export type MaterialFailure = "noSourceRead" | "tutorUnavailable" | "processingBroke";
+export type MaterialFailure =
+  | "noSourceRead"
+  | "tutorUnavailable"
+  | "processingBroke"
+  /** A redo gave less than the lesson has: the old content stays. */
+  | "weakerResult";
 
 /** Automatic retries after PROCESSING_BROKE before the Learner gets «Повторить». */
 export const MAX_AUTO_RETRIES = 1;
@@ -55,10 +72,12 @@ export interface MaterialProcessingContext {
   autoRetries: number;
   /** The Learner pressed «Всё равно разобрать»: all files are analysed, with no check. */
   forced: boolean;
+  /** Set while the flow makes a finished lesson again. */
+  redo: RedoInput | null;
 }
 
-/** States a retry can return to: after a model failure or PROCESSING_BROKE. */
-export type RetryPoint = "extracting" | "relevance" | "digest";
+/** States a retry can return to. Only a redo fails in «words» or «textbook». */
+export type RetryPoint = "extracting" | "relevance" | "digest" | "words" | "textbook";
 
 /** A file the check found to have nothing about the language, with the reason for the Chat. */
 export interface SkippedFile {
@@ -94,6 +113,11 @@ export type MaterialProcessingEvent =
    */
   | { type: "RETRY"; sourceIds?: string[] };
 
+/** A redo must not go on without a file that was read before. */
+function lostSource(context: MaterialProcessingContext): boolean {
+  return context.redo?.readBefore.some((id) => context.failed.includes(id)) ?? false;
+}
+
 /**
  * Failed Sources a RETRY extracts again. Once the Source texts that were read are being checked
  * or written into the Digest, a new one is not added, so none is. «Повторить» on the Material
@@ -103,9 +127,12 @@ function sourcesToReextract(
   context: MaterialProcessingContext,
   sourceIds: string[] | undefined,
 ): string[] {
-  if (context.failedAt === "relevance" || context.failedAt === "digest") return [];
+  if (context.failedAt !== null && context.failedAt !== "extracting") return [];
   if (sourceIds) return sourceIds.filter((id) => context.failed.includes(id));
-  return context.failure === "noSourceRead" ? context.failed : [];
+  const readAgain =
+    context.failure === "noSourceRead" ||
+    (context.failure === "weakerResult" && context.failedAt === null);
+  return readAgain ? context.failed : [];
 }
 
 /** «Обработка материала». Decides only; the Workflow runs each named action as a durable step. */
@@ -160,6 +187,10 @@ export const materialProcessing = setup({
       failure: "tutorUnavailable" as const,
       failedAt: params.at,
     })),
+    weakerResult: assign((_, params: { at: RetryPoint | null }) => ({
+      failure: "weakerResult" as const,
+      failedAt: params.at,
+    })),
     retrySources: assign(({ context, event }) => {
       if (event.type !== "RETRY") return {};
       const reextract = sourcesToReextract(context, event.sourceIds);
@@ -188,6 +219,13 @@ export const materialProcessing = setup({
     wordsFailed: ({ context }) => context.wordsFailed,
     /** Words of a word step run again, not in the Dictionary yet. */
     wordsToSave: ({ context }) => context.wordsFailed && context.words !== null,
+    redo: ({ context }) => context.redo !== null,
+    lostSource: ({ context }) => context.awaiting.length === 0 && lostSource(context),
+    forcedAndFinished: ({ context }) => context.forced && context.awaiting.length === 0,
+    redoNoneFits: ({ context, event }) =>
+      context.redo !== null && event.type === "JUDGED" && event.fit === 0,
+    redoLostDigest: ({ context, event }) =>
+      context.redo?.fullBefore === true && event.type === "DIGEST_DONE" && event.retelling === true,
   },
 }).createMachine({
   id: "materialProcessing",
@@ -203,7 +241,8 @@ export const materialProcessing = setup({
     words: null,
     wordsFailed: false,
     autoRetries: 0,
-    forced: false,
+    forced: input.forced ?? false,
+    redo: input.redo ?? null,
   }),
   states: {
     extracting: {
@@ -227,10 +266,21 @@ export const materialProcessing = setup({
       },
       always: [
         {
+          guard: "lostSource",
+          target: "failed",
+          actions: { type: "weakerResult", params: { at: null } },
+          description: "заново: прочитанный раньше файл не прочитан",
+        },
+        {
           guard: "noneExtracted",
           target: "failed",
           actions: "noSourceRead",
           description: "ни один Исходник не прочитан",
+        },
+        {
+          guard: "forcedAndFinished",
+          target: "digest",
+          description: "заново: «Всё равно разобрать», без проверки файлов",
         },
         {
           guard: "allFinished",
@@ -244,6 +294,12 @@ export const materialProcessing = setup({
       entry: "judgeFiles",
       on: {
         JUDGED: [
+          {
+            guard: "redoNoneFits",
+            target: "failed",
+            actions: { type: "weakerResult", params: { at: "relevance" } },
+            description: "заново: ни один файл не подходит",
+          },
           { guard: "noneFits", target: "noLanguage", description: "ни один файл не подходит" },
           { target: "digest", actions: "resetAutoRetries", description: "есть подходящие файлы" },
         ],
@@ -282,15 +338,29 @@ export const materialProcessing = setup({
       entry: "writeDigest",
       on: {
         DIGEST_DONE: [
+          {
+            guard: "redoLostDigest",
+            target: "failed",
+            actions: { type: "weakerResult", params: { at: "digest" } },
+            description: "заново: вместо Конспекта только пересказ",
+          },
           // A retelling has nothing for the Textbook and the Dictionary.
           { guard: "retelling", target: "done", description: "пересказ, Учебник не меняется" },
           { target: "words", actions: "resetAutoRetries" },
         ],
-        NO_LANGUAGE: {
-          target: "noLanguage",
-          actions: "resetAutoRetries",
-          description: "по языку ничего нет",
-        },
+        NO_LANGUAGE: [
+          {
+            guard: "redo",
+            target: "failed",
+            actions: { type: "weakerResult", params: { at: "digest" } },
+            description: "заново: по языку ничего нет",
+          },
+          {
+            target: "noLanguage",
+            actions: "resetAutoRetries",
+            description: "по языку ничего нет",
+          },
+        ],
         MODEL_FAILED: {
           target: "failed",
           actions: { type: "tutorUnavailable", params: { at: "digest" } },
@@ -313,20 +383,38 @@ export const materialProcessing = setup({
     words: {
       meta: { owner: "tutor", title: "Слова урока для Словаря" } satisfies StateMeta,
       // The Digest is shown from here on: neither the words nor the edit ever fail the Material.
-      entry: ["showDigest", "collectWords"],
+      // A redo shows nothing new yet: the old content stays until all of it worked.
+      entry: enqueueActions(({ context, enqueue }) => {
+        if (!context.redo) enqueue("showDigest");
+        enqueue("collectWords");
+      }),
       on: {
         WORDS_DONE: { target: "textbook", actions: ["keepWords", "resetAutoRetries"] },
-        MODEL_FAILED: {
-          target: "textbook",
-          actions: ["giveUpWords", "resetAutoRetries"],
-          description: "слова не взяты, в Словарь пойдут слова из Конспекта",
-        },
+        MODEL_FAILED: [
+          {
+            guard: "redo",
+            target: "failed",
+            actions: { type: "weakerResult", params: { at: "words" } },
+            description: "заново: слова не взяты",
+          },
+          {
+            target: "textbook",
+            actions: ["giveUpWords", "resetAutoRetries"],
+            description: "слова не взяты, в Словарь пойдут слова из Конспекта",
+          },
+        ],
         PROCESSING_BROKE: [
           {
             guard: "autoRetryLeft",
             target: "wordsRetrying",
             actions: "countAutoRetry",
             description: "первый сбой подряд",
+          },
+          {
+            guard: "redo",
+            target: "failed",
+            actions: { type: "weakerResult", params: { at: "words" } },
+            description: "заново: сбой снова",
           },
           {
             target: "textbook",
@@ -374,6 +462,12 @@ export const materialProcessing = setup({
             actions: "countAutoRetry",
             description: "не внесена, первый раз подряд",
           },
+          {
+            guard: "redo",
+            target: "failed",
+            actions: { type: "processingBroke", params: { at: "textbook" } },
+            description: "заново: не внесена снова",
+          },
           { target: "textbookFailed", description: "не внесена снова" },
         ],
         PROCESSING_BROKE: [
@@ -382,6 +476,12 @@ export const materialProcessing = setup({
             target: "textbookRetrying",
             actions: "countAutoRetry",
             description: "первый сбой подряд",
+          },
+          {
+            guard: "redo",
+            target: "failed",
+            actions: { type: "processingBroke", params: { at: "textbook" } },
+            description: "заново: сбой снова",
           },
           { target: "textbookFailed", description: "сбой снова" },
         ],
@@ -511,6 +611,18 @@ export const materialProcessing = setup({
             actions: ["clearFailure", "resetAutoRetries"],
             description: "с извлечения",
           },
+          {
+            guard: { type: "failedAt", params: { at: "words" } },
+            target: "words",
+            actions: ["clearFailure", "resetAutoRetries"],
+            description: "заново: со слов урока",
+          },
+          {
+            guard: { type: "failedAt", params: { at: "textbook" } },
+            target: "textbook",
+            actions: ["clearFailure", "resetAutoRetries"],
+            description: "заново: с правки Учебника",
+          },
         ],
       },
     },
@@ -530,6 +642,8 @@ export interface ProcessingFacts {
   /** The Learner pressed «Всё равно разобрать». */
   forced: boolean;
   revisionRounds: number;
+  /** The Material is being made again. */
+  redo?: RedoInput;
 }
 
 /**
@@ -558,6 +672,7 @@ export function rebuildProcessing(
     wordsFailed: false,
     autoRetries: 0,
     forced: facts.forced,
+    redo: facts.redo ?? null,
     ...over,
   });
   const at = (value: string, c: MaterialProcessingContext) =>
@@ -566,6 +681,7 @@ export function rebuildProcessing(
   // Once the Digest is shown, a Source that never finished counts as not read.
   if (facts.digestShown) return at("words", context({ failed: [...failed, ...awaiting] }));
   if (awaiting.length > 0) return at("extracting", context({ awaiting }));
+  if (lostSource(context({}))) return at("failed", context({ failure: "weakerResult" }));
   if (extracted.length > 0) return at(facts.forced ? "digest" : "relevance", context({}));
   return at("failed", context({ failed: facts.sourceIds, failure: "noSourceRead" }));
 }

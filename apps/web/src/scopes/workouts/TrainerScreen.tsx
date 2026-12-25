@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { useProfile } from "@/shared/profile.ts";
 import { hasTrainer } from "@/shared/trainer.ts";
+import { canRecord } from "@/shared/voice/recorder.ts";
 import type {
   Profile,
   Workout,
@@ -53,7 +54,9 @@ function Trainer({ profile, openUpload }: { profile: Profile; openUpload: () => 
       const ids = { profileId: profile.id, workoutId: started.data.id };
       // The rule tasks are prepared while the Learner does the first tasks.
       const preparing = prepareRules.mutateAsync(ids).catch(() => undefined);
-      const askFirst = () => firstTask.mutateAsync({ ...ids, data: { activeSeconds: 0 } });
+      // A browser that cannot record gets no task with voice from the start.
+      const data = { activeSeconds: 0, ...(!canRecord() && { noVoice: true }) };
+      const askFirst = () => firstTask.mutateAsync({ ...ids, data });
       let first = await askFirst();
       if (first.status !== 200) return failed(first.data.message || FAILED);
       if (!first.data.task) {

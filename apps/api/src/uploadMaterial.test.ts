@@ -4787,7 +4787,15 @@ describe("Словарь", () => {
       });
 
       expect(
-        await applyEditStep(env, materialId, { round: 0, edit: JSON.parse(late) }, [], "late", []),
+        await applyEditStep(
+          env,
+          materialId,
+          { round: 0, edit: JSON.parse(late) },
+          [],
+          "late",
+          [],
+          forgetHelpStatements,
+        ),
       ).toEqual({ type: "SAVED", touched: ["Предметы"], skipped: [] });
       expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
 
@@ -5362,6 +5370,504 @@ describe("Словарь", () => {
       expect(await hasUncleanedWords(env)).toBe(false);
       expect(await topicsOf(learner, profileId)).toEqual(cleaned);
     });
+  });
+});
+
+describe("Сделать заново", () => {
+  const redo = (learner: Learner, materialId: string) =>
+    learner.call(`/team/materials/${materialId}/redo`, post());
+  const digestOf = (learner: Learner, materialId: string) =>
+    learner.json(`/materials/${materialId}/digest`);
+  const houseWord = (word: string, translation: string) =>
+    oldWord({ topic: "Дом и быт", word, article: "la", translation });
+  const mesa = houseWord("la mesa", "стол");
+  const NEW_ABOUT = "Новый рассказ о прошедшем времени.";
+  const NEW_RULE = "Прошедшее время глаголов на -ar кончается на -é.";
+  const newAngle = { entry: "E1", heading: "По-новому", text: "Иначе." };
+  /** Writes the Entry that the lesson made again: a new rule and a new Angle of the lesson. */
+  const secondEdit = edit({
+    updateEntries: [{ entry: "E1", rule: [NEW_RULE], view: sheetView, examples: [example] }],
+    upsertAngles: [newAngle],
+  });
+  const dropEdit = edit({ dropEntries: [{ entry: "E1" }] });
+  const OLD_ENTRIES = ["Окончания: Через таблицу"];
+  const NEW_ENTRIES = ["Окончания: По-новому"];
+
+  /** A finished lesson of a Team member, with one Entry in «Учебник» and one word. */
+  async function finishedLesson() {
+    models.queued.textbookEdit = [firstEdit];
+    models.queued.collectWords = [lessonWords(mesa)];
+    const learner = await signUp({ team: true });
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["one.txt"]);
+    await work();
+    return { learner, profileId, materialId };
+  }
+
+  /** The rule progress of the Entries that carry the source mark of the lesson. */
+  const progressOf = async (materialId: string) =>
+    (
+      await plainDb
+        .prepare(
+          `SELECT p.interval_step AS step FROM textbook_entry_source s
+           LEFT JOIN rule_progress p ON p.entry_id = s.entry_id WHERE s.material_id = ?`,
+        )
+        .bind(materialId)
+        .all<{ step: number | null }>()
+    ).results;
+
+  const originalsOf = async (materialId: string) =>
+    (await env.FILES.list({ prefix: `originals/${materialId}/` })).objects.length;
+
+  it("makes the lesson again: the old one stays until the new one is whole", async () => {
+    const { learner, profileId, materialId } = await finishedLesson();
+    const dictionary = `/profiles/${profileId}/dictionary`;
+    const wordsOf = async () =>
+      (
+        (await learner.json(dictionary)) as {
+          topics: { words: { id: string; word: string; known?: boolean }[] }[];
+        }
+      ).topics.flatMap((t) => t.words);
+    const { id: wordId } = (await wordsOf()).find((w) => w.word === "mesa")!;
+    const known = await learner.call(`${dictionary}/words/${wordId}/known`, put({ known: true }));
+    expect(known.status).toBe(200);
+    await plainDb
+      .prepare(
+        `INSERT INTO rule_progress (entry_id, interval_step)
+         SELECT entry_id, 3 FROM textbook_entry_source WHERE material_id = ?`,
+      )
+      .bind(materialId)
+      .run();
+    const { sources: _, ...kept } = await materialOf(learner, materialId);
+    const oldDigest = await digestOf(learner, materialId);
+    const chatBefore = await chatOf(learner, materialId);
+
+    models.reset();
+    models.answers.digest = () => digest(NEW_ABOUT);
+    models.queued.collectWords = [lessonWords(mesa, houseWord("la silla", "стул"))];
+    /** What the Learner sees when the new Digest is written and the edit is not in yet. */
+    let during: unknown;
+    models.answers.textbookEdit = async () => {
+      // Outside of the step, so these reads do not count as its calls.
+      during = await runningStep.exit(async () => ({
+        digest: await digestOf(learner, materialId),
+        entries: await entriesOf(learner, profileId),
+        chat: await chatOf(learner, materialId),
+      }));
+      return secondEdit;
+    };
+    const started = await redo(learner, materialId);
+    expect(started.status).toBe(200);
+    expect(await started.json()).toMatchObject({ status: "digestReady", redoState: "running" });
+    await workflows.settle();
+
+    // A second start changes nothing.
+    const runs = workflows.instances.size;
+    const again = await redo(learner, materialId);
+    expect(await again.json()).toMatchObject({ redoState: "running" });
+    expect(workflows.instances.size).toBe(runs);
+    // The originals are kept, however old the lesson is.
+    await purgeOriginals(env, new Date(Date.now() + 8 * 24 * 3600 * 1000));
+    expect(await originalsOf(materialId)).toBe(1);
+
+    await work();
+    expect(during).toEqual({ digest: oldDigest, entries: OLD_ENTRIES, chat: chatBefore });
+    const after = await materialOf(learner, materialId);
+    expect(after).toMatchObject(kept);
+    expect(after.redoState).toBeUndefined();
+    expect(await digestOf(learner, materialId)).toMatchObject({ about: NEW_ABOUT });
+    expect(await entriesOf(learner, profileId)).toEqual(NEW_ENTRIES);
+    expect(JSON.stringify(await textbookOf(learner, profileId))).toContain(NEW_RULE);
+    expect(await progressOf(materialId)).toEqual([{ step: 3 }]);
+    const words = await wordsOf();
+    expect(words.find((w) => w.word === "mesa")).toMatchObject({ id: wordId, known: true });
+    expect(words.map((w) => w.word)).toContain("silla");
+    expect(await chatOf(learner, materialId)).toEqual([...chatBefore, "Урок сделан заново."]);
+  });
+
+  it("keeps the old lesson when a file cannot be read now, then «Повторить» ends the redo", async () => {
+    const { learner, profileId, materialId } = await finishedLesson();
+    const oldDigest = await digestOf(learner, materialId);
+    const chatBefore = await chatOf(learner, materialId);
+
+    models.answers.digest = () => digest(NEW_ABOUT);
+    models.answers.textbookEdit = () => secondEdit;
+    expect((await redo(learner, materialId)).status).toBe(200);
+    await workflows.settle();
+    await work({ "one.txt": "не удалось прочитать файл" });
+
+    expect(await materialOf(learner, materialId)).toMatchObject({
+      status: "digestReady",
+      textbookStatus: "done",
+      redoState: "failed",
+      redoErrorReason: "Новый разбор получился неполным",
+    });
+    expect(await digestOf(learner, materialId)).toEqual(oldDigest);
+    expect(await entriesOf(learner, profileId)).toEqual(OLD_ENTRIES);
+    expect(await chatOf(learner, materialId)).toHaveLength(chatBefore.length + 1);
+
+    expect((await redo(learner, materialId)).status).toBe(200);
+    await workflows.settle();
+    await work();
+
+    expect((await materialOf(learner, materialId)).redoState).toBeUndefined();
+    expect(await digestOf(learner, materialId)).toMatchObject({ about: NEW_ABOUT });
+    expect((await chatOf(learner, materialId)).at(-1)).toBe("Урок сделан заново.");
+  });
+
+  it("goes on from the «Учебник» edit that failed: the files are not read again", async () => {
+    const { learner, profileId, materialId } = await finishedLesson();
+    const oldDigest = await digestOf(learner, materialId);
+
+    models.answers.digest = () => digest(NEW_ABOUT);
+    models.answers.textbookEdit = () => "DOWN";
+    await redo(learner, materialId);
+    await workflows.settle();
+    await work();
+
+    expect(await materialOf(learner, materialId)).toMatchObject({
+      textbookStatus: "done",
+      redoState: "failed",
+      redoErrorReason: expect.any(String),
+    });
+    expect(await digestOf(learner, materialId)).toEqual(oldDigest);
+    expect(await entriesOf(learner, profileId)).toEqual(OLD_ENTRIES);
+
+    models.reset();
+    models.answers.textbookEdit = () => secondEdit;
+    expect((await redo(learner, materialId)).status).toBe(200);
+    await workflows.settle();
+
+    expect(await claim()).toBeNull();
+    expect(models.calls).not.toContain("digest");
+    expect((await materialOf(learner, materialId)).redoState).toBeUndefined();
+    expect(await digestOf(learner, materialId)).toMatchObject({ about: NEW_ABOUT });
+    expect(await entriesOf(learner, profileId)).toEqual(NEW_ENTRIES);
+  });
+
+  it("returns an edit that leaves a Пункт of the lesson out for correction", async () => {
+    const { learner, profileId, materialId } = await finishedLesson();
+
+    models.answers.digest = () => digest(NEW_ABOUT);
+    // A new Angle alone does not write the rule of the lesson again.
+    models.answers.textbookEdit = () => edit({ upsertAngles: [newAngle] });
+    models.answers.textbookRevise = () => secondEdit;
+    await redo(learner, materialId);
+    await workflows.settle();
+    await work();
+
+    const request = models.requests.find((r) => r.role === "textbookRevise")!;
+    expect(request.user).toContain("Пункт E1 «Окончания» дал этот урок, а правка его пропускает.");
+    expect(request.user).toContain("# Урок делают заново: его Пункты");
+    expect(await entriesOf(learner, profileId)).toEqual(NEW_ENTRIES);
+  });
+
+  it("keeps the old «Учебник» when the corrections still leave a Пункт out", async () => {
+    const { learner, profileId, materialId } = await finishedLesson();
+    const oldDigest = await digestOf(learner, materialId);
+    const oldTextbook = await textbookOf(learner, profileId);
+
+    models.answers.digest = () => digest(NEW_ABOUT);
+    await redo(learner, materialId);
+    await workflows.settle();
+    await work();
+
+    expect(await materialOf(learner, materialId)).toMatchObject({
+      redoState: "failed",
+      redoErrorReason: "Не удалось обработать материал",
+    });
+    expect(await digestOf(learner, materialId)).toEqual(oldDigest);
+    expect(await textbookOf(learner, profileId)).toEqual(oldTextbook);
+
+    models.reset();
+    models.answers.textbookEdit = () => secondEdit;
+    await redo(learner, materialId);
+    await workflows.settle();
+    expect(await entriesOf(learner, profileId)).toEqual(NEW_ENTRIES);
+  });
+
+  it("deletes a dropped Пункт with no other lesson, and its empty Тема", async () => {
+    const { learner, profileId, materialId } = await finishedLesson();
+
+    models.answers.digest = () => digest(NEW_ABOUT);
+    models.answers.textbookEdit = () => dropEdit;
+    await redo(learner, materialId);
+    await workflows.settle();
+    await work();
+
+    expect((await materialOf(learner, materialId)).redoState).toBeUndefined();
+    expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
+  });
+
+  it("keeps the explanation of another lesson when it drops a shared Пункт", async () => {
+    const { learner, profileId, materialId } = await finishedLesson();
+    models.answers.textbookEdit = () =>
+      edit({ upsertAngles: [{ entry: "E1", heading: "Через время", text: "Когда это было." }] });
+    await upload(learner, profileId, ["two.txt"]);
+    await work();
+
+    models.reset();
+    models.answers.digest = () => digest(NEW_ABOUT);
+    models.answers.textbookEdit = () => dropEdit;
+    await redo(learner, materialId);
+    await workflows.settle();
+    await work();
+
+    expect((await materialOf(learner, materialId)).redoState).toBeUndefined();
+    expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через время"]);
+    expect(await progressOf(materialId)).toEqual([]);
+  });
+
+  interface StoredWord {
+    id: string;
+    word: string;
+    translation: string;
+  }
+  /** The words of «Словарь» by their spelling, each with the title of its Topic. */
+  const dictionaryWords = async (learner: Learner, profileId: string) => {
+    const { topics } = (await learner.json(`/profiles/${profileId}/dictionary`)) as {
+      topics: { title: string; words: StoredWord[] }[];
+    };
+    return Object.fromEntries(
+      topics.flatMap((t) => t.words.map((w) => [w.word, { ...w, topic: t.title }])),
+    );
+  };
+
+  it("replaces the words of the lesson, and keeps those the Student used", async () => {
+    const noun = (word: string, translation: string, fields: Record<string, string> = {}) =>
+      oldWord({
+        topic: "Дом и быт",
+        word,
+        translation,
+        article: "la",
+        partOfSpeech: "noun",
+        ...fields,
+      });
+    const dream = (translation: string, form: string, fields: Record<string, string> = {}) =>
+      oldWord({ topic: "Дом и быт", word: "soñar", translation, form, ...fields });
+    const oldExample = "La mesa es grande.";
+    const texts = { "one.txt": `${oldExample} Pongo la mesa. Voy a soñar con Roma.` };
+
+    models.queued.collectWords = [
+      lessonWords(
+        noun("mesa", "стол", { example: oldExample }),
+        noun("mano", "рука", { article: "el" }),
+        dream("мечтать", "sueño", { preposition: "con", partOfSpeech: "verb" }),
+        noun("cama", "кровать"),
+        noun("silla", "стул"),
+        noun("gata", "кошка"),
+        noun("rana", "лягушка"),
+        noun("casa", "дом"),
+        noun("ventana", "окно"),
+        noun("llave", "ключ"),
+        noun("puerta", "дверь"),
+      ),
+    ];
+    const learner = await signUp({ team: true });
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["one.txt"]);
+    await work({}, texts);
+    // Another lesson gives two of the words: one the new version keeps, one it lacks.
+    models.queued.collectWords = [lessonWords(noun("cama", "кровать"), noun("ventana", "окно"))];
+    await upload(learner, profileId, ["two.txt"]);
+    await work();
+
+    const before = await dictionaryWords(learner, profileId);
+    const idOf = (word: string) => before[word]!.id;
+    const path = (word: string, end: string) =>
+      `/profiles/${profileId}/dictionary/words/${idOf(word)}/${end}`;
+    const move = async (word: string, to: object) =>
+      (await (await learner.call(path(word, "topic"), put(to))).json()) as {
+        previousTopicId: string;
+      };
+    // A level record, an answer, «Уже знаю», two moves by hand and a move that was taken back.
+    await plainDb
+      .prepare("INSERT INTO word_progress (word_id, level, interval_step) VALUES (?, 'build', 2)")
+      .bind(idOf("gata"))
+      .run();
+    const workoutId = crypto.randomUUID();
+    await plainDb.batch([
+      plainDb
+        .prepare("INSERT INTO workout (id, profile_id, minutes) VALUES (?, ?, 10)")
+        .bind(workoutId, profileId),
+      plainDb
+        .prepare(
+          "INSERT INTO workout_answer (id, workout_id, word_id, task_no, exercise, correct) VALUES (?, ?, ?, 1, 'choose', 0)",
+        )
+        .bind(crypto.randomUUID(), workoutId, idOf("rana")),
+    ]);
+    expect((await learner.call(path("casa", "known"), put({ known: true }))).status).toBe(200);
+    await move("mesa", { topic: "health" });
+    await move("llave", { topic: "health" });
+    const { previousTopicId } = await move("puerta", { topic: "health" });
+    await move("puerta", { topicId: previousTopicId });
+
+    const help = (word: string, kind: string, body: object) =>
+      plainDb
+        .prepare(
+          "INSERT INTO word_task (id, word_id, kind, body, source_hash, playbook_edition) VALUES (?, ?, ?, ?, 'redo', 'old')",
+        )
+        .bind(crypto.randomUUID(), idOf(word), kind, JSON.stringify(body))
+        .run();
+    const helpOf = async (word: string) =>
+      (
+        await plainDb
+          .prepare(
+            "SELECT kind FROM word_task WHERE word_id = ? AND source_hash = 'redo' ORDER BY kind",
+          )
+          .bind(idOf(word))
+          .all<{ kind: string }>()
+      ).results.map((r) => r.kind);
+    for (const word of ["mesa", "mano", "cama"]) {
+      await help(word, "description", { text: "Está aquí." });
+      await help(word, "question", { sentence: oldExample, question: "Что это?" });
+    }
+
+    models.reset();
+    models.answers.digest = () => digest(NEW_ABOUT);
+    models.answers.textbookEdit = () => secondEdit;
+    models.queued.collectWords = [
+      lessonWords(
+        noun("mesa", "таблица", { example: "Pongo la mesa." }),
+        noun("mano", "кисть"),
+        dream("видеть сны", "me sueño", { partOfSpeech: "verb" }),
+        noun("cama", "постель"),
+        noun("lámpara", "лампа"),
+      ),
+    ];
+    expect((await redo(learner, materialId)).status).toBe(200);
+    await workflows.settle();
+    await work({}, texts);
+    expect((await materialOf(learner, materialId)).redoState).toBeUndefined();
+
+    const after = await dictionaryWords(learner, profileId);
+    expect(Object.keys(after).sort()).toEqual(
+      [
+        "cama",
+        "casa",
+        "gata",
+        "llave",
+        "lámpara",
+        "mano",
+        "mesa",
+        "rana",
+        "soñar",
+        "ventana",
+      ].sort(),
+    );
+    // A word that only this lesson gave takes the new fields and stays where the Learner put it.
+    expect(after.mesa).toEqual({
+      id: idOf("mesa"),
+      word: "mesa",
+      translation: "таблица",
+      article: "la",
+      example: "Pongo la mesa.",
+      topic: "Здоровье и уход",
+    });
+    expect(after.mano).toMatchObject({ id: idOf("mano"), translation: "кисть", article: "la" });
+    expect(after["soñar"]).toEqual({
+      id: idOf("soñar"),
+      word: "soñar",
+      translation: "видеть сны",
+      form: "me sueño",
+      topic: "Дом и быт",
+    });
+    // A word of two lessons is added to, as in a first processing.
+    expect(after.cama).toMatchObject({ id: idOf("cama"), translation: "кровать; постель" });
+    expect(after.casa).toMatchObject({ known: true });
+    expect(after.llave).toMatchObject({ topic: "Здоровье и уход" });
+    // The help written from a changed article or example is gone.
+    expect(await helpOf("mesa")).toEqual(["description"]);
+    expect(await helpOf("mano")).toEqual(["question"]);
+    expect(await helpOf("cama")).toEqual(["description", "question"]);
+    // The kept words still have this lesson, but for the one another lesson gives.
+    const { results } = await plainDb
+      .prepare(
+        "SELECT w.word FROM dictionary_word w JOIN dictionary_word_source s ON s.word_id = w.id WHERE s.material_id = ?",
+      )
+      .bind(materialId)
+      .all<{ word: string }>();
+    expect(results.map((r) => r.word).sort()).toEqual(
+      Object.keys(after)
+        .filter((w) => w !== "ventana")
+        .sort(),
+    );
+  });
+
+  it("keeps the old words when the redo fails", async () => {
+    const { learner, profileId, materialId } = await finishedLesson();
+    const before = await dictionaryWords(learner, profileId);
+
+    models.answers.digest = () => digest(NEW_ABOUT);
+    models.answers.textbookEdit = () => "DOWN";
+    models.queued.collectWords = [lessonWords(houseWord("la silla", "стул"))];
+    await redo(learner, materialId);
+    await workflows.settle();
+    await work();
+
+    expect((await materialOf(learner, materialId)).redoState).toBe("failed");
+    expect(await dictionaryWords(learner, profileId)).toEqual(before);
+  });
+
+  it("goes on after an app restart", async () => {
+    const { learner, materialId } = await finishedLesson();
+    models.answers.textbookEdit = () => secondEdit;
+    await redo(learner, materialId);
+    await workflows.settle();
+    [...workflows.instances]
+      .filter(([id]) => id.startsWith(`material-${materialId}`))
+      .at(-1)![1]
+      .kill();
+
+    await recoverProcessing(env);
+    await workflows.settle();
+    await work();
+
+    expect((await materialOf(learner, materialId)).redoState).toBeUndefined();
+    expect((await chatOf(learner, materialId)).at(-1)).toBe("Урок сделан заново.");
+  });
+
+  it("stops when the lesson is deleted", async () => {
+    const { learner, materialId } = await finishedLesson();
+    await redo(learner, materialId);
+    await workflows.settle();
+    const job = (await claim())!;
+
+    const deleted = await learner.call(`/materials/${materialId}`, { method: "DELETE" });
+    expect(deleted.status).toBe(204);
+    models.reset();
+    expect((await complete(job, "success")).status).toBe(404);
+    await workflows.settle();
+    expect(models.calls).toEqual([]);
+  });
+
+  it("refuses an account with no Team role and the lesson of another person", async () => {
+    const learner = await reusedLearner();
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    await work();
+
+    expect((await redo(learner, materialId)).status).toBe(403);
+    expect((await redo(await signUp({ team: true }), materialId)).status).toBe(404);
+    expect((await materialOf(learner, materialId)).redoState).toBeUndefined();
+  });
+
+  it("refuses a lesson that is not finished, and one whose original file is gone", async () => {
+    const learner = await signUp({ team: true });
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    expect((await redo(learner, materialId)).status).toBe(409);
+    await work();
+    expect((await materialOf(learner, materialId)).redoBlockedReason).toBeUndefined();
+
+    await plainDb
+      .prepare("UPDATE source SET original_deleted_at = ? WHERE material_id = ?")
+      .bind(Date.now(), materialId)
+      .run();
+
+    const reason = "Сделать заново нельзя: исходный файл уже удалён.";
+    expect((await materialOf(learner, materialId)).redoBlockedReason).toBe(reason);
+    const refused = await redo(learner, materialId);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ message: reason });
   });
 });
 

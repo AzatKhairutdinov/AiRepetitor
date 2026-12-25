@@ -15,8 +15,8 @@ import type { Material, Message } from "../../../../../libs/contract/src/client/
 const TIME = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" });
 
 /**
- * «О материале», the line under the lesson: the status, the Tutor's Chat, the files and «Удалить
- * материал». It is closed under a ready lesson and open while Processing runs or after it failed.
+ * «О материале», the line under the lesson: the status, the Tutor's Chat, the files, «Сделать
+ * заново» and «Удалить материал». It is closed under a ready lesson and open while Processing runs or after it failed.
  */
 export function AboutMaterial({
   material,
@@ -26,6 +26,7 @@ export function AboutMaterial({
   deleting,
   onRetrySource,
   onDelete,
+  redo,
 }: {
   material: Material;
   messages: readonly Message[];
@@ -36,6 +37,8 @@ export function AboutMaterial({
   deleting: boolean;
   onRetrySource: (sourceId: string) => void;
   onDelete: () => void;
+  /** «Сделать заново», when the lesson offers it; `blocked` says why it cannot start. */
+  redo?: { blocked?: string; pending: boolean; onStart: () => void };
 }) {
   // The Learner's own choice wins; until then the status decides.
   const [chosen, setChosen] = useState<boolean | null>(null);
@@ -105,9 +108,17 @@ export function AboutMaterial({
           </ul>
         </div>
         {error && <Banner tone="error">{error}</Banner>}
-        <Button type="button" variant="outline" disabled={deleting} onClick={onDelete}>
-          Удалить материал
-        </Button>
+        {redo?.blocked && <Text variant="muted">{redo.blocked}</Text>}
+        <div className="flex flex-wrap gap-2">
+          {redo && !redo.blocked && (
+            <Button type="button" variant="outline" disabled={redo.pending} onClick={redo.onStart}>
+              Сделать заново
+            </Button>
+          )}
+          <Button type="button" variant="outline" disabled={deleting} onClick={onDelete}>
+            Удалить материал
+          </Button>
+        </div>
       </CollapsibleContent>
     </Collapsible>
   );

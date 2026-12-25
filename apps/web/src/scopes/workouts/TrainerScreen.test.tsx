@@ -139,12 +139,23 @@ const choice = {
   options: ["простыня", "одеяло"],
 };
 
+/** A session that has heard nothing yet, for a task with no voice. */
+const speaking = {
+  sending: false,
+  leaving: false,
+  onRecorded: nothing,
+  onNoMicrophone: nothing,
+  onQuiet: nothing,
+};
+
 describe("TaskView", () => {
   /** The classes of the button with this text. */
   const look = (out: string, label: string) =>
     out.match(new RegExp(`<button[^>]*class="([^"]*)"[^>]*><span[^>]*>(?=${label}<)`))![1]!;
   const view = (props: Partial<Parameters<typeof TaskView>[0]> = {}) =>
-    renderToStaticMarkup(<TaskView task={choice} script={same} onAnswer={nothing} {...props} />);
+    renderToStaticMarkup(
+      <TaskView task={choice} script={same} onAnswer={nothing} speaking={speaking} {...props} />,
+    );
 
   it("asks a question with its answers, none chosen", () => {
     const out = view();
@@ -277,6 +288,47 @@ describe("TaskView", () => {
     expect(out).toContain(">Проверить<");
     expect(out).not.toContain("Послушать");
   });
+
+  const speak = { kind: "speak" as const, number: 1, phrase: "La manta es roja." };
+
+  it("asks to say a phrase, with no check before something is heard", () => {
+    const out = view({ task: speak });
+    expect(out).toContain("Повторите вслух");
+    expect(out).toContain("La manta es roja.");
+    expect(out).toContain(">Говорить</button>");
+    expect(out).toContain(">Сейчас не могу говорить</button>");
+    expect(out).not.toContain("Проверить");
+    expect(out).not.toContain("Приложение услышало");
+    expect(out).not.toContain("Послушать");
+  });
+
+  it("shows the heard text as heard, with a new try and the check", () => {
+    const out = view({
+      task: speak,
+      script: (value) => value.toUpperCase(),
+      speaking: { ...speaking, heard: "la manta roja" },
+    });
+    expect(text(out)).toContain("|LA MANTA ES ROJA.|");
+    expect(text(out)).toContain("|Приложение услышало|");
+    expect(text(out)).toContain("|la manta roja|");
+    expect(out).toContain(">Сказать ещё раз</button>");
+    expect(out).toContain(">Проверить</button>");
+  });
+
+  it("says that it heard nothing, and offers to say it again", () => {
+    const out = view({ task: speak, speaking: { ...speaking, heard: "" } });
+    expect(out).toContain("Ничего не слышно. Скажите ещё раз.");
+    expect(out).toContain(">Говорить</button>");
+    expect(out).not.toContain("Проверить");
+  });
+
+  it("gives the reason and no voice control when voice is off", () => {
+    const off = "Распознавание речи сейчас не работает.";
+    const out = view({ task: speak, speaking: { ...speaking, off } });
+    expect(out).toContain(off);
+    expect(out).not.toContain("Говорить</button>");
+    expect(out).not.toContain("Сейчас не могу говорить");
+  });
 });
 
 describe("SessionScreen", () => {
@@ -300,6 +352,8 @@ describe("SessionScreen", () => {
     expect(draw(write)).toContain(">Уже знаю</button>");
     const reply = { kind: "reply" as const, number: 1, question: "¿La manta?", wordId: "w3" };
     expect(draw(reply)).toContain(">Уже знаю</button>");
+    const speak = { kind: "speak" as const, number: 1, phrase: "la manta", wordId: "w4" };
+    expect(draw(speak)).toContain(">Уже знаю</button>");
   });
 
   it("shows no «Уже знаю» on «Найдите пары» and on a task about a rule", () => {
@@ -321,8 +375,8 @@ describe("Notes", () => {
 });
 
 describe("a task about a rule", () => {
-  const view = (props: Parameters<typeof TaskView>[0]) =>
-    renderToStaticMarkup(<TaskView {...props} />);
+  const view = (props: Omit<Parameters<typeof TaskView>[0], "speaking">) =>
+    renderToStaticMarkup(<TaskView speaking={speaking} {...props} />);
   const base = { script: same, onAnswer: nothing };
   const sort = {
     kind: "sort" as const,
@@ -455,6 +509,22 @@ describe("a task about a rule", () => {
 });
 
 describe("Verdict", () => {
+  it("marks each word of a said phrase as heard or not, in order", () => {
+    const spoken = [
+      { word: "La", found: true },
+      { word: "manta", found: false },
+    ];
+    const out = text(
+      renderToStaticMarkup(
+        <Verdict verdict={{ correct: false, rightAnswers: [], spoken }} script={same} />,
+      ),
+    );
+    expect(out).toContain("Не все слова услышаны");
+    expect(out).toMatch(/✓ La\|+ — услышано.*✗ manta\|+ — не услышано/);
+    expect(out).not.toContain("запомнили");
+    expect(out).not.toContain("вернётся");
+  });
+
   const show = (correct: boolean, words: string[]) =>
     renderToStaticMarkup(
       <Verdict

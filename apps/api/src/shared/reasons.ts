@@ -6,7 +6,11 @@ export const FAILURE_REASON: Record<MaterialFailure, string> = {
   noSourceRead: "Не удалось прочитать ни один файл",
   tutorUnavailable: "Репетитор сейчас недоступен",
   processingBroke: "Не удалось обработать материал",
+  weakerResult: "Новый разбор получился неполным",
 };
+
+/** An original file of the lesson is deleted, so «Сделать заново» has nothing to read. */
+export const REDO_ORIGINAL_GONE = "Сделать заново нельзя: исходный файл уже удалён.";
 
 /**
  * The language after «по», from the Profile name: «Испанский» gives «испанскому». Every name ends
@@ -79,6 +83,17 @@ export const TRAINER_NO_RULE_TASKS =
 
 /** The answer came for a task that is not the current one, e.g. from another tab. */
 export const TASK_CHANGED = "Это задание уже сменилось.";
+
+/** The speech recognition did not answer: the session gives no more «Повторите вслух». */
+export const TRAINER_NO_SPEECH =
+  "Распознавание речи сейчас не работает. Ошибка не засчитана. Дальше будут задания с текстом.";
+
+/** The limit of the session pays for no more speech recognition. */
+export const TRAINER_NO_SPEECH_MONEY =
+  "Задания с голосом в этом занятии закончились. Дальше будут задания с текстом.";
+
+/** The recording is larger than 30 seconds of sound can be. */
+export const TRAINER_LONG_RECORDING = "Запись слишком длинная. Скажите короче.";
 
 /** The model did not answer, and code alone cannot say that the answer is wrong. */
 export const TRAINER_NO_JUDGEMENT = "Проверка ответа сейчас не работает. Ошибка не засчитана.";

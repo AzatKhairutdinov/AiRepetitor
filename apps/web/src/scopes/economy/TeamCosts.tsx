@@ -29,6 +29,7 @@ const STEPS: Record<ModelStep, string> = {
   reviewTextbookEdit: "проверка правки Учебника",
   chat: "Реплика в Чате",
   transcribe: "расшифровка речи",
+  recognizeSpeech: "распознавание речи в Тренажёре",
   vision: "распознавание картинок",
   keyPhrases: "выделение главных фраз",
   moveWords: "перенос слов в «Словарь»",

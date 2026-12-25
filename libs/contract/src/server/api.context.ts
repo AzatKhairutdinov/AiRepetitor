@@ -20,7 +20,8 @@ AnswerRequest,
   SaveStandardsRequest,
   SetDictionaryWordKnownRequest,
   SignUploadRequest,
-  StartWorkoutRequest
+  StartWorkoutRequest,
+  TrainerHearTaskBody
 } from './api.schemas.ts';
 
 export type HealthContext<E extends Env = any> = Context<E, '/health'>
@@ -137,6 +138,13 @@ export type TrainerAnswerTaskContext<E extends Env = any> = Context<E, '/profile
  profileId: string,
     workoutId: string,
  },json: AnswerRequest, } }>
+export type TrainerHearTaskContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/workouts/:workoutId/heard', { in: { param: {
+ profileId: string,
+    workoutId: string,
+ },form: TrainerHearTaskBody, }, out: { param: {
+ profileId: string,
+    workoutId: string,
+ },form: TrainerHearTaskBody, } }>
 export type TrainerGetHintContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/workouts/:workoutId/hint', { in: { param: {
  profileId: string,
     workoutId: string,
@@ -171,6 +179,11 @@ export type GetSourceTextContext<E extends Env = any> = Context<E, '/sources/:so
 export type TeamGetChecksContext<E extends Env = any> = Context<E, '/team/checks'>
 export type TeamListCostsContext<E extends Env = any> = Context<E, '/team/costs'>
 export type TeamListFlowsContext<E extends Env = any> = Context<E, '/team/flows'>
+export type TeamRedoMaterialContext<E extends Env = any> = Context<E, '/team/materials/:materialId/redo', { in: { param: {
+ materialId: string,
+ }, }, out: { param: {
+ materialId: string,
+ }, } }>
 export type TeamGetTextbookEditContext<E extends Env = any> = Context<E, '/team/materials/:materialId/textbook-edit', { in: { param: {
  materialId: string,
  }, }, out: { param: {

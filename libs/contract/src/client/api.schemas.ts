@@ -35,6 +35,8 @@ export interface AnswerRequest {
   wrongWord?: number;
   /** The Learner pressed «Показать ответ». The task counts as a mistake. */
   showAnswer?: boolean;
+  /** «Повторите вслух»: check the text that `hearTask` gave last. */
+  checkHeard?: boolean;
   /**
      * Seconds the session screen was visible from the start of the session.
      * @minimum 0
@@ -52,6 +54,14 @@ export interface RightAnswer {
   translation: string;
   /** «Выберите картинку»: the id of the right picture. */
   picture?: string;
+}
+
+/**
+ * One word of the phrase of «Повторите вслух», and whether the heard text has it.
+ */
+export interface SpokenWord {
+  word: TargetText;
+  found: boolean;
 }
 
 /**
@@ -79,9 +89,11 @@ export interface AnswerVerdict {
      * The words of the task with their right translations; for «Собери предложение», the sentence. For
      * «Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for
      * «Разложи по группам», each word with its group as the translation. Empty when nothing checked the
-     * answer.
+     * answer, and for «Повторите вслух», which has `spoken`.
      */
   rightAnswers: RightAnswer[];
+  /** «Повторите вслух»: each word of the phrase, in order. */
+  spoken?: SpokenWord[];
   /**
      * «Измени предложение»: the answer is right and was only a part of the sentence in
      * `rightAnswers`.
@@ -332,6 +344,14 @@ export const TextbookStatus = {
   failed: 'failed',
 } as const;
 
+export type RedoState = typeof RedoState[keyof typeof RedoState];
+
+
+export const RedoState = {
+  running: 'running',
+  failed: 'failed',
+} as const;
+
 /**
  * uploading → uploaded → queued → extracting → extracted | failed
  */
@@ -378,6 +398,15 @@ export interface Material {
      * Dictionary. «Повторить» on the Material takes the missing ones.
      */
   wordsErrorReason?: string;
+  /**
+     * Set while the lesson is made again («Сделать заново»), or after that failed. The old content
+     * stays until the whole redo worked.
+     */
+  redoState?: RedoState;
+  /** Russian reason why the redo failed, set when redoState is failed. */
+  redoErrorReason?: string;
+  /** Russian reason why «Сделать заново» cannot start: an original file is deleted. */
+  redoBlockedReason?: string;
   sources: Source[];
 }
 
@@ -738,6 +767,19 @@ export interface Health {
 }
 
 /**
+ * What the app heard in a recording of «Повторите вслух».
+ */
+export interface Heard {
+  /** Serbian is in Latin script. Empty when the app heard nothing: then nothing counts. */
+  text: string;
+  /**
+     * Why the session gives no more voice tasks: the speech recognition failed, or the session has no
+     * money left for it. Nothing counts.
+     */
+  voiceOff?: string;
+}
+
+/**
  * «Подсказка» for one task.
  */
 export interface Hint {
@@ -781,7 +823,7 @@ export interface LettersTask {
 /**
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
  * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
- * judgeAnswer, judgeReply). Every call is recorded under one of these.
+ * judgeAnswer, judgeReply, recognizeSpeech). Every call is recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -816,6 +858,7 @@ export const ModelStep = {
   writeReplies: 'writeReplies',
   reviewReplies: 'reviewReplies',
   judgeReply: 'judgeReply',
+  recognizeSpeech: 'recognizeSpeech',
   describeWords: 'describeWords',
   reviewDescriptions: 'reviewDescriptions',
   describePictures: 'describePictures',
@@ -1109,7 +1152,25 @@ export interface ReplyTask {
   question: TargetText;
 }
 
-export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | PictureTask | LettersTask | GapTask | SentenceTask | WriteTask | FormTask | SortTask | FindErrorTask | ChangeTask | ReplyTask;
+export type SpeakTaskKind = typeof SpeakTaskKind[keyof typeof SpeakTaskKind];
+
+
+export const SpeakTaskKind = {
+  speak: 'speak',
+} as const;
+
+/**
+ * «Повторите вслух»: a word or a lesson example that the Learner says.
+ */
+export interface SpeakTask {
+  /** The word the task is about, for «Уже знаю». A task about a rule has none. */
+  wordId?: string;
+  kind: SpeakTaskKind;
+  number: number;
+  phrase: TargetText;
+}
+
+export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | PictureTask | LettersTask | GapTask | SentenceTask | WriteTask | FormTask | SortTask | FindErrorTask | ChangeTask | ReplyTask | SpeakTask;
 
 export interface NextTask {
   /** The task to do now; absent when the session has ended. */
@@ -1127,6 +1188,11 @@ export interface NextTaskRequest {
      * answer makes way for another one and counts for nothing.
      */
   skipPictures?: boolean;
+  /**
+     * The Learner cannot speak now, or the browser cannot record: the session gives no more
+     * «Повторите вслух». Such a task with no answer makes way for a word task and counts for nothing.
+     */
+  noVoice?: boolean;
 }
 
 export interface NotFoundError {
@@ -1438,6 +1504,13 @@ export interface TextbookCreateTopic {
 }
 
 /**
+ * dropEntry(entry): a lesson made again gives nothing to this Entry any more.
+ */
+export interface TextbookDropEntry {
+  entry: string;
+}
+
+/**
  * updateEntry(entry, rule?, view?, table?, examples?, exceptions?): only the given parts change.
  */
 export interface TextbookUpdateEntry {
@@ -1482,6 +1555,8 @@ export interface TextbookEdit {
   updateEntries: TextbookUpdateEntry[];
   upsertAngles: TextbookUpsertAngle[];
   removeAngles: TextbookRemoveAngle[];
+  /** Only for a lesson made again. */
+  dropEntries?: TextbookDropEntry[];
   links: TextbookLink[];
 }
 
@@ -1619,5 +1694,12 @@ export interface WorkoutResult {
 
 export type MaterialsDeleteMaterialParams = {
   stopProcessing?: boolean;
+};
+
+export type TrainerHearTaskBody = {
+  /** The number of the task, in digits: a form field is a text. */
+  number: string;
+  /** At most 1 MB. */
+  recording: Blob | File;
 };
 

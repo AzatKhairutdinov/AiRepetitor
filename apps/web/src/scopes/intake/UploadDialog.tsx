@@ -7,10 +7,11 @@ import {
 import { checkFile } from "@airepetitor/formats";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ClipboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useVoiceRecorder } from "@/shared/voice/useVoiceRecorder.ts";
 import { dropFromLessons } from "./lessonList.ts";
 import { clipboardOf, readPaste } from "./paste.ts";
-import { REASONS } from "./reasons.ts";
-import { detectCapture } from "./recorder.ts";
+import { detectCapture } from "./capture.ts";
+import { REASONS, windowVoice } from "./reasons.ts";
 import {
   AlreadyAccepted,
   ApiReason,
@@ -23,7 +24,6 @@ import {
   loadSender,
   mediaDuration,
 } from "./upload.ts";
-import { useVoiceRecorder } from "./useVoiceRecorder.ts";
 import { type Capture, type Phase, type Picked, UploadWindow } from "./UploadWindow.tsx";
 
 interface Props {
@@ -100,7 +100,7 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
   const voice = useVoiceRecorder((file) => void add([file]));
   const [support] = useState(detectCapture);
   const capture: Capture | undefined = support.photo
-    ? { voice: support.voice ? voice.state : null }
+    ? { voice: support.voice ? windowVoice(voice.state) : null }
     : undefined;
 
   // A file is always taken. Text is taken outside the text fields; in "Название" it stays a normal paste.
