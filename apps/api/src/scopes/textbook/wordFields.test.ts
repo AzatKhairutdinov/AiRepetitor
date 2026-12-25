@@ -269,8 +269,7 @@ describe("a word of a lesson", () => {
   );
 
   it("loses an example of a recording that the «Конспект» repeats", () => {
-    const rule = { id: "a", title: "Глаголы", rules: [broken], examples: [] };
-    const digest = notes({ blocks: [rule] });
+    const digest = notes({ examples: [broken] });
     const item = { ...funcionar, example: broken };
     expect(lesson(item, [], "es", [recorded], digest).example).toBeUndefined();
   });
