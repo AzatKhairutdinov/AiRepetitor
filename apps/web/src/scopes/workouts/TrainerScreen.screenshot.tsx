@@ -58,7 +58,7 @@ const SENTENCE = {
   wordId: "w7",
 };
 const WRITE = { kind: "write", number: 4, translation: "подушка", wordId: "w2" };
-const REPLY = { kind: "reply", number: 3, question: "¿Dónde está la manta?" };
+const REPLY = { kind: "reply", number: 3, question: "¿Dónde está la manta?", wordId: "w1" };
 const SAMPLE = "La manta está en la cama.";
 /** A reply that fits REPLY, and one that does not. */
 const FITS = {

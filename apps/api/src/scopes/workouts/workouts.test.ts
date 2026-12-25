@@ -1870,6 +1870,21 @@ describe("«Ответьте собеседнику»", () => {
   /** The word of the Dictionary a question was written about. */
   const askedAbout = (question: string) => SPANISH.find((w) => question.includes(w.word))!;
 
+  /** The id of the word of the Profile. */
+  async function idOf(profileId: string, word: string) {
+    const [row] = await db()
+      .select({ id: dictionaryWord.id })
+      .from(dictionaryWord)
+      .where(and(eq(dictionaryWord.profileId, profileId), eq(dictionaryWord.word, word)));
+    return row!.id;
+  }
+
+  const markKnown = async (profileId: string, words: string[]) =>
+    db()
+      .update(dictionaryWord)
+      .set({ knownAt: new Date() })
+      .where(and(eq(dictionaryWord.profileId, profileId), inArray(dictionaryWord.word, words)));
+
   const reply = (task: { number: number }, text = "Sí, claro.") => ({
     number: task.number,
     activeSeconds: 0,
@@ -1919,7 +1934,7 @@ describe("«Ответьте собеседнику»", () => {
   });
 
   it("gives it as every third task, about another word each time", async () => {
-    const { s } = await replyLearner();
+    const { profileId, s } = await replyLearner();
     models.right = () => true;
     const kinds = [];
     const words = [];
@@ -1927,8 +1942,10 @@ describe("«Ответьте собеседнику»", () => {
       const task = (await s.next(0))!;
       kinds.push(task.kind === "reply");
       if (task.kind === "reply") {
-        expect(task).toEqual({ kind: "reply", number: i + 1, question: task.question });
-        words.push(askedAbout(task.question).word);
+        const { word } = askedAbout(task.question);
+        const wordId = await idOf(profileId, word);
+        expect(task).toEqual({ kind: "reply", number: i + 1, question: task.question, wordId });
+        words.push(word);
         await s.verdict(reply(task));
       } else await s.verdict(answerTo(task, 0));
     }
@@ -1983,6 +2000,34 @@ describe("«Ответьте собеседнику»", () => {
     expect(await questionsOf(first.profileId)).toEqual([]);
     // No question is ready: the third task is a word task.
     expect((await third(s)).kind).not.toBe("reply");
+  });
+
+  it("never asks a stored question about a word marked «Знаю»", async () => {
+    const { profileId, s } = await replyLearner();
+    models.right = () => true;
+    await markKnown(profileId, ["manta", "sábana"]);
+    expect(await questionsOf(profileId)).toHaveLength(4);
+    const asked = [];
+    for (let i = 0; i < 9; i++) {
+      const task = (await s.next(0))!;
+      if (task.kind === "reply") {
+        asked.push(askedAbout(task.question).word);
+        await s.verdict(reply(task));
+      } else await s.verdict(answerTo(task, 0));
+    }
+    // Of the three tasks that can be a reply, two have a word left to ask.
+    expect(asked.toSorted()).toEqual(["almohada", "edredón"]);
+  });
+
+  it("gives another task for a reply whose word got the mark before the answer", async () => {
+    const { profileId, s } = await replyLearner();
+    const task = await replyOf(s);
+    const { article, word } = askedAbout(task.question);
+    await markKnown(profileId, [word]);
+    const after = (await s.next(0))!;
+    expect(after.number).toBe(task.number + 1);
+    expect(wordsOf(after)).not.toContain(`${article} ${word}`);
+    expect(await answersAt(s.id, task.number)).toEqual([]);
   });
 
   it("gives a word task when the money cannot pay for the check of a reply", async () => {

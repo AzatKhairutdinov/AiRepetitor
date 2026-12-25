@@ -1102,6 +1102,8 @@ export const ReplyTaskKind = {
  * «Ответьте собеседнику»: a short question; the Learner writes a reply.
  */
 export interface ReplyTask {
+  /** The word the task is about, for «Уже знаю». A task about a rule has none. */
+  wordId?: string;
   kind: ReplyTaskKind;
   number: number;
   question: TargetText;

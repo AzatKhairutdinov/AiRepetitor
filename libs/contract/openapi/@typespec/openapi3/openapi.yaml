@@ -2557,6 +2557,9 @@ components:
         - number
         - question
       properties:
+        wordId:
+          type: string
+          description: The word the task is about, for «Уже знаю». A task about a rule has none.
         kind:
           type: string
           enum:

@@ -362,6 +362,7 @@ model ChangeTask {
 
 /** «Ответьте собеседнику»: a short question; the Learner writes a reply. */
 model ReplyTask {
+  ...OneWordTask;
   kind: "reply";
   number: int32;
 

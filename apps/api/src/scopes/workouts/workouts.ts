@@ -621,15 +621,16 @@ const REPLY_EVERY = 3;
 
 /**
  * «Ответьте собеседнику» about a word that has a question and no reply in this session, in the order
- * of the session; a word of the last task comes after the others. Null when no word has one, or when
- * the session cannot pay for the check of a reply.
+ * of the session; a word of the last task comes after the others. A word marked «Знаю» gets none,
+ * also when its question is stored. Null when no word has one, or when the session cannot pay for
+ * the check of a reply.
  */
 async function replyStepTask({ env, d, session, asked, last }: Turn): Promise<BuiltTask | null> {
   const replied = new Set(asked.filter((a) => a.exercise === "reply").map((a) => a.wordId));
   const lesson = (await lessonOf(d, session))?.words;
   const previous = new Set(last?.wordIds);
   const words = (await inOrder(d, session, await dictionaryWords(d, session.profileId), lesson))
-    .filter((w) => !replied.has(w.id))
+    .filter((w) => !w.known && !replied.has(w.id))
     .sort((a, b) => Number(previous.has(a.id)) - Number(previous.has(b.id)));
   const task = await replyTask(
     env,

@@ -298,6 +298,8 @@ describe("SessionScreen", () => {
     expect(draw({ ...choice, wordId: "w1" })).toContain(">Уже знаю</button>");
     const write = { kind: "write" as const, number: 1, translation: "подушка", wordId: "w2" };
     expect(draw(write)).toContain(">Уже знаю</button>");
+    const reply = { kind: "reply" as const, number: 1, question: "¿La manta?", wordId: "w3" };
+    expect(draw(reply)).toContain(">Уже знаю</button>");
   });
 
   it("shows no «Уже знаю» on «Найдите пары» and on a task about a rule", () => {
@@ -511,6 +513,23 @@ describe("Verdict", () => {
           known
         />,
       );
+      expect(out).not.toContain("вернётся");
+    }
+  });
+
+  it("does not say that a known word comes back after a reply", () => {
+    for (const verdict of [
+      { correct: true, days: 3 },
+      { correct: false, again: true, days: 1 },
+    ]) {
+      const out = renderToStaticMarkup(
+        <Verdict
+          verdict={{ rightAnswers: [], sample: "Está en la cama.", ...verdict }}
+          script={same}
+          known
+        />,
+      );
+      expect(out).toContain("Образец ответа");
       expect(out).not.toContain("вернётся");
     }
   });

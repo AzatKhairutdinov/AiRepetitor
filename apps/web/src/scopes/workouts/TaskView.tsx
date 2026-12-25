@@ -229,11 +229,14 @@ function ReplyVerdict({
   verdict,
   script,
   shown,
+  known,
 }: {
   verdict: AnswerVerdict;
   script: (text: string) => string;
   /** The Learner pressed «Показать ответ». */
   shown: boolean;
+  /** The word of the question is marked «Знаю»: it does not come back. */
+  known?: boolean;
 }) {
   return (
     <Banner
@@ -245,11 +248,13 @@ function ReplyVerdict({
       <div>
         <b>{script(verdict.sample!)}</b>
       </div>
-      <div className="mt-2">
-        {verdict.correct
-          ? verdict.days !== undefined && `Слово вернётся ${whenBack(verdict.days)}.`
-          : `Слово вернётся${verdict.again ? " в конце тренировки и завтра." : " завтра."}`}
-      </div>
+      {!known && (
+        <div className="mt-2">
+          {verdict.correct
+            ? verdict.days !== undefined && `Слово вернётся ${whenBack(verdict.days)}.`
+            : `Слово вернётся${verdict.again ? " в конце тренировки и завтра." : " завтра."}`}
+        </div>
+      )}
     </Banner>
   );
 }
@@ -277,8 +282,10 @@ export function Verdict({
   const one = verdict.rightAnswers.length === 1;
   const { rule } = verdict;
   if (verdict.reason) return <Banner tone="hint" className={noticeClass} title={verdict.reason} />;
-  if (verdict.sample !== undefined)
-    return <ReplyVerdict verdict={verdict} script={script} shown={Boolean(sent?.showAnswer)} />;
+  if (verdict.sample !== undefined) {
+    const shown = Boolean(sent?.showAnswer);
+    return <ReplyVerdict verdict={verdict} script={script} shown={shown} known={known} />;
+  }
   if (verdict.correct)
     return (
       <Banner tone="right" className={noticeClass} title="Верно, запомнили">

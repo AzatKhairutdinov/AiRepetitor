@@ -729,6 +729,7 @@ export const TrainerNextTaskResponse = zod.object({
   "sentence": zod.string().describe('TargetText: text in the target language'),
   "change": zod.string().describe('What to change, in Russian: «много фильмов».')
 }).describe('«Измени предложение»: the Learner writes a sentence again with one change, by a rule of the Textbook.'),zod.object({
+  "wordId": zod.string().optional().describe('The word the task is about, for «Уже знаю». A task about a rule has none.'),
   "kind": zod.enum(['reply']),
   "number": zod.int(),
   "question": zod.string().describe('TargetText: text in the target language')
