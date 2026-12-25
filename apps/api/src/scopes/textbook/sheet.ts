@@ -8,7 +8,14 @@ import type {
   TextbookEdit,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { sentences } from "../../shared/structured.ts";
-import { MAX_WHY_SENTENCES, drawnView, tooLong, viewFaults, viewForms } from "../digest/index.ts";
+import {
+  MAX_WHY_SENTENCES,
+  drawnView,
+  soundView,
+  tooLong,
+  viewFaults,
+  viewForms,
+} from "../digest/index.ts";
 import type { Violation } from "./dictionary.ts";
 
 /** What a sheet shows. */
@@ -122,12 +129,15 @@ const rowTexts = (table?: DigestTable) =>
   table?.rows.map((row) => row.map((c) => c.segments.map((s) => s.text).join("")).join(" | ")) ??
   [];
 
-/** The rows, branches and other forms of a sheet: a change of it keeps every one. */
+/**
+ * The rows, branches and other forms of a sheet: a change of it keeps every one. A wrong formula
+ * or pair of an older lesson is not one of them: the change may leave it out.
+ */
 const keptItems = ({ view, table }: Pick<SheetParts, "view" | "table">) => [
   ...rowTexts(view?.table),
   ...rowTexts(table),
   ...(view?.fork?.branches.map((b) => `${b.form} — ${b.example}`) ?? []),
-  ...viewForms({ ...view, fork: undefined }).map((f) => f.form),
+  ...viewForms({ ...(view && soundView(view)), fork: undefined }).map((f) => f.form),
 ];
 
 const lostItems = (before: readonly string[], after: readonly string[]) =>
