@@ -18,6 +18,7 @@ import {
   judgeTexts,
   readReview,
   runCodeChecks,
+  violationTexts,
   sourcesBlock,
 } from "../../apps/api/src/scopes/digest/index.ts";
 import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
@@ -97,7 +98,7 @@ try {
       playbook,
       language,
       draft: draft.value,
-      violations: runCodeChecks(draft.value, playbook.checks),
+      violations: violationTexts(runCodeChecks(draft.value, playbook.checks)),
       sources,
       forced: true,
     }),

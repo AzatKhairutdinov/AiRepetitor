@@ -53,6 +53,7 @@ import {
   checkDraft,
   remarksFromReport,
   reviewDigest,
+  fixDraft,
   reviseDraft,
   saveDigest,
   writeDraft,
@@ -65,6 +66,7 @@ import {
   collectWords,
   reviewEdit,
   reviewWords,
+  fixEdit,
   reviseEdit,
   saveWords,
   trimEditStep,
@@ -288,7 +290,7 @@ export async function runProcessing(
         writeDraft: { step: () => writeDraft(env, materialId) },
         runCodeChecks: { step: (c) => checkDraft(env, materialId, draft(c), ctx(c).rounds) },
         fixByChecks: {
-          step: (c) => reviseDraft(env, materialId, draft(c), ctx(c).violations),
+          step: (c) => fixDraft(env, materialId, draft(c)),
         },
         reviewDigest: {
           step: (c) =>
@@ -361,7 +363,7 @@ export async function runProcessing(
         writeEdit: { step: (c) => writeEdit(env, materialId, ctx(c).extraEntries) },
         runCodeChecks: { step: (c) => checkEditStep(env, materialId, edit(c), ctx(c).rounds) },
         fixByChecks: {
-          step: (c) => reviseEdit(env, materialId, edit(c), ctx(c).violations, ctx(c).extraEntries),
+          step: (c) => fixEdit(env, materialId, edit(c), ctx(c).extraEntries),
         },
         reviewEdit: {
           step: (c) =>

@@ -79,6 +79,21 @@ describe("standardsFor the Tutor", () => {
       ).toBe(`${base}\n\nREVISE\n\nПАКЕТ РУССКИЙ\n\nПАКЕТ СЕРБСКИЙ`);
     },
   );
+
+  // A fix call also has the system message of the writing call, which holds «База» and the packs.
+  it.each(["digest-fix.md", "textbook-fix.md"] as const)(
+    "gives only «Правка чужого текста» for %s",
+    (prompt) => {
+      expect(
+        standardsFor(source(), {
+          agent: "tutor",
+          prompt,
+          learnedLanguage: "Сербский",
+          replyLanguage: "ru",
+        }),
+      ).toBe("REVISE");
+    },
+  );
 });
 
 describe("standardsFor the Methodologist", () => {

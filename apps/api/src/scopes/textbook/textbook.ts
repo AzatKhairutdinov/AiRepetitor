@@ -568,9 +568,27 @@ const entryWords = (e: {
     ...(e.exceptions ?? []),
   ].reduce((sum, t) => sum + words(t).length, 0);
 
+/** The lists of the operations of an edit. An operation is named by its list and place. */
+export const EDIT_LISTS = [
+  "createTopics",
+  "createEntries",
+  "updateEntries",
+  "upsertAngles",
+  "removeAngles",
+  "dropEntries",
+  "links",
+] as const;
+
+export interface EditViolation {
+  /** In Russian, for the Tutor to fix. */
+  message: string;
+  /** The operation that holds it, as `updateEntries.0`; none for an Entry that none writes. */
+  operation?: string;
+}
+
 /**
- * Code Check violations of an edit in Russian, for the Tutor to fix; empty when it passes. `redo`:
- * the lesson is made again.
+ * Code Check violations of an edit, each with its operation; empty when it passes. `redo`: the lesson
+ * is made again.
  */
 export function checkEdit(
   view: TextbookView,
@@ -578,13 +596,114 @@ export function checkEdit(
   checks: CodeChecks,
   materialId: string,
   redo = false,
-): string[] {
-  const v = editViolations(view, edit, checks, materialId, new Set(), redo).map((x) => x.message);
-  const leftOut = (redo ? leftOutEntries(view, edit, materialId) : []).map(
-    (e) =>
-      `Пункт ${e.key} ${quote(e.title)} дал этот урок, а правка его пропускает. Дайте ${writtenAgain(e, materialId)} или уберите Пункт через \`dropEntries\`.`,
+): EditViolation[] {
+  const named = editViolations(view, edit, checks, materialId, new Set(), redo).map(
+    ({ path, message }) => ({ message, operation: path.split(".").slice(0, 2).join(".") }),
   );
-  return [...new Set([...v, ...leftOut, ...russianViolations(edit, checks)])];
+  const leftOut = (redo ? leftOutEntries(view, edit, materialId) : []).map((e) => ({
+    message: `Пункт ${e.key} ${quote(e.title)} дал этот урок, а правка его пропускает. Дайте ${writtenAgain(e, materialId)} или уберите Пункт через \`dropEntries\`.`,
+  }));
+  const russian = EDIT_LISTS.flatMap((list) =>
+    (edit[list] ?? []).flatMap((item, i) =>
+      russianViolations({ [list]: [item] } as unknown as TextbookEdit, checks).map((message) => ({
+        message,
+        operation: `${list}.${i}`,
+      })),
+    ),
+  );
+  const all: EditViolation[] = [...named, ...leftOut, ...russian];
+  return [...new Map(all.map((v) => [`${v.operation} ${v.message}`, v])).values()];
+}
+
+/**
+ * The operations a fix writes again: those with a violation and those that point to a new Topic or
+ * Пункт of one of them, since its fix may change the `ref`.
+ */
+export function faultedOperations(
+  edit: TextbookEdit,
+  violations: readonly EditViolation[],
+): ReadonlySet<string> {
+  const faulted = new Set<string>(violations.flatMap((v) => v.operation ?? []));
+  const refsOf = (list: "createTopics" | "createEntries") =>
+    new Set(edit[list].flatMap((x, i) => (faulted.has(`${list}.${i}`) ? [x.ref] : [])));
+  const topics = refsOf("createTopics");
+  for (const [i, e] of edit.createEntries.entries())
+    if (topics.has(e.topic)) faulted.add(`createEntries.${i}`);
+  const entries = refsOf("createEntries");
+  for (const [i, a] of edit.upsertAngles.entries())
+    if (entries.has(a.entry)) faulted.add(`upsertAngles.${i}`);
+  for (const [i, l] of edit.links.entries())
+    if (entries.has(l.entry) || entries.has(l.seeAlso)) faulted.add(`links.${i}`);
+  return faulted;
+}
+
+/**
+ * The new refs of the operations that a fix does not write, each with its title: a fix may not take
+ * them, and the Tutor does not see those operations.
+ */
+export const keptRefs = (edit: TextbookEdit, faulted: ReadonlySet<string>): string[] =>
+  (["createTopics", "createEntries"] as const).flatMap((list) =>
+    edit[list].flatMap((x, i) =>
+      faulted.has(`${list}.${i}`) ? [] : [`${x.ref} ${quote(x.title)}`],
+    ),
+  );
+
+/** What the Tutor gets to fix: only the faulted operations, each in its list. */
+export const faultedEdit = (
+  edit: TextbookEdit,
+  faulted: ReadonlySet<string>,
+): Partial<TextbookEdit> =>
+  Object.fromEntries(
+    EDIT_LISTS.flatMap((list) => {
+      const kept = (edit[list] ?? []).filter((_, i) => faulted.has(`${list}.${i}`));
+      return kept.length ? [[list, kept]] : [];
+    }),
+  );
+
+type EditOperation = NonNullable<TextbookEdit[(typeof EDIT_LISTS)[number]]>[number];
+
+/** What an operation of a fix shares with the faulted one whose place it takes. */
+const operationKey = (op: EditOperation) => {
+  if ("ref" in op) return op.ref;
+  return "seeAlso" in op ? `${op.entry} ${op.seeAlso}` : op.entry;
+};
+
+/**
+ * The edit with its faulted operations taken from the fix: the other operations never change. An
+ * answer takes the place of the faulted operation with its key, or joins the end of its list; one
+ * with the key of an operation that stays is not taken. A faulted operation with no answer goes.
+ */
+export function withFixedOperations(
+  edit: TextbookEdit,
+  fix: TextbookEdit,
+  violations: readonly EditViolation[],
+): TextbookEdit {
+  const faulted = faultedOperations(edit, violations);
+  const merged = <T extends EditOperation>(
+    list: (typeof EDIT_LISTS)[number],
+    before: readonly T[] = [],
+    answer: readonly T[] = [],
+  ): T[] => {
+    const isFaulted = (i: number) => faulted.has(`${list}.${i}`);
+    const stays = new Set(before.filter((_, i) => !isFaulted(i)).map(operationKey));
+    const left = answer.filter((x) => !stays.has(operationKey(x)));
+    const placed = before.flatMap((item, i) => {
+      if (!isFaulted(i)) return [item];
+      const at = left.findIndex((x) => operationKey(x) === operationKey(item));
+      return at < 0 ? [] : left.splice(at, 1);
+    });
+    return [...placed, ...left];
+  };
+  const dropEntries = merged("dropEntries", edit.dropEntries, fix.dropEntries);
+  return {
+    createTopics: merged("createTopics", edit.createTopics, fix.createTopics),
+    createEntries: merged("createEntries", edit.createEntries, fix.createEntries),
+    updateEntries: merged("updateEntries", edit.updateEntries, fix.updateEntries),
+    upsertAngles: merged("upsertAngles", edit.upsertAngles, fix.upsertAngles),
+    removeAngles: merged("removeAngles", edit.removeAngles, fix.removeAngles),
+    ...(dropEntries.length > 0 && { dropEntries }),
+    links: merged("links", edit.links, fix.links),
+  };
 }
 
 /**

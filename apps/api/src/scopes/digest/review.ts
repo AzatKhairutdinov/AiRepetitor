@@ -11,7 +11,7 @@ import type { Digest } from "../../../../../libs/contract/src/server/api.schemas
 import { checkReport } from "../../db/schema.ts";
 import { flowRunId } from "../../shared/instanceId.ts";
 import { type VersionRecord, saveVersionStatement } from "./versions.ts";
-import { digestText, runCodeChecks } from "./digest.ts";
+import { digestText, runCodeChecks, violationTexts } from "./digest.ts";
 import type { Env } from "../../shared/env.ts";
 import { parseJson } from "../../shared/models/chat.ts";
 import { methodologistModel } from "../../shared/models/roles.ts";
@@ -116,7 +116,9 @@ export async function checkDraft(
   round: number,
 ): Promise<MaterialDigestEvent> {
   const input = await loadInput(env, materialId);
-  const violations = runCodeChecks(draft, input.playbook.checks, writtenTexts(input.sources));
+  const violations = violationTexts(
+    runCodeChecks(draft, input.playbook.checks, writtenTexts(input.sources)),
+  );
   await saveReport(env, {
     materialId,
     kind: "codeChecks",

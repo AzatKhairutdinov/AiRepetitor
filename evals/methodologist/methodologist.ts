@@ -19,6 +19,7 @@ import {
   METHODOLOGIST_MAX_TOKENS,
   digestReviewMessages,
   digestText,
+  violationTexts,
   proveReview,
   readReview,
 } from "../../apps/api/src/scopes/digest/index.ts";
@@ -123,7 +124,9 @@ const REPEAT_KIND = "дубль";
  */
 export function codeRepeats(c: MethodologistCase, playbook: Playbook): Finding[] {
   if (c.type !== "textbookEdit") return [];
-  const violations = checkEdit(textbookView(c.textbook), c.edit, playbook.checks, c.materialId);
+  const violations = violationTexts(
+    checkEdit(textbookView(c.textbook), c.edit, playbook.checks, c.materialId),
+  );
   return violations.flatMap((violation) => {
     const title = REPEAT_VIOLATION.exec(violation)?.[1];
     return title ? [{ kind: REPEAT_KIND, quote: title }] : [];

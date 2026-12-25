@@ -17,6 +17,7 @@ export {
   viewFaults,
   viewForms,
   viewLines,
+  violationTexts,
 } from "./digest.ts";
 export { PROOF_THRESHOLD, type ProofText, proofText, quoteFound } from "./proof.ts";
 export {
@@ -48,6 +49,8 @@ export {
   TUTOR_MAX_TOKENS,
   askStructured,
   digestSystemPrompt,
+  fixDraft,
+  fixMessage,
   remarksFromReport,
   reviseDraft,
   saveDigest,
