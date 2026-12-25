@@ -137,7 +137,7 @@ services:
     environment:
       BACKUP_CRON_EXPRESSION: "15 3 * * *"
       BACKUP_FILENAME: airepetitor-%Y-%m-%dT%H-%M-%S.tar.gz
-      BACKUP_RETENTION_DAYS: "14"
+      BACKUP_RETENTION_DAYS: "5"
     volumes:
       - data:/backup/data:ro
       # The local CA: without it every device has to trust a new certificate after a restore.

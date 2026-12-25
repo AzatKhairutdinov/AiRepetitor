@@ -17,7 +17,7 @@ Watchtower swaps images only. After a change of `deploy/Caddyfile` run `docker c
 
 - Data: Docker volume `airepetitor-data` (`v3/d1`, `v3/r2`). HTTPS authority: volume `airepetitor-caddy-data`.
 - Secrets: `~/.config/airepetitor/prod.env`, mode 600, never in the repository. `BETTER_AUTH_SECRET` signs sessions and file links; a new one logs everybody out.
-- Daily copies: `~/Backups/airepetitor`, 03:15, 14 days, on the same Mac. No copy leaves the Mac for now (owner's decision).
+- Daily copies: `~/Backups/airepetitor`, 03:15, 5 days (owner, 2026-12-25: more lessons, less space), on the same Mac. No copy leaves the Mac for now (owner's decision).
 - `BETTER_AUTH_TRUSTED_ORIGINS` lists both `https://repetitor.local` and `http://repetitor.local`: behind Caddy, `wrangler dev` reports the `http` origin.
 
 ## Rules
