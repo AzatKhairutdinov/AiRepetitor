@@ -70,6 +70,7 @@ import {
   trimEditStep,
   writeEdit,
 } from "../textbook/index.ts";
+import { forgetHelpStatements } from "../workouts/index.ts";
 
 type FlowEvent = { type: string };
 
@@ -378,7 +379,16 @@ export async function runProcessing(
         },
         trimEdit: { step: (c) => trimEditStep(env, materialId, reviewed(c), words) },
         applyEdit: {
-          step: (c) => applyEditStep(env, materialId, best(c), ctx(c).skipped, runId, words),
+          step: (c) =>
+            applyEditStep(
+              env,
+              materialId,
+              best(c),
+              ctx(c).skipped,
+              runId,
+              words,
+              forgetHelpStatements,
+            ),
         },
       },
       ...(redo

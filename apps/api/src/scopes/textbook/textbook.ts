@@ -42,12 +42,14 @@ import {
 import type { Env } from "../../shared/env.ts";
 import {
   type EditPart,
+  type ForgetHelp,
   type Violation,
   addWordStatements,
   chosenTopic,
   dictionaryStatements,
   forgetWordStatements,
   listedKeys,
+  redoWordStatements,
 } from "./dictionary.ts";
 import { sheetViolations } from "./sheet.ts";
 import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
@@ -850,7 +852,7 @@ export function entriesBefore(view: TextbookView, edit: TextbookEdit, materialId
  * Applies a checked edit in one D1 batch and returns the titles of the Entries it touched, in
  * order. A new or updated Entry remembers this Material as a source of its rule; an Angle carries its
  * own Material, and this Material's earlier Angle of the Entry is replaced. The words of the lesson
- * go into the Dictionary in the same batch.
+ * go into the Dictionary in the same batch; with `redo` they take the place of those it gave before.
  */
 export async function applyEdit(
   env: Env,
@@ -870,6 +872,8 @@ export async function applyEdit(
     words: readonly LessonWord[];
     /** Changes of the caller that go in the same batch: what a redo replaces with this edit. */
     alongside?: readonly BatchItem<"sqlite">[];
+    /** Set when the lesson is made again (`redoWordStatements`). */
+    redo?: { forgetHelp: ForgetHelp };
   },
 ): Promise<string[]> {
   const d = drizzle(env.DB);
@@ -882,6 +886,14 @@ export async function applyEdit(
     ...dictionaryStatements(d, ctx.profileId),
   ]);
   if (done?.applyKey === ctx.applyKey) return JSON.parse(done.touched) as string[];
+  const dictionary = { topics: dictionaryTopics, words: dictionaryWords };
+  const redone =
+    ctx.redo &&
+    (await redoWordStatements(d, dictionary, {
+      materialId: ctx.materialId,
+      words: ctx.words,
+      forgetHelp: ctx.redo.forgetHelp,
+    }));
 
   const topicIds = new Map<string, string>();
   const entryIds = new Map<string, string>();
@@ -1007,9 +1019,10 @@ export async function applyEdit(
     markChosenStatement(d, ctx.chosenVersion),
     ...(ctx.alongside ?? []),
     ...statements,
+    ...(redone?.statements ?? []),
     ...addWordStatements(
       d,
-      { topics: dictionaryTopics, words: dictionaryWords },
+      dictionary,
       ctx.words.map((w) => ({
         ...w,
         topic: chosenTopic(w.topic),
@@ -1018,6 +1031,7 @@ export async function applyEdit(
       {
         profileId: ctx.profileId,
         listed: listedKeys(ctx.digest, ctx.languageCode),
+        replaced: redone?.replaced,
       },
     ),
   ]);
