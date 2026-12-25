@@ -570,7 +570,7 @@ export const workout = sqliteTable(
     taskNo: integer("task_no").default(0).notNull(),
     /** JSON of the last task given, with its right answer and, once answered, the verdict. */
     task: text("task"),
-    /** The session gives no more «Повторите вслух»: the Learner does not speak, or nothing hears. */
+    /** The session gives no more «Переведите вслух»: the Learner does not speak, or nothing hears. */
     voiceOff: integer("voice_off", { mode: "boolean" }).default(false).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)

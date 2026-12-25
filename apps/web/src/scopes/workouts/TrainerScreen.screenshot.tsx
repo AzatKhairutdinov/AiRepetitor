@@ -116,17 +116,12 @@ const CHANGE = {
   change: "много фильмов",
 };
 const RULE = { entryId: "e1", topicId: "t1" };
-const SPEAK = { kind: "speak", number: 1, phrase: "La manta es roja.", wordId: "w1" };
-/** What the check of SPEAK finds in «la manta roja». */
+const SPEAK = { kind: "speak", number: 1, text: "Одеяло не красное.", wordId: "w1" };
+/** What the check of SPEAK says about «la manta roja». */
 const SAID = {
   correct: false,
-  rightAnswers: [],
-  spoken: [
-    { word: "La", found: true },
-    { word: "manta", found: true },
-    { word: "es", found: false },
-    { word: "roja.", found: true },
-  ],
+  rightAnswers: [{ word: "La manta no es roja.", translation: "Одеяло не красное." }],
+  explanation: [{ text: "Нет отрицания: одеяло не красное." }],
 };
 
 /** A recorder of the browser that gives one chunk when it stops. */
@@ -774,7 +769,7 @@ describe("«Выберите картинку»", () => {
 const noVoice = (sent: ReturnType<typeof api>) =>
   sent.filter((s) => s.call === "next").map((s) => s.body.noVoice);
 
-describe("«Повторите вслух»", () => {
+describe("«Переведите вслух»", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -800,7 +795,7 @@ describe("«Повторите вслух»", () => {
     expect(answers(sent)).toEqual([]);
 
     await button("Проверить").click();
-    await expect.element(page.getByText("Не все слова услышаны")).toBeVisible();
+    await expect.element(page.getByText("Ответ не подходит")).toBeVisible();
     await expect.element(button("Дальше")).toBeVisible();
     expect(answers(sent)).toMatchObject([{ number: 1, checkHeard: true }]);
     const recordings = sent.filter((s) => s.call === "heard");

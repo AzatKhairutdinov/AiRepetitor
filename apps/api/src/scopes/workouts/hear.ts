@@ -1,4 +1,4 @@
-// What the app hears in a recording of «Повторите вслух» or of a reply of «Ответьте собеседнику».
+// What the app hears in a recording of «Переведите вслух» or of a reply of «Ответьте собеседнику».
 // The session pays for each call within its cost limit. The sound goes to the recognition model only:
 // nothing stores it or writes it to a log.
 import type { Env } from "../../shared/env.ts";

@@ -1,5 +1,5 @@
 // The numbers from 0 to 9999 in words, in the six learned languages. A speech model writes a number
-// in digits or in words as it likes, so the check of «Повторите вслух» asks whether some words say
+// in digits or in words as it likes, so the check of «Переведите вслух» asks whether some words say
 // the number of some digits. Code writes out every way to say that number and compares: it never
 // reads a number into words that do not say one.
 

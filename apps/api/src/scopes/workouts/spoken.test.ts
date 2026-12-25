@@ -1,42 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { numberWords } from "./numberWords.ts";
-import { phraseOf, spokenWords } from "./spoken.ts";
+import { phraseOf, saysPhrase } from "./spoken.ts";
 import type { Word } from "./tasks.ts";
 
-/** The words of the phrase that are not in the heard text. */
-const missing = (phrase: string, heard: string, language = "es") =>
-  spokenWords(phrase, heard, language)
-    .filter((w) => !w.found)
-    .map((w) => w.word);
+const says = (phrase: string, heard: string, language = "es") =>
+  saysPhrase(phrase, heard, language);
 
-describe("spokenWords", () => {
-  it("marks each word of the phrase as found or missing, in order", () => {
-    expect(spokenWords("La manta es roja.", "la manta roja", "es")).toEqual([
-      { word: "La", found: true },
-      { word: "manta", found: true },
-      { word: "es", found: false },
-      { word: "roja.", found: true },
-    ]);
+describe("saysPhrase", () => {
+  it("takes every word of the phrase in order and no other word", () => {
+    expect(says("Conduzco despacio.", "conduzco despacio")).toBe(true);
+    expect(says("Conduzco despacio.", "Yo conduzco despacio")).toBe(false);
+    expect(says("Conduzco despacio.", "conduzco")).toBe(false);
+    expect(says("Conduzco despacio.", "despacio conduzco")).toBe(false);
+    expect(says("Conduzco despacio.", "conduzco lento")).toBe(false);
+    expect(says("Conduzco despacio.", "")).toBe(false);
   });
 
-  it("does not count capitals, punctuation or extra words", () => {
-    expect(missing("¿Dónde está la manta?", "DONDE, esta")).toEqual([
-      "¿Dónde",
-      "está",
-      "la",
-      "manta?",
-    ]);
-    expect(missing("¿Dónde está la manta?", "eh... dónde Está, la manta. Sí")).toEqual([]);
-    expect(missing("Où est-il ?", "où est-il", "fr")).toEqual([]);
-    expect(missing("la grand-mère", "La grand mère.", "fr")).toEqual([]);
-  });
-
-  it("takes the words only in their order", () => {
-    expect(missing("la manta", "manta la")).toEqual(["la"]);
+  it("does not count capitals or punctuation", () => {
+    expect(says("¿Dónde está la manta?", "dónde Está, la manta.")).toBe(true);
+    expect(says("Où est-il ?", "où est-il", "fr")).toBe(true);
+    expect(says("la grand-mère", "La grand mère.", "fr")).toBe(true);
   });
 
   it("keeps words apart that are not the same text", () => {
-    expect(missing("un libro", "una libro")).toEqual(["un"]);
+    expect(says("un libro", "una libro")).toBe(false);
+    expect(says("¿Dónde?", "donde")).toBe(false);
   });
 
   it.each([
@@ -56,18 +44,18 @@ describe("spokenWords", () => {
     ["it", "Ho ventotto anni.", "ho 28 anni"],
     ["it", "duemila euro", "2000 euro"],
   ])("treats a number in words and in digits as equal (%s: %s)", (language, phrase, heard) => {
-    expect(missing(phrase, heard, language)).toEqual([]);
-    expect(missing(heard, phrase, language)).toEqual([]);
+    expect(says(phrase, heard, language)).toBe(true);
+    expect(says(heard, phrase, language)).toBe(true);
   });
 
-  it("finds another number as missing", () => {
-    expect(missing("Tengo veinte años.", "tengo 21 años")).toEqual(["veinte"]);
-    expect(missing("treinta y cinco", "36")).toEqual(["treinta", "y", "cinco"]);
+  it("refuses another number", () => {
+    expect(says("Tengo veinte años.", "tengo 21 años")).toBe(false);
+    expect(says("treinta y cinco", "36")).toBe(false);
   });
 
   it("treats Latin and Cyrillic script of Serbian as equal", () => {
-    expect(missing("Ljubav i džemper.", "Љубав и џемпер", "sr")).toEqual([]);
-    expect(missing("Хвала лепо", "hvala lepo", "sr")).toEqual([]);
+    expect(says("Ljubav i džemper.", "Љубав и џемпер", "sr")).toBe(true);
+    expect(says("Хвала лепо", "hvala lepo", "sr")).toBe(true);
   });
 });
 
@@ -85,16 +73,26 @@ describe("numberWords", () => {
 });
 
 describe("phraseOf", () => {
-  const word = { word: "la manta", example: "La manta es roja." } as Word;
+  const word = {
+    word: "la manta",
+    translation: "одеяло; плед",
+    example: "La manta es roja.",
+    exampleTranslation: "Одеяло красное.",
+  } as Word;
+  const ofWord = { phrase: "la manta", russian: "одеяло; плед", ofWord: true };
 
-  it("takes the lesson example of 8 words or fewer", () => {
-    expect(phraseOf(word)).toBe("La manta es roja.");
+  it("takes the lesson example of 8 words or fewer, with its Russian", () => {
+    expect(phraseOf(word)).toEqual({
+      phrase: "La manta es roja.",
+      russian: "Одеяло красное.",
+      ofWord: false,
+    });
   });
 
-  it("takes the word with its article when the example is long or missing", () => {
-    expect(phraseOf({ ...word, example: "uno dos tres cuatro cinco seis siete ocho nueve" })).toBe(
-      "la manta",
-    );
-    expect(phraseOf({ ...word, example: undefined })).toBe("la manta");
+  it("takes the word with its article when the example is long, missing or has no Russian", () => {
+    const long = "uno dos tres cuatro cinco seis siete ocho nueve";
+    expect(phraseOf({ ...word, example: long })).toEqual(ofWord);
+    expect(phraseOf({ ...word, example: undefined })).toEqual(ofWord);
+    expect(phraseOf({ ...word, exampleTranslation: undefined })).toEqual(ofWord);
   });
 });
