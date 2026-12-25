@@ -84,7 +84,7 @@ export const TRAINER_NO_RULE_TASKS =
 /** The answer came for a task that is not the current one, e.g. from another tab. */
 export const TASK_CHANGED = "Это задание уже сменилось.";
 
-/** The speech recognition did not answer: the session gives no more «Повторите вслух». */
+/** The speech recognition did not answer: the session uses no more voice. */
 export const TRAINER_NO_SPEECH =
   "Распознавание речи сейчас не работает. Ошибка не засчитана. Дальше будут задания с текстом.";
 

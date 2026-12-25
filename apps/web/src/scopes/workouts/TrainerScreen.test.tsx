@@ -139,10 +139,12 @@ const choice = {
   options: ["простыня", "одеяло"],
 };
 
-/** A session that has heard nothing yet, for a task with no voice. */
+/** A session with voice that has heard nothing yet. */
 const speaking = {
+  quiet: false,
   sending: false,
   leaving: false,
+  onStart: nothing,
   onRecorded: nothing,
   onNoMicrophone: nothing,
   onQuiet: nothing,
@@ -287,6 +289,53 @@ describe("TaskView", () => {
     expect(out).toContain('aria-label="Ваш ответ"');
     expect(out).toContain(">Проверить<");
     expect(out).not.toContain("Послушать");
+  });
+
+  const reply = { kind: "reply" as const, number: 1, question: "¿Dónde está la manta?" };
+  /** The opening tag of the «Проверить» button. */
+  const check = (out: string) => out.match(/<button[^>]*>(?=Проверить<)/)![0];
+
+  it("asks to say or write a reply, with no check before there is one", () => {
+    const out = view({ task: reply });
+    expect(out).toContain(">Говорить</button>");
+    expect(out).toContain('aria-label="Ваш ответ"');
+    expect(out).toContain(">Сейчас не могу говорить</button>");
+    expect(check(out)).toContain('disabled=""');
+    expect(out).not.toContain("Приложение услышало");
+  });
+
+  it("shows the heard text of a reply before its check", () => {
+    const out = view({ task: reply, speaking: { ...speaking, heard: "en la cama" } });
+    expect(text(out)).toContain("|Приложение услышало|");
+    expect(text(out)).toContain("|en la cama|");
+    expect(out).toContain(">Сказать ещё раз</button>");
+    expect(check(out)).not.toContain('disabled=""');
+  });
+
+  it("takes only typing for a reply while voice is off, and says why where it went off", () => {
+    const off = "Микрофон не найден. Дальше будут задания с текстом.";
+    for (const quiet of [
+      { ...speaking, quiet: true },
+      { ...speaking, quiet: true, off },
+    ]) {
+      const out = view({ task: reply, speaking: quiet });
+      expect(out).toContain('aria-label="Ваш ответ"');
+      expect(out).not.toContain("Говорить</button>");
+      expect(out).not.toContain("Сейчас не могу говорить");
+      expect(out.includes(off)).toBe("off" in quiet);
+    }
+  });
+
+  it("keeps the said reply over its judgement, with no empty field", () => {
+    const out = view({
+      task: reply,
+      speaking: { ...speaking, heard: "en la cama" },
+      sent: { checkHeard: true },
+      verdict: { correct: true, rightAnswers: [], sample: "Está en la cama." },
+    });
+    expect(text(out)).toContain("|en la cama|");
+    expect(out).not.toContain("Ваш ответ");
+    expect(out).not.toContain("<button");
   });
 
   const speak = { kind: "speak" as const, number: 1, phrase: "La manta es roja." };

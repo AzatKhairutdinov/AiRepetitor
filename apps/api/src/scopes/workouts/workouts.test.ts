@@ -2210,6 +2210,108 @@ describe("«Ответьте собеседнику»", () => {
     expect(await progressOf(profileId)).toEqual(before);
     expect((await s.next(0))!.number).toBe(task.number + 1);
   });
+
+  /** Sends a recording in which the model hears `text`. */
+  async function say(call: Call, s: Session, { number }: { number: number }, text: string) {
+    models.hears = text;
+    return (await call(`${s.at}/heard`, recording(number))).json<Heard>();
+  }
+
+  /** «Проверить» after a recording, with no new recording. */
+  const checkHeard = (call: Call, s: Session, { number }: { number: number }, more = {}) =>
+    call(`${s.at}/answer`, { number, activeSeconds: 0, checkHeard: true, ...more });
+
+  const withoutVoice = async (call: Call, s: Session) =>
+    ((await (await call(`${s.at}/next`, { activeSeconds: 0, noVoice: true })).json()) as NextTask)
+      .task!;
+
+  it("judges a said reply by exactly the heard text it showed", async () => {
+    const { call, profileId, s } = await replyLearner();
+    const task = await replyOf(s);
+    const word = askedAbout(task.question).word;
+    const before = await progressOf(profileId);
+    const level = before.get(word)?.level ?? "recognise";
+    expect(await say(call, s, task, "nada")).toEqual({ text: "nada" });
+    // «Сказать ещё раз» takes the place of the text, and nothing counts yet.
+    expect(await say(call, s, task, " Está aquí. ")).toEqual({ text: "Está aquí." });
+    expect(await answersAt(s.id, task.number)).toEqual([]);
+    expect(await progressOf(profileId)).toEqual(before);
+    expect(judgeCalls()).toEqual([]);
+
+    models.right = () => true;
+    const res = await checkHeard(call, s, task, { text: "otra cosa" });
+    // The reply does not use the word, and the word of the question still gets the right answer.
+    expect(await res.json()).toMatchObject({ correct: true, days: 1, sample: "Está en la cama." });
+    expect(judgeCalls()).toHaveLength(1);
+    expect(judgeCalls()[0]!.user).toContain('"Está aquí."');
+    expect(judgeCalls()[0]!.user).not.toContain("otra cosa");
+    expect(await answersAt(s.id, task.number)).toMatchObject([
+      { exercise: "reply", correct: true, reachedWriting: false },
+    ]);
+    expect((await progressOf(profileId)).get(word)!.level).not.toBe(level);
+    const steps = (await callsOf(s.id)).map((c) => c.step);
+    expect(steps.filter((step) => step === "recognizeSpeech")).toHaveLength(2);
+  });
+
+  it("counts a mistake for the word of the question after a said reply that does not fit", async () => {
+    const { call, profileId, s } = await replyLearner();
+    const task = await replyOf(s);
+    const word = askedAbout(task.question).word;
+    await say(call, s, task, "Tengo un gato.");
+    expect(await (await checkHeard(call, s, task)).json()).toMatchObject({
+      correct: false,
+      again: true,
+      sample: "Está en la cama.",
+    });
+    expect((await progressOf(profileId)).get(word)).toMatchObject({ mistakes: 1 });
+  });
+
+  it("counts nothing when it hears nothing in a reply", async () => {
+    const { call, profileId, s } = await replyLearner();
+    const task = await replyOf(s);
+    const before = await progressOf(profileId);
+    await say(call, s, task, "nada");
+    // A new recording with no words leaves nothing to check.
+    expect(await say(call, s, task, " ... ")).toEqual({ text: "" });
+    expect((await checkHeard(call, s, task)).status).toBe(409);
+    expect(await answersAt(s.id, task.number)).toEqual([]);
+    expect(await progressOf(profileId)).toEqual(before);
+    expect(judgeCalls()).toEqual([]);
+  });
+
+  it("keeps the question, to be written, when the Learner cannot speak", async () => {
+    const { call, s } = await replyLearner();
+    const task = await replyOf(s);
+    expect(await withoutVoice(call, s)).toEqual(task);
+    expect((await call(`${s.at}/heard`, recording(task.number))).status).toBe(409);
+    expect(models.heard).toEqual([]);
+    models.right = () => true;
+    expect(await s.verdict(reply(task))).toMatchObject({ correct: true });
+  });
+
+  it("keeps the question and gives the reason when a reply cannot be recognised", async () => {
+    const { call, s } = await replyLearner();
+    const task = await replyOf(s);
+    models.speechStatus = 401;
+    expect(await say(call, s, task, "")).toEqual({ text: "", voiceOff: TRAINER_NO_SPEECH });
+    expect((await s.next(0))!).toEqual(task);
+    expect(await answersAt(s.id, task.number)).toEqual([]);
+    models.right = () => true;
+    expect(await s.verdict(reply(task))).toMatchObject({ correct: true });
+  });
+
+  it("keeps the question when the session has no money to recognise a reply", async () => {
+    const { call, s } = await replyLearner();
+    const task = await replyOf(s);
+    await spend(s.id);
+    expect(await say(call, s, task, "")).toEqual({
+      text: "",
+      voiceOff: TRAINER_NO_SPEECH_MONEY,
+    });
+    expect(models.heard).toEqual([]);
+    expect((await s.next(0))!).toEqual(task);
+    expect(await answersAt(s.id, task.number)).toEqual([]);
+  });
 });
 
 describe("«Уже знаю»", () => {

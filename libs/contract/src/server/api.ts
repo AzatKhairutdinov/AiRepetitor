@@ -183,8 +183,8 @@ const app = new Hono()
   .post('/profiles/:profileId/trainer/workouts/:workoutId/answer', ...trainerAnswerTaskHandlers)
 
 /**
- * Turns a recording of the current «Повторите вслух» task into text, and keeps the text with the
- * task for its check. The recording is not stored.
+ * Turns a recording of the current task, «Повторите вслух» or «Ответьте собеседнику», into text,
+ * and keeps the text with the task for its check. The recording is not stored.
  */
 
   .post('/profiles/:profileId/trainer/workouts/:workoutId/heard', ...trainerHearTaskHandlers)

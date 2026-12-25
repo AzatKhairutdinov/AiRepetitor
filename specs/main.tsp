@@ -360,7 +360,7 @@ model ChangeTask {
   change: string;
 }
 
-/** «Ответьте собеседнику»: a short question; the Learner writes a reply. */
+/** «Ответьте собеседнику»: a short question; the Learner writes or says a reply. */
 model ReplyTask {
   ...OneWordTask;
   kind: "reply";
@@ -411,6 +411,7 @@ model NextTaskRequest {
   /**
    * The Learner cannot speak now, or the browser cannot record: the session gives no more
    * «Повторите вслух». Such a task with no answer makes way for a word task and counts for nothing.
+   * A reply with no answer stays, and the Learner writes it.
    */
   noVoice?: boolean;
 }
@@ -455,7 +456,10 @@ model AnswerRequest {
   /** The Learner pressed «Показать ответ». The task counts as a mistake. */
   showAnswer?: boolean;
 
-  /** «Повторите вслух»: check the text that `hearTask` gave last. */
+  /**
+   * «Повторите вслух» and «Ответьте собеседнику»: check the text that `hearTask` gave last, in place
+   * of `text`.
+   */
   checkHeard?: boolean;
 
   /** Seconds the session screen was visible from the start of the session. */
@@ -463,14 +467,14 @@ model AnswerRequest {
   activeSeconds: int32;
 }
 
-/** What the app heard in a recording of «Повторите вслух». */
+/** What the app heard in a recording of «Повторите вслух» or of a reply. */
 model Heard {
   /** Serbian is in Latin script. Empty when the app heard nothing: then nothing counts. */
   text: string;
 
   /**
-   * Why the session gives no more voice tasks: the speech recognition failed, or the session has no
-   * money left for it. Nothing counts.
+   * Why the session uses no more voice: the speech recognition failed, or the session has no money
+   * left for it. Nothing counts.
    */
   voiceOff?: string;
 }
@@ -650,8 +654,8 @@ interface Trainer {
   ): Hint | UnauthorizedError | NotFoundError | ConflictError;
 
   /**
-   * Turns a recording of the current «Повторите вслух» task into text, and keeps the text with the
-   * task for its check. The recording is not stored.
+   * Turns a recording of the current task, «Повторите вслух» or «Ответьте собеседнику», into text,
+   * and keeps the text with the task for its check. The recording is not stored.
    */
   @route("/workouts/{workoutId}/heard")
   @post
