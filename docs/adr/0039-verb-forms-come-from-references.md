@@ -55,11 +55,11 @@ LGPL-LR says: "You must give prominent notice with each copy of the package that
 - "This app uses the Spanish dictionary of FreeLing, from the Spanish Resource Grammar (IULA, Universitat Pompeu Fabra). This resource and its use are covered by the Lesser General Public License For Linguistic Resources."
 - "This app uses Lefff, by Benoît Sagot (INRIA, Université Paris 7), through FreeLing. This resource and its use are covered by the Lesser General Public License For Linguistic Resources."
 
-CC BY-SA 3.0 asks, in section 4(c), to "keep intact all copyright notices for the Work" and to give "the name of the Original Author", "the title of the Work" and "the URI". The credits are:
+CC BY-SA 3.0 asks, in section 4(c), to "keep intact all copyright notices for the Work" and to give "the name of the Original Author", "the title of the Work" and "the URI". For a changed work, it asks for "a credit identifying the use of the Work in the Adaptation". Section 4(a) asks for "a copy of, or the Uniform Resource Identifier (URI) for," the licence. The credits are:
 
-- "Morphy, <http://www.wolfganglezius.de/doku.php?id=cl:morphy>, by Daniel Naber, <http://www.danielnaber.de/morphologie>, through FreeLing. Licence CC BY-SA 3.0."
-- "Morph-it!, University of Bologna, <http://sslmitdev-online.sslmit.unibo.it/linguistics/morph-it.php>, through FreeLing. Licence CC BY-SA 3.0."
-- "UniMorph Turkish, <https://github.com/unimorph/tur>. Licence CC BY-SA 3.0."
+- "Morphy, <http://www.wolfganglezius.de/doku.php?id=cl:morphy>, by Daniel Naber, <http://www.danielnaber.de/morphologie>, through FreeLing. Licence CC BY-SA 3.0, <https://creativecommons.org/licenses/by-sa/3.0/>. We changed the data. No warranty."
+- "Morph-it!, Copyright (C) 2004-2007 Marco Baroni and Eros Zanchetta, <https://docs.sslmit.unibo.it/doku.php?id=resources:morph-it>, through FreeLing. Licence CC BY-SA 3.0, <https://creativecommons.org/licenses/by-sa/3.0/>. We changed the data. No warranty."
+- "UniMorph Turkish, <https://github.com/unimorph/tur>. Licence CC BY-SA 3.0, <https://creativecommons.org/licenses/by-sa/3.0/>. We changed the data. No warranty."
 
 AGID asks that this notice appears "in supporting documentation". It does not ask for a line on the screen:
 
@@ -67,7 +67,7 @@ AGID asks that this notice appears "in supporting documentation". It does not as
 
 AGID takes its parts of speech from WordNet 1.6. So the page also keeps the Princeton notice from the AGID README file. MorphoBr asks for no line on the screen. We keep a copy of Apache 2.0 with its data.
 
-**Frequent verbs.** The lists come from [Universal Dependencies][ud] treebanks. These are texts in which people marked each word. The treebanks are not form sources, so the coverage test is fair. A list is the 500 base forms that have the most words marked `VERB`. Equal counts go in the order of the letters. Later tests use these lists.
+**Frequent verbs.** The lists come from [Universal Dependencies][ud] treebanks. These are texts in which people marked each word. The treebanks are not form sources, so the coverage test is fair. A list is the 500 base forms that have the most words marked `VERB`. Equal counts go in the order of the letters. A list counts all three files of each treebank: train, dev and test. Later tests use these lists.
 
 | Language   | Treebank and commit                   | Licence                 | Fits                            |
 | ---------- | ------------------------------------- | ----------------------- | ------------------------------- |
@@ -92,12 +92,14 @@ A file that holds a list starts with its credit: the name of the treebank, "Univ
 
 **Serbian, 500 of 500.** srLex has a full set of forms for 495 verbs. It lacks `nadgledati`, `rezultirati`, `raspravljati`, `koordinirati` and `datirati`. Wiktionary has tables for four of them. The model rule of the verbs on `-irati` makes the table of `koordinirati`. Wiktionary has tables for 458 of the 500 verbs. We compared 6,356 cells with srLex, and 6,299 agree.
 
-These fixed rules make the Serbian table:
+These fixed rules make the Serbian table. We checked the rule of the future against srLex on the 500 verbs, and all 2,814 compared cells agree.
 
-- The table has Ekavian forms. The build drops a form with `je` or `ije` when the same cell has the form with `e`.
+- The table has Ekavian forms. The build drops a form with `je` or `ije` when the same cell has the form with `e`. It also drops a past participle on `-io` when the same cell has the form with `-eo`, such as `želio` beside `želeo`.
 - Perfekat is the past participle and `sam, si, je, smo, ste, su`.
 - Potencijal is the past participle and `bih, bi, bi, bismo, biste, bi`.
-- The future is the infinitive and `ću, ćeš, će, ćemo, ćete, će`. A verb on `-ti` loses `-ti` and joins the word: `radiću`. A verb on `-ći` stays apart: `ići ću`.
+- The future of a verb on `-ti` is one word, such as `radiću`. It comes from srLex.
+- When srLex has no future for such a verb, a rule makes it. The verb loses `-ti` and joins `ću, ćeš, će, ćemo, ćete, će`. A verb on `-sti` also changes `s` to `š`: `jesti` gives `ješću`, and `jesću` is wrong. srLex marks the future of `nemati` as an infinitive, so the rule makes it too.
+- The future of a verb on `-ći` is two words: the infinitive and `ću, ćeš, će, ćemo, ćete, će`, such as `ići ću`.
 - `biti`, `hteti` and `moći` have a fixed list of the forms to show. `moći` has no imperative.
 - Latin and Cyrillic come from the transliteration in `libs/formats/src/serbian.ts`. A verb where two letters do not make one sound, such as `nadživeti`, goes on a list of exceptions.
 
@@ -163,7 +165,7 @@ English, Japanese and Korean have a row of forms and then cards.
 **How the data reaches the background job.** A request never reads a large data set. The Workers free plan gives 10 ms of processor time and 128 MB of memory.
 
 1. A build command in the repository gets each source at the version that this record names. It uses Node only.
-2. The command writes one small JSON file for each group of verbs. It puts the files into the R2 bucket, under a folder for each language.
+2. The command writes one small JSON file for each group of verbs. It puts the files into the file storage of the app (`apps/api/src/shared/storage.ts`), under a folder for each language. This storage is Garage in production ([ADR 0014](0014-garage-file-storage.md)).
 3. The background job reads the one file that holds the verb. It applies the rules and saves the table in D1.
 4. A request reads only the saved table.
 
@@ -183,6 +185,7 @@ The task that builds this picks the size of a group. It must keep the job step i
 
 **Consequences:**
 
+- The task that builds the window also builds the page with the full credits and licences.
 - EDRDG asks a web dictionary to update its JMdict data at least once a month. The Japanese build needs this routine.
 - kaikki.org replaces its files. The build keeps the copy that it used.
 - A change of a source version runs the coverage test on the lists again.
