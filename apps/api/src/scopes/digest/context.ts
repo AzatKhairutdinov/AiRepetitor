@@ -49,7 +49,7 @@ export interface MaterialInput {
 }
 
 /** The query of the Source texts of a Material, without those of skipped files, in Source order. */
-export const sourceTextsQuery = (d: DrizzleD1Database, materialId: string) =>
+const sourceTextsQuery = (d: DrizzleD1Database, materialId: string) =>
   d
     .select({ fileName: source.fileName, kind: source.kind, textKey: sourceText.textKey })
     .from(sourceText)
@@ -63,7 +63,7 @@ export const sourceTextsQuery = (d: DrizzleD1Database, materialId: string) =>
     .orderBy(asc(source.position));
 
 /** The Source texts of the rows of `sourceTextsQuery`, from storage. */
-export function readSources(
+function readSources(
   env: Env,
   rows: Awaited<ReturnType<typeof sourceTextsQuery>>,
 ): Promise<SourceInput[]> {
@@ -77,10 +77,6 @@ export function readSources(
     }),
   );
 }
-
-/** The texts of the written files: all but those of audio and video. */
-export const writtenTexts = (sources: readonly SourceInput[]) =>
-  sources.filter((s) => !s.recording).map((s) => s.text);
 
 /**
  * The Material with its Profile, its saved Digest and its Source texts, without those of skipped

@@ -10,7 +10,6 @@ const digest: Digest = {
   about: "Урок про прошедшее время.",
   map: [],
   blocks: [{ id: "b1", title: "Окончания", rules: ["Добавляем окончание -ed."], examples: [] }],
-  mistakes: [],
   words: [],
 };
 

@@ -37,6 +37,7 @@ const view = buildView({
   angles: [],
   links: [],
   sources: [],
+  lessons: [],
 });
 
 const cell = (text: string) => ({ segments: [{ text, changed: false }] });
@@ -198,6 +199,7 @@ describe("checkEdit: the sheets", () => {
     ],
     links: [],
     sources: [],
+    lessons: [],
   });
   const checkSheets = (part: Partial<TextbookEdit>, rules = checks) =>
     messages(sheets, edit(part), rules, "m1");
@@ -230,8 +232,6 @@ describe("checkEdit: the sheets", () => {
     parts: parts.map((text) => ({ text, changed: false })),
     result,
   });
-  const pair = (wrong: string, right: string) => ({ wrong, right: cell(right) });
-
   it.each([
     ["yo + paso → paso", formula("paso", "yo", "paso")],
     ["глагол + форма „я“ → tengo", formula("tengo", "глагол", "форма „я“")],
@@ -239,13 +239,6 @@ describe("checkEdit: the sheets", () => {
     expect(
       checkSheets(created({ view: { kind: "formula", formulas: [wrong] }, examples: [hay] })),
     ).toEqual([expect.stringContaining("не собирается из своих частей")]);
-  });
-
-  it("refuses a new sheet with a pair of two equal sides", () => {
-    const corrections = [pair("No me gustáis", "No me gustáis.")];
-    expect(
-      checkSheets(created({ view: { kind: "correction", corrections }, examples: [hay] })),
-    ).toEqual([expect.stringContaining("обе части одинаковые")]);
   });
 
   it("lets a change leave out a wrong formula of an older lesson", () => {
@@ -269,6 +262,7 @@ describe("checkEdit: the sheets", () => {
       angles: [],
       links: [],
       sources: [],
+      lessons: [],
     });
     const change = { entry: "E1", view: view(sound) };
     expect(messages(older, edit({ updateEntries: [change] }), checks, "m1")).toEqual([]);
@@ -382,6 +376,7 @@ describe("checkEdit: a lesson made again", () => {
       { entryId: "b", materialId: "m2" },
       { entryId: "c", materialId: "m2" },
     ],
+    lessons: [],
   });
   const redo = (part: Partial<TextbookEdit>) => messages(lessons, edit(part), checks, "m1", true);
   const whole = {
@@ -435,6 +430,7 @@ describe("checkEdit: a lesson made again", () => {
         { entryId: "b", materialId: "m1" },
         { entryId: "b", materialId: "m2" },
       ],
+      lessons: [],
     });
     const list = lessonBlock(shared, "m1");
     expect(list).toContain("- E1 «Окончания»: весь Пункт");

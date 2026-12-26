@@ -15,7 +15,6 @@ import {
   tooLong,
   viewFaults,
   viewForms,
-  viewWithoutPairs,
 } from "../digest/index.ts";
 import type { Violation } from "./dictionary.ts";
 
@@ -126,32 +125,13 @@ export const wholeSheets = (
   }),
 ];
 
-/** The edit without the pairs of its correction views that are correct language. */
-export function editWithoutPairs(
-  entries: Entries,
-  edit: TextbookEdit,
-  correct: readonly string[],
-): TextbookEdit {
-  const cleaned = <T extends { view?: RuleView }>(part: T, sheet: SheetParts): T =>
-    part.view ? { ...part, view: viewWithoutPairs(asBlock(sheet), correct) } : part;
-  return {
-    ...edit,
-    createEntries: edit.createEntries.map((e) => cleaned(e, e)),
-    updateEntries: edit.updateEntries.map((u) => {
-      // A change keeps the examples of the old sheet that it does not replace.
-      const old = entries.entryByKey.get(u.entry);
-      return old ? cleaned(u, { ...old, ...u }) : u;
-    }),
-  };
-}
-
 const rowTexts = (table?: DigestTable) =>
   table?.rows.map((row) => row.map((c) => c.segments.map((s) => s.text).join("")).join(" | ")) ??
   [];
 
 /**
  * The rows, branches and other forms of a sheet: a change of it keeps every one. A wrong formula
- * or pair of an older lesson is not one of them: the change may leave it out.
+ * of an older lesson is not one of them: the change may leave it out.
  */
 const keptItems = ({ view, table }: Pick<SheetParts, "view" | "table">) => [
   ...rowTexts(view?.table),

@@ -14,7 +14,6 @@ import { cn } from "@/lib/utils.ts";
 import {
   Examples,
   Lines,
-  Mistakes,
   Paragraph,
   RuleTable,
   RuleViewParts,
@@ -25,8 +24,6 @@ import {
 } from "@/shared/study/parts.tsx";
 import { Target, TargetLanguageProvider } from "@/shared/study/target.tsx";
 import { Marked, markLesson } from "./marker.tsx";
-
-const MISTAKES_ID = blockDomId("mistakes");
 
 /** A heading on the sheet; it sits on the lines of the grid. */
 const headingClass = "mt-6 mb-0 text-2xl leading-12 text-sheet-heading";
@@ -112,10 +109,9 @@ function Rule({ block }: { block: DigestBlock }) {
 
 /**
  * The Digest of a Material as a squared notebook page with its «Содержание». A lesson with rule
- * views shows no Russian paragraph: no «О чём материал», no notes of mistakes. In an older lesson
- * a yellow marker shows the main phrases. Words show their translation: the verbs first and the
- * others by topic, or one list «Слова» in a lesson with no groups. `serbian` adds the
- * Latin/Cyrillic switch.
+ * views shows no Russian paragraph «О чём материал». In an older lesson a yellow marker shows the
+ * main phrases. Words show their translation: the verbs first and the others by topic, or one list
+ * «Слова» in a lesson with no groups. `serbian` adds the Latin/Cyrillic switch.
  */
 export function DigestView({
   digest,
@@ -136,12 +132,8 @@ export function DigestView({
   const [script, setScript] = useSerbianScript();
   const marked = markLesson(digest);
   const views = digest.blocks.some((b) => b.view);
-  const mistakes = views
-    ? digest.mistakes.map(({ wrong, right }) => ({ wrong, right }))
-    : digest.mistakes;
   const groups = wordGroups(digest.words);
   const contents = digest.blocks.map((b) => ({ id: blockDomId(b.id), title: b.title }));
-  if (digest.mistakes.length > 0) contents.push({ id: MISTAKES_ID, title: "Частые ошибки" });
 
   return (
     <TargetLanguageProvider words={digest.words} cyrillic={serbian && script === "cyrillic"}>
@@ -166,7 +158,7 @@ export function DigestView({
             >
               {title}
             </Text>
-            {!views && (
+            {!views && digest.about && (
               <Paragraph className="my-0 mb-6">
                 <Marked pieces={marked.about} />
               </Paragraph>
@@ -193,15 +185,6 @@ export function DigestView({
                 )}
               </section>
             ))}
-
-            {digest.mistakes.length > 0 && (
-              <section id={MISTAKES_ID}>
-                <StudyHeading as="h2" className={headingClass}>
-                  Частые ошибки
-                </StudyHeading>
-                <Mistakes mistakes={mistakes} />
-              </section>
-            )}
 
             {groups.map((group) => (
               <section key={group.title}>

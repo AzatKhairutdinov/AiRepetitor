@@ -27,7 +27,6 @@ import {
   words,
 } from "../../shared/structured.ts";
 import { builtFromParts } from "./formula.ts";
-import { sameSides, usedAsCorrect } from "./pairs.ts";
 
 /** The Digest shape, for the walk of its text fields. */
 const digestShape = structured<Digest>("digest", DigestSchema);
@@ -48,7 +47,7 @@ export const ruleTable = (block: Pick<DigestBlock, "view" | "table">) =>
   block.view?.table ?? block.table;
 
 /** The marked parts of an example that stand in it letter for letter. */
-const pointsOf = (example: DigestExample) =>
+export const pointsOf = (example: DigestExample) =>
   (example.marked ?? []).filter((part) => part && example.target.includes(part));
 
 /** An example without its marked parts, which repeat words of `target`. */
@@ -79,11 +78,6 @@ const VIEW_KINDS: Record<
     needs: "хотя бы две ступени",
     drawn: (v) => (v.scale?.length ?? 0) > 1,
   },
-  correction: {
-    part: "corrections",
-    needs: "пары «было → надо»",
-    drawn: (v) => !!v.corrections?.length,
-  },
 };
 
 /** The kind of a view; none for a kind that only code makes. */
@@ -97,48 +91,33 @@ const formulaText = ({ parts, result }: RuleFormula) =>
 const drawnFormulas = ({ view }: DigestBlock) =>
   view?.kind === "formula" || view?.kind === "table" ? (view.formulas ?? []) : [];
 
-/** The pairs «было → надо» of a correction view. */
-const viewPairs = ({ view }: DigestBlock) =>
-  view?.kind === "correction" ? (view.corrections ?? []) : [];
-
-const sameSidesFault = (place: string, wrong: string) =>
-  `${place} в паре «было → надо» обе части одинаковые: «${wrong}». Напишите настоящую ошибку или уберите пару.`;
-
-/** A view with only the formulas and pairs that pass; an emptied list goes too. */
-function filtered(
-  view: RuleView,
-  formula: (f: RuleFormula) => boolean,
-  pair: (c: NonNullable<RuleView["corrections"]>[number]) => boolean,
-): RuleView {
-  const out = { ...view };
-  if (view.formulas) out.formulas = view.formulas.filter(formula);
-  if (view.corrections) out.corrections = view.corrections.filter(pair);
-  if (!out.formulas?.length) delete out.formulas;
-  if (!out.corrections?.length) delete out.corrections;
-  return out;
+/** A view without its wrong formulas; an emptied list goes too. */
+function filtered(view: RuleView, formula: (f: RuleFormula) => boolean): RuleView {
+  if (!view.formulas) return view;
+  const { formulas, ...rest } = view;
+  const left = formulas.filter(formula);
+  return left.length ? { ...view, formulas: left } : rest;
 }
 
-/** A view without its wrong formulas and without its pairs with two equal sides. */
-export const soundView = (view: RuleView) =>
-  filtered(view, builtFromParts, (c) => !sameSides(c.wrong, cellText(c.right)));
+/** A view without its wrong formulas. */
+export const soundView = (view: RuleView) => filtered(view, builtFromParts);
 
 /**
- * A view as code mends it at the fix limit: a table loses its wrong formulas and a correction view
- * its wrong pairs. A formula view stays as written and becomes a simple table.
+ * A view as code mends it at the fix limit: a table loses its wrong formulas. A formula view stays
+ * as written and becomes a simple table.
  */
 export const mendedView = (view: RuleView) => (view.kind === "formula" ? view : soundView(view));
 
 /** Every short text of a view, which the page shows as a caption. */
-export const viewCaptions = ({ table, formulas, fork, picture, scale, corrections }: RuleView) => [
+export const viewCaptions = ({ table, formulas, fork, picture, scale }: RuleView) => [
   ...(table ? [...table.columns, ...table.rows.flat().map(cellText)] : []),
   ...(formulas ?? []).flatMap((f) => [...f.parts.map((p) => p.text), f.result ?? ""]),
   ...(fork ? [fork.question, ...fork.branches.flatMap((b) => [b.label, b.form])] : []),
   ...[...(picture ?? []), ...(scale ?? [])].flatMap((m) => [m.form, m.caption]),
-  ...(corrections ?? []).flatMap((c) => [c.wrong, cellText(c.right)]),
 ];
 
 /** The right forms of a view outside its table, each with its Russian caption if it has one. */
-export function viewForms({ formulas, fork, picture, scale, corrections }: Partial<RuleView>): {
+export function viewForms({ formulas, fork, picture, scale }: Partial<RuleView>): {
   form: string;
   caption?: string;
 }[] {
@@ -146,7 +125,6 @@ export function viewForms({ formulas, fork, picture, scale, corrections }: Parti
     ...(formulas ?? []).map((f) => ({ form: formulaText(f) })),
     ...(fork?.branches ?? []).map((b) => ({ form: b.form, caption: b.label })),
     ...[...(picture ?? []), ...(scale ?? [])].map(({ form, caption }) => ({ form, caption })),
-    ...(corrections ?? []).map((c) => ({ form: cellText(c.right) })),
   ];
 }
 
@@ -181,9 +159,6 @@ export function viewFaults(
         (f) =>
           `${place} формула «${formulaText(f)}» не собирается из своих частей: в result нужна каждая часть на изучаемом языке или её форма. Исправьте parts или result.`,
       ),
-    ...viewPairs(block)
-      .filter((c) => sameSides(c.wrong, cellText(c.right)))
-      .map((c) => sameSidesFault(place, c.wrong)),
   ];
 }
 
@@ -232,9 +207,9 @@ const ungrouped = ({ word, translation, note }: DigestWord): DigestWord => ({
 
 /**
  * The part of the writer's answer that holds a violation, which a fix writes again: `about`, the map,
- * «Частые ошибки», the words, a block by its id or the lesson words.
+ * the words, a block by its id or the lesson words.
  */
-type DigestPart = "about" | "map" | "mistakes" | "words" | "lessonWords" | `blocks.${string}`;
+type DigestPart = "about" | "map" | "words" | "lessonWords" | `blocks.${string}`;
 
 /** A draft as a fix takes it: a Digest, from the writer with the lesson words. */
 type Draft = Digest & { lessonWords?: LessonWordAnswer[] };
@@ -286,45 +261,6 @@ function repeatedFormulas(blocks: readonly DigestBlock[]) {
   });
 }
 
-/** The texts that show a phrase as correct: the written files, the examples and the tables. */
-const correctTexts = (digest: Digest, written: readonly string[]) => [
-  ...written,
-  ...digest.blocks.flatMap((block) => [
-    ...block.examples.map((e) => e.target),
-    ...(ruleTable(block)?.rows.flat().map(cellText) ?? []),
-  ]),
-];
-
-/** The pairs that teach no mistake: two equal sides, or a «wrong» side that is correct. */
-function pairViolations(digest: Digest, written: readonly string[]): DigestViolation[] {
-  const texts = correctTexts(digest, written);
-  const used = (place: string, wrong: string, right: string) =>
-    usedAsCorrect(wrong, right, texts)
-      ? [
-          `${place} ошибка «${wrong}» стоит в уроке как верная фраза. Напишите настоящую ошибку или уберите пару.`,
-        ]
-      : [];
-  return [
-    ...inPart(
-      "mistakes",
-      digest.mistakes.flatMap(({ wrong, right }) =>
-        sameSides(wrong, right)
-          ? [sameSidesFault("В «Частых ошибках»", wrong)]
-          : used("В «Частых ошибках»", wrong, right),
-      ),
-    ),
-    // Two equal sides of a correction view are among the faults of the view (viewFaults).
-    ...digest.blocks.flatMap((block) =>
-      inPart(
-        `blocks.${block.id}`,
-        viewPairs(block).flatMap((c) =>
-          used(`В блоке «${block.title}»`, c.wrong, cellText(c.right)),
-        ),
-      ),
-    ),
-  ];
-}
-
 /**
  * The text fields of each part, in reading order. The main phrases and the marked parts repeat words
  * of other fields: they are not counted and not checked again. The words of one topic repeat its
@@ -339,7 +275,6 @@ function partTexts(digest: Digest): { part: DigestPart; texts: TextField[] }[] {
       part: `blocks.${b.id}` as const,
       texts: of({ blocks: [{ ...b, examples: b.examples.map(unmarked) }] }),
     })),
-    { part: "mistakes", texts: of({ mistakes: digest.mistakes }) },
     {
       part: "words",
       texts: [
@@ -350,15 +285,8 @@ function partTexts(digest: Digest): { part: DigestPart; texts: TextField[] }[] {
   ];
 }
 
-/**
- * Code Check violations, each with the part that holds it; empty when the Digest passes. `written`
- * holds the texts of the written files of the Material: those of audio and video are not among them.
- */
-export function runCodeChecks(
-  digest: Digest,
-  checks: CodeChecks,
-  written: readonly string[] = [],
-): DigestViolation[] {
+/** Code Check violations, each with the part that holds it; empty when the Digest passes. */
+export function runCodeChecks(digest: Digest, checks: CodeChecks): DigestViolation[] {
   const violations: DigestViolation[] = [];
 
   // (1) Every branch of the map leads to a block, every block is on the map.
@@ -393,7 +321,7 @@ export function runCodeChecks(
   // (4) Rule views, when the instructions of the lesson ask for them.
   if (checks.maxCaptionWords !== undefined)
     violations.push(...viewViolations(digest, checks.maxCaptionWords));
-  // (5) A formula stands in one block, and a pair «было → надо» shows a real mistake.
+  // (5) A formula stands in one block.
   repeatedFormulas(digest.blocks).forEach((repeated, i) => {
     const block = digest.blocks[i]!;
     for (const [formula, earlier] of repeated)
@@ -402,7 +330,6 @@ export function runCodeChecks(
         part: `blocks.${block.id}`,
       });
   });
-  violations.push(...pairViolations(digest, written));
   return [...new Map(violations.map((v) => [`${v.part} ${v.message}`, v])).values()];
 }
 
@@ -438,16 +365,15 @@ const json = (value: unknown) => JSON.stringify(value, null, 2);
 
 /** What the Tutor gets to fix: only the parts of the draft that hold a violation. */
 export function brokenParts(draft: Draft, violations: readonly DigestViolation[]): Partial<Draft> {
-  const { about, map, blocks, mistakes, words, lessonWords } = draft;
+  const { about, map, blocks, words, lessonWords } = draft;
   const { whole, parts } = faultedParts(violations);
   const lesson = parts.has("lessonWords") && { lessonWords };
-  if (whole) return { about, map, blocks, mistakes, words, ...lesson };
+  if (whole) return { about, map, blocks, words, ...lesson };
   const broken = blocks.filter((b) => parts.has(`blocks.${b.id}`));
   return {
     ...(parts.has("about") && { about }),
     ...(parts.has("map") && { map }),
     ...(broken.length > 0 && { blocks: broken }),
-    ...(parts.has("mistakes") && { mistakes }),
     ...(parts.has("words") && { words }),
     ...lesson,
   };
@@ -491,7 +417,6 @@ export function withFixedParts<D extends Draft>(
     ...lesson,
     ...(parts.has("about") && fix.about !== "" && { about: fix.about }),
     ...(parts.has("map") && fix.map.length > 0 && { map: fix.map }),
-    ...(parts.has("mistakes") && { mistakes: fix.mistakes }),
     ...(parts.has("words") && fix.words.length > 0 && { words: fix.words }),
     blocks: draft.blocks.map((b) => (parts.has(`blocks.${b.id}`) && fixed.get(b.id)) || b),
   };
@@ -543,7 +468,7 @@ export function trimViews(digest: Digest): Digest {
   };
 }
 
-const cell = (text: string): TableCell => ({ segments: [{ text, changed: false }] });
+export const cell = (text: string): TableCell => ({ segments: [{ text, changed: false }] });
 
 /**
  * The forms and examples of a rule, the point of each example marked. With no example, the forms of
@@ -585,24 +510,16 @@ export function simpleTable(block: DigestBlock): DigestTable | undefined {
 }
 
 /**
- * The Digest without what code drops at the fix limit: a pair that teaches no mistake, a formula
- * that an earlier block has, and a wrong formula of a table. `written` is as in `runCodeChecks`.
+ * The Digest without what code drops at the fix limit: a formula that an earlier block has, and a
+ * wrong formula of a table.
  */
-export function withoutWrongParts(digest: Digest, written: readonly string[]): Digest {
-  const texts = correctTexts(digest, written);
-  const teaches = (wrong: string, right: string) =>
-    !sameSides(wrong, right) && !usedAsCorrect(wrong, right, texts);
+export function withoutWrongParts(digest: Digest): Digest {
   const repeated = repeatedFormulas(digest.blocks);
   return {
     ...digest,
-    mistakes: digest.mistakes.filter((m) => teaches(m.wrong, m.right)),
     blocks: digest.blocks.map((block, i) => {
       if (!block.view) return block;
-      const view = filtered(
-        mendedView(block.view),
-        (f) => !repeated[i]!.has(f),
-        (c) => teaches(c.wrong, cellText(c.right)),
-      );
+      const view = filtered(mendedView(block.view), (f) => !repeated[i]!.has(f));
       return { ...block, view };
     }),
   };
@@ -629,39 +546,6 @@ export function withSimpleViews(digest: Digest, maxCaptionWords: number): Digest
     }),
   };
 }
-
-const isListed = (wrong: string, listed: readonly string[]) =>
-  listed.some((other) => sameSides(wrong, other));
-
-/**
- * The view of a rule without the pairs whose «wrong» side is correct language. A correction view
- * with no pair left becomes a simple table of its rule.
- */
-export function viewWithoutPairs(
-  block: DigestBlock,
-  correct: readonly string[],
-): RuleView | undefined {
-  const { view } = block;
-  if (!view?.corrections?.some((c) => isListed(c.wrong, correct))) return view;
-  const left = filtered(
-    view,
-    () => true,
-    (c) => !isListed(c.wrong, correct),
-  );
-  if (left.corrections) return left;
-  const table = simpleTable(block);
-  return { kind: "simple", ...(table && { table }) };
-}
-
-/** The Digest without the pairs, of «Частые ошибки» and of correction views, that are correct. */
-export const digestWithoutPairs = (digest: Digest, correct: readonly string[]): Digest => ({
-  ...digest,
-  mistakes: digest.mistakes.filter((m) => !isListed(m.wrong, correct)),
-  blocks: digest.blocks.map((block) => {
-    const view = viewWithoutPairs(block, correct);
-    return view ? { ...block, view } : block;
-  }),
-});
 
 /** The most words of a line of a retelling. */
 const MAX_LINE_WORDS = 6;
@@ -690,7 +574,7 @@ function shortLines(text: string): string[] {
 }
 
 /**
- * A retelling teaches nothing: it keeps no words, typical mistakes, examples or tables. In a
+ * A retelling teaches nothing: it keeps no words, examples or tables. In a
  * lesson with rule views, the text of a block is short lines, its only view, and there are no main
  * phrases. A lesson whose instructions ask for no views keeps its text as the Tutor wrote it.
  */
@@ -709,7 +593,6 @@ export function retellingOnly(digest: Digest, views: boolean): Digest {
         examples: [],
       };
     }),
-    mistakes: [],
     words: [],
     ...(views ? { keyPhrases: [] } : {}),
   };
@@ -731,7 +614,7 @@ export function tableLines(table: DigestTable): string[] {
 function viewLines(block: Pick<DigestBlock, "view" | "table">): string[] {
   const table = ruleTable(block);
   const view: Partial<RuleView> = block.view ?? {};
-  const { formulas = [], fork, picture = [], scale = [], corrections = [] } = view;
+  const { formulas = [], fork, picture = [], scale = [] } = view;
   return [
     ...(table ? tableLines(table) : []),
     ...formulas.map((f) => `Формула: ${formulaText(f)}`),
@@ -743,7 +626,6 @@ function viewLines(block: Pick<DigestBlock, "view" | "table">): string[] {
       : []),
     ...picture.map((m) => `Схема, ${PICTURE_PLACES[m.place]}: ${m.form} — ${m.caption}`),
     ...(scale.length ? [`Шкала: ${scale.map((s) => `${s.form} — ${s.caption}`).join(" | ")}`] : []),
-    ...corrections.map((c) => `Было → надо: ${c.wrong} → ${starred(c.right)}`),
   ];
 }
 
@@ -769,9 +651,6 @@ export function digestText(digest: Digest): string {
     for (const example of block.examples)
       lines.push(`- ${example.target} — ${example.translation}`);
   }
-  lines.push("", "# Частые ошибки", "");
-  for (const m of digest.mistakes)
-    lines.push(`- ${m.wrong} → ${m.right}${m.note ? ` (${m.note})` : ""}`);
   lines.push("", "# Слова", "");
   const wordLine = (w: DigestWord) =>
     `- ${w.word} — ${w.translation}${w.note ? ` (${w.note})` : ""}`;

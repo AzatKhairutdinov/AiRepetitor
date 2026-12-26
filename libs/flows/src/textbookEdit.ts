@@ -6,8 +6,9 @@ import type { StateMeta } from "./meta.ts";
 /**
  * Version 3 adds the correct part of an edit that stays not accepted. Version 4 keeps the edit with
  * the fewest Code Check violations of its fixes. Version 5 has no review of the Methodologist.
+ * Version 6 has an edit with no false mistakes (ADR 0046).
  */
-export const TEXTBOOK_EDIT_VERSION = 5;
+export const TEXTBOOK_EDIT_VERSION = 6;
 
 export interface TextbookEditInput {
   /** False for an attempt that started before trimming: it ends as it did then. */

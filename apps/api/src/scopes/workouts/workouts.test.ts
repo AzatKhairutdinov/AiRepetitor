@@ -933,6 +933,8 @@ const models = {
   right: (_request: string) => false,
   /** The line the judge writes about a wrong translation. */
   mistake: undefined as string | undefined,
+  /** The right form and the reason the judge writes with a reply or a translation. */
+  slip: {} as { corrected?: unknown; reason?: string },
   /** The question the Tutor writes about a word. */
   question: (word: string): object => questionOf(word),
   /** What the speech model hears in a recording, and the status it answers with. */
@@ -1001,7 +1003,7 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   if (models.down) return new Response("unavailable", { status: 400 });
   const answer =
     role === "judge"
-      ? { right: models.right(user!), mistake: models.mistake }
+      ? { right: models.right(user!), mistake: models.mistake, ...models.slip }
       : role === "methodologist"
         ? reviewed(user!)
         : user!.startsWith("Слово:")
@@ -1060,6 +1062,7 @@ function resetModels() {
   models.right = () => false;
   models.question = questionOf;
   models.mistake = undefined;
+  models.slip = {};
   models.hears = "";
   models.speechStatus = 200;
   models.heard = [];
@@ -2180,6 +2183,60 @@ describe("«Ответьте собеседнику»", () => {
     expect((await progressOf(profileId)).get(word.word)!.level).not.toBe(before);
   });
 
+  it("shows a reply with a slip in its right form, as a right answer", async () => {
+    const { profileId, s } = await replyLearner();
+    const task = await replyOf(s);
+    const word = askedAbout(task.question).word;
+    const level = (await progressOf(profileId)).get(word)?.level ?? "recognise";
+    models.right = () => true;
+    models.slip = {
+      corrected: "Sí, está en la cama.",
+      reason: "Слово «está» пишется со знаком над буквой.",
+    };
+    const verdict = await s.verdict(reply(task, "Sí, esta en la cama"));
+    expect(verdict).toMatchObject({
+      correct: true,
+      correction: [
+        { text: "Sí, ", changed: false },
+        { text: "está", changed: true },
+        { text: " en la cama.", changed: false },
+      ],
+      note: "Слово «está» пишется со знаком над буквой.",
+    });
+    // One request gives the judgement and the right form.
+    expect(judgeCalls()).toHaveLength(1);
+    expect(judgeCalls()[0]!.user).toContain("Ответ написан.");
+    expect((await progressOf(profileId)).get(word)!.level).not.toBe(level);
+    expect(await s.verdict(reply(task))).toEqual(verdict);
+    // The next task takes the place of the check: no record of the right form stays.
+    await s.next(0);
+    const [row] = await db().select().from(workout).where(eq(workout.id, s.id));
+    expect(row!.task).not.toContain("correction");
+  });
+
+  it.each([
+    ["no right form", {}, "está en la cama", { sameAsAnswer: true }],
+    ["another sentence than the sample", {}, "Sí, claro.", {}],
+    ["a right form that cannot be read", { corrected: 5 }, "Sí, claro.", {}],
+  ])("has no correction with %s", async (_, slip, text, more) => {
+    const { s } = await replyLearner();
+    const task = await replyOf(s);
+    models.right = () => true;
+    models.slip = slip;
+    const verdict = await s.verdict(reply(task, text));
+    expect(verdict).toMatchObject({ correct: true, sample: "Está en la cama.", ...more });
+    expect(verdict.correction).toBeUndefined();
+    expect(Boolean(verdict.sameAsAnswer)).toBe("sameAsAnswer" in more);
+  });
+
+  it("has no correction for a reply that does not fit", async () => {
+    const { s } = await replyLearner();
+    models.slip = { corrected: "Sí, está en la cama." };
+    const verdict = await s.verdict(reply(await replyOf(s), "Sí, esta en la cama"));
+    expect(verdict.correct).toBe(false);
+    expect(verdict.correction).toBeUndefined();
+  });
+
   it("does not count a word as written for a reply", async () => {
     const { profileId, call, s } = await replyLearner();
     for (const w of SPANISH) await setProgress(profileId, w.word, { level: "build" });
@@ -2298,6 +2355,18 @@ describe("«Ответьте собеседнику»", () => {
     expect((await progressOf(profileId)).get(word)!.level).not.toBe(level);
     const steps = (await callsOf(s.id)).map((c) => c.step);
     expect(steps.filter((step) => step === "recognizeSpeech")).toHaveLength(2);
+  });
+
+  it("counts no accent as a slip of a said reply", async () => {
+    const { call, s } = await replyLearner();
+    const task = await replyOf(s);
+    models.right = () => true;
+    models.slip = { corrected: "Sí, está en la cama." };
+    await say(call, s, task, "Sí, esta en la cama");
+    const verdict = await (await checkHeard(call, s, task)).json<AnswerVerdict>();
+    expect(verdict.correct).toBe(true);
+    expect(verdict.correction).toBeUndefined();
+    expect(judgeCalls()[0]!.user).toContain("Ответ сказан вслух.");
   });
 
   it("counts a mistake for the word of the question after a said reply that does not fit", async () => {
@@ -2567,6 +2636,7 @@ describe("«Переведите вслух»", () => {
     expect(await s.verdict(check(task))).toEqual({
       correct: true,
       rightAnswers: [{ word: example, translation: russian }],
+      sameAsAnswer: true,
     });
     expect(judgeCalls()).toEqual([]);
   });
@@ -2596,7 +2666,11 @@ describe("«Переведите вслух»", () => {
     const text = `¡${headwordOf(task.text).toUpperCase()}!`;
     expect(await say(call, s, task, ` ${text} `)).toEqual({ text });
     expect(models.heard).toEqual(["es", "es"]);
-    expect(await s.verdict(check(task))).toEqual({ correct: true, rightAnswers: lesson(task) });
+    expect(await s.verdict(check(task))).toEqual({
+      correct: true,
+      rightAnswers: lesson(task),
+      sameAsAnswer: true,
+    });
     expect(judgeCalls()).toEqual([]);
     expect(await answersAt(s.id, task.number)).toMatchObject([
       { exercise: "speak", correct: true, wordId: null, entryId: null },
@@ -2623,6 +2697,7 @@ describe("«Переведите вслух»", () => {
     const before = await progressOf(profileId);
     const tasks = await counted(call, s);
     models.mistake = "Это другое слово.";
+    models.slip = { corrected: "No lo sé." };
     await say(call, s, task, "no sé");
     expect(await s.verdict(check(task))).toEqual({
       correct: false,
@@ -2650,6 +2725,25 @@ describe("«Переведите вслух»", () => {
     models.mistake = "Не тот артикль.";
     await say(call, s, task, "una manta");
     expect(await s.verdict(check(task))).toEqual({ correct: true, rightAnswers: lesson(task) });
+  });
+
+  it("shows a translation with a slip in its right form", async () => {
+    const { call, s } = await speakLearner();
+    const task = await speakOf(s);
+    models.right = () => true;
+    models.slip = { corrected: "Quiero una manta.", reason: "Нужен артикль «una»." };
+    await say(call, s, task, "quiero manta");
+    expect(await s.verdict(check(task))).toEqual({
+      correct: true,
+      rightAnswers: lesson(task),
+      correction: [
+        { text: "Quiero ", changed: false },
+        { text: "una", changed: true },
+        { text: " manta.", changed: false },
+      ],
+      note: "Нужен артикль «una».",
+    });
+    expect(judgeCalls()).toHaveLength(1);
   });
 
   it("has its own line for a wrong answer the model does not explain", async () => {

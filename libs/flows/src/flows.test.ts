@@ -44,7 +44,6 @@ const draft = {
   about: "О прошедшем времени.",
   map: [],
   blocks: [],
-  mistakes: [],
   words: [],
   lessonWords: [],
 };

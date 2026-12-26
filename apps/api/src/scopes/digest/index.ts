@@ -3,7 +3,6 @@ export {
   asksForViews,
   cellText,
   digestText,
-  digestWithoutPairs,
   drawnView,
   exceptionLines,
   mendedView,
@@ -16,9 +15,15 @@ export {
   viewCaptions,
   viewFaults,
   viewForms,
-  viewWithoutPairs,
   violationTexts,
 } from "./digest.ts";
+export {
+  type StoredView,
+  lessonsWithMistakes,
+  readDigest,
+  readSheet,
+  savedPairs,
+} from "./stored.ts";
 export {
   type Payer,
   SessionLimitReached,

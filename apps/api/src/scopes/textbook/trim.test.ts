@@ -35,6 +35,7 @@ const view = buildView({
   angles: [],
   links: [],
   sources: [],
+  lessons: [],
 });
 
 const edit = (part: Partial<TextbookEdit>): TextbookEdit => ({
@@ -203,19 +204,6 @@ describe("trimSheets: a new sheet that stays wrong", () => {
     expect(viewOf(out)).toEqual(simple);
   });
 
-  const equal = { wrong: "No me gustáis", right: cell("No me gustáis") };
-  const real = { wrong: "en cocina", right: cell("en la cocina") };
-
-  it("removes a pair of two equal sides from a correction view", () => {
-    const out = sheets(viewed({ kind: "correction", corrections: [equal, real] }));
-    expect(viewOf(out)).toEqual({ kind: "correction", corrections: [real] });
-  });
-
-  it("shows a simple table where a correction view has no pair left", () => {
-    const out = sheets(viewed({ kind: "correction", corrections: [equal] }));
-    expect(viewOf(out)).toEqual(simple);
-  });
-
   it("cuts a long explanation to three sentences", () => {
     const rule = ["Это стол. Это стул.", "Это дом. Это пол."];
     const out = sheets({ createTopics: [home], createEntries: [{ ...rooms, rule }] });
@@ -252,6 +240,7 @@ describe("trimEdit: a lesson made again", () => {
     angles: [],
     links: [],
     sources: [{ entryId: "entry-1", materialId: "m1" }],
+    lessons: [],
   });
   const redo = (part: Partial<TextbookEdit>) =>
     trimEdit({ ...input, view: lesson, redo: true }, edit(part));

@@ -49,10 +49,10 @@ it("goes to the part chosen in «Содержание» and highlights it", asyn
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
   onTestFinished(() => void scroll.mockRestore());
   card();
-  const item = page.getByRole("link", { name: "Частые ошибки" });
+  const item = page.getByRole("link", { name: "Неправильные глаголы" });
   await item.click();
   await expect.element(item).toHaveAttribute("aria-current", "location");
-  expect(scroll.mock.contexts).toContain(document.getElementById("study-mistakes"));
+  expect(scroll.mock.contexts).toContain(document.getElementById("study-b2"));
 });
 
 it("keeps «О материале» closed under a ready lesson until the Learner opens it", async () => {

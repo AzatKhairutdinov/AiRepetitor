@@ -11,7 +11,6 @@ const digest = (words: Digest["words"] = []): Digest => ({
   about: "Про дом.",
   map: [],
   blocks: [],
-  mistakes: [],
   words,
 });
 const word = (written: string, translation = "перевод") => ({ word: written, translation });

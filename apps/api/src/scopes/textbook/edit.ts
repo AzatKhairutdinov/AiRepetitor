@@ -39,15 +39,15 @@ import {
 } from "./textbook.ts";
 import type { ForgetHelp } from "./dictionary.ts";
 import { digestWords } from "./lessonWords.ts";
-import { asBlock, cleanSheets, editWithoutPairs, shortExplanation, wholeSheets } from "./sheet.ts";
+import { asBlock, cleanSheets, shortExplanation, wholeSheets } from "./sheet.ts";
 import { type TrimInput, trimEdit } from "./trim.ts";
 import {
   askStructured,
   asksForViews,
-  digestWithoutPairs,
   fill,
   fixMessage,
   mendedView,
+  readDigest,
   saveReport,
   simpleTable,
   viewFaults,
@@ -84,22 +84,23 @@ async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
     .select({ id: material.profileId })
     .from(material)
     .where(eq(material.id, materialId));
-  const [[row], [stored], [edited], topics, entries, angles, links, sources] = await d.batch([
-    d
-      .select({ material, language: profile.language })
-      .from(material)
-      .innerJoin(profile, eq(profile.id, material.profileId))
-      .where(eq(material.id, materialId)),
-    d
-      .select({ digest: materialDigest.digest })
-      .from(materialDigest)
-      .where(eq(materialDigest.materialId, materialId)),
-    d
-      .select({ digest: textbookEdit.digest })
-      .from(textbookEdit)
-      .where(eq(textbookEdit.materialId, materialId)),
-    ...viewStatements(d, profileOfMaterial),
-  ]);
+  const [[row], [stored], [edited], topics, entries, angles, links, sources, lessons] =
+    await d.batch([
+      d
+        .select({ material, language: profile.language })
+        .from(material)
+        .innerJoin(profile, eq(profile.id, material.profileId))
+        .where(eq(material.id, materialId)),
+      d
+        .select({ digest: materialDigest.digest })
+        .from(materialDigest)
+        .where(eq(materialDigest.materialId, materialId)),
+      d
+        .select({ digest: textbookEdit.digest })
+        .from(textbookEdit)
+        .where(eq(textbookEdit.materialId, materialId)),
+      ...viewStatements(d, profileOfMaterial),
+    ]);
   if (!row) throw new Error(`Material ${materialId} not found`);
   const edition = row.material.playbookEdition;
   if (!edition) throw new Error(`Material ${materialId} has no Playbook edition`);
@@ -113,11 +114,11 @@ async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
     languageCode: row.language as LanguageCode,
     playbook,
     // A redo edits by its new Digest, which takes the place of the old one with the edit.
-    digest: JSON.parse(row.material.redoDigest ?? stored.digest) as Digest,
+    digest: readDigest(row.material.redoDigest ?? stored.digest),
     redoDigest: row.material.redoDigest,
     redo: row.material.redoDigest !== null,
-    previous: edited?.digest ? (JSON.parse(edited.digest) as Digest) : null,
-    view: buildView({ topics, entries, angles, links, sources }),
+    previous: edited?.digest ? readDigest(edited.digest) : null,
+    view: buildView({ topics, entries, angles, links, sources, lessons }),
     titles: sectionTitles(playbook),
   };
 }
@@ -251,10 +252,10 @@ function mendedViews(edit: TextbookEdit): TextbookEdit {
 }
 
 /**
- * Trims an edit that its fixes did not make right (ADR 0027). A table loses its wrong formulas and a
- * correction view its pairs with two equal sides (ADR 0041). A sheet written in full whose view
- * stays wrong gets a `simple` table of what the trim leaves, and a long explanation is cut to its
- * first sentences (ADR 0032). A wrong change of a view is removed with the other wrong parts.
+ * Trims an edit that its fixes did not make right (ADR 0027). A table loses its wrong formulas (ADR
+ * 0041). A sheet written in full whose view stays wrong gets a `simple` table of what the trim
+ * leaves, and a long explanation is cut to its first sentences (ADR 0032). A wrong change of a view
+ * is removed with the other wrong parts.
  */
 export function trimSheets(input: TrimInput, edit: TextbookEdit): ReturnType<typeof trimEdit> {
   const max = input.checks.maxCaptionWords;
@@ -312,9 +313,9 @@ export function trimSheets(input: TrimInput, edit: TextbookEdit): ReturnType<typ
 
 /**
  * Removes what the Code Checks find wrong in an edit that its fixes did not make right. A lesson with
- * `words` for «Словарь», or with pairs to remove from «Конспект», has something to add with no rule
- * left. A redo whose trimmed edit leaves out an Entry of the lesson adds nothing: the edit is
- * rejected, the redo fails after its retries and the old content stays (ADR 0036).
+ * `words` for «Словарь» has something to add with no rule left. A redo whose trimmed edit leaves out
+ * an Entry of the lesson adds nothing: the edit is rejected, the redo fails after its retries and the
+ * old content stays (ADR 0036).
  */
 export async function trimEditStep(
   env: Env,
@@ -326,15 +327,15 @@ export async function trimEditStep(
   const hasWords = (words ?? digestWords(input.digest, input.languageCode)).length > 0;
   const trimmed = trimSheets({ ...input, checks: input.playbook.checks }, edit);
   const leftOut = input.redo ? leftOutEntries(input.view, trimmed.edit, materialId) : [];
-  const nothing = trimmed.empty && !hasWords && !trimmed.edit.falseMistakes?.length;
+  const nothing = trimmed.empty && !hasWords;
   return { type: "TRIMMED", ...trimmed, empty: leftOut.length > 0 || nothing };
 }
 
 /**
- * Applies the edit to save. The pairs it names as correct language leave «Конспект» and the edit in
- * the same batch. The event names the Entries it touched and what was skipped, for the Chat.
- * `flowKey` names this run of the flow. `words` are those of the word step; null when it failed, and
- * then the words of the «Конспект» go into «Словарь». `forgetHelp` is for the words a redo replaces.
+ * Applies the edit to save. The event names the Entries it touched and what was skipped, for the
+ * Chat. `flowKey` names this run of the flow. `words` are those of the word step; null when it
+ * failed, and then the words of the «Конспект» go into «Словарь». `forgetHelp` is for the words a
+ * redo replaces.
  */
 export async function applyEditStep(
   env: Env,
@@ -346,27 +347,17 @@ export async function applyEditStep(
   forgetHelp: ForgetHelp,
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
-  const correct = edit.falseMistakes ?? [];
-  const digest = digestWithoutPairs(input.digest, correct);
-  const stored = JSON.stringify(digest);
   const d = drizzle(env.DB);
-  const cleaned = d
-    .update(materialDigest)
-    .set({ digest: stored })
-    .where(eq(materialDigest.materialId, materialId));
   // A redo puts its new Digest in place in the same write as the edit and the words.
   const alongside = input.redoDigest
     ? [
-        ...swapDigestStatements(d, materialId, stored, input.edition),
+        ...swapDigestStatements(d, materialId, JSON.stringify(input.digest), input.edition),
         d.update(material).set({ textbookStatus: "done" }).where(eq(material.id, materialId)),
         noteRedoWarning(d, materialId, { leftOut: skipped }),
       ]
-    : correct.length
-      ? [cleaned]
-      : [];
-  const touched = await applyEdit(env, input.view, editWithoutPairs(input.view, edit, correct), {
+    : [];
+  const touched = await applyEdit(env, input.view, edit, {
     ...input,
-    digest,
     words: words ?? digestWords(input.digest, input.languageCode),
     applyKey: flowKey,
     alongside,

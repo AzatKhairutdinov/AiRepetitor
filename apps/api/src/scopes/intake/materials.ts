@@ -37,6 +37,7 @@ import { REDO_ORIGINAL_GONE, UPLOAD_INTERRUPTED } from "../../shared/reasons.ts"
 import { processingInstance } from "../../shared/instanceId.ts";
 import { objectStoreFor, s3Settings, type Storage, type UploadCall } from "../../shared/storage.ts";
 import { postMessages } from "../chat/index.ts";
+import { readDigest } from "../digest/index.ts";
 import { runIsAlive, startQueuedMaterials, startResumedRun } from "../orchestration/index.ts";
 
 /** A write link outlives a slow 1 GB upload. */
@@ -202,7 +203,7 @@ export async function storedDigest(env: Env, materialId: string): Promise<Digest
     .select({ digest: materialDigest.digest })
     .from(materialDigest)
     .where(eq(materialDigest.materialId, materialId));
-  return row ? (JSON.parse(row.digest) as Digest) : null;
+  return row ? readDigest(row.digest) : null;
 }
 
 /** The Chat of an owned Material, oldest first; null when the Material is not the user's. */
