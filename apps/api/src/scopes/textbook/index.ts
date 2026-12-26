@@ -25,3 +25,5 @@ export {
 export { FIXED_TOPICS, UNSORTED_TOPIC } from "../../shared/topics.ts";
 export { moveDictionaryWord } from "./moveDictionaryWord.ts";
 export { setDictionaryWordKnown } from "./setDictionaryWordKnown.ts";
+export { getDictionaryWordForms } from "./verbWindow.ts";
+export { getVerbCredits } from "./verbCredits.ts";

@@ -36,11 +36,22 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   );
 }
 
-function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+/** `row` is the name of a row at its start, quiet beside the cells, e.g. a person of a tense. */
+function TableHead({
+  className,
+  variant = "column",
+  ...props
+}: React.ComponentProps<"th"> & { variant?: "column" | "row" }) {
   return (
     <th
       data-slot="table-head"
-      className={cn("border-b border-border bg-muted px-3 py-2 text-left font-semibold", className)}
+      className={cn(
+        "border-b border-border px-3 py-2 text-left",
+        variant === "row"
+          ? "w-2/5 align-top font-normal text-muted-foreground"
+          : "bg-muted font-semibold",
+        className,
+      )}
       {...props}
     />
   );

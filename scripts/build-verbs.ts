@@ -22,6 +22,7 @@ import type { Env } from "../apps/api/src/shared/env.ts";
 import { type ObjectStore, objectStoreFor } from "../apps/api/src/shared/storage.ts";
 import {
   type SourceEntry,
+  VERB_CREDITS,
   VERB_GROUPS,
   type VerbGroup,
   verbBuiltKey,
@@ -45,10 +46,7 @@ const FREELING_URL = "https://raw.githubusercontent.com/TALP-UPC/FreeLing/0bae6b
 const FREELING_FILES = ["data/es/dictionary/entries/MM.verb", "data/es/dictionary/entries/MM.vaux"];
 const FREELING_LICENCE = "LICENSES/LGPLLR.license";
 
-const CREDITS = [
-  "Verb forms: Wiktionary contributors, <https://en.wiktionary.org/>, through kaikki.org. Licence CC BY-SA 4.0, <https://creativecommons.org/licenses/by-sa/4.0/>. We changed the data. No warranty.",
-  "This app uses the Spanish dictionary of FreeLing, from the Spanish Resource Grammar (IULA, Universitat Pompeu Fabra). This resource and its use are covered by the Lesser General Public License For Linguistic Resources.",
-];
+const CREDITS = Object.values(VERB_CREDITS);
 
 const SAMPLE = "apps/api/src/scopes/textbook/frequentVerbs.es.json.gz";
 const CORRECTIONS = "scripts/verb-corrections.es.json";

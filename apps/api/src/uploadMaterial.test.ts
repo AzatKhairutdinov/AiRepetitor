@@ -6309,6 +6309,135 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
     expect(others).toEqual([]);
     expect(table!.forms).toContain("guia-present-0");
   });
+
+  /** «conducir», and «llover» with no «я» form, no gerund and no imperative. */
+  const WINDOW_FILES = {
+    conducir: [
+      entry("conduc", ["to drive"], {
+        gerund: ["conduciendo"],
+        participle: ["conducido"],
+        present: ["conduzco", "conduces", "conduce", "conducimos", "conducís", "conducen"],
+        imperative: ["conduce", "conduzca", "conduzcamos", "conducid", "conduzcan"],
+      }),
+    ],
+    llover: [
+      entry("llov", ["to rain"], {
+        gerund: ["-"],
+        present: ["-", "a", "llueve", "b", "c", "d"],
+        imperative: ["-", "-", "-", "-", "-"],
+      }),
+    ],
+  };
+
+  /** The words of a Dictionary by their text. */
+  async function wordsOf(learner: Learner, profileId: string) {
+    const found = await learner.json<Dictionary>(`/profiles/${profileId}/dictionary`);
+    return new Map(found.topics.flatMap((t) => t.words).map((w) => [w.word, w]));
+  }
+
+  const formsPath = (profileId: string, wordId: string) =>
+    `/profiles/${profileId}/dictionary/words/${wordId}/forms`;
+
+  it("marks a verb with a ready table, and gives its «я» form and its window", async () => {
+    await writeFiles(WINDOW_FILES);
+    const learner = await reusedLearner();
+    const profileId = await lessonWith(
+      learner,
+      verb("conducir", "водить"),
+      verb("llover", "идти (о дожде)"),
+      verb("zumbar", "жужжать"),
+      lessonWord("manta", "одеяло", { partOfSpeech: "noun" }),
+    );
+    // Forms that were saved before the tables.
+    await plainDb.prepare("UPDATE dictionary_word SET form = 'yo ' || word_key || 'x'").run();
+    await build();
+
+    const words = await wordsOf(learner, profileId);
+    expect(words.get("conducir")).toMatchObject({ form: "yo conduzco", hasForms: true });
+    expect(words.get("llover")).toMatchObject({ hasForms: true });
+    expect(words.get("llover")).not.toHaveProperty("form");
+    for (const other of ["zumbar", "manta"]) {
+      expect(words.get(other)).toMatchObject({ form: `yo ${other}x` });
+      expect(words.get(other)).not.toHaveProperty("hasForms");
+    }
+
+    const window = await learner.json<DictionaryWordForms>(
+      formsPath(profileId, words.get("conducir")!.id),
+    );
+    expect(window).toMatchObject({
+      verb: "conducir",
+      translation: "водить",
+      gerund: { form: "conduciendo" },
+      participle: { form: "conducido" },
+      credits: [VERB_CREDITS.wiktionary],
+    });
+    expect(window.gerund).not.toHaveProperty("irregular");
+    expect(window.groups.map((g) => g.title)).toEqual([
+      "Настоящее и прошедшее",
+      "Будущее и условие",
+      "Желание и просьба",
+    ]);
+    const tenses = window.groups.flatMap((g) => g.tenses);
+    expect(tenses.map((t) => t.name)).toEqual([
+      "Presente",
+      "Pretérito perfecto",
+      "Pretérito indefinido",
+      "Pretérito imperfecto",
+      "Pluscuamperfecto",
+      "Futuro",
+      expect.any(String),
+      "Subjuntivo presente",
+      "Subjuntivo imperfecto",
+      "Imperativo",
+    ]);
+    expect(tenses[0]!.forms.slice(0, 2)).toEqual([
+      { person: "yo", form: "conduzco", irregular: true },
+      { person: "tú", form: "conduces" },
+    ]);
+    expect(tenses[0]!.forms.map((f) => f.person)).toContain("vosotros");
+    expect(tenses.at(-1)!.forms.slice(0, 2)).toEqual([
+      { person: "tú", form: "conduce" },
+      { person: "él / ella", note: "usted", form: "conduzca", irregular: true },
+    ]);
+
+    // A form that does not exist has no line.
+    const rain = await learner.json<DictionaryWordForms>(
+      formsPath(profileId, words.get("llover")!.id),
+    );
+    expect(rain).not.toHaveProperty("gerund");
+    const ofRain = rain.groups.flatMap((g) => g.tenses);
+    expect(ofRain[0]!.forms.map((f) => f.person)).not.toContain("yo");
+    expect(ofRain.at(-1)!.forms).toEqual([]);
+
+    for (const other of ["zumbar", "manta"]) {
+      const res = await learner.call(formsPath(profileId, words.get(other)!.id));
+      expect(res.status).toBe(404);
+    }
+  });
+
+  it("refuses the forms of a word of another Learner", async () => {
+    await writeFiles(WINDOW_FILES);
+    const owner = await reusedLearner();
+    const profileId = await lessonWith(owner, verb("conducir", "водить"));
+    await build();
+    const { id } = (await wordsOf(owner, profileId)).get("conducir")!;
+
+    const stranger = await signUp();
+    for (const path of [formsPath(profileId, id), formsPath(await profileOf(stranger), id)]) {
+      const res = await stranger.call(path);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ message: VERB_FORMS_NOT_FOUND });
+    }
+    expect((await app.request(formsPath(profileId, id), {}, env)).status).toBe(401);
+    expect((await owner.call(formsPath(profileId, id))).status).toBe(200);
+  });
+
+  it("gives the credits and licences of the sources once they are loaded", async () => {
+    const ask = () => app.request("/languages/es/verb-credits", {}, env);
+    expect((await ask()).status).toBe(404);
+    await bindings.FILES.put(verbLicenceKey("es"), "Verb forms: …");
+    expect(await (await ask()).json()).toEqual({ text: "Verb forms: …" });
+  });
 });
 
 describe("Команда", () => {

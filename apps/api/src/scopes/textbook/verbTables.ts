@@ -24,6 +24,7 @@ import { tutorModel } from "../../shared/models/roles.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import { titleKey } from "./dictionary.ts";
+import { listed } from "./readyTables.ts";
 import { type VerbSet, spanishSets } from "./spanishTable.ts";
 
 /** The one language with prepared sources. A language with none gets no table. */
@@ -47,10 +48,6 @@ interface Found {
   /** Why the table is not ready; none for a ready one. */
   missing?: string;
 }
-
-/** A list of values as one parameter: D1 allows about a hundred in a query. */
-const listed = (values: readonly string[]) =>
-  sql`(select value from json_each(${JSON.stringify(values)}))`;
 
 /** The Spanish verbs of all «Словарь», or those of `verbs`. */
 const verbUses = (env: Env, verbs?: readonly string[]): Promise<Use[]> =>

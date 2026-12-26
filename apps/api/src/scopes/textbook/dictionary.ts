@@ -42,6 +42,8 @@ import { languageName } from "../profiles/index.ts";
 import type { Env } from "../../shared/env.ts";
 import { structured, words } from "../../shared/structured.ts";
 import { FIXED_TOPICS, TOPIC_GROUPS, UNSORTED_TOPIC } from "../../shared/topics.ts";
+import { readyTables } from "./readyTables.ts";
+import { firstPersonForm } from "./spanishTable.ts";
 import { articlesOf, cleanWord, modelWordSchema } from "./wordFields.ts";
 
 // --- The parts of an edit -----------------------------------------------------------------------
@@ -132,8 +134,9 @@ function shownTopics(topics: DictionaryRows["topics"]) {
 
 /**
  * The Learner's Dictionary: its Topics, their words in alphabetical order, and the fixed Topics a
- * word can be moved to. Which Materials gave a word is not part of it. Null when the Profile is not
- * this Learner's.
+ * word can be moved to. A verb with a ready table has the mark of its forms and the «я» form of that
+ * table, not an older saved one. Which Materials gave a word is not part of it. Null when the Profile
+ * is not this Learner's.
  */
 export async function getDictionary(
   env: Env,
@@ -147,6 +150,24 @@ export async function getDictionary(
     .where(and(eq(profile.id, profileId), eq(profile.userId, userId)));
   if (!owned) return null;
   const [topics, rows] = await d.batch(dictionaryStatements(d, profileId));
+  const verbs = rows.filter((w) => w.partOfSpeech === "verb").map((w) => w.wordKey);
+  const tables = await readyTables(env, owned.language, verbs);
+  const shownWord = (w: DictionaryRows["words"][number]) => {
+    const ready =
+      w.partOfSpeech === "verb" ? tables(w.wordKey, titleKey(w.translation)) : undefined;
+    const form = ready ? firstPersonForm(w.wordKey, ready.table) : w.form;
+    return {
+      id: w.id,
+      word: w.word,
+      translation: w.translation,
+      ...(w.article ? { article: w.article } : {}),
+      ...(w.preposition ? { preposition: w.preposition } : {}),
+      ...(w.example ? { example: w.example } : {}),
+      ...(w.knownAt ? { known: true } : {}),
+      ...(form ? { form } : {}),
+      ...(ready ? { hasForms: true } : {}),
+    };
+  };
   // By the rules of the learned language. SQLite compares character codes: «árbol» after «zapato».
   const alphabet = new Intl.Collator(owned.language);
   return {
@@ -157,16 +178,7 @@ export async function getDictionary(
         words: rows
           .filter((w) => ids.includes(w.topicId))
           .sort((a, b) => alphabet.compare(a.wordKey, b.wordKey))
-          .map((w) => ({
-            id: w.id,
-            word: w.word,
-            translation: w.translation,
-            ...(w.article ? { article: w.article } : {}),
-            ...(w.preposition ? { preposition: w.preposition } : {}),
-            ...(w.example ? { example: w.example } : {}),
-            ...(w.knownAt ? { known: true } : {}),
-            ...(w.form ? { form: w.form } : {}),
-          })),
+          .map(shownWord),
       }))
       .filter((t) => t.words.length > 0),
   };

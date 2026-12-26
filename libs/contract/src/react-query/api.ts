@@ -38,6 +38,7 @@ import type {
   CreateProfileRequest,
   CreatedMaterial,
   Dictionary,
+  DictionaryWordForms,
   Digest,
   FlowList,
   ForbiddenError,
@@ -45,6 +46,7 @@ import type {
   Heard,
   Hint,
   HintRequest,
+  LanguageCode,
   LanguageList,
   Material,
   MaterialCostList,
@@ -75,6 +77,7 @@ import type {
   TrainerStart,
   UnauthorizedError,
   UpgradeRequiredError,
+  VerbCredits,
   WorkerJob,
   Workout,
   WorkoutResult
@@ -333,6 +336,133 @@ export function useListLanguages<TData = Awaited<ReturnType<typeof listLanguages
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getListLanguagesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getVerbCreditsResponse200 = {
+  data: VerbCredits
+  status: 200
+}
+
+export type getVerbCreditsResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type getVerbCreditsResponseSuccess = (getVerbCreditsResponse200) & {
+  headers: Headers;
+};
+export type getVerbCreditsResponseError = (getVerbCreditsResponse404) & {
+  headers: Headers;
+};
+
+export type getVerbCreditsResponse = (getVerbCreditsResponseSuccess | getVerbCreditsResponseError)
+
+export const getGetVerbCreditsUrl = (language: LanguageCode,) => {
+
+
+
+
+  return `/languages/${language}/verb-credits`
+}
+
+/**
+ * The credits and the licences of the sources of the verb forms of a language (ADR 0046).
+ */
+export const getVerbCredits = async (language: LanguageCode, options?: RequestInit): Promise<getVerbCreditsResponse> => {
+
+  const res = await fetch(getGetVerbCreditsUrl(language),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getVerbCreditsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getVerbCreditsResponse
+}
+
+
+
+
+
+export const getGetVerbCreditsQueryKey = (language: LanguageCode,) => {
+    return [
+    `/languages/${language}/verb-credits`
+    ] as const;
+    }
+
+
+export const getGetVerbCreditsQueryOptions = <TData = Awaited<ReturnType<typeof getVerbCredits>>, TError = NotFoundError>(language: LanguageCode, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVerbCredits>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVerbCreditsQueryKey(language);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVerbCredits>>> = ({ signal }) => getVerbCredits(language, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: language !== null && language !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVerbCredits>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVerbCreditsQueryResult = NonNullable<Awaited<ReturnType<typeof getVerbCredits>>>
+export type GetVerbCreditsQueryError = NotFoundError
+
+
+/** The credits and the licences of the sources of the verb forms of a language (ADR 0046). */
+export function useGetVerbCredits<TData = Awaited<ReturnType<typeof getVerbCredits>>, TError = NotFoundError>(
+ language: LanguageCode, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVerbCredits>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVerbCredits>>,
+          TError,
+          Awaited<ReturnType<typeof getVerbCredits>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The credits and the licences of the sources of the verb forms of a language (ADR 0046). */
+export function useGetVerbCredits<TData = Awaited<ReturnType<typeof getVerbCredits>>, TError = NotFoundError>(
+ language: LanguageCode, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVerbCredits>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVerbCredits>>,
+          TError,
+          Awaited<ReturnType<typeof getVerbCredits>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The credits and the licences of the sources of the verb forms of a language (ADR 0046). */
+export function useGetVerbCredits<TData = Awaited<ReturnType<typeof getVerbCredits>>, TError = NotFoundError>(
+ language: LanguageCode, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVerbCredits>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The credits and the licences of the sources of the verb forms of a language (ADR 0046). */
+export function useGetVerbCredits<TData = Awaited<ReturnType<typeof getVerbCredits>>, TError = NotFoundError>(
+ language: LanguageCode, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVerbCredits>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetVerbCreditsQueryOptions(language,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -1957,6 +2087,146 @@ export function useProfilesGetDictionary<TData = Awaited<ReturnType<typeof profi
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getProfilesGetDictionaryQueryOptions(profileId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type profilesGetDictionaryWordFormsResponse200 = {
+  data: DictionaryWordForms
+  status: 200
+}
+
+export type profilesGetDictionaryWordFormsResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesGetDictionaryWordFormsResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type profilesGetDictionaryWordFormsResponseSuccess = (profilesGetDictionaryWordFormsResponse200) & {
+  headers: Headers;
+};
+export type profilesGetDictionaryWordFormsResponseError = (profilesGetDictionaryWordFormsResponse401 | profilesGetDictionaryWordFormsResponse404) & {
+  headers: Headers;
+};
+
+export type profilesGetDictionaryWordFormsResponse = (profilesGetDictionaryWordFormsResponseSuccess | profilesGetDictionaryWordFormsResponseError)
+
+export const getProfilesGetDictionaryWordFormsUrl = (profileId: string,
+    wordId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/dictionary/words/${wordId}/forms`
+}
+
+/**
+ * The forms of a verb of the Profile's Dictionary that has a ready table: the window «Спряжение».
+ */
+export const profilesGetDictionaryWordForms = async (profileId: string,
+    wordId: string, options?: RequestInit): Promise<profilesGetDictionaryWordFormsResponse> => {
+
+  const res = await fetch(getProfilesGetDictionaryWordFormsUrl(profileId,wordId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesGetDictionaryWordFormsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesGetDictionaryWordFormsResponse
+}
+
+
+
+
+
+export const getProfilesGetDictionaryWordFormsQueryKey = (profileId: string,
+    wordId: string,) => {
+    return [
+    `/profiles/${profileId}/dictionary/words/${wordId}/forms`
+    ] as const;
+    }
+
+
+export const getProfilesGetDictionaryWordFormsQueryOptions = <TData = Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>, TError = UnauthorizedError | NotFoundError>(profileId: string,
+    wordId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getProfilesGetDictionaryWordFormsQueryKey(profileId,wordId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>> = ({ signal }) => profilesGetDictionaryWordForms(profileId,wordId, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: profileId !== null && profileId !== undefined && wordId !== null && wordId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ProfilesGetDictionaryWordFormsQueryResult = NonNullable<Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>>
+export type ProfilesGetDictionaryWordFormsQueryError = UnauthorizedError | NotFoundError
+
+
+/** The forms of a verb of the Profile's Dictionary that has a ready table: the window «Спряжение». */
+export function useProfilesGetDictionaryWordForms<TData = Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>, TError = UnauthorizedError | NotFoundError>(
+ profileId: string,
+    wordId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>,
+          TError,
+          Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The forms of a verb of the Profile's Dictionary that has a ready table: the window «Спряжение». */
+export function useProfilesGetDictionaryWordForms<TData = Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>, TError = UnauthorizedError | NotFoundError>(
+ profileId: string,
+    wordId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>,
+          TError,
+          Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The forms of a verb of the Profile's Dictionary that has a ready table: the window «Спряжение». */
+export function useProfilesGetDictionaryWordForms<TData = Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>, TError = UnauthorizedError | NotFoundError>(
+ profileId: string,
+    wordId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The forms of a verb of the Profile's Dictionary that has a ready table: the window «Спряжение». */
+export function useProfilesGetDictionaryWordForms<TData = Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>, TError = UnauthorizedError | NotFoundError>(
+ profileId: string,
+    wordId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof profilesGetDictionaryWordForms>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getProfilesGetDictionaryWordFormsQueryOptions(profileId,wordId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

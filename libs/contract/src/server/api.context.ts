@@ -14,6 +14,7 @@ AnswerRequest,
   CreateMaterialRequest,
   CreateProfileRequest,
   HintRequest,
+  LanguageCode,
   MaterialsDeleteMaterialParams,
   MoveDictionaryWordRequest,
   NextTaskRequest,
@@ -26,6 +27,11 @@ AnswerRequest,
 
 export type HealthContext<E extends Env = any> = Context<E, '/health'>
 export type ListLanguagesContext<E extends Env = any> = Context<E, '/languages'>
+export type GetVerbCreditsContext<E extends Env = any> = Context<E, '/languages/:language/verb-credits', { in: { param: {
+ language: LanguageCode,
+ }, }, out: { param: {
+ language: LanguageCode,
+ }, } }>
 export type MaterialsGetMaterialContext<E extends Env = any> = Context<E, '/materials/:materialId', { in: { param: {
  materialId: string,
  }, }, out: { param: {
@@ -84,6 +90,13 @@ export type ProfilesGetDictionaryContext<E extends Env = any> = Context<E, '/pro
  profileId: string,
  }, }, out: { param: {
  profileId: string,
+ }, } }>
+export type ProfilesGetDictionaryWordFormsContext<E extends Env = any> = Context<E, '/profiles/:profileId/dictionary/words/:wordId/forms', { in: { param: {
+ profileId: string,
+    wordId: string,
+ }, }, out: { param: {
+ profileId: string,
+    wordId: string,
  }, } }>
 export type ProfilesSetDictionaryWordKnownContext<E extends Env = any> = Context<E, '/profiles/:profileId/dictionary/words/:wordId/known', { in: { param: {
  profileId: string,

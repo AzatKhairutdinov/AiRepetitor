@@ -11,13 +11,15 @@ import {
   withoutSe,
 } from "@airepetitor/formats/verbs";
 
+import { regularForms } from "./spanishPattern.ts";
+
 const PERSONS = ["yo", "tú", "él/ella", "nosotros", "vosotros", "ellos/ellas"];
 const PRONOUNS = ["me", "te", "se", "nos", "os", "se"];
 const HABER_PRESENT = ["he", "has", "ha", "hemos", "habéis", "han"];
 const HABER_IMPERFECT = ["había", "habías", "había", "habíamos", "habíais", "habían"];
 
 /** The rows of the table with the name of each and of its cells, in the order of the screen. */
-const TABLE_ROWS = {
+export const TABLE_ROWS = {
   gerund: { name: "Gerundio", cells: [] },
   participle: { name: "Participio", cells: [] },
   present: { name: "Presente", cells: PERSONS },
@@ -33,10 +35,10 @@ const TABLE_ROWS = {
   imperative: { name: "Imperativo", cells: ["tú", "usted", "nosotros", "vosotros", "ustedes"] },
 };
 
-type TableRow = keyof typeof TABLE_ROWS;
+export type TableRow = keyof typeof TABLE_ROWS;
 
 /** The forms by row; `NO_FORM` for a form that does not exist, null for one that is not known. */
-type VerbTable = Record<TableRow, Cell[]>;
+export type VerbTable = Record<TableRow, Cell[]>;
 
 /** One set of forms of a verb. */
 export interface VerbSet {
@@ -48,7 +50,7 @@ export interface VerbSet {
 }
 
 /** The cells with the reflexive pronoun: before a form with a person, at the end of the others. */
-function reflexive({ cells, joined }: SourceEntry): VerbCells {
+function reflexive({ cells, joined }: Pick<SourceEntry, "cells" | "joined">): VerbCells {
   const before = (forms: Cell[]) =>
     forms.map((form, i) => (form === null || form === NO_FORM ? form : `${PRONOUNS[i]} ${form}`));
   return {
@@ -76,6 +78,27 @@ function tableOf(cells: VerbCells, pronominal: boolean): VerbTable {
       return [...(pronominal ? [PRONOUNS[i]] : []), auxiliary, participle].join(" ");
     });
   return { ...cells, perfect: compound(HABER_PRESENT), pluperfect: compound(HABER_IMPERFECT) };
+}
+
+/** The table a verb has when it follows the rule of its ending; none for a word of another ending. */
+export function regularTable(verb: string): VerbTable | undefined {
+  const base = withoutSe(verb);
+  const model = regularForms(base);
+  if (!model) return undefined;
+  const pronominal = base !== verb;
+  return tableOf(pronominal ? reflexive(model) : model.cells, pronominal);
+}
+
+/**
+ * The «я» form that «Словарь» shows for a verb with this table, as its window has it: «yo conduzco»,
+ * «me pongo». None for a regular form of a verb with no «se»: there is nothing to learn by heart.
+ */
+export function firstPersonForm(verb: string, table: VerbTable): string | undefined {
+  const yo = table.present[0]!;
+  if (yo === NO_FORM) return undefined;
+  if (withoutSe(verb) !== verb) return yo;
+  const regular = regularTable(verb);
+  return regular && regular.present[0] !== yo ? `yo ${yo}` : undefined;
 }
 
 /** The names of the unknown cells: the row alone when it has no form at all. */

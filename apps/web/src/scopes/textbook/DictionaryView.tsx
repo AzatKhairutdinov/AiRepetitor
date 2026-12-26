@@ -12,6 +12,7 @@ import type {
   Dictionary,
   LanguageCode,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { ConjugationDialog } from "./ConjugationDialog.tsx";
 import {
   type Entry,
   IN_LANGUAGE,
@@ -39,8 +40,8 @@ const topicsClass =
 
 /**
  * «Словарь» on one sheet: the search, which marks the word the Learner chooses, the Topics to filter
- * by and the words in one alphabetical list with letter headings. The buttons under a word mark it
- * as known and move it to another Topic.
+ * by and the words in one alphabetical list with letter headings. The buttons under a word show the
+ * forms of a verb, mark it as known and move it to another Topic.
  */
 export function DictionaryView({
   profileId,
@@ -65,6 +66,8 @@ export function DictionaryView({
   const [chosen, setChosen] = useState<{ id: string }>();
   // The word whose window of Topics is open, with the button that opened it.
   const [picking, setPicking] = useState<{ id: string; opener: HTMLElement }>();
+  // The same for the window «Спряжение».
+  const [conjugating, setConjugating] = useState<{ id: string; opener: HTMLElement }>();
   const { message, move, dismiss: dismissMove } = useWordMoves(profileId);
   const known = useKnownMark(profileId);
 
@@ -83,6 +86,7 @@ export function DictionaryView({
   const suggested = searchWords(words, query, language);
   const unsortedId = topics.find((t) => t.unsorted)?.id;
   const picked = words.find((w) => w.id === picking?.id);
+  const conjugated = words.find((w) => w.id === conjugating?.id);
   const moved = message && !message.failed ? message.move.wordId : undefined;
 
   useEffect(() => {
@@ -183,6 +187,7 @@ export function DictionaryView({
                         known.mark({ id: w.id, name: show(w.word) }, on);
                       }}
                       onTopic={(opener) => setPicking({ id: w.id, opener })}
+                      onForms={(opener) => setConjugating({ id: w.id, opener })}
                     />
                   ))}
                 </ul>
@@ -215,6 +220,14 @@ export function DictionaryView({
           }}
         />
       )}
+      {conjugating && conjugated && (
+        <ConjugationDialog
+          profileId={profileId}
+          word={conjugated}
+          opener={conjugating.opener}
+          onClose={() => setConjugating(undefined)}
+        />
+      )}
       {/* One bar for both changes: the later one takes it. */}
       <Toast
         {...(known.notice ??
@@ -232,7 +245,8 @@ export function DictionaryView({
 
 /**
  * One word: with its article and preposition, the translation, the form of a verb, the example,
- * the mark «Знаю» with its button and the button of its Topic.
+ * the button «Спряжение» of a verb with a ready table, the mark «Знаю» with its button and the
+ * button of its Topic.
  */
 function Row({
   word,
@@ -241,6 +255,7 @@ function Row({
   show,
   onKnown,
   onTopic,
+  onForms,
 }: {
   word: Entry;
   /** The word waits in «Разобрать»: it has no Topic yet. */
@@ -253,6 +268,8 @@ function Row({
   onKnown: (known: boolean) => void;
   /** Opens the window of Topics; gets the button. */
   onTopic: (opener: HTMLElement) => void;
+  /** Opens the window «Спряжение»; gets the button. */
+  onForms: (opener: HTMLElement) => void;
 }) {
   // The form is red, its pronoun is not: the pronoun is the same for every verb.
   const pronoun = word.form?.match(PRONOUN)?.[0] ?? "";
@@ -292,6 +309,17 @@ function Row({
         )}
         <div className="-mr-2.5 ml-auto flex flex-wrap items-baseline justify-end gap-x-1">
           {word.known && <Badge variant="secondary">Знаю</Badge>}
+          {word.hasForms && (
+            <Button
+              type="button"
+              size="inline"
+              variant={marked ? "ghost" : "plain"}
+              aria-label={`Спряжение: ${show(headword(word))}`}
+              onClick={(event) => onForms(event.currentTarget)}
+            >
+              Спряжение
+            </Button>
+          )}
           <Button
             type="button"
             size="inline"

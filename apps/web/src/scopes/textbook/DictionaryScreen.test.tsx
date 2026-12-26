@@ -1,4 +1,7 @@
-import { getProfilesGetDictionaryQueryKey } from "@airepetitor/contract/react-query";
+import {
+  getGetVerbCreditsQueryKey,
+  getProfilesGetDictionaryQueryKey,
+} from "@airepetitor/contract/react-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Outlet, Route, Routes, matchRoutes } from "react-router";
@@ -6,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as SerbianScript from "@/shared/serbian/script.tsx";
 import { DictionaryScreen } from "./DictionaryScreen.tsx";
 import { textbookRoutes } from "./routes.tsx";
+import { VerbCredits } from "./VerbCredits.tsx";
 
 // The choice of Serbian script lives in the browser, so a static page has none to read.
 const choice = vi.hoisted(() => ({ script: "latin" }));
@@ -79,6 +83,12 @@ describe("textbookRoutes", () => {
   it("has the page of «Словарь»", () => {
     expect(matchRoutes(textbookRoutes, "/dictionary")?.at(-1)?.route.path).toBe("dictionary");
   });
+
+  it("has the page of the credits of the verb forms", () => {
+    expect(matchRoutes(textbookRoutes, "/dictionary/credits")?.at(-1)?.route.path).toBe(
+      "dictionary/credits",
+    );
+  });
 });
 
 describe("DictionaryScreen", () => {
@@ -143,7 +153,7 @@ describe("DictionaryScreen", () => {
   });
 
   /** The Dictionary of one Topic with these words. */
-  const only = (...words: { word: string; form?: string }[]) => ({
+  const only = (...words: { word: string; form?: string; hasForms?: boolean }[]) => ({
     status: 200,
     data: {
       choices: [],
@@ -172,6 +182,12 @@ describe("DictionaryScreen", () => {
   it("keeps the «я» pronoun of French in the normal colour, and a past form is all red", () => {
     const out = draw(only({ word: "avoir", form: "j’ai" }, { word: "go", form: "went" }), "fr");
     expect(forms(out)).toEqual(["j’<span>ai</span>", "<span>went</span>"]);
+  });
+
+  it("shows «Спряжение» for a verb with a ready table only", () => {
+    const out = draw(only({ word: "conducir", hasForms: true }, { word: "hablar" }));
+    const names = [...out.matchAll(/aria-label="(Спряжение[^"]*)"/g)].map((m) => m[1]);
+    expect(names).toEqual(["Спряжение: conducir"]);
   });
 
   it("shows no form for a word without one", () => {
@@ -223,5 +239,29 @@ describe("DictionaryScreen", () => {
     expect(headings(out, 2)).toEqual(["В", "Ц"]);
     expect(out).toContain(">вода<");
     expect(out).toContain('aria-label="Азбука сербского"');
+  });
+});
+
+describe("VerbCredits", () => {
+  const page = (answer: object) => {
+    const client = new QueryClient();
+    client.setQueryData(getGetVerbCreditsQueryKey("es"), answer);
+    return renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <VerbCredits />
+      </QueryClientProvider>,
+    );
+  };
+
+  it("shows the credits and licences as they are loaded", () => {
+    const out = page({ status: 200, data: { text: "Verb forms: Wiktionary contributors" } });
+    expect(out).toContain(">Verb forms: Wiktionary contributors</p>");
+    expect(out).not.toContain("Повторить");
+  });
+
+  it("shows the reason and «Повторить» when they are not loaded", () => {
+    const out = page({ status: 404, data: { message: "Тексты лицензий ещё не загружены" } });
+    expect(out).toContain("Тексты лицензий ещё не загружены");
+    expect(out).toContain(">Повторить</button>");
   });
 });

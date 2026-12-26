@@ -1,13 +1,27 @@
-import { getProfilesGetDictionaryQueryKey } from "@airepetitor/contract/react-query";
+import {
+  getProfilesGetDictionaryQueryKey,
+  getProfilesGetDictionaryWordFormsQueryKey,
+} from "@airepetitor/contract/react-query";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import type { Dictionary } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import type {
+  Dictionary,
+  DictionaryWordForms,
+  VerbPersonForm,
+} from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { DICTIONARY, PROFILE } from "../../screenshot/fixtures.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { DictionaryScreen } from "./DictionaryScreen.tsx";
 
-/** Draws the screen. The function it gives back puts a new answer of the Dictionary on it. */
-const open = (dictionary: Dictionary = DICTIONARY, language: "es" | "sr" = "es") => {
+/**
+ * Draws the screen. The function it gives back puts a new answer of the Dictionary on it. `window` is
+ * the answer of the window «Спряжение» of the word «v1».
+ */
+const open = (
+  dictionary: Dictionary = DICTIONARY,
+  language: "es" | "sr" = "es",
+  window?: DictionaryWordForms,
+) => {
   let answer: (next: Dictionary) => void = () => undefined;
   const name = language === "es" ? "Испанский" : "Сербский";
   show(<DictionaryScreen />, {
@@ -17,6 +31,7 @@ const open = (dictionary: Dictionary = DICTIONARY, language: "es" | "sr" = "es")
     seed: (put) => {
       answer = (next) => put(getProfilesGetDictionaryQueryKey(PROFILE.id), next);
       answer(dictionary);
+      if (window) put(getProfilesGetDictionaryWordFormsQueryKey(PROFILE.id, "v1"), window);
     },
   });
   return answer;
@@ -314,4 +329,151 @@ it("opens the window from the bottom on a phone", async () => {
   const box = dialog().element().getBoundingClientRect();
   expect([box.left, box.width, box.bottom]).toEqual([0, 360, window.innerHeight]);
   await matchScreen("dictionary-topics-phone", dialog(), 360);
+});
+
+/** A Dictionary of two verbs; only «conducir» has a ready table. */
+const VERBS: Dictionary = {
+  choices: [],
+  topics: [
+    {
+      id: "vt",
+      title: "Город",
+      words: [
+        {
+          id: "v1",
+          word: "conducir",
+          translation: "водить",
+          form: "yo conduzco",
+          hasForms: true,
+        },
+        { id: "v2", word: "hablar", translation: "говорить" },
+      ],
+    },
+  ],
+};
+
+const PERSONS = ["yo", "tú", "él / ella", "nosotros", "vosotros", "ellos / ellas"];
+/** A card of the window; a form with «*» is one that does not follow the rule. */
+const card = (name: string, use: string, forms: string, persons = PERSONS) => ({
+  name,
+  use,
+  forms: forms.split(", ").map((form, i): VerbPersonForm => {
+    const person = persons[i]!;
+    return form.endsWith("*")
+      ? { person, form: form.slice(0, -1), irregular: true }
+      : { person, form };
+  }),
+});
+
+const CREDIT = "Verb forms: Wiktionary contributors. Licence CC BY-SA 4.0. No warranty.";
+const CONDUCIR: DictionaryWordForms = {
+  verb: "conducir",
+  translation: "водить",
+  gerund: { form: "conduciendo" },
+  participle: { form: "conducido" },
+  groups: [
+    {
+      title: "Настоящее и прошедшее",
+      tenses: [
+        card(
+          "Presente",
+          "что делаю сейчас или обычно",
+          "conduzco*, conduces, conduce, conducimos, conducís, conducen",
+        ),
+        card(
+          "Pretérito indefinido",
+          "что сделал однажды в прошлом",
+          "conduje*, condujiste*, condujo*, condujimos*, condujisteis*, condujeron*",
+        ),
+        card(
+          "Pretérito imperfecto",
+          "что делал раньше, часто",
+          "conducía, conducías, conducía, conducíamos, conducíais, conducían",
+        ),
+        card(
+          "Pretérito perfecto",
+          "что уже сделал, и это важно сейчас",
+          "he conducido, has conducido, ha conducido, hemos conducido, habéis conducido, han conducido",
+        ),
+      ],
+    },
+    {
+      title: "Желание и просьба",
+      tenses: [
+        card("Imperativo", "просьба или приказ", "conduce, conduzca*, conducid", [
+          "tú",
+          "él / ella",
+          "vosotros",
+        ]),
+      ],
+    },
+  ],
+  credits: [CREDIT],
+};
+
+const conjugation = () => button("Спряжение: conducir");
+const legend = () => page.getByText("отмечено то, что не по правилу");
+
+it("opens the window «Спряжение» of a verb with its forms, the irregular ones marked", async () => {
+  open(VERBS, "es", CONDUCIR);
+  await expect.element(button("Спряжение: hablar")).not.toBeInTheDocument();
+  await conjugation().click();
+  await expect.element(dialog()).toHaveAccessibleName("conducir");
+  await expect.element(dialog()).toHaveAccessibleDescription("водить");
+  await expect.element(dialog()).toHaveTextContent("Gerundio: conduciendo · Participio: conducido");
+  await expect.element(legend()).toBeVisible();
+  await expect.element(page.getByText(CREDIT)).toBeInTheDocument();
+  await matchScreen("dictionary-verb", dialog());
+});
+
+it("shows no line about red while no form is red", async () => {
+  const [group] = CONDUCIR.groups;
+  open(VERBS, "es", { ...CONDUCIR, groups: [{ ...group!, tenses: [group!.tenses[2]!] }] });
+  await conjugation().click();
+  await expect.element(dialog()).toHaveTextContent("conducíamos");
+  await expect.element(legend()).not.toBeInTheDocument();
+});
+
+it("takes the whole screen of a phone for the window «Спряжение»", async () => {
+  await page.viewport(360, 800);
+  open(VERBS, "es", CONDUCIR);
+  await conjugation().click();
+  await expect.element(dialog()).toBeVisible();
+  const box = dialog().element().getBoundingClientRect();
+  expect([box.left, box.top, box.width, box.height]).toEqual([0, 0, 360, window.innerHeight]);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+  await matchScreen("dictionary-verb-phone", dialog(), 360);
+});
+
+it("closes the window «Спряжение» by the cross, Escape and a tap outside", async () => {
+  open(VERBS, "es", CONDUCIR);
+  const closers = [
+    () => dialog().getByRole("button", { name: "Закрыть" }).click(),
+    () => userEvent.keyboard("{Escape}"),
+    () =>
+      userEvent.click(document.querySelector('[data-slot="dialog-overlay"]')!, {
+        position: { x: 5, y: 5 },
+      }),
+  ];
+  for (const close of closers) {
+    await conjugation().click();
+    await expect.element(dialog()).toBeVisible();
+    await close();
+    await expect.element(dialog()).not.toBeInTheDocument();
+    await expect.element(conjugation()).toHaveFocus();
+  }
+});
+
+it("says why the window could not load, and loads it by «Повторить»", async () => {
+  open(VERBS);
+  const answers = [
+    Response.json({ message: "Формы этого слова не найдены" }, { status: 404 }),
+    Response.json(CONDUCIR),
+  ];
+  vi.stubGlobal("fetch", () => Promise.resolve(answers.shift()));
+  await conjugation().click();
+  await expect.element(page.getByText("Формы этого слова не найдены")).toBeVisible();
+  await button("Повторить").click();
+  await expect.element(dialog()).toHaveTextContent("conduzco");
+  await expect.element(button("Повторить")).not.toBeInTheDocument();
 });

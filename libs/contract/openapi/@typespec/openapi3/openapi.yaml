@@ -26,6 +26,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LanguageList'
+  /languages/{language}/verb-credits:
+    get:
+      operationId: getVerbCredits
+      description: The credits and the licences of the sources of the verb forms of a language (ADR 0046).
+      parameters:
+        - name: language
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/LanguageCode'
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerbCredits'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
   /materials/{materialId}:
     get:
       operationId: Materials_getMaterial
@@ -436,6 +459,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Dictionary'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+  /profiles/{profileId}/dictionary/words/{wordId}/forms:
+    get:
+      operationId: Profiles_getDictionaryWordForms
+      description: "The forms of a verb of the Profile's Dictionary that has a ready table: the window «Спряжение»."
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: wordId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DictionaryWordForms'
         '401':
           description: Access is unauthorized.
           content:
@@ -1806,6 +1863,34 @@ components:
           description: 'True for a word with the mark «Знаю»: «Тренажёр» does not ask it.'
         form:
           $ref: '#/components/schemas/TargetText'
+        hasForms:
+          type: boolean
+          description: 'True for a verb with a ready table of its forms: the word has the button «Спряжение».'
+    DictionaryWordForms:
+      type: object
+      required:
+        - verb
+        - translation
+        - groups
+        - credits
+      properties:
+        verb:
+          $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+        gerund:
+          $ref: '#/components/schemas/VerbShownForm'
+        participle:
+          $ref: '#/components/schemas/VerbShownForm'
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerbTenseGroup'
+        credits:
+          type: array
+          items:
+            type: string
+          description: The credit of each source of the table, in the words of its licence.
     Digest:
       type: object
       required:
@@ -3893,6 +3978,67 @@ components:
         - complete
         - abort
       description: The call of an upload in parts that the browser asks the API to sign.
+    VerbCredits:
+      type: object
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          description: The credits of the sources, then the licence text, as plain text.
+    VerbPersonForm:
+      type: object
+      required:
+        - person
+      properties:
+        person:
+          $ref: '#/components/schemas/TargetText'
+        note:
+          $ref: '#/components/schemas/TargetText'
+      allOf:
+        - $ref: '#/components/schemas/VerbShownForm'
+      description: The form of one person of a tense.
+    VerbShownForm:
+      type: object
+      required:
+        - form
+      properties:
+        form:
+          $ref: '#/components/schemas/TargetText'
+        irregular:
+          type: boolean
+          description: 'True for a form that does not follow the regular pattern: the window shows it in red.'
+      description: A form of a verb as the window shows it.
+    VerbTense:
+      type: object
+      required:
+        - name
+        - use
+        - forms
+      properties:
+        name:
+          $ref: '#/components/schemas/TargetText'
+        use:
+          type: string
+          description: A short Russian line on when to use the tense.
+        forms:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerbPersonForm'
+      description: 'One card of the window: a tense and its forms.'
+    VerbTenseGroup:
+      type: object
+      required:
+        - title
+        - tenses
+      properties:
+        title:
+          type: string
+          description: In Russian, e.g. «Будущее и условие».
+        tenses:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerbTense'
     WordLevels:
       type: object
       required:

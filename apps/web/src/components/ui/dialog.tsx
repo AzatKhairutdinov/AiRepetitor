@@ -38,6 +38,10 @@ const contentVariants = cva(
         // An ivory sheet with a list to choose from. On a phone it comes from the bottom.
         sheet:
           "box-border border-ivory-line bg-ivory sm:max-w-xl max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:max-w-full max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none",
+        // A wide ivory sheet to read, e.g. the table of a verb: its header stays, its `DialogBody`
+        // scrolls. On a phone it takes the whole screen.
+        window:
+          "box-border flex flex-col gap-0 overflow-hidden border-ivory-line bg-ivory p-0 sm:max-w-5xl max-sm:inset-0 max-sm:h-full max-sm:max-h-full max-sm:max-w-full max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0",
       },
     },
     defaultVariants: { variant: "default" },
@@ -89,6 +93,17 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/** The part of a `window` that scrolls. */
+function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="dialog-body"
+      className={cn("min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-8", className)}
+      {...props}
+    />
+  );
+}
+
 function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -99,11 +114,23 @@ function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
+const titleVariants = cva("m-0 leading-none font-bold tracking-tight", {
+  variants: {
+    // `large`: the word a `window` is about.
+    size: { default: "text-lg", large: "text-3xl" },
+  },
+  defaultVariants: { size: "default" },
+});
+
+function DialogTitle({
+  className,
+  size,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Title> & VariantProps<typeof titleVariants>) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("m-0 text-lg leading-none font-bold tracking-tight", className)}
+      className={cn(titleVariants({ size }), className)}
       {...props}
     />
   );
@@ -124,6 +151,7 @@ function DialogDescription({
 
 export {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,
