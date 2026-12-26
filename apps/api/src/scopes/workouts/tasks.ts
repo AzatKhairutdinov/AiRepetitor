@@ -541,7 +541,8 @@ const MAKERS: Record<WordExercise, (draft: Draft) => BuiltTask | null> = {
 /**
  * The task about the word of `draft`, or null when no exercise gives one that fits. The exercises of
  * the step come in the order of its groups, the least used first in each. The word gets another
- * exercise than the last time, also of a later group, when it has one.
+ * exercise than the last time, also of a later group, when it has one. So do the other words of the
+ * task.
  */
 function taskAbout(
   step: Step,
@@ -551,7 +552,8 @@ function taskAbout(
   only?: string,
 ): BuiltTask | null {
   const { id, level } = draft.target;
-  const had = asked.findLast((a) => a.wordId === id)?.exercise;
+  const fresh = ({ task, wordIds }: BuiltTask) =>
+    wordIds.every((word) => asked.findLast((a) => a.wordId === word)?.exercise !== task.kind);
   const times = (test: (a: Asked) => boolean) => asked.filter(test).length;
   const used = (exercise: WordExercise) =>
     [
@@ -571,7 +573,7 @@ function taskAbout(
       })
       .flatMap((exercise) => MAKERS[exercise](draft) ?? [])
       .filter(fits);
-    const other = tasks.find((t) => t.task.kind !== had);
+    const other = tasks.find(fresh);
     if (other) return other;
     same ??= tasks[0];
   }

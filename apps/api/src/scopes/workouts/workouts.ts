@@ -727,6 +727,11 @@ async function wordTask(turn: Turn, step: Step, only?: string): Promise<BuiltTas
   const { d, session, asked, last, skipPictures, seen, learned, spent, ahead } = turn;
   const lesson = (await lessonOf(d, session))?.words;
   const words = await stepWords(turn, step, lesson);
+  // A «Словарь» with fewer words than the time asks for has only those to reach.
+  const toReach = Math.min(
+    session.minutes * WORDS_PER_MINUTE,
+    words.filter((w) => !w.known).length,
+  );
   const built = buildTask({
     words: skipPictures ? words : await withPictures(d, session.profileId, words),
     asked: wordsAsked(asked),
@@ -738,7 +743,7 @@ async function wordTask(turn: Turn, step: Step, only?: string): Promise<BuiltTas
     learned,
     spent,
     // The tasks left, one word each, do not reach the number of words.
-    pairs: seen.length + Math.max(1, ahead) < session.minutes * WORDS_PER_MINUTE,
+    pairs: seen.length + Math.max(1, ahead) < toReach,
     ...(only && { only }),
     ...(lesson && { lesson }),
   });
@@ -772,8 +777,10 @@ async function replyStepTask(turn: Turn): Promise<BuiltTask | null> {
   const ordered = await inOrder(d, session, all, lesson);
   const mix = { learned, spent, ...(lesson && { lesson }) };
   const fresh = unusedWords(ordered, seen, mix);
+  // With two mistakes in each word, the session goes on with them.
+  const onlySpent = ordered.every((w) => spent.has(w.id));
   const words = (fresh.length > 0 ? fresh : inTurn(ordered, seen, mix)).filter(
-    (w) => !replied.has(w.id) && !spent.has(w.id),
+    (w) => !replied.has(w.id) && (onlySpent || !spent.has(w.id)),
   );
   const task = await replyTask(
     env,
@@ -794,8 +801,8 @@ async function replyStepTask(turn: Turn): Promise<BuiltTask | null> {
 
 /**
  * «Переведите вслух» about a word of «Словарь»: the first one not used yet, else the one used longest
- * ago. A word marked «Знаю» gets none. Null when voice is off, no word is left or the session gives
- * no more voice.
+ * ago, one with two mistakes only when each word has them. A word marked «Знаю» gets none. Null when
+ * voice is off, no word is left or the session gives no more voice.
  */
 async function speakStepTask(turn: Turn): Promise<BuiltTask | null> {
   const { d, session, seen, learned, spent } = turn;
@@ -804,7 +811,7 @@ async function speakStepTask(turn: Turn): Promise<BuiltTask | null> {
   const all = (await dictionaryWords(d, session.profileId)).filter((w) => !w.known);
   const ordered = await inOrder(d, session, all, lesson, await keptForReplies(turn, all));
   const mix = { learned, spent, ...(lesson && { lesson }) };
-  const word = inTurn(ordered, seen, mix).find((w) => !spent.has(w.id));
+  const [word] = inTurn(ordered, seen, mix);
   if (!word) return null;
   if (!(await hasVoiceFor(turn, "judgeTranslation"))) {
     turn.voiceEnded = true;

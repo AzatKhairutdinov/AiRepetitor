@@ -2,11 +2,11 @@
 
 A «Тренажёр» session asked the same few words again and again: it took first the words it had met, so a Learner with hundreds of words saw only a handful of them ([task](https://127.0.0.1:19173/tasks/926dda22-85a8-4c2a-82fb-90c3906753ba)). Now a session asks about 1.5 different words for each of its minutes and repeats a word only after a mistake.
 
-**Words.** A task takes a word that the session has not used, in the order of the session: the last lesson, then due words, then new ones. One word in three is due or learned before (it has an answer of an earlier session), so such a word goes ahead when there are too few. The words of the last lesson come before this rule. «Найди пары» uses three words, and the session gives it when the tasks left, one word each, cannot reach the number of words. With no unused word left, the word used longest ago comes again. Words with a stored question wait for the turns of «Ответьте собеседнику».
+**Words.** A task takes a word that the session has not used, in the order of the session: the last lesson, then due words, then new ones. One word in three is due or learned before (it has an answer of an earlier session), so such a word goes ahead when there are too few. The words of the last lesson come before this rule. «Найди пары» uses three words, and the session gives it when the tasks left, one word each, cannot reach the number of words, or all the words of «Словарь» when they are fewer. With no unused word left, the word used longest ago comes again. Words with a stored question wait for the turns of «Ответьте собеседнику».
 
 **Rules.** While the session has words, one rule comes at most 2, 6 or 12 times in 10, 30 or 60 minutes, and no two tasks ask about the same sentence. A rule step with no such task gives a word. A session with no words repeats the rule tasks as before.
 
-**Mistakes.** A word or a rule with one mistake comes once more at the end, in the order of the mistakes, or before the end when nothing else is left. After a second mistake it waits for another session.
+**Mistakes.** A word or a rule with one mistake comes once more at the end, in the order of the mistakes, or before the end when nothing else is left. After a second mistake it waits for another session: it comes again only when the session has nothing else to give.
 
 The session keeps the used words and the used sentences in the stored task (`workout.task`), so the database does not change.
 

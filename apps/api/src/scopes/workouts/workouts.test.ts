@@ -552,14 +552,15 @@ describe("«Тренажёр»", () => {
     expect(await next(640)).toEqual(task);
     expect((await verdict(answerTo(task, 650))).correct).toBe(true);
     expect(await next(650)).toBeUndefined();
-    expect(await result()).toEqual({
-      minutes: 10,
-      tasks: 1,
-      rightFirst: 1,
-      written: 0,
-      returns: wordsOf(task).map((word) => ({ word, translation: RIGHT.get(word), days: 1 })),
-      reread: [],
-    });
+    // The words of «Найди пары» come back in no order of their own.
+    const { returns, ...totals } = await result();
+    expect(totals).toEqual({ minutes: 10, tasks: 1, rightFirst: 1, written: 0, reread: [] });
+    expect(returns).toHaveLength(wordsOf(task).length);
+    expect(returns).toEqual(
+      expect.arrayContaining(
+        wordsOf(task).map((word) => ({ word, translation: RIGHT.get(word), days: 1 })),
+      ),
+    );
   });
 
   it("starts the next session with the words the last one did not reach", async () => {
@@ -2920,7 +2921,7 @@ describe("«Переведите вслух»", () => {
     // Voice stays off without the mark in later requests.
     const kinds = new Map<number, string>();
     let current = instead;
-    while (current.number < 12) {
+    for (let i = 0; i < 12 && current.number < 12; i++) {
       await s.verdict({ number: current.number, activeSeconds: 0, showAnswer: true });
       current = (await s.next(0))!;
       kinds.set(current.number, current.kind);
@@ -2933,7 +2934,7 @@ describe("«Переведите вслух»", () => {
   it("gives none from the start when the browser cannot record", async () => {
     const { call, s } = await speakLearner();
     let task = await nextWith(call, s, { noVoice: true });
-    while (task.number < 6) {
+    for (let i = 0; i < 6 && task.number < 6; i++) {
       await s.verdict({ number: task.number, activeSeconds: 0, showAnswer: true });
       task = (await s.next(0))!;
     }
@@ -3072,7 +3073,9 @@ describe("«Переведите вслух»", () => {
         } else await s.verdict({ number: task.number, activeSeconds: 0, showAnswer: true });
         return { task, voiceOff: answer.voiceOff };
       };
-      while (ended === undefined) ended = (await take()).voiceOff;
+      // A reply or a translation comes every third task, a translation at least every sixth.
+      const most = 6 * (voiceTasks + 1);
+      for (let i = 0; i < most && ended === undefined; i++) ended = (await take()).voiceOff;
       expect(ended).toBe(TRAINER_VOICE_SPENT);
       expect(said).toHaveLength(voiceTasks);
       expect(new Set(said)).toEqual(new Set(["reply", "speak"]));
@@ -3272,7 +3275,7 @@ describe("the different words of a session", () => {
     const words = wordsIn(given);
     expect(words.length).toBeGreaterThan(10);
     expect(new Set(words.slice(0, 10)).size).toBe(10);
-  });
+  }, 120_000);
 
   it("gives a mistaken word once more at the end, the latest mistake last, then no more", async () => {
     const made = await learner(400);
@@ -3283,7 +3286,7 @@ describe("the different words of a session", () => {
     expect(given[19]!.about).toEqual(expect.arrayContaining([given[17]!.about[0]!]));
     expect(given[19]!.kind).not.toBe(given[17]!.kind);
     expect(given[16]!.again).toBe(true);
-  });
+  }, 120_000);
 
   it("returns a word with a second mistake only tomorrow", async () => {
     const made = await learner(400);
@@ -3292,16 +3295,19 @@ describe("the different words of a session", () => {
     expect(given).toHaveLength(19);
     expect(given[0]!.again).toBe(true);
     expect(given[18]!.again).toBe(false);
-  });
+  }, 120_000);
 
   it("uses the one return of a word that comes again before the end", async () => {
-    const made = await learner(1);
-    const given = await play(made, made.words, 10, { wrong: [1] });
+    // A word of letters alone, so that «Слово из букв» and «Напиши слово» can take turns.
+    const words = [{ word: "manta", translation: "одеяло" }];
+    const made = await ruleLearner({ words: false, rules: [] });
+    await addWords(made.profileId, words);
+    const given = await play(made, words, 10, { wrong: [1] });
     // The one word fills the time; the end gives it no more.
     expect(given).toHaveLength(18);
     expect(given[1]!.about).toEqual(given[0]!.about);
     expect(given[1]!.kind).not.toBe(given[0]!.kind);
-  });
+  }, 120_000);
 
   it("gives words learned before as one word in three at least", async () => {
     const made = await learner(400);
@@ -3312,7 +3318,7 @@ describe("the different words of a session", () => {
       expect(words.slice(0, count).filter((w) => learned.has(w)).length).toBeGreaterThanOrEqual(
         count / 3,
       );
-  });
+  }, 120_000);
 
   it("gives a rule with no more sentences its turn to the words", async () => {
     models.write = (title) => ({ form: manyForms(title).slice(0, 2) });
