@@ -122,8 +122,6 @@ async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
   };
 }
 
-type TextbookOutline = Pick<EditInput, "view" | "titles">;
-
 /** Everything the writer of an edit needs to know about the rules. */
 const editRules = (p: Playbook, language: string, prompt: StandardsPrompt) =>
   [
