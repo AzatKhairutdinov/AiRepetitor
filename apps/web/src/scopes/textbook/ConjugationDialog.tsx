@@ -1,4 +1,5 @@
 import { useProfilesGetDictionaryWordForms } from "@airepetitor/contract/react-query";
+import { useState } from "react";
 import { Link } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
@@ -22,7 +23,7 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import type { Entry } from "./dictionary.ts";
 
-/** The window «Спряжение»: the forms of one verb, by groups of tenses. */
+/** The window «Спряжение»: the forms of one verb, of the passed tenses or of all of them. */
 export function ConjugationDialog({
   profileId,
   word,
@@ -95,32 +96,57 @@ function Form({ of }: { of: VerbShownForm }) {
   return <span className={cn("font-bold", of.irregular && "text-changed")}>{of.form}</span>;
 }
 
-/** The cards of the tenses in their groups, and at the bottom the sources of the forms. */
+/**
+ * The switch «Пройденные» / «Все времена», the cards of the tenses, and at the bottom the sources of
+ * the forms. «Пройденные» has the tenses that «Учебник» teaches; «Все времена» has every tense, in
+ * its group.
+ */
 function Forms({ forms }: { forms: DictionaryWordForms }) {
+  const every = forms.groups.flatMap((group) => group.tenses);
+  const passed = every.filter((tense) => tense.passed);
+  const [chosen, setChosen] = useState<"passed" | "all">();
+  // Until the Learner chooses, «Все времена» opens only when no tense is passed.
+  const shown = chosen ?? (passed.length ? "passed" : "all");
   const red = [
     forms.gerund,
     forms.participle,
-    ...forms.groups.flatMap((group) => group.tenses.flatMap((tense) => tense.forms)),
+    ...(shown === "all" ? every : passed).flatMap((tense) => tense.forms),
   ].some((form) => form?.irregular);
   return (
     <div className="flex flex-col gap-5">
+      <div role="group" aria-label="Какие времена показать" className="flex gap-2">
+        {(["passed", "all"] as const).map((choice) => (
+          <Button
+            key={choice}
+            type="button"
+            size="sm"
+            variant={shown === choice ? "default" : "outline"}
+            aria-pressed={shown === choice}
+            onClick={() => setChosen(choice)}
+          >
+            {choice === "passed" ? "Пройденные" : "Все времена"}
+          </Button>
+        ))}
+      </div>
       {red && (
         <Text variant="small">
           <span className="font-bold text-changed">Красным</span> отмечено то, что не по правилу.
         </Text>
       )}
-      {forms.groups.map((group) => (
-        <section key={group.title}>
-          <Text as="h3" variant="muted" className="mb-2 font-semibold">
-            {group.title}
-          </Text>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {group.tenses.map((tense) => (
-              <TenseCard key={tense.name} tense={tense} />
-            ))}
-          </div>
-        </section>
-      ))}
+      {shown === "all" ? (
+        forms.groups.map((group) => (
+          <section key={group.title}>
+            <Text as="h3" variant="muted" className="mb-2 font-semibold">
+              {group.title}
+            </Text>
+            <Cards tenses={group.tenses} heading="h4" />
+          </section>
+        ))
+      ) : passed.length ? (
+        <Cards tenses={passed} heading="h3" />
+      ) : (
+        <Text variant="muted">В «Учебнике» пока нет времён.</Text>
+      )}
       <footer className="flex flex-col items-start gap-1">
         {forms.credits.map((credit) => (
           <Text key={credit} variant="caption" className="wrap-break-word">
@@ -138,11 +164,21 @@ function Forms({ forms }: { forms: DictionaryWordForms }) {
   );
 }
 
-function TenseCard({ tense }: { tense: VerbTense }) {
+function Cards({ tenses, heading }: { tenses: VerbTense[]; heading: "h3" | "h4" }) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {tenses.map((tense) => (
+        <TenseCard key={tense.name} tense={tense} heading={heading} />
+      ))}
+    </div>
+  );
+}
+
+function TenseCard({ tense, heading }: { tense: VerbTense; heading: "h3" | "h4" }) {
   return (
     <Card className="min-w-0 gap-2">
       <CardHeader>
-        <Text as="h4" variant="subheading">
+        <Text as={heading} variant="subheading">
           {tense.name}
         </Text>
         <CardDescription>{tense.use}</CardDescription>

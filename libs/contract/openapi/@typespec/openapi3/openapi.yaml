@@ -2603,6 +2603,7 @@ components:
         - verbForms
         - partsOfSpeech
         - verbMeaning
+        - ruleTenses
         - writeRuleTasks
         - reviewRuleTasks
         - writeSentences
@@ -4024,6 +4025,9 @@ components:
         use:
           type: string
           description: A short Russian line on when to use the tense.
+        passed:
+          type: boolean
+          description: "True when a rule of the Profile's «Учебник» teaches the tense: «Пройденные» shows it."
         forms:
           type: array
           items:

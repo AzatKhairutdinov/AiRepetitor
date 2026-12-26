@@ -29,6 +29,7 @@ const view = buildView({
       tableJson: null,
       viewJson: null,
       exceptions: null,
+      tenses: null,
       examples: JSON.stringify(example),
       position: 0,
     },
@@ -157,6 +158,7 @@ describe("checkEdit: the sheets", () => {
     viewJson: null,
     tableJson: null,
     exceptions: null,
+    tenses: null,
     examples: JSON.stringify(example),
     position,
     ...parts,
@@ -354,6 +356,7 @@ describe("checkEdit: a lesson made again", () => {
     viewJson: null,
     tableJson: null,
     exceptions: null,
+    tenses: null,
     examples: JSON.stringify(example),
     position,
   });

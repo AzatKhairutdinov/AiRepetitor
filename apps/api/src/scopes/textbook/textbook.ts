@@ -1116,8 +1116,15 @@ export async function applyEdit(
       ...(u.examples ? { examples: JSON.stringify(u.examples) } : {}),
       ...(u.exceptions ? { exceptions: JSON.stringify(u.exceptions) } : {}),
     };
+    // A changed explanation asks for its tenses again (ruleTenses.ts); new examples do not.
+    const explained = rewritten.has(u.entry) || u.rule || u.view || u.table || u.exceptions;
     if (Object.keys(set).length)
-      statements.push(d.update(textbookEntry).set(set).where(eq(textbookEntry.id, old.id)));
+      statements.push(
+        d
+          .update(textbookEntry)
+          .set(explained ? { ...set, tenses: null } : set)
+          .where(eq(textbookEntry.id, old.id)),
+      );
     statements.push(source(old.id));
     touch(old.title);
   }
