@@ -1,5 +1,7 @@
 # GPT-6.2 Sol writes «Конспект» and the lesson words in one request
 
+> Since [0047](0047-a-fix-answers-only-the-named-items.md) the writer and its fixes use the Responses API, and a fix also changes the answer shape. Code removes an example that stands only in a recording before the Code Checks, not at the fix limit. The rest of this record still holds.
+
 This is the second step of the move to GPT-6.2 Sol ([0042](0042-the-lesson-moves-to-gpt-6-sol.md), [request](https://127.0.0.1:19173/tasks/160ead84-98d6-425e-82a9-07ff8cd00b6d)). DeepSeek wrote «Конспект», Qwen reviewed it, and a second call collected the lesson words. Now the lesson model does the writing in one call.
 
 **One answer.** It holds the Digest, the lesson words and the flag `noLanguage`. Its shape is `DigestAnswer` in TypeSpec. The word rules stand in the system message of the writer.

@@ -15,6 +15,7 @@ DEEPINFRA_API_KEY=
 # and changes «Учебник». Without it a lesson stops at the check of the files with «Репетитор сейчас
 # недоступен».
 OPENAI_API_KEY=
+# A provider set here must serve `/responses`: «Конспект» is written through it.
 # LESSON_BASE_URL=https://api.openai.com/v1
 # LESSON_MODEL=gpt-6.2-sol
 # Keys of the Methodologist eval for the Jev and Clef 2 variants (empty means not set)
