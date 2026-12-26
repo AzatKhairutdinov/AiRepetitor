@@ -15,13 +15,14 @@ import type {
 import { material, materialDigest, profile, textbookEdit } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { languageName } from "../profiles/index.ts";
-import { lessonModel } from "../../shared/models/roles.ts";
+import { writerModel } from "../../shared/models/roles.ts";
 import { type Playbook, loadPlaybook, standardsFor } from "../playbook/index.ts";
 import {
   type TextbookView,
   applyEdit,
   buildView,
   checkEdit,
+  editFixShape,
   editRequest,
   editShape,
   faultedEdit,
@@ -42,6 +43,7 @@ import { digestWords } from "./lessonWords.ts";
 import { asBlock, cleanSheets, shortExplanation, wholeSheets } from "./sheet.ts";
 import { type TrimInput, trimEdit } from "./trim.ts";
 import {
+  type ShapedFollowUp,
   askStructured,
   asksForViews,
   fill,
@@ -143,14 +145,29 @@ const extraMessage = (input: EditInput, extra: readonly string[]) =>
 const givenEntries = ({ view, digest, materialId }: EditInput) =>
   fullEntries(view, digest, materialId);
 
+/** An edit with each list empty. */
+const NO_OPERATIONS: TextbookEdit = {
+  createTopics: [],
+  createEntries: [],
+  updateEntries: [],
+  upsertAngles: [],
+  removeAngles: [],
+  links: [],
+};
+
 /**
  * Asks the lesson model for the edit; its sheets are cleaned. The first messages of every request
- * of one edit are the same, and a later request only adds `followUps` after them.
+ * of one edit are the same, and a later request only adds `followUps` after them. A fix answers
+ * in a shape of its own, so a list that its shape does not hold is empty.
  */
-async function askEdit(env: Env, input: EditInput, ...followUps: (string | undefined)[]) {
+async function askEdit(
+  env: Env,
+  input: EditInput,
+  ...followUps: (string | ShapedFollowUp<Partial<TextbookEdit>> | undefined)[]
+) {
   const answer = await askStructured(
     env,
-    lessonModel(env),
+    writerModel(env),
     input.materialId,
     "textbookEdit",
     editShape,
@@ -160,7 +177,7 @@ async function askEdit(env: Env, input: EditInput, ...followUps: (string | undef
     ...followUps,
   );
   return cleanSheets(
-    answer,
+    { ...NO_OPERATIONS, ...answer },
     asksForViews(input.playbook.checks),
     input.view,
     rewrittenEntries(input.view, input.materialId, input.redo),
@@ -204,15 +221,13 @@ export async function fixEdit(
   const faulted = faultedOperations(edit, violations);
   const taken = keptRefs(edit, faulted);
   try {
-    const fix = await askEdit(
-      env,
-      input,
-      extraMessage(input, extraEntries),
-      fixMessage(input, "textbook-fix.md", violationTexts(violations), [
+    const fix = await askEdit(env, input, extraMessage(input, extraEntries), {
+      content: fixMessage(input, "textbook-fix.md", violationTexts(violations), [
         `Операции с ошибками:\n\n${JSON.stringify(faultedEdit(edit, faulted), null, 2)}`,
         taken.length ? `Новые ref остальной правки уже заняты: ${taken.join(", ")}.` : "",
       ]),
-    );
+      shape: editFixShape(input.view, edit, violations),
+    });
     return { type: "DRAFTED", edit: withFixedOperations(edit, fix, violations) };
   } catch (error) {
     console.error("The lesson model could not fix the Textbook edit", materialId, error);

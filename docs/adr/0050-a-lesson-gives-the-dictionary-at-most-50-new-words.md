@@ -4,6 +4,8 @@ A lesson gave «Словарь» every verb and many more words, more than a Lea
 
 **One list.** The writer answers one list of lesson words, the most important first, and no «Слова» list. Code removes what breaks a rule, drops the known words and doubles, and keeps the first 50. It does not fill a short list up. «Слова» is built from the kept words: the article and the word, without the preposition.
 
+**A fix of a word** ([0048](0048-a-fix-answers-only-the-named-items.md)). A check names a word or a topic of «Слова». The fix answers that item, and code writes it into the lesson word too, because «Слова» is built from the lesson words. A note that is too long is removed from both.
+
 **The word rules** (`content/tutor/words.md`) set the order: the words of the teacher, the lesson files and the homework; useful verbs; topic words and ready phrases; words that the Learner asked about or said wrongly. They leave out small talk, rare words, a second word for one thing and more. This replaces the rule of [0033](0033-a-word-step-takes-the-words-of-a-lesson.md) to take all verbs of the lesson.
 
 **A new word and a known word.** A word of «Словарь» is new to a lesson only when the lesson gave it and no lesson uploaded before it has it. All other words of «Словарь» are known. A known word takes no place among the 50 and keeps its translation. The writer reads the known words and only names those the lesson uses. The lesson is marked on such a word only when a lesson uploaded before it has the word.

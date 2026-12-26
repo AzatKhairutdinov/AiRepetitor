@@ -209,7 +209,7 @@ export const listedKeys = (digest: Digest, language: LanguageCode) =>
 export const holdsKey = (keys: ReadonlySet<string>, key: string, preposition?: string | null) =>
   keys.has(key) || (!!preposition && keys.has(`${key} ${folded(preposition)}`));
 
-// --- The words of other lessons (ADR 0048) --------------------------------------------------------
+// --- The words of other lessons (ADR 0050) --------------------------------------------------------
 
 /** The reads of what a lesson finds in the Dictionary, for one D1 batch: its upload, then links. */
 export function linkStatements(d: DrizzleD1Database, materialId: string) {

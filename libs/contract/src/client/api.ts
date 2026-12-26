@@ -1468,7 +1468,8 @@ export const getTrainerHearTaskUrl = (profileId: string,
 
 /**
  * Turns a recording of the current task, «Переведите вслух» or «Ответьте собеседнику», into text,
- * and keeps the text with the task for its check. The recording is not stored.
+ * and keeps the text with the task for its check. The recording is not stored. The session takes it
+ * only for a task that offers a recording, and never refuses it for money.
  */
 export const trainerHearTask = async (profileId: string,
     workoutId: string,

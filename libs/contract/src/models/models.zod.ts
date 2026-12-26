@@ -87,7 +87,7 @@ export const DigestAnswer = zod.object({
 }).describe('A word of a lesson for «Словарь», as the model writes it (content/tutor/words.md).')).describe('The new words of the lesson, the most important first.'),
   "knownWords": zod.array(zod.string().describe('TargetText: text in the target language')).describe('The words of «Словарь» that the lesson uses. The model writes no entry for them.'),
   "noLanguage": zod.boolean().describe('The Source texts hold nothing in the studied language and nothing about it.')
-}).describe('The answer of the lesson model that writes «Конспект»: the Digest without «Слова», the words of\nthe lesson and the language flag. Code builds «Слова» from the words that go into «Словарь»\n(ADR 0048).')
+}).describe('The answer of the lesson model that writes «Конспект»: the Digest without «Слова», the words of\nthe lesson and the language flag. Code builds «Слова» from the words that go into «Словарь»\n(ADR 0050).')
 
 export type DigestAnswer = zod.input<typeof DigestAnswer>;
 export type DigestAnswerOutput = zod.output<typeof DigestAnswer>;
