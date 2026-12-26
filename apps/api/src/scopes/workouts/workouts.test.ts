@@ -3249,9 +3249,7 @@ describe("the different words of a session", () => {
       const words = wordsIn(given);
       expect(new Set(words).size).toBeGreaterThanOrEqual(target);
       // A mistake in «Переведите вслух» brings no word back.
-      const mistaken = new Set(
-        wordsIn(given.filter((t) => !t.correct && t.kind !== "speak")),
-      );
+      const mistaken = new Set(wordsIn(given.filter((t) => !t.correct && t.kind !== "speak")));
       for (const word of new Set(words)) {
         const times = words.filter((w) => w === word).length;
         expect(times).toBe(mistaken.has(word) ? 2 : 1);

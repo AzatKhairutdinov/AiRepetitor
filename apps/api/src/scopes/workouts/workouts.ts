@@ -589,10 +589,7 @@ async function withPictures(
  * The words with a stored question that the session has not used, as many as it has reply turns
  * ahead: the other tasks take them after the words like them.
  */
-async function keptForReplies(
-  { env, d, session, seen, ahead }: Turn,
-  words: readonly Word[],
-) {
+async function keptForReplies({ env, d, session, seen, ahead }: Turn, words: readonly Word[]) {
   const used = new Set(seen);
   const left = words.filter((w) => !w.known && !used.has(w.id));
   const ids = await wordsWithQuestion(env, d, session.profileId, left, session.language);
