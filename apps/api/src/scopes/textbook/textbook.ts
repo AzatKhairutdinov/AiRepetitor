@@ -23,6 +23,7 @@ import {
 } from "../../../../../libs/contract/src/server/api.zod.ts";
 import {
   material,
+  materialDigest,
   profile,
   textbookAngle,
   textbookEdit,
@@ -52,9 +53,11 @@ import {
   chosenTopic,
   dictionaryStatements,
   forgetWordStatements,
+  linkStatements,
   listedKeys,
   redoWordStatements,
 } from "./dictionary.ts";
+import { lessonChange } from "./lessonWords.ts";
 import { sheetViolations, wholeSheets } from "./sheet.ts";
 import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
 import {
@@ -1083,8 +1086,8 @@ export function textPieces(edit: TextbookEdit): { path: string; own: unknown }[]
 /**
  * Applies a checked edit in one D1 batch and returns the titles of the Entries it touched, in
  * order. A new or updated Entry remembers this Material as a source of its rule; an Angle carries its
- * own Material, and this Material's earlier Angle of the Entry is replaced. The words of the lesson
- * go into the Dictionary in the same batch. With `redo` the edit takes the place of all this lesson
+ * own Material, and this Material's earlier Angle of the Entry is replaced. The new words of the
+ * lesson go into the Dictionary and «Слова» of its «Конспект» in the same batch. With `redo` the edit takes the place of all this lesson
  * gave: its words change, its Angles go, an Entry whose rule it gave is written anew, a dropped Entry
  * loses its source mark, and then an Entry with no other lesson and a Topic with no Entry go.
  */
@@ -1102,6 +1105,8 @@ export async function applyEdit(
     digest: Digest;
     /** The words of the lesson, with their rules applied (lessonWords.ts). */
     words: readonly LessonWord[];
+    /** The known words that the writer named (`lessonChange`). */
+    named: readonly string[];
     /** Changes of the caller that go in the same batch: what a redo replaces with this edit. */
     alongside?: readonly BatchItem<"sqlite">[];
     /** Set when the lesson is made again (`redoWordStatements`). */
@@ -1110,20 +1115,31 @@ export async function applyEdit(
 ): Promise<string[]> {
   const d = drizzle(env.DB);
   // A Workflow repeats a step whose result it did not record; the batch may have gone through.
-  const [[done], dictionaryTopics, dictionaryWords] = await d.batch([
+  const [[done], dictionaryTopics, dictionaryWords, ...links] = await d.batch([
     d
       .select({ applyKey: textbookEdit.applyKey, touched: textbookEdit.touched })
       .from(textbookEdit)
       .where(eq(textbookEdit.materialId, ctx.materialId)),
     ...dictionaryStatements(d, ctx.profileId),
+    ...linkStatements(d, ctx.materialId),
   ]);
   if (done?.applyKey === ctx.applyKey) return JSON.parse(done.touched) as string[];
   const dictionary = { topics: dictionaryTopics, words: dictionaryWords };
+  const lesson = lessonChange(d, {
+    rows: dictionary,
+    links,
+    materialId: ctx.materialId,
+    language: ctx.languageCode,
+    digest: ctx.digest,
+    words: ctx.words,
+    named: ctx.named,
+  });
   const redone =
     ctx.redo &&
     (await redoWordStatements(d, dictionary, {
       materialId: ctx.materialId,
-      words: ctx.words,
+      words: lesson.words,
+      used: lesson.used,
       forgetHelp: ctx.redo.forgetHelp,
     }));
 
@@ -1271,7 +1287,7 @@ export async function applyEdit(
     playbookEdition: ctx.edition,
     applyKey: ctx.applyKey,
     touched: JSON.stringify(touched),
-    digest: JSON.stringify(ctx.digest),
+    digest: JSON.stringify(lesson.digest),
     appliedAt: new Date(),
   };
   await d.batch([
@@ -1280,6 +1296,11 @@ export async function applyEdit(
       .values({ materialId: ctx.materialId, ...row })
       .onConflictDoUpdate({ target: textbookEdit.materialId, set: row }),
     ...(ctx.alongside ?? []),
+    // After `alongside`, which puts the new «Конспект» of a redo in place.
+    d
+      .update(materialDigest)
+      .set({ digest: JSON.stringify(lesson.digest) })
+      .where(eq(materialDigest.materialId, ctx.materialId)),
     ...statements,
     // After the inserts: a Topic that got a new Entry stays.
     ...(ctx.redo ? emptyTextbookStatements(d, ctx.profileId) : []),
@@ -1287,17 +1308,18 @@ export async function applyEdit(
     ...addWordStatements(
       d,
       dictionary,
-      ctx.words.map((w) => ({
+      lesson.words.map((w) => ({
         ...w,
         topic: chosenTopic(w.topic),
         materialIds: [ctx.materialId],
       })),
       {
         profileId: ctx.profileId,
-        listed: listedKeys(ctx.digest, ctx.languageCode),
+        listed: listedKeys(lesson.digest, ctx.languageCode),
         replaced: redone?.replaced,
       },
     ),
+    ...lesson.links,
   ]);
   return touched;
 }

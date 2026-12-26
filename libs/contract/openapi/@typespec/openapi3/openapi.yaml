@@ -1985,8 +1985,8 @@ components:
         - about
         - map
         - blocks
-        - words
         - lessonWords
+        - knownWords
         - noLanguage
       properties:
         about:
@@ -2001,11 +2001,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DigestBlock'
-        words:
-          type: array
-          items:
-            $ref: '#/components/schemas/DigestWord'
-          description: «Слова».
         keyPhrases:
           type: array
           items:
@@ -2017,12 +2012,19 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LessonWordAnswer'
+          description: The new words of the lesson, the most important first.
+        knownWords:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+          description: The words of «Словарь» that the lesson uses. The model writes no entry for them.
         noLanguage:
           type: boolean
           description: The Source texts hold nothing in the studied language and nothing about it.
       description: |-
-        The answer of the lesson model that writes «Конспект»: the Digest, the words of the lesson for
-        «Словарь» and the language flag.
+        The answer of the lesson model that writes «Конспект»: the Digest without «Слова», the words of
+        the lesson and the language flag. Code builds «Слова» from the words that go into «Словарь»
+        (ADR 0059).
     DigestBlock:
       type: object
       required:
@@ -2359,6 +2361,13 @@ components:
           allOf:
             - $ref: '#/components/schemas/TargetText'
           description: The form of the word that stands in the example.
+        note:
+          type: string
+          description: The short note of the word in «Слова» of «Конспект», in Russian.
+        group:
+          allOf:
+            - $ref: '#/components/schemas/DigestWordGroup'
+          description: The heading of the word in «Слова» of «Конспект».
       description: A word of a lesson for «Словарь», as the model writes it (content/tutor/words.md).
     LettersTask:
       type: object

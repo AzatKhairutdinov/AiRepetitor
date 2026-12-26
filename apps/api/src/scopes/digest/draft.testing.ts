@@ -2,9 +2,9 @@
 // the narrow fix (ADR 0048). No real lesson stands here.
 import type {
   DigestBlock,
-  DigestWord,
   LessonWordAnswer,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { wordList } from "./digest.ts";
 
 const cell = (text: string) => ({ segments: [{ text, changed: false }] });
 
@@ -119,13 +119,7 @@ const NOUNS: [string, string][] = [
   ["el cubo", "ведро"],
 ];
 
-const words: DigestWord[] = NOUNS.map(([word, translation], i) => ({
-  word,
-  translation,
-  group: { verb: false, topic: i < 20 ? "Вещи в доме" : "Дом и уборка" },
-}));
-
-const lessonWords: LessonWordAnswer[] = NOUNS.slice(0, 20).map(([word, translation]) => {
+const lessonWords: LessonWordAnswer[] = NOUNS.map(([word, translation], i) => {
   const [article, noun] = word.split(" ");
   return {
     topic: "Дом и быт",
@@ -135,6 +129,7 @@ const lessonWords: LessonWordAnswer[] = NOUNS.slice(0, 20).map(([word, translati
     example: `Aquí está ${word} de Ana.`,
     partOfSpeech: "noun",
     used: noun!,
+    group: { verb: false, topic: i < 20 ? "Вещи в доме" : "Дом и уборка" },
   };
 });
 
@@ -143,12 +138,18 @@ export const soundDraft = {
   about: "Глаголы в настоящем времени и вещи в доме.",
   map: blocks.map((b) => ({ title: b.title, blockId: b.id })),
   blocks,
-  words,
+  words: wordList(lessonWords),
   keyPhrases: [],
   lessonWords,
 };
 
 const LONG_TOPIC = "Все вещи которые стоят в нашей спальне";
+
+const faultyWords: LessonWordAnswer[] = lessonWords.map((w, i) => ({
+  ...w,
+  ...(i === 0 && { translation: "данный стол" }),
+  ...(i < 20 && { group: { verb: false, topic: LONG_TOPIC } }),
+}));
 
 /**
  * The faults: a branch of the map and a word with a forbidden word, a sentence too long in the block
@@ -170,11 +171,8 @@ export const faultyDraft: typeof soundDraft = {
         }
       : b,
   ),
-  words: words.map((w, i) => ({
-    ...w,
-    ...(i === 0 && { translation: "данный стол" }),
-    ...(i < 20 && { group: { verb: false, topic: LONG_TOPIC } }),
-  })),
+  words: wordList(faultyWords),
+  lessonWords: faultyWords,
 };
 
 /** The answer of a narrow fix that repairs every fault. */

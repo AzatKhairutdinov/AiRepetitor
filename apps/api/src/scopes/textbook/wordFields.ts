@@ -369,5 +369,7 @@ export function cleanLessonWord(
     ...(item.partOfSpeech ? { partOfSpeech: item.partOfSpeech } : {}),
     ...(example && !isHeardOnly(example) && showsWord(item, example, language) ? { example } : {}),
     ...(form === undefined ? {} : { form }),
+    ...(optional(item.note) ? { note: optional(item.note) } : {}),
+    ...(item.group ? { group: item.group } : {}),
   };
 }

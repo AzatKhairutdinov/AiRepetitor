@@ -61,6 +61,8 @@ import {
   checkEditStep,
   collectWords,
   fixEdit,
+  keptWords,
+  knownWords,
   saveWords,
   trimEditStep,
   writeEdit,
@@ -272,14 +274,19 @@ export async function runProcessing(
       prefix: `${key}-digest-`,
       input: { forced },
       actions: {
-        writeDraft: { step: () => writeDraft(env, materialId) },
+        writeDraft: {
+          step: async () => writeDraft(env, materialId, await knownWords(env, materialId)),
+        },
         runCodeChecks: { step: (c) => checkDraft(env, materialId, draft(c)) },
         fixByChecks: {
-          step: (c) => fixDraft(env, materialId, draft(c)),
+          step: async (c) => fixDraft(env, materialId, draft(c), await knownWords(env, materialId)),
         },
         writeRetelling: { step: () => writeRetelling(env, materialId) },
         saveDigest: {
-          step: (c) => saveDigest(env, materialId, draft(c), ctx(c).retelling),
+          step: async (c) => {
+            const words = await keptWords(env, materialId, draft(c));
+            return saveDigest(env, materialId, draft(c), words, ctx(c).retelling);
+          },
         },
       },
       ...(redo
@@ -303,6 +310,7 @@ export async function runProcessing(
   const editMaterialTextbook = async (
     key: string,
     words: MaterialProcessingContext["words"],
+    named: MaterialProcessingContext["namedWords"],
     redo: boolean,
   ) => {
     // Step names repeat when the same Material is processed again; this id does not.
@@ -339,6 +347,7 @@ export async function runProcessing(
               ctx(c).skipped,
               runId,
               words,
+              named,
               forgetHelpStatements,
             ),
         },
@@ -492,7 +501,8 @@ export async function runProcessing(
             if (done.snapshot.value === "failed") return { type: "MODEL_FAILED" };
             if (done.snapshot.value === "noLanguage") return { type: "NO_LANGUAGE" };
             const { retelling, draft } = done.snapshot.context as MaterialDigestContext;
-            return { type: "DIGEST_DONE", retelling, words: draft?.lessonWords };
+            const [words, named] = [draft?.lessonWords, draft?.knownWords];
+            return { type: "DIGEST_DONE", retelling, words, named };
           },
         },
         // The Material stays «обрабатывается» meanwhile, so «Повторить» cannot come and there is
@@ -522,7 +532,8 @@ export async function runProcessing(
             // Shown by the word step already, unless that one broke before it could.
             else await step.do(`${key}-digest-shown`, showDigest);
             await waitForTextbookTurn(key);
-            const done = await editMaterialTextbook(key, mp(c).words, redo !== null);
+            const { words, namedWords } = mp(c);
+            const done = await editMaterialTextbook(key, words, namedWords, redo !== null);
             return { type: "TEXTBOOK_DONE", applied: done.snapshot.value === "saved" };
           },
         },
@@ -530,7 +541,8 @@ export async function runProcessing(
         saveWords: {
           flow: async (c, key) => {
             await waitForTextbookTurn(key);
-            await step.do(`${key}-save`, () => saveWords(env, materialId, mp(c).words ?? []));
+            const { words, namedWords } = mp(c);
+            await step.do(`${key}-save`, () => saveWords(env, materialId, words ?? [], namedWords));
             return { type: "WORDS_SAVED" };
           },
         },
