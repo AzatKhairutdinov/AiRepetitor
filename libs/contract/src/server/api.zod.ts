@@ -379,6 +379,13 @@ export const ProfilesGetDictionaryWordFormsResponse = zod.object({
   "form": zod.string().describe('TargetText: text in the target language'),
   "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
 }).optional().describe('A form of a verb as the window shows it.'),
+  "head": zod.array(zod.object({
+  "label": zod.string().optional().describe('TargetText: text in the target language'),
+  "form": zod.object({
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
+}).describe('A form of a verb as the window shows it.')
+}).describe('A form above the tables of a French or German verb, e.g. «Partizip II: gesprochen».')).optional().describe('The forms above the tables of a French or German verb.'),
   "groups": zod.array(zod.object({
   "title": zod.string().describe('In Russian, e.g. «Будущее и условие».'),
   "tenses": zod.array(zod.object({
@@ -399,7 +406,7 @@ export const ProfilesGetDictionaryWordFormsResponse = zod.object({
   "translation": zod.string().describe('The sentence in Russian.')
 }).describe('A checked sentence with a form of a tense, cut around the form so that the window marks it.').optional().describe('Only on a passed tense that has a checked example.')
 }).describe('One card of the window: a tense and its forms.'))
-})).describe('The tables by person of a Spanish verb; none for an English one.'),
+})).describe('The tables by person; none for an English verb.'),
   "row": zod.array(zod.object({
   "form": zod.string().describe('TargetText: text in the target language'),
   "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
@@ -1258,7 +1265,7 @@ export const TeamListVerbsResponse = zod.object({
   "items": zod.array(zod.object({
   "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.'),
   "verb": zod.string().describe('The infinitive, as «Словарь» holds it.'),
-  "missing": zod.string().describe('What is missing, in Russian: forms, or why there is no table at all.'),
+  "missing": zod.string().describe('What is missing, in Russian: forms, the forms that the sources differ on, or why there is no\ntable at all.'),
   "triedAt": zod.iso.datetime({"offset":true}).describe('When the app tried to prepare the table last.')
 }).describe('A verb of «Словарь» with no full table of its forms.'))
 })

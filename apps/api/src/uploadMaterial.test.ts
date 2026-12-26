@@ -8,6 +8,8 @@ import { setImmediate } from "node:timers";
 import { MATERIAL_PROCESSING_VERSION } from "@airepetitor/flows";
 import {
   type EnglishEntry,
+  type RowsEntry,
+  SIMPLE_ROWS,
   type SourceEntry,
   VERB_CREDITS,
   VERB_ROWS,
@@ -6857,6 +6859,81 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
         "Past Simple",
       ]);
     });
+  });
+
+  describe("a French verb", () => {
+    /** Writes the group file of «chanter», each form made of its row and number. */
+    async function writeChanter(fields: Partial<RowsEntry> = {}, builtAt = 1) {
+      const entry: RowsEntry = {
+        meanings: [],
+        source: "wiktionary",
+        forms: Object.fromEntries(
+          Object.entries(SIMPLE_ROWS.fr).map(([row, cells]) => [
+            row,
+            Array.from({ length: cells }, (_, i) => `chant-${row}-${i}`),
+          ]),
+        ),
+        aux: ["avoir"],
+        ...fields,
+      };
+      await bindings.FILES.put(
+        verbGroupKey("fr", verbGroup("chanter")),
+        JSON.stringify({ chanter: [entry] }),
+      );
+      await bindings.FILES.put(verbBuiltKey("fr"), String(builtAt));
+    }
+
+    it("has no button while the sources differ on a form, and the Team sees the cell", async () => {
+      await writeChanter({
+        differs: [{ row: "present", index: 4, forms: ["chantez", "chantès"] }],
+      });
+      const team = await signUp({ team: true });
+      const profileId = await profileOf(team, "fr");
+      models.queued.digest = [lessonWords(verb("chanter", "петь"))];
+      await upload(team, profileId, ["one.txt"]);
+      await work();
+      models.reset();
+
+      await build();
+
+      const missing = "источники расходятся: Présent (vous): «chantez» и «chantès»";
+      expect(await states()).toEqual([["chanter", "", "missing", missing]]);
+      expect((await wordsOf(team, profileId)).get("chanter")).not.toHaveProperty("hasForms");
+      const { items } = await team.json<TeamVerbList>("/team/verbs");
+      expect(items).toEqual([
+        { language: "fr", verb: "chanter", missing, triedAt: expect.any(String) },
+      ]);
+
+      // The files of a build with the correction, and the next start of the app.
+      await writeChanter({}, Date.now());
+      env.APP_STARTED_AT = String(Math.floor(Date.now() / 1000) + 60);
+      await build();
+
+      expect((await wordsOf(team, profileId)).get("chanter")).toMatchObject({ hasForms: true });
+      expect(await team.json<TeamVerbList>("/team/verbs")).toEqual({ items: [] });
+    });
+  });
+
+  it.each([
+    ["it", "correre"],
+    ["pt", "correr"],
+    ["tr", "koşmak"],
+    ["ja", "走る"],
+    ["ko", "달리다"],
+    ["zh", "跑"],
+  ])("gives a verb of «%s» no table and no button", async (language, word) => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner, language);
+    models.queued.digest = [lessonWords(verb(word, "идти"))];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+    models.reset();
+
+    expect(await hasVerbsWithoutTable(env)).toBe(false);
+    await build();
+
+    expect(await states()).toEqual([]);
+    expect((await wordsOf(learner, profileId)).get(word)).not.toHaveProperty("hasForms");
   });
 
   it("gives the credits and licences of the sources once they are loaded", async () => {

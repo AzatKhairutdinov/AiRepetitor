@@ -1,7 +1,13 @@
-// What differs between the languages with verb tables (ADR 0046, 0051): how the job reads the stored
-// forms, what «Словарь» shows and what the examples of the cards need. Another language gets no
-// table.
-import { type Cell, type EnglishGroup, NO_FORM, type VerbGroup } from "@airepetitor/formats/verbs";
+// What differs between the languages with verb tables (ADR 0046, 0051, 0052): how the job reads the
+// stored forms, what «Словарь» shows and what the examples of the cards need. Another language gets
+// no table.
+import {
+  type Cell,
+  type EnglishGroup,
+  NO_FORM,
+  type RowsGroup,
+  type VerbGroup,
+} from "@airepetitor/formats/verbs";
 import type { DictionaryWord } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import {
   CARDS,
@@ -11,6 +17,8 @@ import {
   markFrom,
   principalParts,
 } from "./englishTable.ts";
+import { wholeWord } from "../../shared/wholeWord.ts";
+import { PERSON_RULES, type PersonCode, personSets, plainVerb } from "./personTable.ts";
 import {
   TABLE_ROWS,
   type TableRow,
@@ -30,6 +38,8 @@ export interface VerbSet {
   table: Forms;
   /** The names of the forms that are not known; empty for a full table. */
   missing: string;
+  /** The forms that the two sources differ on, with both; none or empty when they agree. */
+  differs?: string;
 }
 
 interface VerbLanguage {
@@ -45,11 +55,21 @@ interface VerbLanguage {
   formsText: (table: Forms, row: string) => string;
   /** Where the part that the window marks starts in a form of a card. */
   markFrom: (row: string, form: string) => number;
+  /** Where a sentence has this form of a tense: the place and the part to mark. */
+  find: (sentence: string, form: string, row: string) => Match | null;
   /** What «Словарь» shows for a verb with this table. */
   inDictionary: (
     verb: string,
     table: Forms,
   ) => Pick<DictionaryWord, "form" | "regularForm" | "principalParts">;
+}
+
+/** A part of a sentence: where it starts and its text, as a match of a regular expression. */
+interface Match {
+  index: number;
+  0: string;
+  /** The whole form, when the sentence splits it and the part is one word of it. */
+  whole?: string;
 }
 
 const exists = (form: Cell): form is string => form !== null && form !== NO_FORM;
@@ -71,6 +91,7 @@ const spanish: VerbLanguage = {
     );
   },
   markFrom: () => 0,
+  find: wholeWord,
   inDictionary: (verb, table) => {
     const yo = firstPersonForm(verb, table as VerbTable);
     return yo ? { form: yo.form, ...(yo.irregular ? {} : { regularForm: true }) } : {};
@@ -84,14 +105,56 @@ const english: VerbLanguage = {
   exampleOnEachCard: true,
   formsText: (table, row) => table[row]!.filter(exists).join(", "),
   markFrom,
+  find: wholeWord,
   inDictionary: (verb, table) => {
     const parts = principalParts(verb, table as EnglishTable);
     return parts ? { principalParts: parts } : {};
   },
 };
 
-/** The languages with prepared sources of verb forms. */
-export const VERB_LANGUAGES = { es: spanish, en: english };
+/**
+ * A German sentence splits «habe gekauft» and «stehe auf»: each word of the form must be there, and
+ * the window marks the longest one, the verb itself.
+ */
+function germanForm(sentence: string, form: string): Match | null {
+  const whole = wholeWord(sentence, form);
+  if (whole) return whole;
+  const words = form.split(" ").map((word) => ({ word, match: wholeWord(sentence, word) }));
+  if (words.some(({ match }) => !match)) return null;
+  const { match } = words.toSorted((a, b) => b.word.length - a.word.length)[0]!;
+  return { index: match!.index, 0: match![0], whole: form };
+}
+
+/** A language with a table by person, as Spanish. */
+const byPerson = (language: PersonCode): VerbLanguage => {
+  const { tenses, persons, imperative } = PERSON_RULES[language];
+  return {
+    sourceWord: (verb) => plainVerb(language, verb),
+    sets: (verb, group) => personSets(language, verb, group as RowsGroup),
+    cards: Object.fromEntries(tenses.map(([row, name]) => [row, name])),
+    exampleOnEachCard: false,
+    formsText: (table, row) => {
+      const cells = row === "imperative" ? imperative : persons;
+      return table[row]!.flatMap((form, i) => (exists(form) ? [`${cells[i]}: ${form}`] : [])).join(
+        ", ",
+      );
+    },
+    markFrom: () => 0,
+    find: language === "de" ? germanForm : wholeWord,
+    inDictionary: () => ({}),
+  };
+};
+
+/**
+ * The languages with prepared sources of verb forms. Italian, Portuguese, Turkish, Japanese, Korean
+ * and Chinese have no window, and Serbian is its own task (ADR 0052).
+ */
+export const VERB_LANGUAGES = {
+  es: spanish,
+  en: english,
+  fr: byPerson("fr"),
+  de: byPerson("de"),
+};
 
 export type VerbLanguageCode = keyof typeof VERB_LANGUAGES;
 

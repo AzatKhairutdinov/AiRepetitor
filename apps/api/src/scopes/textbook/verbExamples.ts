@@ -1,5 +1,5 @@
-// One example sentence for a tense card of the window «Спряжение» (ADR 0050, 0051): in Spanish for
-// each passed tense, in English for each card. A job
+// One example sentence for a tense card of the window «Спряжение» (ADR 0050, 0051, 0052): in Spanish,
+// French and German for each passed tense, in English for each card. A job
 // (orchestration/workflow.ts) writes the missing ones: the Tutor writes the sentence and its
 // translation, code finds the form of the table in it, and the Methodologist checks both. Only a
 // checked one is saved, on the record of the table, so all Learners share it. No model writes a form
@@ -15,7 +15,6 @@ import { verbForm } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { methodologistModel, tutorModel } from "../../shared/models/roles.ts";
 import { plainRussianViolations, structured } from "../../shared/structured.ts";
-import { wholeWord } from "../../shared/wholeWord.ts";
 import { METHODOLOGIST_MAX_TOKENS, ask, askStructured, fill } from "../digest/index.ts";
 import { type Playbook, currentEdition, loadPlaybook, standardsFor } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
@@ -44,12 +43,12 @@ const TRANSLATION_LENGTH = 300;
 const formsOf = (table: Forms, row: string) =>
   table[row]!.filter((form): form is string => form !== null && form !== NO_FORM);
 
-/** Where the sentence has a form of the tense as a whole word. */
-function foundForm(table: Forms, row: string, sentence: string) {
+/** Where the sentence has a form of the tense. */
+function foundForm(language: VerbLanguageCode, table: Forms, row: string, sentence: string) {
   // The longest first: «me voy» before «voy».
   return formsOf(table, row)
     .toSorted((a, b) => b.length - a.length)
-    .map((form) => wholeWord(sentence, form))
+    .map((form) => VERB_LANGUAGES[language].find(sentence, form, row))
     .find((match) => match !== null);
 }
 
@@ -66,7 +65,7 @@ export function shownExample(
 ) {
   if (!example) return undefined;
   const sentence = example.sentence.normalize("NFC");
-  const found = foundForm(table, row, sentence);
+  const found = foundForm(language, table, row, sentence);
   if (!found) return undefined;
   const from = found.index + VERB_LANGUAGES[language].markFrom(row, found[0]);
   const to = found.index + found[0].length;
@@ -192,14 +191,17 @@ const instructions = (p: Playbook, agent: "tutor" | "methodologist", code: VerbL
 };
 
 /** The whole form that a written example has, when the example passes the code checks. */
-function checkedForm({ table, row }: Card, example: Example, checks: CodeChecks) {
+function checkedForm({ language, table, row }: Card, example: Example, checks: CodeChecks) {
   const { sentence, translation } = example;
   const fits =
     sentence.length <= SENTENCE_LENGTH &&
     /\p{Script=Cyrillic}/u.test(translation) &&
     translation.length <= TRANSLATION_LENGTH &&
     plainRussianViolations([{ text: translation, target: false }], checks).length === 0;
-  return fits ? foundForm(table, row, sentence.normalize("NFC"))?.[0] : undefined;
+  if (!fits) return undefined;
+  const found = foundForm(language, table, row, sentence.normalize("NFC"));
+  // The Methodologist refuses a part of a form, so a split form goes to it whole.
+  return found?.whole ?? found?.[0];
 }
 
 /**

@@ -36,3 +36,32 @@ extend-glob = ["spanishTable.ts"]
 
 [type.tensenames.extend-words]
 condicional = "condicional"
+
+# Real German and French forms («sie», «ich habe», «er ist», «alle», «tu vas», «toi», «futur») in the tables of «Спряжение», their tests and their record (ADR 0052). Review: 2027-06-26.
+[type.personforms]
+extend-glob = [
+  "personTable.ts",
+  "personTable.test.ts",
+  "rowTable.test.ts",
+  "verbLanguages.ts",
+  "0052-*.md",
+]
+
+[type.personforms.extend-words]
+alle = "alle"
+futur = "futur"
+habe = "habe"
+ist = "ist"
+sie = "sie"
+toi = "toi"
+vas = "vas"
+
+# The German prefixes «ein» and «vor», the French «toi» and «nd», the ending of the German «singend», in the reader of the verb sources (ADR 0052). Review: 2027-06-26.
+[type.verbsources]
+extend-glob = ["verb-sources-more.ts"]
+
+[type.verbsources.extend-words]
+ein = "ein"
+nd = "nd"
+toi = "toi"
+vor = "vor"

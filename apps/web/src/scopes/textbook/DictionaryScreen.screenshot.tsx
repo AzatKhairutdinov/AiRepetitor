@@ -19,11 +19,11 @@ import { DictionaryScreen } from "./DictionaryScreen.tsx";
  */
 const open = (
   dictionary: Dictionary = DICTIONARY,
-  language: "es" | "sr" | "en" = "es",
+  language: "es" | "sr" | "en" | "fr" = "es",
   window?: DictionaryWordForms,
 ) => {
   let answer: (next: Dictionary) => void = () => undefined;
-  const name = { es: "Испанский", sr: "Сербский", en: "Английский" }[language];
+  const name = { es: "Испанский", sr: "Сербский", en: "Английский", fr: "Французский" }[language];
   show(<DictionaryScreen />, {
     at: `/profiles/${PROFILE.id}/dictionary`,
     route: "/profiles/:profileId/dictionary",
@@ -548,6 +548,17 @@ it("shows the line about red only while a red form is on the screen", async () =
   await expect.element(dialog()).toMatchTextContent("conducíamos");
   await expect.element(legend()).not.toBeInTheDocument();
   await allButton().click();
+  await expect.element(legend()).toBeVisible();
+});
+
+it("shows the forms of the head of a French verb above its tables, the irregular ones marked", async () => {
+  const head = [
+    { label: "Participes", form: { form: "parlant" } },
+    { form: { form: "parlé", irregular: true } },
+  ];
+  open(VERBS, "fr", { ...CONDUCIR, gerund: undefined, participle: undefined, head, groups: [] });
+  await conjugation().click();
+  await expect.element(dialog()).toMatchTextContent("Participes: parlant · parlé");
   await expect.element(legend()).toBeVisible();
 });
 

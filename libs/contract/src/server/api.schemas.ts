@@ -489,6 +489,14 @@ export interface Dictionary {
 }
 
 /**
+ * A form above the tables of a French or German verb, e.g. «Partizip II: gesprochen».
+ */
+export interface VerbHeadForm {
+  label?: TargetText;
+  form: VerbShownForm;
+}
+
+/**
  * The form of one person of a tense.
  */
 export type VerbPersonForm = VerbShownForm & {
@@ -551,7 +559,9 @@ export interface DictionaryWordForms {
   translation: string;
   gerund?: VerbShownForm;
   participle?: VerbShownForm;
-  /** The tables by person of a Spanish verb; none for an English one. */
+  /** The forms above the tables of a French or German verb. */
+  head?: VerbHeadForm[];
+  /** The tables by person; none for an English verb. */
   groups: VerbTenseGroup[];
   /** The row of forms of an English verb, which has no table by person. */
   row?: VerbRowForm[];
@@ -1599,7 +1609,10 @@ export interface TeamVerb {
   language: LanguageCode;
   /** The infinitive, as «Словарь» holds it. */
   verb: string;
-  /** What is missing, in Russian: forms, or why there is no table at all. */
+  /**
+     * What is missing, in Russian: forms, the forms that the sources differ on, or why there is no
+     * table at all.
+     */
   missing: string;
   /** When the app tried to prepare the table last. */
   triedAt: string;
