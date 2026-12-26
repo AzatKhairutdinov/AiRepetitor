@@ -147,7 +147,15 @@ describe("editFixShape: the lists and Entries of a fix", () => {
       entryRow("e1", "t", "Pretérito indefinido", "Окончание -é.", 0),
       entryRow("e2", "t", "Предлоги места", "Скажите так.", 1),
     ],
-    angles: [{ entryId: "e2", materialId: "m1", heading: "Где", text: "Где предмет." }],
+    angles: [
+      {
+        entryId: "e2",
+        materialId: "m1",
+        heading: "Где",
+        text: "Где предмет.",
+        createdAt: new Date(0),
+      },
+    ],
     links: [],
     sources: [
       { entryId: "e1", materialId: "m1" },
