@@ -558,7 +558,11 @@ function reworded<T extends Pick<DigestWord, "translation" | "note" | "group">>(
     const next = { ...item };
     if (answer) {
       delete next.note;
-      Object.assign(next, { translation: answer.translation }, answer.note && { note: answer.note });
+      Object.assign(
+        next,
+        { translation: answer.translation },
+        answer.note && { note: answer.note },
+      );
     }
     return { ...next, ...(name && { group: { ...group!, topic: name } }) };
   });
