@@ -9,7 +9,6 @@ import { AppShell } from "./app-shell.tsx";
 import { Banner } from "./banner.tsx";
 import { CentredPage } from "./centred-page.tsx";
 import { Combobox, comboboxKey } from "./combobox.tsx";
-import { Correction } from "./correction.tsx";
 import { DataTable } from "./data-table.tsx";
 import { DetailPage } from "./detail-page.tsx";
 import { EmptyState } from "./empty-state.tsx";
@@ -804,15 +803,5 @@ describe("Scale", () => {
     const out = html(<Scale steps={[step("siempre"), step("a veces"), step("nunca")]} />);
     expect(out.indexOf("siempre")).toBeLessThan(out.indexOf("nunca"));
     expect(out).toMatch(/border-primary".*border-primary\/40".*border-primary\/12"/);
-  });
-});
-
-describe("Correction", () => {
-  it("shows the wrong phrase crossed out under «Было» and the right one under «Надо»", () => {
-    const out = html(<Correction pairs={[{ wrong: "Yo hablo ayer.", right: "Yo hablé ayer." }]} />);
-    expect(out).toContain(">Было<");
-    expect(out).toContain(">Надо<");
-    expect(out).toContain('<s class="text-changed">Yo hablo ayer.</s>');
-    expect(out).toContain("Yo hablé ayer.");
   });
 });

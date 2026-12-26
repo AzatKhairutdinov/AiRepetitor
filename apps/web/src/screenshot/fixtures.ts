@@ -158,9 +158,6 @@ export const DIGEST: Digest = {
       examples: [{ target: "He went home.", translation: "Он пошёл домой." }],
     },
   ],
-  mistakes: [
-    { wrong: "She goed home.", right: "She went home.", note: "go — неправильный глагол" },
-  ],
   words: [
     { word: "walk", translation: "ходить пешком" },
     { word: "dance", translation: "танцевать", note: "глагол и существительное" },

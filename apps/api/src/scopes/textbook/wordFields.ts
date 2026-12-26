@@ -187,7 +187,7 @@ const PHRASE_END = /[.!?…;,—→|]| [-–] /;
 
 /**
  * The phrases of a Digest that can give a word with its preposition: its word list, rules, tables
- * and the right forms of its views. A row of a table is one phrase. Examples and mistakes are not
+ * and the right forms of its views. A row of a table is one phrase. The lists of examples are not
  * searched.
  */
 const phrasesOf = (digest: Digest) =>

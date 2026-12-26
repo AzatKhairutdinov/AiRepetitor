@@ -502,7 +502,6 @@ export const RuleViewKind = {
   formula: 'formula',
   picture: 'picture',
   scale: 'scale',
-  correction: 'correction',
   simple: 'simple',
   lines: 'lines',
 } as const;
@@ -581,14 +580,6 @@ export interface ScaleStep {
 }
 
 /**
- * «Было → надо»: a common mistake and the right phrase.
- */
-export interface RuleCorrection {
-  wrong: TargetText;
-  right: TableCell;
-}
-
-/**
  * A rule as a view: its kind and the parts that the kind needs.
  */
 export interface RuleView {
@@ -601,7 +592,6 @@ export interface RuleView {
   picture?: PictureMark[];
   /** From the most to the least. */
   scale?: ScaleStep[];
-  corrections?: RuleCorrection[];
   /** The short lines of a retelling, in Russian. */
   lines?: string[];
 }
@@ -632,16 +622,6 @@ export interface DigestBlock {
 }
 
 /**
- * «как ошибаются → как правильно».
- */
-export interface DigestMistake {
-  wrong: TargetText;
-  right: TargetText;
-  /** Why, in one sentence. */
-  note?: string;
-}
-
-/**
  * The group of a word of a new lesson: the verbs stand first, another word under its topic.
  */
 export interface DigestWordGroup {
@@ -667,8 +647,6 @@ export interface Digest {
   /** «Карта материала». */
   map: DigestMapItem[];
   blocks: DigestBlock[];
-  /** «Частые ошибки». */
-  mistakes: DigestMistake[];
   /** «Слова». */
   words: DigestWord[];
   /**
@@ -721,8 +699,6 @@ export interface DigestAnswer {
   /** «Карта материала». */
   map: DigestMapItem[];
   blocks: DigestBlock[];
-  /** «Частые ошибки». */
-  mistakes: DigestMistake[];
   /** «Слова». */
   words: DigestWord[];
   /**
@@ -1637,8 +1613,6 @@ export interface TextbookEdit {
   links: TextbookLink[];
   /** The short ids of the Entries the model has not got in full and must see; no operations then. */
   needEntries?: string[];
-  /** The «wrong» sides of pairs of the Digest that are correct language; code removes the pairs. */
-  falseMistakes?: TargetText[];
 }
 
 /**

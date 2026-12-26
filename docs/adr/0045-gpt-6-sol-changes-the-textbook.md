@@ -6,7 +6,7 @@ This is the third step of the move to GPT-6.2 Sol ([0042](0042-the-lesson-moves-
 
 **More Entries, once.** The model names Entries in `needEntries`, or it changes an Entry that it did not get in full. Then one more request adds one user message with these Entries. A lesson has one such request at most. The second answer goes to the Code Checks.
 
-**Pairs that are not mistakes.** The model lists in `falseMistakes` the «wrong» phrases that are correct language. Code removes these pairs from «Конспект» and from the change, in the same write as the change. A correction view with no pair left becomes a simple table.
+**Pairs that are not mistakes.** Since [0046](0046-the-app-keeps-no-mistakes.md) this paragraph no longer holds: there are no pairs and no `falseMistakes`. The model lists in `falseMistakes` the «wrong» phrases that are correct language. Code removes these pairs from «Конспект» and from the change, in the same write as the change. A correction view with no pair left becomes a simple table.
 
 **No review.** The Code Checks, their fixes and the trim stay ([0027](0027-add-the-correct-part-of-a-textbook-edit.md), [0041](0041-code-checks-formulas-pairs-and-heard-examples.md), [0043](0043-a-code-fix-writes-only-the-broken-parts.md)). A lesson with no fix and no more Entries takes 3 requests.
 

@@ -6,9 +6,10 @@ import type { StateMeta } from "./meta.ts";
  * Was «Конспект темы» up to version 2. Version 4 keeps the best version of the draft. Version 5
  * stops when the Material holds nothing about the language. Version 6 keeps the draft with the
  * fewest Code Check violations of its fixes. Version 7 has no review of the Methodologist: the
- * answer of the writer says when the Material holds nothing about the language.
+ * answer of the writer says when the Material holds nothing about the language. Version 8 has a
+ * draft with no mistakes (ADR 0046).
  */
-export const MATERIAL_DIGEST_VERSION = 7;
+export const MATERIAL_DIGEST_VERSION = 8;
 
 /** Code-check fixes of a draft; then the one with the fewest violations is saved. */
 export const MAX_CODE_FIXES = 2;

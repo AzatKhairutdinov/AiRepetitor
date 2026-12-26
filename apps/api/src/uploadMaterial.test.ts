@@ -34,7 +34,7 @@ import {
   takeTextbookTurn,
 } from "./scopes/orchestration/index.ts";
 import { purgeDeletedUploads, purgeOriginals } from "./scopes/lifecycle/index.ts";
-import { markOldLessons } from "./scopes/digest/index.ts";
+import { markOldLessons, saveDigest } from "./scopes/digest/index.ts";
 import {
   applyEditStep,
   cleanSavedWords,
@@ -146,8 +146,6 @@ const digest = (
         ],
       },
     ],
-    // Strict mode sends null for a missing optional field.
-    mistakes: [{ wrong: "Yo hablo ayer.", right: "Yo hablé ayer.", note: null }],
     words: [{ word: "ayer", translation: "вчера" }, ...words],
     lessonWords,
     noLanguage,
@@ -987,9 +985,8 @@ describe("Проверка файлов", () => {
   });
 
   it("analyses all files on «Всё равно разобрать», by what they hold only", async () => {
-    // A Material with no word and no mistake of its own.
-    models.answers.digest = () =>
-      JSON.stringify({ ...JSON.parse(digest()), words: [], mistakes: [] });
+    // A Material with no word of its own.
+    models.answers.digest = () => JSON.stringify({ ...JSON.parse(digest()), words: [] });
     const learner = await reusedLearner();
     const materialId = await materialWithNothing(learner, await profileOf(learner), [
       "one.txt",
@@ -1006,7 +1003,6 @@ describe("Проверка файлов", () => {
     });
     expect(await learner.json(`/materials/${materialId}/digest`)).toMatchObject({
       words: [],
-      mistakes: [],
     });
     // No second check, and no file stays skipped.
     expect(models.calls.filter((r) => r === "relevance")).toHaveLength(1);
@@ -1100,9 +1096,9 @@ describe("Проверка файлов", () => {
     expect(retelling.model).toBe("gpt-6.2-sol");
     expect(retelling.system).toContain("# Только из материала");
     expect(retelling.system).toContain("# Только пересказ");
-    // The answer of the Tutor had words, a mistake, examples and a table.
+    // The answer of the Tutor had words, examples and a table.
     const saved = await learner.json(`/materials/${materialId}/digest`);
-    expect(saved).toMatchObject({ words: [], mistakes: [], keyPhrases: [] });
+    expect(saved).toMatchObject({ words: [], keyPhrases: [] });
     // A line of more than six words is split at punctuation first, then between words.
     expect(saved.blocks).toEqual([
       {
@@ -1182,7 +1178,7 @@ describe("Проверка файлов", () => {
     expect(retelling.system).toContain("Прежнее правило пересказа");
     expect(retelling.system).not.toContain("# Только пересказ");
     const saved = await learner.json(`/materials/${materialId}/digest`);
-    expect(saved).toMatchObject({ words: [], mistakes: [], keyPhrases: retold.keyPhrases });
+    expect(saved).toMatchObject({ words: [], keyPhrases: retold.keyPhrases });
     expect(saved.blocks).toEqual([
       { id: "b1", title: "Окончания", rules: first.rules, examples: [] },
     ]);
@@ -1723,6 +1719,9 @@ describe("Worker protocol", () => {
 describe("Обработка", () => {
   it("turns a read Material into one Digest, tells about it in the Chat, and adds up cost", async () => {
     models.queued.textbookEdit = [firstEdit];
+    // Strict mode sends null for a missing optional field.
+    const words = [{ word: "ayer", translation: "вчера", note: null }];
+    models.queued.digest = [JSON.stringify({ ...JSON.parse(digest()), words })];
     const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     const materialId = await upload(learner, profileId, ["lesson.txt"]);
@@ -1737,14 +1736,10 @@ describe("Обработка", () => {
     const material = await materialOf(learner, materialId);
     expect(material.status).toBe("digestReady");
     const saved = await learner.json(`/materials/${materialId}/digest`);
-    const { mistakes, lessonWords: _, noLanguage: __, ...rest } = JSON.parse(digest());
+    const { lessonWords: _, noLanguage: __, ...rest } = JSON.parse(digest());
     // The null the model sent for a missing optional field is left out. A Digest without main
     // phrases gets an empty list.
-    expect(saved).toEqual({
-      ...rest,
-      mistakes: [{ wrong: mistakes[0].wrong, right: mistakes[0].right }],
-      keyPhrases: [],
-    });
+    expect(saved).toEqual({ ...rest, keyPhrases: [] });
     // The list of the Profile counts the blocks of the Digest.
     const listed = (await learner.json(`/profiles/${profileId}/materials`)) as MaterialList;
     expect(listed.items.find((m) => m.id === materialId)?.blockCount).toBe(rest.blocks.length);
@@ -2010,21 +2005,6 @@ describe("Обработка", () => {
         scale: [
           { form: "siempre", caption: "всегда" },
           { form: "nunca", caption: "никогда" },
-        ],
-      },
-      correction: {
-        kind: "correction",
-        corrections: [
-          {
-            wrong: "Yo hablo ayer.",
-            right: {
-              segments: [
-                { text: "Yo habl", changed: false },
-                { text: "é", changed: true },
-                { text: " ayer.", changed: false },
-              ],
-            },
-          },
         ],
       },
     } satisfies Record<string, RuleView>;
@@ -3928,42 +3908,114 @@ describe("Учебник", () => {
     },
   );
 
-  it("removes a pair that is correct language from «Конспект» and «Учебник»", async () => {
-    const pair = (wrong: string, right: string) => ({
-      wrong,
-      right: { segments: [{ text: right, changed: true }] },
-    });
-    const view = {
+  describe("a lesson saved with mistakes", () => {
+    const WRONG = ["Yo hablo ayer.", "Yo como ayer."];
+    const [quoted, crossed] = WRONG;
+    const oldView = {
       kind: "correction",
       corrections: [
-        pair("Yo hablo ayer.", "Yo hablé ayer."),
-        pair("Yo como ayer.", "Yo comí ayer."),
+        { wrong: crossed, right: { segments: [{ text: "Yo comí ayer.", changed: false }] } },
       ],
     };
-    const written = JSON.parse(digest()) as { blocks: object[]; mistakes: object[] };
-    written.blocks = [{ ...written.blocks[0], view }];
-    written.mistakes.push({ wrong: "Yo como ayer.", right: "Yo comí ayer.", note: null });
-    models.queued.digest = [JSON.stringify(written)];
-    const added = JSON.parse(firstEdit) as { createEntries: object[] };
-    models.queued.textbookEdit = [
-      edit({
-        ...added,
-        createEntries: [{ ...added.createEntries[0], view }],
-        falseMistakes: ["Yo hablo ayer."],
-      }),
-    ];
-    const learner = await reusedLearner();
-    const profileId = await profileOf(learner);
-    const materialId = await upload(learner, profileId, ["lesson.txt"]);
-    await work();
+    const RULE = "У глаголов на -ar окончание -é.";
+    const oldRules = [`${RULE} Не говорите «${quoted}».`];
 
-    const saved = (await learner.json(`/materials/${materialId}/digest`)) as Digest;
-    expect(saved.mistakes.map((m) => m.wrong)).toEqual(["Yo como ayer."]);
-    expect(saved.blocks[0]!.view!.corrections!.map((c) => c.wrong)).toEqual(["Yo como ayer."]);
-    const textbook = JSON.stringify(await textbookOf(learner, profileId));
-    expect(textbook).toContain("Yo como ayer.");
-    expect(textbook).not.toContain("Yo hablo ayer.");
-    expect(models.calls.filter((r) => r === "digestFix" || r === "textbookFix")).toEqual([]);
+    /** A processed lesson with its sheet, both rewritten as the app saved them before. */
+    async function saved() {
+      models.queued.textbookEdit = [firstEdit];
+      const learner = await reusedLearner();
+      const profileId = await profileOf(learner);
+      const materialId = await upload(learner, profileId, ["lesson.txt"]);
+      await work();
+      const lesson = (await learner.json(`/materials/${materialId}/digest`)) as Digest;
+      const old = JSON.stringify({
+        ...lesson,
+        blocks: [{ ...lesson.blocks[0], rules: oldRules }],
+        mistakes: [{ wrong: quoted, right: "Yo hablé ayer." }],
+      });
+      const entry = "SELECT entry_id FROM textbook_entry_source WHERE material_id = ?";
+      await env.DB.batch([
+        env.DB.prepare("UPDATE material_digest SET digest = ? WHERE material_id = ?").bind(
+          old,
+          materialId,
+        ),
+        env.DB.prepare(
+          `UPDATE textbook_entry SET rule = ?, view_json = ? WHERE id IN (${entry})`,
+        ).bind(JSON.stringify(oldRules), JSON.stringify(oldView), materialId),
+        env.DB.prepare("UPDATE textbook_angle SET text = ? WHERE material_id = ?").bind(
+          `Нельзя сказать «${crossed}».`,
+          materialId,
+        ),
+      ]);
+      return { learner, profileId, materialId };
+    }
+    const storedRules = async (materialId: string) => {
+      const row = await env.DB.prepare(
+        "SELECT rule FROM textbook_entry JOIN textbook_entry_source ON entry_id = id WHERE material_id = ?",
+      )
+        .bind(materialId)
+        .first<{ rule: string }>();
+      return JSON.parse(row!.rule) as string[];
+    };
+
+    it("opens without them, with no model call and no new row", async () => {
+      const { learner, profileId, materialId } = await saved();
+      models.reset();
+
+      const lesson = await learner.json(`/materials/${materialId}/digest`);
+      const textbook = await textbookOf(learner, profileId);
+
+      expect(keysOf(lesson)).not.toContain("mistakes");
+      expect((lesson as Digest).blocks[0]!.rules).toEqual([RULE]);
+      for (const wrong of WRONG) {
+        expect(JSON.stringify(lesson)).not.toContain(wrong);
+        expect(JSON.stringify(textbook)).not.toContain(wrong);
+      }
+      // The sheet has a simple table: its example, then the right phrase with no translation.
+      expect(keysOf(textbook)).not.toContain("corrections");
+      expect(JSON.stringify(textbook)).toContain(
+        '{"segments":[{"text":"Yo comí ayer.","changed":false}]},{"segments":[{"text":"","changed":false}]}',
+      );
+      expect(models.calls).toEqual([]);
+      expect(await storedRules(materialId)).toEqual(oldRules);
+    });
+
+    it("saves the cleaned sheet when a «Учебник» change saves it", async () => {
+      const { learner, profileId, materialId } = await saved();
+      models.queued.textbookEdit = [
+        edit({ upsertAngles: [{ entry: "E1", heading: "Иначе", text: "Окончание ударное." }] }),
+      ];
+
+      await upload(learner, profileId, ["two.txt"]);
+      await work();
+
+      expect(await storedRules(materialId)).toEqual([RULE]);
+      expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Иначе"]);
+    });
+
+    it("is saved without them when its Processing started before", async () => {
+      const learner = await reusedLearner();
+      const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+      await work();
+      const { lessonWords, noLanguage: _, ...written } = JSON.parse(digest());
+      const draft = {
+        ...written,
+        blocks: [{ ...written.blocks[0], rules: oldRules, view: oldView }],
+        mistakes: [{ wrong: quoted, right: "Yo hablé ayer." }],
+        lessonWords,
+      };
+
+      await saveDigest(env, materialId, draft, false);
+
+      const lesson = (await learner.json(`/materials/${materialId}/digest`)) as Digest;
+      const row = await env.DB.prepare("SELECT digest FROM material_digest WHERE material_id = ?")
+        .bind(materialId)
+        .first<{ digest: string }>();
+      expect(JSON.parse(row!.digest)).toEqual(lesson);
+      expect(keysOf(lesson)).not.toContain("mistakes");
+      expect(lesson.blocks[0]!.view!.kind).not.toBe("correction");
+      for (const wrong of WRONG) expect(row!.digest).not.toContain(wrong);
+    });
   });
 
   /** What 1000 tokens in and 500 out cost on each model, in millionths of a dollar. */

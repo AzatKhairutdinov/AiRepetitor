@@ -2,14 +2,12 @@ import { pointPieces } from "@airepetitor/formats/phrases";
 import type * as React from "react";
 import type {
   DigestExample,
-  DigestMistake,
   DigestTable,
   DigestWord,
   RuleView,
   RuleViewKind,
   TableCell as Cell,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { Correction } from "@/components/kit/correction.tsx";
 import { Fork } from "@/components/kit/fork.tsx";
 import { Formula } from "@/components/kit/formula.tsx";
 import { Picture } from "@/components/kit/picture.tsx";
@@ -222,7 +220,7 @@ export function RuleViewParts({
   examples: readonly DigestExample[];
 }) {
   const script = useScript();
-  const { kind, table, formulas, fork, picture, scale, corrections } = view;
+  const { kind, table, formulas, fork, picture, scale } = view;
   return (
     <div className={table && formulas ? "my-2 rounded-lg border border-border px-2" : undefined}>
       {/* A plain ground, so the grid does not cross the table. */}
@@ -262,14 +260,6 @@ export function RuleViewParts({
           }))}
         />
       )}
-      {corrections && (
-        <Correction
-          pairs={corrections.map((c) => ({
-            wrong: <Target text={c.wrong} hints={false} />,
-            right: <Segments cell={c.right} />,
-          }))}
-        />
-      )}
     </div>
   );
 }
@@ -282,26 +272,6 @@ export function Lines({ lines }: { lines: readonly string[] }) {
       {lines.map((line, i) => (
         <li key={i} className="mb-1 print:m-0 print:break-inside-avoid">
           <Target text={line} hints={false} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** «как ошибаются → как правильно»: the mistake is crossed out, the reason comes under it. */
-export function Mistakes({ mistakes }: { mistakes: readonly DigestMistake[] }) {
-  return (
-    <ul className="my-2 list-none p-0 print:my-[0.2em]">
-      {mistakes.map((m, i) => (
-        <li key={i} className="mb-3 print:m-0 print:break-inside-avoid">
-          <s className="text-changed">
-            <Target text={m.wrong} hints={false} />
-          </s>{" "}
-          →{" "}
-          <span className="font-semibold">
-            <Target text={m.right} />
-          </span>
-          {m.note && <span className="block text-muted-foreground">{m.note}</span>}
         </li>
       ))}
     </ul>

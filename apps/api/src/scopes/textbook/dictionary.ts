@@ -18,7 +18,6 @@ import type {
   DigestExample,
   DigestTable,
   LanguageCode,
-  RuleView,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import {
   dictionaryTopic,
@@ -35,7 +34,17 @@ import {
   wordProgress,
   workoutAnswer,
 } from "../../db/schema.ts";
-import { askStructured, exceptionLines, fill, sheetLines } from "../digest/index.ts";
+import {
+  type StoredView,
+  askStructured,
+  exceptionLines,
+  fill,
+  lessonsWithMistakes,
+  readDigest,
+  readSheet,
+  savedPairs,
+  sheetLines,
+} from "../digest/index.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
@@ -487,13 +496,20 @@ const movedWords = structured(
   }),
 );
 
-/** An old Topic, its Entries each with the Materials that gave it. Null when the Topic is gone. */
+/**
+ * An old Topic, its Entries each with its sheet, as the reader gives it, and the Materials that gave
+ * it. Null when the Topic is gone.
+ */
 async function readOldTopic(d: DrizzleD1Database, topicId: string) {
   const entryIds = d
     .select({ id: textbookEntry.id })
     .from(textbookEntry)
     .where(eq(textbookEntry.topicId, topicId));
-  const [[topic], entries, angles, sources] = await d.batch([
+  const profileOfTopic = d
+    .select({ id: textbookTopic.profileId })
+    .from(textbookTopic)
+    .where(eq(textbookTopic.id, topicId));
+  const [[topic], entries, angles, sources, lessons] = await d.batch([
     d
       .select({
         title: textbookTopic.title,
@@ -510,14 +526,28 @@ async function readOldTopic(d: DrizzleD1Database, topicId: string) {
       .orderBy(asc(textbookEntry.position)),
     d.select().from(textbookAngle).where(inArray(textbookAngle.entryId, entryIds)),
     d.select().from(textbookEntrySource).where(inArray(textbookEntrySource.entryId, entryIds)),
+    lessonsWithMistakes(d, profileOfTopic),
   ]);
   if (!topic) return null;
+  const pairs = savedPairs(lessons);
   return {
     ...topic,
     entries: entries.map((e, i) => {
       const own = angles.filter((a) => a.entryId === e.id);
       const from = [...sources.filter((s) => s.entryId === e.id), ...own].map((r) => r.materialId);
-      return { ...e, key: `E${i + 1}`, angles: own, materialIds: [...new Set(from)] };
+      const sheet = readSheet(
+        {
+          rule: JSON.parse(e.rule) as string[],
+          ...(e.viewJson ? { view: JSON.parse(e.viewJson) as StoredView } : {}),
+          ...(e.tableJson ? { table: JSON.parse(e.tableJson) as DigestTable } : {}),
+          examples: JSON.parse(e.examples) as DigestExample[],
+          ...(e.exceptions ? { exceptions: JSON.parse(e.exceptions) as string[] } : {}),
+          angles: own,
+        },
+        pairs,
+      );
+      const materialIds = [...new Set(from)];
+      return { id: e.id, title: e.title, key: `E${i + 1}`, sheet, materialIds };
     }),
   };
 }
@@ -526,19 +556,14 @@ async function readOldTopic(d: DrizzleD1Database, topicId: string) {
 const oldTopicText = (topic: NonNullable<Awaited<ReturnType<typeof readOldTopic>>>) =>
   [
     `# Тема «${topic.title}»`,
-    ...topic.entries.map((e) =>
+    ...topic.entries.map(({ key, title, sheet }) =>
       [
-        `## ${e.key} «${e.title}»`,
-        ...(JSON.parse(e.rule) as string[]),
-        ...sheetLines({
-          view: e.viewJson ? (JSON.parse(e.viewJson) as RuleView) : undefined,
-          table: e.tableJson ? (JSON.parse(e.tableJson) as DigestTable) : undefined,
-        }),
-        ...(JSON.parse(e.examples) as DigestExample[]).map(
-          (x) => `- ${x.target} — ${x.translation}`,
-        ),
-        ...exceptionLines(e.exceptions ? (JSON.parse(e.exceptions) as string[]) : []),
-        ...e.angles.map((a) => a.text),
+        `## ${key} «${title}»`,
+        ...sheet.rule,
+        ...sheetLines(sheet),
+        ...sheet.examples.map((x) => `- ${x.target} — ${x.translation}`),
+        ...exceptionLines(sheet.exceptions),
+        ...sheet.angles.map((a) => a.text),
       ].join("\n"),
     ),
   ].join("\n\n");
@@ -563,7 +588,7 @@ async function readLessons(d: DrizzleD1Database, profileId: string) {
       .innerJoin(material, eq(material.id, materialDigest.materialId))
       .where(eq(material.profileId, profileId)),
   ]);
-  const digests = new Map(rows.map((r) => [r.materialId, JSON.parse(r.digest) as Digest]));
+  const digests = new Map(rows.map((r) => [r.materialId, readDigest(r.digest)]));
   const examples = [
     ...entries.flatMap((e) => JSON.parse(e.examples) as DigestExample[]),
     ...[...digests.values()].flatMap((x) => x.blocks.flatMap((b) => b.examples)),
@@ -750,7 +775,7 @@ async function cleanSavedBatch(env: Env, ids: string[], forgetHelp: ForgetHelp):
       .from(materialDigest)
       .where(inArray(materialDigest.materialId, materialIds)),
   ]);
-  const digests = new Map(stored.map((r) => [r.materialId, JSON.parse(r.digest) as Digest]));
+  const digests = new Map(stored.map((r) => [r.materialId, readDigest(r.digest)]));
 
   const statements = rows.flatMap(({ id, language, ...row }) => {
     const cleaned = cleanWord(

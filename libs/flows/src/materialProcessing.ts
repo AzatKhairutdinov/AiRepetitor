@@ -4,7 +4,7 @@ import { type StateMeta, WAITS_FOR_LEARNER } from "./meta.ts";
 import { type PersistedFlow, snapshotAt } from "./runtime.ts";
 
 /** Bump when states or context change shape; stored next to each snapshot in D1. */
-export const MATERIAL_PROCESSING_VERSION = 16;
+export const MATERIAL_PROCESSING_VERSION = 17;
 
 export interface MaterialProcessingInput {
   sourceIds: string[];

@@ -1031,7 +1031,6 @@ union RuleViewKind {
   "formula",
   "picture",
   "scale",
-  "correction",
   "simple",
   "lines",
 }
@@ -1103,12 +1102,6 @@ model ScaleStep {
   caption: string;
 }
 
-/** «Было → надо»: a common mistake and the right phrase. */
-model RuleCorrection {
-  wrong: TargetText;
-  right: TableCell;
-}
-
 /** A rule as a view: its kind and the parts that the kind needs. */
 model RuleView {
   kind: RuleViewKind;
@@ -1124,8 +1117,6 @@ model RuleView {
 
   /** From the most to the least. */
   scale?: ScaleStep[];
-
-  corrections?: RuleCorrection[];
 
   /** The short lines of a retelling, in Russian. */
   lines?: string[];
@@ -1146,15 +1137,6 @@ model DigestBlock {
 
   view?: RuleView;
   examples: DigestExample[];
-}
-
-/** «как ошибаются → как правильно». */
-model DigestMistake {
-  wrong: TargetText;
-  right: TargetText;
-
-  /** Why, in one sentence. */
-  note?: string;
 }
 
 /** The group of a word of a new lesson: the verbs stand first, another word under its topic. */
@@ -1182,9 +1164,6 @@ model Digest {
   map: DigestMapItem[];
 
   blocks: DigestBlock[];
-
-  /** «Частые ошибки». */
-  mistakes: DigestMistake[];
 
   /** «Слова». */
   words: DigestWord[];
@@ -1458,9 +1437,6 @@ model TextbookEdit {
 
   /** The short ids of the Entries the model has not got in full and must see; no operations then. */
   needEntries?: string[];
-
-  /** The «wrong» sides of pairs of the Digest that are correct language; code removes the pairs. */
-  falseMistakes?: TargetText[];
 }
 
 // --- Source texts ------------------------------------------------------------
