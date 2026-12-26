@@ -54,10 +54,12 @@ import {
   cleanSavedWords,
   convertOldVocabulary,
   hasUncleanedWords,
+  hasRulesWithoutTenses,
   hasVerbsWithoutTable,
   hasWordsWithoutPartOfSpeech,
   sortOldWords,
   writePartsOfSpeech,
+  writeRuleTenses,
   writeVerbForms,
   writeVerbTables,
 } from "./scopes/textbook/index.ts";
@@ -93,6 +95,7 @@ type Role =
   | "verbForms"
   | "partsOfSpeech"
   | "verbMeaning"
+  | "ruleTenses"
   | "collectWords"
   | "describeWords"
   | "reviewDescriptions";
@@ -112,6 +115,7 @@ const ROLE_BY_HEADING: Record<string, Role> = {
   "# Репетитор: формы глаголов": "verbForms",
   "# Репетитор: части речи слов": "partsOfSpeech",
   "# Репетитор: набор форм глагола по значению": "verbMeaning",
+  "# Репетитор: времена правил Учебника": "ruleTenses",
   "# Репетитор: слова урока": "collectWords",
 };
 
@@ -255,6 +259,10 @@ const formsOf = (...forms: (string | null)[]) =>
 const partsOf = (...parts: (string | null)[]) =>
   JSON.stringify({ words: parts.map((partOfSpeech, i) => ({ number: i + 1, partOfSpeech })) });
 
+/** The answer about the tenses of rules of «Учебник», in the order of the question. */
+const tensesOf = (...rules: string[][]) =>
+  JSON.stringify({ rules: rules.map((tenses, i) => ({ number: i + 1, tenses })) });
+
 const DEFAULTS: Record<Role, (user: string) => Reply> = {
   relevance: verdict("fits"),
   digest: () => digest(),
@@ -269,6 +277,7 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
   verbForms: (user) => formsOf(...[...user.matchAll(/^\d+\. /gm)].map(() => null)),
   partsOfSpeech: (user) => partsOf(...[...user.matchAll(/^\d+\. /gm)].map(() => null)),
   verbMeaning: () => JSON.stringify({ entry: null }),
+  ruleTenses: (user) => tensesOf(...[...user.matchAll(/^## Правило /gm)].map(() => [])),
   collectWords: () => movedWords(),
   describeWords: (user) =>
     JSON.stringify({
@@ -6451,6 +6460,98 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
     expect((await owner.call(formsPath(profileId, id))).status).toBe(200);
   });
 
+  describe("the tenses that the rules of «Учебник» teach", () => {
+    const record = () => writeRuleTenses(env, jobStep);
+
+    // Rules that other tests left would be work too.
+    beforeEach(async () => {
+      await plainDb.prepare("UPDATE textbook_entry SET tenses = '[]'").run();
+      await writeFiles(WINDOW_FILES);
+    });
+
+    /** A Learner with the rule of `firstEdit` in «Учебник» and the verb «conducir». */
+    async function taught() {
+      const learner = await reusedLearner();
+      models.queued.textbookEdit = [firstEdit];
+      const profileId = await lessonWith(learner, verb("conducir", "водить"));
+      await build();
+      models.reset();
+      const wordId = (await wordsOf(learner, profileId)).get("conducir")!.id;
+      return { learner, profileId, wordId };
+    }
+
+    const passedIn = async (learner: Learner, profileId: string, wordId: string) =>
+      (await learner.json<DictionaryWordForms>(formsPath(profileId, wordId))).groups
+        .flatMap((g) => g.tenses)
+        .filter((t) => t.passed)
+        .map((t) => t.name);
+
+    it("records the tenses of a saved rule once, from a text with no example", async () => {
+      const { learner, profileId, wordId } = await taught();
+      const textbook = await textbookOf(learner, profileId);
+      expect(await passedIn(learner, profileId, wordId)).toEqual([]);
+      expect(await hasRulesWithoutTenses(env)).toBe(true);
+      models.queued.ruleTenses = [tensesOf(["Pretérito indefinido"])];
+
+      await record();
+
+      const { system, user } = models.requests[0]!;
+      expect(system).toContain("Ученик изучает язык: Испанский.");
+      expect(user).toContain("Времена: Presente, Pretérito perfecto, Pretérito indefinido, ");
+      expect(user).toContain("## Правило 1. Окончания\nУ глаголов на -ar окончание -é.");
+      expect(user).not.toContain(example.target);
+      expect(await passedIn(learner, profileId, wordId)).toEqual(["Pretérito indefinido"]);
+      expect(await textbookOf(learner, profileId)).toEqual(textbook);
+      await record();
+      expect(asked("ruleTenses")).toBe(1);
+    });
+
+    it("asks again about a rule with a new explanation, not about one with new examples", async () => {
+      const { learner, profileId } = await taught();
+      await record();
+      /** A later lesson that changes the rule. */
+      const lesson = async (update: object) => {
+        models.queued.textbookEdit = [edit({ updateEntries: [{ entry: "E1", ...update }] })];
+        await upload(learner, profileId, ["two.txt"]);
+        await work();
+      };
+
+      await lesson({ examples: [{ target: "Canté.", translation: "Я спел." }] });
+      expect(JSON.stringify(await textbookOf(learner, profileId))).toContain("Canté.");
+      expect(await hasRulesWithoutTenses(env)).toBe(false);
+
+      await lesson({ rule: ["Окончание -é говорит о прошлом."] });
+      expect(await hasRulesWithoutTenses(env)).toBe(true);
+    });
+
+    it("counts the rules of its own Profile only, and asks about Spanish rules only", async () => {
+      const { learner, profileId, wordId } = await taught();
+      models.queued.ruleTenses = [tensesOf(["Pretérito indefinido"])];
+      await record();
+
+      const other = await signUp();
+      const otherProfile = await lessonWith(other, verb("conducir", "водить"));
+      const otherWord = (await wordsOf(other, otherProfile)).get("conducir")!.id;
+      expect(await passedIn(other, otherProfile, otherWord)).toEqual([]);
+      expect(await passedIn(learner, profileId, wordId)).toEqual(["Pretérito indefinido"]);
+
+      models.queued.textbookEdit = [firstEdit];
+      await upload(other, await profileOf(other, "pt"), ["one.txt"]);
+      await work();
+      expect(await hasRulesWithoutTenses(env)).toBe(false);
+    });
+
+    it("tries a rule with no answer a few times only", async () => {
+      await taught();
+      models.answers.ruleTenses = () => tensesOf();
+
+      for (let run = 0; run < 4; run += 1) await record();
+
+      expect(asked("ruleTenses")).toBe(3);
+      expect(await hasRulesWithoutTenses(env)).toBe(false);
+    });
+  });
+
   it("gives the credits and licences of the sources once they are loaded", async () => {
     const ask = () => app.request("/languages/es/verb-credits", {}, env);
     expect((await ask()).status).toBe(404);
@@ -6646,8 +6747,10 @@ describe("Главные фразы старых уроков", () => {
     await run;
   }
 
-  // Lessons that other tests left without a list are no work of these tests.
+  // Lessons that other tests left without a list, and rules without tenses, are no work of these
+  // tests.
   beforeEach(async () => {
+    await plainDb.prepare("UPDATE textbook_entry SET tenses = '[]'").run();
     await plainDb
       .prepare(
         "UPDATE material_digest SET digest = json_set(digest, '$.keyPhrases', json('[]')) WHERE json_type(digest, '$.keyPhrases') IS NULL",

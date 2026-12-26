@@ -498,6 +498,8 @@ export interface VerbTense {
   name: TargetText;
   /** A short Russian line on when to use the tense. */
   use: string;
+  /** True when a rule of the Profile's «Учебник» teaches the tense: «Пройденные» shows it. */
+  passed?: boolean;
   forms: VerbPersonForm[];
 }
 
@@ -956,6 +958,7 @@ export const ModelStep = {
   verbForms: 'verbForms',
   partsOfSpeech: 'partsOfSpeech',
   verbMeaning: 'verbMeaning',
+  ruleTenses: 'ruleTenses',
   writeRuleTasks: 'writeRuleTasks',
   reviewRuleTasks: 'reviewRuleTasks',
   writeSentences: 'writeSentences',

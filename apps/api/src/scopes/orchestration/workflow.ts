@@ -8,6 +8,7 @@ import {
   convertOldVocabulary,
   sortOldWords,
   writePartsOfSpeech,
+  writeRuleTenses,
   writeVerbForms,
   writeVerbTables,
 } from "../textbook/index.ts";
@@ -22,8 +23,9 @@ export class MaterialProcessing extends WorkflowEntrypoint<Env, ProcessingParams
 
 /**
  * Jobs done once for each item: on data stored before an update, the form, the part of speech and
- * the verb table of each word of «Словарь», its help and the pictures of its meanings
- * (`lookForOneTimeJobs` starts it). A Workflow, because a model call can take longer than a request may work after its answer.
+ * the verb table of each word of «Словарь», its help, the pictures of its meanings and the tenses
+ * of each rule of «Учебник» (`lookForOneTimeJobs` starts it). A Workflow, because a model call can
+ * take longer than a request may work after its answer.
  * No machine: a job is a list of items, with no branches and no waits.
  */
 export class OneTimeJobs extends WorkflowEntrypoint<Env> {
@@ -43,5 +45,7 @@ export class OneTimeJobs extends WorkflowEntrypoint<Env> {
     await writePartsOfSpeech(this.env, step);
     // After the parts of speech: they say which words are verbs.
     await writeVerbTables(this.env, step);
+    // After the move of the old word Topics: their rules leave «Учебник».
+    await writeRuleTenses(this.env, step);
   }
 }

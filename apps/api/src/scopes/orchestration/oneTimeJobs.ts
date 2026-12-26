@@ -1,9 +1,10 @@
 // Starts the Workflow of the jobs that do a thing once for each item: on data that was stored before
-// an update, and on new words of «Словарь».
+// an update, on new words of «Словарь» and on new rules of «Учебник».
 import type { Env } from "../../shared/env.ts";
 import { hasOldLessons } from "../digest/index.ts";
 import {
   hasOldVocabulary,
+  hasRulesWithoutTenses,
   hasUncleanedWords,
   hasUnsortedWords,
   hasVerbsWithoutTable,
@@ -38,6 +39,7 @@ async function startOneTimeJobs(env: Env): Promise<void> {
     (await hasWordsWithoutHelp(env)) ||
     (await hasPicturesToDraw(env)) ||
     (await hasWordsWithoutPartOfSpeech(env)) ||
+    (await hasRulesWithoutTenses(env)) ||
     // Last: it reads the file storage.
     (await hasVerbsWithoutTable(env));
   if (!work) return;

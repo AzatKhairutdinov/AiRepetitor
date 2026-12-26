@@ -281,6 +281,13 @@
       "when": 1798247595849,
       "tag": "0039_tough_spyke",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1798277083253,
+      "tag": "0040_empty_sauron",
+      "breakpoints": true
     }
   ]
 }

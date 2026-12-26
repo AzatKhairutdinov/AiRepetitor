@@ -375,21 +375,27 @@ const CONDUCIR: DictionaryWordForms = {
     {
       title: "Настоящее и прошедшее",
       tenses: [
-        card(
-          "Presente",
-          "что делаю сейчас или обычно",
-          "conduzco*, conduces, conduce, conducimos, conducís, conducen",
-        ),
+        {
+          ...card(
+            "Presente",
+            "что делаю сейчас или обычно",
+            "conduzco*, conduces, conduce, conducimos, conducís, conducen",
+          ),
+          passed: true,
+        },
         card(
           "Pretérito indefinido",
           "что сделал однажды в прошлом",
           "conduje*, condujiste*, condujo*, condujimos*, condujisteis*, condujeron*",
         ),
-        card(
-          "Pretérito imperfecto",
-          "что делал раньше, часто",
-          "conducía, conducías, conducía, conducíamos, conducíais, conducían",
-        ),
+        {
+          ...card(
+            "Pretérito imperfecto",
+            "что делал раньше, часто",
+            "conducía, conducías, conducía, conducíamos, conducíais, conducían",
+          ),
+          passed: true,
+        },
         card(
           "Pretérito perfecto",
           "что уже сделал, и это важно сейчас",
@@ -411,8 +417,20 @@ const CONDUCIR: DictionaryWordForms = {
   credits: [CREDIT],
 };
 
+/** The verb of a Profile whose «Учебник» teaches no tense. */
+const NOTHING_PASSED: DictionaryWordForms = {
+  ...CONDUCIR,
+  groups: CONDUCIR.groups.map((group) => ({
+    ...group,
+    tenses: group.tenses.map((tense) => ({ ...tense, passed: false })),
+  })),
+};
+
 const conjugation = () => button("Спряжение: conducir");
 const legend = () => page.getByText("Красным отмечено то, что не по правилу.");
+const passedButton = () => button("Пройденные");
+const allButton = () => button("Все времена");
+const title = (name: string) => page.getByRole("heading", { name, exact: true });
 
 it("opens the window «Спряжение» of a verb with its forms, the irregular ones marked", async () => {
   open(VERBS, "es", CONDUCIR);
@@ -428,12 +446,46 @@ it("opens the window «Спряжение» of a verb with its forms, the irregu
   await matchScreen("dictionary-verb", dialog());
 });
 
-it("shows no line about red while no form is red", async () => {
+it("opens on «Пройденные» with the tenses of «Учебник» only, and shows every tense by «Все времена»", async () => {
+  open(VERBS, "es", CONDUCIR);
+  await conjugation().click();
+  await expect.element(passedButton()).toHaveAttribute("aria-pressed", "true");
+  await expect.element(allButton()).toHaveAttribute("aria-pressed", "false");
+  await expect.element(title("Presente")).toBeVisible();
+  await expect.element(title("Pretérito imperfecto")).toBeVisible();
+  await expect.element(title("Pretérito indefinido")).not.toBeInTheDocument();
+  await expect.element(title("Настоящее и прошедшее")).not.toBeInTheDocument();
+  await allButton().click();
+  await expect.element(allButton()).toHaveAttribute("aria-pressed", "true");
+  await expect.element(title("Настоящее и прошедшее")).toBeVisible();
+  await expect.element(title("Желание и просьба")).toBeInTheDocument();
+  await expect.element(title("Pretérito indefinido")).toBeVisible();
+  await expect.element(title("Imperativo")).toBeInTheDocument();
+  await matchScreen("dictionary-verb-all", dialog());
+});
+
+it("opens on «Все времена» with no passed tense, and says so on «Пройденные»", async () => {
+  open(VERBS, "es", NOTHING_PASSED);
+  await conjugation().click();
+  await expect.element(allButton()).toHaveAttribute("aria-pressed", "true");
+  await expect.element(title("Imperativo")).toBeInTheDocument();
+  await passedButton().click();
+  await expect.element(passedButton()).toHaveAttribute("aria-pressed", "true");
+  await expect.element(page.getByText("В «Учебнике» пока нет времён.")).toBeVisible();
+  await expect.element(title("Presente")).not.toBeInTheDocument();
+  await matchScreen("dictionary-verb-none-passed", dialog());
+});
+
+it("shows the line about red only while a red form is on the screen", async () => {
   const [group] = CONDUCIR.groups;
-  open(VERBS, "es", { ...CONDUCIR, groups: [{ ...group!, tenses: [group!.tenses[2]!] }] });
+  // «Пройденные» has no red form, «Все времена» has the red «conduje».
+  const tenses = [group!.tenses[1]!, group!.tenses[2]!];
+  open(VERBS, "es", { ...CONDUCIR, groups: [{ ...group!, tenses }] });
   await conjugation().click();
   await expect.element(dialog()).toMatchTextContent("conducíamos");
   await expect.element(legend()).not.toBeInTheDocument();
+  await allButton().click();
+  await expect.element(legend()).toBeVisible();
 });
 
 it("takes the whole screen of a phone for the window «Спряжение»", async () => {

@@ -388,6 +388,11 @@ export const textbookEntry = sqliteTable(
     viewJson: text("view_json"),
     /** JSON string[] of the exception lines, or null. */
     exceptions: text("exceptions"),
+    /**
+     * JSON TableRow[]: the tenses that the rule teaches; null until they are recorded
+     * (textbook/ruleTenses.ts, ADR 0049).
+     */
+    tenses: text("tenses"),
     position: integer("position").notNull(),
   },
   (table) => [index("textbook_entry_topic_idx").on(table.topicId)],

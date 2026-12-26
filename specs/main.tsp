@@ -1382,6 +1382,9 @@ model VerbTense {
   /** A short Russian line on when to use the tense. */
   use: string;
 
+  /** True when a rule of the Profile's «Учебник» teaches the tense: «Пройденные» shows it. */
+  passed?: boolean;
+
   forms: VerbPersonForm[];
 }
 
@@ -1884,6 +1887,7 @@ union ModelStep {
   "verbForms",
   "partsOfSpeech",
   "verbMeaning",
+  "ruleTenses",
   "writeRuleTasks",
   "reviewRuleTasks",
   "writeSentences",

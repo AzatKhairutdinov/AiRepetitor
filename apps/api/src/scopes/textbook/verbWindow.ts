@@ -1,5 +1,6 @@
 // The window «Спряжение» of a verb of «Словарь»: its ready table by groups of tenses, with each form
-// that does not follow the regular model marked (ADR 0046, 0048). It only reads what the job saved.
+// that does not follow the regular model marked (ADR 0046, 0048), and each tense that «Учебник»
+// teaches (ADR 0049). It only reads what the jobs saved.
 import { NO_FORM, type SourceEntry, VERB_CREDITS } from "@airepetitor/formats/verbs";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
@@ -12,6 +13,7 @@ import { dictionaryWord, profile } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { titleKey } from "./dictionary.ts";
 import { readyTables } from "./readyTables.ts";
+import { passedTenses } from "./ruleTenses.ts";
 import {
   TABLE_ROWS,
   type TableRow,
@@ -79,12 +81,14 @@ function shownForms(table: VerbTable, regular: VerbTable | undefined, row: Table
 function tense(
   table: VerbTable,
   regular: VerbTable | undefined,
+  passed: ReadonlySet<TableRow>,
   [row, use]: [TableRow, string],
 ): VerbTense {
   const persons = row === "imperative" ? IMPERATIVE_PERSONS : PERSONS;
   return {
     name: TABLE_ROWS[row].name,
     use,
+    ...(passed.has(row) ? { passed: true } : {}),
     forms: shownForms(table, regular, row).map(({ i, shown }) => ({ ...persons[i]!, ...shown })),
   };
 }
@@ -120,6 +124,7 @@ export async function getDictionaryWordForms(
   const regular = regularTable(word.key);
   const [gerund] = shownForms(table, regular, "gerund");
   const [participle] = shownForms(table, regular, "participle");
+  const passed = await passedTenses(env, profileId);
   return {
     verb: word.word,
     translation: word.translation,
@@ -127,7 +132,7 @@ export async function getDictionaryWordForms(
     ...(participle ? { participle: participle.shown } : {}),
     groups: GROUPS.map(({ title, tenses }) => ({
       title,
-      tenses: tenses.map((row) => tense(table, regular, row)),
+      tenses: tenses.map((row) => tense(table, regular, passed, row)),
     })),
     credits: creditsOf(source),
   };

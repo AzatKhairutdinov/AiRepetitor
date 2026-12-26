@@ -42,6 +42,7 @@ const STEP_ROLE: Readonly<Record<ModelStep, ModelRole>> = {
   verbForms: "tutor",
   partsOfSpeech: "tutor",
   verbMeaning: "tutor",
+  ruleTenses: "tutor",
   writeRuleTasks: "tutor",
   reviewRuleTasks: "methodologist",
   writeSentences: "tutor",
