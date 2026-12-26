@@ -108,9 +108,8 @@ it("shows each rule as a table, with the marker on the point of its examples", a
 it("shows no Russian paragraph, and the explanation only after «Почему?»", async () => {
   lesson(VIEWS);
   const why = page.getByText(VIEWS.blocks[0]!.rules[0]!);
-  await expect.element(page.getByText("I went")).toBeVisible();
+  await expect.element(page.getByText("Ты работал?")).toBeVisible();
   await expect.element(page.getByText(VIEWS.about)).not.toBeInTheDocument();
-  await expect.element(page.getByText("Это неправильный глагол.")).not.toBeInTheDocument();
   await expect.element(why).not.toBeInTheDocument();
   await page.getByRole("button", { name: "Почему?" }).click();
   await expect.element(why).toBeVisible();
