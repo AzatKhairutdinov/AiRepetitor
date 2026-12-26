@@ -52,6 +52,7 @@ const entryRow = (id: string, topicId: string, title: string, rule: string, posi
   tableJson: null as string | null,
   viewJson: null as string | null,
   exceptions: null,
+  tenses: null,
   examples: "[]",
   position,
 });
