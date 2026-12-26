@@ -6,6 +6,15 @@ import { env as workerEnv } from "cloudflare:workers";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { setImmediate } from "node:timers";
 import { MATERIAL_PROCESSING_VERSION } from "@airepetitor/flows";
+import {
+  type SourceEntry,
+  VERB_ROWS,
+  VERB_ROW_NAMES,
+  type VerbCells,
+  verbBuiltKey,
+  verbGroup,
+  verbGroupKey,
+} from "@airepetitor/formats/verbs";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   CreatedMaterial,
@@ -16,6 +25,7 @@ import type {
   MaterialList,
   RuleView,
   Standards,
+  TeamVerbList,
   WorkerJob,
 } from "../../../libs/contract/src/server/api.schemas.ts";
 import { cheapPasswordHash } from "./auth.testing.ts";
@@ -40,8 +50,12 @@ import {
   cleanSavedWords,
   convertOldVocabulary,
   hasUncleanedWords,
+  hasVerbsWithoutTable,
+  hasWordsWithoutPartOfSpeech,
   sortOldWords,
+  writePartsOfSpeech,
   writeVerbForms,
+  writeVerbTables,
 } from "./scopes/textbook/index.ts";
 import { embeddedPlaybook } from "./scopes/playbook/index.ts";
 import { forgetHelpStatements, writeWordHelp } from "./scopes/workouts/index.ts";
@@ -73,6 +87,8 @@ type Role =
   | "moveWords"
   | "sortWords"
   | "verbForms"
+  | "partsOfSpeech"
+  | "verbMeaning"
   | "collectWords"
   | "describeWords"
   | "reviewDescriptions";
@@ -90,6 +106,8 @@ const ROLE_BY_HEADING: Record<string, Role> = {
   "# Методист: проверка заданий по правилам, предложений, описаний и вопросов для слов":
     "reviewDescriptions",
   "# Репетитор: формы глаголов": "verbForms",
+  "# Репетитор: части речи слов": "partsOfSpeech",
+  "# Репетитор: набор форм глагола по значению": "verbMeaning",
   "# Репетитор: слова урока": "collectWords",
 };
 
@@ -229,6 +247,10 @@ const verdict = (value: Verdict) => (request: string) => verdicts(request, () =>
 const formsOf = (...forms: (string | null)[]) =>
   JSON.stringify({ words: forms.map((form, i) => ({ number: i + 1, form })) });
 
+/** The answer about the parts of speech of words, in the order of the question. */
+const partsOf = (...parts: (string | null)[]) =>
+  JSON.stringify({ words: parts.map((partOfSpeech, i) => ({ number: i + 1, partOfSpeech })) });
+
 const DEFAULTS: Record<Role, (user: string) => Reply> = {
   relevance: verdict("fits"),
   digest: () => digest(),
@@ -241,6 +263,8 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
   moveWords: () => MOVED,
   sortWords: (user) => sortedInto(...[...user.matchAll(/^\d+\. /gm)].map(() => "Дом и быт")),
   verbForms: (user) => formsOf(...[...user.matchAll(/^\d+\. /gm)].map(() => null)),
+  partsOfSpeech: (user) => partsOf(...[...user.matchAll(/^\d+\. /gm)].map(() => null)),
+  verbMeaning: () => JSON.stringify({ entry: null }),
   collectWords: () => movedWords(),
   describeWords: (user) =>
     JSON.stringify({
@@ -6048,6 +6072,245 @@ describe("Очередь Учебника", () => {
   });
 });
 
+describe("the parts of speech and the verb tables of «Словарь»", () => {
+  /** The steps of the one-time job, each run once with no engine behind it. */
+  const jobStep = {
+    do: (_name: string, a: unknown, b?: unknown) => ((b ?? a) as () => Promise<unknown>)(),
+  } as unknown as Parameters<typeof writeVerbTables>[1];
+  const name = () => writePartsOfSpeech(env, jobStep);
+  const build = () => writeVerbTables(env, jobStep);
+  const asked = (role: Role) => models.calls.filter((r) => r === role).length;
+
+  const lessonWord = (word: string, translation: string, fields: object = {}) => ({
+    article: null,
+    preposition: null,
+    example: null,
+    topic: "Мысли и речь",
+    word,
+    translation,
+    ...fields,
+  });
+  const verb = (word: string, translation: string) =>
+    lessonWord(word, translation, { partOfSpeech: "verb" });
+
+  /** A set of forms made of the stem, the row and the number of each cell. */
+  const entry = (stem: string, meanings: string[], without: Partial<VerbCells> = {}) => ({
+    meanings,
+    source: "wiktionary" as const,
+    cells: {
+      ...(Object.fromEntries(
+        VERB_ROW_NAMES.map((row) => [
+          row,
+          Array.from({ length: VERB_ROWS[row] }, (_, i) => `${stem}-${row}-${i}`),
+        ]),
+      ) as VerbCells),
+      ...without,
+    },
+  });
+
+  /** Writes the group files of these verbs, as the build command does. */
+  async function writeFiles(verbs: Record<string, SourceEntry[]>, builtAt = 1) {
+    const groups = new Map<number, Record<string, SourceEntry[]>>();
+    for (const [name, entries] of Object.entries(verbs))
+      groups.set(verbGroup(name), { ...groups.get(verbGroup(name)), [name]: entries });
+    for (const [group, content] of groups)
+      await bindings.FILES.put(verbGroupKey("es", group), JSON.stringify(content));
+    await bindings.FILES.put(verbBuiltKey("es"), String(builtAt));
+  }
+
+  const FILES = {
+    abolir: [entry("abol", ["to abolish"], { present: [null, null, "a", "b", "c", "d"] })],
+    apostar: [entry("apuest", ["to bet"]), entry("apost", ["to post a sentry"])],
+    conducir: [entry("conduc", ["to drive"])],
+    zumbar: [],
+  };
+
+  /** A new Profile whose lesson gave these words. */
+  async function lessonWith(learner: Learner, ...words: object[]) {
+    const profileId = await profileOf(learner);
+    models.queued.digest = [lessonWords(...words)];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+    models.reset();
+    return profileId;
+  }
+
+  const partsIn = async (profileId: string) =>
+    (
+      await plainDb
+        .prepare(
+          "SELECT word, part_of_speech AS part FROM dictionary_word WHERE profile_id = ? ORDER BY word_key",
+        )
+        .bind(profileId)
+        .all<{ word: string; part: string | null }>()
+    ).results.map((r) => [r.word, r.part]);
+
+  const tables = async () =>
+    (
+      await plainDb
+        .prepare(
+          "SELECT verb, meaning, state, missing, forms FROM verb_form ORDER BY verb, meaning",
+        )
+        .all<{
+          verb: string;
+          meaning: string;
+          state: string;
+          missing: string | null;
+          forms: string | null;
+        }>()
+    ).results;
+  const states = async () => (await tables()).map((t) => [t.verb, t.meaning, t.state, t.missing]);
+
+  // Words and files that other tests left would be work too.
+  beforeEach(async () => {
+    await plainDb.batch([
+      plainDb.prepare("DELETE FROM dictionary_word"),
+      plainDb.prepare("DELETE FROM verb_form"),
+    ]);
+    const { objects } = await bindings.FILES.list({ prefix: "verb-sources/" });
+    for (const { key } of objects) await bindings.FILES.delete(key);
+    models.reset();
+  });
+  afterEach(() => {
+    delete env.APP_STARTED_AT;
+    vi.restoreAllMocks();
+  });
+
+  it("stores the part of speech of a new word of a lesson", async () => {
+    const learner = await reusedLearner();
+    const profileId = await lessonWith(
+      learner,
+      verb("conducir", "водить"),
+      lessonWord("ayer", "вчера", { partOfSpeech: "adverb" }),
+    );
+
+    expect(await partsIn(profileId)).toEqual([
+      ["ayer", "adverb"],
+      ["conducir", "verb"],
+    ]);
+  });
+
+  it("asks once for the part of speech of a saved word that has none", async () => {
+    const learner = await reusedLearner();
+    const profileId = await lessonWith(
+      learner,
+      lessonWord("conducir", "водить"),
+      lessonWord("manta", "одеяло"),
+      lessonWord("quizá", "может быть"),
+    );
+    expect(await hasWordsWithoutPartOfSpeech(env)).toBe(true);
+    models.queued.partsOfSpeech = [partsOf("verb", "noun", null)];
+
+    await name();
+
+    expect(models.requests[0]!.system).toContain("Ученик изучает язык: Испанский.");
+    expect(models.requests[0]!.user).toContain("1. conducir — водить");
+    // Another part of speech is «other», so the word is not asked about again.
+    expect(await partsIn(profileId)).toEqual([
+      ["conducir", "verb"],
+      ["manta", "noun"],
+      ["quizá", "other"],
+    ]);
+    expect(await hasWordsWithoutPartOfSpeech(env)).toBe(false);
+    await name();
+    expect(asked("partsOfSpeech")).toBe(1);
+  });
+
+  it("builds the table of each Spanish verb and shows the Team those that are not full", async () => {
+    await writeFiles(FILES);
+    const team = await signUp({ team: true });
+    await lessonWith(
+      team,
+      verb("abolir", "отменять"),
+      verb("apostar", "держать пари"),
+      verb("conducir", "водить"),
+      verb("zumbar", "жужжать"),
+      lessonWord("manta", "одеяло", { partOfSpeech: "noun" }),
+    );
+    // A verb of another language gets no table.
+    const profileId = await profileOf(team, "pt");
+    models.queued.digest = [lessonWords(verb("trazer", "приносить"))];
+    await upload(team, profileId, ["one.txt"]);
+    await work();
+    models.reset();
+    models.queued.verbMeaning = [JSON.stringify({ entry: 1 })];
+    expect(await hasVerbsWithoutTable(env)).toBe(true);
+
+    await build();
+
+    expect(await states()).toEqual([
+      ["abolir", "", "missing", "нет форм: Presente (yo, tú)"],
+      ["apostar", "держать пари", "ready", null],
+      ["conducir", "", "ready", null],
+      ["zumbar", "", "missing", "глагола нет в источниках"],
+    ]);
+    // The Tutor only picks between the two sets.
+    expect(models.calls).toEqual(["verbMeaning"]);
+    expect(models.requests[0]!.user).toContain(
+      "Глагол: apostar — держать пари\n\nНабор 1: to bet\n\nНабор 2: to post a sentry",
+    );
+    const forms = JSON.parse((await tables())[1]!.forms!) as Record<string, string[]>;
+    expect(forms.present![0]).toBe("apuest-present-0");
+    expect(forms.perfect![0]).toBe("he apuest-participle-0");
+
+    const { items } = await team.json<TeamVerbList>("/team/verbs");
+    const triedAt = expect.stringMatching(/^\d{4}-\d\d-\d\dT/);
+    expect(items).toEqual([
+      { language: "es", verb: "abolir", missing: "нет форм: Presente (yo, tú)", triedAt },
+      { language: "es", verb: "zumbar", missing: "глагола нет в источниках", triedAt },
+    ]);
+    expect((await (await reusedLearner()).call("/team/verbs")).status).toBe(403);
+
+    // Nothing is due until the app starts or a day passes.
+    expect(await hasVerbsWithoutTable(env)).toBe(false);
+  });
+
+  it("keeps a verb with two sets not ready when the Tutor cannot pick", async () => {
+    await writeFiles(FILES);
+    await lessonWith(await reusedLearner(), verb("apostar", "ставить"));
+
+    await build();
+
+    expect(await states()).toEqual([
+      ["apostar", "ставить", "missing", "несколько наборов форм, нужный по значению не выбран"],
+    ]);
+    expect((await tables())[0]!.forms).toBeNull();
+  });
+
+  it("tries a missing verb again after a start of the app and after a day", async () => {
+    const learner = await reusedLearner();
+    await lessonWith(learner, verb("conducir", "водить"));
+    await build();
+    expect(await states()).toEqual([
+      ["conducir", "", "missing", "файл с формами из источников не прочитан"],
+    ]);
+    await writeFiles(FILES);
+    expect(await hasVerbsWithoutTable(env)).toBe(false);
+
+    env.APP_STARTED_AT = String(Math.floor(Date.now() / 1000) + 60);
+    expect(await hasVerbsWithoutTable(env)).toBe(true);
+    delete env.APP_STARTED_AT;
+    await plainDb.prepare("UPDATE verb_form SET tried_at = tried_at - 90000000").run();
+    await build();
+
+    expect(await states()).toEqual([["conducir", "", "ready", null]]);
+    expect(await hasVerbsWithoutTable(env)).toBe(false);
+  });
+
+  it("builds a ready table again from new files", async () => {
+    await writeFiles(FILES);
+    await lessonWith(await reusedLearner(), verb("conducir", "водить"));
+    await build();
+
+    await writeFiles({ conducir: [entry("guia", ["to drive"])] }, Date.now() + 1000);
+    await build();
+
+    const [table, ...others] = await tables();
+    expect(others).toEqual([]);
+    expect(table!.forms).toContain("guia-present-0");
+  });
+});
+
 describe("Команда", () => {
   it("closes the Team pages to a Learner without the role", async () => {
     const learner = await signUp();
@@ -6055,6 +6318,7 @@ describe("Команда", () => {
     expect((await learner.call("/team/checks")).status).toBe(403);
     expect((await learner.call("/team/costs")).status).toBe(403);
     expect((await learner.call("/team/standards")).status).toBe(403);
+    expect((await learner.call("/team/verbs")).status).toBe(403);
   });
 
   describe("Стандарты текста", () => {
@@ -6415,7 +6679,7 @@ describe("Главные фразы старых уроков", () => {
         .bind(`${materialId}-t`, profileId),
       plainDb
         .prepare(
-          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation) VALUES (?1, ?2, ?3, 'trazer', 'trazer', 'приносить')",
+          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation, part_of_speech) VALUES (?1, ?2, ?3, 'trazer', 'trazer', 'приносить', 'other')",
         )
         .bind(`${materialId}-w`, profileId, `${materialId}-t`),
       plainDb
@@ -6461,7 +6725,7 @@ describe("Главные фразы старых уроков", () => {
         .bind(`${materialId}-t`, profileId),
       plainDb
         .prepare(
-          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation, form) VALUES (?1, ?2, ?3, 'manta', 'manta', 'одеяло', '')",
+          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation, form, part_of_speech) VALUES (?1, ?2, ?3, 'manta', 'manta', 'одеяло', '', 'noun')",
         )
         .bind(`${materialId}-w`, profileId, `${materialId}-t`),
       plainDb
@@ -6495,7 +6759,7 @@ describe("Главные фразы старых уроков", () => {
         .bind(`${materialId}-t`, profileId),
       plainDb
         .prepare(
-          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation, form) VALUES (?1, ?2, ?3, 'manta', 'manta', 'одеяло', '')",
+          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation, form, part_of_speech) VALUES (?1, ?2, ?3, 'manta', 'manta', 'одеяло', '', 'noun')",
         )
         .bind(`${materialId}-w`, profileId, `${materialId}-t`),
       plainDb

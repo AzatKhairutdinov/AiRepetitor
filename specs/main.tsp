@@ -1196,7 +1196,7 @@ model Digest {
   keyPhrases?: string[];
 }
 
-/** The part of speech of a lesson word. The app reads it for the word rules and does not store it. */
+/** The part of speech of a word of «Словарь». The app stores it: a Spanish verb gets its forms. */
 union PartOfSpeech {
   "noun",
   "verb",
@@ -1805,6 +1805,8 @@ union ModelStep {
   "moveWords",
   "sortWords",
   "verbForms",
+  "partsOfSpeech",
+  "verbMeaning",
   "writeRuleTasks",
   "reviewRuleTasks",
   "writeSentences",
@@ -1920,6 +1922,29 @@ model MaterialCostList {
 @route("/team/costs")
 @get
 op teamListCosts(): MaterialCostList | UnauthorizedError | ForbiddenError;
+
+/** A verb of «Словарь» with no full table of its forms. */
+model TeamVerb {
+  language: LanguageCode;
+
+  /** The infinitive, as «Словарь» holds it. */
+  verb: string;
+
+  /** What is missing, in Russian: forms, or why there is no table at all. */
+  missing: string;
+
+  /** When the app tried to prepare the table last. */
+  triedAt: utcDateTime;
+}
+
+model TeamVerbList {
+  items: TeamVerb[];
+}
+
+/** The verbs with no full table, by language and alphabet. */
+@route("/team/verbs")
+@get
+op teamListVerbs(): TeamVerbList | UnauthorizedError | ForbiddenError;
 
 /** Which engine turns recordings into text. */
 union AsrProvider {

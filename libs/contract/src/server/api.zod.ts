@@ -854,7 +854,7 @@ export const TeamListCostsResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "costMicroUsd": zod.int().describe('The Material\'s running total, in millionths of a dollar. Equals the sum of its steps for\nMaterials processed since calls are recorded one by one; older ones have the total only.'),
   "steps": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of\nthese.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
+  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'partsOfSpeech', 'verbMeaning', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of\nthese.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "models": zod.array(zod.string()).describe('Models used in this step, as sent to the provider.'),
   "calls": zod.int(),
@@ -865,7 +865,7 @@ export const TeamListCostsResponse = zod.object({
   "costMicroUsd": zod.int().describe('Millionths of a dollar.')
 }).describe('Model calls of one step of one Material, summed.')),
   "calls": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of\nthese.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
+  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'partsOfSpeech', 'verbMeaning', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of\nthese.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "model": zod.string(),
   "inputTokens": zod.int(),
@@ -1180,6 +1180,16 @@ export const TeamSaveStandardsResponse = zod.object({
 })),
   "stopWords": zod.array(zod.string())
 }).describe('The current text standards: a revision and the Edition it makes.')
+
+
+export const TeamListVerbsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.'),
+  "verb": zod.string().describe('The infinitive, as «Словарь» holds it.'),
+  "missing": zod.string().describe('What is missing, in Russian: forms, or why there is no table at all.'),
+  "triedAt": zod.iso.datetime({"offset":true}).describe('When the app tried to prepare the table last.')
+}).describe('A verb of «Словарь» with no full table of its forms.'))
+})
 
 
 export const WorkerClaimJobHeader = zod.object({

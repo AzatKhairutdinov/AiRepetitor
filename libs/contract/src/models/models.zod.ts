@@ -99,7 +99,7 @@ export const DigestAnswer = zod.object({
   "article": zod.string().optional().describe('TargetText: text in the target language'),
   "preposition": zod.string().optional().describe('TargetText: text in the target language'),
   "example": zod.string().optional().describe('TargetText: text in the target language'),
-  "partOfSpeech": zod.enum(['noun', 'verb', 'adjective', 'adverb', 'preposition', 'phrase']).optional().describe('The part of speech of a lesson word. The app reads it for the word rules and does not store it.'),
+  "partOfSpeech": zod.enum(['noun', 'verb', 'adjective', 'adverb', 'preposition', 'phrase']).optional().describe('The part of speech of a word of «Словарь». The app stores it: a Spanish verb gets its forms.'),
   "form": zod.string().describe('TargetText: text in the target language').optional().describe('The «я» form of a verb.'),
   "used": zod.string().describe('TargetText: text in the target language').optional().describe('The form of the word that stands in the example.')
 }).describe('A word of a lesson for «Словарь», as the model writes it (content/tutor/words.md).')),

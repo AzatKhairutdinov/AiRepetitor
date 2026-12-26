@@ -679,7 +679,7 @@ export interface Digest {
 }
 
 /**
- * The part of speech of a lesson word. The app reads it for the word rules and does not store it.
+ * The part of speech of a word of «Словарь». The app stores it: a Spanish verb gets its forms.
  */
 export type PartOfSpeech = typeof PartOfSpeech[keyof typeof PartOfSpeech];
 
@@ -907,6 +907,8 @@ export const ModelStep = {
   moveWords: 'moveWords',
   sortWords: 'sortWords',
   verbForms: 'verbForms',
+  partsOfSpeech: 'partsOfSpeech',
+  verbMeaning: 'verbMeaning',
   writeRuleTasks: 'writeRuleTasks',
   reviewRuleTasks: 'reviewRuleTasks',
   writeSentences: 'writeSentences',
@@ -1494,6 +1496,23 @@ export const WorkoutMinutes = {
 
 export interface StartWorkoutRequest {
   minutes: WorkoutMinutes;
+}
+
+/**
+ * A verb of «Словарь» with no full table of its forms.
+ */
+export interface TeamVerb {
+  language: LanguageCode;
+  /** The infinitive, as «Словарь» holds it. */
+  verb: string;
+  /** What is missing, in Russian: forms, or why there is no table at all. */
+  missing: string;
+  /** When the app tried to prepare the table last. */
+  triedAt: string;
+}
+
+export interface TeamVerbList {
+  items: TeamVerb[];
 }
 
 /**

@@ -6,7 +6,9 @@ import {
   hasOldVocabulary,
   hasUncleanedWords,
   hasUnsortedWords,
+  hasVerbsWithoutTable,
   hasWordsWithoutForm,
+  hasWordsWithoutPartOfSpeech,
 } from "../textbook/index.ts";
 import { hasPicturesToDraw, hasWordsWithoutHelp } from "../workouts/index.ts";
 import { runStatusEnded } from "./runs.ts";
@@ -34,7 +36,10 @@ async function startOneTimeJobs(env: Env): Promise<void> {
     (await hasUncleanedWords(env)) ||
     (await hasWordsWithoutForm(env)) ||
     (await hasWordsWithoutHelp(env)) ||
-    (await hasPicturesToDraw(env));
+    (await hasPicturesToDraw(env)) ||
+    (await hasWordsWithoutPartOfSpeech(env)) ||
+    // Last: it reads the file storage.
+    (await hasVerbsWithoutTable(env));
   if (!work) return;
   lastRun = await env.ONE_TIME_JOBS.create();
 }

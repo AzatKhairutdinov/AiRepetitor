@@ -48,6 +48,7 @@ import { teamSettingsGetAsrProviderHandlers } from '../../../../apps/api/src/han
 import { teamSettingsSetAsrProviderHandlers } from '../../../../apps/api/src/handlers/teamSettingsSetAsrProvider';
 import { teamGetStandardsHandlers } from '../../../../apps/api/src/handlers/teamGetStandards';
 import { teamSaveStandardsHandlers } from '../../../../apps/api/src/handlers/teamSaveStandards';
+import { teamListVerbsHandlers } from '../../../../apps/api/src/handlers/teamListVerbs';
 import { workerClaimJobHandlers } from '../../../../apps/api/src/handlers/workerClaimJob';
 import { workerCompleteJobHandlers } from '../../../../apps/api/src/handlers/workerCompleteJob';
 
@@ -270,6 +271,12 @@ const app = new Hono()
  */
 
   .put('/team/standards', ...teamSaveStandardsHandlers)
+
+/**
+ * The verbs with no full table, by language and alphabet.
+ */
+
+  .get('/team/verbs', ...teamListVerbsHandlers)
 
 /**
  * Leases the next job; 204 when there is none.

@@ -46,6 +46,7 @@ import type {
   SourceText,
   Standards,
   StartWorkoutRequest,
+  TeamVerbList,
   Textbook,
   TextbookEdit,
   TextbookEntryIds,
@@ -2294,6 +2295,61 @@ export const teamSaveStandards = async (saveStandardsRequest: SaveStandardsReque
 
   const data: teamSaveStandardsResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as teamSaveStandardsResponse
+}
+
+
+
+export type teamListVerbsResponse200 = {
+  data: TeamVerbList
+  status: 200
+}
+
+export type teamListVerbsResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type teamListVerbsResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamListVerbsResponseSuccess = (teamListVerbsResponse200) & {
+  headers: Headers;
+};
+export type teamListVerbsResponseError = (teamListVerbsResponse401 | teamListVerbsResponse403) & {
+  headers: Headers;
+};
+
+export type teamListVerbsResponse = (teamListVerbsResponseSuccess | teamListVerbsResponseError)
+
+export const getTeamListVerbsUrl = () => {
+
+
+
+
+  return `/team/verbs`
+}
+
+/**
+ * The verbs with no full table, by language and alphabet.
+ */
+export const teamListVerbs = async ( options?: RequestInit): Promise<teamListVerbsResponse> => {
+
+  const res = await fetch(getTeamListVerbsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: teamListVerbsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamListVerbsResponse
 }
 
 
