@@ -1,7 +1,9 @@
-// The window «Спряжение» of a verb of «Словарь»: its ready table by groups of tenses, with each form
-// that does not follow the regular model marked (ADR 0046, 0048), and each tense that «Учебник»
-// teaches (ADR 0049) with its checked example (ADR 0050). It only reads what the jobs saved.
-import { NO_FORM, type SourceEntry, VERB_CREDITS } from "@airepetitor/formats/verbs";
+// The window «Спряжение» of a verb of «Словарь»: its ready table, with each form that does not
+// follow the regular model marked (ADR 0046, 0048), and each tense that «Учебник» teaches (ADR 0049)
+// marked, with its checked example (ADR 0050). A Spanish verb has tables by person in groups of
+// tenses, an English one a row of forms and a card for each tense (ADR 0051). It only reads what the
+// jobs saved.
+import { NO_FORM, VERB_CREDITS } from "@airepetitor/formats/verbs";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type {
@@ -12,6 +14,14 @@ import type {
 import { dictionaryWord, profile } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { titleKey } from "./dictionary.ts";
+import {
+  CARDS,
+  type EnglishTable,
+  ROW_FORMS,
+  type RowForm,
+  regularTable as regularEnglishTable,
+  rowForm,
+} from "./englishTable.ts";
 import { type Examples, readyTables } from "./readyTables.ts";
 import { passedTenses } from "./ruleTenses.ts";
 import {
@@ -66,9 +76,12 @@ const GROUPS: { title: string; tenses: [TableRow, string][] }[] = [
   },
 ];
 
-/** The credits of the sources that the table names, e.g. «wiktionary+freeling» names both. */
-const creditsOf = (source: SourceEntry["source"]) =>
-  source.split("+").map((name) => VERB_CREDITS[name as keyof typeof VERB_CREDITS]);
+/**
+ * The credits of the sources that the table names, e.g. «wiktionary+freeling» names both. A source
+ * with no credit asks for none on the screen.
+ */
+const creditsOf = (source: string) =>
+  source.split("+").flatMap((name) => VERB_CREDITS[name as keyof typeof VERB_CREDITS] ?? []);
 
 /** The forms of a row that exist, each marked when the regular model gives another one. */
 function shownForms(table: VerbTable, regular: VerbTable | undefined, row: TableRow) {
@@ -82,18 +95,63 @@ function shownForms(table: VerbTable, regular: VerbTable | undefined, row: Table
 function tense(
   table: VerbTable,
   regular: VerbTable | undefined,
-  passed: ReadonlySet<TableRow>,
+  passed: ReadonlySet<string>,
   examples: Examples,
   [row, use]: [TableRow, string],
 ): VerbTense {
   const persons = row === "imperative" ? IMPERATIVE_PERSONS : PERSONS;
-  const example = passed.has(row) ? shownExample(table, row, examples[row]) : undefined;
+  const example = passed.has(row) ? shownExample("es", table, row, examples[row]) : undefined;
   return {
     name: TABLE_ROWS[row].name,
     use,
     ...(passed.has(row) ? { passed: true } : {}),
     ...(example ? { example } : {}),
     forms: shownForms(table, regular, row).map(({ i, shown }) => ({ ...persons[i]!, ...shown })),
+  };
+}
+
+/** The tables by person of a Spanish verb. */
+function spanishWindow(
+  verb: string,
+  table: VerbTable,
+  passed: ReadonlySet<string>,
+  examples: Examples,
+) {
+  const regular = regularTable(verb);
+  const [gerund] = shownForms(table, regular, "gerund");
+  const [participle] = shownForms(table, regular, "participle");
+  return {
+    ...(gerund ? { gerund: gerund.shown } : {}),
+    ...(participle ? { participle: participle.shown } : {}),
+    groups: GROUPS.map(({ title, tenses }) => ({
+      title,
+      tenses: tenses.map((row) => tense(table, regular, passed, examples, row)),
+    })),
+  };
+}
+
+/** The row of forms of an English verb and the cards of the tenses that it has. */
+function englishWindow(
+  verb: string,
+  table: EnglishTable,
+  passed: ReadonlySet<string>,
+  examples: Examples,
+) {
+  const regular = regularEnglishTable(verb);
+  return {
+    groups: [],
+    row: (Object.keys(ROW_FORMS) as RowForm[]).flatMap((form) => {
+      const shown = rowForm(table, regular, form);
+      return shown ? [{ ...shown, note: ROW_FORMS[form].note }] : [];
+    }),
+    cards: (Object.entries(CARDS) as [keyof typeof CARDS, string][]).flatMap(([row, name]) => {
+      // A tense that the verb has no form of has no card, as «beware» in the past.
+      if (table[row].every((form) => form === NO_FORM)) return [];
+      const example = shownExample("en", table, row, examples[row]);
+      return [
+        { name, ...(passed.has(row) ? { passed: true } : {}), ...(example ? { example } : {}) },
+      ];
+    }),
   };
 }
 
@@ -125,19 +183,13 @@ export async function getDictionaryWordForms(
   const ready = tables(word.key, titleKey(word.translation));
   if (!ready) return null;
   const { table, source, examples } = ready;
-  const regular = regularTable(word.key);
-  const [gerund] = shownForms(table, regular, "gerund");
-  const [participle] = shownForms(table, regular, "participle");
   const passed = await passedTenses(env, profileId);
   return {
     verb: word.word,
     translation: word.translation,
-    ...(gerund ? { gerund: gerund.shown } : {}),
-    ...(participle ? { participle: participle.shown } : {}),
-    groups: GROUPS.map(({ title, tenses }) => ({
-      title,
-      tenses: tenses.map((row) => tense(table, regular, passed, examples, row)),
-    })),
+    ...(word.language === "en"
+      ? englishWindow(word.key, table as EnglishTable, passed, examples)
+      : spanishWindow(word.key, table as VerbTable, passed, examples)),
     credits: creditsOf(source),
   };
 }

@@ -154,7 +154,13 @@ describe("DictionaryScreen", () => {
 
   /** The Dictionary of one Topic with these words. */
   const only = (
-    ...words: { word: string; form?: string; regularForm?: boolean; hasForms?: boolean }[]
+    ...words: {
+      word: string;
+      form?: string;
+      regularForm?: boolean;
+      principalParts?: { form: string; irregular?: boolean }[];
+      hasForms?: boolean;
+    }[]
   ) => ({
     status: 200,
     data: {
@@ -190,6 +196,12 @@ describe("DictionaryScreen", () => {
   it("keeps the «я» pronoun of French in the normal colour, and a past form is all red", () => {
     const out = draw(only({ word: "avoir", form: "j’ai" }, { word: "go", form: "went" }), "fr");
     expect(forms(out)).toEqual(["j’<span>ai</span>", "<span>went</span>"]);
+  });
+
+  it("shows the past forms of an English verb, red where they do not follow the rule", () => {
+    const principalParts = [{ form: "showed" }, { form: "shown", irregular: true }];
+    const out = draw(only({ word: "show", principalParts, hasForms: true }), "en");
+    expect(out).toContain('>showed</span>, <span class="font-bold text-changed">shown</span></p>');
   });
 
   it("shows «Спряжение» for a verb with a ready table only", () => {
@@ -251,12 +263,18 @@ describe("DictionaryScreen", () => {
 });
 
 describe("VerbCredits", () => {
-  const page = (answer: object) => {
+  const page = (answer: object, language: "es" | "en" = "es") => {
     const client = new QueryClient();
-    client.setQueryData(getGetVerbCreditsQueryKey("es"), answer);
+    client.setQueryData(getGetVerbCreditsQueryKey(language), answer);
     return renderToStaticMarkup(
       <QueryClientProvider client={client}>
-        <VerbCredits />
+        <MemoryRouter>
+          <Routes>
+            <Route element={<Outlet context={{ profile: { language } }} />}>
+              <Route path="/" element={<VerbCredits />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
       </QueryClientProvider>,
     );
   };
@@ -265,6 +283,11 @@ describe("VerbCredits", () => {
     const out = page({ status: 200, data: { text: "Verb forms: Wiktionary contributors" } });
     expect(out).toContain(">Verb forms: Wiktionary contributors</p>");
     expect(out).not.toContain("Повторить");
+  });
+
+  it("shows the credits of the language of the Profile", () => {
+    const answer = { status: 200, data: { text: "Based on AGID" } };
+    expect(page(answer, "en")).toContain(">Based on AGID</p>");
   });
 
   it("shows the reason and «Повторить» when they are not loaded", () => {

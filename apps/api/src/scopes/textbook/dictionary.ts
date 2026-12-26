@@ -43,7 +43,7 @@ import type { Env } from "../../shared/env.ts";
 import { structured, words } from "../../shared/structured.ts";
 import { FIXED_TOPICS, TOPIC_GROUPS, UNSORTED_TOPIC } from "../../shared/topics.ts";
 import { readyTables } from "./readyTables.ts";
-import { firstPersonForm } from "./spanishTable.ts";
+import { verbLanguage } from "./verbLanguages.ts";
 import { articlesOf, cleanWord, modelWordSchema } from "./wordFields.ts";
 
 // --- The parts of an edit -----------------------------------------------------------------------
@@ -134,7 +134,7 @@ function shownTopics(topics: DictionaryRows["topics"]) {
 
 /**
  * The Learner's Dictionary: its Topics, their words in alphabetical order, and the fixed Topics a
- * word can be moved to. A verb with a ready table has the mark of its forms and the «я» form of that
+ * word can be moved to. A verb with a ready table has the mark of its forms and the forms of that
  * table, not an older saved one. Which Materials gave a word is not part of it. Null when the Profile
  * is not this Learner's.
  */
@@ -155,8 +155,10 @@ export async function getDictionary(
   const shownWord = (w: DictionaryRows["words"][number]) => {
     const ready =
       w.partOfSpeech === "verb" ? tables(w.wordKey, titleKey(w.translation)) : undefined;
-    const yo = ready ? firstPersonForm(w.wordKey, ready.table) : undefined;
-    const form = ready ? yo?.form : w.form;
+    // The forms of a ready table, else the saved form.
+    const forms = ready
+      ? verbLanguage(owned.language)!.inDictionary(w.wordKey, ready.table)
+      : { ...(w.form ? { form: w.form } : {}) };
     return {
       id: w.id,
       word: w.word,
@@ -165,8 +167,7 @@ export async function getDictionary(
       ...(w.preposition ? { preposition: w.preposition } : {}),
       ...(w.example ? { example: w.example } : {}),
       ...(w.knownAt ? { known: true } : {}),
-      ...(form ? { form } : {}),
-      ...(yo && !yo.irregular ? { regularForm: true } : {}),
+      ...forms,
       ...(ready ? { hasForms: true } : {}),
     };
   };
