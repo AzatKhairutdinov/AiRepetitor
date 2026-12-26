@@ -590,7 +590,7 @@ describe("Verdict", () => {
 
   it("says that a translation fits, or what was wrong, after the phrase of the lesson", () => {
     const right = translated(true);
-    expect(right).toMatch(/Ответ подходит\|+Фраза из урока\|+LA MANTA\./);
+    expect(right).toMatch(/Ответ подходит\|+Можно и так:\|+LA MANTA\./);
     const wrong = translated(false, "Нет отрицания.");
     expect(wrong).toMatch(/Ответ не подходит\|+Фраза из урока\|+LA MANTA\.\|+Нет отрицания\./);
     for (const out of [right, wrong]) {
@@ -679,7 +679,7 @@ describe("Verdict", () => {
           known
         />,
       );
-      expect(out).toContain("Образец ответа");
+      expect(out).toContain("Está en la cama.");
       expect(out).not.toContain("вернётся");
     }
   });
@@ -716,10 +716,50 @@ describe("Verdict", () => {
   it("says that a reply fits the question and shows the sample reply", () => {
     const out = read({ sample, days: 3 });
     expect(out).toContain("Ответ подходит");
-    expect(out).toContain("|Образец ответа|");
+    expect(out).toContain("|Можно и так:|");
+    expect(out).not.toContain("Образец ответа");
     expect(out).toContain("|ESTÁ EN LA CAMA.|");
     expect(out).toContain("Слово вернётся через 3 дня.");
     expect(out).not.toContain("Верно, запомнили");
+  });
+
+  /** The check of a right reply, with no task, and of a right translation. */
+  const checks = (verdict: Partial<Parameters<typeof Verdict>[0]["verdict"]>) =>
+    [undefined, { kind: "speak" as const, number: 1, text: "Плед." }].map((task) =>
+      renderToStaticMarkup(
+        <Verdict
+          task={task}
+          verdict={{
+            correct: true,
+            rightAnswers: [{ word: "La manta.", translation: "Плед." }],
+            ...(!task && { sample }),
+            ...verdict,
+          }}
+          script={(value) => value.toUpperCase()}
+        />,
+      ),
+    );
+
+  it("shows the right form of an answer with a slip, its changed words marked, and why", () => {
+    const correction = [
+      { text: "Me gusta ", changed: false },
+      { text: "el", changed: true },
+      { text: " tinte.", changed: false },
+    ];
+    for (const markup of checks({ correction, note: "Перед «tinte» нужен артикль «el»." })) {
+      expect(text(markup)).toMatch(
+        /Ответ подходит\|+Чуть точнее:\|+ME GUSTA \|+EL\|+ TINTE\.\|+Перед «tinte» нужен артикль «el»\./,
+      );
+      expect(markup).toContain('<span class="text-changed">EL</span>');
+      expect(markup).not.toMatch(/Образец ответа|Фраза из урока|Можно и так|LA MANTA|LA CAMA/);
+    }
+  });
+
+  it("gives no other sentence when the Learner said that one", () => {
+    for (const markup of checks({ sameAsAnswer: true })) {
+      expect(markup).toContain("Ответ подходит");
+      expect(markup).not.toMatch(/Образец ответа|Фраза из урока|Можно и так|LA MANTA|LA CAMA/);
+    }
   });
 
   it("says that a reply does not fit, without a right answer to copy", () => {
