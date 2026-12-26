@@ -338,7 +338,10 @@ export async function writeRuleTasks(
       rule,
       body: { kind: "change" as const, ...body },
     })),
-  ].filter((c) => rules[c.rule - 1] && passesCodeChecks(c.body, language, p.checks));
+  ].filter((c) => {
+    const rule = rules[c.rule - 1];
+    return rule && passesCodeChecks(c.body, language, p.checks, rule);
+  });
   if (candidates.length === 0) return;
   const passed = await review(
     env,

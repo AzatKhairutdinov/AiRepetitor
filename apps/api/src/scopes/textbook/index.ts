@@ -12,6 +12,7 @@ export {
 export { collectWords, saveWords, wordsPrompt, wordsShape } from "./lessonWords.ts";
 export { hasUnsortedWords, sortOldWords } from "./sortWords.ts";
 export { hasWordsWithoutForm, writeVerbForms } from "./verbForms.ts";
+export { prepositionsOf } from "./wordFields.ts";
 export {
   type TextbookRule,
   forgetMaterialStatements,

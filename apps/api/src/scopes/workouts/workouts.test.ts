@@ -1274,6 +1274,50 @@ describe("«Потренировать правило»", () => {
     expect((await tasksOf(learner.ids)).map((t) => t.kind)).toEqual(["form"]);
   });
 
+  it("does not store an opposite or a missing word that is no preposition", async () => {
+    const phone = "de mi teléfono.";
+    models.write = (title) => ({
+      error:
+        title === "Глагол tener"
+          ? [
+              error(`El cuaderno está debajo ${phone}`, `El cuaderno está encima ${phone}`),
+              error("Yo tiene una manta.", "Yo tengo una manta."),
+            ]
+          : [
+              error("El libro está encima la mesa.", "El libro está encima de la mesa."),
+              error("La manta es.", "La manta es suave."),
+            ],
+    });
+    const learner = await ruleLearner();
+    await (await newSession(learner)).prepare();
+    // The review sees only the tasks that pass the code checks.
+    expect(models.calls[1]!.user.match(/## Задание/g)).toHaveLength(2);
+    const stored = (await tasksOf(learner.ids)).map(
+      (t) => (JSON.parse(t.body) as { wrong: string }).wrong,
+    );
+    expect(stored.sort()).toEqual(["El libro está encima la mesa.", "Yo tiene una manta."]);
+  });
+
+  it.each([
+    ["the word before the gap", "encima", true],
+    ["the word after the gap", "la", true],
+    ["another word", "mesa", false],
+  ])("judges a tap on %s of a missing preposition", async (_, word, correct) => {
+    const right = "El libro está encima de la mesa.";
+    models.write = () => ({ error: [error("El libro está encima la mesa.", right)] });
+    const learner = await ruleLearner({ words: false, rules: [RULES[0]!] });
+    const s = await newSession(learner);
+    await s.prepare();
+    const task = (await s.next(0))!;
+    if (task.kind !== "error") throw new Error(`${task.kind} is not «Найди ошибку»`);
+    const verdict = await s.verdict({
+      number: task.number,
+      activeSeconds: 10,
+      wrongWord: task.words.indexOf(word),
+    });
+    expect(verdict).toMatchObject({ correct, rightAnswers: [{ word: right }] });
+  });
+
   it("fills the rule minutes with words when the model gives no task", async () => {
     models.write = () => ({});
     const learner = await ruleLearner();
