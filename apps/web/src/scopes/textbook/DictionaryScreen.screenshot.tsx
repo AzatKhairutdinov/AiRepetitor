@@ -542,3 +542,78 @@ it("says why the window could not load, and loads it by «Повторить»",
   await expect.element(dialog()).toMatchTextContent("conduzco");
   await expect.element(button("Повторить")).not.toBeInTheDocument();
 });
+
+const SERBIAN_VERBS: Dictionary = {
+  choices: [],
+  topics: [
+    {
+      id: "vt",
+      title: "Город",
+      words: [{ id: "v1", word: "raditi", translation: "работать", hasForms: true }],
+    },
+  ],
+};
+
+const SERBIAN_PERSONS = ["ja", "ti", "on / ona", "mi", "vi", "oni / one"];
+const serbianCard = (name: string, use: string, forms: string, persons = SERBIAN_PERSONS) =>
+  card(name, use, forms, persons);
+
+const RADITI: DictionaryWordForms = {
+  verb: "raditi",
+  translation: "работать",
+  pair: "uraditi",
+  groups: [
+    {
+      title: "Главные времена",
+      tenses: [
+        serbianCard("Prezent", "что делаю сейчас или обычно", "radim, radiš, radi, radimo"),
+        {
+          ...serbianCard(
+            "Perfekat",
+            "что делал; мужской / женский род",
+            "radio/radila sam, radio/radila si, radio/radila je, radili/radile smo",
+          ),
+          passed: true,
+          example: {
+            before: "Juče sam ",
+            form: "radila",
+            after: ".",
+            translation: "Вчера я работала.",
+          },
+        },
+      ],
+    },
+    {
+      title: "Условие и просьба",
+      tenses: [
+        serbianCard("Imperativ", "просьба или приказ", "radi, radimo, radite", ["ti", "mi", "vi"]),
+      ],
+    },
+  ],
+  credits: [CREDIT],
+};
+
+it("shows the window of a Serbian verb in Latin or Cyrillic, as the Learner chose", async () => {
+  open(SERBIAN_VERBS, "sr", RADITI);
+  await button("Ћирилица").click();
+  await button("Спряжение: радити").click();
+  await expect.element(dialog()).toHaveAccessibleName("радити");
+  await expect.element(dialog()).toMatchTextContent("Пара: радити / урадити");
+  await expect.element(dialog()).toMatchTextContent("радио/радила сам");
+  await expect.element(title("Перфекат")).toBeVisible();
+  expect(dialog().element().querySelector("mark")?.textContent).toBe("радила");
+  await matchScreen("dictionary-verb-serbian-cyrillic", dialog());
+  await dialog().getByRole("button", { name: "Закрыть" }).click();
+  await button("Latinica").click();
+  await button("Спряжение: raditi").click();
+  await expect.element(dialog()).toMatchTextContent("Пара: raditi / uraditi");
+  await expect.element(dialog()).toMatchTextContent("radio/radila sam");
+  await matchScreen("dictionary-verb-serbian", dialog());
+});
+
+it("shows no pair in the head of a verb with none", async () => {
+  open(SERBIAN_VERBS, "sr", { ...RADITI, pair: undefined });
+  await button("Спряжение: raditi").click();
+  await expect.element(title("Perfekat")).toBeVisible();
+  await expect.element(dialog()).not.toMatchTextContent("Пара:");
+});

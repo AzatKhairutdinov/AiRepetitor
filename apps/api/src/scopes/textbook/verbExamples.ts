@@ -21,11 +21,15 @@ import { languageName } from "../profiles/index.ts";
 import { batchesByProfile, titleKey } from "./dictionary.ts";
 import { type Example, type Examples, readyTables } from "./readyTables.ts";
 import { passedTensesByProfile } from "./ruleTenses.ts";
-import { TABLE_ROWS, type TableRow, type VerbTable } from "./spanishTable.ts";
+import type { TableRow } from "./spanishTable.ts";
+import {
+  type AnyVerbTable,
+  VERB_LANGUAGES,
+  VERB_LANGUAGE_CODES,
+  type VerbLanguageCode,
+} from "./verbLanguages.ts";
 import { verbUses } from "./verbTables.ts";
 
-/** The only language whose verbs have tables. */
-const LANGUAGE = "es";
 /** Cards of one Profile that one durable step writes. */
 const BATCH = 20;
 /** Failed tries of one card after each start of the app: every try can cost money. */
@@ -36,19 +40,21 @@ const tries = new Map<string, number>();
 const SENTENCE_LENGTH = 120;
 const TRANSLATION_LENGTH = 300;
 
-/** The forms of a row that exist. */
-const formsOf = (table: VerbTable, row: TableRow) =>
-  table[row].filter((form): form is string => form !== null && form !== NO_FORM);
-
 /**
  * The example of a tense cut around its form, which the window marks. None when the sentence has no
  * form of the tense as a whole word: a table built again can have other forms.
  */
-export function shownExample(table: VerbTable, row: TableRow, example: Example | undefined) {
+export function shownExample(
+  language: VerbLanguageCode,
+  table: AnyVerbTable,
+  row: TableRow,
+  example: Example | undefined,
+) {
   if (!example) return undefined;
   const sentence = example.sentence.normalize("NFC");
   // The longest first: «me voy» before «voy».
-  const found = formsOf(table, row)
+  const found = VERB_LANGUAGES[language]
+    .exampleForms(table, row)
     .toSorted((a, b) => b.length - a.length)
     .map((form) => wholeWord(sentence, form))
     .find((match) => match !== null);
@@ -67,7 +73,8 @@ interface Card {
   id: string;
   recordId: string;
   row: TableRow;
-  table: VerbTable;
+  language: VerbLanguageCode;
+  table: AnyVerbTable;
   /** The Profile and the word that the card is written for. */
   profileId: string;
   word: string;
@@ -82,20 +89,24 @@ interface Card {
 async function lackingCards(env: Env): Promise<Card[]> {
   const passed = await passedTensesByProfile(env);
   if (passed.size === 0) return [];
-  const uses = (await verbUses(env))
-    .filter((use) => passed.has(use.profileId))
-    .toSorted((a, b) => a.profileId.localeCompare(b.profileId));
-  const tables = await readyTables(env, LANGUAGE, [...new Set(uses.map((use) => use.verb))]);
   const cards = new Map<string, Card>();
-  for (const { verb, word, translation, profileId, materialId } of uses) {
-    const ready = tables(verb, titleKey(translation));
-    if (!ready) continue;
-    const { id: recordId, table, examples } = ready;
-    for (const row of passed.get(profileId)!) {
-      const id = `${recordId}:${row}`;
-      if (cards.has(id) || formsOf(table, row).length === 0) continue;
-      if (shownExample(table, row, examples[row])) continue;
-      cards.set(id, { id, recordId, row, table, profileId, word, translation, materialId });
+  for (const language of VERB_LANGUAGE_CODES) {
+    const uses = (await verbUses(env, language))
+      .filter((use) => passed.has(use.profileId))
+      .toSorted((a, b) => a.profileId.localeCompare(b.profileId));
+    const tables = await readyTables(env, language, [...new Set(uses.map((use) => use.verb))]);
+    for (const { verb, word, translation, profileId, materialId } of uses) {
+      const ready = tables(verb, titleKey(translation));
+      if (!ready) continue;
+      const { id: recordId, table, examples } = ready;
+      for (const row of passed.get(profileId)!) {
+        const id = `${recordId}:${row}`;
+        if (cards.has(id) || VERB_LANGUAGES[language].exampleForms(table, row).length === 0)
+          continue;
+        if (shownExample(language, table, row, examples[row])) continue;
+        const card = { id, recordId, row, language, table, profileId, word, translation };
+        cards.set(id, { ...card, materialId });
+      }
     }
   }
   return [...cards.values()];
@@ -127,17 +138,18 @@ const reviewed = structured(
   }),
 );
 
+/** The name of the tense of a card, and of its persons. */
+const rowOf = ({ language, row }: Card) => VERB_LANGUAGES[language].rows[row]!;
+
 /** A card as the Tutor reads it. */
-const cardText = ({ word, translation, table, row }: Card, number: number) =>
+const cardText = (card: Card, number: number) =>
   [
     `## Карточка ${number}`,
-    `Глагол: ${word} — ${translation}`,
-    `Время: ${TABLE_ROWS[row].name}`,
-    `Формы: ${table[row]
-      .flatMap((form, i) =>
-        form === null || form === NO_FORM ? [] : [`${TABLE_ROWS[row].cells[i]}: ${form}`],
-      )
-      .join(", ")}`,
+    `Глагол: ${card.word} — ${card.translation}`,
+    `Время: ${rowOf(card).name}`,
+    `Формы: ${card.table[card.row]!.flatMap((form, i) =>
+      form === null || form === NO_FORM ? [] : [`${rowOf(card).cells[i]}: ${form}`],
+    ).join(", ")}`,
   ].join("\n");
 
 /** A written example as the Methodologist reads it, with the form that code found. */
@@ -148,14 +160,14 @@ const exampleText = (
   [
     `## Пример ${number}`,
     `Глагол: ${card.word} — ${card.translation}`,
-    `Время: ${TABLE_ROWS[card.row].name}`,
+    `Время: ${rowOf(card).name}`,
     `Предложение: ${example.sentence}`,
     `Форма: ${form}`,
     `Перевод: ${example.translation}`,
   ].join("\n");
 
-const instructions = (p: Playbook, agent: "tutor" | "methodologist") => {
-  const language = languageName(LANGUAGE);
+const instructions = (p: Playbook, agent: "tutor" | "methodologist", code: VerbLanguageCode) => {
+  const language = languageName(code);
   return [
     fill(p.file(`content/${agent}/verb-examples.md`), language),
     standardsFor(p, { agent, prompt: "verb-examples.md", learnedLanguage: language }),
@@ -164,14 +176,14 @@ const instructions = (p: Playbook, agent: "tutor" | "methodologist") => {
 };
 
 /** The form that a written example shows, when the example passes the code checks. */
-function checkedForm({ table, row }: Card, example: Example, checks: CodeChecks) {
+function checkedForm({ language, table, row }: Card, example: Example, checks: CodeChecks) {
   const { sentence, translation } = example;
   const fits =
     sentence.length <= SENTENCE_LENGTH &&
     /\p{Script=Cyrillic}/u.test(translation) &&
     translation.length <= TRANSLATION_LENGTH &&
     plainRussianViolations([{ text: translation, target: false }], checks).length === 0;
-  return fits ? shownExample(table, row, example)?.form : undefined;
+  return fits ? shownExample(language, table, row, example)?.form : undefined;
 }
 
 /**
@@ -183,7 +195,8 @@ async function writeBatch(env: Env, ids: readonly string[]): Promise<void> {
   const cards = (await lackingCards(env)).filter((card) => wanted.has(card.id));
   if (cards.length === 0) return;
   const p = await loadPlaybook(env, await currentEdition(env));
-  const { materialId } = cards[0]!;
+  // The cards of one Profile have one language.
+  const { materialId, language } = cards[0]!;
   const answer = await askStructured(
     env,
     tutorModel(env),
@@ -191,7 +204,7 @@ async function writeBatch(env: Env, ids: readonly string[]): Promise<void> {
     "writeVerbExamples",
     written,
     "примеров спряжения",
-    instructions(p, "tutor"),
+    instructions(p, "tutor", language),
     cards.map((card, i) => cardText(card, i + 1)).join("\n\n"),
   );
   const candidates = cards.flatMap((card, i) => {
@@ -208,7 +221,7 @@ async function writeBatch(env: Env, ids: readonly string[]): Promise<void> {
     materialId,
     "reviewVerbExamples",
     [
-      { role: "system", content: instructions(p, "methodologist") },
+      { role: "system", content: instructions(p, "methodologist", language) },
       { role: "user", content: candidates.map((c, i) => exampleText(c, i + 1)).join("\n\n") },
     ],
     { json: true, maxTokens: METHODOLOGIST_MAX_TOKENS },

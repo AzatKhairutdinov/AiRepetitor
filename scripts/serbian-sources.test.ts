@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  type SerbianLine,
+  type SerbianWord,
+  type SrlexVerb,
+  addSerbianEntry,
+  addSrlexLine,
+  frequentVerbs,
+  mergeSerbian,
+} from "./serbian-sources.ts";
+
+/** A line of srLex with the count of the form. */
+const srlexLine = (form: string, lemma: string, tag: string, count = 1) =>
+  [form, lemma, tag, "features", "VERB", "features", count, "0.1"].join("\t");
+
+function srlexOf(...lines: string[]) {
+  const verbs = new Map<string, SrlexVerb>();
+  for (const line of lines) addSrlexLine(verbs, line);
+  return verbs;
+}
+
+/** A form of a conjugation table of the kaikki.org extract. */
+const form = (value: string, ...tags: string[]) => ({ form: value, tags, source: "conjugation" });
+
+const RADITI: SerbianLine = {
+  word: "raditi",
+  pos: "verb",
+  head_templates: [{ args: { "2": "impf", pf: "ùrāditi" } }],
+  senses: [{ glosses: ["to work"] }],
+  forms: [
+    form("rȃdīm", "first-person", "present", "singular"),
+    form("radio m", "error-unrecognized-form", "singular"),
+    form("radila f", "error-unrecognized-form", "singular"),
+    form("radi", "imperative", "second-person", "singular"),
+  ],
+};
+
+function wordsOf(...lines: SerbianLine[]) {
+  const words = new Map<string, SerbianWord[]>();
+  for (const line of lines) addSerbianEntry(words, line);
+  return words;
+}
+
+describe("addSerbianEntry", () => {
+  it("reads the pair and the forms with no stress mark", () => {
+    const [word] = wordsOf(RADITI).get("raditi")!;
+
+    expect(word).toMatchObject({ meanings: ["to work"], pair: "uraditi" });
+    expect(word!.cells.present[0]).toBe("radim");
+    expect(word!.cells.participle).toEqual(["radio", "radila", null, null]);
+    expect(word!.cells.imperative[0]).toBe("radi");
+  });
+
+  it("gives no pair to a verb that names none", () => {
+    const [word] = wordsOf({ word: "smeti", pos: "verb" }).get("smeti")!;
+
+    expect(word).not.toHaveProperty("pair");
+  });
+});
+
+describe("mergeSerbian", () => {
+  it("takes the form of srLex that Wiktionary has, and reports the others", () => {
+    const srlex = srlexOf(
+      srlexLine("radim", "raditi", "Vmr1s", 5),
+      srlexLine("radiš", "raditi", "Vmr2s"),
+      // A form with more texts loses to the form that Wiktionary also has.
+      srlexLine("radin", "raditi", "Vmr1s", 9),
+      srlexLine("radili", "raditi", "Vmp-pm"),
+    );
+
+    const { verbs, report } = mergeSerbian(srlex, wordsOf(RADITI), []);
+
+    const [entry] = verbs.get("raditi")!;
+    expect(entry).toMatchObject({ source: "srlex+wiktionary", pair: "uraditi" });
+    expect(entry!.cells.present.slice(0, 2)).toEqual(["radim", "radiš"]);
+    expect(entry!.cells.participle).toEqual(["radio", "radila", "radili", null]);
+    expect(report).toContain("raditi\tpresent\t1\tradiš\t");
+  });
+
+  it("takes the Ekavian forms", () => {
+    const srlex = srlexOf(
+      srlexLine("uspijem", "uspeti", "Vmr1s", 9),
+      srlexLine("uspem", "uspeti", "Vmr1s"),
+      srlexLine("uspio", "uspeti", "Vmp-sm", 9),
+      srlexLine("uspeo", "uspeti", "Vmp-sm"),
+      srlexLine("uspij", "uspeti", "Vmm2s"),
+      srlexLine("uspijmo", "uspeti", "Vmm1p"),
+    );
+
+    const [entry] = mergeSerbian(srlex, new Map(), []).verbs.get("uspeti")!;
+
+    expect(entry!.cells.present[0]).toBe("uspem");
+    expect(entry!.cells.participle[0]).toBe("uspeo");
+    expect(entry!.cells.imperative).toEqual(["uspej", "uspejmo", null]);
+  });
+
+  it("corrects a wrong form from the list of the repository", () => {
+    const srlex = srlexOf(srlexLine("radin", "raditi", "Vmr1s"));
+
+    const { verbs } = mergeSerbian(srlex, new Map(), [
+      { verb: "raditi", row: "present", index: 0, wrong: "radin", right: "radim" },
+    ]);
+
+    expect(verbs.get("raditi")![0]!.cells.present[0]).toBe("radim");
+  });
+});
+
+describe("frequentVerbs", () => {
+  it("counts the base forms of the words that are verbs", () => {
+    const treebank = ["1\tradi\traditi\tVERB", "2\tje\tbiti\tAUX", "3\tide\tići\tVERB"];
+
+    expect(frequentVerbs([treebank.join("\n"), "1\tradim\traditi\tVERB"], 2)).toEqual([
+      "raditi",
+      "ići",
+    ]);
+  });
+});

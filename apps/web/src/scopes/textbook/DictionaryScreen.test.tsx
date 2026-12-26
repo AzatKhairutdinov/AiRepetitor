@@ -88,6 +88,9 @@ describe("textbookRoutes", () => {
     expect(matchRoutes(textbookRoutes, "/dictionary/credits")?.at(-1)?.route.path).toBe(
       "dictionary/credits",
     );
+    expect(matchRoutes(textbookRoutes, "/dictionary/credits/sr")?.at(-1)?.route.path).toBe(
+      "dictionary/credits/sr",
+    );
   });
 });
 
@@ -265,6 +268,18 @@ describe("VerbCredits", () => {
     const out = page({ status: 200, data: { text: "Verb forms: Wiktionary contributors" } });
     expect(out).toContain(">Verb forms: Wiktionary contributors</p>");
     expect(out).not.toContain("Повторить");
+  });
+
+  it("shows the credits of the Serbian sources on their page", () => {
+    const client = new QueryClient();
+    const data = { text: "Verb forms: Nikola Ljubešić" };
+    client.setQueryData(getGetVerbCreditsQueryKey("sr"), { status: 200, data });
+    const out = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <VerbCredits language="sr" />
+      </QueryClientProvider>,
+    );
+    expect(out).toContain(">Verb forms: Nikola Ljubešić</p>");
   });
 
   it("shows the reason and «Повторить» when they are not loaded", () => {

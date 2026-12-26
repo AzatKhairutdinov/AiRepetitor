@@ -224,6 +224,8 @@ export function DictionaryView({
         <ConjugationDialog
           profileId={profileId}
           word={conjugated}
+          show={show}
+          credits={serbian ? "credits/sr" : "credits"}
           opener={conjugating.opener}
           onClose={() => setConjugating(undefined)}
         />

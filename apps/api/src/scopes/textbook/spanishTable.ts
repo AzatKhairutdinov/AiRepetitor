@@ -89,8 +89,12 @@ export function regularTable(verb: string): VerbTable | undefined {
 }
 
 /** Whether a form does not follow the rule. False for a verb with no regular model. */
-export const isIrregular = (regular: VerbTable | undefined, row: TableRow, i: number, form: Cell) =>
-  regular !== undefined && regular[row][i] !== form;
+export const isIrregular = (
+  regular: Partial<VerbTable> | undefined,
+  row: TableRow,
+  i: number,
+  form: Cell,
+) => regular !== undefined && regular[row]?.[i] !== form;
 
 /**
  * The «я» form that «Словарь» shows for a verb with this table, as its window has it: «yo conduzco»,
@@ -105,10 +109,13 @@ export function firstPersonForm(verb: string, table: VerbTable) {
 }
 
 /** The names of the unknown cells: the row alone when it has no form at all. */
-function unknownCells(table: VerbTable): string {
-  return Object.entries(TABLE_ROWS)
+export function unknownCells(
+  table: Partial<VerbTable>,
+  rows: Partial<Record<TableRow, { name: string; cells: readonly string[] }>>,
+): string {
+  return Object.entries(rows)
     .flatMap(([row, { name, cells }]) => {
-      const forms = table[row as TableRow];
+      const forms = table[row as TableRow]!;
       const unknown = forms.flatMap((form, i) => (form === null ? [cells[i]] : []));
       if (!unknown.length) return [];
       return [unknown.length === forms.length ? name : `${name} (${unknown.join(", ")})`];
@@ -140,7 +147,7 @@ export function spanishSets(verb: string, group: VerbGroup): VerbSet[] {
         meanings: entry.meanings,
         source: entry.source,
         table,
-        missing: unknownCells(table),
+        missing: unknownCells(table, TABLE_ROWS),
       });
   }
   return [...sets.values()];

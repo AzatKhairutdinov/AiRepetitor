@@ -5,11 +5,11 @@ import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
 
 /**
- * The credits and the licences of the sources of the verb forms (ADR 0046). The window «Спряжение»
- * links here. Spanish is the one language with sources.
+ * The credits and the licences of the sources of the verb forms (ADR 0046) of a language. The window
+ * «Спряжение» links here.
  */
-export function VerbCredits() {
-  const { data: res, isError, refetch } = useGetVerbCredits("es");
+export function VerbCredits({ language = "es" }: { language?: "es" | "sr" }) {
+  const { data: res, isError, refetch } = useGetVerbCredits(language);
   const failed = (isError && !res) || (res !== undefined && res.status !== 200);
   return (
     <main className="flex w-full min-w-0 flex-col items-start gap-3">

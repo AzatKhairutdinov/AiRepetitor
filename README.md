@@ -204,9 +204,9 @@ Keep the old folder `v3/r2` until you are sure that the Materials work. Nothing 
 
 ### Verb forms
 
-The app builds the tables of Spanish verbs from files in the file storage ([ADR 0047](docs/adr/0047-the-app-stores-a-table-for-each-verb.md)). With no files, each Spanish verb of «Словарь» stays on the Team page «Глаголы без таблицы».
+The app builds the tables of Spanish and Serbian verbs from files in the file storage ([ADR 0047](docs/adr/0047-the-app-stores-a-table-for-each-verb.md), [ADR 0051](docs/adr/0051-the-window-of-a-serbian-verb.md)). With no files of a language, each of its verbs in «Словарь» stays on the Team page «Глаголы без таблицы».
 
-Do this after the first version with these tables reaches production. Do it again after a change of the sources or of `scripts/verb-corrections.es.json`.
+Do this for each language after the first version with its tables reaches production. Do it again after a change of its sources or of its list `scripts/verb-corrections.<language>.json`.
 
 1. Wait until the updater runs the new app image, or run `docker compose -f deploy/compose.yaml pull app`.
 
@@ -218,13 +218,15 @@ Do this after the first version with these tables reaches production. Do it agai
      -v "$HOME/.cache/airepetitor/verbs:/cache" app scripts/build-verbs.ts --cache /cache
    ```
 
+   This command builds the Spanish files. For Serbian, run it again with `--language sr` at the end.
+
 3. Restart the app with `docker compose -f deploy/compose.yaml restart app`. The app then tries each missing verb again.
 
 If `S3_ENDPOINT` is empty in `prod.env`, the files must go into the volume `airepetitor-data`. Stop the app first and add `--persist-to /data` to the command of step 2. Then start the app with `mise run prod:up`.
 
 kaikki.org replaces its file from time to time. If the command says that the file has another date, put the kept copy into the cache folder. To take the new file, add `--newer`.
 
-For dev, run `node scripts/build-verbs.ts` once.
+For dev, run `node scripts/build-verbs.ts` and `node scripts/build-verbs.ts --language sr` once.
 
 ### What the Mac needs
 

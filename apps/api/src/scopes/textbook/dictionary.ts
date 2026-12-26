@@ -43,7 +43,7 @@ import type { Env } from "../../shared/env.ts";
 import { structured, words } from "../../shared/structured.ts";
 import { FIXED_TOPICS, TOPIC_GROUPS, UNSORTED_TOPIC } from "../../shared/topics.ts";
 import { readyTables } from "./readyTables.ts";
-import { firstPersonForm } from "./spanishTable.ts";
+import { VERB_LANGUAGES, hasVerbTables } from "./verbLanguages.ts";
 import { articlesOf, cleanWord, modelWordSchema } from "./wordFields.ts";
 
 // --- The parts of an edit -----------------------------------------------------------------------
@@ -152,10 +152,12 @@ export async function getDictionary(
   const [topics, rows] = await d.batch(dictionaryStatements(d, profileId));
   const verbs = rows.filter((w) => w.partOfSpeech === "verb").map((w) => w.wordKey);
   const tables = await readyTables(env, owned.language, verbs);
+  // A table is ready only in a language that has verb tables.
+  const rules = hasVerbTables(owned.language) ? VERB_LANGUAGES[owned.language] : undefined;
   const shownWord = (w: DictionaryRows["words"][number]) => {
     const ready =
       w.partOfSpeech === "verb" ? tables(w.wordKey, titleKey(w.translation)) : undefined;
-    const yo = ready ? firstPersonForm(w.wordKey, ready.table) : undefined;
+    const yo = ready ? rules?.firstPersonForm(w.wordKey, ready.table) : undefined;
     const form = ready ? yo?.form : w.form;
     return {
       id: w.id,

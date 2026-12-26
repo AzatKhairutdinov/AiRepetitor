@@ -525,6 +525,7 @@ export interface VerbTenseGroup {
 export interface DictionaryWordForms {
   verb: TargetText;
   translation: string;
+  pair?: TargetText;
   gerund?: VerbShownForm;
   participle?: VerbShownForm;
   groups: VerbTenseGroup[];

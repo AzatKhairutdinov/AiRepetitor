@@ -22,10 +22,9 @@ import { askStructured, exceptionLines, fill, sheetLines, viewForms } from "../d
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import { batchesByProfile } from "./dictionary.ts";
-import { TABLE_ROWS, type TableRow } from "./spanishTable.ts";
+import type { TableRow } from "./spanishTable.ts";
+import { VERB_LANGUAGES, VERB_LANGUAGE_CODES, type VerbLanguageCode } from "./verbLanguages.ts";
 
-/** The only language whose verbs have the window, so the only one whose rules are asked about. */
-const LANGUAGE = "es";
 /** Rules of one Profile that one durable step asks about. */
 const BATCH = 20;
 /** Failed tries of one rule after each start of the app: every try can cost money. */
@@ -33,18 +32,23 @@ const TRIES = 3;
 const tries = new Map<string, number>();
 
 /** The tenses and moods of ADR 0046 by their names: each row of the verb table but the head. */
-const TENSES = new Map(
-  (Object.keys(TABLE_ROWS) as TableRow[])
-    .filter((row) => row !== "gerund" && row !== "participle")
-    .map((row) => [TABLE_ROWS[row].name as string, row]),
-);
+const tensesOf = (language: VerbLanguageCode) =>
+  new Map(
+    Object.entries(VERB_LANGUAGES[language].rows)
+      .filter(([row]) => row !== "gerund" && row !== "participle")
+      .map(([row, { name }]) => [name, row as TableRow]),
+  );
 
-/** The rules with no tenses recorded, of all Profiles of the language or of `ids`. */
+/**
+ * The rules with no tenses recorded, of all Profiles whose language has verb tables, or those of
+ * `ids`. Only these rules are asked about.
+ */
 const unreadRules = (env: Env, ids?: readonly string[]) =>
   drizzle(env.DB)
     .select({
       id: textbookEntry.id,
       profileId: textbookTopic.profileId,
+      language: profile.language,
       title: textbookEntry.title,
       rule: textbookEntry.rule,
       viewJson: textbookEntry.viewJson,
@@ -61,7 +65,7 @@ const unreadRules = (env: Env, ids?: readonly string[]) =>
     .where(
       and(
         isNull(textbookEntry.tenses),
-        eq(profile.language, LANGUAGE),
+        inArray(profile.language, VERB_LANGUAGE_CODES),
         ids && inArray(textbookEntry.id, [...ids]),
       ),
     )
@@ -93,14 +97,13 @@ function ruleText(r: UnreadRule, number: number): string {
 }
 
 /** The Tutor's answer: the tenses that the rule of each number teaches. */
-const answered = structured(
-  "RuleTenses",
-  z.object({
-    rules: z.array(
-      z.object({ number: z.number().int(), tenses: z.array(z.enum([...TENSES.keys()])) }),
-    ),
-  }),
-);
+const answered = (tenses: readonly string[]) =>
+  structured(
+    "RuleTenses",
+    z.object({
+      rules: z.array(z.object({ number: z.number().int(), tenses: z.array(z.enum(tenses)) })),
+    }),
+  );
 
 /**
  * Asks the Tutor about these rules of one Profile and saves the answers in one D1 batch. A rule with
@@ -111,14 +114,17 @@ async function writeBatch(env: Env, ids: readonly string[]): Promise<void> {
   if (rules.length === 0) return;
   // The embedded Playbook: the Editions of old Materials have no such instruction.
   const instruction = embeddedPlaybook().file("content/tutor/rule-tenses.md");
+  // The rules of one Profile have one language.
+  const language = rules[0]!.language as VerbLanguageCode;
+  const TENSES = tensesOf(language);
   const answer = await askStructured(
     env,
     tutorModel(env),
     rules[0]!.materialId,
     "ruleTenses",
-    answered,
+    answered([...TENSES.keys()]),
     "времён правил",
-    fill(instruction, languageName(LANGUAGE)),
+    fill(instruction, languageName(language)),
     [`Времена: ${[...TENSES.keys()].join(", ")}.`, ...rules.map((r, i) => ruleText(r, i + 1))].join(
       "\n\n",
     ),

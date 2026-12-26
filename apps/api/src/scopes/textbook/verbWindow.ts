@@ -1,7 +1,7 @@
 // The window «Спряжение» of a verb of «Словарь»: its ready table by groups of tenses, with each form
 // that does not follow the regular model marked (ADR 0046, 0048), and each tense that «Учебник»
 // teaches (ADR 0049) with its checked example (ADR 0050). It only reads what the jobs saved.
-import { NO_FORM, type SourceEntry, VERB_CREDITS } from "@airepetitor/formats/verbs";
+import { NO_FORM, VERB_CREDITS } from "@airepetitor/formats/verbs";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type {
@@ -14,31 +14,28 @@ import type { Env } from "../../shared/env.ts";
 import { titleKey } from "./dictionary.ts";
 import { type Examples, readyTables } from "./readyTables.ts";
 import { passedTenses } from "./ruleTenses.ts";
-import {
-  TABLE_ROWS,
-  type TableRow,
-  type VerbTable,
-  isIrregular,
-  regularTable,
-} from "./spanishTable.ts";
+import { type TableRow, isIrregular } from "./spanishTable.ts";
 import { shownExample } from "./verbExamples.ts";
+import {
+  type AnyVerbTable,
+  VERB_LANGUAGES,
+  type VerbLanguageCode,
+  hasVerbTables,
+} from "./verbLanguages.ts";
 
 /** The person of each form of a tense, with «usted» and «ustedes» beside another person. */
 type Person = Pick<VerbPersonForm, "person" | "note">;
 
-const PERSONS: Person[] = ["yo", "tú", "él / ella", "nosotros", "vosotros", "ellos / ellas"].map(
-  (person) => ({ person }),
-);
-const IMPERATIVE_PERSONS: Person[] = [
-  { person: "tú" },
-  { person: "él / ella", note: "usted" },
-  { person: "nosotros" },
-  { person: "vosotros" },
-  { person: "ellos / ellas", note: "ustedes" },
-];
+const persons = (...names: string[]): Person[] => names.map((person) => ({ person }));
 
-/** The cards of the window in their groups, each tense with when to use it. */
-const GROUPS: { title: string; tenses: [TableRow, string][] }[] = [
+interface Window {
+  persons: Person[];
+  imperative: Person[];
+  /** The cards of the window in their groups, each tense with when to use it. */
+  groups: { title: string; tenses: [TableRow, string][] }[];
+}
+
+const SPANISH_GROUPS: Window["groups"] = [
   {
     title: "Настоящее и прошедшее",
     tenses: [
@@ -66,13 +63,49 @@ const GROUPS: { title: string; tenses: [TableRow, string][] }[] = [
   },
 ];
 
+const WINDOWS: Record<VerbLanguageCode, Window> = {
+  es: {
+    persons: persons("yo", "tú", "él / ella", "nosotros", "vosotros", "ellos / ellas"),
+    imperative: [
+      { person: "tú" },
+      { person: "él / ella", note: "usted" },
+      { person: "nosotros" },
+      { person: "vosotros" },
+      { person: "ellos / ellas", note: "ustedes" },
+    ],
+    groups: SPANISH_GROUPS,
+  },
+  sr: {
+    persons: persons("ja", "ti", "on / ona", "mi", "vi", "oni / one"),
+    imperative: persons("ti", "mi", "vi"),
+    groups: [
+      {
+        title: "Главные времена",
+        tenses: [
+          ["present", "что делаю сейчас или обычно"],
+          ["perfect", "что делал; мужской / женский род"],
+          ["future", "что буду делать"],
+        ],
+      },
+      {
+        title: "Условие и просьба",
+        tenses: [
+          ["conditional", "что делал бы; мужской / женский род"],
+          ["imperative", "просьба или приказ"],
+        ],
+      },
+    ],
+  },
+};
+
 /** The credits of the sources that the table names, e.g. «wiktionary+freeling» names both. */
-const creditsOf = (source: SourceEntry["source"]) =>
-  source.split("+").map((name) => VERB_CREDITS[name as keyof typeof VERB_CREDITS]);
+const creditsOf = (source: string) =>
+  // A table of the rule names no source.
+  source.split("+").flatMap((name) => VERB_CREDITS[name as keyof typeof VERB_CREDITS] ?? []);
 
 /** The forms of a row that exist, each marked when the regular model gives another one. */
-function shownForms(table: VerbTable, regular: VerbTable | undefined, row: TableRow) {
-  return table[row].flatMap((form, i) => {
+function shownForms(table: AnyVerbTable, regular: AnyVerbTable | undefined, row: TableRow) {
+  return (table[row] ?? []).flatMap((form, i) => {
     if (form === null || form === NO_FORM) return [];
     const irregular = isIrregular(regular, row, i, form);
     return [{ i, shown: { form, ...(irregular ? { irregular } : {}) } }];
@@ -80,20 +113,20 @@ function shownForms(table: VerbTable, regular: VerbTable | undefined, row: Table
 }
 
 function tense(
-  table: VerbTable,
-  regular: VerbTable | undefined,
+  language: VerbLanguageCode,
+  { table, examples }: { table: AnyVerbTable; examples: Examples },
+  regular: AnyVerbTable | undefined,
   passed: ReadonlySet<TableRow>,
-  examples: Examples,
   [row, use]: [TableRow, string],
 ): VerbTense {
-  const persons = row === "imperative" ? IMPERATIVE_PERSONS : PERSONS;
-  const example = passed.has(row) ? shownExample(table, row, examples[row]) : undefined;
+  const names = WINDOWS[language][row === "imperative" ? "imperative" : "persons"];
+  const example = passed.has(row) ? shownExample(language, table, row, examples[row]) : undefined;
   return {
-    name: TABLE_ROWS[row].name,
+    name: VERB_LANGUAGES[language].rows[row]!.name,
     use,
     ...(passed.has(row) ? { passed: true } : {}),
     ...(example ? { example } : {}),
-    forms: shownForms(table, regular, row).map(({ i, shown }) => ({ ...persons[i]!, ...shown })),
+    forms: shownForms(table, regular, row).map(({ i, shown }) => ({ ...names[i]!, ...shown })),
   };
 }
 
@@ -120,23 +153,25 @@ export async function getDictionaryWordForms(
     .where(
       and(eq(dictionaryWord.id, wordId), eq(profile.id, profileId), eq(profile.userId, userId)),
     );
-  if (word?.partOfSpeech !== "verb") return null;
-  const tables = await readyTables(env, word.language, [word.key]);
+  const language = word?.language ?? "";
+  if (word?.partOfSpeech !== "verb" || !hasVerbTables(language)) return null;
+  const tables = await readyTables(env, language, [word.key]);
   const ready = tables(word.key, titleKey(word.translation));
   if (!ready) return null;
-  const { table, source, examples } = ready;
-  const regular = regularTable(word.key);
+  const { table, source, pair } = ready;
+  const regular = VERB_LANGUAGES[language].regularTable(word.key, table);
   const [gerund] = shownForms(table, regular, "gerund");
   const [participle] = shownForms(table, regular, "participle");
   const passed = await passedTenses(env, profileId);
   return {
     verb: word.word,
     translation: word.translation,
+    ...(pair ? { pair } : {}),
     ...(gerund ? { gerund: gerund.shown } : {}),
     ...(participle ? { participle: participle.shown } : {}),
-    groups: GROUPS.map(({ title, tenses }) => ({
+    groups: WINDOWS[language].groups.map(({ title, tenses }) => ({
       title,
-      tenses: tenses.map((row) => tense(table, regular, passed, examples, row)),
+      tenses: tenses.map((row) => tense(language, ready, regular, passed, row)),
     })),
     credits: creditsOf(source),
   };

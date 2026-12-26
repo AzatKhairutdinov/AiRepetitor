@@ -1,11 +1,11 @@
 // The ready tables of verbs, as the job saved them (verbTables.ts, ADR 0047). «Словарь» and the window
 // «Спряжение» only read them.
-import type { SourceEntry } from "@airepetitor/formats/verbs";
 import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { verbForm } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
-import type { TableRow, VerbTable } from "./spanishTable.ts";
+import type { TableRow } from "./spanishTable.ts";
+import type { AnyVerbTable } from "./verbLanguages.ts";
 
 /** A list of values as one parameter: D1 allows about a hundred in a query. */
 export const listed = (values: readonly string[]) =>
@@ -23,9 +23,11 @@ export type Examples = Partial<Record<TableRow, Example>>;
 interface ReadyTable {
   /** The record of the table. */
   id: string;
-  table: VerbTable;
-  /** Where the forms come from. */
-  source: SourceEntry["source"];
+  table: AnyVerbTable;
+  /** Where the forms come from, such as «wiktionary+freeling». */
+  source: string;
+  /** The verb of the other aspect; none when the sources name none. */
+  pair: string | null;
   /** The checked sentences of the record; one may not fit the forms of a table built again. */
   examples: Examples;
 }
@@ -43,6 +45,7 @@ export async function readyTables(env: Env, language: string, verbs: readonly st
           meaning: verbForm.meaning,
           forms: verbForm.forms,
           source: verbForm.source,
+          pair: verbForm.pair,
           examples: verbForm.examples,
         })
         .from(verbForm)
@@ -59,8 +62,9 @@ export async function readyTables(env: Env, language: string, verbs: readonly st
       JSON.stringify([r.verb, r.meaning]),
       {
         id: r.id,
-        table: r.forms as VerbTable,
-        source: r.source as ReadyTable["source"],
+        table: r.forms as AnyVerbTable,
+        source: r.source!,
+        pair: r.pair,
         examples: (r.examples ?? {}) as Examples,
       },
     ]),
