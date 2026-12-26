@@ -69,12 +69,12 @@ The same test lists the verbs with no sure helper verb; none of the 500 is one. 
 - a «du» imperative that needs the «-e» has none;
 - an agreeing French past with «être» has no feminine form, or a sentence with one of the genders is not found.
 
-| Language | Gaps                            | Disagreements                                                                                                                                                              |
-| -------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| French   | `voilà`, which is not a verb    | `dire` (Impératif, vous: «dites» and «disez»), `inclure` (Participes, passé: «inclus» and «inclu»)                                                                         |
-| German   | `weiterempfehlen`, `eingeweiht` | `führen` (Konjunktiv II, er: «führte» and «führe»), `gelten` (Imperativ, du: «gilt» and «gelte»), `fallen` and `entfallen` (Imperativ, du: «fall» and «gefallen», as such) |
+| Language | Gaps                            | Disagreements |
+| -------- | ------------------------------- | ------------- |
+| French   | `voilà`, which is not a verb    | none          |
+| German   | `weiterempfehlen`, `eingeweiht` | none          |
 
-In all verbs of the sources, 30 French and 44 German verbs have a disagreement.
+The files `scripts/verb-corrections.fr.json` and `scripts/verb-corrections.de.json` settle the cells with one sure form, such as «dites», «inclus», «fall» and «gilt». They also give `vouloir` the imperative of polite requests («veuillez»), where both sources give «voulez». In all verbs of the sources, 25 French and 23 German verbs still have a disagreement.
 
 **Known limits.**
 
@@ -82,7 +82,7 @@ In all verbs of the sources, 30 French and 44 German verbs have a disagreement.
 - A French reflexive verb that is on no list gets no table, also when its participle agrees. A person adds it to the list.
 - A German verb that names both helpers and is on no list gets no table. A person adds it to a list.
 - A verb with both helpers shows both for each meaning, also where one meaning takes one only.
-- A person must add each correction. Until then a common verb of the table above has no button.
+- A person must add each correction. Until then the verb has no button.
 
 **Considered options:**
 
