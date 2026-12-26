@@ -66,11 +66,10 @@ const VIEWS: Digest = {
       examples: [{ target: "Did you work?", translation: "Ты работал?", marked: ["Did"] }],
     },
   ],
-  mistakes: [{ wrong: "I goed", right: "I went", note: "Это неправильный глагол." }],
   words: [],
 };
 
-it("shows the Digest as a squared page: the blocks, the mistakes and the words", async () => {
+it("shows the Digest as a squared page: the blocks and the words", async () => {
   lesson();
   await matchScreen("digest-view");
 });
@@ -136,7 +135,6 @@ it("shows the table and the explanation of a Serbian rule in Cyrillic", async ()
           examples: [{ target: "Ja sam ovde.", translation: "Я здесь.", marked: ["sam"] }],
         },
       ],
-      mistakes: [],
     },
     true,
   );
@@ -279,29 +277,7 @@ const KINDS: Digest = {
       },
       examples: [],
     },
-    {
-      id: "b5",
-      title: "Ошибка",
-      rules: [],
-      view: {
-        kind: "correction",
-        corrections: [
-          {
-            wrong: "Ja je ovde.",
-            right: {
-              segments: [
-                { text: "Ja ", changed: false },
-                { text: "sam", changed: true },
-                { text: " ovde.", changed: false },
-              ],
-            },
-          },
-        ],
-      },
-      examples: [],
-    },
   ],
-  mistakes: [],
   words: [],
 };
 
@@ -313,7 +289,6 @@ it("shows each kind of view, and a fork with its examples in its branches", asyn
   await expect.element(page.getByText("sam bio")).toBeVisible();
   await expect.element(page.getByRole("figure")).toMatchTextContent("na — на: точка на предмете");
   await expect.element(page.getByText("никогда")).toBeVisible();
-  await expect.element(page.getByText("Ja je ovde.")).toBeVisible();
   await expect.element(page.getByText("Я здесь.")).toBeVisible();
   expect(document.querySelectorAll("[data-slot=fork] li")).toHaveLength(2);
 });
@@ -323,7 +298,7 @@ it("shows the study text of each view of a Serbian lesson in Cyrillic", async ()
   await page.getByRole("button", { name: "Ћирилица" }).click();
   await expect.element(page.getByText("сам био")).toBeVisible();
   const text = document.querySelector("article")!.textContent;
-  for (const word of ["јесам", "увек", "Ја је овде.", "на — на: точка на предмете"])
+  for (const word of ["јесам", "увек", "на — на: точка на предмете"])
     expect(text).toContain(word);
 });
 
@@ -358,7 +333,6 @@ const RETELLING: Digest = {
       examples: [],
     },
   ],
-  mistakes: [],
   words: [],
   keyPhrases: [],
 };

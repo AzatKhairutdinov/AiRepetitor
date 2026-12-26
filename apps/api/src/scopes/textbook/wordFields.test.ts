@@ -33,7 +33,6 @@ const notes = ({
       examples: examples.map((target) => ({ target, translation: "" })),
     },
   ],
-  mistakes: [],
   words: words.map((word) => ({ word, translation: "" })),
 });
 

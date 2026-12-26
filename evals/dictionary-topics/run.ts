@@ -33,7 +33,6 @@ async function ask({ language, about, words }: Lesson) {
       about,
       map: [],
       blocks: [],
-      mistakes: [],
       words: words.map(([word, translation]) => ({ word, translation })),
     },
     [],

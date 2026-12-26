@@ -28,6 +28,7 @@ import {
   withoutWrongParts,
 } from "./digest.ts";
 import { acceptsNoLanguage, draftViolations } from "./review.ts";
+import { withoutMistakes } from "./stored.ts";
 import {
   type MaterialInput,
   type Payer,
@@ -36,11 +37,8 @@ import {
   fill,
   loadInput,
   onlyMaterialRule,
-  readSources,
   retellingRule,
-  sourceTextsQuery,
   sourcesBlock,
-  writtenTexts,
 } from "./context.ts";
 
 /**
@@ -242,18 +240,13 @@ export async function fixDraft(
 }
 
 /**
- * The draft as it is saved. Code drops what still breaks a Code Check of pairs and formulas;
- * `written` holds the texts of the written files. In a lesson with rule views, a view that is still
- * wrong becomes a simple table, and there are no main phrases: the marker is in the examples.
+ * The draft as it is saved. Code drops what still breaks a Code Check of formulas. In a lesson with
+ * rule views, a view that is still wrong becomes a simple table, and there are no main phrases: the
+ * marker is in the examples.
  */
-async function asSaved(
-  env: Env,
-  edition: string,
-  draft: Digest,
-  written: readonly string[],
-): Promise<Digest> {
+async function asSaved(env: Env, edition: string, draft: Digest): Promise<Digest> {
   const { maxCaptionWords } = (await loadPlaybook(env, edition)).checks;
-  const sound = withoutWrongParts(draft, written);
+  const sound = withoutWrongParts(draft);
   if (maxCaptionWords === undefined) return sound;
   return { ...withSimpleViews(sound, maxCaptionWords), keyPhrases: [] };
 }
@@ -270,18 +263,17 @@ export async function saveDigest(
   retelling: boolean,
 ): Promise<MaterialDigestEvent> {
   const d = drizzle(env.DB);
-  const [[m], texts] = await d.batch([
-    d
-      .select({ edition: material.playbookEdition, redo: material.redoState })
-      .from(material)
-      .where(eq(material.id, materialId)),
-    sourceTextsQuery(d, materialId),
-  ]);
+  const [m] = await d
+    .select({ edition: material.playbookEdition, redo: material.redoState })
+    .from(material)
+    .where(eq(material.id, materialId));
   // Every Artifact remembers its Playbook edition (ADR 0005); Processing fixed it at the start.
   if (!m?.edition) throw new Error(`Material ${materialId} has no Playbook edition`);
+  // A lesson that started before the release may hold mistakes in its draft.
+  const written = withoutMistakes(draft);
   const digest = retelling
-    ? retellingOnly(draft, asksForViews((await loadPlaybook(env, m.edition)).checks))
-    : await asSaved(env, m.edition, draft, writtenTexts(await readSources(env, texts)));
+    ? retellingOnly(written, asksForViews((await loadPlaybook(env, m.edition)).checks))
+    : await asSaved(env, m.edition, written);
   const row = {
     materialId,
     digest: JSON.stringify(digest),

@@ -31,7 +31,6 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `Banner` (`kit/banner.tsx`): A notice above or inside a screen, with an optional title, in an info, error, right, wrong or hint look.
 - `CentredPage` (`kit/centred-page.tsx`): A screen in the middle of the page: the logo and the product line above a card with the content.
 - `Combobox`, `comboboxKey` (`kit/combobox.tsx`): A search field that suggests rows while the reader types; a key, a click or a tap chooses one.
-- `Correction` (`kit/correction.tsx`): Common mistakes as «было → надо»: the wrong phrase crossed out, the right one beside it.
 - `DataTable` (`kit/data-table.tsx`): A table of rows from a list of columns; with no rows it shows an empty state instead.
 - `DetailPage` (`kit/detail-page.tsx`): The template of a detail screen: a header with the state of the thing, the sections and an optional side column.
 - `EmptyState` (`kit/empty-state.tsx`): A message for a list or a page with nothing in it, with an optional action that fills it.
