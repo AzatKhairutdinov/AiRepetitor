@@ -88,18 +88,14 @@ describe("mergeSerbian", () => {
     expect(report).toContain("raditi\tpresent\t1\tradiš\t");
   });
 
-  /** A perfective verb whose head names these verbs as its imperfective partners. */
+  /** A perfective verb that names these verbs as its imperfective partners. */
   const naming = (word: string, ...partners: string[]): SerbianLine => ({
     word,
     pos: "verb",
-    head_templates: [
-      {
-        args: Object.fromEntries([
-          ["2", "pf"],
-          ...partners.map((name, i) => [`impf${i + 1}`, name]),
-        ]),
-      },
-    ],
+    head_templates: [{ args: { "2": "pf" } }],
+    related: partners.map((partner) => ({ word: partner, tags: ["imperfective"] })),
+    // A verb with no present has no set of its own.
+    forms: [form("radim", "first-person", "present", "singular")],
   });
 
   it("takes the Ekavian, Serbian spelling of the partner that Wiktionary also names", () => {

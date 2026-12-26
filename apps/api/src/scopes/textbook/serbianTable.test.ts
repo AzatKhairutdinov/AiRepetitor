@@ -139,7 +139,7 @@ describe("the tables of the most frequent Serbian verbs", () => {
   it("keeps the model of the participle of a verb with no model of the present", () => {
     const regular = serbianRegularTable("čuti", tableOf("čuti"));
 
-    expect(regular.present[0]).toBe(NO_FORM);
+    expect(regular.present[0]).toBeNull();
     expect(regular.perfect[0]).toBe("čuo/čula sam");
     expect(regular.conditional[0]).toBe("čuo/čula bih");
     expect([tableOf("čuti").perfect, tableOf("čuti").conditional]).toEqual([
