@@ -9,7 +9,14 @@ export {
   hasOldVocabulary,
   hasUncleanedWords,
 } from "./dictionary.ts";
-export { collectWords, saveWords, wordsPrompt, wordsShape } from "./lessonWords.ts";
+export {
+  collectWords,
+  keptWords,
+  knownWords,
+  saveWords,
+  wordsPrompt,
+  wordsShape,
+} from "./lessonWords.ts";
 export { hasUnsortedWords, sortOldWords } from "./sortWords.ts";
 export { hasWordsWithoutForm, writeVerbForms } from "./verbForms.ts";
 export { hasWordsWithoutPartOfSpeech, writePartsOfSpeech } from "./partsOfSpeech.ts";

@@ -43,14 +43,16 @@ function french(verb: string): Rows | undefined {
 /** Prefixes with no «ge-» in the past participle. */
 const INSEPARABLE = /^(?:be|ge|er|ver|zer|ent|emp|miss)(?=.{3,}n$)/;
 
+/** A stem that takes an «e» before an ending: «du atmest», «du rechnest», but «du kommst». */
+export const NEEDS_E = /(?:[td]|(?:ch|[^aeiouäöürlhmn])[mn])$/;
+
 /** A separable prefix stands at the end of the forms of the present, as «auf» of «stehe auf». */
 function german(verb: string, table: Rows): Rows | undefined {
   const prefix = table.present?.[0]?.split(" ")[1] ?? "";
   const base = verb.slice(prefix.length);
   if (!base.endsWith("n")) return undefined;
   const stem = base.slice(0, base.endsWith("en") ? -2 : -1);
-  // «du atmest», «du rechnest», but «du kommst» and «du wohnst».
-  const e = /(?:[td]|(?:ch|[^aeiouäöürlhmn])[mn])$/.test(stem) ? "e" : "";
+  const e = NEEDS_E.test(stem) ? "e" : "";
   const du = /[sßzx]$/.test(stem) ? "t" : `${e}st`;
   const eln = base.endsWith("eln");
   const ich = eln ? `${stem.slice(0, -2)}le` : `${stem}e`;

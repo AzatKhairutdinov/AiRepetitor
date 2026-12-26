@@ -1,8 +1,9 @@
 // The table by person of a French or German verb from its stored sets
 // of forms and fixed rules (ADR 0050, 0056). No model writes a form. The rules make the compound
-// tenses with the helper verb and add the pronouns of a reflexive verb. A table is full only when
-// each form that exists is there and the sources give the same ones. A verb gets one only where the
-// rules are sure of its helper verb and, for a reflexive verb, of its pronoun and of its participle.
+// tenses with the helper verb, both genders of an agreeing French participle and the «-e» of a German
+// imperative, and add the pronouns of a reflexive verb. A table is full only when each form that
+// exists is there and the sources give the same ones. A verb gets one only where the rules are sure
+// of its helper verb and, for a reflexive verb, of its pronoun and of its participle.
 import {
   type Cell,
   NO_FORM,
@@ -11,7 +12,7 @@ import {
   SIMPLE_ROWS,
 } from "@airepetitor/formats/verbs";
 
-import { PERSON_MODELS } from "./personRegular.ts";
+import { NEEDS_E, PERSON_MODELS } from "./personRegular.ts";
 
 export type PersonCode = keyof typeof SIMPLE_ROWS;
 
@@ -108,12 +109,17 @@ const ETRE = new Set(
   ),
 );
 /**
- * German verbs that name both helpers and whose main use takes «haben», or «sein». The meaning picks
- * the helper of another such verb, as of «ziehen», so it gets no table.
+ * German verbs that name both helpers and whose main use takes «haben», or «sein», and those with
+ * both in use. A verb on no list gets no table. Each entry follows the dictionaries DWDS and Duden.
  */
-const HABEN = new Set("bekommen hängen liegen sitzen stehen tanzen".split(" "));
+const HABEN = new Set("bekommen hängen liegen sitzen stehen tanzen unterstehen".split(" "));
 const SEIN = new Set(
   "abfahren abfliegen aufstehen eingehen fahren fliegen fliehen joggen klettern kriechen landen laufen losfahren mitfahren passieren reisen reiten rennen rollen schwimmen segeln springen verlaufen wandern wegfahren zurückfahren".split(
+    " ",
+  ),
+);
+const BOTH = new Set(
+  "antreten brechen rücken scheiden starten stoßen stürzen treiben treten unterliegen übersetzen ziehen zurückziehen".split(
     " ",
   ),
 );
@@ -128,32 +134,33 @@ const ACCUSATIVE = new Set(
 );
 /** French reflexive verbs whose «se» says «to whom»: the participle stays as it is. */
 const INDIRECT = new Set(
-  "acheter adjuger approprier arroger attribuer complaire convenir demander déplaire interdire jurer mentir nuire octroyer pardonner parler payer plaire procurer rappeler reprocher ressembler rire souhaiter sourire succéder suffire survivre téléphoner".split(
+  "acheter adjuger approprier arroger attribuer complaire convenir demander déplaire interdire jurer mentir nuire octroyer pardonner parler payer permettre plaire procurer promettre rappeler reprocher ressembler rire souhaiter sourire succéder suffire survivre téléphoner".split(
     " ",
   ),
 );
 /**
- * French reflexive verbs whose participle surely agrees. The word alone does not tell, so another
- * reflexive verb gets no table, unless its participle ends in «s» or «x» and so never changes.
+ * French reflexive verbs whose participle surely agrees. The word alone does not tell, so a verb on
+ * neither list gets no table. A participle in «s» changes too, as «assise», so its verb is listed.
  */
 const AGREEING = new Set(
-  "abonner absenter abstenir adapter adonner adresser affairer affoler agenouiller agiter allonger amuser apercevoir approcher appuyer arrêter associer attacher attaquer attarder attendre baigner baisser balader battre blesser blottir bouger bronzer brosser cacher calmer changer charger coiffer concentrer conformer consacrer contenter coucher débarrasser débrouiller décider déclarer décourager défendre dépêcher déplacer dérouler déshabiller détendre développer diriger disputer distinguer divorcer doucher écrier écrouler efforcer élancer élever éloigner emparer empresser endormir énerver enfermer enfuir engager ennuyer enrhumer entendre entraîner envoler éprendre équiper établir étendre étonner évader évanouir éveiller excuser exclamer exercer exprimer fâcher fatiguer fiancer fier figer former habiller habituer hâter inquiéter inscrire installer intéresser laver lever maquiller marier méfier méprendre moquer mouvoir noyer occuper opposer passer peigner perdre plaindre précipiter préoccuper préparer présenter presser produire promener raser rapprocher rattraper réconcilier reculer réfugier régaler réjouir relever rencontrer rendre renseigner reposer résigner retirer retourner retrouver réunir réveiller révolter sacrifier sauver sentir séparer servir souvenir spécialiser suicider tenir terminer tourner tromper trouver vanter vêtir volatiliser".split(
+  "abonner absenter abstenir adapter adonner adresser affairer affoler agenouiller agiter allonger amuser apercevoir approcher appuyer arrêter asseoir associer attacher attaquer attarder attendre baigner baisser balader battre blesser blottir bouger bronzer brosser cacher calmer changer charger coiffer comprendre compromettre concentrer conformer consacrer contenter coucher débarrasser débrouiller décider déclarer décourager défendre dépêcher déplacer dérouler déshabiller détendre développer diriger disputer dissoudre distinguer divorcer doucher écrier écrouler efforcer élancer élever éloigner emparer empresser endormir énerver enfermer enfuir engager ennuyer enquérir enrhumer entendre entraîner entremettre envoler éprendre équiper établir étendre étonner évader évanouir éveiller excuser exclamer exercer exprimer fâcher fatiguer fiancer fier figer former habiller habituer hâter inquiéter inscrire installer intéresser laver lever maquiller marier méfier méprendre mettre moquer mouvoir noyer occuper opposer passer peigner perdre plaindre précipiter prendre préoccuper préparer présenter presser produire promener raser rapprocher rasseoir rattraper réconcilier reculer réfugier régaler réjouir relever remettre rencontrer rendre renseigner reposer reprendre résigner retirer retourner retrouver réunir réveiller révolter sacrifier sauver sentir séparer servir soumettre souvenir spécialiser suicider surprendre tenir terminer tourner tromper trouver vanter vêtir volatiliser".split(
     " ",
   ),
 );
 
 /**
- * The helper verb of the past tenses of a verb, from the ones that its source names; none where the
- * source names both German ones and the rules are not sure.
+ * The helper verbs of the past tenses of a verb, from the ones that its source names: one, or both
+ * German ones where both are in use. None where the source names both and the rules are not sure.
  */
-function helperOf(language: PersonCode, verb: string, aux: string[], reflexive: boolean) {
+function helpersOf(language: PersonCode, verb: string, aux: string[], reflexive: boolean) {
   if (language === "fr")
     return reflexive || (aux.includes("être") && (ETRE.has(verb) || !aux.includes("avoir")))
-      ? "être"
-      : "avoir";
-  if (reflexive || !aux.includes("sein")) return "haben";
-  if (!aux.includes("haben") || SEIN.has(verb)) return "sein";
-  return HABEN.has(verb) ? "haben" : undefined;
+      ? ["être"]
+      : ["avoir"];
+  if (reflexive || !aux.includes("sein")) return ["haben"];
+  if (!aux.includes("haben") || SEIN.has(verb)) return ["sein"];
+  if (HABEN.has(verb)) return ["haben"];
+  return BOTH.has(verb) ? ["haben", "sein"] : [];
 }
 
 /** The verb without its reflexive pronoun. */
@@ -161,15 +168,12 @@ export const plainVerb = (language: PersonCode, verb: string) =>
   verb.replace(language === "fr" ? /^(?:se |s'|s’)/ : /^sich /, "");
 
 /** What the rules are not sure of in the table of a verb; a table with such a doubt is not shown. */
-function doubtOf(language: PersonCode, verb: string, participle: Cell, aux: string[]) {
+function doubtOf(language: PersonCode, verb: string, aux: string[]) {
   const base = plainVerb(language, verb);
   const reflexive = base !== verb;
-  if (!helperOf(language, base, aux, reflexive)) return "helper";
+  if (!helpersOf(language, base, aux, reflexive).length) return "helper";
   if (!reflexive) return undefined;
-  const sure =
-    language === "de"
-      ? ACCUSATIVE.has(base)
-      : AGREEING.has(base) || INDIRECT.has(base) || /[sx]$/.test(participle ?? "");
+  const sure = language === "de" ? ACCUSATIVE.has(base) : AGREEING.has(base) || INDIRECT.has(base);
   return sure ? undefined : "pronoun";
 }
 
@@ -204,6 +208,68 @@ function reflexiveImperative(language: PersonCode, forms: Cell[]): Cell[] {
   );
 }
 
+/**
+ * A French participle that agrees, with both genders, in the cell `i` of a row: «allé(e)»,
+ * «allé(e)s», and for «vous», one person or many, «allé(e)(s)». Where brackets would give a wrong
+ * word, the words stand in full: «assis / assise(s)», «dû / due».
+ */
+function bothGenders(participle: string, i: number): string {
+  const vous = i === 4;
+  const plural = i === 3 || i === 5;
+  // «dû» loses the accent in its other forms: «due», «dus», «dues».
+  if (participle.endsWith("û")) {
+    const stem = `${participle.slice(0, -1)}u`;
+    const several = `${stem}s / ${stem}es`;
+    if (plural) return several;
+    return `${participle} / ${stem}e${vous ? ` / ${several}` : ""}`;
+  }
+  // The feminine of «dissous» and «absous» has a «t».
+  if (participle.endsWith("sous"))
+    return `${participle} / ${participle.slice(0, -1)}te${vous ? "(s)" : plural ? "s" : ""}`;
+  // The masculine of «assis» is the same in the plural.
+  if (/[sx]$/.test(participle))
+    return vous ? `${participle} / ${participle}e(s)` : `${participle}(${plural ? "es" : "e"})`;
+  return `${participle}(e)${vous ? "(s)" : plural ? "s" : ""}`;
+}
+
+/** The words of a word with letters in brackets: «allé(e)s» is «allés» and «allées». */
+const spelled = (word: string): string[] => {
+  const found = /\((\w+)\)/.exec(word);
+  if (!found) return [word];
+  return [word.replace(found[0], ""), word.replace(found[0], found[1]!)].flatMap(spelled);
+};
+
+/**
+ * Each form that a cell of a table stands for, as a sentence has it: «habe / bin gezogen» is «habe
+ * gezogen» and «bin gezogen», «suis allé(e)» is «suis allé» and «suis allée».
+ */
+export function singleForms(language: PersonCode, form: string): string[] {
+  const parts = form.split(" / ");
+  if (language === "de") {
+    // The participle stands after the last helper.
+    const rest = parts.at(-1)!.replace(/^\S+/, "");
+    return parts.map((part) => `${part.split(" ")[0]}${rest}`);
+  }
+  // Each other word after a «/» takes the place of the last word before the first one.
+  const at = parts[0]!.lastIndexOf(" ") + 1;
+  const before = parts[0]!.slice(0, at);
+  return [parts[0]!.slice(at), ...parts.slice(1)].flatMap(spelled).map((word) => before + word);
+}
+
+/**
+ * The «du» imperative with the «-e» of the textbooks, as «biete an»: after a stem in «d», «t», «ig»
+ * or a consonant with «m» or «n», where the present keeps the vowel of the verb. «tritt» is no part
+ * of «treten», and «hältst» does not start with «halt», so they get none.
+ */
+function withE(verb: string, imperative: Cell, present: Cell): Cell {
+  if (!exists(imperative)) return imperative;
+  const [stem = ""] = imperative.split(" ");
+  const sameVowel = verb.includes(stem) && `${present}`.startsWith(stem);
+  return sameVowel && (NEEDS_E.test(stem) || stem.endsWith("ig"))
+    ? imperative.replace(stem, `${stem}e`)
+    : imperative;
+}
+
 /** The whole table of a verb from its simple tenses. */
 function tableOf(
   language: PersonCode,
@@ -214,24 +280,24 @@ function tableOf(
   const base = plainVerb(language, verb);
   const reflexive = base !== verb;
   // A table with a doubt is not shown, so any helper completes it.
-  const helper = helperOf(language, base, aux, reflexive) ?? "haben";
+  const found = helpersOf(language, base, aux, reflexive);
+  const helpers = found.length ? found : ["haben"];
+  const agrees = helpers[0] === "être" && !(reflexive && INDIRECT.has(base));
   const table: PersonTable = { ...simple };
   const participle = simple.participle?.[0] ?? null;
   // A person that the verb has no simple form of, as «je» of «falloir», has no compound one.
   const has = (i: number) =>
     simple.present![i] !== NO_FORM || (simple.imperfect ?? simple.preterite)![i] !== NO_FORM;
-  for (const [row, list] of Object.entries(HELPERS[language][helper]!))
-    table[row] = list.split(",").map((auxiliary, i) => {
+  for (const row of ["perfect", "pluperfect"]) {
+    const lists = helpers.map((helper) => HELPERS[language][helper]![row]!.split(","));
+    table[row] = lists[0]!.map((_, i) => {
       if (!has(i)) return NO_FORM;
       if (!exists(participle)) return participle;
-      // With «être» the participle of a plural person is plural: «dû» gives «dus».
-      const agrees = helper === "être" && !(reflexive && INDIRECT.has(base));
-      const agreed =
-        i >= 3 && agrees && !/[sx]$/.test(participle)
-          ? `${participle.replace(/û$/, "u")}s`
-          : participle;
-      return `${auxiliary} ${agreed}`;
+      // «habe / bin», where both German helpers are in use.
+      const auxiliary = lists.map((list) => list[i]).join(" / ");
+      return `${auxiliary} ${agrees ? bothGenders(participle, i) : participle}`;
     });
+  }
   if (language === "de") {
     table.future = WERDEN.map((werden, i) => (has(i) ? `${werden} ${base}` : NO_FORM));
     const [du = null, ihr = null] = simple.imperative!;
@@ -244,8 +310,9 @@ function tableOf(
           : simple.present![i] === null
             ? null
             : insert(simple.present![i]!, pronoun);
-    table.imperative = [du, polite(3, "wir"), ihr, polite(5, "Sie")];
-    table.aux = [helper];
+    const first = withE(base, du, simple.present![1]!);
+    table.imperative = [first, polite(3, "wir"), ihr, polite(5, "Sie")];
+    table.aux = [helpers.join(" / ")];
   }
   if (!reflexive) return table;
 
@@ -278,7 +345,8 @@ export function regularTable(language: PersonCode, verb: string, table: PersonTa
     language,
     verb,
     model,
-    table.aux?.filter(exists) ?? helperFromPast(language, table),
+    // The head of a table names both helpers as «haben / sein».
+    table.aux?.filter(exists).flatMap((aux) => aux.split(" / ")) ?? helperFromPast(language, table),
   );
   // A German imperative follows the rule with and without the «e»: «mach», «mache», «biet an».
   const du = regular.imperative![0];
@@ -387,7 +455,7 @@ export function personSets(language: PersonCode, verb: string, group: RowsGroup)
       ]),
     );
     const table = tableOf(language, verb, simple, helpers);
-    const unsure = doubtOf(language, verb, simple.participle![0]!, helpers);
+    const unsure = doubtOf(language, verb, helpers);
     const key = JSON.stringify([table, unsure]);
     const known = sets.get(key);
     const cells = differs.map((difference) => differing(language, difference));

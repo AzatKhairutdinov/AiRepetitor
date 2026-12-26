@@ -16,6 +16,7 @@ export {
   viewFaults,
   viewForms,
   violationTexts,
+  wordList,
 } from "./digest.ts";
 export {
   type StoredView,

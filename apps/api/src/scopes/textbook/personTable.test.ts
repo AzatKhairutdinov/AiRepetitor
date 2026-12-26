@@ -10,6 +10,7 @@ import {
   type PersonCode,
   personSets,
   regularTable,
+  singleForms,
 } from "./personTable.ts";
 import { VERB_LANGUAGES } from "./verbLanguages.ts";
 
@@ -31,26 +32,8 @@ const GAPS: Record<PersonCode, string[]> = {
   de: ["weiterempfehlen: no table", "eingeweiht: no table"],
 };
 
-/** The verbs that take «haben» or «sein» by the meaning, so no button (ADR 0056). */
-const NO_SURE_HELPER: Record<PersonCode, string[]> = {
-  fr: [],
-  de: [
-    "treten",
-    "ziehen",
-    "stoßen",
-    "brechen",
-    "starten",
-    "unterliegen",
-    "antreten",
-    "scheiden",
-    "stürzen",
-    "treiben",
-    "unterstehen",
-    "zurückziehen",
-    "übersetzen",
-    "rücken",
-  ],
-};
+/** The verbs with no table because the helper verb is not sure; all of the 500 have a sure one. */
+const NO_SURE_HELPER: Record<PersonCode, string[]> = { fr: [], de: [] };
 
 /**
  * The verbs with a cell where the two sources give different forms, so no button until a person
@@ -114,12 +97,45 @@ describe.each(Object.keys(GAPS) as PersonCode[])(
 describe("the shape of each language", () => {
   it("makes the French past with the helper verb of the verb", () => {
     expect(table("fr", "aller").present).toEqual(["vais", "vas", "va", "allons", "allez", "vont"]);
-    expect(table("fr", "aller").perfect?.slice(0, 4)).toEqual([
-      "suis allé",
-      "es allé",
-      "est allé",
-      "sommes allés",
+    expect(table("fr", "aller").perfect).toEqual([
+      "suis allé(e)",
+      "es allé(e)",
+      "est allé(e)",
+      "sommes allé(e)s",
+      "êtes allé(e)(s)",
+      "sont allé(e)s",
     ]);
+    expect(table("fr", "aller").participle).toEqual(["allé"]);
+  });
+
+  it("gives both French genders, in full words where brackets would give a wrong one", () => {
+    // The sample has no «asseoir»: the forms of «prendre» with its participle.
+    const [prendre] = VERBS.fr.prendre!;
+    const entry = { ...prendre!, forms: { ...prendre!.forms, participle: ["assis"] } };
+    const [sit] = personSets("fr", "se asseoir", { asseoir: [entry] });
+    expect(sit).not.toHaveProperty("unsure");
+    expect(sit!.table.perfect?.slice(2, 5)).toEqual([
+      "s'est assis(e)",
+      "nous sommes assis(es)",
+      "vous êtes assis / assise(s)",
+    ]);
+    // «se devoir» has no button: its forms show the rule for «dû».
+    expect(table("fr", "se devoir").perfect?.slice(2, 5)).toEqual([
+      "s'est dû / due",
+      "nous sommes dus / dues",
+      "vous êtes dû / due / dus / dues",
+    ]);
+  });
+
+  it("shows both German helper verbs where both are in use", () => {
+    const ziehen = table("de", "ziehen");
+    expect(ziehen.aux).toEqual(["haben / sein"]);
+    expect(ziehen.perfect?.[0]).toBe("habe / bin gezogen");
+    expect(ziehen.pluperfect?.[0]).toBe("hatte / war gezogen");
+    // Neither the head nor a past is marked as irregular for the second helper.
+    const regular = regularTable("de", "starten", table("de", "starten"));
+    for (const row of ["aux", "perfect", "pluperfect"])
+      expect(regular?.[row]).toEqual(table("de", "starten")[row]);
   });
 
   it("makes the German future and the polite imperative", () => {
@@ -152,20 +168,88 @@ describe("the shape of each language", () => {
     expect(set("de", "vorstellen")).not.toHaveProperty("unsure");
   });
 
-  it("takes the German helper verb of the main use, where a verb names both", () => {
-    for (const [verb, past] of [
-      ["bekommen", "habe bekommen"],
-      ["sitzen", "habe gesessen"],
-      ["fahren", "bin gefahren"],
-      ["gehen", "bin gegangen"],
-    ]) {
-      expect(table("de", verb!).perfect?.[0]).toBe(past);
-      expect(set("de", verb!)).not.toHaveProperty("unsure");
-    }
-    for (const verb of ["ziehen", "treiben"])
-      expect(set("de", verb)).toMatchObject({ unsure: "helper" });
+  it("takes the German helper verb of the meaning, where a verb of the 500 names both", () => {
+    const both = Object.keys(VERBS.de).filter((verb) =>
+      VERBS.de[verb]!.some(({ aux = [] }) => aux.includes("haben") && aux.includes("sein")),
+    );
+    const pasts = both.map((verb) => {
+      const found = personSets("de", verb, VERBS.de).map((one) => `${one.table.perfect![0]}`);
+      return [verb, [...new Set(found)].join(", ")];
+    });
+    expect(Object.fromEntries(pasts)).toEqual({
+      liegen: "habe gelegen",
+      stehen: "habe gestanden",
+      treten: "habe / bin getreten",
+      ziehen: "habe / bin gezogen",
+      bekommen: "habe bekommen",
+      fahren: "bin gefahren",
+      verlaufen: "bin verlaufen",
+      stoßen: "habe / bin gestoßen",
+      brechen: "habe / bin gebrochen",
+      starten: "habe / bin gestartet",
+      fliehen: "bin geflohen",
+      hängen: "habe gehangen, habe gehängt",
+      sitzen: "habe gesessen",
+      unterliegen: "habe / bin unterlegen, habe / bin untergelegen",
+      antreten: "habe / bin angetreten",
+      landen: "bin gelandet",
+      scheiden: "habe / bin geschieden",
+      eingehen: "bin eingegangen",
+      fliegen: "bin geflogen",
+      passieren: "bin passiert",
+      stürzen: "habe / bin gestürzt",
+      treiben: "habe / bin getrieben",
+      unterstehen: "habe unterstanden, habe untergestanden",
+      zurückziehen: "habe / bin zurückgezogen",
+      // To translate takes «haben»; to cross over takes both.
+      übersetzen: "habe übersetzt, habe / bin übergesetzt",
+      rücken: "habe / bin gerückt",
+    });
+  });
+
+  it("gives no table to a German verb that names both helpers and is on no list", () => {
+    const [one] = personSets("de", "biegen", { biegen: VERBS.de.ziehen! });
+    expect(one).toMatchObject({ unsure: "helper" });
     // A reflexive verb always takes «haben».
     expect(set("de", "sich ziehen")).toMatchObject({ unsure: "pronoun" });
+  });
+
+  it("adds the «-e» of a «du» imperative where the present keeps the vowel", () => {
+    for (const [verb, du] of [
+      ["anbieten", "biete an"],
+      ["fertigen", "fertige"],
+      ["ankündigen", "kündige an"],
+      ["sich entscheiden", "entscheide dich"],
+      ["treten", "tritt"],
+      ["abhalten", "halt ab"],
+    ])
+      expect(table("de", verb!).imperative?.[0]).toBe(du);
+    // The first word of «einrichten» and «einladen»: the prefix stands after it.
+    for (const [verb, du] of [
+      ["einrichten", "richte"],
+      ["einladen", "lad"],
+    ])
+      expect(`${table("de", verb!).imperative?.[0]}`.split(" ")[0]).toBe(du);
+    // Each of the 500 verbs with such a stem and no «-e» changes its vowel in «du».
+    const without = Object.keys(VERBS.de).flatMap((verb) =>
+      personSets("de", verb, VERBS.de).flatMap((one) => {
+        const [du] = `${one.table.imperative![0]}`.split(" ");
+        return /(?:d|t|ig|(?:ch|[^aeiouäöürlhmn])[mn])$/.test(du!) ? [`${verb}: ${du}`] : [];
+      }),
+    );
+    expect([...new Set(without)]).toEqual([
+      "treten: tritt",
+      "gelten: gilt",
+      "vertreten: vertritt",
+      "antreten: tritt",
+      "auftreten: tritt",
+      "abhalten: halt",
+      "einladen: lad",
+    ]);
+  });
+
+  it("shows no imperative where the source says there is none", () => {
+    expect(table("de", "wollen").imperative).toEqual(["-", "-", "-", "-"]);
   });
 
   it("keeps the French participle where the pronoun says «to whom»", () => {
@@ -178,16 +262,48 @@ describe("the shape of each language", () => {
       ["se souhaiter", "souhaité"],
     ])
       expect(table("fr", verb!).perfect?.[5]).toBe(`se sont ${participle}`);
-    expect(table("fr", "se lever").perfect?.[5]).toBe("se sont levés");
+    expect(table("fr", "se lever").perfect?.[5]).toBe("se sont levé(e)s");
+    expect(table("fr", "se permettre").perfect?.[5]).toBe("se sont permis");
   });
 
-  it("is sure of a French participle only for a listed verb, or one that never changes", () => {
-    for (const verb of ["se lever", "se prendre"])
+  it("is sure of a French participle only for a listed verb", () => {
+    for (const verb of ["se lever", "se prendre", "se permettre"])
       expect(set("fr", verb)).not.toHaveProperty("unsure");
-    for (const verb of ["se dire", "se devoir", "se couper"])
+    for (const verb of ["se dire", "se devoir", "se couper", "se apprendre"])
       expect(set("fr", verb)).toMatchObject({ unsure: "pronoun" });
-    const [participle] = table("fr", "prendre").participle!;
-    expect(table("fr", "se prendre").perfect?.[5]).toBe(`se sont ${participle}`);
+    expect(table("fr", "se servir").perfect?.[5]).toBe("se sont servi(e)s");
+  });
+
+  it("gives each agreeing past with «être» of the 500 verbs both genders", () => {
+    const { exampleForms, find } = VERB_LANGUAGES.fr;
+    const unchanged = new Set<string>();
+    const verbs = Object.keys(VERBS.fr);
+    for (const verb of [...verbs, ...verbs.map((one) => `se ${one}`)])
+      for (const { table: forms, unsure } of personSets("fr", verb, VERBS.fr)) {
+        if (unsure) continue;
+        for (const row of ["perfect", "pluperfect"])
+          for (const [i, form] of forms[row]!.entries()) {
+            if (
+              !/(?:suis|es|est|sommes|êtes|sont|étais|était|étions|étiez|étaient) /.test(`${form}`)
+            )
+              continue;
+            if (!/[(/]/.test(`${form}`)) {
+              unchanged.add(verb);
+              continue;
+            }
+            // A sentence with either gender is found.
+            const single = singleForms("fr", `${form}`);
+            expect(single.length, `${verb}: ${form}`).toBeGreaterThan(i === 4 ? 2 : 1);
+            expect(exampleForms(forms, row)).toEqual(expect.arrayContaining(single));
+            for (const one of single) expect(find(`Oui, ${one}.`, one, row)).not.toBeNull();
+          }
+      }
+    // Here «se» says «to whom», so the participle stays as it is.
+    expect([...unchanged]).toEqual(
+      "permettre demander parler acheter souhaiter attribuer rappeler succéder payer interdire convenir suffire survivre promettre"
+        .split(" ")
+        .map((verb) => `se ${verb}`),
+    );
   });
 
   it("gives the «я» form of «Словарь» as the table has it", () => {
@@ -203,13 +319,13 @@ describe("the shape of each language", () => {
 
   it("adds the pronouns of a reflexive verb", () => {
     expect(table("fr", "se lever").present?.[0]).toBe("me lève");
-    expect(table("fr", "se lever").perfect?.[1]).toBe("t'es levé");
+    expect(table("fr", "se lever").perfect?.[1]).toBe("t'es levé(e)");
   });
 
   it("compares a form with the table of the regular model", () => {
     const model = regularTable("fr", "aller", table("fr", "aller"));
     expect(model?.present?.[0]).toBe("alle");
-    expect(model?.perfect?.[0]).toBe("suis allé");
+    expect(model?.perfect?.[0]).toBe("suis allé(e)");
   });
 
   it("takes as regular the German forms that follow the rule", () => {
@@ -235,5 +351,37 @@ describe("a form in the sentence of an example", () => {
     });
     expect(find("Ich habe das Buch.", "habe gekauft", "perfect")).toBeNull();
     expect(find("Ich habe gekauft.", "habe gekauft", "perfect")?.[0]).toBe("habe gekauft");
+  });
+});
+
+describe("the single forms of a cell", () => {
+  it("are one for each helper verb and each gender", () => {
+    expect(singleForms("de", "habe / bin gezogen")).toEqual(["habe gezogen", "bin gezogen"]);
+    expect(singleForms("fr", "suis allé(e)")).toEqual(["suis allé", "suis allée"]);
+    expect(singleForms("fr", "vous êtes allé(e)(s)")).toEqual([
+      "vous êtes allé",
+      "vous êtes allés",
+      "vous êtes allée",
+      "vous êtes allées",
+    ]);
+    expect(singleForms("fr", "êtes assis / assise(s)")).toEqual([
+      "êtes assis",
+      "êtes assise",
+      "êtes assises",
+    ]);
+    expect(singleForms("fr", "est dû / due")).toEqual(["est dû", "est due"]);
+  });
+
+  it("are what the Tutor reads and a German sentence can have", () => {
+    const { formsText, exampleForms, find } = VERB_LANGUAGES.de;
+    const forms = table("de", "ziehen");
+    expect(formsText(forms, "perfect")).toContain("ich: habe gezogen, ich: bin gezogen, du: ");
+    for (const sentence of ["Ich habe den Wagen gezogen.", "Ich bin nach Bonn gezogen."])
+      expect(exampleForms(forms, "perfect").some((form) => find(sentence, form, "perfect"))).toBe(
+        true,
+      );
+    expect(VERB_LANGUAGES.fr.formsText(table("fr", "aller"), "perfect")).toContain(
+      "je: suis allé, je: suis allée, tu: ",
+    );
   });
 });

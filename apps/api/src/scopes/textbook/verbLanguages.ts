@@ -26,6 +26,7 @@ import {
   firstPersonForm as firstPersonOfPerson,
   personSets,
   plainVerb,
+  singleForms,
 } from "./personTable.ts";
 import {
   SERBIAN_TABLE_ROWS,
@@ -98,9 +99,19 @@ const exists = (form: Cell): form is string => form !== null && form !== NO_FORM
 
 const existing = (table: Forms, row: string) => table[row]!.filter(exists);
 
-/** The forms of a tense, each with its person: «yo: conduzco, tú: conduces». */
-const withPersons = (table: Forms, row: string, cells: readonly string[]) =>
-  table[row]!.flatMap((form, i) => (exists(form) ? [`${cells[i]}: ${form}`] : [])).join(", ");
+/**
+ * The forms of a tense, each with its person: «yo: conduzco, tú: conduces». `single` gives the forms
+ * of a cell that stands for more than one.
+ */
+const withPersons = (
+  table: Forms,
+  row: string,
+  cells: readonly string[],
+  single = (form: string) => [form],
+) =>
+  table[row]!.flatMap((form, i) =>
+    exists(form) ? single(form).map((one) => `${cells[i]}: ${one}`) : [],
+  ).join(", ");
 
 /** The «я» form of a verb, with the mark of a form that follows the rule. */
 const firstPerson = (form: { form: string; irregular: boolean } | undefined) =>
@@ -169,13 +180,15 @@ function germanForm(sentence: string, form: string): Match | null {
 /** A language with a table by person, as Spanish. */
 const byPerson = (language: PersonCode): VerbLanguage => {
   const { tenses, persons, imperative } = PERSON_RULES[language];
+  const single = (form: string) => singleForms(language, form);
   return {
     sourceWord: (verb) => plainVerb(language, verb),
     sets: (verb, group) => personSets(language, verb, group as RowsGroup),
     cards: Object.fromEntries(tenses.map(([row, name]) => [row, name])),
     exampleOnEachCard: false,
-    formsText: (table, row) => withPersons(table, row, row === "imperative" ? imperative : persons),
-    exampleForms: existing,
+    formsText: (table, row) =>
+      withPersons(table, row, row === "imperative" ? imperative : persons, single),
+    exampleForms: (table, row) => existing(table, row).flatMap(single),
     markFrom: () => 0,
     find: language === "de" ? germanForm : wholeWord,
     inDictionary: (verb, table) =>
