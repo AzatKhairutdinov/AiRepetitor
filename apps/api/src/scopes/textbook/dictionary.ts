@@ -155,7 +155,8 @@ export async function getDictionary(
   const shownWord = (w: DictionaryRows["words"][number]) => {
     const ready =
       w.partOfSpeech === "verb" ? tables(w.wordKey, titleKey(w.translation)) : undefined;
-    const form = ready ? firstPersonForm(w.wordKey, ready.table) : w.form;
+    const yo = ready ? firstPersonForm(w.wordKey, ready.table) : undefined;
+    const form = ready ? yo?.form : w.form;
     return {
       id: w.id,
       word: w.word,
@@ -165,6 +166,7 @@ export async function getDictionary(
       ...(w.example ? { example: w.example } : {}),
       ...(w.knownAt ? { known: true } : {}),
       ...(form ? { form } : {}),
+      ...(yo && !yo.irregular ? { regularForm: true } : {}),
       ...(ready ? { hasForms: true } : {}),
     };
   };

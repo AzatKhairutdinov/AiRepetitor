@@ -12,7 +12,13 @@ import { dictionaryWord, profile } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { titleKey } from "./dictionary.ts";
 import { readyTables } from "./readyTables.ts";
-import { TABLE_ROWS, type TableRow, type VerbTable, regularTable } from "./spanishTable.ts";
+import {
+  TABLE_ROWS,
+  type TableRow,
+  type VerbTable,
+  isIrregular,
+  regularTable,
+} from "./spanishTable.ts";
 
 /** The person of each form of a tense, with «usted» and «ustedes» beside another person. */
 type Person = Pick<VerbPersonForm, "person" | "note">;
@@ -65,7 +71,7 @@ const creditsOf = (source: SourceEntry["source"]) =>
 function shownForms(table: VerbTable, regular: VerbTable | undefined, row: TableRow) {
   return table[row].flatMap((form, i) => {
     if (form === null || form === NO_FORM) return [];
-    const irregular = regular !== undefined && regular[row][i] !== form;
+    const irregular = isIrregular(regular, row, i, form);
     return [{ i, shown: { form, ...(irregular ? { irregular } : {}) } }];
   });
 }

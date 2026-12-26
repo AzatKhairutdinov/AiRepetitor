@@ -211,10 +211,20 @@ describe("the regular model of a verb", () => {
   });
 
   it("gives «Словарь» the «я» form only when there is a form to learn", () => {
-    expect(firstPersonForm("conducir", tableOf("conducir"))).toBe("yo conduzco");
+    expect(firstPersonForm("conducir", tableOf("conducir"))).toEqual({
+      form: "yo conduzco",
+      irregular: true,
+    });
     expect(firstPersonForm("hablar", tableOf("hablar"))).toBeUndefined();
-    // A verb with «se» always shows it.
-    expect(firstPersonForm("levantarse", tableOf("levantarse"))).toBe("me levanto");
+    // A verb with «se» always shows it, and says whether it follows the rule.
+    expect(firstPersonForm("levantarse", tableOf("levantarse"))).toEqual({
+      form: "me levanto",
+      irregular: false,
+    });
+    expect(firstPersonForm("sentarse", tableOf("sentarse"))).toEqual({
+      form: "me siento",
+      irregular: true,
+    });
     expect(firstPersonForm("llover", { ...tableOf("hablar"), present: ["-"] })).toBeUndefined();
   });
 });

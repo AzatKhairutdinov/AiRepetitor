@@ -6314,7 +6314,10 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
     expect(table!.forms).toContain("guia-present-0");
   });
 
-  /** «conducir», and «llover» with no «я» form, no gerund and no imperative. */
+  /**
+   * «conducir», «llover» with no «я» form, no gerund and no imperative, and two verbs with «se»: the
+   * «я» form of «levantarse» follows the rule, that of «ponerse» does not.
+   */
   const WINDOW_FILES = {
     conducir: [
       entry("conduc", ["to drive"], {
@@ -6331,6 +6334,10 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
         imperative: ["-", "-", "-", "-", "-"],
       }),
     ],
+    levantarse: [
+      entry("levant", ["to get up"], { present: ["me levanto", "a", "b", "c", "d", "e"] }),
+    ],
+    ponerse: [entry("pon", ["to put on"], { present: ["me pongo", "a", "b", "c", "d", "e"] })],
   };
 
   /** The words of a Dictionary by their text. */
@@ -6350,6 +6357,8 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
       verb("conducir", "водить"),
       verb("llover", "идти (о дожде)"),
       verb("zumbar", "жужжать"),
+      verb("levantarse", "вставать"),
+      verb("ponerse", "надевать"),
       lessonWord("manta", "одеяло", { partOfSpeech: "noun" }),
     );
     // Forms that were saved before the tables.
@@ -6360,6 +6369,12 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
     expect(words.get("conducir")).toMatchObject({ form: "yo conduzco", hasForms: true });
     expect(words.get("llover")).toMatchObject({ hasForms: true });
     expect(words.get("llover")).not.toHaveProperty("form");
+    // A verb with «se» shows its form, marked when it follows the rule.
+    expect(words.get("levantarse")).toMatchObject({ form: "me levanto", regularForm: true });
+    expect(words.get("ponerse")).toMatchObject({ form: "me pongo" });
+    for (const red of ["conducir", "ponerse", "zumbar"]) {
+      expect(words.get(red)).not.toHaveProperty("regularForm");
+    }
     for (const other of ["zumbar", "manta"]) {
       expect(words.get(other)).toMatchObject({ form: `yo ${other}x` });
       expect(words.get(other)).not.toHaveProperty("hasForms");

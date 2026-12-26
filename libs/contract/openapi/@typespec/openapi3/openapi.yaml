@@ -1863,6 +1863,9 @@ components:
           description: 'True for a word with the mark «Знаю»: «Тренажёр» does not ask it.'
         form:
           $ref: '#/components/schemas/TargetText'
+        regularForm:
+          type: boolean
+          description: 'True for a form of a ready table that follows the rule, as «me levanto»: it is not red.'
         hasForms:
           type: boolean
           description: 'True for a verb with a ready table of its forms: the word has the button «Спряжение».'

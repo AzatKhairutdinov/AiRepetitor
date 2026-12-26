@@ -271,7 +271,8 @@ function Row({
   /** Opens the window «Спряжение»; gets the button. */
   onForms: (opener: HTMLElement) => void;
 }) {
-  // The form is red, its pronoun is not: the pronoun is the same for every verb.
+  // The form is red, its pronoun is not: the pronoun is the same for every verb. A form that follows
+  // the rule is not red at all, as in the window «Спряжение».
   const pronoun = word.form?.match(PRONOUN)?.[0] ?? "";
   // Grey and blue text are not for the marker: a marked row takes the main colour. So does the red
   // form in the dark scheme, where red on the marker is hard to read.
@@ -295,10 +296,16 @@ function Row({
       </div>
       {word.form && (
         <Text>
-          {show(pronoun)}
-          <span className={cn("font-bold text-changed", marked && "dark:text-foreground")}>
-            {show(word.form.slice(pronoun.length))}
-          </span>
+          {word.regularForm ? (
+            show(word.form)
+          ) : (
+            <>
+              {show(pronoun)}
+              <span className={cn("font-bold text-changed", marked && "dark:text-foreground")}>
+                {show(word.form.slice(pronoun.length))}
+              </span>
+            </>
+          )}
         </Text>
       )}
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">

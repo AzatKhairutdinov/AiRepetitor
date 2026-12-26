@@ -441,6 +441,8 @@ export interface DictionaryWord {
   /** True for a word with the mark «Знаю»: «Тренажёр» does not ask it. */
   known?: boolean;
   form?: TargetText;
+  /** True for a form of a ready table that follows the rule, as «me levanto»: it is not red. */
+  regularForm?: boolean;
   /** True for a verb with a ready table of its forms: the word has the button «Спряжение». */
   hasForms?: boolean;
 }

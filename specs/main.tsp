@@ -1346,6 +1346,9 @@ model DictionaryWord {
   // Of a verb that has a form to learn by heart: «yo conduzco», «me pongo», «went».
   form?: TargetText;
 
+  /** True for a form of a ready table that follows the rule, as «me levanto»: it is not red. */
+  regularForm?: boolean;
+
   /** True for a verb with a ready table of its forms: the word has the button «Спряжение». */
   hasForms?: boolean;
 }

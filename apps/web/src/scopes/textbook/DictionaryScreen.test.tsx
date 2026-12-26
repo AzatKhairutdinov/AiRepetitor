@@ -153,7 +153,9 @@ describe("DictionaryScreen", () => {
   });
 
   /** The Dictionary of one Topic with these words. */
-  const only = (...words: { word: string; form?: string; hasForms?: boolean }[]) => ({
+  const only = (
+    ...words: { word: string; form?: string; regularForm?: boolean; hasForms?: boolean }[]
+  ) => ({
     status: 200,
     data: {
       choices: [],
@@ -177,6 +179,12 @@ describe("DictionaryScreen", () => {
       only({ word: "conducir", form: "yo conduzco" }, { word: "ponerse", form: "me pongo" }),
     );
     expect(forms(out)).toEqual(["yo <span>conduzco</span>", "<span>me pongo</span>"]);
+  });
+
+  it("shows a form that follows the rule in the normal colour", () => {
+    const out = draw(only({ word: "levantarse", form: "me levanto", regularForm: true }));
+    expect(out).toContain(">me levanto</p>");
+    expect(out).not.toContain("text-changed");
   });
 
   it("keeps the «я» pronoun of French in the normal colour, and a past form is all red", () => {

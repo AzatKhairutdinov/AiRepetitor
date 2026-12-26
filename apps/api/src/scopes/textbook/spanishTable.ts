@@ -88,16 +88,24 @@ export function regularTable(verb: string): VerbTable | undefined {
   return tableOf(pronominal ? reflexive(model) : model.cells, pronominal);
 }
 
+/** Whether a form does not follow the rule. False for a verb with no regular model. */
+export const isIrregular = (
+  regular: VerbTable | undefined,
+  row: TableRow,
+  i: number,
+  form: Cell,
+) => regular !== undefined && regular[row][i] !== form;
+
 /**
  * The «я» form that «Словарь» shows for a verb with this table, as its window has it: «yo conduzco»,
  * «me pongo». None for a regular form of a verb with no «se»: there is nothing to learn by heart.
  */
-export function firstPersonForm(verb: string, table: VerbTable): string | undefined {
+export function firstPersonForm(verb: string, table: VerbTable) {
   const yo = table.present[0]!;
   if (yo === NO_FORM) return undefined;
-  if (withoutSe(verb) !== verb) return yo;
-  const regular = regularTable(verb);
-  return regular && regular.present[0] !== yo ? `yo ${yo}` : undefined;
+  const irregular = isIrregular(regularTable(verb), "present", 0, yo);
+  if (withoutSe(verb) !== verb) return { form: yo, irregular };
+  return irregular ? { form: `yo ${yo}`, irregular } : undefined;
 }
 
 /** The names of the unknown cells: the row alone when it has no form at all. */

@@ -8,7 +8,7 @@ A Spanish verb with a ready table has the button «Спряжение» in «С�
 
 **Persons.** Each tense has six persons, with vosotros. The imperative has five. A form that does not exist has no line.
 
-**The «я» form.** A verb with a ready table takes the «я» form of its row from the table, also when the app saved another form before. As before, a regular verb with no «se» shows no form.
+**The «я» form.** A verb with a ready table takes the «я» form of its row from the table, also when the app saved another form before. As before, a regular verb with no «se» shows no form. The row and the window have one rule of red: the form of a verb with «se» that follows the model, such as `me levanto`, is not red. A verb with no ready table keeps its row, with the saved form in red.
 
 **Credits.** The window shows a short sentence for each source of the table, when the licence asks. The full credits and licences are on a page of their own. It shows the text that the build command stored with the forms.
 

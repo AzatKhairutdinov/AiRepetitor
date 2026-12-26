@@ -345,6 +345,7 @@ export const ProfilesGetDictionaryResponse = zod.object({
   "example": zod.string().optional().describe('TargetText: text in the target language'),
   "known": zod.boolean().optional().describe('True for a word with the mark «Знаю»: «Тренажёр» does not ask it.'),
   "form": zod.string().optional().describe('TargetText: text in the target language'),
+  "regularForm": zod.boolean().optional().describe('True for a form of a ready table that follows the rule, as «me levanto»: it is not red.'),
   "hasForms": zod.boolean().optional().describe('True for a verb with a ready table of its forms: the word has the button «Спряжение».')
 }))
 })),
