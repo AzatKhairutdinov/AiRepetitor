@@ -28,8 +28,7 @@ export const TABLE_ROWS = {
   imperfect: { name: "Pretérito imperfecto", cells: PERSONS },
   pluperfect: { name: "Pluscuamperfecto", cells: PERSONS },
   future: { name: "Futuro", cells: PERSONS },
-  // The English word, as in ADR 0046: the spelling check reads the Spanish one as a mistake.
-  conditional: { name: "Conditional", cells: PERSONS },
+  conditional: { name: "Condicional", cells: PERSONS },
   subjunctivePresent: { name: "Subjuntivo presente", cells: PERSONS },
   subjunctiveImperfect: { name: "Subjuntivo imperfecto", cells: PERSONS },
   imperative: { name: "Imperativo", cells: ["tú", "usted", "nosotros", "vosotros", "ustedes"] },
