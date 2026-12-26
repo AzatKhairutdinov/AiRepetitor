@@ -6250,8 +6250,8 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
       verb("zumbar", "жужжать"),
       lessonWord("manta", "одеяло", { partOfSpeech: "noun" }),
     );
-    // A verb of another language gets no table.
-    const profileId = await profileOf(team, "pt");
+    // A Chinese verb does not change, so it gets no table (ADR 0052).
+    const profileId = await profileOf(team, "zh");
     models.queued.digest = [lessonWords(verb("trazer", "приносить"))];
     await upload(team, profileId, ["one.txt"]);
     await work();
@@ -6546,7 +6546,7 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
       expect(await passedIn(learner, profileId, wordId)).toEqual(["Pretérito indefinido"]);
 
       models.queued.textbookEdit = [firstEdit];
-      await upload(other, await profileOf(other, "pt"), ["one.txt"]);
+      await upload(other, await profileOf(other, "zh"), ["one.txt"]);
       await work();
       expect(await hasRulesWithoutTenses(env)).toBe(false);
     });

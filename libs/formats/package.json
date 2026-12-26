@@ -10,6 +10,7 @@
     "./pictures": "./src/pictures.ts",
     "./serbian": "./src/serbian.ts",
     "./words": "./src/words.ts",
-    "./verbs": "./src/verbs.ts"
+    "./verbs": "./src/verbs.ts",
+    "./turkish-verbs": "./src/turkishVerbs.ts"
   }
 }

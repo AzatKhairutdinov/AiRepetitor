@@ -1,5 +1,5 @@
 import { useProfilesGetDictionaryWordForms } from "@airepetitor/contract/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
@@ -58,7 +58,18 @@ export function ConjugationDialog({
             {forms?.verb ?? word.word}
           </DialogTitle>
           <DialogDescription>{forms?.translation ?? word.translation}</DialogDescription>
-          {forms && (
+          {forms?.head && (
+            <Text variant="small">
+              {forms.head.map(({ label, form }, i) => (
+                <Fragment key={label ?? form.form}>
+                  {i > 0 && " · "}
+                  {label && `${label}: `}
+                  <Form of={form} />
+                </Fragment>
+              ))}
+            </Text>
+          )}
+          {forms && !forms.head && (
             <Text variant="small">
               {forms.gerund && (
                 <>
@@ -103,8 +114,9 @@ function Form({ of }: { of: VerbShownForm }) {
 /**
  * The switch «Пройденные» / «Все времена», the cards of the tenses, and at the bottom the sources of
  * the forms. «Пройденные» has the tenses that «Учебник» teaches; «Все времена» has every tense. A
- * Spanish card has a table by person, in its group, and can have an example under it on a passed
- * tense. An English verb has a row of forms above its cards, and a card has an example only.
+ * card of a table by person, as of a Spanish verb, stands in its group and can have an example under
+ * it on a passed tense. A verb with a row of forms, as an English one, has that row above its cards,
+ * and a card has an example only.
  */
 function Forms({ forms }: { forms: DictionaryWordForms }) {
   const tenses = forms.groups.flatMap((group) => group.tenses);
@@ -117,6 +129,7 @@ function Forms({ forms }: { forms: DictionaryWordForms }) {
     forms.gerund,
     forms.participle,
     ...(forms.row ?? []),
+    ...(forms.head ?? []).map((head) => head.form),
     ...inTables.flatMap((tense) => tense.forms),
   ].some((form) => form?.irregular);
   return (
@@ -174,7 +187,7 @@ function Forms({ forms }: { forms: DictionaryWordForms }) {
   );
 }
 
-/** The forms of an English verb, each with a short note. */
+/** The row of forms of a verb, each with a short note. */
 function RowOfForms({ forms }: { forms: VerbRowForm[] }) {
   return (
     <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-5">
@@ -193,7 +206,7 @@ function RowOfForms({ forms }: { forms: VerbRowForm[] }) {
   );
 }
 
-/** The cards of the tenses of an English verb: the name and the example. No example yet, no card. */
+/** The cards of the tenses of a row of forms: the name and the example. No example yet, no card. */
 function ExampleCards({ cards }: { cards: VerbExampleCard[] }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

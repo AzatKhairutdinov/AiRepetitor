@@ -1892,21 +1892,26 @@ components:
           $ref: '#/components/schemas/VerbShownForm'
         participle:
           $ref: '#/components/schemas/VerbShownForm'
+        head:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerbHeadForm'
+          description: The forms above the tables of a French, German, Italian, Portuguese or Turkish verb.
         groups:
           type: array
           items:
             $ref: '#/components/schemas/VerbTenseGroup'
-          description: The tables by person of a Spanish verb; none for an English one.
+          description: The tables by person; none for a verb with a row of forms.
         row:
           type: array
           items:
             $ref: '#/components/schemas/VerbRowForm'
-          description: The row of forms of an English verb, which has no table by person.
+          description: The row of forms of an English, Japanese or Korean verb, which has no table by person.
         cards:
           type: array
           items:
             $ref: '#/components/schemas/VerbExampleCard'
-          description: The cards of an English verb.
+          description: The cards of a verb with a row of forms.
         credits:
           type: array
           items:
@@ -4043,6 +4048,16 @@ components:
             - $ref: '#/components/schemas/VerbExample'
           description: A card with no checked example has none.
       description: 'The card of a tense of a verb with a row of forms: its name and its example, no forms.'
+    VerbHeadForm:
+      type: object
+      required:
+        - form
+      properties:
+        label:
+          $ref: '#/components/schemas/TargetText'
+        form:
+          $ref: '#/components/schemas/VerbShownForm'
+      description: 'A form above the cards of a verb with tables by person, e.g. «Participio: hablado».'
     VerbPersonForm:
       type: object
       required:

@@ -1360,7 +1360,8 @@ model DictionaryWord {
 }
 
 // --- The window «Спряжение» -----------------------------------------------------
-// The ready table of a verb (ADR 0046, 0048, 0051). A form that does not exist is not in the answer.
+// The ready table of a verb (ADR 0046, 0048, 0051, 0052). A form that does not exist is not in the
+// answer.
 
 /** A form of a verb as the window shows it. */
 model VerbShownForm {
@@ -1436,6 +1437,14 @@ model VerbExampleCard {
   example?: VerbExample;
 }
 
+/** A form above the cards of a verb with tables by person, e.g. «Participio: hablado». */
+model VerbHeadForm {
+  // Its name in the learned language; none for a form that goes on from the one before it.
+  label?: TargetText;
+
+  form: VerbShownForm;
+}
+
 model DictionaryWordForms {
   // As the Dictionary writes it.
   verb: TargetText;
@@ -1445,13 +1454,16 @@ model DictionaryWordForms {
   gerund?: VerbShownForm;
   participle?: VerbShownForm;
 
-  /** The tables by person of a Spanish verb; none for an English one. */
+  /** The forms above the tables of a French, German, Italian, Portuguese or Turkish verb. */
+  head?: VerbHeadForm[];
+
+  /** The tables by person; none for a verb with a row of forms. */
   groups: VerbTenseGroup[];
 
-  /** The row of forms of an English verb, which has no table by person. */
+  /** The row of forms of an English, Japanese or Korean verb, which has no table by person. */
   row?: VerbRowForm[];
 
-  /** The cards of an English verb. */
+  /** The cards of a verb with a row of forms. */
   cards?: VerbExampleCard[];
 
   /** The credit of each source of the table, in the words of its licence. */
