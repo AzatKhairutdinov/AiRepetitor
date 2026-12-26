@@ -21,7 +21,7 @@ export interface ModelConfig {
 }
 
 /** A JSON schema that an answer follows, by its name. */
-export interface AnswerFormat {
+interface AnswerFormat {
   name: string;
   strict: boolean;
   schema: unknown;
