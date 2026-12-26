@@ -35,17 +35,28 @@ A form that only one source gives is shown. A French verb that only Lefff has ge
 
 **The «я» form in «Словарь».** The row of a verb with a ready table shows the «je» or «ich» form of the table, as `content/tutor/forms.md` says: «je vais», «ich freue mich». It shows the form only when the form is irregular, and always for a reflexive verb. A French verb that starts with «h» and has no pronoun shows none: the rules cannot tell «je» from «j'».
 
-**Reflexive verbs.** The saved word does not say which pronoun a verb takes, or how its participle agrees. So the app keeps lists in `personTable.ts`:
+**The German helper verb.** Wiktionary names both «haben» and «sein» for many verbs, and the saved word does not say which one its meaning takes. So `personTable.ts` keeps two lists for such a verb:
+
+- A verb whose main use takes «haben», as «bekommen» and «sitzen».
+- A verb whose main use takes «sein», as «fahren» and «fliegen».
+
+A verb on no list gets no table, as «ziehen», «treiben» and «brechen». The Team page names it with the reason «приложение не уверено, «haben» или «sein» нужен в прошедшем времени». A reflexive verb always takes «haben».
+
+**Reflexive verbs.** The saved word does not say which pronoun a verb takes, or how its participle agrees. So the app keeps lists in the same file:
 
 - A German verb gets a table only when it is on the list of verbs whose pronoun is surely «mich». So «sich vorstellen» and «sich verschaffen» get none, because their pronoun is or can be «mir».
-- A French participle does not agree when «se» says «to whom», as in «ils se sont parlé».
-- A French verb whose participle agrees in one use and not in another, such as «se dire», gets no table.
+- A French participle does not agree when «se» says «to whom», as in «ils se sont parlé» and «ils se sont interdit».
+- A French participle agrees only when the verb is on the list of verbs whose participle surely agrees, as «ils se sont levés».
+- A French participle that ends in «s» or «x» never changes, so such a verb needs no list, as «se mettre».
+- Another French reflexive verb gets no table, such as «se dire» and «se couper».
 
 The Team page names such a verb with the reason «приложение не уверено в формах с возвратным местоимением».
 
 **Examples.** A table shows an example on a passed tense only, as for Spanish. A German sentence splits a form such as «habe gekauft». The code looks for each word of the form and marks the longest one. The Methodologist gets the whole form, so it does not refuse the marked word as a part of it.
 
 **The frequent verbs.** A test builds the sets of the 500 most frequent verbs of each language and lists each verb with a gap and each verb with a disagreement. Its data files are `frequentVerbs.<language>.json.gz`, from the lists that 0050 names. `scripts/build-verbs.ts --sample` writes them again.
+
+The same test lists the verbs with no sure helper verb. Of the 500 German verbs, 14 have none: «treten», «ziehen», «stoßen», «brechen», «starten», «unterliegen», «antreten», «scheiden», «stürzen», «treiben», «unterstehen», «zurückziehen», «übersetzen» and «rücken». For «übersetzen», only its meaning «to cross over» has none.
 
 | Language | Gaps                            | Disagreements                                                                                                                                                              |
 | -------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -57,7 +68,8 @@ In all verbs of the sources, 30 French and 44 German verbs have a disagreement.
 **Known limits.**
 
 - A German reflexive verb that is not on the list gets no table, also when its pronoun is «mich». A person adds it to the list.
-- A French reflexive verb that is on no list agrees its participle, as most such verbs do.
+- A French reflexive verb that is on no list gets no table, also when its participle agrees. A person adds it to the list.
+- A German verb that takes «haben» or «sein» by its meaning gets no table, unless a list names it. Common verbs such as «ziehen» are among them.
 - A person must add each correction. Until then a common verb of the table above has no button.
 
 **Considered options:**

@@ -58,8 +58,8 @@ export interface VerbSet {
   missing: string;
   /** The forms that the two sources differ on, with both; none or empty when they agree. */
   differs?: string;
-  /** Whether the rules are not sure of the forms with the reflexive pronoun. */
-  unsure?: boolean;
+  /** What the rules are not sure of: the reflexive forms or the helper verb of the past. */
+  unsure?: "pronoun" | "helper";
 }
 
 interface VerbLanguage {

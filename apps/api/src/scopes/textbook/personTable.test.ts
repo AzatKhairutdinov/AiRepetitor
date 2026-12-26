@@ -31,6 +31,27 @@ const GAPS: Record<PersonCode, string[]> = {
   de: ["weiterempfehlen: no table", "eingeweiht: no table"],
 };
 
+/** The verbs that take «haben» or «sein» by the meaning, so no button (ADR 0056). */
+const NO_SURE_HELPER: Record<PersonCode, string[]> = {
+  fr: [],
+  de: [
+    "treten",
+    "ziehen",
+    "stoßen",
+    "brechen",
+    "starten",
+    "unterliegen",
+    "antreten",
+    "scheiden",
+    "stürzen",
+    "treiben",
+    "unterstehen",
+    "zurückziehen",
+    "übersetzen",
+    "rücken",
+  ],
+};
+
 /**
  * The verbs with a cell where the two sources give different forms, so no button until a person
  * puts the right form (ADR 0056).
@@ -70,6 +91,13 @@ describe.each(Object.keys(GAPS) as PersonCode[])(
         ),
       );
       expect(differing).toEqual(DISAGREEMENTS[language]);
+    });
+
+    it("lists each of the 500 verbs with no sure helper verb", () => {
+      const unsure = listed.filter((verb) =>
+        personSets(language, verb, VERBS[language]).some((one) => one.unsure === "helper"),
+      );
+      expect(unsure).toEqual(NO_SURE_HELPER[language]);
     });
 
     it("has a cell for each person of each tense", () => {
@@ -120,8 +148,24 @@ describe("the shape of each language", () => {
     for (const verb of ["sich freuen", "sich setzen", "sich anschließen"])
       expect(set("de", verb)).not.toHaveProperty("unsure");
     for (const verb of ["sich vorstellen", "sich verschaffen"])
-      expect(set("de", verb)).toMatchObject({ unsure: true });
+      expect(set("de", verb)).toMatchObject({ unsure: "pronoun" });
     expect(set("de", "vorstellen")).not.toHaveProperty("unsure");
+  });
+
+  it("takes the German helper verb of the main use, where a verb names both", () => {
+    for (const [verb, past] of [
+      ["bekommen", "habe bekommen"],
+      ["sitzen", "habe gesessen"],
+      ["fahren", "bin gefahren"],
+      ["gehen", "bin gegangen"],
+    ]) {
+      expect(table("de", verb!).perfect?.[0]).toBe(past);
+      expect(set("de", verb!)).not.toHaveProperty("unsure");
+    }
+    for (const verb of ["ziehen", "treiben"])
+      expect(set("de", verb)).toMatchObject({ unsure: "helper" });
+    // A reflexive verb always takes «haben».
+    expect(set("de", "sich ziehen")).toMatchObject({ unsure: "pronoun" });
   });
 
   it("keeps the French participle where the pronoun says «to whom»", () => {
@@ -130,11 +174,20 @@ describe("the shape of each language", () => {
       ["se succéder", "succédé"],
       ["se demander", "demandé"],
       ["se rappeler", "rappelé"],
+      ["se interdire", "interdit"],
+      ["se souhaiter", "souhaité"],
     ])
       expect(table("fr", verb!).perfect?.[5]).toBe(`se sont ${participle}`);
     expect(table("fr", "se lever").perfect?.[5]).toBe("se sont levés");
-    expect(table("fr", "se devoir").perfect?.[5]).toBe("se sont dus");
-    expect(set("fr", "se dire")).toMatchObject({ unsure: true });
+  });
+
+  it("is sure of a French participle only for a listed verb, or one that never changes", () => {
+    for (const verb of ["se lever", "se prendre"])
+      expect(set("fr", verb)).not.toHaveProperty("unsure");
+    for (const verb of ["se dire", "se devoir", "se couper"])
+      expect(set("fr", verb)).toMatchObject({ unsure: "pronoun" });
+    const [participle] = table("fr", "prendre").participle!;
+    expect(table("fr", "se prendre").perfect?.[5]).toBe(`se sont ${participle}`);
   });
 
   it("gives the «я» form of «Словарь» as the table has it", () => {

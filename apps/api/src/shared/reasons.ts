@@ -120,6 +120,10 @@ export const VERB_SET_NOT_PICKED = "несколько наборов форм, 
 /** A reflexive verb whose pronoun or participle the rules are not sure of. */
 export const VERB_PRONOUN_UNSURE = "приложение не уверено в формах с возвратным местоимением";
 
+/** A German verb that takes «haben» or «sein», and the rules are not sure which one. */
+export const VERB_HELPER_UNSURE =
+  "приложение не уверено, «haben» или «sein» нужен в прошедшем времени";
+
 export const verbFormsMissing = (forms: string) => `нет форм: ${forms}`;
 
 /** Each cell where the two sources give different forms, with both; a person puts the right one. */

@@ -7041,7 +7041,7 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
         forms: Object.fromEntries(
           Object.entries(rows).map(([row, forms]) => [row, forms.split(",")]),
         ),
-        aux: [aux],
+        aux: aux.split(","),
       };
       await bindings.FILES.put(
         verbGroupKey(language, verbGroup(name)),
@@ -7162,7 +7162,7 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
       expect(present!.forms.every((f) => f.irregular)).toBe(true);
     });
 
-    it("has no button where the pronoun may be «mir», and tells the Team why", async () => {
+    it("has no button for a doubtful pronoun or helper verb, and tells the Team why", async () => {
       await writeForms(
         "de",
         "setzen",
@@ -7188,12 +7188,25 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
         },
         "haben",
       );
+      await writeForms(
+        "de",
+        "ziehen",
+        {
+          participle: "gezogen",
+          present: "ziehe,ziehst,zieht,ziehen,zieht,ziehen",
+          preterite: "zog,zogst,zog,zogen,zogt,zogen",
+          conditional: "zöge,zögest,zöge,zögen,zöget,zögen",
+          imperative: "zieh,zieht",
+        },
+        "haben,sein",
+      );
       const team = await signUp({ team: true });
       const profileId = await lessonIn(
         team,
         "de",
         verb("sich setzen", "садиться"),
         verb("sich verschaffen", "добывать себе"),
+        verb("ziehen", "тянуть"),
       );
 
       await build();
@@ -7216,6 +7229,12 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
           language: "de",
           verb: "sich verschaffen",
           missing: "приложение не уверено в формах с возвратным местоимением",
+          triedAt: expect.any(String),
+        },
+        {
+          language: "de",
+          verb: "ziehen",
+          missing: "приложение не уверено, «haben» или «sein» нужен в прошедшем времени",
           triedAt: expect.any(String),
         },
       ]);

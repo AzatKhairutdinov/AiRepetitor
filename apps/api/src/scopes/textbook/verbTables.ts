@@ -12,6 +12,7 @@ import type { TeamVerb } from "../../../../../libs/contract/src/server/api.schem
 import { dictionaryWord, dictionaryWordSource, profile, verbForm } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import {
+  VERB_HELPER_UNSURE,
   VERB_NOT_IN_SOURCES,
   VERB_PRONOUN_UNSURE,
   VERB_SET_NOT_PICKED,
@@ -171,21 +172,23 @@ async function pickSet(
   }
 }
 
+const UNSURE_REASONS = { pronoun: VERB_PRONOUN_UNSURE, helper: VERB_HELPER_UNSURE };
+
 /** The record of a set of forms: ready only with each form, and none that is in doubt. */
 function foundSet(meaning: string, set: VerbSet): Found {
   const why = [
-    ...(set.unsure ? [VERB_PRONOUN_UNSURE] : []),
+    ...(set.unsure ? [UNSURE_REASONS[set.unsure]] : []),
     ...(set.differs ? [verbSourcesDiffer(set.differs)] : []),
     ...(set.missing ? [verbFormsMissing(set.missing)] : []),
   ].join("; ");
   return { meaning, set, ...(why ? { missing: why } : {}) };
 }
 
-/** The set for a meaning with no pick: sets with the same forms differ in the pair only. */
+/** The set for a meaning with no pick: sets with the same forms and doubt differ in the pair only. */
 function sameForms(sets: readonly VerbSet[]): VerbSet | undefined {
   const [first, ...rest] = sets;
-  const forms = JSON.stringify(first!.table);
-  if (rest.some((set) => JSON.stringify(set.table) !== forms)) return undefined;
+  const key = ({ table, unsure }: VerbSet) => JSON.stringify([table, unsure]);
+  if (rest.some((set) => key(set) !== key(first!))) return undefined;
   return { ...first!, pair: undefined };
 }
 

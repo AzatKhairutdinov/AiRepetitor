@@ -1,8 +1,8 @@
 // The table by person of a French or German verb from its stored sets
 // of forms and fixed rules (ADR 0050, 0056). No model writes a form. The rules make the compound
 // tenses with the helper verb and add the pronouns of a reflexive verb. A table is full only when
-// each form that exists is there and the sources give the same ones. A reflexive verb gets one only
-// where the rules are sure of its pronoun and of its participle.
+// each form that exists is there and the sources give the same ones. A verb gets one only where the
+// rules are sure of its helper verb and, for a reflexive verb, of its pronoun and of its participle.
 import {
   type Cell,
   NO_FORM,
@@ -107,8 +107,16 @@ const ETRE = new Set(
     " ",
   ),
 );
-/** Verbs that name both helpers and that learners use with «haben» first. */
-const HABEN = new Set(["stehen", "sitzen", "liegen", "tanzen"]);
+/**
+ * German verbs that name both helpers and whose main use takes «haben», or «sein». The meaning picks
+ * the helper of another such verb, as of «ziehen», so it gets no table.
+ */
+const HABEN = new Set("bekommen hängen liegen sitzen stehen tanzen".split(" "));
+const SEIN = new Set(
+  "abfahren abfliegen aufstehen eingehen fahren fliegen fliehen joggen klettern kriechen landen laufen losfahren mitfahren passieren reisen reiten rennen rollen schwimmen segeln springen verlaufen wandern wegfahren zurückfahren".split(
+    " ",
+  ),
+);
 /**
  * German reflexive verbs whose pronoun is surely «mich», not «mir». The word alone does not tell, so
  * another reflexive verb gets no table.
@@ -120,29 +128,50 @@ const ACCUSATIVE = new Set(
 );
 /** French reflexive verbs whose «se» says «to whom»: the participle stays as it is. */
 const INDIRECT = new Set(
-  "acheter adjuger approprier arroger attribuer complaire convenir demander déplaire jurer mentir nuire octroyer parler payer plaire procurer rappeler reprocher ressembler rire sourire succéder suffire survivre téléphoner".split(
+  "acheter adjuger approprier arroger attribuer complaire convenir demander déplaire interdire jurer mentir nuire octroyer pardonner parler payer plaire procurer rappeler reprocher ressembler rire souhaiter sourire succéder suffire survivre téléphoner".split(
     " ",
   ),
 );
-/** French reflexive verbs whose participle agrees in one use and not in another: no table. */
-const AGREEMENT_UNSURE = new Set(
-  "accorder dire donner écrire envoyer faire figurer imaginer offrir".split(" "),
+/**
+ * French reflexive verbs whose participle surely agrees. The word alone does not tell, so another
+ * reflexive verb gets no table, unless its participle ends in «s» or «x» and so never changes.
+ */
+const AGREEING = new Set(
+  "abonner absenter abstenir adapter adonner adresser affairer affoler agenouiller agiter allonger amuser apercevoir approcher appuyer arrêter associer attacher attaquer attarder attendre baigner baisser balader battre blesser blottir bouger bronzer brosser cacher calmer changer charger coiffer concentrer conformer consacrer contenter coucher débarrasser débrouiller décider déclarer décourager défendre dépêcher déplacer dérouler déshabiller détendre développer diriger disputer distinguer divorcer doucher écrier écrouler efforcer élancer élever éloigner emparer empresser endormir énerver enfermer enfuir engager ennuyer enrhumer entendre entraîner envoler éprendre équiper établir étendre étonner évader évanouir éveiller excuser exclamer exercer exprimer fâcher fatiguer fiancer fier figer former habiller habituer hâter inquiéter inscrire installer intéresser laver lever maquiller marier méfier méprendre moquer mouvoir noyer occuper opposer passer peigner perdre plaindre précipiter préoccuper préparer présenter presser produire promener raser rapprocher rattraper réconcilier reculer réfugier régaler réjouir relever rencontrer rendre renseigner reposer résigner retirer retourner retrouver réunir réveiller révolter sacrifier sauver sentir séparer servir souvenir spécialiser suicider tenir terminer tourner tromper trouver vanter vêtir volatiliser".split(
+    " ",
+  ),
 );
 
-/** The helper verb of the past tenses of a verb, from the ones that its source names. */
+/**
+ * The helper verb of the past tenses of a verb, from the ones that its source names; none where the
+ * source names both German ones and the rules are not sure.
+ */
 function helperOf(language: PersonCode, verb: string, aux: string[], reflexive: boolean) {
   if (language === "fr")
     return reflexive || (aux.includes("être") && (ETRE.has(verb) || !aux.includes("avoir")))
       ? "être"
       : "avoir";
-  return !reflexive && aux.includes("sein") && !(aux.includes("haben") && HABEN.has(verb))
-    ? "sein"
-    : "haben";
+  if (reflexive || !aux.includes("sein")) return "haben";
+  if (!aux.includes("haben") || SEIN.has(verb)) return "sein";
+  return HABEN.has(verb) ? "haben" : undefined;
 }
 
 /** The verb without its reflexive pronoun. */
 export const plainVerb = (language: PersonCode, verb: string) =>
   verb.replace(language === "fr" ? /^(?:se |s'|s’)/ : /^sich /, "");
+
+/** What the rules are not sure of in the table of a verb; a table with such a doubt is not shown. */
+function doubtOf(language: PersonCode, verb: string, participle: Cell, aux: string[]) {
+  const base = plainVerb(language, verb);
+  const reflexive = base !== verb;
+  if (!helperOf(language, base, aux, reflexive)) return "helper";
+  if (!reflexive) return undefined;
+  const sure =
+    language === "de"
+      ? ACCUSATIVE.has(base)
+      : AGREEING.has(base) || INDIRECT.has(base) || /[sx]$/.test(participle ?? "");
+  return sure ? undefined : "pronoun";
+}
 
 const exists = (form: Cell): form is string => form !== null && form !== NO_FORM;
 const each = (forms: Cell[], change: (form: string, i: number) => string) =>
@@ -184,7 +213,8 @@ function tableOf(
 ): PersonTable {
   const base = plainVerb(language, verb);
   const reflexive = base !== verb;
-  const helper = helperOf(language, base, aux, reflexive);
+  // A table with a doubt is not shown, so any helper completes it.
+  const helper = helperOf(language, base, aux, reflexive) ?? "haben";
   const table: PersonTable = { ...simple };
   const participle = simple.participle?.[0] ?? null;
   // A person that the verb has no simple form of, as «je» of «falloir», has no compound one.
@@ -333,16 +363,21 @@ function differing(language: PersonCode, { row, index, forms }: Difference): str
 /**
  * The sets of forms of a verb, from the group file that holds its plain verb. A reflexive verb that
  * has no entry of its own takes the forms of the verb without its pronoun. Sets with the same forms
- * are one.
+ * and the same doubt are one.
  */
 export function personSets(language: PersonCode, verb: string, group: RowsGroup) {
   const base = plainVerb(language, verb);
-  const unsure =
-    base !== verb && (language === "de" ? !ACCUSATIVE.has(base) : AGREEMENT_UNSURE.has(base));
   const entries: RowsEntry[] = Object.hasOwn(group, base) ? group[base]! : [];
   const sets = new Map<
     string,
-    { meanings: string[]; source: string; table: PersonTable; missing: string; differs: string }
+    {
+      meanings: string[];
+      source: string;
+      table: PersonTable;
+      missing: string;
+      differs: string;
+      unsure?: ReturnType<typeof doubtOf>;
+    }
   >();
   for (const { meanings, source, forms, aux: helpers = [], differs = [] } of entries) {
     const simple = Object.fromEntries(
@@ -352,7 +387,8 @@ export function personSets(language: PersonCode, verb: string, group: RowsGroup)
       ]),
     );
     const table = tableOf(language, verb, simple, helpers);
-    const key = JSON.stringify(table);
+    const unsure = doubtOf(language, verb, simple.participle![0]!, helpers);
+    const key = JSON.stringify([table, unsure]);
     const known = sets.get(key);
     const cells = differs.map((difference) => differing(language, difference));
     const all = [...new Set([...(known?.differs.split("; ") ?? []), ...cells])];
@@ -362,9 +398,10 @@ export function personSets(language: PersonCode, verb: string, group: RowsGroup)
       table,
       missing: unknownCells(language, table),
       differs: all.filter(Boolean).join("; "),
+      ...(unsure ? { unsure } : {}),
     });
   }
   const found = [...sets.values()];
-  // No set of such a verb can be ready, so there is nothing to pick by the meaning.
-  return unsure ? found.slice(0, 1).map((set) => ({ ...set, unsure })) : found;
+  // With a doubt in each set none can be ready, so there is nothing to pick by the meaning.
+  return found.every((set) => set.unsure) ? found.slice(0, 1) : found;
 }
