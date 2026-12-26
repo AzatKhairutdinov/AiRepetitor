@@ -412,7 +412,7 @@ const CONDUCIR: DictionaryWordForms = {
 };
 
 const conjugation = () => button("Спряжение: conducir");
-const legend = () => page.getByText("отмечено то, что не по правилу");
+const legend = () => page.getByText("Красным отмечено то, что не по правилу.");
 
 it("opens the window «Спряжение» of a verb with its forms, the irregular ones marked", async () => {
   open(VERBS, "es", CONDUCIR);
