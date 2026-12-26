@@ -46,6 +46,7 @@ const draft = {
   blocks: [],
   words: [],
   lessonWords: [],
+  knownWords: [],
 };
 const emptyEdit = {
   createTopics: [],
@@ -664,6 +665,7 @@ describe("«Обработка материала»: rebuilt from facts", () => 
       failedAt: null,
       textbook: null,
       answeredWords: null,
+      namedWords: [],
       words: null,
       wordsFailed: false,
       autoRetries: 0,

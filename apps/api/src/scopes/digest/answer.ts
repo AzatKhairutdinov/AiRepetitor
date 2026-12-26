@@ -1,7 +1,8 @@
 // The answer of the writer of «Конспект»: the Digest, the words of the lesson for «Словарь» and the
-// language flag, in one answer of the lesson model (ADR 0044). The shape comes from the TypeSpec
-// model `DigestAnswer`; nothing here restates it. The word step asks for the same words when the
-// answer of the writer is gone. A fix by Code Checks has a narrow shape of its own (ADR 0048).
+// language flag, in one answer of the lesson model (ADR 0044). «Слова» is built from the lesson words
+// (ADR 0059). The shape comes from the TypeSpec model `DigestAnswer`; nothing here restates it. The
+// word step asks for the fields of the words of «Слова» when the answer of the writer is gone. A fix
+// by Code Checks has a narrow shape of its own (ADR 0048).
 import { z } from "zod";
 import type {
   DigestAnswer,
@@ -43,7 +44,7 @@ export function fixShape(
 ): Structured<DigestFix> | undefined {
   const broken = faultedItems(violations);
   if (broken.whole) return undefined;
-  const { about, map, blocks, words } = AnswerSchema.shape;
+  const { about, map, blocks } = AnswerSchema.shape;
   const shape = z.strictObject({
     ...(broken.about && { about }),
     ...(broken.map.length > 0 && {
@@ -53,7 +54,11 @@ export function fixShape(
       blocks: z.array(blocks.element.extend({ id: z.enum(broken.blocks) })),
     }),
     ...(broken.words.length > 0 && {
-      words: z.array(words.element.omit({ group: true }).extend({ word: z.enum(broken.words) })),
+      words: z.array(
+        word
+          .pick({ word: true, translation: true, note: true })
+          .extend({ word: z.enum(broken.words) }),
+      ),
     }),
     ...(broken.topics.length > 0 && {
       topics: z.array(z.object({ topic: z.enum(broken.topics), name: z.string() })),

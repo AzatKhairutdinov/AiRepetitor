@@ -68,15 +68,6 @@ export const DigestAnswer = zod.object({
   "marked": zod.array(zod.string().describe('TargetText: text in the target language')).optional().describe('The point of the example: parts of `target`, letter for letter. The lesson marks them.')
 }).describe('A pair «target language → translation».'))
 }).describe('One rule of the Material.')),
-  "words": zod.array(zod.object({
-  "word": zod.string().describe('TargetText: text in the target language'),
-  "translation": zod.string(),
-  "note": zod.string().optional(),
-  "group": zod.object({
-  "verb": zod.boolean().describe('A verb stands under «Глаголы урока», a heading of the app.'),
-  "topic": zod.string().optional().describe('The heading of the topic of a word that is not a verb, in Russian.')
-}).optional().describe('The group of a word of a new lesson: the verbs stand first, another word under its topic.')
-})).describe('«Слова».'),
   "keyPhrases": zod.array(zod.string()).optional().describe('A few short main phrases, copied word for word from `about` and the block rules. The lesson page\nputs a yellow marker behind each one.'),
   "lessonWords": zod.array(zod.object({
   "topic": zod.string().optional().describe('The title of one of the fixed Topics, which the instructions list.'),
@@ -87,10 +78,16 @@ export const DigestAnswer = zod.object({
   "example": zod.string().optional().describe('TargetText: text in the target language'),
   "partOfSpeech": zod.enum(['noun', 'verb', 'adjective', 'adverb', 'preposition', 'phrase']).optional().describe('The part of speech of a word of «Словарь». The app stores it: a Spanish verb gets its forms.'),
   "form": zod.string().describe('TargetText: text in the target language').optional().describe('The «я» form of a verb.'),
-  "used": zod.string().describe('TargetText: text in the target language').optional().describe('The form of the word that stands in the example.')
-}).describe('A word of a lesson for «Словарь», as the model writes it (content/tutor/words.md).')),
+  "used": zod.string().describe('TargetText: text in the target language').optional().describe('The form of the word that stands in the example.'),
+  "note": zod.string().optional().describe('The short note of the word in «Слова» of «Конспект», in Russian.'),
+  "group": zod.object({
+  "verb": zod.boolean().describe('A verb stands under «Глаголы урока», a heading of the app.'),
+  "topic": zod.string().optional().describe('The heading of the topic of a word that is not a verb, in Russian.')
+}).describe('The group of a word of a new lesson: the verbs stand first, another word under its topic.').optional().describe('The heading of the word in «Слова» of «Конспект».')
+}).describe('A word of a lesson for «Словарь», as the model writes it (content/tutor/words.md).')).describe('The new words of the lesson, the most important first.'),
+  "knownWords": zod.array(zod.string().describe('TargetText: text in the target language')).describe('The words of «Словарь» that the lesson uses. The model writes no entry for them.'),
   "noLanguage": zod.boolean().describe('The Source texts hold nothing in the studied language and nothing about it.')
-}).describe('The answer of the lesson model that writes «Конспект»: the Digest, the words of the lesson for\n«Словарь» and the language flag.')
+}).describe('The answer of the lesson model that writes «Конспект»: the Digest without «Слова», the words of\nthe lesson and the language flag. Code builds «Слова» from the words that go into «Словарь»\n(ADR 0059).')
 
 export type DigestAnswer = zod.input<typeof DigestAnswer>;
 export type DigestAnswerOutput = zod.output<typeof DigestAnswer>;

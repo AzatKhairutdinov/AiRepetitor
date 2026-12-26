@@ -1,5 +1,5 @@
 import { assign, setup } from "xstate";
-import type { DigestAnswer } from "../../contract/src/server/api.schemas.ts";
+import type { Digest, DigestAnswer } from "../../contract/src/server/api.schemas.ts";
 import type { StateMeta } from "./meta.ts";
 
 /**
@@ -9,13 +9,13 @@ import type { StateMeta } from "./meta.ts";
  * answer of the writer says when the Material holds nothing about the language. Version 8 has a
  * draft with no mistakes (ADR 0046).
  */
-export const MATERIAL_DIGEST_VERSION = 8;
+export const MATERIAL_DIGEST_VERSION = 9;
 
 /** Code-check fixes of a draft; then the one with the fewest violations is saved. */
 export const MAX_CODE_FIXES = 2;
 
-/** A draft of the writer: the Digest and the lesson words of the same answer. */
-export type DigestDraft = Omit<DigestAnswer, "noLanguage">;
+/** A draft of the writer: the lesson words of its answer and the Digest, with «Слова» built from them. */
+export type DigestDraft = Omit<DigestAnswer, "noLanguage"> & Pick<Digest, "words">;
 
 export interface MaterialDigestInput {
   /** The Learner pressed «Всё равно разобрать»: the Material gets a Digest in any case. */

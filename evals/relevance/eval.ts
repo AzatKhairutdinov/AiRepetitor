@@ -14,6 +14,7 @@ import {
   judgeOptions,
   judgeTexts,
   sourcesBlock,
+  wordList,
 } from "../../apps/api/src/scopes/digest/index.ts";
 import { embeddedPlaybook } from "../../apps/api/src/scopes/playbook/index.ts";
 import { languageName } from "../../apps/api/src/scopes/profiles/index.ts";
@@ -77,7 +78,7 @@ try {
   const reported = read.value.noLanguage === true;
   // The app takes the mark only when no word or example of the draft is in the file.
   const taken = acceptsNoLanguage(
-    read.value,
+    { ...read.value, words: wordList(read.value.lessonWords) },
     sources.map((f) => f.text),
   );
   if (!reported || !taken) wrong += 1;

@@ -91,8 +91,8 @@ export function MaterialCard() {
   });
   const messages = chat.data?.status === 200 ? chat.data.data.items : [];
 
-  // Only «Сделать заново» changes a Digest once it is shown. A visit reads it again, over the one
-  // that is kept.
+  // A Digest once shown changes when the words of the lesson are saved, which gives «Слова» its
+  // final list, and with «Сделать заново». A visit reads it again, over the one that is kept.
   const digestQuery = useMaterialsGetDigest(materialId, {
     query: { enabled: material?.status === "digestReady" },
   });
@@ -108,13 +108,15 @@ export function MaterialCard() {
   // As the menu does: the account is of the Team when the Team endpoint lets it in.
   const team = useTeamListFlows().data?.status === 200;
 
-  // A redo that ends while the lesson is open puts a new Digest in the place of the shown one.
-  const redoing = useRef<string | null>(null);
+  // The save of the words and a redo change the shown Digest. When one of them ends while the lesson
+  // is open, the Digest is read again.
+  const changing = useRef<string | null>(null);
   useEffect(() => {
     if (!material) return;
-    if (material.redoState === "running") redoing.current = material.id;
-    else if (redoing.current === material.id) {
-      redoing.current = null;
+    if (material.redoState === "running" || material.textbookStatus === "pending")
+      changing.current = material.id;
+    else if (changing.current === material.id) {
+      changing.current = null;
       void queryClient.invalidateQueries({ queryKey: getMaterialsGetDigestQueryKey(material.id) });
     }
   }, [material, queryClient]);
