@@ -18,7 +18,14 @@ import {
   principalParts,
 } from "./englishTable.ts";
 import { wholeWord } from "../../shared/wholeWord.ts";
-import { PERSON_RULES, type PersonCode, personSets, plainVerb } from "./personTable.ts";
+import {
+  PERSON_RULES,
+  type PersonCode,
+  type PersonTable,
+  firstPersonForm as firstPersonOfPerson,
+  personSets,
+  plainVerb,
+} from "./personTable.ts";
 import {
   TABLE_ROWS,
   type TableRow,
@@ -40,6 +47,8 @@ export interface VerbSet {
   missing: string;
   /** The forms that the two sources differ on, with both; none or empty when they agree. */
   differs?: string;
+  /** Whether the rules are not sure of the forms with the reflexive pronoun. */
+  unsure?: boolean;
 }
 
 interface VerbLanguage {
@@ -74,6 +83,10 @@ interface Match {
 
 const exists = (form: Cell): form is string => form !== null && form !== NO_FORM;
 
+/** The «я» form of «Словарь», marked when it follows the rule. */
+const shownFirst = (first: { form: string; irregular: boolean } | undefined) =>
+  first ? { form: first.form, ...(first.irregular ? {} : { regularForm: true }) } : {};
+
 const spanish: VerbLanguage = {
   sourceWord: (verb) => verb,
   sets: (verb, group) => spanishSets(verb, group as VerbGroup),
@@ -92,10 +105,7 @@ const spanish: VerbLanguage = {
   },
   markFrom: () => 0,
   find: wholeWord,
-  inDictionary: (verb, table) => {
-    const yo = firstPersonForm(verb, table as VerbTable);
-    return yo ? { form: yo.form, ...(yo.irregular ? {} : { regularForm: true }) } : {};
-  },
+  inDictionary: (verb, table) => shownFirst(firstPersonForm(verb, table as VerbTable)),
 };
 
 const english: VerbLanguage = {
@@ -141,7 +151,8 @@ const byPerson = (language: PersonCode): VerbLanguage => {
     },
     markFrom: () => 0,
     find: language === "de" ? germanForm : wholeWord,
-    inDictionary: () => ({}),
+    inDictionary: (verb, table) =>
+      shownFirst(firstPersonOfPerson(language, verb, table as PersonTable)),
   };
 };
 

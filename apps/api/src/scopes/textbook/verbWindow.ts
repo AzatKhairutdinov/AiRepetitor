@@ -27,6 +27,7 @@ import {
   PERSON_RULES,
   type PersonCode,
   type PersonTable,
+  isIrregular as isPersonIrregular,
   regularTable as regularPersonTable,
 } from "./personTable.ts";
 import { type Examples, readyTables } from "./readyTables.ts";
@@ -163,10 +164,11 @@ function englishWindow(
   };
 }
 
-/** A form of a row, marked when the regular model has another one; none when it does not exist. */
-function markedForm(form: string | null | undefined, regular: string | null | undefined) {
+/** A form of a row, marked when it is irregular; none when it does not exist. */
+function markedForm(regular: PersonTable | undefined, table: PersonTable, row: string, i: number) {
+  const form = table[row]?.[i];
   if (form === null || form === undefined || form === NO_FORM) return undefined;
-  return { form, ...(regular && regular !== form ? { irregular: true } : {}) };
+  return { form, ...(isPersonIrregular(regular, row, i, form) ? { irregular: true } : {}) };
 }
 
 /** The tables by person of a French or German verb. */
@@ -181,8 +183,8 @@ function personWindow(
   const rules = PERSON_RULES[language];
   const tenseOf = (row: string, name: string, use: string): VerbTense[] => {
     const cells = row === "imperative" ? rules.imperative : rules.persons;
-    const forms = table[row]!.flatMap((form, i) => {
-      const shown = markedForm(form, regular?.[row]?.[i]);
+    const forms = table[row]!.flatMap((_, i) => {
+      const shown = markedForm(regular, table, row, i);
       return shown ? [{ person: cells[i]!, ...shown }] : [];
     });
     // A tense that the verb has no form of is not shown.
@@ -195,7 +197,7 @@ function personWindow(
   };
   return {
     head: rules.head.flatMap(([label, row]) => {
-      const form = markedForm(table[row]?.[0], regular?.[row]?.[0]);
+      const form = markedForm(regular, table, row, 0);
       return form ? [{ ...(label ? { label } : {}), form }] : [];
     }),
     groups: PERSON_GROUPS.flatMap((title, group) => {

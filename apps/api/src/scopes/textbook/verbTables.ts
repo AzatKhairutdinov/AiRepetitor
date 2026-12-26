@@ -13,6 +13,7 @@ import { dictionaryWord, dictionaryWordSource, profile, verbForm } from "../../d
 import type { Env } from "../../shared/env.ts";
 import {
   VERB_NOT_IN_SOURCES,
+  VERB_PRONOUN_UNSURE,
   VERB_SET_NOT_PICKED,
   VERB_SOURCES_NOT_LOADED,
   verbFormsMissing,
@@ -173,6 +174,7 @@ async function pickSet(
 /** The record of a set of forms: ready only with each form, and none that is in doubt. */
 function foundSet(meaning: string, set: VerbSet): Found {
   const why = [
+    ...(set.unsure ? [VERB_PRONOUN_UNSURE] : []),
     ...(set.differs ? [verbSourcesDiffer(set.differs)] : []),
     ...(set.missing ? [verbFormsMissing(set.missing)] : []),
   ].join("; ");

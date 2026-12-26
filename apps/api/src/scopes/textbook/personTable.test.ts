@@ -4,7 +4,13 @@ import { gunzipSync } from "node:zlib";
 import type { RowsGroup } from "@airepetitor/formats/verbs";
 import { describe, expect, it } from "vitest";
 
-import { PERSON_RULES, type PersonCode, personSets, regularTable } from "./personTable.ts";
+import {
+  firstPersonForm,
+  PERSON_RULES,
+  type PersonCode,
+  personSets,
+  regularTable,
+} from "./personTable.ts";
 import { VERB_LANGUAGES } from "./verbLanguages.ts";
 
 // The 500 most frequent verbs of each language, in the order of their frequency, each with its sets
@@ -101,8 +107,45 @@ describe("the shape of each language", () => {
     ]);
   });
 
-  it("gives no table to a German verb whose pronoun can be «mir»", () => {
-    expect(personSets("de", "sich vorstellen", VERBS.de)).toEqual([]);
+  it("puts the pronoun of a separable verb before the prefix in the imperative", () => {
+    expect(table("de", "sich anschließen").imperative).toEqual([
+      "schließ dich an",
+      "schließen wir uns an",
+      "schließt euch an",
+      "schließen Sie sich an",
+    ]);
+  });
+
+  it("is sure of a German reflexive verb only when its pronoun is surely «mich»", () => {
+    for (const verb of ["sich freuen", "sich setzen", "sich anschließen"])
+      expect(set("de", verb)).not.toHaveProperty("unsure");
+    for (const verb of ["sich vorstellen", "sich verschaffen"])
+      expect(set("de", verb)).toMatchObject({ unsure: true });
+    expect(set("de", "vorstellen")).not.toHaveProperty("unsure");
+  });
+
+  it("keeps the French participle where the pronoun says «to whom»", () => {
+    for (const [verb, participle] of [
+      ["se parler", "parlé"],
+      ["se succéder", "succédé"],
+      ["se demander", "demandé"],
+      ["se rappeler", "rappelé"],
+    ])
+      expect(table("fr", verb!).perfect?.[5]).toBe(`se sont ${participle}`);
+    expect(table("fr", "se lever").perfect?.[5]).toBe("se sont levés");
+    expect(table("fr", "se devoir").perfect?.[5]).toBe("se sont dus");
+    expect(set("fr", "se dire")).toMatchObject({ unsure: true });
+  });
+
+  it("gives the «я» form of «Словарь» as the table has it", () => {
+    const first = (language: PersonCode, verb: string) =>
+      firstPersonForm(language, verb, table(language, verb));
+    expect(first("fr", "aller")).toEqual({ form: "je vais", irregular: true });
+    expect(first("fr", "avoir")).toEqual({ form: "j'ai", irregular: true });
+    expect(first("fr", "se lever")).toEqual({ form: "je me lève", irregular: true });
+    expect(first("de", "sich freuen")).toEqual({ form: "ich freue mich", irregular: false });
+    expect(first("fr", "parler")).toBeUndefined();
+    expect(first("de", "machen")).toBeUndefined();
   });
 
   it("adds the pronouns of a reflexive verb", () => {

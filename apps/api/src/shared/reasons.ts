@@ -117,6 +117,9 @@ export const VERB_NOT_IN_SOURCES = "глагола нет в источника�
 /** Two sets of forms, and the meaning of the word does not pick one. */
 export const VERB_SET_NOT_PICKED = "несколько наборов форм, нужный по значению не выбран";
 
+/** A reflexive verb whose pronoun or participle the rules are not sure of. */
+export const VERB_PRONOUN_UNSURE = "приложение не уверено в формах с возвратным местоимением";
+
 export const verbFormsMissing = (forms: string) => `нет форм: ${forms}`;
 
 /** Each cell where the two sources give different forms, with both; a person puts the right one. */
