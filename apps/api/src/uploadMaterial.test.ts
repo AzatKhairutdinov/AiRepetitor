@@ -6699,6 +6699,7 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
       ],
       swim: [englishEntry("swims swam swum swimming")],
       walk: [englishEntry("walks walked walked walking")],
+      blimp: [],
     };
 
     beforeEach(async () => {
