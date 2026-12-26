@@ -350,7 +350,7 @@ describe("a session", () => {
     await page.getByRole("textbox", { name: "Ваш ответ" }).fill("En la cama.");
     await button("Проверить").click();
     await expect.element(page.getByText("Ответ подходит")).toBeVisible();
-    await expect.element(page.getByText("Образец ответа")).toBeVisible();
+    await expect.element(page.getByText("Можно и так:")).toBeVisible();
     await expect.element(page.getByText(SAMPLE)).toBeVisible();
     await expect.element(button("Дальше")).toBeVisible();
     expect(answers(sent)).toMatchObject([{ number: 3, text: "En la cama." }]);
@@ -1256,6 +1256,26 @@ describe("pictures", () => {
     await expect.element(button("Дальше")).toBeVisible();
     await parkPointer();
     await matchScreen("trainer-reply-right");
+  });
+
+  it("of a reply with a slip", async () => {
+    const corrected = {
+      ...FITS,
+      correction: [
+        { text: "La manta ", changed: false },
+        { text: "está", changed: true },
+        { text: " en la cama.", changed: false },
+      ],
+      note: "Слово «está» пишется со знаком над буквой.",
+    };
+    api({ tasks: [{ ...REPLY, number: 1 }], verdicts: [corrected] });
+    open();
+    await start();
+    await page.getByRole("textbox", { name: "Ваш ответ" }).fill("La manta esta en la cama.");
+    await button("Проверить").click();
+    await expect.element(button("Дальше")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-reply-corrected");
   });
 
   it("of a reply that does not fit, on a phone", async () => {

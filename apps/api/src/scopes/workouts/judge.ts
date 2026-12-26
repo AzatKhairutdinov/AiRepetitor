@@ -2,7 +2,8 @@
 // (workouts.ts); the model is asked only about a text that code refuses, because a right answer can be
 // worded in another way. A reply of «Ответьте собеседнику» has no right wording, so the model judges
 // each one, by its meaning only. A translation of «Переведите вслух» is judged by its meaning too.
-// The session pays for each call within its cost limit.
+// The same call writes a right reply or translation that has a slip in its right form, with a short
+// reason; code checks both (correction.ts). The session pays for each call within its cost limit.
 import { z } from "zod";
 import type { LanguageCode } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import type { Env } from "../../shared/env.ts";
@@ -24,10 +25,17 @@ const JUDGE_TIMEOUT_MS = 20 * 1000;
 const REQUEST_ROOM = 3_000;
 
 const judged = structured("AnswerJudgement", z.object({ right: z.boolean() }));
+
+/** A field that comes wrong is left out: it never takes the judgement with it. */
+const extra = z.string().optional().catch(undefined);
+/** A right answer with a slip: the sentence in its right form and, at best, a reason in Russian. */
+const slip = { corrected: extra, reason: extra };
+
+const replied = structured("ReplyJudgement", z.object({ right: z.boolean(), ...slip }));
 /** A wrong translation comes with one line in Russian: what was wrong. */
 const translated = structured(
   "TranslationJudgement",
-  z.object({ right: z.boolean(), mistake: z.string().optional() }),
+  z.object({ right: z.boolean(), mistake: z.string().optional(), ...slip }),
 );
 
 /** The instructions of each kind of judgement. */
@@ -122,39 +130,38 @@ async function askJudge<T>(
   }
 }
 
-type Judgement = "right" | "wrong" | "atLimit" | "noReply";
-
-/** The same for a judgement that says right or wrong only. */
-async function judge(
-  env: Env,
-  step: Judging,
-  workoutId: string,
-  language: string,
-  user: string,
-): Promise<Judgement> {
-  const said = await askJudge(env, step, workoutId, language, user, judged);
-  if (typeof said === "string") return said;
-  return said.right ? "right" : "wrong";
-}
-
 /** Whether the model calls a written answer right. At "atLimit" the check of code stands. */
-export const judgeAnswer = (
+export async function judgeAnswer(
   env: Env,
   workoutId: string,
   language: string,
   task: BuiltTask,
   text: string,
-) => judge(env, "judgeAnswer", workoutId, language, request(task, text, language));
+): Promise<"right" | "wrong" | "atLimit" | "noReply"> {
+  const user = request(task, text, language);
+  const said = await askJudge(env, "judgeAnswer", workoutId, language, user, judged);
+  if (typeof said === "string") return said;
+  return said.right ? "right" : "wrong";
+}
 
-/** Whether a reply fits its question: "right" when it does. Nothing but the model can tell. */
+/** The right form of a right answer and its reason, as the model wrote them: not checked yet. */
+export interface Slip {
+  corrected?: string;
+  reason?: string;
+}
+
+/**
+ * Whether a reply fits its question, and its right form when it has a slip. Nothing but the model
+ * can tell. `spoken` says that the text is what the app heard.
+ */
 export const judgeReply = (
   env: Env,
   workoutId: string,
   language: string,
   { task, reply }: BuiltTask,
-  text: string,
+  { text, spoken }: { text: string; spoken: boolean },
 ) =>
-  judge(
+  askJudge(
     env,
     "judgeReply",
     workoutId,
@@ -162,14 +169,17 @@ export const judgeReply = (
     [
       `Вопрос: ${task.kind === "reply" ? task.question : ""}`,
       `Образец ответа: ${reply!.sample}`,
+      spoken ? "Ответ сказан вслух." : "Ответ написан.",
       // Quoted, as in `request`.
       `Ответ Ученика: ${JSON.stringify(text)}`,
     ].join("\n"),
+    replied,
   );
 
 /**
- * Whether the heard text says the Russian in the learned language, and what was wrong when it does
- * not. `phrase` is the one of the lesson. Nothing when the model cannot judge.
+ * Whether the heard text says the Russian in the learned language: what was wrong when it does not,
+ * and its right form when it does with a slip. `phrase` is the one of the lesson. Nothing when the
+ * model cannot judge.
  */
 export async function judgeTranslation(
   env: Env,
@@ -177,7 +187,7 @@ export async function judgeTranslation(
   language: string,
   { russian, phrase }: { russian: string; phrase: string },
   heard: string,
-): Promise<{ right: boolean; mistake?: string } | undefined> {
+): Promise<(Slip & { right: boolean; mistake?: string }) | undefined> {
   const said = await askJudge(
     env,
     "judgeTranslation",
@@ -192,6 +202,6 @@ export async function judgeTranslation(
     translated,
   );
   if (typeof said === "string") return undefined;
-  if (said.right) return { right: true };
+  if (said.right) return { right: true, corrected: said.corrected, reason: said.reason };
   return { right: false, mistake: said.mistake?.trim() || TRAINER_WRONG_MEANING };
 }
