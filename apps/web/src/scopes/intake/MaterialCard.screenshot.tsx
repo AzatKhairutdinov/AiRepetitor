@@ -279,11 +279,12 @@ it("reads the lesson again when its words are saved, so «Слова» shows the
         : { ...MATERIAL, textbookStatus: "done" };
     return Promise.resolve(Response.json(body));
   });
-  await expect.element(page.getByText("ходить пешком")).toBeVisible();
+  // The translations of «Слова»; a hint over a word of the text holds one too.
+  const translations = page.getByRole("definition");
+  await expect.element(translations.first()).toHaveTextContent("ходить пешком");
 
-  // The next read of the Material, after 5 s, finds the edit done.
-  await expect.element(page.getByText("плавать"), { timeout: 10_000 }).toBeVisible();
-  await expect.element(page.getByText("ходить пешком")).not.toBeInTheDocument();
+  // The next read of the Material, after 5 s, finds the edit done: one word is left.
+  await expect.element(translations, { timeout: 10_000 }).toHaveTextContent("плавать");
 });
 
 it("moves to the start when the Learner chooses the lesson that is open", async () => {

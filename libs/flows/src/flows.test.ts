@@ -665,6 +665,7 @@ describe("«Обработка материала»: rebuilt from facts", () => 
       failedAt: null,
       textbook: null,
       answeredWords: null,
+      namedWords: [],
       words: null,
       wordsFailed: false,
       autoRetries: 0,
