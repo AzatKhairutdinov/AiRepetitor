@@ -1,1 +1,42 @@
-[]
+[
+  { "verb": "fallen", "row": "imperative", "index": 0, "right": "fall" },
+  { "verb": "befallen", "row": "imperative", "index": 0, "right": "befall" },
+  { "verb": "entfallen", "row": "imperative", "index": 0, "right": "entfall" },
+  { "verb": "missfallen", "row": "imperative", "index": 0, "right": "missfall" },
+  { "verb": "verfallen", "row": "imperative", "index": 0, "right": "verfall" },
+  { "verb": "zerfallen", "row": "imperative", "index": 0, "right": "zerfall" },
+  { "verb": "gelten", "row": "imperative", "index": 0, "right": "gilt" },
+  { "verb": "vergelten", "row": "imperative", "index": 0, "right": "vergilt" },
+  { "verb": "übertreffen", "row": "imperative", "index": 0, "right": "übertriff" },
+  { "verb": "übertreten", "row": "imperative", "index": 0, "right": "übertritt" },
+  { "verb": "verfechten", "row": "imperative", "index": 0, "right": "verficht" },
+  { "verb": "verflechten", "row": "imperative", "index": 0, "right": "verflicht" },
+  { "verb": "bersten", "row": "imperative", "index": 0, "right": "birst" },
+  { "verb": "führen", "row": "conditional", "index": 2, "right": "führte" },
+  { "verb": "überladen", "row": "present", "index": 2, "right": "überlädt" },
+  { "verb": "speien", "row": "present", "index": 2, "right": "speit" },
+  { "verb": "verzeihen", "row": "preterite", "index": 1, "right": "verziehst" },
+  { "verb": "verzeihen", "row": "preterite", "index": 4, "right": "verzieht" },
+  { "verb": "umkreisen", "row": "participle", "index": 0, "right": "umkreist" },
+  { "verb": "durchforsten", "row": "participle", "index": 0, "right": "durchforstet" },
+  { "verb": "vergraben", "row": "preterite", "index": 0, "right": "vergrub" },
+  { "verb": "vergraben", "row": "preterite", "index": 1, "right": "vergrubst" },
+  { "verb": "vergraben", "row": "preterite", "index": 2, "right": "vergrub" },
+  { "verb": "vergraben", "row": "preterite", "index": 3, "right": "vergruben" },
+  { "verb": "vergraben", "row": "preterite", "index": 4, "right": "vergrubt" },
+  { "verb": "vergraben", "row": "preterite", "index": 5, "right": "vergruben" },
+  {
+    "verb": "schmelzen",
+    "row": "preterite",
+    "index": 1,
+    "wrong": "schmolzest",
+    "right": "schmolzest"
+  },
+  {
+    "verb": "schmelzen",
+    "row": "preterite",
+    "index": 1,
+    "wrong": "schmelztest",
+    "right": "schmelztest"
+  }
+]

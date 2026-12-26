@@ -1,1 +1,10 @@
-[]
+[
+  { "verb": "dire", "row": "imperative", "index": 2, "right": "dites" },
+  { "verb": "redire", "row": "imperative", "index": 2, "right": "redites" },
+  { "verb": "inclure", "row": "participle", "index": 0, "right": "inclus" },
+  { "verb": "occlure", "row": "participle", "index": 0, "right": "occlus" },
+  { "verb": "taire", "row": "present", "index": 2, "right": "tait" },
+  { "verb": "vouloir", "row": "imperative", "index": 0, "wrong": "veux", "right": "veuille" },
+  { "verb": "vouloir", "row": "imperative", "index": 1, "wrong": "voulons", "right": "veuillons" },
+  { "verb": "vouloir", "row": "imperative", "index": 2, "wrong": "voulez", "right": "veuillez" }
+]
