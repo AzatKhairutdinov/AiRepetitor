@@ -3269,6 +3269,15 @@ describe("the different words of a session", () => {
     120_000,
   );
 
+  it("asks about as many words when the due ones at the front are at «пишет сам»", async () => {
+    const made = await learner(400, RULES);
+    for (const { word } of made.words.slice(0, 40))
+      await setProgress(made.profileId, word, { level: "write", dueAt: inDays(-1) });
+    const given = await play(made, made.words, 30);
+    expect(new Set(wordsIn(given)).size).toBeGreaterThanOrEqual(45);
+    expect(given.map((t) => t.kind)).toContain("pairs");
+  }, 120_000);
+
   it("gives all 10 words before it gives one again", async () => {
     const made = await learner(10);
     const given = await play(made, made.words, 10);

@@ -259,6 +259,10 @@ export const withUsed = (seen: readonly string[], ids: readonly string[]) => [
   ...ids,
 ];
 
+/** The session has used fewer due or learned words than one in three, counting the next word. */
+const lacksLearned = (seen: readonly string[], learned: ReadonlySet<string>) =>
+  seen.filter((id) => learned.has(id)).length < Math.floor((seen.length + 1) / 3);
+
 /**
  * The words not used yet, the one to take next at the start: in the order of `words`, which is the
  * order of the session. But one word in three is due or learned before, so while the session has used
@@ -271,8 +275,7 @@ export function unusedWords<W extends { id: string }>(
 ): W[] {
   const used = new Set(seen);
   const left = words.filter((w) => !used.has(w.id));
-  const short = seen.filter((id) => learned.has(id)).length < Math.floor((seen.length + 1) / 3);
-  if (!short || left.some((w) => lesson?.has(w.id))) return left;
+  if (!lacksLearned(seen, learned) || left.some((w) => lesson?.has(w.id))) return left;
   // The sort is stable: each of the two parts keeps its order.
   return left.sort((a, b) => Number(learned.has(b.id)) - Number(learned.has(a.id)));
 }
@@ -345,6 +348,24 @@ function partnersOf(
     picked.push(next);
   }
   return picked;
+}
+
+/**
+ * The word that «Найди пары» of words not used yet starts with: the first one it can ask about, so
+ * a word at «пишет сам» ahead of it does not block the task. But while the next word is of the last
+ * lesson, or is learned before and one in three needs it, only such a word starts it.
+ */
+function pairsStart(
+  words: readonly Ready[],
+  seen: readonly string[],
+  { learned, lesson }: Mix,
+): Ready | undefined {
+  const fresh = words.filter((w) => !seen.includes(w.id));
+  const [next] = fresh;
+  if (!next) return undefined;
+  const due = lacksLearned(seen, learned) && learned.has(next.id) ? learned : undefined;
+  const first = lesson?.has(next.id) ? lesson : due;
+  return fresh.find((w) => choosable(w) && (!first || first.has(w.id)));
 }
 
 function pairsTask({ target, number, partners, random }: Draft): BuiltTask | null {
@@ -585,8 +606,8 @@ function taskAbout(
  * `unusedWords`). With none left, the words come again, the one used longest ago first and one with
  * two mistakes last. A word is not in two tasks in a row, and the same wording is not either. A word
  * that comes back gets another exercise than the last time. Each of these gives way only when the
- * words give nothing else. With `pairs`, the task is «Найди пары» of words not used yet, when the
- * next word can be in one.
+ * words give nothing else. With `pairs`, the task is «Найди пары» of words not used yet, when one
+ * of them can start it (see `pairsStart`).
  */
 export function buildTask({
   words,
@@ -633,9 +654,9 @@ export function buildTask({
   const targets = only ? asks.filter((w) => w.id === only) : inTurn(asks, seen, mix);
   const partners = (target: Ready) => partnersOf(target, asks, seen, mix);
   const draft = { number, queue, partners, language, random };
-  const [first] = targets;
-  if (pairs && !only && first && choosable(first) && !seen.includes(first.id)) {
-    const task = pairsTask({ ...draft, target: first });
+  const start = pairs && !only ? pairsStart(targets, seen, mix) : undefined;
+  if (start) {
+    const task = pairsTask({ ...draft, target: start });
     if (task) return task;
   }
   const lastIds = new Set(previous?.wordIds);

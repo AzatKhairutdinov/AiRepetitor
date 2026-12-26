@@ -132,6 +132,48 @@ describe("the words a session takes", () => {
   });
 });
 
+describe("«Найди пары» for the number of words", () => {
+  /** Six words; those of `write` are at «пишет сам». */
+  const six = (write: string[]) =>
+    ["1", "2", "3", "4", "5", "6"].map((id) => ({
+      ...word(id, "", `w${id}`, `слово ${id}`),
+      level: (write.includes(id) ? "write" : "recognise") as Level,
+    }));
+  /** The words of the first task of a session that lacks words, after the words of `seen`. */
+  const pairsOf = (
+    words: Word[],
+    more: { seen?: string[]; learned?: string[]; lesson?: string[] },
+  ) =>
+    buildTask({
+      words,
+      asked: [],
+      step: "recallWords",
+      language: "es",
+      number: 1,
+      random: seeded(7),
+      pairs: true,
+      seen: more.seen ?? [],
+      learned: new Set(more.learned),
+      ...(more.lesson && { lesson: new Set(more.lesson) }),
+    })!.wordIds.sort();
+
+  it("starts with a later word when the next ones are at «пишет сам»", () => {
+    expect(pairsOf(six(["1", "2"]), {})).toEqual(["3", "4", "5"]);
+  });
+
+  it("waits while the next word is one of the learned ones that one in three needs", () => {
+    const seen = ["3", "4"];
+    expect(pairsOf(six(["1"]), { seen, learned: ["1"] })).toEqual(["1"]);
+    // Another learned word can start it.
+    expect(pairsOf(six(["1"]), { seen, learned: ["1", "6"] })).toContain("6");
+  });
+
+  it("does not leave the words of the last lesson for other words", () => {
+    expect(pairsOf(six(["1"]), { lesson: ["1"] })).toEqual(["1"]);
+    expect(pairsOf(six(["1"]), { lesson: ["1", "5"] })).toContain("5");
+  });
+});
+
 describe("tasks of a session", () => {
   it("makes all three exercises and takes every word before it repeats one", () => {
     const tasks = session(WORDS, 30);
