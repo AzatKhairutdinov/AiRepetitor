@@ -137,6 +137,10 @@ const isArticle = (article: string, rules: LanguageRules) =>
 export const articlesOf = (language: LanguageCode): readonly string[] =>
   RULES[language]?.articles ?? [];
 
+/** The prepositions of a language with rules; none for the other languages. */
+export const prepositionsOf = (language: LanguageCode): readonly string[] =>
+  RULES[language]?.prepositions ?? [];
+
 /** A word of up to this many letters is a form of itself and of its plural only. */
 const SHORT = 3;
 /** Forms of a longer word begin with the same letters, at least this many… */
@@ -365,5 +369,7 @@ export function cleanLessonWord(
     ...(item.partOfSpeech ? { partOfSpeech: item.partOfSpeech } : {}),
     ...(example && !isHeardOnly(example) && showsWord(item, example, language) ? { example } : {}),
     ...(form === undefined ? {} : { form }),
+    ...(optional(item.note) ? { note: optional(item.note) } : {}),
+    ...(item.group ? { group: item.group } : {}),
   };
 }

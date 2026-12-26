@@ -9,13 +9,21 @@ export {
   hasOldVocabulary,
   hasUncleanedWords,
 } from "./dictionary.ts";
-export { collectWords, saveWords, wordsPrompt, wordsShape } from "./lessonWords.ts";
+export {
+  collectWords,
+  keptWords,
+  knownWords,
+  saveWords,
+  wordsPrompt,
+  wordsShape,
+} from "./lessonWords.ts";
 export { hasUnsortedWords, sortOldWords } from "./sortWords.ts";
 export { hasWordsWithoutForm, writeVerbForms } from "./verbForms.ts";
 export { hasWordsWithoutPartOfSpeech, writePartsOfSpeech } from "./partsOfSpeech.ts";
 export { hasRulesWithoutTenses, writeRuleTenses } from "./ruleTenses.ts";
 export { hasCardsWithoutExample, writeVerbExamples } from "./verbExamples.ts";
 export { hasVerbsWithoutTable, listVerbsWithoutTable, writeVerbTables } from "./verbTables.ts";
+export { prepositionsOf } from "./wordFields.ts";
 export {
   type TextbookRule,
   forgetMaterialStatements,

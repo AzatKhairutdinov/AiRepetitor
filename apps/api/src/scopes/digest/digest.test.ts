@@ -20,6 +20,7 @@ import {
   withFixedParts,
   withSimpleViews,
   withoutWrongParts,
+  wordList,
 } from "./digest.ts";
 import { faultyDraft, narrowAnswer, soundDraft } from "./draft.testing.ts";
 import { builtFromParts } from "./formula.ts";
@@ -63,6 +64,21 @@ const digest = (blocks: DigestBlock[]): Digest => ({
   map: blocks.map((b) => ({ title: b.title, blockId: b.id })),
   blocks,
   words: [],
+});
+
+describe("«Слова» of «Конспект»", () => {
+  it("shows each lesson word with its article, and no preposition", () => {
+    const words = [
+      { word: "mesa", article: "la", translation: "стол", example: "La mesa es grande." },
+      { word: "amico", article: "l'", translation: "друг", note: "мужской род" },
+      { word: "soñar", preposition: "con", translation: "мечтать", group: { verb: true } },
+    ];
+    expect(wordList(words)).toEqual([
+      { word: "la mesa", translation: "стол" },
+      { word: "l'amico", translation: "друг", note: "мужской род" },
+      { word: "soñar", translation: "мечтать", group: { verb: true } },
+    ]);
+  });
 });
 
 describe("a formula", () => {
@@ -216,8 +232,8 @@ describe("the fix of a Digest", () => {
 
   it("asks only for the broken parts, or for all when a violation has no one part", () => {
     expect(brokenParts(draft, inPart("blocks.b2"))).toEqual({ blocks: [draft.blocks[1]] });
-    const { about, map, blocks, words } = draft;
-    expect(brokenParts(draft, inPart("map.b1", undefined))).toEqual({ about, map, blocks, words });
+    const { about, map, blocks } = draft;
+    expect(brokenParts(draft, inPart("map.b1", undefined))).toEqual({ about, map, blocks });
   });
 
   it("sends only the broken items to the Tutor", () => {
@@ -266,12 +282,48 @@ describe("the fix of a Digest", () => {
     });
   });
 
+  it("writes a fixed word and topic of «Слова» into its lesson word", () => {
+    const group = { verb: false, topic: "Дни" };
+    const lessonWords = [
+      { word: "ayer", translation: "-", note: "давно", group },
+      { word: "tarde", article: "la", translation: "вечер", group },
+    ];
+    const listed = { ...draft, lessonWords, words: wordList(lessonWords) };
+    const answer = {
+      words: [{ word: "ayer", translation: "вчера" }],
+      topics: [{ topic: "Дни", name: "Когда" }],
+    };
+    const when = { verb: false, topic: "Когда" };
+    const fixed = [
+      { word: "ayer", translation: "вчера", group: when },
+      { word: "tarde", article: "la", translation: "вечер", group: when },
+    ];
+    const parts = inPart("words.ayer", "topics.Дни");
+    expect(withFixedParts(listed, answer, parts)).toEqual({
+      ...draft,
+      lessonWords: fixed,
+      words: wordList(fixed),
+    });
+  });
+
   const lessonWord = (word: string, example: string) => ({ word, translation: "—", example });
   const lesson = {
     ...draft,
     lessonWords: [lessonWord("ir", "Voy al cine."), lessonWord("pan", "Compro pan.")],
   };
   const answered = { ...fix, lessonWords: [lessonWord("pan", "El pan es rico.")] };
+
+  it("writes again the lesson word of a faulty word when the whole draft is at fault", () => {
+    const mesa = { word: "mesa", article: "la", translation: "данный стол" };
+    const lessonWords = [mesa, lessonWord("pan", "Compro pan.")];
+    const listed = { ...draft, lessonWords, words: wordList(lessonWords) };
+    const parts = inPart("words.la mesa", undefined);
+    expect(brokenParts(listed, parts)).toHaveProperty("lessonWords", [mesa]);
+
+    const right = { ...mesa, translation: "стол" };
+    const answer = { ...fix, lessonWords: [right] };
+    expect(withFixedParts(listed, answer, parts).words).toEqual(wordList([right, lessonWords[1]!]));
+  });
 
   it("faults the lesson words whose example is heard only", () => {
     const heard = (phrase: string) => phrase === "Compro pan.";
@@ -287,6 +339,11 @@ describe("the fix of a Digest", () => {
     expect(withFixedParts(lesson, answered, parts)).toEqual({
       ...lesson,
       lessonWords: [lesson.lessonWords[0], answered.lessonWords[0]],
+      // «Слова» shows the same words as the lesson words.
+      words: [
+        { word: "ir", translation: "—" },
+        { word: "pan", translation: "—" },
+      ],
     });
     expect(brokenParts(lesson, inPart(undefined))).not.toHaveProperty("lessonWords");
     expect(withFixedParts(lesson, answered, inPart(undefined)).lessonWords).toEqual(
@@ -351,10 +408,11 @@ describe("the faults that code repairs", () => {
       { word: "ayer", translation: "вчера", note: "о прошлом дне" },
       { word: "hoy", translation: "сегодня", note: "так говорят только об этом самом дне" },
     ];
-    expect(repair({ ...sound, words }).words).toEqual([
-      words[0],
-      { word: "hoy", translation: "сегодня" },
-    ]);
+    const short = [words[0], { word: "hoy", translation: "сегодня" }];
+    const repaired = repair({ ...sound, words, lessonWords: words });
+    expect(repaired.words).toEqual(short);
+    // «Слова» is built from the lesson words, so the note goes from them too.
+    expect(repaired.lessonWords).toEqual(short);
   });
 
   it("removes a branch to a missing block and adds one for a block not on the map", () => {
@@ -440,7 +498,8 @@ describe("the narrow fix of a draft of real size", () => {
   });
 
   it("answers at most a fifth of what the whole answer holds", () => {
-    const whole = JSON.stringify({ ...soundDraft, noLanguage: false });
+    const { words: _, ...answer } = soundDraft;
+    const whole = JSON.stringify({ ...answer, knownWords: [], noLanguage: false });
     expect(answerShape.read(whole).ok).toBe(true);
     expect(JSON.stringify(narrowAnswer).length * 5).toBeLessThanOrEqual(whole.length);
   });

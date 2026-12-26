@@ -219,8 +219,28 @@ type DigestPart =
   | `topics.${string}`
   | `lessonWords.${string}`;
 
-/** A draft as a fix takes it: a Digest, from the writer with the lesson words. */
-type Draft = Digest & { lessonWords?: LessonWordAnswer[] };
+/** A draft as a fix takes it: a Digest, from the writer with the words of the lesson. */
+type Draft = Digest & { lessonWords?: LessonWordAnswer[]; knownWords?: string[] };
+
+/** The word with its article before it, as «Слова» shows it: «la mesa», «l'amico». */
+function withArticle(word: string, article: string): string {
+  const head = /['’]$/.test(article) || !article ? article : `${article} `;
+  return word.toLowerCase().startsWith(head.toLowerCase()) ? word : head + word;
+}
+
+/** «Слова» of «Конспект»: the words of the lesson that go into «Словарь» (ADR 0059). */
+export const wordList = (
+  lessonWords: readonly Pick<
+    LessonWordAnswer,
+    "word" | "article" | "translation" | "note" | "group"
+  >[],
+): DigestWord[] =>
+  lessonWords.map(({ word, article, translation, note, group }) => ({
+    word: withArticle(word.trim(), article?.trim() ?? ""),
+    translation: translation.trim(),
+    ...(note ? { note } : {}),
+    ...(group ? { group } : {}),
+  }));
 
 export interface DigestViolation {
   /** In Russian, for the Tutor to fix. */
@@ -440,6 +460,24 @@ export function faultedItems(violations: readonly DigestViolation[]) {
 /** A value as the fix message holds it. */
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 
+/** The word of a lesson word as «Слова» shows it. */
+const shownAs = (word: LessonWordAnswer) => wordList([word])[0]!.word;
+
+/**
+ * The lesson words that a fix of the whole draft writes again: those named, and those behind a
+ * faulty word or topic of «Слова», which the whole answer does not have.
+ */
+const behindFaults = (
+  lessonWords: readonly LessonWordAnswer[],
+  broken: ReturnType<typeof faultedItems>,
+) =>
+  lessonWords.filter(
+    (w) =>
+      broken.lessonWords.includes(w.word) ||
+      broken.words.includes(shownAs(w)) ||
+      broken.topics.includes(w.group?.topic ?? ""),
+  );
+
 /** What the Tutor gets to fix: only the items of the draft that hold a violation. */
 export function brokenParts(
   draft: Draft,
@@ -447,9 +485,12 @@ export function brokenParts(
 ): Partial<Draft> & { topics?: string[] } {
   const broken = faultedItems(violations);
   const { about, map, blocks, words, lessonWords = [] } = draft;
-  const lesson = lessonWords.filter((w) => broken.lessonWords.includes(w.word));
+  const lesson = broken.whole
+    ? behindFaults(lessonWords, broken)
+    : lessonWords.filter((w) => broken.lessonWords.includes(w.word));
   const ofLesson = lesson.length > 0 && { lessonWords: lesson };
-  if (broken.whole) return { about, map, blocks, words, ...ofLesson };
+  // «Слова» comes from the lesson words, so the whole answer does not write it.
+  if (broken.whole) return { about, map, blocks, ...ofLesson };
   const branches = map.filter((m) => broken.map.includes(m.blockId));
   const faulted = blocks.filter((b) => broken.blocks.includes(b.id));
   const worded = words.filter((w) => broken.words.includes(w.word));
@@ -494,8 +535,43 @@ function replaced<T>(
 }
 
 /**
+ * `items`, words of «Слова» or lesson words, with the answered translation and note of each faulty
+ * word and the new name of each faulty topic. `shown` gives the word as «Слова» has it.
+ */
+function reworded<T extends Pick<DigestWord, "translation" | "note" | "group">>(
+  items: readonly T[],
+  shown: (item: T) => string,
+  { words = [], topics = [] }: DigestFix,
+  broken: ReturnType<typeof faultedItems>,
+): T[] {
+  const names = new Map(
+    topics.filter((t) => t.name && broken.topics.includes(t.topic)).map((t) => [t.topic, t.name]),
+  );
+  const left = [...words];
+  return items.map((item) => {
+    const word = shown(item);
+    const at = broken.words.includes(word) ? left.findIndex((a) => a.word === word) : -1;
+    const answer = at < 0 ? undefined : left.splice(at, 1)[0]!;
+    const { group } = item;
+    const name = group?.topic && names.get(group.topic);
+    if (!answer && !name) return item;
+    const next = { ...item };
+    if (answer) {
+      delete next.note;
+      Object.assign(
+        next,
+        { translation: answer.translation },
+        answer.note && { note: answer.note },
+      );
+    }
+    return { ...next, ...(name && { group: { ...group!, topic: name } }) };
+  });
+}
+
+/**
  * The draft with its broken items taken from the fix, and every other item as it was, letter for
- * letter. A fixed word stays in its group. The main phrases stay those of the draft.
+ * letter. A fixed word stays in its group. The main phrases and the known words stay those of the
+ * draft. «Слова» follows the lesson words, so a fixed word of it goes into its lesson word too.
  */
 export function withFixedParts<D extends Draft>(
   draft: D,
@@ -503,33 +579,35 @@ export function withFixedParts<D extends Draft>(
   violations: readonly DigestViolation[],
 ): D {
   const broken = faultedItems(violations);
-  const lesson = draft.lessonWords && {
-    lessonWords: replaced(draft.lessonWords, fix.lessonWords, (w) => w.word, broken.lessonWords),
-  };
+  const rewritten = broken.whole
+    ? behindFaults(draft.lessonWords ?? [], broken).map((w) => w.word)
+    : broken.lessonWords;
+  const answered =
+    draft.lessonWords &&
+    replaced(draft.lessonWords, fix.lessonWords, (w) => w.word, rewritten).map((next, i) => {
+      const before = draft.lessonWords![i]!;
+      if (next === before) return before;
+      // Only a whole answer may move a word to another topic.
+      const { group, ...word } = next;
+      const kept = before.group && ((broken.whole && group) || before.group);
+      return { ...word, ...(kept && { group: kept }) };
+    });
+  const lessonWords = answered && reworded(answered, shownAs, fix, broken);
+  const lesson = lessonWords && { lessonWords };
+  const words = lessonWords
+    ? wordList(lessonWords)
+    : reworded(draft.words, (w) => w.word, fix, broken);
   if (broken.whole) {
     const { about = draft.about, map = draft.map, blocks = draft.blocks } = fix;
-    return { ...draft, about, map, blocks, words: fix.words ?? draft.words, ...lesson };
+    return { ...draft, about, map, blocks, words, ...lesson };
   }
-  const names = new Map(
-    fix.topics
-      ?.filter((t) => t.name && broken.topics.includes(t.topic))
-      .map((t) => [t.topic, t.name]),
-  );
-  const answered = replaced(draft.words, fix.words, (w) => w.word, broken.words);
-  const fixedWords = draft.words.map((word, i) => {
-    const { group } = word;
-    const name = group?.topic && names.get(group.topic);
-    const next = answered[i]!;
-    if (next === word && !name) return word;
-    return { ...next, ...(group && { group: { ...group, ...(name && { topic: name }) } }) };
-  });
   return {
     ...draft,
     ...lesson,
     ...(broken.about && fix.about && { about: fix.about }),
     map: replaced(draft.map, fix.map, (m) => m.blockId, broken.map),
     blocks: replaced(draft.blocks, fix.blocks, (b) => b.id, broken.blocks),
-    words: fixedWords,
+    words,
   };
 }
 
@@ -578,6 +656,13 @@ export function repairDraft<D extends Draft>(
   // A formula stands in one block; a view that needs it keeps it, for the fix.
   const repeated = repeatedFormulas(blocks);
   const max = checks.maxCaptionWords;
+  // «Слова» is built from the lesson words, so a long note goes from both.
+  const shortNote = <T extends { note?: string }>(word: T): T => {
+    if (max === undefined || !word.note || !tooLong(word.note, max)) return word;
+    const copy = { ...word };
+    delete copy.note;
+    return copy;
+  };
   return {
     ...draft,
     map: [
@@ -589,13 +674,10 @@ export function repairDraft<D extends Draft>(
       const view = filtered(block.view, (f) => !repeated[i]!.has(f));
       return drawnView(view) ? { ...block, view } : block;
     }),
-    words: draft.words.map((word) => {
-      if (max === undefined || !word.note || !tooLong(word.note, max)) return word;
-      const { note: _, ...rest } = word;
-      return rest;
-    }),
+    words: draft.words.map(shortNote),
     ...(draft.lessonWords && {
-      lessonWords: draft.lessonWords.map((word) => {
+      lessonWords: draft.lessonWords.map((entry) => {
+        const word = shortNote(entry);
         if (!word.example || !isHeardOnly(word.example)) return word;
         const { example: _, ...rest } = word;
         return rest;

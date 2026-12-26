@@ -99,13 +99,18 @@ const AROUND = /^[¿¡«»"“”„().…,;:!?—–-]+|[¿¡«»"“”„().�
 
 const comparable = (word: string) => word.normalize("NFC").toLowerCase().replaceAll("’", "'");
 
+/** Whether the right sentence has a word that the sentence with the mistake lacks. */
+export const addsWord = (words: readonly string[], right: string) =>
+  right.split(/\s+/).filter((part) => part.replace(AROUND, "").trim()).length > words.length;
+
 /**
  * The right sentence in three parts: what stands before the corrected letters, those letters and the
  * rest. `words` are the words of the sentence with the mistake. A word that only lost letters is
- * marked whole.
+ * marked whole, and so is an added word.
  */
 function correction(words: readonly string[], right: string): [string, string, string] {
   const sentence = right.normalize("NFC");
+  const added = addsWord(words, sentence);
   let at = 0;
   let place = 0;
   // The words and the spaces between them.
@@ -120,7 +125,7 @@ function correction(words: readonly string[], right: string): [string, string, s
         while (start < shorter && given[start] === good[start]) start++;
         let end = 0;
         while (end < shorter - start && given.at(-1 - end) === good.at(-1 - end)) end++;
-        if (start + end >= good.length) start = end = 0;
+        if (added || start + end >= good.length) start = end = 0;
         const first = at + part.indexOf(word);
         const [from, to] = [first + start, first + word.length - end];
         return [sentence.slice(0, from), sentence.slice(from, to), sentence.slice(to)];
@@ -174,8 +179,9 @@ export function FindError({ task, sent, verdict, script, onAnswer }: TaskProps<F
           </Button>
         ))}
       </div>
-      {/* After a wrong answer the verdict shows the right sentence. */}
-      {verdict?.correct && (
+      {/* The verdict shows the right sentence after a wrong answer, and after each answer to a
+          sentence with a missing word. */}
+      {verdict?.correct && !addsWord(task.words, verdict.rightAnswers[0]!.word) && (
         <Banner
           className={noticeClass}
           title={

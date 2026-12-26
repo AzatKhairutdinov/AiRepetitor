@@ -29,6 +29,7 @@ import {
   withSimpleViews,
   withoutViews,
   withoutWrongParts,
+  wordList,
 } from "./digest.ts";
 import { acceptsNoLanguage, draftViolations } from "./review.ts";
 import { withoutMistakes } from "./stored.ts";
@@ -137,7 +138,8 @@ const repaired = <D extends DigestDraft>(input: MaterialInput, draft: D): D =>
 /**
  * Asks the lesson model for a Digest by `system`, the message of `digestSystemPrompt`. A Digest
  * without main phrases gets an empty list: a missing list marks a Digest written before the marker.
- * A lesson whose instructions ask for no rule views gets none.
+ * A lesson whose instructions ask for no rule views gets none. «Слова» is built from the lesson words
+ * (ADR 0059), so the checks of the draft read what «Конспект» will show.
  */
 async function askDigest(
   env: Env,
@@ -146,7 +148,7 @@ async function askDigest(
   system: string,
   user: string,
 ): Promise<{ draft: DigestDraft; noLanguage: DigestAnswer["noLanguage"] }> {
-  const { lessonWords, noLanguage, ...written } = await askStructured(
+  const { lessonWords, knownWords, noLanguage, ...written } = await askStructured(
     env,
     writerModel(env),
     input.materialId,
@@ -156,12 +158,37 @@ async function askDigest(
     system,
     user,
   );
-  const digest = asksForViews(input.playbook.checks) ? trimViews(written) : withoutViews(written);
-  return { draft: { ...digest, keyPhrases: digest.keyPhrases ?? [], lessonWords }, noLanguage };
+  const views = asksForViews(input.playbook.checks);
+  const listed = { ...written, words: wordList(lessonWords) };
+  const digest = views ? trimViews(listed) : withoutViews(listed);
+  return {
+    draft: {
+      ...digest,
+      keyPhrases: digest.keyPhrases ?? [],
+      lessonWords: views ? lessonWords : lessonWords.map(({ group: _group, ...word }) => word),
+      knownWords,
+    },
+    noLanguage,
+  };
 }
 
-/** «Черновик Конспекта»: the whole Material from every Source text that was read. */
-export async function writeDraft(env: Env, materialId: string): Promise<MaterialDigestEvent> {
+/** The words of «Словарь» from other lessons, which the writer names and does not write again. */
+const knownBlock = (known: readonly string[]) =>
+  known.length ? `# Слова, которые уже есть в Словаре\n\n${known.join(", ")}` : "";
+
+/** What the writer of «Конспект» reads; a fix of the draft reads the same. */
+const writerInput = (input: MaterialInput, known: readonly string[]) =>
+  [sourcesBlock(input.sources), knownBlock(known)].filter(Boolean).join("\n\n");
+
+/**
+ * «Черновик Конспекта»: the whole Material from every Source text that was read. `known` are the
+ * words of «Словарь» from other lessons.
+ */
+export async function writeDraft(
+  env: Env,
+  materialId: string,
+  known: readonly string[],
+): Promise<MaterialDigestEvent> {
   const input = await loadInput(env, materialId);
   try {
     const { draft, noLanguage } = await askDigest(
@@ -169,7 +196,7 @@ export async function writeDraft(env: Env, materialId: string): Promise<Material
       input,
       "digest",
       digestSystemPrompt(input),
-      sourcesBlock(input.sources),
+      writerInput(input, known),
     );
     const sources = input.sources.map((s) => s.text);
     const digest = repaired(input, draft);
@@ -237,6 +264,7 @@ export async function fixDraft(
   env: Env,
   materialId: string,
   written: DigestDraft,
+  known: readonly string[],
 ): Promise<MaterialDigestEvent> {
   const input = await loadInput(env, materialId);
   // A draft of a lesson that started before the release is not repaired yet.
@@ -257,7 +285,7 @@ export async function fixDraft(
       answerShape,
       "Конспекта",
       digestSystemPrompt(input),
-      sourcesBlock(input.sources),
+      writerInput(input, known),
       shape ? { content, shape } : content,
     );
     const fix = asksForViews(input.playbook.checks) ? trimViews(answer) : withoutViews(answer);
@@ -281,14 +309,16 @@ async function asSaved(env: Env, edition: string, draft: Digest): Promise<Digest
 }
 
 /**
- * Stores the draft as the Material's Digest; a new Processing of the Material replaces it. The lesson
- * words are not a part of it: the flow takes them to the word step. A redo keeps the Digest aside,
- * so the old one stays until the whole redo worked. A retelling is saved without what it could teach.
+ * Stores the draft as the Material's Digest; a new Processing of the Material replaces it. Its
+ * «Слова» shows `words`, the new words of the lesson; the flow takes the lesson words to the word
+ * step. A redo keeps the Digest aside, so the old one stays until the whole redo worked. A retelling
+ * is saved without what it could teach.
  */
 export async function saveDigest(
   env: Env,
   materialId: string,
-  { lessonWords: _words, ...draft }: DigestDraft,
+  { lessonWords: _lesson, knownWords: _known, ...draft }: DigestDraft,
+  words: Parameters<typeof wordList>[0],
   retelling: boolean,
 ): Promise<MaterialDigestEvent> {
   const d = drizzle(env.DB);
@@ -299,7 +329,7 @@ export async function saveDigest(
   // Every Artifact remembers its Playbook edition (ADR 0005); Processing fixed it at the start.
   if (!m?.edition) throw new Error(`Material ${materialId} has no Playbook edition`);
   // A lesson that started before the release may hold mistakes in its draft.
-  const written = withoutMistakes(draft);
+  const written = withoutMistakes({ ...draft, words: wordList(words) });
   const digest = retelling
     ? retellingOnly(written, asksForViews((await loadPlaybook(env, m.edition)).checks))
     : await asSaved(env, m.edition, written);

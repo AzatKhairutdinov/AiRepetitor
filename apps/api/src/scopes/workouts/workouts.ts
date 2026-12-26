@@ -1152,7 +1152,10 @@ const rightPicture = ({ pictures, wordIds }: BuiltTask) =>
 function check(built: BuiltTask, answer: AnswerRequest, language: string): boolean[] {
   const { task, right, accept = [], rule } = built;
   if (task.kind === "sort") return [right.every((group, i) => answer.groups?.[i] === group)];
-  if (task.kind === "error") return [answer.wrongWord === rule!.wrong];
+  if (task.kind === "error") {
+    const { wrongWord } = answer;
+    return [wrongWord !== undefined && [rule!.wrong, rule!.wrongToo].includes(wrongWord)];
+  }
   if (task.kind === "pairs") return right.map((t, i) => answer.pairs?.[i] === t);
   if (task.kind === "choice") return [answer.choice === right[0]];
   if (task.kind === "picture") return [answer.choice === rightPicture(built)];

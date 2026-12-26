@@ -530,6 +530,26 @@ describe("a task about a rule", () => {
     expect(text(after)).toContain("Мне нравятся фильмы.");
   });
 
+  it.each([
+    ["a right tap", true, 3],
+    ["a wrong tap", false, 1],
+  ])("marks the added word once after %s on a missing preposition", (_, correct, wrongWord) => {
+    const words = ["El", "libro", "está", "encima", "la", "mesa"];
+    const task = { kind: "error" as const, number: 1, words };
+    const right = "El libro está encima de la mesa.";
+    const marked = 'El libro está encima <span class="text-changed">de</span> la mesa.';
+    const verdict = { correct, rightAnswers: [{ word: right, translation: "Книга на столе." }] };
+    const out = [
+      view({ ...base, task, sent: { wrongWord }, verdict }),
+      renderToStaticMarkup(<Verdict task={task} verdict={verdict} script={same} />),
+    ]
+      .join("")
+      .replaceAll("<!-- -->", "");
+    expect(out.split(marked)).toHaveLength(2);
+    expect(text(out)).toContain(correct ? "|Целиком: " : "|Правильно: ");
+    expect(text(out)).toContain("Книга на столе.");
+  });
+
   it("asks to change a sentence, with what to change and a field", () => {
     const task = {
       kind: "change" as const,

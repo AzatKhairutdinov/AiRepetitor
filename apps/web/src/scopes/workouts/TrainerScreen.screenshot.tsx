@@ -1441,6 +1441,26 @@ describe("pictures", () => {
     await matchScreen("trainer-error-right");
   });
 
+  it("of a found place of a missing preposition", async () => {
+    api({
+      tasks: [{ kind: "error", number: 1, words: ["El", "libro", "está", "encima", "la", "mesa"] }],
+      verdicts: [
+        {
+          ...RULED[2]!,
+          rightAnswers: [
+            { word: "El libro está encima de la mesa.", translation: "Книга лежит на столе." },
+          ],
+        },
+      ],
+    });
+    open();
+    await start();
+    await block("encima").click();
+    await expect.element(button("Дальше")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-error-missing-word");
+  });
+
   it("of «Измени предложение» on a phone", async () => {
     await page.viewport(360, 800);
     api({ tasks: [CHANGE] });

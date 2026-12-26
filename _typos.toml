@@ -74,3 +74,13 @@ extend-glob = ["serbianTable.ts", "serbianTable.test.ts", "uploadMaterial.test.t
 [type.serbianverbs.extend-words]
 futur = "futur"
 rade = "rade"
+
+# The German «unter» and «offen» and the Serbian «skup» in the pairs of opposite words (ADR 0058). Review: 2027-06-26.
+[type.opposites]
+extend-glob = ["opposites.ts"]
+
+[type.opposites.extend-words]
+offen = "offen"
+offener = "offener"
+skup = "skup"
+unter = "unter"
