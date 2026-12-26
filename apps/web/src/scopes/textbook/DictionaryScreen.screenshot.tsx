@@ -479,7 +479,7 @@ const GO: DictionaryWordForms = {
     englishCard("Present Continuous", ["I am ", "going", " home.", "Я иду домой."], true),
     englishCard("Present Perfect", ["She has ", "gone", ".", "Она ушла."]),
     englishCard("Future Simple", ["I will ", "go", " tomorrow.", "Я пойду завтра."]),
-    { name: "Past Continuous" },
+    englishCard("Past Continuous", ["I was ", "going", " home.", "Я шёл домой."]),
   ],
   credits: [CREDIT],
 };
@@ -566,9 +566,35 @@ it("shows an English verb with one row of forms and an example on each card, wit
   const red = [...sheet.querySelectorAll("li .text-changed")].map((form) => form.textContent);
   expect(red).toEqual(["went", "gone"]);
   const marked = [...sheet.querySelectorAll("mark")].map((mark) => mark.textContent);
-  expect(marked).toEqual(["go", "went", "going", "gone", "go"]);
+  expect(marked).toEqual(["go", "went", "going", "gone", "go", "going"]);
   await matchScreen("dictionary-verb-english", dialog());
 });
+
+it("leaves out the card of a tense that has no example yet", async () => {
+  const [, ...written] = GO.cards!;
+  const cards = [{ name: "Present Simple", passed: true }, ...written];
+  open(ENGLISH_VERBS, "en", { ...GO, cards });
+  await button("Спряжение: go").click();
+  await expect.element(title("Past Simple")).toBeVisible();
+  await expect.element(title("Present Simple")).not.toBeInTheDocument();
+});
+
+it.each([1280, 360])(
+  "keeps the row of forms of an English verb clear of its cards, %i px wide",
+  async (width) => {
+    await page.viewport(width, 800);
+    open(ENGLISH_VERBS, "en", GO);
+    await button("Спряжение: go").click();
+    await expect.element(title("Present Simple")).toBeVisible();
+    const row = dialog().element().querySelector("ul")!;
+    const boxes = [...row.querySelectorAll('[data-slot="card"]')];
+    const lowest = Math.max(...boxes.map((box) => box.getBoundingClientRect().bottom));
+    // The usual gap of the window, «gap-5».
+    expect(row.nextElementSibling!.getBoundingClientRect().top - lowest).toBeCloseTo(20);
+    const body = row.closest('[data-slot="dialog-body"]')!;
+    expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth);
+  },
+);
 
 it("takes the whole screen of a phone for the window «Спряжение»", async () => {
   await page.viewport(360, 800);

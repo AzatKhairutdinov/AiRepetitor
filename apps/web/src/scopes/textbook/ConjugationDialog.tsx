@@ -180,7 +180,8 @@ function RowOfForms({ forms }: { forms: VerbRowForm[] }) {
     <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-5">
       {forms.map((form) => (
         <li key={form.note} className="min-w-0">
-          <Card className="h-full gap-0 wrap-break-word">
+          {/* `box-border`: with no base reset, `h-full` alone adds the padding on top of it. */}
+          <Card className="box-border h-full gap-0 wrap-break-word">
             <Text as="span" variant="heading">
               <Form of={form} />
             </Text>
@@ -192,20 +193,23 @@ function RowOfForms({ forms }: { forms: VerbRowForm[] }) {
   );
 }
 
-/** The cards of the tenses of an English verb: the name and the example, when there is one. */
+/** The cards of the tenses of an English verb: the name and the example. No example yet, no card. */
 function ExampleCards({ cards }: { cards: VerbExampleCard[] }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {cards.map((card) => (
-        <Card key={card.name} className="min-w-0 gap-2">
-          <CardHeader>
-            <Text as="h3" variant="subheading">
-              {card.name}
-            </Text>
-          </CardHeader>
-          {card.example && <Example of={card.example} />}
-        </Card>
-      ))}
+      {cards.map(
+        ({ name, example }) =>
+          example && (
+            <Card key={name} className="min-w-0 gap-2">
+              <CardHeader>
+                <Text as="h3" variant="subheading">
+                  {name}
+                </Text>
+              </CardHeader>
+              <Example of={example} />
+            </Card>
+          ),
+      )}
     </div>
   );
 }

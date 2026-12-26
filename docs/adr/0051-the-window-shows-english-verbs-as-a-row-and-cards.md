@@ -10,7 +10,7 @@ An English verb with a full set of forms has the button «Спряжение» (
 
 **«Словарь».** A verb shows its past and past participle, such as `went, gone`, when one of them is red. A verb with a ready table takes these forms from the table, also when the app saved another form before. A verb that follows the rule shows no form.
 
-**Examples.** Each card of an English verb gets an example, passed or not. The job of [0050](0050-the-app-writes-an-example-for-each-passed-tense.md) writes it. The code looks for a whole form of the card, such as `has gone`. The window marks the verb only, such as `gone`.
+**Examples.** Each card of an English verb gets an example, passed or not. The job of [0050](0050-the-app-writes-an-example-for-each-passed-tense.md) writes it. The window leaves out a card that has no checked example yet. The code looks for a whole form of the card, such as `has gone`. The window marks the verb only, such as `gone`.
 
 **Rule tenses.** The job of [0049](0049-the-app-records-the-tenses-of-each-rule.md) asks about English rules too.
 
