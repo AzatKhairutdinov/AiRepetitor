@@ -39,18 +39,7 @@ const NO_SURE_HELPER: Record<PersonCode, string[]> = { fr: [], de: [] };
  * The verbs with a cell where the two sources give different forms, so no button until a person
  * puts the right form (ADR 0056).
  */
-const DISAGREEMENTS: Record<PersonCode, string[]> = {
-  fr: [
-    "dire: Impératif (vous): «dites» и «disez»",
-    "inclure: Participes (passé): «inclus» и «inclu»",
-  ],
-  de: [
-    "führen: Konjunktiv II (er / sie / es): «führte» и «führe»",
-    "gelten: Imperativ (du): «gilt» и «gelte»",
-    "fallen: Imperativ (du): «fall» и «gefallen»",
-    "entfallen: Imperativ (du): «entfall» и «entgefallen»",
-  ],
-};
+const DISAGREEMENTS: Record<PersonCode, string[]> = { fr: [], de: [] };
 
 describe.each(Object.keys(GAPS) as PersonCode[])(
   "the tables of the most frequent verbs: %s",
