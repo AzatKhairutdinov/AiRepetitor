@@ -257,7 +257,7 @@ export function singleForms(language: PersonCode, form: string): string[] {
 }
 
 /**
- * The «du» imperative with the «-e» of the textbooks, as «richte ein»: after a stem in «d», «t», «ig»
+ * The «du» imperative with the «-e» of the textbooks, as «biete an»: after a stem in «d», «t», «ig»
  * or a consonant with «m» or «n», where the present keeps the vowel of the verb. «tritt» is no part
  * of «treten», and «hältst» does not start with «halt», so they get none.
  */

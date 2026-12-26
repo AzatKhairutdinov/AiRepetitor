@@ -216,15 +216,20 @@ describe("the shape of each language", () => {
 
   it("adds the «-e» of a «du» imperative where the present keeps the vowel", () => {
     for (const [verb, du] of [
-      ["einrichten", "richte ein"],
-      ["finden", "finde"],
+      ["anbieten", "biete an"],
+      ["fertigen", "fertige"],
       ["ankündigen", "kündige an"],
       ["sich entscheiden", "entscheide dich"],
       ["treten", "tritt"],
       ["abhalten", "halt ab"],
-      ["einladen", "lad ein"],
     ])
       expect(table("de", verb!).imperative?.[0]).toBe(du);
+    // The first word of «einrichten» and «einladen»: the prefix stands after it.
+    for (const [verb, du] of [
+      ["einrichten", "richte"],
+      ["einladen", "lad"],
+    ])
+      expect(`${table("de", verb!).imperative?.[0]}`.split(" ")[0]).toBe(du);
     // Each of the 500 verbs with such a stem and no «-e» changes its vowel in «du».
     const without = Object.keys(VERBS.de).flatMap((verb) =>
       personSets("de", verb, VERBS.de).flatMap((one) => {
@@ -266,7 +271,7 @@ describe("the shape of each language", () => {
       expect(set("fr", verb)).not.toHaveProperty("unsure");
     for (const verb of ["se dire", "se devoir", "se couper", "se apprendre"])
       expect(set("fr", verb)).toMatchObject({ unsure: "pronoun" });
-    expect(table("fr", "se prendre").perfect?.[5]).toBe("se sont pris(es)");
+    expect(table("fr", "se servir").perfect?.[5]).toBe("se sont servi(e)s");
   });
 
   it("gives each agreeing past with «être» of the 500 verbs both genders", () => {

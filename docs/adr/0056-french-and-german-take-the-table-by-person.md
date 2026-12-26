@@ -44,7 +44,7 @@ A form that only one source gives is shown. A French verb that only Lefff has ge
 
 Each entry follows the dictionaries DWDS and Duden. A verb on no list gets no table. The Team page names it with the reason «приложение не уверено во вспомогательном глаголе». A reflexive verb always takes «haben».
 
-**The German «du» imperative.** Wiktionary often gives the short form, as «richt ein», where a textbook gives «richte ein». The app adds the «-e» after a stem in «d», «t», «ig» or a consonant with «m» or «n», when the present «du» form keeps the vowel of the verb. So «tritt», «gilt» and «halt» stay. The app adds a letter only and never takes one away. Other short forms stay, as «mach». The verbs in «-ern» and «-eln» stay too: «steiger» and «steigere» are both standard.
+**The German «du» imperative.** Wiktionary often gives the short form, as «biet an», where a textbook gives «biete an». The app adds the «-e» after a stem in «d», «t», «ig» or a consonant with «m» or «n», when the present «du» form keeps the vowel of the verb. So «tritt», «gilt» and «halt» stay. The app adds a letter only and never takes one away. Other short forms stay, as «mach». The verbs in «-ern» and «-eln» stay too: «steiger» and «steigere» are both standard.
 
 **The two French genders.** A table is for a man and for a woman. Where the past takes «être» and the participle agrees, a cell shows both genders: «suis allé(e)», «sommes allé(e)s», and «êtes allé(e)(s)», because «vous» is one person or many. Where brackets would give a wrong word, the words stand in full: «assis / assise(s)», «dû / due», «dissous / dissoute». The participle above the tables does not change. Where the past takes «avoir», or «se» says «to whom», the participle does not agree.
 
