@@ -1,6 +1,6 @@
 // The regular model of French and German verbs: the simple tenses that
-// a verb has when it follows the rule (ADR 0052). The window marks a form that differs from it in
-// red (ADR 0048). These forms are never shown.
+// a verb has when it follows the rule (ADR 0056). The window marks a form that differs from it in
+// red (ADR 0052). These forms are never shown.
 
 type Rows = Record<string, string[]>;
 

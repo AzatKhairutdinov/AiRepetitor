@@ -352,6 +352,25 @@ const VERBS: Dictionary = {
   ],
 };
 
+const FRENCH_VERBS: Dictionary = {
+  choices: [],
+  topics: [
+    {
+      id: "vt",
+      title: "Город",
+      words: [
+        {
+          id: "v1",
+          word: "se lever",
+          translation: "вставать",
+          form: "je me lève",
+          hasForms: true,
+        },
+      ],
+    },
+  ],
+};
+
 const PERSONS = ["yo", "tú", "él / ella", "nosotros", "vosotros", "ellos / ellas"];
 /** A card of the window; a form with «*» is one that does not follow the rule. */
 const card = (name: string, use: string, forms: string, persons = PERSONS) => ({
@@ -560,6 +579,58 @@ it("shows the forms of the head of a French verb above its tables, the irregular
   await conjugation().click();
   await expect.element(dialog()).toMatchTextContent("Participes: parlant · parlé");
   await expect.element(legend()).toBeVisible();
+});
+
+it("shows a French verb with its head and its tables by person", async () => {
+  const persons = ["je", "tu", "il / elle", "nous", "vous", "ils / elles"];
+  const tense = (name: string, use: string, forms: string) => card(name, use, forms, persons);
+  open(FRENCH_VERBS, "fr", {
+    verb: "se lever",
+    translation: "вставать",
+    head: [{ label: "Participes", form: { form: "se levant" } }, { form: { form: "levé" } }],
+    groups: [
+      {
+        title: "Настоящее и прошедшее",
+        tenses: [
+          {
+            ...tense(
+              "Présent",
+              "что делаю сейчас или обычно",
+              "me lève*, te lèves*, se lève*, nous levons, vous levez, se lèvent*",
+            ),
+            passed: true,
+            example: {
+              before: "Je ",
+              form: "me lève",
+              after: " tôt.",
+              translation: "Я встаю рано.",
+            },
+          },
+          tense(
+            "Passé composé",
+            "что сделал в прошлом",
+            "me suis levé, t'es levé, s'est levé, nous sommes levés, vous êtes levés, se sont levés",
+          ),
+        ],
+      },
+      {
+        title: "Желание и просьба",
+        tenses: [
+          tense(
+            "Subjonctif présent",
+            "после «хочу, чтобы…»",
+            "me lève*, te lèves*, se lève*, nous levions, vous leviez, se lèvent*",
+          ),
+        ],
+      },
+    ],
+    credits: [CREDIT],
+  });
+  await button("Спряжение: se lever").click();
+  await expect.element(dialog()).toMatchTextContent("Participes: se levant · levé");
+  await allButton().click();
+  await expect.element(title("Subjonctif présent")).toBeInTheDocument();
+  await matchScreen("dictionary-verb-french", dialog());
 });
 
 it("shows an English verb with one row of forms and an example on each card, with no table", async () => {

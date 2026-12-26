@@ -1,4 +1,4 @@
-// The tables of the verbs of «Словарь» (ADR 0046, 0047, 0051 to 0053). A job (orchestration/workflow.ts)
+// The tables of the verbs of «Словарь» (ADR 0050, 0051, 0055 to 0057). A job (orchestration/workflow.ts)
 // builds them from the stored forms of the sources, one record for a verb and a meaning, shared by
 // all Learners. It asks the Tutor only to pick one of two sets of forms by the meaning. A table is
 // ready only when each form that exists is there and the sources do not differ on it; else the Team
@@ -13,6 +13,7 @@ import { dictionaryWord, dictionaryWordSource, profile, verbForm } from "../../d
 import type { Env } from "../../shared/env.ts";
 import {
   VERB_NOT_IN_SOURCES,
+  VERB_PRONOUN_UNSURE,
   VERB_SET_NOT_PICKED,
   VERB_SOURCES_NOT_LOADED,
   verbFormsMissing,
@@ -173,6 +174,7 @@ async function pickSet(
 /** The record of a set of forms: ready only with each form, and none that is in doubt. */
 function foundSet(meaning: string, set: VerbSet): Found {
   const why = [
+    ...(set.unsure ? [VERB_PRONOUN_UNSURE] : []),
     ...(set.differs ? [verbSourcesDiffer(set.differs)] : []),
     ...(set.missing ? [verbFormsMissing(set.missing)] : []),
   ].join("; ");

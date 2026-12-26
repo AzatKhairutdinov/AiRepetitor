@@ -102,7 +102,7 @@ model CreateProfileRequest {
 @get
 op listLanguages(): LanguageList;
 
-/** The credits and the licences of the sources of the verb forms of a language (ADR 0046). */
+/** The credits and the licences of the sources of the verb forms of a language (ADR 0050). */
 @route("/languages/{language}/verb-credits")
 @get
 op getVerbCredits(@path language: LanguageCode): VerbCredits | NotFoundError;
@@ -1360,7 +1360,7 @@ model DictionaryWord {
 }
 
 // --- The window «Спряжение» -----------------------------------------------------
-// The ready table of a verb (ADR 0046, 0048, 0051, 0052). A form that does not exist is not in the
+// The ready table of a verb (ADR 0050, 0052, 0055, 0056). A form that does not exist is not in the
 // answer.
 
 /** A form of a verb as the window shows it. */

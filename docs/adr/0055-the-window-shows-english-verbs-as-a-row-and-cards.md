@@ -1,6 +1,6 @@
 # The window shows an English verb as a row of forms and cards
 
-An English verb with a full set of forms has the button «Спряжение» ([task](https://127.0.0.1:19173/tasks/d7340f7f-04d4-494e-b9ad-d8f9b3051346)). [0046](0046-verb-forms-come-from-references.md) names the sources and the shape of the window. This record says how the app applies them. The records 0047 to 0050 apply to English too, with the changes below.
+An English verb with a full set of forms has the button «Спряжение» ([task](https://127.0.0.1:19173/tasks/d7340f7f-04d4-494e-b9ad-d8f9b3051346)). [0050](0050-verb-forms-come-from-references.md) names the sources and the shape of the window. This record says how the app applies them. The records 0051 to 0054 apply to English too, with the changes below.
 
 **Sources.** The build command reads the headword line of each Wiktionary entry. It leaves out a form that Wiktionary marks as not in everyday use. A form that the entry lists as rare only does not exist. AGID fills a form that the entry lacks. AGID also gives a verb that Wiktionary lacks, such as `be`. Of two forms of one meaning, the app takes the one that AGID lists first.
 
@@ -10,11 +10,11 @@ An English verb with a full set of forms has the button «Спряжение» (
 
 **«Словарь».** A verb shows its past and past participle, such as `went, gone`, when one of them is red. A verb with a ready table takes these forms from the table, also when the app saved another form before. A verb that follows the rule shows no form.
 
-**Examples.** Each card of an English verb gets an example, passed or not. The job of [0050](0050-the-app-writes-an-example-for-each-passed-tense.md) writes it. The window leaves out a card that has no checked example yet. The code looks for a whole form of the card, such as `has gone`. The window marks the verb only, such as `gone`.
+**Examples.** Each card of an English verb gets an example, passed or not. The job of [0054](0054-the-app-writes-an-example-for-each-passed-tense.md) writes it. The window leaves out a card that has no checked example yet. The code looks for a whole form of the card, such as `has gone`. The window marks the verb only, such as `gone`.
 
-**Rule tenses.** The job of [0049](0049-the-app-records-the-tenses-of-each-rule.md) asks about English rules too.
+**Rule tenses.** The job of [0053](0053-the-app-records-the-tenses-of-each-rule.md) asks about English rules too.
 
-**The frequent verbs.** A test builds the sets of the 500 most frequent English verbs. Its data file is `frequentVerbs.en.json.gz`, from the list that [0046](0046-verb-forms-come-from-references.md) names.
+**The frequent verbs.** A test builds the sets of the 500 most frequent English verbs. Its data file is `frequentVerbs.en.json.gz`, from the list that [0050](0050-verb-forms-come-from-references.md) names.
 
 **Considered options:**
 

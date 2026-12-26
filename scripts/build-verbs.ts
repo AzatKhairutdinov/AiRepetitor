@@ -1,5 +1,5 @@
 // Builds the stored verb forms of Spanish, English, Serbian, French and German
-// (ADR 0046, 0047, 0051 to 0053) and puts them into the file storage of the app, where the background job of «Словарь» reads them.
+// (ADR 0050, 0051, 0055 to 0057) and puts them into the file storage of the app, where the background job of «Словарь» reads them.
 // Node only, no new package.
 //
 //   node scripts/build-verbs.ts [--language es|en|sr|fr|de] [--cache <dir>]

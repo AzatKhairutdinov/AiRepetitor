@@ -1,7 +1,8 @@
 // The table by person of a French or German verb from its stored sets
-// of forms and fixed rules (ADR 0046, 0052). No model writes a form. The rules make the compound
+// of forms and fixed rules (ADR 0050, 0056). No model writes a form. The rules make the compound
 // tenses with the helper verb and add the pronouns of a reflexive verb. A table is full only when
-// each form that exists is there and the sources give the same ones.
+// each form that exists is there and the sources give the same ones. A reflexive verb gets one only
+// where the rules are sure of its pronoun and of its participle.
 import {
   type Cell,
   NO_FORM,
@@ -108,11 +109,24 @@ const ETRE = new Set(
 );
 /** Verbs that name both helpers and that learners use with «haben» first. */
 const HABEN = new Set(["stehen", "sitzen", "liegen", "tanzen"]);
-/** German verbs whose pronoun can be «mir»: the word alone does not tell, so they get no table. */
-const DATIVE = new Set(
-  "ansehen anschauen anhören aneignen denken einbilden holen kaufen leisten merken überlegen vornehmen vorstellen wünschen".split(
+/**
+ * German reflexive verbs whose pronoun is surely «mich», not «mir». The word alone does not tell, so
+ * another reflexive verb gets no table.
+ */
+const ACCUSATIVE = new Set(
+  "amüsieren ändern anschließen anziehen ärgern aufhalten auflösen aufregen ausruhen äußern ausziehen bedanken beeilen befassen befinden begeben begnügen beklagen bemühen benehmen beraten beruhigen beschäftigen beschweren besinnen bessern beteiligen betrinken beugen bewähren bewegen bewerben beziehen blamieren bücken drehen duschen eignen einigen einmischen einsetzen empören entfernen entscheiden entschließen entschuldigen entspannen entwickeln ereignen erfreuen ergeben erheben erholen erinnern erkälten erkundigen erstrecken fragen freuen fühlen fürchten gedulden gewöhnen hinlegen hinsetzen hüten informieren interessieren irren konzentrieren kümmern langweilen lohnen melden nähern niederlassen orientieren rächen rasieren räuspern schämen schließen schminken sehnen setzen sorgen spezialisieren sträuben streiten täuschen treffen trennen umdrehen umsehen umziehen unterhalten verabreden verabschieden verändern verbessern verbeugen verfahren verhalten vergrößern verheiraten verringern sammeln verirren verkleiden verlassen verlaufen verletzen verlieben verloben verrechnen verschlechtern verspäten verstecken verstehen vertragen verwandeln vorbereiten waschen wehren weigern wenden widmen wiederholen wundern zurückziehen".split(
     " ",
   ),
+);
+/** French reflexive verbs whose «se» says «to whom»: the participle stays as it is. */
+const INDIRECT = new Set(
+  "acheter adjuger approprier arroger attribuer complaire convenir demander déplaire jurer mentir nuire octroyer parler payer plaire procurer rappeler reprocher ressembler rire sourire succéder suffire survivre téléphoner".split(
+    " ",
+  ),
+);
+/** French reflexive verbs whose participle agrees in one use and not in another: no table. */
+const AGREEMENT_UNSURE = new Set(
+  "accorder dire donner écrire envoyer faire figurer imaginer offrir".split(" "),
 );
 
 /** The helper verb of the past tenses of a verb, from the ones that its source names. */
@@ -134,11 +148,9 @@ const exists = (form: Cell): form is string => form !== null && form !== NO_FORM
 const each = (forms: Cell[], change: (form: string, i: number) => string) =>
   forms.map((form, i) => (exists(form) ? change(form, i) : form));
 
-/** The pronoun goes after the first word of a German form: «freue mich», «habe mich gefreut». */
-const insert = (form: string, word: string) => {
-  const [first, ...rest] = form.split(" ");
-  return [first, word, ...rest].join(" ");
-};
+/** Puts a word into a German form after its first word: «freue mich», «habe mich gefreut». */
+const insert = (form: string, word: string, after = 1) =>
+  form.split(" ").toSpliced(after, 0, word).join(" ");
 
 const PRONOUNS = {
   fr: ["me", "te", "se", "nous", "vous", "se"],
@@ -151,12 +163,15 @@ function french(pronoun: string, form: string, mute: boolean) {
   return vowel && pronoun.endsWith("e") ? `${pronoun.slice(0, -1)}'${form}` : `${pronoun} ${form}`;
 }
 
-/** The imperative of a reflexive verb, whose pronoun follows the form. */
+/**
+ * The imperative of a reflexive verb, whose pronoun follows the form: in German before the prefix of
+ * a separable verb, and after «wir» and «Sie»: «schließ dich an», «schließen Sie sich an».
+ */
 function reflexiveImperative(language: PersonCode, forms: Cell[]): Cell[] {
   return each(forms, (form, i) =>
     language === "fr"
       ? `${form}-${["toi", "nous", "vous"][i]}`
-      : `${form} ${["dich", "uns", "euch", "sich"][i]}`,
+      : insert(form, ["dich", "uns", "euch", "sich"][i]!, i % 2 ? 2 : 1),
   );
 }
 
@@ -179,9 +194,12 @@ function tableOf(
     table[row] = list.split(",").map((auxiliary, i) => {
       if (!has(i)) return NO_FORM;
       if (!exists(participle)) return participle;
-      // With «être» the participle of a plural person is plural.
+      // With «être» the participle of a plural person is plural: «dû» gives «dus».
+      const agrees = helper === "être" && !(reflexive && INDIRECT.has(base));
       const agreed =
-        i >= 3 && helper === "être" && !/[sx]$/.test(participle) ? `${participle}s` : participle;
+        i >= 3 && agrees && !/[sx]$/.test(participle)
+          ? `${participle.replace(/û$/, "u")}s`
+          : participle;
       return `${auxiliary} ${agreed}`;
     });
   if (language === "de") {
@@ -240,6 +258,32 @@ export function regularTable(language: PersonCode, verb: string, table: PersonTa
   return regular;
 }
 
+/**
+ * Whether a form does not follow the rule. A French verb in «-oir» or «-oire», as «voir», has no
+ * regular model: each of its forms is its own.
+ */
+export const isIrregular = (
+  regular: PersonTable | undefined,
+  row: string,
+  i: number,
+  form: string,
+) => regular?.[row]?.[i] !== form;
+
+/**
+ * The «я» form that «Словарь» shows for a verb with this table, as `content/tutor/forms.md` writes
+ * it: «je vais», «ich freue mich». None for a regular form of a verb with no pronoun. None for a
+ * French verb that starts with «h» and has no pronoun: the rules do not tell «je» from «j'».
+ */
+export function firstPersonForm(language: PersonCode, verb: string, table: PersonTable) {
+  const first = table.present![0]!;
+  if (!exists(first)) return undefined;
+  const irregular = isIrregular(regularTable(language, verb, table), "present", 0, first);
+  const plain = plainVerb(language, verb) === verb;
+  if (plain && (!irregular || (language === "fr" && first.startsWith("h")))) return undefined;
+  const form = language === "fr" ? french("je", first, false) : `ich ${first}`;
+  return { form, irregular };
+}
+
 /** The helper of a table that does not name it, from the form of its past tense. */
 function helperFromPast(language: PersonCode, table: PersonTable): string[] {
   const past = `${table.perfect?.find(exists) ?? ""}`;
@@ -293,7 +337,8 @@ function differing(language: PersonCode, { row, index, forms }: Difference): str
  */
 export function personSets(language: PersonCode, verb: string, group: RowsGroup) {
   const base = plainVerb(language, verb);
-  if (language === "de" && base !== verb && DATIVE.has(base)) return [];
+  const unsure =
+    base !== verb && (language === "de" ? !ACCUSATIVE.has(base) : AGREEMENT_UNSURE.has(base));
   const entries: RowsEntry[] = Object.hasOwn(group, base) ? group[base]! : [];
   const sets = new Map<
     string,
@@ -319,5 +364,7 @@ export function personSets(language: PersonCode, verb: string, group: RowsGroup)
       differs: all.filter(Boolean).join("; "),
     });
   }
-  return [...sets.values()];
+  const found = [...sets.values()];
+  // No set of such a verb can be ready, so there is nothing to pick by the meaning.
+  return unsure ? found.slice(0, 1).map((set) => ({ ...set, unsure })) : found;
 }

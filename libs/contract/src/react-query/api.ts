@@ -376,7 +376,7 @@ export const getGetVerbCreditsUrl = (language: LanguageCode,) => {
 }
 
 /**
- * The credits and the licences of the sources of the verb forms of a language (ADR 0046).
+ * The credits and the licences of the sources of the verb forms of a language (ADR 0050).
  */
 export const getVerbCredits = async (language: LanguageCode, options?: RequestInit): Promise<getVerbCreditsResponse> => {
 
@@ -429,7 +429,7 @@ export type GetVerbCreditsQueryResult = NonNullable<Awaited<ReturnType<typeof ge
 export type GetVerbCreditsQueryError = NotFoundError
 
 
-/** The credits and the licences of the sources of the verb forms of a language (ADR 0046). */
+/** The credits and the licences of the sources of the verb forms of a language (ADR 0050). */
 export function useGetVerbCredits<TData = Awaited<ReturnType<typeof getVerbCredits>>, TError = NotFoundError>(
  language: LanguageCode, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVerbCredits>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -440,7 +440,7 @@ export function useGetVerbCredits<TData = Awaited<ReturnType<typeof getVerbCredi
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** The credits and the licences of the sources of the verb forms of a language (ADR 0046). */
+/** The credits and the licences of the sources of the verb forms of a language (ADR 0050). */
 export function useGetVerbCredits<TData = Awaited<ReturnType<typeof getVerbCredits>>, TError = NotFoundError>(
  language: LanguageCode, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVerbCredits>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -451,12 +451,12 @@ export function useGetVerbCredits<TData = Awaited<ReturnType<typeof getVerbCredi
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** The credits and the licences of the sources of the verb forms of a language (ADR 0046). */
+/** The credits and the licences of the sources of the verb forms of a language (ADR 0050). */
 export function useGetVerbCredits<TData = Awaited<ReturnType<typeof getVerbCredits>>, TError = NotFoundError>(
  language: LanguageCode, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVerbCredits>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** The credits and the licences of the sources of the verb forms of a language (ADR 0046). */
+/** The credits and the licences of the sources of the verb forms of a language (ADR 0050). */
 export function useGetVerbCredits<TData = Awaited<ReturnType<typeof getVerbCredits>>, TError = NotFoundError>(
  language: LanguageCode, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVerbCredits>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient

@@ -1,4 +1,4 @@
-// What differs between the languages with verb tables (ADR 0046, 0051, 0052, 0053): how the job reads the
+// What differs between the languages with verb tables (ADR 0050, 0055, 0056, 0057): how the job reads the
 // stored forms, what «Словарь» shows and what the examples of the cards need. Another language gets
 // no table.
 import {
@@ -19,7 +19,14 @@ import {
   principalParts,
 } from "./englishTable.ts";
 import { wholeWord } from "../../shared/wholeWord.ts";
-import { PERSON_RULES, type PersonCode, personSets, plainVerb } from "./personTable.ts";
+import {
+  PERSON_RULES,
+  type PersonCode,
+  type PersonTable,
+  firstPersonForm as firstPersonOfPerson,
+  personSets,
+  plainVerb,
+} from "./personTable.ts";
 import {
   SERBIAN_TABLE_ROWS,
   type SerbianTableRow,
@@ -51,6 +58,8 @@ export interface VerbSet {
   missing: string;
   /** The forms that the two sources differ on, with both; none or empty when they agree. */
   differs?: string;
+  /** Whether the rules are not sure of the forms with the reflexive pronoun. */
+  unsure?: boolean;
 }
 
 interface VerbLanguage {
@@ -169,13 +178,14 @@ const byPerson = (language: PersonCode): VerbLanguage => {
     exampleForms: existing,
     markFrom: () => 0,
     find: language === "de" ? germanForm : wholeWord,
-    inDictionary: () => ({}),
+    inDictionary: (verb, table) =>
+      firstPerson(firstPersonOfPerson(language, verb, table as PersonTable)),
   };
 };
 
 /**
  * The languages with prepared sources of verb forms. Italian, Portuguese, Turkish, Japanese, Korean
- * and Chinese have no window (ADR 0052).
+ * and Chinese have no window (ADR 0056).
  */
 export const VERB_LANGUAGES = {
   es: spanish,

@@ -62,7 +62,7 @@ const app = new Hono()
   .get('/languages', ...listLanguagesHandlers)
 
 /**
- * The credits and the licences of the sources of the verb forms of a language (ADR 0046).
+ * The credits and the licences of the sources of the verb forms of a language (ADR 0050).
  */
 
   .get('/languages/:language/verb-credits', ...getVerbCreditsHandlers)

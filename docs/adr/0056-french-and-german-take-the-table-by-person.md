@@ -1,20 +1,20 @@
 # French and German take the table by person
 
-The button «Спряжение» now covers French and German verbs, with the table by person of a Spanish verb ([task](https://127.0.0.1:19173/tasks/cb8754ea-cfbb-485f-91f9-bd9da0b3239d)). On 2026-12-26 the owner narrowed the task to French and German only. [0046](0046-verb-forms-come-from-references.md) names the sources, the tenses and the shape of the window. This record says how the app applies them. The records 0047 to 0050 apply to these languages too, with the changes below.
+The button «Спряжение» now covers French and German verbs, with the table by person of a Spanish verb ([task](https://127.0.0.1:19173/tasks/cb8754ea-cfbb-485f-91f9-bd9da0b3239d)). On 2026-12-26 the owner narrowed the task to French and German only. [0050](0050-verb-forms-come-from-references.md) names the sources, the tenses and the shape of the window. This record says how the app applies them. The records 0051 to 0054 apply to these languages too, with the changes below.
 
 **Languages with no button.** The app keeps them for lessons. Only the window is missing.
 
-- Italian, Portuguese, Turkish, Japanese and Korean: 0046 gives each a window, but the owner left them for later (2026-12-26). The branch of the task first held the work for them (commit `53c88a04`).
+- Italian, Portuguese, Turkish, Japanese and Korean: 0050 gives each a window, but the owner left them for later (2026-12-26). The branch of the task first held the work for them (commit `53c88a04`).
 - Chinese: a Chinese verb does not change its form, so a table would show the same word in each cell.
-- Serbian is not part of this record. It has its own ([0053](0053-the-window-of-a-serbian-verb.md)).
+- Serbian is not part of this record. It has its own ([0057](0057-the-window-of-a-serbian-verb.md)).
 
 **What the sources give.** The build command (`scripts/build-verbs.ts`) stores the simple tenses. The main source is Wiktionary. The second source is Lefff for French and Morphy for German, both through FreeLing. When the job builds a table (`scopes/textbook/personTable.ts`), fixed rules make the rest:
 
 - The compound tenses, with the helper verb that the verb takes.
 - The German future, and the imperative for «wir» and «Sie».
-- The pronouns of a reflexive verb.
+- The pronouns of a reflexive verb. In the German imperative, the pronoun of a separable verb stands before the prefix, as «schließ dich an».
 
-**No doubtful table.** Nobody in the team can check German or French by eye. So for these two languages, this record replaces the rule of 0046 that the main source wins where the two differ:
+**No doubtful table.** Nobody in the team can check German or French by eye. So for these two languages, this record replaces the rule of 0050 that the main source wins where the two differ:
 
 - Where the two sources give different forms for a cell, the verb gets no button. The Team page «Глаголы без таблицы» names the cell and both forms.
 - It gets the button when a person puts the right form into `scripts/verb-corrections.<language>.json` and the files are built again.
@@ -31,11 +31,21 @@ A form that only one source gives is shown. A French verb that only Lefff has ge
 
 **Full tables only.** A verb gets the button only when its table has each form that exists. A form that does not exist has no line. A verb with a gap is on the Team page with what is missing.
 
-**Red forms.** A form is red when the regular model of its verb gives another form (`scopes/textbook/personRegular.ts`). The model is the plain rule of the ending. So a change of spelling is red too, such as French «mangeons». A German imperative follows the rule with and without the «e», as «mach» and «mache».
+**Red forms.** A form is red when the regular model of its verb gives another form (`scopes/textbook/personRegular.ts`). The model is the plain rule of the ending. So a change of spelling is red too, such as French «mangeons». A German imperative follows the rule with and without the «e», as «mach» and «mache». A French verb in «-oir» or «-oire», such as «voir», has no model. All its forms are red.
+
+**The «я» form in «Словарь».** The row of a verb with a ready table shows the «je» or «ich» form of the table, as `content/tutor/forms.md` says: «je vais», «ich freue mich». It shows the form only when the form is irregular, and always for a reflexive verb. A French verb that starts with «h» and has no pronoun shows none: the rules cannot tell «je» from «j'».
+
+**Reflexive verbs.** The saved word does not say which pronoun a verb takes, or how its participle agrees. So the app keeps lists in `personTable.ts`:
+
+- A German verb gets a table only when it is on the list of verbs whose pronoun is surely «mich». So «sich vorstellen» and «sich verschaffen» get none, because their pronoun is or can be «mir».
+- A French participle does not agree when «se» says «to whom», as in «ils se sont parlé».
+- A French verb whose participle agrees in one use and not in another, such as «se dire», gets no table.
+
+The Team page names such a verb with the reason «приложение не уверено в формах с возвратным местоимением».
 
 **Examples.** A table shows an example on a passed tense only, as for Spanish. A German sentence splits a form such as «habe gekauft». The code looks for each word of the form and marks the longest one. The Methodologist gets the whole form, so it does not refuse the marked word as a part of it.
 
-**The frequent verbs.** A test builds the sets of the 500 most frequent verbs of each language and lists each verb with a gap and each verb with a disagreement. Its data files are `frequentVerbs.<language>.json.gz`, from the lists that 0046 names. `scripts/build-verbs.ts --sample` writes them again.
+**The frequent verbs.** A test builds the sets of the 500 most frequent verbs of each language and lists each verb with a gap and each verb with a disagreement. Its data files are `frequentVerbs.<language>.json.gz`, from the lists that 0050 names. `scripts/build-verbs.ts --sample` writes them again.
 
 | Language | Gaps                            | Disagreements                                                                                                                                                              |
 | -------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -46,12 +56,13 @@ In all verbs of the sources, 30 French and 44 German verbs have a disagreement.
 
 **Known limits.**
 
-- A German verb whose pronoun can be «mir», such as «sich vorstellen», gets no table: the saved word does not say which pronoun it takes. The list is in `personTable.ts`.
+- A German reflexive verb that is not on the list gets no table, also when its pronoun is «mich». A person adds it to the list.
+- A French reflexive verb that is on no list agrees its participle, as most such verbs do.
 - A person must add each correction. Until then a common verb of the table above has no button.
 
 **Considered options:**
 
-- The form of the main source where the two differ, as 0046 says for Spanish. Rejected: nobody in the team can see that such a table is wrong.
+- The form of the main source where the two differ, as 0050 says for Spanish. Rejected: nobody in the team can see that such a table is wrong.
 - A table for a German verb that only Morphy has. Rejected: its forms of a separable verb would stand joined in a main clause.
 - Forms of a reflexive verb from the reflexive entries of Wiktionary. Rejected: many reflexive verbs have no entry, and one fixed rule covers all. A verb that is only reflexive takes its forms from its entry, without the pronouns.
 

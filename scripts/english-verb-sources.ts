@@ -1,4 +1,4 @@
-// How the build command reads the sources of the English verb forms (ADR 0046, 0051): the Wiktionary
+// How the build command reads the sources of the English verb forms (ADR 0050, 0055): the Wiktionary
 // extract of kaikki.org is the main source, AGID is the second one. Code only reads forms: no rule
 // here and no model writes one.
 import {

@@ -29,7 +29,7 @@ paths:
   /languages/{language}/verb-credits:
     get:
       operationId: getVerbCredits
-      description: The credits and the licences of the sources of the verb forms of a language (ADR 0046).
+      description: The credits and the licences of the sources of the verb forms of a language (ADR 0050).
       parameters:
         - name: language
           in: path

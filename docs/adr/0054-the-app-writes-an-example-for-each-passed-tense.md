@@ -1,6 +1,6 @@
 # The app writes a checked example for each passed tense
 
-A card of a passed tense in the window «Спряжение» shows one short sentence with the verb form marked, and its Russian translation ([task](https://127.0.0.1:19173/tasks/ec834585-8355-46a5-97ec-b3d4ecf33adb)). The request decided which cards get one: a table by person shows examples on passed tenses only (ADR 0049), and a row of forms shows one on each card. Only the Spanish window exists now.
+A card of a passed tense in the window «Спряжение» shows one short sentence with the verb form marked, and its Russian translation ([task](https://127.0.0.1:19173/tasks/ec834585-8355-46a5-97ec-b3d4ecf33adb)). The request decided which cards get one: a table by person shows examples on passed tenses only (ADR 0053), and a row of forms shows one on each card. Only the Spanish window exists now.
 
 **A job writes it ahead.** One background job finds the cards of passed tenses with no example. The window only reads.
 

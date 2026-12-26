@@ -1,4 +1,4 @@
-// One example sentence for a tense card of the window «Спряжение» (ADR 0050, 0051, 0052): in Spanish,
+// One example sentence for a tense card of the window «Спряжение» (ADR 0054, 0055, 0056): in Spanish,
 // French and German for each passed tense, in English for each card. A job
 // (orchestration/workflow.ts) writes the missing ones: the Tutor writes the sentence and its
 // translation, code finds the form of the table in it, and the Methodologist checks both. Only a

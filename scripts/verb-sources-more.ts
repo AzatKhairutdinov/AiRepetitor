@@ -1,4 +1,4 @@
-// How the build command reads the sources of the verb forms of French and German (ADR 0046, 0052).
+// How the build command reads the sources of the verb forms of French and German (ADR 0050, 0056).
 // Code only reads forms: no rule here and no model writes one.
 import { type Cell, NO_FORM, type RowsEntry, SIMPLE_ROWS } from "../libs/formats/src/verbs.ts";
 import type { WiktionaryLine } from "./verb-sources.ts";

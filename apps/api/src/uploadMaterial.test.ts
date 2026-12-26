@@ -7027,6 +7027,201 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
     });
   });
 
+  describe("the window of a French or German verb", () => {
+    /** Writes the group file of a verb; each row is its forms by commas. */
+    async function writeForms(
+      language: "fr" | "de",
+      name: string,
+      rows: Record<string, string>,
+      aux: string,
+    ) {
+      const entry: RowsEntry = {
+        meanings: [],
+        source: "wiktionary",
+        forms: Object.fromEntries(
+          Object.entries(rows).map(([row, forms]) => [row, forms.split(",")]),
+        ),
+        aux: [aux],
+      };
+      await bindings.FILES.put(
+        verbGroupKey(language, verbGroup(name)),
+        JSON.stringify({ [name]: [entry] }),
+      );
+      await bindings.FILES.put(verbBuiltKey(language), "1");
+    }
+
+    /** A new Profile of the language whose lesson gave these words. */
+    async function lessonIn(learner: Learner, language: string, ...words: object[]) {
+      const profileId = await profileOf(learner, language);
+      models.queued.digest = [lessonWords(...words)];
+      await upload(learner, profileId, ["one.txt"]);
+      await work();
+      models.reset();
+      return profileId;
+    }
+
+    const windowOf = async (learner: Learner, profileId: string, word: string) =>
+      learner.json<DictionaryWordForms>(
+        formsPath(profileId, (await wordsOf(learner, profileId)).get(word)!.id),
+      );
+
+    it("gives the «я» form, the head, the marked forms and the passed tense", async () => {
+      await writeForms(
+        "fr",
+        "lever",
+        {
+          gerund: "levant",
+          participle: "levé",
+          present: "lève,lèves,lève,levons,levez,lèvent",
+          imperfect: "levais,levais,levait,levions,leviez,levaient",
+          future: "lèverai,lèveras,lèvera,lèverons,lèverez,lèveront",
+          conditional: "lèverais,lèverais,lèverait,lèverions,lèveriez,lèveraient",
+          subjunctivePresent: "lève,lèves,lève,levions,leviez,lèvent",
+          imperative: "lève,levons,levez",
+        },
+        "avoir",
+      );
+      // A verb in «-oir», which has no regular model.
+      await writeForms(
+        "fr",
+        "revoir",
+        {
+          gerund: "revoyant",
+          participle: "revu",
+          present: "revois,revois,revoit,revoyons,revoyez,revoient",
+          imperfect: "revoyais,revoyais,revoyait,revoyions,revoyiez,revoyaient",
+          future: "reverrai,reverras,reverra,reverrons,reverrez,reverront",
+          conditional: "reverrais,reverrais,reverrait,reverrions,reverriez,reverraient",
+          subjunctivePresent: "revoie,revoies,revoie,revoyions,revoyiez,revoient",
+          imperative: "revois,revoyons,revoyez",
+        },
+        "avoir",
+      );
+      // Rules that other tests left would be work too.
+      await plainDb.prepare("UPDATE textbook_entry SET tenses = '[]'").run();
+      const learner = await reusedLearner();
+      models.queued.textbookEdit = [firstEdit];
+      const profileId = await lessonIn(
+        learner,
+        "fr",
+        verb("se lever", "вставать"),
+        verb("revoir", "видеть снова"),
+      );
+
+      await build();
+
+      const words = await wordsOf(learner, profileId);
+      expect(words.get("se lever")).toMatchObject({ form: "je me lève", hasForms: true });
+      expect(words.get("se lever")).not.toHaveProperty("regularForm");
+      expect(words.get("revoir")).toMatchObject({ form: "je revois" });
+      expect(words.get("revoir")).not.toHaveProperty("regularForm");
+
+      models.queued.ruleTenses = [tensesOf(["Présent"])];
+      await writeRuleTenses(env, jobStep);
+      const translation = "Я встаю рано.";
+      models.reset();
+      // One card for each of the two verbs.
+      models.queued.verbExamples = [
+        JSON.stringify({
+          examples: ["Je revois Paris.", "Je me lève tôt."].map((sentence, i) => ({
+            number: i + 1,
+            sentence,
+            translation,
+          })),
+        }),
+      ];
+      await writeVerbExamples(env, jobStep);
+
+      const window = await windowOf(learner, profileId, "se lever");
+      expect(window.head).toEqual([
+        { label: "Participes", form: { form: "se levant" } },
+        { form: { form: "levé" } },
+      ]);
+      expect(window.groups.map((g) => g.title)).toEqual([
+        "Настоящее и прошедшее",
+        "Будущее и условие",
+        "Желание и просьба",
+      ]);
+      const tenses = window.groups.flatMap((g) => g.tenses);
+      // The stem changes where the ending is mute; the regular model keeps «lev».
+      expect(tenses[0]).toMatchObject({ name: "Présent", passed: true });
+      expect(tenses[0]!.forms.map((f) => [f.form, f.irregular ?? false])).toEqual([
+        ["me lève", true],
+        ["te lèves", true],
+        ["se lève", true],
+        ["nous levons", false],
+        ["vous levez", false],
+        ["se lèvent", true],
+      ]);
+      expect(tenses.filter((t) => t.passed).map((t) => t.name)).toEqual(["Présent"]);
+      expect(tenses.filter((t) => t.example).map((t) => [t.name, t.example])).toEqual([
+        ["Présent", { before: "Je ", form: "me lève", after: " tôt.", translation }],
+      ]);
+
+      const [present] = (await windowOf(learner, profileId, "revoir")).groups[0]!.tenses;
+      expect(present!.forms.every((f) => f.irregular)).toBe(true);
+    });
+
+    it("has no button where the pronoun may be «mir», and tells the Team why", async () => {
+      await writeForms(
+        "de",
+        "setzen",
+        {
+          participle: "gesetzt",
+          present: "setze,setzt,setzt,setzen,setzt,setzen",
+          preterite: "setzte,setztest,setzte,setzten,setztet,setzten",
+          conditional: "setzte,setztest,setzte,setzten,setztet,setzten",
+          imperative: "setze,setzt",
+        },
+        "haben",
+      );
+      await writeForms(
+        "de",
+        "verschaffen",
+        {
+          participle: "verschafft",
+          present: "verschaffe,verschaffst,verschafft,verschaffen,verschafft,verschaffen",
+          preterite: "verschaffte,verschafftest,verschaffte,verschafften,verschafftet,verschafften",
+          conditional:
+            "verschaffte,verschafftest,verschaffte,verschafften,verschafftet,verschafften",
+          imperative: "verschaffe,verschafft",
+        },
+        "haben",
+      );
+      const team = await signUp({ team: true });
+      const profileId = await lessonIn(
+        team,
+        "de",
+        verb("sich setzen", "садиться"),
+        verb("sich verschaffen", "добывать себе"),
+      );
+
+      await build();
+
+      const words = await wordsOf(team, profileId);
+      expect(words.get("sich setzen")).toMatchObject({
+        form: "ich setze mich",
+        regularForm: true,
+        hasForms: true,
+      });
+      expect(words.get("sich verschaffen")).not.toHaveProperty("hasForms");
+      expect(words.get("sich verschaffen")).not.toHaveProperty("form");
+      expect((await windowOf(team, profileId, "sich setzen")).head).toEqual([
+        { label: "Partizip II", form: { form: "gesetzt" } },
+        { form: { form: "haben" } },
+      ]);
+      const { items } = await team.json<TeamVerbList>("/team/verbs");
+      expect(items).toEqual([
+        {
+          language: "de",
+          verb: "sich verschaffen",
+          missing: "приложение не уверено в формах с возвратным местоимением",
+          triedAt: expect.any(String),
+        },
+      ]);
+    });
+  });
+
   it.each([
     ["it", "correre"],
     ["pt", "correr"],

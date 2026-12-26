@@ -197,7 +197,7 @@ export const getGetVerbCreditsUrl = (language: LanguageCode,) => {
 }
 
 /**
- * The credits and the licences of the sources of the verb forms of a language (ADR 0046).
+ * The credits and the licences of the sources of the verb forms of a language (ADR 0050).
  */
 export const getVerbCredits = async (language: LanguageCode, options?: RequestInit): Promise<getVerbCreditsResponse> => {
 

@@ -390,7 +390,7 @@ export const textbookEntry = sqliteTable(
     exceptions: text("exceptions"),
     /**
      * JSON TableRow[]: the tenses that the rule teaches; null until they are recorded
-     * (textbook/ruleTenses.ts, ADR 0049).
+     * (textbook/ruleTenses.ts, ADR 0053).
      */
     tenses: text("tenses"),
     position: integer("position").notNull(),
@@ -563,7 +563,7 @@ export const setting = sqliteTable("setting", {
 });
 
 /**
- * The table of the forms of a verb, one for all Learners (ADR 0046, 0047). A background job
+ * The table of the forms of a verb, one for all Learners (ADR 0050, 0051). A background job
  * prepares it from the stored sources; no model writes a form.
  */
 export const verbForm = sqliteTable(
@@ -589,7 +589,7 @@ export const verbForm = sqliteTable(
     missing: text("missing"),
     /**
      * One checked sentence with a form of a tense, with its translation, by tense; no key: none yet
-     * (textbook/verbExamples.ts, ADR 0050).
+     * (textbook/verbExamples.ts, ADR 0054).
      */
     examples: text("examples", { mode: "json" }).$type<
       Record<string, { sentence: string; translation: string }>

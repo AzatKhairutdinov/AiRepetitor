@@ -1,4 +1,4 @@
-// The table of a Serbian verb from its stored sets of forms and fixed rules (ADR 0046, 0053). No
+// The table of a Serbian verb from its stored sets of forms and fixed rules (ADR 0050, 0057). No
 // model writes a form. The rules make Perfekat and Potencijal with both genders, the future in two
 // words and the pronoun «se». All forms are in Latin letters: the screen changes the script.
 import { cyrillicToLatin } from "@airepetitor/formats/serbian";
@@ -32,7 +32,7 @@ export type SerbianTableRow = keyof typeof SERBIAN_TABLE_ROWS;
 /** The forms by row; a form of Perfekat and Potencijal has both genders: «radio/radila sam». */
 export type SerbianTable = Record<SerbianTableRow, Cell[]>;
 
-/** The forms of the three verbs that the sources give in a mixed way (ADR 0046). */
+/** The forms of the three verbs that the sources give in a mixed way (ADR 0050). */
 const FIXED: Record<string, SerbianCells> = {
   biti: {
     present: ["sam", "si", "je", "smo", "ste", "su"],

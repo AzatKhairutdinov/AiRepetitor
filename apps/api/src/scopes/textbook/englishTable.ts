@@ -1,7 +1,7 @@
-// The table of an English verb from its stored sets of forms and fixed rules (ADR 0046, 0051). No
+// The table of an English verb from its stored sets of forms and fixed rules (ADR 0050, 0055). No
 // model writes a form. The window «Спряжение» shows a row of forms and a card for each tense. The
 // rules make each card from the row and the forms of «be», «have» and «will». A form of the row that
-// the regular model does not give is red (ADR 0048).
+// the regular model does not give is red (ADR 0052).
 import {
   type Cell,
   ENGLISH_FORMS,
