@@ -51,6 +51,8 @@ import { languageName } from "../profiles/index.ts";
 import type { Env } from "../../shared/env.ts";
 import { structured, words } from "../../shared/structured.ts";
 import { FIXED_TOPICS, TOPIC_GROUPS, UNSORTED_TOPIC } from "../../shared/topics.ts";
+import { readyTables } from "./readyTables.ts";
+import { verbLanguage } from "./verbLanguages.ts";
 import { articlesOf, cleanWord, modelWordSchema } from "./wordFields.ts";
 
 // --- The parts of an edit -----------------------------------------------------------------------
@@ -144,8 +146,9 @@ function shownTopics(topics: DictionaryRows["topics"]) {
 
 /**
  * The Learner's Dictionary: its Topics, their words in alphabetical order, and the fixed Topics a
- * word can be moved to. Which Materials gave a word is not part of it. Null when the Profile is not
- * this Learner's.
+ * word can be moved to. A verb with a ready table has the mark of its forms and the forms of that
+ * table, not an older saved one. Which Materials gave a word is not part of it. Null when the Profile
+ * is not this Learner's.
  */
 export async function getDictionary(
   env: Env,
@@ -159,6 +162,29 @@ export async function getDictionary(
     .where(and(eq(profile.id, profileId), eq(profile.userId, userId)));
   if (!owned) return null;
   const [topics, rows] = await d.batch(dictionaryStatements(d, profileId));
+  const verbs = rows.filter((w) => w.partOfSpeech === "verb").map((w) => w.wordKey);
+  const tables = await readyTables(env, owned.language, verbs);
+  const shownWord = (w: DictionaryRows["words"][number]) => {
+    const ready =
+      w.partOfSpeech === "verb" ? tables(w.wordKey, titleKey(w.translation)) : undefined;
+    // The forms of a ready table, else the saved form.
+    const forms = ready
+      ? verbLanguage(owned.language)!.inDictionary(w.wordKey, ready.table)
+      : w.form
+        ? { form: w.form }
+        : {};
+    return {
+      id: w.id,
+      word: w.word,
+      translation: w.translation,
+      ...(w.article ? { article: w.article } : {}),
+      ...(w.preposition ? { preposition: w.preposition } : {}),
+      ...(w.example ? { example: w.example } : {}),
+      ...(w.knownAt ? { known: true } : {}),
+      ...forms,
+      ...(ready ? { hasForms: true } : {}),
+    };
+  };
   // By the rules of the learned language. SQLite compares character codes: «árbol» after «zapato».
   const alphabet = new Intl.Collator(owned.language);
   return {
@@ -169,16 +195,7 @@ export async function getDictionary(
         words: rows
           .filter((w) => ids.includes(w.topicId))
           .sort((a, b) => alphabet.compare(a.wordKey, b.wordKey))
-          .map((w) => ({
-            id: w.id,
-            word: w.word,
-            translation: w.translation,
-            ...(w.article ? { article: w.article } : {}),
-            ...(w.preposition ? { preposition: w.preposition } : {}),
-            ...(w.example ? { example: w.example } : {}),
-            ...(w.knownAt ? { known: true } : {}),
-            ...(w.form ? { form: w.form } : {}),
-          })),
+          .map(shownWord),
       }))
       .filter((t) => t.words.length > 0),
   };
@@ -209,7 +226,7 @@ export const listedKeys = (digest: Digest, language: LanguageCode) =>
 export const holdsKey = (keys: ReadonlySet<string>, key: string, preposition?: string | null) =>
   keys.has(key) || (!!preposition && keys.has(`${key} ${folded(preposition)}`));
 
-// --- The words of other lessons (ADR 0050) --------------------------------------------------------
+// --- The words of other lessons (ADR 0059) --------------------------------------------------------
 
 /** The reads of what a lesson finds in the Dictionary, for one D1 batch: its upload, then links. */
 export function linkStatements(d: DrizzleD1Database, materialId: string) {
@@ -364,6 +381,7 @@ export function addWordStatements(
       article: base?.article ?? (item.article?.trim() || null),
       preposition: base?.preposition ?? (item.preposition?.trim() || null),
       example: base?.example ?? (item.example?.trim() || null),
+      partOfSpeech: base?.partOfSpeech ?? item.partOfSpeech ?? old?.partOfSpeech ?? null,
       // A known word keeps its form; one with none gets it.
       form: base?.form ? base.form : (item.form ?? base?.form ?? null),
       extra: (base?.extra ?? true) && !isListed(key, base?.preposition ?? item.preposition?.trim()),

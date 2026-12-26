@@ -134,6 +134,7 @@ function TextbookList({
 const TEAM_LINKS = [
   { to: "/team/flows", name: "Схемы процессов" },
   { to: "/team/costs", name: "Цена обработки" },
+  { to: "/team/verbs", name: "Глаголы без таблицы" },
   { to: "/team/map", name: "Карта системы" },
   { to: "/team/standards", name: "Стандарты текста" },
   { to: "/team/settings", name: "Настройки" },

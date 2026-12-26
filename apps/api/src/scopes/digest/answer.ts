@@ -1,6 +1,6 @@
 // The answer of the writer of «Конспект»: the Digest, the words of the lesson for «Словарь» and the
 // language flag, in one answer of the lesson model (ADR 0044). «Слова» is built from the lesson words
-// (ADR 0050). The shape comes from the TypeSpec model `DigestAnswer`; nothing here restates it. The
+// (ADR 0059). The shape comes from the TypeSpec model `DigestAnswer`; nothing here restates it. The
 // word step asks for the fields of the words of «Слова» when the answer of the writer is gone. A fix
 // by Code Checks has a narrow shape of its own (ADR 0048).
 import { z } from "zod";

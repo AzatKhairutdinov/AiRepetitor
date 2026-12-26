@@ -1,4 +1,4 @@
-// The words of a lesson for «Словарь» (ADR 0033, 0050): what the word step asks for and what code
+// The words of a lesson for «Словарь» (ADR 0033, 0059): what the word step asks for and what code
 // does with no model. The step itself is tested with the upload of a Material.
 import { describe, expect, it } from "vitest";
 import type { Digest } from "../../../../../libs/contract/src/server/api.schemas.ts";

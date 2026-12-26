@@ -76,7 +76,7 @@ export const DigestAnswer = zod.object({
   "article": zod.string().optional().describe('TargetText: text in the target language'),
   "preposition": zod.string().optional().describe('TargetText: text in the target language'),
   "example": zod.string().optional().describe('TargetText: text in the target language'),
-  "partOfSpeech": zod.enum(['noun', 'verb', 'adjective', 'adverb', 'preposition', 'phrase']).optional().describe('The part of speech of a lesson word. The app reads it for the word rules and does not store it.'),
+  "partOfSpeech": zod.enum(['noun', 'verb', 'adjective', 'adverb', 'preposition', 'phrase']).optional().describe('The part of speech of a word of «Словарь». The app stores it: a Spanish verb gets its forms.'),
   "form": zod.string().describe('TargetText: text in the target language').optional().describe('The «я» form of a verb.'),
   "used": zod.string().describe('TargetText: text in the target language').optional().describe('The form of the word that stands in the example.'),
   "note": zod.string().optional().describe('The short note of the word in «Слова» of «Конспект», in Russian.'),
@@ -87,7 +87,7 @@ export const DigestAnswer = zod.object({
 }).describe('A word of a lesson for «Словарь», as the model writes it (content/tutor/words.md).')).describe('The new words of the lesson, the most important first.'),
   "knownWords": zod.array(zod.string().describe('TargetText: text in the target language')).describe('The words of «Словарь» that the lesson uses. The model writes no entry for them.'),
   "noLanguage": zod.boolean().describe('The Source texts hold nothing in the studied language and nothing about it.')
-}).describe('The answer of the lesson model that writes «Конспект»: the Digest without «Слова», the words of\nthe lesson and the language flag. Code builds «Слова» from the words that go into «Словарь»\n(ADR 0050).')
+}).describe('The answer of the lesson model that writes «Конспект»: the Digest without «Слова», the words of\nthe lesson and the language flag. Code builds «Слова» from the words that go into «Словарь»\n(ADR 0059).')
 
 export type DigestAnswer = zod.input<typeof DigestAnswer>;
 export type DigestAnswerOutput = zod.output<typeof DigestAnswer>;

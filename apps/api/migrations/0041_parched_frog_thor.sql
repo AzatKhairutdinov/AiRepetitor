@@ -1,0 +1,1 @@
+ALTER TABLE `verb_form` ADD `examples` text;

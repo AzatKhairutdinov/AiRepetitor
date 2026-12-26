@@ -7,7 +7,11 @@ import {
   cleanSavedWords,
   convertOldVocabulary,
   sortOldWords,
+  writePartsOfSpeech,
+  writeRuleTenses,
+  writeVerbExamples,
   writeVerbForms,
+  writeVerbTables,
 } from "../textbook/index.ts";
 import { drawWordPictures, forgetHelpStatements, writeWordHelp } from "../workouts/index.ts";
 import { runProcessing } from "./run.ts";
@@ -19,9 +23,10 @@ export class MaterialProcessing extends WorkflowEntrypoint<Env, ProcessingParams
 }
 
 /**
- * Jobs done once for each item: on data stored before an update, and the form of each verb of
- * «Словарь», the help of each word and the pictures of its meanings (`lookForOneTimeJobs` starts
- * it). A Workflow, because a model call can take longer than a request may work after its answer.
+ * Jobs done once for each item: on data stored before an update, the form, the part of speech and
+ * the verb table of each word of «Словарь», its help, the pictures of its meanings, the tenses of
+ * each rule of «Учебник» and the examples of the passed tenses (`lookForOneTimeJobs` starts it). A
+ * Workflow, because a model call can take longer than a request may work after its answer.
  * No machine: a job is a list of items, with no branches and no waits.
  */
 export class OneTimeJobs extends WorkflowEntrypoint<Env> {
@@ -37,5 +42,13 @@ export class OneTimeJobs extends WorkflowEntrypoint<Env> {
     // After the move: the moved words get their help in the same run.
     await writeWordHelp(this.env, step);
     await drawWordPictures(this.env, step);
+    // After the move: the moved words are named in the same run.
+    await writePartsOfSpeech(this.env, step);
+    // After the parts of speech: they say which words are verbs.
+    await writeVerbTables(this.env, step);
+    // After the move of the old word Topics: their rules leave «Учебник».
+    await writeRuleTenses(this.env, step);
+    // After the tables and the tenses: they say which cards need an example.
+    await writeVerbExamples(this.env, step);
   }
 }

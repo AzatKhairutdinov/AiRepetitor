@@ -1,4 +1,4 @@
-// The words of a lesson for «Словарь» (ADR 0033, 0050): the writer of «Конспект» answers them with it
+// The words of a lesson for «Словарь» (ADR 0033, 0059): the writer of «Конспект» answers them with it
 // (ADR 0044), and the lesson model is asked for them only when that answer is gone. Code removes
 // what breaks a rule and keeps at most 50 new words of the lesson; its «Слова» shows the same words.
 // The words go into the Dictionary in the write of the Textbook edit (textbook.ts); after a failed

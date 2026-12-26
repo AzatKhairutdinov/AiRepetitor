@@ -228,7 +228,7 @@ function withArticle(word: string, article: string): string {
   return word.toLowerCase().startsWith(head.toLowerCase()) ? word : head + word;
 }
 
-/** «Слова» of «Конспект»: the words of the lesson that go into «Словарь» (ADR 0050). */
+/** «Слова» of «Конспект»: the words of the lesson that go into «Словарь» (ADR 0059). */
 export const wordList = (
   lessonWords: readonly Pick<
     LessonWordAnswer,

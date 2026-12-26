@@ -139,7 +139,7 @@ const repaired = <D extends DigestDraft>(input: MaterialInput, draft: D): D =>
  * Asks the lesson model for a Digest by `system`, the message of `digestSystemPrompt`. A Digest
  * without main phrases gets an empty list: a missing list marks a Digest written before the marker.
  * A lesson whose instructions ask for no rule views gets none. «Слова» is built from the lesson words
- * (ADR 0050), so the checks of the draft read what «Конспект» will show.
+ * (ADR 0059), so the checks of the draft read what «Конспект» will show.
  */
 async function askDigest(
   env: Env,

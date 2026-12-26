@@ -6,9 +6,25 @@ import { env as workerEnv } from "cloudflare:workers";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { setImmediate } from "node:timers";
 import { MATERIAL_PROCESSING_VERSION } from "@airepetitor/flows";
+import {
+  type EnglishEntry,
+  type RowsEntry,
+  SIMPLE_ROWS,
+  type SourceEntry,
+  VERB_CREDITS,
+  VERB_ROWS,
+  VERB_ROW_NAMES,
+  type VerbCells,
+  verbBuiltKey,
+  verbGroup,
+  verbGroupKey,
+  verbLicenceKey,
+} from "@airepetitor/formats/verbs";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   CreatedMaterial,
+  Dictionary,
+  DictionaryWordForms,
   Digest,
   DigestBlock,
   Material,
@@ -16,6 +32,7 @@ import type {
   MaterialList,
   RuleView,
   Standards,
+  TeamVerbList,
   WorkerJob,
 } from "../../../libs/contract/src/server/api.schemas.ts";
 import { cheapPasswordHash } from "./auth.testing.ts";
@@ -23,7 +40,7 @@ import { PLAYBOOK_EDITION } from "./playbook.generated.ts";
 import type { Env, ProcessingParams } from "./shared/env.ts";
 import { FakeS3 } from "./shared/fakeS3.testing.ts";
 import app from "./index.ts";
-import { WORDS_NOT_TAKEN } from "./shared/reasons.ts";
+import { VERB_FORMS_NOT_FOUND, WORDS_NOT_TAKEN } from "./shared/reasons.ts";
 import {
   type ProcessingStep,
   finishTextbookEdit,
@@ -40,8 +57,16 @@ import {
   cleanSavedWords,
   convertOldVocabulary,
   hasUncleanedWords,
+  hasCardsWithoutExample,
+  hasRulesWithoutTenses,
+  hasVerbsWithoutTable,
+  hasWordsWithoutPartOfSpeech,
   sortOldWords,
+  writePartsOfSpeech,
+  writeRuleTenses,
+  writeVerbExamples,
   writeVerbForms,
+  writeVerbTables,
 } from "./scopes/textbook/index.ts";
 import { embeddedPlaybook } from "./scopes/playbook/index.ts";
 import { forgetHelpStatements, writeWordHelp } from "./scopes/workouts/index.ts";
@@ -73,6 +98,11 @@ type Role =
   | "moveWords"
   | "sortWords"
   | "verbForms"
+  | "partsOfSpeech"
+  | "verbMeaning"
+  | "ruleTenses"
+  | "verbExamples"
+  | "reviewExamples"
   | "collectWords"
   | "describeWords"
   | "reviewDescriptions";
@@ -90,6 +120,11 @@ const ROLE_BY_HEADING: Record<string, Role> = {
   "# Методист: проверка заданий по правилам, предложений, описаний и вопросов для слов":
     "reviewDescriptions",
   "# Репетитор: формы глаголов": "verbForms",
+  "# Репетитор: части речи слов": "partsOfSpeech",
+  "# Репетитор: набор форм глагола по значению": "verbMeaning",
+  "# Репетитор: времена правил Учебника": "ruleTenses",
+  "# Репетитор: примеры спряжения": "verbExamples",
+  "# Методист: проверка примеров спряжения": "reviewExamples",
   "# Репетитор: слова урока": "collectWords",
 };
 
@@ -233,6 +268,14 @@ const verdict = (value: Verdict) => (request: string) => verdicts(request, () =>
 const formsOf = (...forms: (string | null)[]) =>
   JSON.stringify({ words: forms.map((form, i) => ({ number: i + 1, form })) });
 
+/** The answer about the parts of speech of words, in the order of the question. */
+const partsOf = (...parts: (string | null)[]) =>
+  JSON.stringify({ words: parts.map((partOfSpeech, i) => ({ number: i + 1, partOfSpeech })) });
+
+/** The answer about the tenses of rules of «Учебник», in the order of the question. */
+const tensesOf = (...rules: string[][]) =>
+  JSON.stringify({ rules: rules.map((tenses, i) => ({ number: i + 1, tenses })) });
+
 const DEFAULTS: Record<Role, (user: string) => Reply> = {
   relevance: verdict("fits"),
   digest: () => digest(),
@@ -245,6 +288,12 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
   moveWords: () => MOVED,
   sortWords: (user) => sortedInto(...[...user.matchAll(/^\d+\. /gm)].map(() => "Дом и быт")),
   verbForms: (user) => formsOf(...[...user.matchAll(/^\d+\. /gm)].map(() => null)),
+  partsOfSpeech: (user) => partsOf(...[...user.matchAll(/^\d+\. /gm)].map(() => null)),
+  verbMeaning: () => JSON.stringify({ entry: null }),
+  ruleTenses: (user) => tensesOf(...[...user.matchAll(/^## Правило /gm)].map(() => [])),
+  verbExamples: () => JSON.stringify({ examples: [] }),
+  reviewExamples: (user) =>
+    JSON.stringify({ checks: numbered(user, "Пример").map((number) => ({ number, ok: true })) }),
   collectWords: () => movedWords(),
   describeWords: (user) =>
     JSON.stringify({
@@ -4781,7 +4830,7 @@ describe("Словарь", () => {
     expect(await namesOf(learner, profileId)).toEqual([["Дом и быт", ["mesa"]]]);
   });
 
-  /** Gives the stored «Слова» of a lesson these words, as a writer before ADR 0050 wrote them. */
+  /** Gives the stored «Слова» of a lesson these words, as a writer before ADR 0059 wrote them. */
   const oldList = (materialId: string, ...words: object[]) =>
     plainDb
       .prepare(
@@ -6255,6 +6304,1128 @@ describe("Очередь Учебника", () => {
   });
 });
 
+describe("the parts of speech and the verb tables of «Словарь»", () => {
+  /** The steps of the one-time job, each run once with no engine behind it. */
+  const jobStep = {
+    do: (_name: string, a: unknown, b?: unknown) => ((b ?? a) as () => Promise<unknown>)(),
+  } as unknown as Parameters<typeof writeVerbTables>[1];
+  const name = () => writePartsOfSpeech(env, jobStep);
+  const build = () => writeVerbTables(env, jobStep);
+  const asked = (role: Role) => models.calls.filter((r) => r === role).length;
+
+  const lessonWord = (word: string, translation: string, fields: object = {}) => ({
+    article: null,
+    preposition: null,
+    example: null,
+    topic: "Мысли и речь",
+    word,
+    translation,
+    ...fields,
+  });
+  const verb = (word: string, translation: string) =>
+    lessonWord(word, translation, { partOfSpeech: "verb" });
+
+  /** A set of forms made of the stem, the row and the number of each cell. */
+  const entry = (stem: string, meanings: string[], without: Partial<VerbCells> = {}) => ({
+    meanings,
+    source: "wiktionary" as const,
+    cells: {
+      ...(Object.fromEntries(
+        VERB_ROW_NAMES.map((row) => [
+          row,
+          Array.from({ length: VERB_ROWS[row] }, (_, i) => `${stem}-${row}-${i}`),
+        ]),
+      ) as VerbCells),
+      ...without,
+    },
+  });
+
+  /** Writes the group files of these verbs, as the build command does. */
+  async function writeFiles(verbs: Record<string, SourceEntry[]>, builtAt = 1) {
+    const groups = new Map<number, Record<string, SourceEntry[]>>();
+    for (const [name, entries] of Object.entries(verbs))
+      groups.set(verbGroup(name), { ...groups.get(verbGroup(name)), [name]: entries });
+    for (const [group, content] of groups)
+      await bindings.FILES.put(verbGroupKey("es", group), JSON.stringify(content));
+    await bindings.FILES.put(verbBuiltKey("es"), String(builtAt));
+  }
+
+  const FILES = {
+    abolir: [entry("abol", ["to abolish"], { present: [null, null, "a", "b", "c", "d"] })],
+    apostar: [entry("apuest", ["to bet"]), entry("apost", ["to post a sentry"])],
+    conducir: [entry("conduc", ["to drive"])],
+    zumbar: [],
+  };
+
+  /** A new Profile whose lesson gave these words. */
+  async function lessonWith(learner: Learner, ...words: object[]) {
+    const profileId = await profileOf(learner);
+    models.queued.digest = [lessonWords(...words)];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+    models.reset();
+    return profileId;
+  }
+
+  const partsIn = async (profileId: string) =>
+    (
+      await plainDb
+        .prepare(
+          "SELECT word, part_of_speech AS part FROM dictionary_word WHERE profile_id = ? ORDER BY word_key",
+        )
+        .bind(profileId)
+        .all<{ word: string; part: string | null }>()
+    ).results.map((r) => [r.word, r.part]);
+
+  const tables = async () =>
+    (
+      await plainDb
+        .prepare(
+          "SELECT verb, meaning, state, missing, forms FROM verb_form ORDER BY verb, meaning",
+        )
+        .all<{
+          verb: string;
+          meaning: string;
+          state: string;
+          missing: string | null;
+          forms: string | null;
+        }>()
+    ).results;
+  const states = async () => (await tables()).map((t) => [t.verb, t.meaning, t.state, t.missing]);
+
+  // Words and files that other tests left would be work too.
+  beforeEach(async () => {
+    await plainDb.batch([
+      plainDb.prepare("DELETE FROM dictionary_word"),
+      plainDb.prepare("DELETE FROM verb_form"),
+    ]);
+    const { objects } = await bindings.FILES.list({ prefix: "verb-sources/" });
+    for (const { key } of objects) await bindings.FILES.delete(key);
+    models.reset();
+  });
+  afterEach(() => {
+    delete env.APP_STARTED_AT;
+    vi.restoreAllMocks();
+  });
+
+  it("stores the part of speech of a new word of a lesson", async () => {
+    const learner = await reusedLearner();
+    const profileId = await lessonWith(
+      learner,
+      verb("conducir", "водить"),
+      lessonWord("ayer", "вчера", { partOfSpeech: "adverb" }),
+    );
+
+    expect(await partsIn(profileId)).toEqual([
+      ["ayer", "adverb"],
+      ["conducir", "verb"],
+    ]);
+  });
+
+  it("asks once for the part of speech of a saved word that has none", async () => {
+    const learner = await reusedLearner();
+    const profileId = await lessonWith(
+      learner,
+      lessonWord("conducir", "водить"),
+      lessonWord("manta", "одеяло"),
+      lessonWord("quizá", "может быть"),
+    );
+    expect(await hasWordsWithoutPartOfSpeech(env)).toBe(true);
+    models.queued.partsOfSpeech = [partsOf("verb", "noun", null)];
+
+    await name();
+
+    expect(models.requests[0]!.system).toContain("Ученик изучает язык: Испанский.");
+    expect(models.requests[0]!.user).toContain("1. conducir — водить");
+    // Another part of speech is «other», so the word is not asked about again.
+    expect(await partsIn(profileId)).toEqual([
+      ["conducir", "verb"],
+      ["manta", "noun"],
+      ["quizá", "other"],
+    ]);
+    expect(await hasWordsWithoutPartOfSpeech(env)).toBe(false);
+    await name();
+    expect(asked("partsOfSpeech")).toBe(1);
+  });
+
+  it("builds the table of each Spanish verb and shows the Team those that are not full", async () => {
+    await writeFiles(FILES);
+    const team = await signUp({ team: true });
+    await lessonWith(
+      team,
+      verb("abolir", "отменять"),
+      verb("apostar", "держать пари"),
+      verb("conducir", "водить"),
+      verb("zumbar", "жужжать"),
+      lessonWord("manta", "одеяло", { partOfSpeech: "noun" }),
+    );
+    // A verb of another language gets no table.
+    const profileId = await profileOf(team, "pt");
+    models.queued.digest = [lessonWords(verb("trazer", "приносить"))];
+    await upload(team, profileId, ["one.txt"]);
+    await work();
+    models.reset();
+    models.queued.verbMeaning = [JSON.stringify({ entry: 1 })];
+    expect(await hasVerbsWithoutTable(env)).toBe(true);
+
+    await build();
+
+    expect(await states()).toEqual([
+      ["abolir", "", "missing", "нет форм: Presente (yo, tú)"],
+      ["apostar", "держать пари", "ready", null],
+      ["conducir", "", "ready", null],
+      ["zumbar", "", "missing", "глагола нет в источниках"],
+    ]);
+    // The Tutor only picks between the two sets.
+    expect(models.calls).toEqual(["verbMeaning"]);
+    expect(models.requests[0]!.user).toContain(
+      "Глагол: apostar — держать пари\n\nНабор 1: to bet\n\nНабор 2: to post a sentry",
+    );
+    const forms = JSON.parse((await tables())[1]!.forms!) as Record<string, string[]>;
+    expect(forms.present![0]).toBe("apuest-present-0");
+    expect(forms.perfect![0]).toBe("he apuest-participle-0");
+
+    const { items } = await team.json<TeamVerbList>("/team/verbs");
+    const triedAt = expect.stringMatching(/^\d{4}-\d\d-\d\dT/);
+    expect(items).toEqual([
+      { language: "es", verb: "abolir", missing: "нет форм: Presente (yo, tú)", triedAt },
+      { language: "es", verb: "zumbar", missing: "глагола нет в источниках", triedAt },
+    ]);
+    expect((await (await reusedLearner()).call("/team/verbs")).status).toBe(403);
+
+    // Nothing is due until the app starts or a day passes.
+    expect(await hasVerbsWithoutTable(env)).toBe(false);
+  });
+
+  it("keeps a verb with two sets not ready when the Tutor cannot pick", async () => {
+    await writeFiles(FILES);
+    await lessonWith(await reusedLearner(), verb("apostar", "ставить"));
+
+    await build();
+
+    expect(await states()).toEqual([
+      ["apostar", "ставить", "missing", "несколько наборов форм, нужный по значению не выбран"],
+    ]);
+    expect((await tables())[0]!.forms).toBeNull();
+  });
+
+  it("tries a missing verb again after a start of the app and after a day", async () => {
+    const learner = await reusedLearner();
+    await lessonWith(learner, verb("conducir", "водить"));
+    await build();
+    expect(await states()).toEqual([
+      ["conducir", "", "missing", "файл с формами из источников не прочитан"],
+    ]);
+    await writeFiles(FILES);
+    expect(await hasVerbsWithoutTable(env)).toBe(false);
+
+    env.APP_STARTED_AT = String(Math.floor(Date.now() / 1000) + 60);
+    expect(await hasVerbsWithoutTable(env)).toBe(true);
+    delete env.APP_STARTED_AT;
+    await plainDb.prepare("UPDATE verb_form SET tried_at = tried_at - 90000000").run();
+    await build();
+
+    expect(await states()).toEqual([["conducir", "", "ready", null]]);
+    expect(await hasVerbsWithoutTable(env)).toBe(false);
+  });
+
+  it("builds a ready table again from new files", async () => {
+    await writeFiles(FILES);
+    await lessonWith(await reusedLearner(), verb("conducir", "водить"));
+    await build();
+
+    await writeFiles({ conducir: [entry("guia", ["to drive"])] }, Date.now() + 1000);
+    await build();
+
+    const [table, ...others] = await tables();
+    expect(others).toEqual([]);
+    expect(table!.forms).toContain("guia-present-0");
+  });
+
+  /**
+   * «conducir», «llover» with no «я» form, no gerund and no imperative, and two verbs with «se»: the
+   * «я» form of «levantarse» follows the rule, that of «ponerse» does not.
+   */
+  const WINDOW_FILES = {
+    conducir: [
+      entry("conduc", ["to drive"], {
+        gerund: ["conduciendo"],
+        participle: ["conducido"],
+        present: ["conduzco", "conduces", "conduce", "conducimos", "conducís", "conducen"],
+        imperative: ["conduce", "conduzca", "conduzcamos", "conducid", "conduzcan"],
+      }),
+    ],
+    llover: [
+      entry("llov", ["to rain"], {
+        gerund: ["-"],
+        present: ["-", "a", "llueve", "b", "c", "d"],
+        imperative: ["-", "-", "-", "-", "-"],
+      }),
+    ],
+    levantarse: [
+      entry("levant", ["to get up"], { present: ["me levanto", "a", "b", "c", "d", "e"] }),
+    ],
+    ponerse: [entry("pon", ["to put on"], { present: ["me pongo", "a", "b", "c", "d", "e"] })],
+  };
+
+  /** The words of a Dictionary by their text. */
+  async function wordsOf(learner: Learner, profileId: string) {
+    const found = await learner.json<Dictionary>(`/profiles/${profileId}/dictionary`);
+    return new Map(found.topics.flatMap((t) => t.words).map((w) => [w.word, w]));
+  }
+
+  const formsPath = (profileId: string, wordId: string) =>
+    `/profiles/${profileId}/dictionary/words/${wordId}/forms`;
+
+  it("marks a verb with a ready table, and gives its «я» form and its window", async () => {
+    await writeFiles(WINDOW_FILES);
+    const learner = await reusedLearner();
+    const profileId = await lessonWith(
+      learner,
+      verb("conducir", "водить"),
+      verb("llover", "идти (о дожде)"),
+      verb("zumbar", "жужжать"),
+      verb("levantarse", "вставать"),
+      verb("ponerse", "надевать"),
+      lessonWord("manta", "одеяло", { partOfSpeech: "noun" }),
+    );
+    // Forms that were saved before the tables.
+    await plainDb.prepare("UPDATE dictionary_word SET form = 'yo ' || word_key || 'x'").run();
+    await build();
+
+    const words = await wordsOf(learner, profileId);
+    expect(words.get("conducir")).toMatchObject({ form: "yo conduzco", hasForms: true });
+    expect(words.get("llover")).toMatchObject({ hasForms: true });
+    expect(words.get("llover")).not.toHaveProperty("form");
+    // A verb with «se» shows its form, marked when it follows the rule.
+    expect(words.get("levantarse")).toMatchObject({ form: "me levanto", regularForm: true });
+    expect(words.get("ponerse")).toMatchObject({ form: "me pongo" });
+    for (const red of ["conducir", "ponerse", "zumbar"]) {
+      expect(words.get(red)).not.toHaveProperty("regularForm");
+    }
+    for (const other of ["zumbar", "manta"]) {
+      expect(words.get(other)).toMatchObject({ form: `yo ${other}x` });
+      expect(words.get(other)).not.toHaveProperty("hasForms");
+    }
+
+    const window = await learner.json<DictionaryWordForms>(
+      formsPath(profileId, words.get("conducir")!.id),
+    );
+    expect(window).toMatchObject({
+      verb: "conducir",
+      translation: "водить",
+      gerund: { form: "conduciendo" },
+      participle: { form: "conducido" },
+      credits: [VERB_CREDITS.wiktionary],
+    });
+    expect(window.gerund).not.toHaveProperty("irregular");
+    expect(window.groups.map((g) => g.title)).toEqual([
+      "Настоящее и прошедшее",
+      "Будущее и условие",
+      "Желание и просьба",
+    ]);
+    const tenses = window.groups.flatMap((g) => g.tenses);
+    expect(tenses.map((t) => t.name)).toEqual([
+      "Presente",
+      "Pretérito perfecto",
+      "Pretérito indefinido",
+      "Pretérito imperfecto",
+      "Pluscuamperfecto",
+      "Futuro",
+      expect.any(String),
+      "Subjuntivo presente",
+      "Subjuntivo imperfecto",
+      "Imperativo",
+    ]);
+    expect(tenses[0]!.forms.slice(0, 2)).toEqual([
+      { person: "yo", form: "conduzco", irregular: true },
+      { person: "tú", form: "conduces" },
+    ]);
+    expect(tenses[0]!.forms.map((f) => f.person)).toContain("vosotros");
+    expect(tenses.at(-1)!.forms.slice(0, 2)).toEqual([
+      { person: "tú", form: "conduce" },
+      { person: "él / ella", note: "usted", form: "conduzca", irregular: true },
+    ]);
+
+    // A form that does not exist has no line.
+    const rain = await learner.json<DictionaryWordForms>(
+      formsPath(profileId, words.get("llover")!.id),
+    );
+    expect(rain).not.toHaveProperty("gerund");
+    const ofRain = rain.groups.flatMap((g) => g.tenses);
+    expect(ofRain[0]!.forms.map((f) => f.person)).not.toContain("yo");
+    expect(ofRain.at(-1)!.forms).toEqual([]);
+
+    for (const other of ["zumbar", "manta"]) {
+      const res = await learner.call(formsPath(profileId, words.get(other)!.id));
+      expect(res.status).toBe(404);
+    }
+  });
+
+  it("stores a Serbian table with its pair, and gives the «я» form of its window", async () => {
+    /** The sets of a regular verb on «-iti» or «-ati», but for its present. */
+    const serbian = (stem: string, pair: string, present: string[]) => [
+      {
+        meanings: [],
+        source: "srlex",
+        pair,
+        cells: {
+          present,
+          participle: ["o", "la", "li", "le"].map((end) => `${stem}${end}`),
+          future: ["ću", "ćeš", "će", "ćemo", "ćete", "će"].map((end) => `${stem}${end}`),
+          imperative: ["j", "jmo", "jte"].map((end) => `${stem}${end}`),
+        },
+      },
+    ];
+    const present = ["vežem", "vežeš", "veže", "vežemo", "vežete", "vežu"];
+    const cooking = ["kuvam", "kuvaš", "kuva", "kuvamo", "kuvate", "kuvaju"];
+    const verbs = {
+      vezati: serbian("veza", "svezati", present),
+      kuvati: serbian("kuva", "skuvati", cooking),
+    };
+    for (const [name, sets] of Object.entries(verbs))
+      await bindings.FILES.put(
+        verbGroupKey("sr", verbGroup(name)),
+        JSON.stringify({ [name]: sets }),
+      );
+    await bindings.FILES.put(verbBuiltKey("sr"), "1");
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner, "sr");
+    models.queued.digest = [lessonWords(verb("vezati", "вязать"), verb("kuvati", "готовить"))];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+    models.reset();
+
+    await build();
+
+    expect(await states()).toEqual([
+      ["kuvati", "", "ready", null],
+      ["vezati", "", "ready", null],
+    ]);
+    const words = await wordsOf(learner, profileId);
+    expect(words.get("vezati")).toMatchObject({ form: "ja vežem", hasForms: true });
+    expect(words.get("kuvati")).toMatchObject({ hasForms: true });
+    expect(words.get("kuvati")).not.toHaveProperty("form");
+
+    const window = await learner.json<DictionaryWordForms>(
+      formsPath(profileId, words.get("vezati")!.id),
+    );
+    expect(window).toMatchObject({ verb: "vezati", pair: "svezati" });
+    const tenses = window.groups.flatMap((g) => g.tenses);
+    expect(tenses.map((t) => t.name)).toEqual([
+      "Prezent",
+      "Perfekat",
+      "Futur",
+      "Potencijal",
+      "Imperativ",
+    ]);
+    expect(tenses[0]!.forms[0]).toEqual({ person: "ja", form: "vežem", irregular: true });
+    expect(tenses[1]!.forms[0]).toEqual({ person: "ja", form: "vezao/vezala sam" });
+  });
+
+  it("refuses the forms of a word of another Learner", async () => {
+    await writeFiles(WINDOW_FILES);
+    const owner = await reusedLearner();
+    const profileId = await lessonWith(owner, verb("conducir", "водить"));
+    await build();
+    const { id } = (await wordsOf(owner, profileId)).get("conducir")!;
+
+    const stranger = await signUp();
+    for (const path of [formsPath(profileId, id), formsPath(await profileOf(stranger), id)]) {
+      const res = await stranger.call(path);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ message: VERB_FORMS_NOT_FOUND });
+    }
+    expect((await app.request(formsPath(profileId, id), {}, env)).status).toBe(401);
+    expect((await owner.call(formsPath(profileId, id))).status).toBe(200);
+  });
+
+  describe("the tenses that the rules of «Учебник» teach", () => {
+    const record = () => writeRuleTenses(env, jobStep);
+
+    // Rules that other tests left would be work too.
+    beforeEach(async () => {
+      await plainDb.prepare("UPDATE textbook_entry SET tenses = '[]'").run();
+      await writeFiles(WINDOW_FILES);
+    });
+
+    /** A Learner with the rule of `firstEdit` in «Учебник» and the verb «conducir». */
+    async function taught() {
+      const learner = await reusedLearner();
+      models.queued.textbookEdit = [firstEdit];
+      const profileId = await lessonWith(learner, verb("conducir", "водить"));
+      await build();
+      models.reset();
+      const wordId = (await wordsOf(learner, profileId)).get("conducir")!.id;
+      return { learner, profileId, wordId };
+    }
+
+    const passedIn = async (learner: Learner, profileId: string, wordId: string) =>
+      (await learner.json<DictionaryWordForms>(formsPath(profileId, wordId))).groups
+        .flatMap((g) => g.tenses)
+        .filter((t) => t.passed)
+        .map((t) => t.name);
+
+    it("records the tenses of a saved rule once, from a text with no example", async () => {
+      const { learner, profileId, wordId } = await taught();
+      const textbook = await textbookOf(learner, profileId);
+      expect(await passedIn(learner, profileId, wordId)).toEqual([]);
+      expect(await hasRulesWithoutTenses(env)).toBe(true);
+      models.queued.ruleTenses = [tensesOf(["Pretérito indefinido"])];
+
+      await record();
+
+      const { system, user } = models.requests[0]!;
+      expect(system).toContain("Ученик изучает язык: Испанский.");
+      expect(user).toContain("Времена: Presente, Pretérito perfecto, Pretérito indefinido, ");
+      expect(user).toContain("## Правило 1. Окончания\nУ глаголов на -ar окончание -é.");
+      expect(user).not.toContain(example.target);
+      expect(await passedIn(learner, profileId, wordId)).toEqual(["Pretérito indefinido"]);
+      expect(await textbookOf(learner, profileId)).toEqual(textbook);
+      await record();
+      expect(asked("ruleTenses")).toBe(1);
+    });
+
+    it("asks again about a rule with a new explanation, not about one with new examples", async () => {
+      const { learner, profileId } = await taught();
+      await record();
+      /** A later lesson that changes the rule. */
+      const lesson = async (update: object) => {
+        models.queued.textbookEdit = [edit({ updateEntries: [{ entry: "E1", ...update }] })];
+        await upload(learner, profileId, ["two.txt"]);
+        await work();
+      };
+
+      await lesson({ examples: [{ target: "Canté.", translation: "Я спел." }] });
+      expect(JSON.stringify(await textbookOf(learner, profileId))).toContain("Canté.");
+      expect(await hasRulesWithoutTenses(env)).toBe(false);
+
+      await lesson({ rule: ["Окончание -é говорит о прошлом."] });
+      expect(await hasRulesWithoutTenses(env)).toBe(true);
+    });
+
+    it("counts the rules of its own Profile only, and asks about no language with no tables", async () => {
+      const { learner, profileId, wordId } = await taught();
+      models.queued.ruleTenses = [tensesOf(["Pretérito indefinido"])];
+      await record();
+
+      const other = await signUp();
+      const otherProfile = await lessonWith(other, verb("conducir", "водить"));
+      const otherWord = (await wordsOf(other, otherProfile)).get("conducir")!.id;
+      expect(await passedIn(other, otherProfile, otherWord)).toEqual([]);
+      expect(await passedIn(learner, profileId, wordId)).toEqual(["Pretérito indefinido"]);
+
+      models.queued.textbookEdit = [firstEdit];
+      await upload(other, await profileOf(other, "pt"), ["one.txt"]);
+      await work();
+      expect(await hasRulesWithoutTenses(env)).toBe(false);
+    });
+
+    it("tries a rule with no answer a few times only", async () => {
+      await taught();
+      models.answers.ruleTenses = () => tensesOf();
+
+      for (let run = 0; run < 4; run += 1) await record();
+
+      expect(asked("ruleTenses")).toBe(3);
+      expect(await hasRulesWithoutTenses(env)).toBe(false);
+    });
+
+    describe("the examples of the passed tenses", () => {
+      const write = () => writeVerbExamples(env, jobStep);
+      const translation = "Я вожу медленно.";
+      /** The Tutor's answer: a sentence for each card, in the order of the question. */
+      const examplesOf = (...sentences: string[]) =>
+        JSON.stringify({
+          examples: sentences.map((sentence, i) => ({ number: i + 1, sentence, translation })),
+        });
+
+      /** A Learner with the verb «conducir» whose «Учебник» teaches these tenses. */
+      async function passedWith(...tenses: string[]) {
+        const found = await taught();
+        models.queued.ruleTenses = [tensesOf(tenses)];
+        await record();
+        models.reset();
+        return found;
+      }
+
+      /** The examples that the window shows, by the name of the tense. */
+      const shownIn = async (learner: Learner, profileId: string, wordId: string) =>
+        Object.fromEntries(
+          (await learner.json<DictionaryWordForms>(formsPath(profileId, wordId))).groups
+            .flatMap((g) => g.tenses)
+            .flatMap((t) => (t.example ? [[t.name, t.example]] : [])),
+        );
+      const present = { before: "Yo ", form: "conduzco", after: " despacio.", translation };
+
+      it("writes a checked example for a passed tense only, shared by all Learners", async () => {
+        const { learner, profileId, wordId } = await passedWith("Presente");
+        expect(await shownIn(learner, profileId, wordId)).toEqual({});
+        expect(await hasCardsWithoutExample(env)).toBe(true);
+        models.queued.verbExamples = [examplesOf("Yo conduzco despacio.")];
+
+        await write();
+
+        const [tutor, methodologist] = models.requests;
+        expect(tutor!.system).toContain("Ученик изучает язык: Испанский.");
+        expect(tutor!.user).toContain(
+          "## Карточка 1\nГлагол: conducir — водить\nВремя: Presente\nФормы: yo: conduzco, tú: ",
+        );
+        expect(tutor!.user).not.toContain("## Карточка 2");
+        expect(methodologist!.user).toContain(
+          `Предложение: Yo conduzco despacio.\nФорма: conduzco\nПеревод: ${translation}`,
+        );
+        expect(await shownIn(learner, profileId, wordId)).toEqual({ Presente: present });
+        expect(await hasCardsWithoutExample(env)).toBe(false);
+
+        // The tense is not passed for this Learner.
+        const other = await signUp();
+        const otherProfile = await lessonWith(other, verb("conducir", "водить"));
+        const otherWord = (await wordsOf(other, otherProfile)).get("conducir")!.id;
+        expect(await shownIn(other, otherProfile, otherWord)).toEqual({});
+      });
+
+      it.each([
+        ["a sentence without the form of the table", "Yo manejo despacio.", 0],
+        ["a sentence that the Methodologist refuses", "Yo conduzco despacio.", 3],
+      ])("shows no %s, and tries the card a few times only", async (_what, sentence, reviews) => {
+        const { learner, profileId, wordId } = await passedWith("Presente");
+        models.answers.verbExamples = () => examplesOf(sentence);
+        models.answers.reviewExamples = () =>
+          JSON.stringify({ checks: [{ number: 1, ok: false }] });
+
+        for (let run = 0; run < 4; run += 1) await write();
+
+        expect(asked("verbExamples")).toBe(3);
+        expect(asked("reviewExamples")).toBe(reviews);
+        expect(await hasCardsWithoutExample(env)).toBe(false);
+        expect(await shownIn(learner, profileId, wordId)).toEqual({});
+        expect(await passedIn(learner, profileId, wordId)).toEqual(["Presente"]);
+      });
+
+      it("writes the example of a newly passed tense and keeps the one it has", async () => {
+        const { learner, profileId, wordId } = await passedWith("Presente");
+        models.queued.verbExamples = [examplesOf("Yo conduzco despacio.")];
+        await write();
+        await plainDb
+          .prepare("UPDATE textbook_entry SET tenses = ? WHERE tenses != '[]'")
+          .bind(JSON.stringify(["present", "preterite"]))
+          .run();
+        models.reset();
+        // The made-up form of the files.
+        models.queued.verbExamples = [examplesOf("Ayer conduc-preterite-0 despacio.")];
+
+        await write();
+
+        expect(models.requests[0]!.user).toContain("Время: Pretérito indefinido");
+        expect(models.requests[0]!.user).not.toContain("Время: Presente");
+        expect(await shownIn(learner, profileId, wordId)).toEqual({
+          Presente: present,
+          "Pretérito indefinido": {
+            before: "Ayer ",
+            form: "conduc-preterite-0",
+            after: " despacio.",
+            translation,
+          },
+        });
+      });
+
+      it("keeps an example of a table built again while its form stays", async () => {
+        const { learner, profileId, wordId } = await passedWith("Presente");
+        models.queued.verbExamples = [examplesOf("Yo conduzco despacio.")];
+        await write();
+
+        await writeFiles(WINDOW_FILES, Date.now() + 1000);
+        await build();
+        expect(await shownIn(learner, profileId, wordId)).toEqual({ Presente: present });
+        expect(await hasCardsWithoutExample(env)).toBe(false);
+
+        await writeFiles({ conducir: [entry("guia", ["to drive"])] }, Date.now() + 2000);
+        await build();
+        expect(await shownIn(learner, profileId, wordId)).toEqual({});
+        models.queued.verbExamples = [examplesOf("Yo guia-present-0 despacio.")];
+        await write();
+        expect(await shownIn(learner, profileId, wordId)).toEqual({
+          Presente: { ...present, form: "guia-present-0" },
+        });
+      });
+    });
+  });
+
+  describe("an English verb", () => {
+    /** A set of forms of an English verb: «he/she/it», past, past participle and «-ing». */
+    const englishEntry = (forms: string, meanings: string[] = []): EnglishEntry => {
+      const [third, past, participle, ing] = forms.split(" ").map((form) => [form]);
+      return {
+        meanings,
+        source: "wiktionary",
+        forms: { third: third!, past: past!, participle: participle!, ing: ing! },
+      };
+    };
+    const ENGLISH_FILES = {
+      lie: [
+        englishEntry("lies lay lain lying", ["to recline"]),
+        englishEntry("lies lied lied lying", ["to tell untruths"]),
+      ],
+      swim: [englishEntry("swims swam swum swimming")],
+      walk: [englishEntry("walks walked walked walking")],
+      blimp: [],
+    };
+
+    beforeEach(async () => {
+      for (const [name, entries] of Object.entries(ENGLISH_FILES))
+        await bindings.FILES.put(
+          verbGroupKey("en", verbGroup(name)),
+          JSON.stringify({ [name]: entries }),
+        );
+      await bindings.FILES.put(verbBuiltKey("en"), "1");
+    });
+
+    /** A new English Profile whose lesson gave these words. */
+    async function englishWith(learner: Learner, ...words: object[]) {
+      const profileId = await profileOf(learner, "en");
+      models.queued.digest = [lessonWords(...words)];
+      await upload(learner, profileId, ["one.txt"]);
+      await work();
+      models.reset();
+      return profileId;
+    }
+
+    const windowOf = async (learner: Learner, profileId: string, word: string) =>
+      learner.json<DictionaryWordForms>(
+        formsPath(profileId, (await wordsOf(learner, profileId)).get(word)!.id),
+      );
+
+    it("has the set of forms of «lie» that fits its meaning", async () => {
+      await englishWith(await reusedLearner(), verb("lie", "лежать"), verb("blimp", "блимпить"));
+      models.queued.verbMeaning = [JSON.stringify({ entry: 1 })];
+
+      await build();
+
+      expect(await states()).toEqual([
+        ["blimp", "", "missing", "глагола нет в источниках"],
+        ["lie", "лежать", "ready", null],
+      ]);
+      expect(models.requests[0]!.system).toContain("Ученик изучает язык: Английский.");
+      expect(models.requests[0]!.user).toContain("Набор 2: to tell untruths");
+      const forms = JSON.parse((await tables())[1]!.forms!) as Record<string, string[]>;
+      expect(forms).toMatchObject({ past: ["lay"], participle: ["lain"] });
+    });
+
+    it("shows no «Спряжение» while no set of forms is picked for the meaning", async () => {
+      const learner = await reusedLearner();
+      const profileId = await englishWith(learner, verb("lie", "врать"));
+
+      await build();
+
+      expect((await wordsOf(learner, profileId)).get("lie")).not.toHaveProperty("hasForms");
+    });
+
+    it("shows its past forms in «Словарь» and one row of forms in its window", async () => {
+      const learner = await reusedLearner();
+      const profileId = await englishWith(learner, verb("swim", "плавать"), verb("walk", "гулять"));
+      // A form that was saved before the tables.
+      await plainDb.prepare("UPDATE dictionary_word SET form = word_key || 'x'").run();
+
+      await build();
+
+      const words = await wordsOf(learner, profileId);
+      expect(words.get("swim")).toMatchObject({
+        principalParts: [
+          { form: "swam", irregular: true },
+          { form: "swum", irregular: true },
+        ],
+        hasForms: true,
+      });
+      expect(words.get("walk")).toMatchObject({ hasForms: true });
+      expect(words.get("walk")).not.toHaveProperty("principalParts");
+      for (const word of words.values()) expect(word).not.toHaveProperty("form");
+      const window = await windowOf(learner, profileId, "swim");
+      expect(window).toEqual({
+        verb: "swim",
+        translation: "плавать",
+        groups: [],
+        row: [
+          { form: "swim", note: "основа" },
+          { form: "swims", note: "he, she, it" },
+          { form: "swam", irregular: true, note: "вчера" },
+          { form: "swum", irregular: true, note: "после have" },
+          { form: "swimming", irregular: true, note: "прямо сейчас" },
+        ],
+        cards: [
+          { name: "Present Simple" },
+          { name: "Past Simple" },
+          { name: "Present Continuous" },
+          { name: "Present Perfect" },
+          { name: "Future Simple" },
+          { name: "Past Continuous" },
+        ],
+        credits: [VERB_CREDITS.wiktionary],
+      });
+    });
+
+    it("shows a checked example on each card, passed or not, with the verb marked", async () => {
+      const learner = await reusedLearner();
+      const profileId = await englishWith(learner, verb("swim", "плавать"));
+      await build();
+      models.reset();
+      const sentences = [
+        "I swim daily.",
+        "I swam yesterday.",
+        "I am swimming now.",
+        "She has swum.",
+        "I will swim tomorrow.",
+        "I was swimming.",
+      ];
+      const translation = "Я плаваю.";
+      models.queued.verbExamples = [
+        JSON.stringify({
+          examples: sentences.map((sentence, i) => ({ number: i + 1, sentence, translation })),
+        }),
+      ];
+
+      await writeVerbExamples(env, jobStep);
+
+      const [tutor, methodologist] = models.requests;
+      expect(tutor!.system).toContain("Ученик изучает язык: Английский.");
+      expect(tutor!.user).toContain("Время: Present Perfect\nФормы: have swum, has swum");
+      expect(methodologist!.user).toContain("Предложение: She has swum.\nФорма: has swum");
+      const { cards } = await windowOf(learner, profileId, "swim");
+      expect(cards!.map((card) => card.example?.form)).toEqual([
+        "swim",
+        "swam",
+        "swimming",
+        "swum",
+        "swim",
+        "swimming",
+      ]);
+      expect(cards![3]!.example).toEqual({
+        before: "She has ",
+        form: "swum",
+        after: ".",
+        translation,
+      });
+      expect(await hasCardsWithoutExample(env)).toBe(false);
+    });
+
+    it("marks the cards of the tenses that «Учебник» teaches", async () => {
+      // Rules that other tests left would be work too.
+      await plainDb.prepare("UPDATE textbook_entry SET tenses = '[]'").run();
+      const learner = await reusedLearner();
+      models.queued.textbookEdit = [firstEdit];
+      const profileId = await englishWith(learner, verb("swim", "плавать"));
+      await build();
+      models.reset();
+      models.queued.ruleTenses = [tensesOf(["Past Simple"])];
+
+      await writeRuleTenses(env, jobStep);
+
+      expect(models.requests[0]!.system).toContain("Ученик изучает язык: Английский.");
+      expect(models.requests[0]!.user).toContain("Времена: Present Simple, Past Simple, ");
+      const { cards } = await windowOf(learner, profileId, "swim");
+      expect(cards!.filter((card) => card.passed).map((card) => card.name)).toEqual([
+        "Past Simple",
+      ]);
+    });
+  });
+
+  describe("a French verb", () => {
+    /** Writes the group file of «chanter», each form made of its row and number. */
+    async function writeChanter(fields: Partial<RowsEntry> = {}, builtAt = 1) {
+      const entry: RowsEntry = {
+        meanings: [],
+        source: "wiktionary",
+        forms: Object.fromEntries(
+          Object.entries(SIMPLE_ROWS.fr).map(([row, cells]) => [
+            row,
+            Array.from({ length: cells }, (_, i) => `chant-${row}-${i}`),
+          ]),
+        ),
+        aux: ["avoir"],
+        ...fields,
+      };
+      await bindings.FILES.put(
+        verbGroupKey("fr", verbGroup("chanter")),
+        JSON.stringify({ chanter: [entry] }),
+      );
+      await bindings.FILES.put(verbBuiltKey("fr"), String(builtAt));
+    }
+
+    it("has no button while the sources differ on a form, and the Team sees the cell", async () => {
+      await writeChanter({
+        differs: [{ row: "present", index: 4, forms: ["chantez", "chantès"] }],
+      });
+      const team = await signUp({ team: true });
+      const profileId = await profileOf(team, "fr");
+      models.queued.digest = [lessonWords(verb("chanter", "петь"))];
+      await upload(team, profileId, ["one.txt"]);
+      await work();
+      models.reset();
+
+      await build();
+
+      const missing = "источники расходятся: Présent (vous): «chantez» и «chantès»";
+      expect(await states()).toEqual([["chanter", "", "missing", missing]]);
+      expect((await wordsOf(team, profileId)).get("chanter")).not.toHaveProperty("hasForms");
+      const { items } = await team.json<TeamVerbList>("/team/verbs");
+      expect(items).toEqual([
+        { language: "fr", verb: "chanter", missing, triedAt: expect.any(String) },
+      ]);
+
+      // The files of a build with the correction, and the next start of the app.
+      await writeChanter({}, Date.now());
+      env.APP_STARTED_AT = String(Math.floor(Date.now() / 1000) + 60);
+      await build();
+
+      expect((await wordsOf(team, profileId)).get("chanter")).toMatchObject({ hasForms: true });
+      expect(await team.json<TeamVerbList>("/team/verbs")).toEqual({ items: [] });
+    });
+  });
+
+  describe("the window of a French or German verb", () => {
+    /** Writes the group file of a verb; each row is its forms by commas. */
+    async function writeForms(
+      language: "fr" | "de",
+      name: string,
+      rows: Record<string, string>,
+      aux: string,
+    ) {
+      const entry: RowsEntry = {
+        meanings: [],
+        source: "wiktionary",
+        forms: Object.fromEntries(
+          Object.entries(rows).map(([row, forms]) => [row, forms.split(",")]),
+        ),
+        aux: aux.split(","),
+      };
+      await bindings.FILES.put(
+        verbGroupKey(language, verbGroup(name)),
+        JSON.stringify({ [name]: [entry] }),
+      );
+      await bindings.FILES.put(verbBuiltKey(language), "1");
+    }
+
+    /** A new Profile of the language whose lesson gave these words. */
+    async function lessonIn(learner: Learner, language: string, ...words: object[]) {
+      const profileId = await profileOf(learner, language);
+      models.queued.digest = [lessonWords(...words)];
+      await upload(learner, profileId, ["one.txt"]);
+      await work();
+      models.reset();
+      return profileId;
+    }
+
+    const windowOf = async (learner: Learner, profileId: string, word: string) =>
+      learner.json<DictionaryWordForms>(
+        formsPath(profileId, (await wordsOf(learner, profileId)).get(word)!.id),
+      );
+
+    it("gives the «я» form, the head, the marked forms and the passed tense", async () => {
+      await writeForms(
+        "fr",
+        "lever",
+        {
+          gerund: "levant",
+          participle: "levé",
+          present: "lève,lèves,lève,levons,levez,lèvent",
+          imperfect: "levais,levais,levait,levions,leviez,levaient",
+          future: "lèverai,lèveras,lèvera,lèverons,lèverez,lèveront",
+          conditional: "lèverais,lèverais,lèverait,lèverions,lèveriez,lèveraient",
+          subjunctivePresent: "lève,lèves,lève,levions,leviez,lèvent",
+          imperative: "lève,levons,levez",
+        },
+        "avoir",
+      );
+      // A verb in «-oir», which has no regular model.
+      await writeForms(
+        "fr",
+        "revoir",
+        {
+          gerund: "revoyant",
+          participle: "revu",
+          present: "revois,revois,revoit,revoyons,revoyez,revoient",
+          imperfect: "revoyais,revoyais,revoyait,revoyions,revoyiez,revoyaient",
+          future: "reverrai,reverras,reverra,reverrons,reverrez,reverront",
+          conditional: "reverrais,reverrais,reverrait,reverrions,reverriez,reverraient",
+          subjunctivePresent: "revoie,revoies,revoie,revoyions,revoyiez,revoient",
+          imperative: "revois,revoyons,revoyez",
+        },
+        "avoir",
+      );
+      // Rules that other tests left would be work too.
+      await plainDb.prepare("UPDATE textbook_entry SET tenses = '[]'").run();
+      const learner = await reusedLearner();
+      models.queued.textbookEdit = [firstEdit];
+      const profileId = await lessonIn(
+        learner,
+        "fr",
+        verb("se lever", "вставать"),
+        verb("revoir", "видеть снова"),
+      );
+
+      await build();
+
+      const words = await wordsOf(learner, profileId);
+      expect(words.get("se lever")).toMatchObject({ form: "je me lève", hasForms: true });
+      expect(words.get("se lever")).not.toHaveProperty("regularForm");
+      expect(words.get("revoir")).toMatchObject({ form: "je revois" });
+      expect(words.get("revoir")).not.toHaveProperty("regularForm");
+
+      models.queued.ruleTenses = [tensesOf(["Présent"])];
+      await writeRuleTenses(env, jobStep);
+      const translation = "Я встаю рано.";
+      models.reset();
+      // One card for each of the two verbs.
+      models.queued.verbExamples = [
+        JSON.stringify({
+          examples: ["Je revois Paris.", "Je me lève tôt."].map((sentence, i) => ({
+            number: i + 1,
+            sentence,
+            translation,
+          })),
+        }),
+      ];
+      await writeVerbExamples(env, jobStep);
+
+      const window = await windowOf(learner, profileId, "se lever");
+      expect(window.head).toEqual([
+        { label: "Participes", form: { form: "se levant" } },
+        { form: { form: "levé" } },
+      ]);
+      expect(window.groups.map((g) => g.title)).toEqual([
+        "Настоящее и прошедшее",
+        "Будущее и условие",
+        "Желание и просьба",
+      ]);
+      const tenses = window.groups.flatMap((g) => g.tenses);
+      // The stem changes where the ending is mute; the regular model keeps «lev».
+      expect(tenses[0]).toMatchObject({ name: "Présent", passed: true });
+      expect(tenses[0]!.forms.map((f) => [f.form, f.irregular ?? false])).toEqual([
+        ["me lève", true],
+        ["te lèves", true],
+        ["se lève", true],
+        ["nous levons", false],
+        ["vous levez", false],
+        ["se lèvent", true],
+      ]);
+      expect(tenses.filter((t) => t.passed).map((t) => t.name)).toEqual(["Présent"]);
+      expect(tenses.filter((t) => t.example).map((t) => [t.name, t.example])).toEqual([
+        ["Présent", { before: "Je ", form: "me lève", after: " tôt.", translation }],
+      ]);
+
+      const [present] = (await windowOf(learner, profileId, "revoir")).groups[0]!.tenses;
+      expect(present!.forms.every((f) => f.irregular)).toBe(true);
+    });
+
+    it("has no button for a doubtful pronoun or helper verb, and tells the Team why", async () => {
+      await writeForms(
+        "de",
+        "setzen",
+        {
+          participle: "gesetzt",
+          present: "setze,setzt,setzt,setzen,setzt,setzen",
+          preterite: "setzte,setztest,setzte,setzten,setztet,setzten",
+          conditional: "setzte,setztest,setzte,setzten,setztet,setzten",
+          imperative: "setze,setzt",
+        },
+        "haben",
+      );
+      await writeForms(
+        "de",
+        "verschaffen",
+        {
+          participle: "verschafft",
+          present: "verschaffe,verschaffst,verschafft,verschaffen,verschafft,verschaffen",
+          preterite: "verschaffte,verschafftest,verschaffte,verschafften,verschafftet,verschafften",
+          conditional:
+            "verschaffte,verschafftest,verschaffte,verschafften,verschafftet,verschafften",
+          imperative: "verschaffe,verschafft",
+        },
+        "haben",
+      );
+      await writeForms(
+        "de",
+        "ziehen",
+        {
+          participle: "gezogen",
+          present: "ziehe,ziehst,zieht,ziehen,zieht,ziehen",
+          preterite: "zog,zogst,zog,zogen,zogt,zogen",
+          conditional: "zöge,zögest,zöge,zögen,zöget,zögen",
+          imperative: "zieh,zieht",
+        },
+        "haben,sein",
+      );
+      const team = await signUp({ team: true });
+      const profileId = await lessonIn(
+        team,
+        "de",
+        verb("sich setzen", "садиться"),
+        verb("sich verschaffen", "добывать себе"),
+        verb("ziehen", "тянуть"),
+      );
+
+      await build();
+
+      const words = await wordsOf(team, profileId);
+      expect(words.get("sich setzen")).toMatchObject({
+        form: "ich setze mich",
+        regularForm: true,
+        hasForms: true,
+      });
+      expect(words.get("sich verschaffen")).not.toHaveProperty("hasForms");
+      expect(words.get("sich verschaffen")).not.toHaveProperty("form");
+      expect((await windowOf(team, profileId, "sich setzen")).head).toEqual([
+        { label: "Partizip II", form: { form: "gesetzt" } },
+        { form: { form: "haben" } },
+      ]);
+      const { items } = await team.json<TeamVerbList>("/team/verbs");
+      expect(items).toEqual([
+        {
+          language: "de",
+          verb: "sich verschaffen",
+          missing: "приложение не уверено в формах с возвратным местоимением",
+          triedAt: expect.any(String),
+        },
+        {
+          language: "de",
+          verb: "ziehen",
+          missing: "приложение не уверено, «haben» или «sein» нужен в прошедшем времени",
+          triedAt: expect.any(String),
+        },
+      ]);
+    });
+  });
+
+  it.each([
+    ["it", "correre"],
+    ["pt", "correr"],
+    ["tr", "koşmak"],
+    ["ja", "走る"],
+    ["ko", "달리다"],
+    ["zh", "跑"],
+  ])("gives a verb of «%s» no table and no button", async (language, word) => {
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner, language);
+    models.queued.digest = [lessonWords(verb(word, "идти"))];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+    models.reset();
+
+    expect(await hasVerbsWithoutTable(env)).toBe(false);
+    await build();
+
+    expect(await states()).toEqual([]);
+    expect((await wordsOf(learner, profileId)).get(word)).not.toHaveProperty("hasForms");
+  });
+
+  it("gives the credits and licences of the sources once they are loaded", async () => {
+    const ask = () => app.request("/languages/es/verb-credits", {}, env);
+    expect((await ask()).status).toBe(404);
+    await bindings.FILES.put(verbLicenceKey("es"), "Verb forms: …");
+    expect(await (await ask()).json()).toEqual({ text: "Verb forms: …" });
+  });
+});
+
 describe("Команда", () => {
   it("closes the Team pages to a Learner without the role", async () => {
     const learner = await signUp();
@@ -6262,6 +7433,7 @@ describe("Команда", () => {
     expect((await learner.call("/team/checks")).status).toBe(403);
     expect((await learner.call("/team/costs")).status).toBe(403);
     expect((await learner.call("/team/standards")).status).toBe(403);
+    expect((await learner.call("/team/verbs")).status).toBe(403);
   });
 
   describe("Стандарты текста", () => {
@@ -6441,8 +7613,10 @@ describe("Главные фразы старых уроков", () => {
     await run;
   }
 
-  // Lessons that other tests left without a list are no work of these tests.
+  // Lessons that other tests left without a list, and rules without tenses, are no work of these
+  // tests.
   beforeEach(async () => {
+    await plainDb.prepare("UPDATE textbook_entry SET tenses = '[]'").run();
     await plainDb
       .prepare(
         "UPDATE material_digest SET digest = json_set(digest, '$.keyPhrases', json('[]')) WHERE json_type(digest, '$.keyPhrases') IS NULL",
@@ -6622,7 +7796,7 @@ describe("Главные фразы старых уроков", () => {
         .bind(`${materialId}-t`, profileId),
       plainDb
         .prepare(
-          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation) VALUES (?1, ?2, ?3, 'trazer', 'trazer', 'приносить')",
+          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation, part_of_speech) VALUES (?1, ?2, ?3, 'trazer', 'trazer', 'приносить', 'other')",
         )
         .bind(`${materialId}-w`, profileId, `${materialId}-t`),
       plainDb
@@ -6668,7 +7842,7 @@ describe("Главные фразы старых уроков", () => {
         .bind(`${materialId}-t`, profileId),
       plainDb
         .prepare(
-          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation, form) VALUES (?1, ?2, ?3, 'manta', 'manta', 'одеяло', '')",
+          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation, form, part_of_speech) VALUES (?1, ?2, ?3, 'manta', 'manta', 'одеяло', '', 'noun')",
         )
         .bind(`${materialId}-w`, profileId, `${materialId}-t`),
       plainDb
@@ -6702,7 +7876,7 @@ describe("Главные фразы старых уроков", () => {
         .bind(`${materialId}-t`, profileId),
       plainDb
         .prepare(
-          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation, form) VALUES (?1, ?2, ?3, 'manta', 'manta', 'одеяло', '')",
+          "INSERT INTO dictionary_word (id, profile_id, topic_id, word, word_key, translation, form, part_of_speech) VALUES (?1, ?2, ?3, 'manta', 'manta', 'одеяло', '', 'noun')",
         )
         .bind(`${materialId}-w`, profileId, `${materialId}-t`),
       plainDb
