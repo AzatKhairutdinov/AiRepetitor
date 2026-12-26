@@ -146,6 +146,7 @@ const speaking = {
   leaving: false,
   onStart: nothing,
   onRecorded: nothing,
+  onRetry: nothing,
   onNoMicrophone: nothing,
   onQuiet: nothing,
 };
@@ -312,6 +313,13 @@ describe("TaskView", () => {
     expect(check(out)).not.toContain('disabled=""');
   });
 
+  it("takes only typing for a reply that offers no recording", () => {
+    const out = view({ task: { ...reply, noRecording: true } });
+    expect(out).toContain('aria-label="Ваш ответ"');
+    expect(out).not.toContain("Говорить</button>");
+    expect(out).not.toContain("Сейчас не могу говорить");
+  });
+
   it("takes only typing for a reply while voice is off, and says why where it went off", () => {
     const off = "Микрофон не найден. Дальше будут задания с текстом.";
     for (const quiet of [
@@ -370,6 +378,44 @@ describe("TaskView", () => {
     expect(out).toContain("Ничего не слышно. Скажите ещё раз.");
     expect(out).toContain(">Говорить</button>");
     expect(out).not.toContain("Проверить");
+  });
+
+  const failed = "Не получилось распознать запись.";
+  it.each([reply, speak])(
+    "sends a failed recording again, with a field to type beside it: $kind",
+    (task) => {
+      const out = view({ task, speaking: { ...speaking, failed, typing: true } });
+      expect(out).toContain(failed);
+      expect(out).toContain(">Попробовать ещё раз</button>");
+      expect(out).not.toContain("Говорить</button>");
+      expect(out).toContain('aria-label="Ваш ответ"');
+      expect(check(out)).toContain('disabled=""');
+    },
+  );
+
+  it.each([reply, speak])("offers no new recording when none is left: $kind", (task) => {
+    const out = view({ task, speaking: { ...speaking, heard: "la manta", last: true } });
+    expect(text(out)).toContain("|la manta|");
+    expect(out).not.toContain("Сказать ещё раз");
+    expect(out).not.toContain("Говорить</button>");
+    expect(check(out)).not.toContain('disabled=""');
+  });
+
+  it("asks to type a translation when it heard nothing and no recording is left", () => {
+    const out = view({
+      task: speak,
+      speaking: { ...speaking, heard: "", last: true, typing: true },
+    });
+    expect(out).toContain("Ничего не слышно. Напишите ответ.");
+    expect(out).not.toContain("Говорить</button>");
+    expect(out).toContain('aria-label="Ваш ответ"');
+  });
+
+  it("asks to type a translation that offers no recording", () => {
+    const out = view({ task: { ...speak, noRecording: true } });
+    expect(out).toContain('aria-label="Ваш ответ"');
+    expect(out).not.toContain("Говорить</button>");
+    expect(out).not.toContain("Сейчас не могу говорить");
   });
 
   it("gives the reason and no voice control when voice is off", () => {

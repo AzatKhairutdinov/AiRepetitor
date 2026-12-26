@@ -197,10 +197,14 @@ export function Typed({
             speaking={{
               ...speaking,
               heard,
-              // A new recording takes the place of the typed text too.
+              // A new recording takes the place of the typed text too, and so does one sent again.
               onStart: () => {
                 setText("");
                 speaking.onStart();
+              },
+              onRetry: () => {
+                setText("");
+                speaking.onRetry();
               },
             }}
           />
@@ -247,9 +251,14 @@ export function Typed({
   );
 }
 
-export function Reply({ task, script, ...props }: TaskProps<ReplyTask> & { speaking: Speaking }) {
+export function Reply({
+  task,
+  script,
+  speaking,
+  ...props
+}: TaskProps<ReplyTask> & { speaking: Speaking }) {
   return (
-    <Typed {...props}>
+    <Typed {...props} speaking={task.noRecording ? undefined : speaking}>
       <Text variant="question" className="text-center wrap-break-word">
         {script(task.question)}
       </Text>

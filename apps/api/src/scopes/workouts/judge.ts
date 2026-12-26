@@ -11,9 +11,10 @@ import { tutorModel } from "../../shared/models/roles.ts";
 import { TRAINER_WRONG_MEANING } from "../../shared/reasons.ts";
 import { type Structured, structured } from "../../shared/structured.ts";
 import { SessionLimitReached, ask, fill } from "../digest/index.ts";
-import { sessionPays } from "../economy/index.ts";
+import { sessionPays, sessionPaysRecording } from "../economy/index.ts";
 import { currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
+import { hearingCall } from "./hear.ts";
 import { changedWords } from "./parts.ts";
 import type { BuiltTask } from "./tasks.ts";
 
@@ -23,6 +24,11 @@ const JUDGE_MAX_TOKENS = 2_000;
 const JUDGE_TIMEOUT_MS = 20 * 1000;
 /** More characters than a task with its right answers and the longest answer of a Learner take. */
 const REQUEST_ROOM = 3_000;
+/**
+ * More characters than the check of what was said takes: a sentence, a phrase and 30 seconds of
+ * speech. The voice money of a session is counted for a request of this size.
+ */
+const SPOKEN_REQUEST_ROOM = 1_000;
 
 const judged = structured("AnswerJudgement", z.object({ right: z.boolean() }));
 
@@ -52,6 +58,17 @@ async function instructions(env: Env, step: Judging, language: string): Promise<
   return fill(p.file(INSTRUCTIONS[step]), languageName(language as LanguageCode));
 }
 
+/** The judgement of one answer before it is made, for a request of this many characters more. */
+async function judgement(env: Env, step: Judging, language: string, room: number) {
+  const system = await instructions(env, step, language);
+  return {
+    step,
+    model: tutorModel(env).model,
+    inputTokens: system.length + room,
+    maxTokens: JUDGE_MAX_TOKENS,
+  };
+}
+
 /** Whether the limit of the session still pays for the judgement of one answer. */
 export async function sessionCanJudge(
   env: Env,
@@ -59,13 +76,18 @@ export async function sessionCanJudge(
   language: string,
   step: Judging = "judgeAnswer",
 ) {
-  const system = await instructions(env, step, language);
-  return sessionPays(env, workoutId, {
-    step,
-    model: tutorModel(env).model,
-    inputTokens: system.length + REQUEST_ROOM,
-    maxTokens: JUDGE_MAX_TOKENS,
-  });
+  return sessionPays(env, workoutId, await judgement(env, step, language, REQUEST_ROOM));
+}
+
+/** Whether the limit of the session still pays for one recording and the judgement of what it says. */
+export async function sessionCanHear(
+  env: Env,
+  workoutId: string,
+  language: string,
+  step: "judgeReply" | "judgeTranslation",
+) {
+  const check = await judgement(env, step, language, SPOKEN_REQUEST_ROOM);
+  return sessionPaysRecording(env, workoutId, hearingCall(env), check);
 }
 
 /** The words that must change in «Измени предложение», those of each right answer. */
