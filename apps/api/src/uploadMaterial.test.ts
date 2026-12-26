@@ -54,12 +54,14 @@ import {
   cleanSavedWords,
   convertOldVocabulary,
   hasUncleanedWords,
+  hasCardsWithoutExample,
   hasRulesWithoutTenses,
   hasVerbsWithoutTable,
   hasWordsWithoutPartOfSpeech,
   sortOldWords,
   writePartsOfSpeech,
   writeRuleTenses,
+  writeVerbExamples,
   writeVerbForms,
   writeVerbTables,
 } from "./scopes/textbook/index.ts";
@@ -96,6 +98,8 @@ type Role =
   | "partsOfSpeech"
   | "verbMeaning"
   | "ruleTenses"
+  | "verbExamples"
+  | "reviewExamples"
   | "collectWords"
   | "describeWords"
   | "reviewDescriptions";
@@ -116,6 +120,8 @@ const ROLE_BY_HEADING: Record<string, Role> = {
   "# Репетитор: части речи слов": "partsOfSpeech",
   "# Репетитор: набор форм глагола по значению": "verbMeaning",
   "# Репетитор: времена правил Учебника": "ruleTenses",
+  "# Репетитор: примеры спряжения": "verbExamples",
+  "# Методист: проверка примеров спряжения": "reviewExamples",
   "# Репетитор: слова урока": "collectWords",
 };
 
@@ -278,6 +284,9 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
   partsOfSpeech: (user) => partsOf(...[...user.matchAll(/^\d+\. /gm)].map(() => null)),
   verbMeaning: () => JSON.stringify({ entry: null }),
   ruleTenses: (user) => tensesOf(...[...user.matchAll(/^## Правило /gm)].map(() => [])),
+  verbExamples: () => JSON.stringify({ examples: [] }),
+  reviewExamples: (user) =>
+    JSON.stringify({ checks: numbered(user, "Пример").map((number) => ({ number, ok: true })) }),
   collectWords: () => movedWords(),
   describeWords: (user) =>
     JSON.stringify({
@@ -6549,6 +6558,126 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
 
       expect(asked("ruleTenses")).toBe(3);
       expect(await hasRulesWithoutTenses(env)).toBe(false);
+    });
+
+    describe("the examples of the passed tenses", () => {
+      const write = () => writeVerbExamples(env, jobStep);
+      const translation = "Я вожу медленно.";
+      /** The Tutor's answer: a sentence for each card, in the order of the question. */
+      const examplesOf = (...sentences: string[]) =>
+        JSON.stringify({
+          examples: sentences.map((sentence, i) => ({ number: i + 1, sentence, translation })),
+        });
+
+      /** A Learner with the verb «conducir» whose «Учебник» teaches these tenses. */
+      async function passedWith(...tenses: string[]) {
+        const found = await taught();
+        models.queued.ruleTenses = [tensesOf(tenses)];
+        await record();
+        models.reset();
+        return found;
+      }
+
+      /** The examples that the window shows, by the name of the tense. */
+      const shownIn = async (learner: Learner, profileId: string, wordId: string) =>
+        Object.fromEntries(
+          (await learner.json<DictionaryWordForms>(formsPath(profileId, wordId))).groups
+            .flatMap((g) => g.tenses)
+            .flatMap((t) => (t.example ? [[t.name, t.example]] : [])),
+        );
+      const present = { before: "Yo ", form: "conduzco", after: " despacio.", translation };
+
+      it("writes a checked example for a passed tense only, shared by all Learners", async () => {
+        const { learner, profileId, wordId } = await passedWith("Presente");
+        expect(await shownIn(learner, profileId, wordId)).toEqual({});
+        expect(await hasCardsWithoutExample(env)).toBe(true);
+        models.queued.verbExamples = [examplesOf("Yo conduzco despacio.")];
+
+        await write();
+
+        const [tutor, methodologist] = models.requests;
+        expect(tutor!.system).toContain("Ученик изучает язык: Испанский.");
+        expect(tutor!.user).toContain(
+          "## Карточка 1\nГлагол: conducir — водить\nВремя: Presente\nФормы: yo: conduzco, tú: ",
+        );
+        expect(tutor!.user).not.toContain("## Карточка 2");
+        expect(methodologist!.user).toContain(
+          `Предложение: Yo conduzco despacio.\nФорма: conduzco\nПеревод: ${translation}`,
+        );
+        expect(await shownIn(learner, profileId, wordId)).toEqual({ Presente: present });
+        expect(await hasCardsWithoutExample(env)).toBe(false);
+
+        // The tense is not passed for this Learner.
+        const other = await signUp();
+        const otherProfile = await lessonWith(other, verb("conducir", "водить"));
+        const otherWord = (await wordsOf(other, otherProfile)).get("conducir")!.id;
+        expect(await shownIn(other, otherProfile, otherWord)).toEqual({});
+      });
+
+      it.each([
+        ["a sentence without the form of the table", "Yo manejo despacio.", 0],
+        ["a sentence that the Methodologist refuses", "Yo conduzco despacio.", 3],
+      ])("shows no %s, and tries the card a few times only", async (_what, sentence, reviews) => {
+        const { learner, profileId, wordId } = await passedWith("Presente");
+        models.answers.verbExamples = () => examplesOf(sentence);
+        models.answers.reviewExamples = () =>
+          JSON.stringify({ checks: [{ number: 1, ok: false }] });
+
+        for (let run = 0; run < 4; run += 1) await write();
+
+        expect(asked("verbExamples")).toBe(3);
+        expect(asked("reviewExamples")).toBe(reviews);
+        expect(await hasCardsWithoutExample(env)).toBe(false);
+        expect(await shownIn(learner, profileId, wordId)).toEqual({});
+        expect(await passedIn(learner, profileId, wordId)).toEqual(["Presente"]);
+      });
+
+      it("writes the example of a newly passed tense and keeps the one it has", async () => {
+        const { learner, profileId, wordId } = await passedWith("Presente");
+        models.queued.verbExamples = [examplesOf("Yo conduzco despacio.")];
+        await write();
+        await plainDb
+          .prepare("UPDATE textbook_entry SET tenses = ? WHERE tenses != '[]'")
+          .bind(JSON.stringify(["present", "preterite"]))
+          .run();
+        models.reset();
+        // The made-up form of the files.
+        models.queued.verbExamples = [examplesOf("Ayer conduc-preterite-0 despacio.")];
+
+        await write();
+
+        expect(models.requests[0]!.user).toContain("Время: Pretérito indefinido");
+        expect(models.requests[0]!.user).not.toContain("Время: Presente");
+        expect(await shownIn(learner, profileId, wordId)).toEqual({
+          Presente: present,
+          "Pretérito indefinido": {
+            before: "Ayer ",
+            form: "conduc-preterite-0",
+            after: " despacio.",
+            translation,
+          },
+        });
+      });
+
+      it("keeps an example of a table built again while its form stays", async () => {
+        const { learner, profileId, wordId } = await passedWith("Presente");
+        models.queued.verbExamples = [examplesOf("Yo conduzco despacio.")];
+        await write();
+
+        await writeFiles(WINDOW_FILES, Date.now() + 1000);
+        await build();
+        expect(await shownIn(learner, profileId, wordId)).toEqual({ Presente: present });
+        expect(await hasCardsWithoutExample(env)).toBe(false);
+
+        await writeFiles({ conducir: [entry("guia", ["to drive"])] }, Date.now() + 2000);
+        await build();
+        expect(await shownIn(learner, profileId, wordId)).toEqual({});
+        models.queued.verbExamples = [examplesOf("Yo guia-present-0 despacio.")];
+        await write();
+        expect(await shownIn(learner, profileId, wordId)).toEqual({
+          Presente: { ...present, form: "guia-present-0" },
+        });
+      });
     });
   });
 

@@ -1,6 +1,6 @@
 // The window «Спряжение» of a verb of «Словарь»: its ready table by groups of tenses, with each form
 // that does not follow the regular model marked (ADR 0046, 0048), and each tense that «Учебник»
-// teaches (ADR 0049). It only reads what the jobs saved.
+// teaches (ADR 0049) with its checked example (ADR 0050). It only reads what the jobs saved.
 import { NO_FORM, type SourceEntry, VERB_CREDITS } from "@airepetitor/formats/verbs";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
@@ -12,7 +12,7 @@ import type {
 import { dictionaryWord, profile } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { titleKey } from "./dictionary.ts";
-import { readyTables } from "./readyTables.ts";
+import { type Examples, readyTables } from "./readyTables.ts";
 import { passedTenses } from "./ruleTenses.ts";
 import {
   TABLE_ROWS,
@@ -21,6 +21,7 @@ import {
   isIrregular,
   regularTable,
 } from "./spanishTable.ts";
+import { shownExample } from "./verbExamples.ts";
 
 /** The person of each form of a tense, with «usted» and «ustedes» beside another person. */
 type Person = Pick<VerbPersonForm, "person" | "note">;
@@ -82,13 +83,16 @@ function tense(
   table: VerbTable,
   regular: VerbTable | undefined,
   passed: ReadonlySet<TableRow>,
+  examples: Examples,
   [row, use]: [TableRow, string],
 ): VerbTense {
   const persons = row === "imperative" ? IMPERATIVE_PERSONS : PERSONS;
+  const example = passed.has(row) ? shownExample(table, row, examples[row]) : undefined;
   return {
     name: TABLE_ROWS[row].name,
     use,
     ...(passed.has(row) ? { passed: true } : {}),
+    ...(example ? { example } : {}),
     forms: shownForms(table, regular, row).map(({ i, shown }) => ({ ...persons[i]!, ...shown })),
   };
 }
@@ -120,7 +124,7 @@ export async function getDictionaryWordForms(
   const tables = await readyTables(env, word.language, [word.key]);
   const ready = tables(word.key, titleKey(word.translation));
   if (!ready) return null;
-  const { table, source } = ready;
+  const { table, source, examples } = ready;
   const regular = regularTable(word.key);
   const [gerund] = shownForms(table, regular, "gerund");
   const [participle] = shownForms(table, regular, "participle");
@@ -132,7 +136,7 @@ export async function getDictionaryWordForms(
     ...(participle ? { participle: participle.shown } : {}),
     groups: GROUPS.map(({ title, tenses }) => ({
       title,
-      tenses: tenses.map((row) => tense(table, regular, passed, row)),
+      tenses: tenses.map((row) => tense(table, regular, passed, examples, row)),
     })),
     credits: creditsOf(source),
   };

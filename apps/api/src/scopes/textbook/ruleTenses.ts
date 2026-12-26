@@ -173,12 +173,26 @@ export async function writeRuleTenses(env: Env, step: Pick<WorkflowStep, "do">):
     );
 }
 
-/** The tenses that the rules of the Profile's «Учебник» teach. */
-export async function passedTenses(env: Env, profileId: string): Promise<Set<TableRow>> {
+/** The tenses that the rules of each «Учебник» teach, by Profile: of all Profiles or of one. */
+export async function passedTensesByProfile(env: Env, profileId?: string) {
   const rows = await drizzle(env.DB)
-    .select({ tenses: textbookEntry.tenses })
+    .select({ profileId: textbookTopic.profileId, tenses: textbookEntry.tenses })
     .from(textbookEntry)
     .innerJoin(textbookTopic, eq(textbookTopic.id, textbookEntry.topicId))
-    .where(and(eq(textbookTopic.profileId, profileId), isNotNull(textbookEntry.tenses)));
-  return new Set(rows.flatMap((r) => JSON.parse(r.tenses!) as TableRow[]));
+    .where(
+      and(
+        profileId ? eq(textbookTopic.profileId, profileId) : undefined,
+        isNotNull(textbookEntry.tenses),
+      ),
+    );
+  const passed = new Map<string, Set<TableRow>>();
+  for (const r of rows) {
+    const tenses = JSON.parse(r.tenses!) as TableRow[];
+    passed.set(r.profileId, new Set([...(passed.get(r.profileId) ?? []), ...tenses]));
+  }
+  return passed;
 }
+
+/** The tenses that the rules of the Profile's «Учебник» teach. */
+export const passedTenses = async (env: Env, profileId: string) =>
+  (await passedTensesByProfile(env, profileId)).get(profileId) ?? new Set<TableRow>();

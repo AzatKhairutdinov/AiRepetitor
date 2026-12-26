@@ -2604,6 +2604,8 @@ components:
         - partsOfSpeech
         - verbMeaning
         - ruleTenses
+        - writeVerbExamples
+        - reviewVerbExamples
         - writeRuleTasks
         - reviewRuleTasks
         - writeSentences
@@ -3990,6 +3992,24 @@ components:
         text:
           type: string
           description: The credits of the sources, then the licence text, as plain text.
+    VerbExample:
+      type: object
+      required:
+        - before
+        - form
+        - after
+        - translation
+      properties:
+        before:
+          $ref: '#/components/schemas/TargetText'
+        form:
+          $ref: '#/components/schemas/TargetText'
+        after:
+          $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+          description: The sentence in Russian.
+      description: A checked sentence with a form of a tense, cut around the form so that the window marks it.
     VerbPersonForm:
       type: object
       required:
@@ -4032,6 +4052,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VerbPersonForm'
+        example:
+          allOf:
+            - $ref: '#/components/schemas/VerbExample'
+          description: Only on a passed tense that has a checked example.
       description: 'One card of the window: a tense and its forms.'
     VerbTenseGroup:
       type: object

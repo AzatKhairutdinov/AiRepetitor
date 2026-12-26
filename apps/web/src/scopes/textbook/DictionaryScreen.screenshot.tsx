@@ -382,6 +382,12 @@ const CONDUCIR: DictionaryWordForms = {
             "conduzco*, conduces, conduce, conducimos, conducís, conducen",
           ),
           passed: true,
+          example: {
+            before: "Yo ",
+            form: "conduzco",
+            after: " despacio.",
+            translation: "Я вожу медленно.",
+          },
         },
         card(
           "Pretérito indefinido",
@@ -422,7 +428,7 @@ const NOTHING_PASSED: DictionaryWordForms = {
   ...CONDUCIR,
   groups: CONDUCIR.groups.map((group) => ({
     ...group,
-    tenses: group.tenses.map((tense) => ({ ...tense, passed: false })),
+    tenses: group.tenses.map((tense) => ({ ...tense, passed: false, example: undefined })),
   })),
 };
 
@@ -455,6 +461,11 @@ it("opens on «Пройденные» with the tenses of «Учебник» only
   await expect.element(title("Pretérito imperfecto")).toBeVisible();
   await expect.element(title("Pretérito indefinido")).not.toBeInTheDocument();
   await expect.element(title("Настоящее и прошедшее")).not.toBeInTheDocument();
+  // «Pretérito imperfecto» has no checked example: its card has none.
+  await expect.element(page.getByText("Я вожу медленно.")).toBeVisible();
+  const marked = [...dialog().element().querySelectorAll("mark")];
+  expect(marked.map((mark) => mark.textContent)).toEqual(["conduzco"]);
+  expect(marked[0]!.parentElement!.textContent).toBe("Yo conduzco despacio.Я вожу медленно.");
   await allButton().click();
   await expect.element(allButton()).toHaveAttribute("aria-pressed", "true");
   await expect.element(title("Настоящее и прошедшее")).toBeVisible();

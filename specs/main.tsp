@@ -1374,6 +1374,20 @@ model VerbPersonForm extends VerbShownForm {
   note?: TargetText;
 }
 
+/** A checked sentence with a form of a tense, cut around the form so that the window marks it. */
+model VerbExample {
+  // Empty when the form starts the sentence.
+  before: TargetText;
+
+  // As the sentence writes it, e.g. with a capital letter.
+  form: TargetText;
+
+  after: TargetText;
+
+  /** The sentence in Russian. */
+  translation: string;
+}
+
 /** One card of the window: a tense and its forms. */
 model VerbTense {
   // «Pretérito perfecto».
@@ -1386,6 +1400,9 @@ model VerbTense {
   passed?: boolean;
 
   forms: VerbPersonForm[];
+
+  /** Only on a passed tense that has a checked example. */
+  example?: VerbExample;
 }
 
 model VerbTenseGroup {
@@ -1888,6 +1905,8 @@ union ModelStep {
   "partsOfSpeech",
   "verbMeaning",
   "ruleTenses",
+  "writeVerbExamples",
+  "reviewVerbExamples",
   "writeRuleTasks",
   "reviewRuleTasks",
   "writeSentences",

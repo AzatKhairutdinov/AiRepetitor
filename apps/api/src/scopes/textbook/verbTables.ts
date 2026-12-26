@@ -37,6 +37,7 @@ interface Use {
   word: string;
   translation: string;
   example: string | null;
+  profileId: string;
   /** One of the Materials that gave the word; it pays for a question to the Tutor. */
   materialId: string;
 }
@@ -50,13 +51,14 @@ interface Found {
 }
 
 /** The Spanish verbs of all «Словарь», or those of `verbs`. */
-const verbUses = (env: Env, verbs?: readonly string[]): Promise<Use[]> =>
+export const verbUses = (env: Env, verbs?: readonly string[]): Promise<Use[]> =>
   drizzle(env.DB)
     .select({
       verb: dictionaryWord.wordKey,
       word: dictionaryWord.word,
       translation: dictionaryWord.translation,
       example: dictionaryWord.example,
+      profileId: dictionaryWord.profileId,
       materialId: sql<string>`min(${dictionaryWordSource.materialId})`,
     })
     .from(dictionaryWord)
@@ -188,10 +190,14 @@ async function writeGroup(env: Env, group: number, verbs: readonly string[]): Pr
       ? await findTables(env, uses, spanishSets(verb, forms))
       : [{ meaning: "", missing: VERB_SOURCES_NOT_LOADED }];
     const ofVerb = and(eq(verbForm.language, LANGUAGE), eq(verbForm.verb, verb));
-    // The records that are not ready go, and with new files so do the old ready ones. A file that
-    // cannot be read takes no ready table away.
+    // The records that are not ready go, and with new files so do the old ready ones. A record that
+    // is written again stays, with its examples. A file that cannot be read takes no ready table
+    // away.
     const stale = forms
-      ? or(eq(verbForm.state, "missing"), lt(verbForm.triedAt, builtAt))
+      ? and(
+          or(eq(verbForm.state, "missing"), lt(verbForm.triedAt, builtAt)),
+          sql`${verbForm.meaning} not in ${listed(found.map((f) => f.meaning))}`,
+        )
       : eq(verbForm.state, "missing");
     const triedAt = new Date();
     await d.batch([

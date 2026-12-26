@@ -14,6 +14,7 @@ export { hasUnsortedWords, sortOldWords } from "./sortWords.ts";
 export { hasWordsWithoutForm, writeVerbForms } from "./verbForms.ts";
 export { hasWordsWithoutPartOfSpeech, writePartsOfSpeech } from "./partsOfSpeech.ts";
 export { hasRulesWithoutTenses, writeRuleTenses } from "./ruleTenses.ts";
+export { hasCardsWithoutExample, writeVerbExamples } from "./verbExamples.ts";
 export { hasVerbsWithoutTable, listVerbsWithoutTable, writeVerbTables } from "./verbTables.ts";
 export {
   type TextbookRule,

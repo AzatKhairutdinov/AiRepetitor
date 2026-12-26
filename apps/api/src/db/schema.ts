@@ -587,6 +587,13 @@ export const verbForm = sqliteTable(
     state: text("state", { enum: ["ready", "missing"] }).notNull(),
     /** Russian text for the Team: what a table that is not ready lacks. */
     missing: text("missing"),
+    /**
+     * One checked sentence with a form of a tense, with its translation, by tense; no key: none yet
+     * (textbook/verbExamples.ts, ADR 0050).
+     */
+    examples: text("examples", { mode: "json" }).$type<
+      Record<string, { sentence: string; translation: string }>
+    >(),
     /** When the job tried to prepare the table last. */
     triedAt: integer("tried_at", { mode: "timestamp_ms" }).notNull(),
   },
