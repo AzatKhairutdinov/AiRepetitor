@@ -404,7 +404,8 @@ const pictureTasks = (words: readonly Word[], wordId = "1") =>
       step: "recallWords",
       language: "es",
       number: 1,
-      random: seeded(seed),
+      // Seeds far apart: the first numbers of seeds 1, 2, 3 are all near zero.
+      random: seeded(seed * 7_919),
     }).filter((t) => t.task.kind === "picture"),
   );
 const picturesOf = (task: BuiltTask) => task.pictures!.map((p) => p.id);

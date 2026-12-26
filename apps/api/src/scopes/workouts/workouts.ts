@@ -808,8 +808,10 @@ async function speakStepTask(turn: Turn): Promise<BuiltTask | null> {
   const { d, session, seen, learned, spent } = turn;
   if (session.voiceOff) return null;
   const lesson = (await lessonOf(d, session))?.words;
-  const all = (await dictionaryWords(d, session.profileId)).filter((w) => !w.known);
-  const ordered = await inOrder(d, session, all, lesson, await keptForReplies(turn, all));
+  // A word marked «Знаю» gets no task, but it still says the same as another word.
+  const all = await dictionaryWords(d, session.profileId);
+  const words = all.filter((w) => !w.known);
+  const ordered = await inOrder(d, session, words, lesson, await keptForReplies(turn, words));
   const mix = { learned, spent, ...(lesson && { lesson }) };
   const [word] = inTurn(ordered, seen, mix);
   if (!word) return null;
