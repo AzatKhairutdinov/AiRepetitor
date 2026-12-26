@@ -93,7 +93,12 @@ describe("mergeSerbian", () => {
     word,
     pos: "verb",
     head_templates: [
-      { args: Object.fromEntries([["2", "pf"], ...partners.map((name, i) => [`impf${i + 1}`, name])]) },
+      {
+        args: Object.fromEntries([
+          ["2", "pf"],
+          ...partners.map((name, i) => [`impf${i + 1}`, name]),
+        ]),
+      },
     ],
   });
 
