@@ -252,6 +252,44 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
     }),
 };
 
+interface Sent {
+  role: string;
+  content: string;
+}
+
+/** The shape of an answer: its top-level fields, a list with the values its items may name. */
+interface Format {
+  schema: {
+    properties: Record<string, { items?: { properties?: Record<string, { enum?: string[] }> } }>;
+  };
+}
+
+/**
+ * The answer of a narrow fix: of `reply`, only the fields of `format` and, of a list, the items that
+ * the format names. A real model can answer nothing else in strict mode. Text that is no JSON stays.
+ */
+function narrowed(reply: string, { schema }: Format): string {
+  let answer: Record<string, unknown>;
+  try {
+    answer = JSON.parse(reply) as Record<string, unknown>;
+  } catch {
+    return reply;
+  }
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(schema.properties).map(([key, { items }]) => {
+        if (!items) return [key, answer[key]];
+        const named = Object.entries(items.properties ?? {});
+        const list = (answer[key] ?? []) as Record<string, string>[];
+        const kept = list.filter((item) =>
+          named.every(([field, { enum: values }]) => !values || values.includes(item[field]!)),
+        );
+        return [key, kept];
+      }),
+    ),
+  );
+}
+
 const models = {
   /** Replies used before the defaults, per role, in order. */
   queued: {} as Partial<Record<Role, Reply[]>>,
@@ -260,13 +298,16 @@ const models = {
   /** Every role answers DOWN while set. */
   down: false,
   calls: [] as Role[],
-  /** Every request, as the provider saw it. */
+  /**
+   * Every request, as the provider saw it. A request of the Responses API also has its `input` as
+   * `messages` and its effort as `reasoning_effort`, so a test reads both APIs alike.
+   */
   requests: [] as {
     role: Role;
     model: string;
     system: string;
     user: string;
-    body: { messages: { role: string; content: string }[] };
+    body: { messages: Sent[]; input?: unknown[] };
   }[],
   reset() {
     this.queued = {};
@@ -287,10 +328,24 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   const url = input instanceof Request ? input.url : String(input);
   if (url.startsWith(S3_ENDPOINT)) return fakeS3.handle(new Request(input, init));
   if (!url.startsWith(MODELS)) return realFetch(input, init);
-  const body = JSON.parse(String(init?.body)) as {
+  const sent = JSON.parse(String(init?.body)) as {
     model: string;
-    messages: { role: string; content: string }[];
+    messages: Sent[];
+    input: (Sent & { type?: string; text?: { format: Format } })[];
+    reasoning?: { effort: string };
   };
+  const responses = url.endsWith("/responses");
+  // A change of the answer shape is an item of the input, not a message.
+  const update = responses
+    ? sent.input.findLast((item) => item.type === "configuration_update")
+    : undefined;
+  const body = responses
+    ? {
+        ...sent,
+        messages: sent.input.filter((item) => item.type !== "configuration_update"),
+        reasoning_effort: sent.reasoning?.effort,
+      }
+    : sent;
   const system = body.messages.find((m) => m.role === "system")?.content ?? "";
   const user = body.messages.find((m) => m.role === "user")?.content ?? "";
   const heading = (content: string) => content.split("\n")[0]!.trim();
@@ -316,9 +371,16 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
     : (models.queued[role]?.shift() ?? (await (models.answers[role] ?? DEFAULTS[role])(user)));
   if (reply === "DOWN") return new Response("unavailable", { status: 400 });
   if (reply === "REFUSED") return new Response("busy", { status: 429 });
+  if (!responses)
+    return Response.json({
+      choices: [{ message: { content: reply } }],
+      usage: { prompt_tokens: 1000, completion_tokens: 500 },
+    });
+  const text = update ? narrowed(reply, update.text!.format) : reply;
   return Response.json({
-    choices: [{ message: { content: reply } }],
-    usage: { prompt_tokens: 1000, completion_tokens: 500 },
+    status: "completed",
+    output: [{ type: "message", content: [{ type: "output_text", text }] }],
+    usage: { input_tokens: 1000, output_tokens: 500 },
   });
 }
 
@@ -1782,7 +1844,7 @@ describe("Обработка", () => {
       reasoning_effort: "medium",
       prompt_cache_options: { mode: "implicit", ttl: "30m" },
       prompt_cache_key: materialId,
-      response_format: { type: "json_schema", json_schema: { name: "digest_answer" } },
+      text: { format: { type: "json_schema", name: "digest_answer" } },
     });
     // No model checks «Конспект» or the change of «Учебник»: nothing runs on Qwen.
     expect(models.requests.filter((r) => r.model.startsWith("Qwen/"))).toEqual([]);
@@ -1857,11 +1919,14 @@ describe("Обработка", () => {
     const request = models.requests.find((r) => r.role === "digestFix")!;
     const sent = request.user.split("Части Конспекта с ошибками:\n\n")[1]!;
     expect(JSON.parse(sent)).toEqual({ about });
-    // The fix call is the writing call with one more message.
+    // The fix call is the writing call with one more message and, before it, the narrow shape.
     const written = models.requests.find((r) => r.role === "digest")!.body;
+    const message = { role: "user", content: expect.stringContaining(about) };
+    const format = expect.objectContaining({ name: "digest_fix" });
     expect(request.body).toEqual({
       ...written,
-      messages: [...written.messages, { role: "user", content: expect.stringContaining(about) }],
+      input: [...written.input!, { type: "configuration_update", text: { format } }, message],
+      messages: [...written.messages, message],
     });
     const saved = (await learner.json(`/materials/${materialId}/digest`)) as Digest;
     expect(saved.about).toBe("Новое начало.");
@@ -4499,44 +4564,42 @@ describe("Словарь", () => {
   const table = home({ word: "mesa", translation: "стол", example: written });
 
   /** A lesson with a recording and a written file, with its words. */
-  async function recordedLesson() {
+  async function recordedLesson(draft = lessonWords(battery(heard), table)) {
     const learner = await reusedLearner();
     const profileId = await profileOf(learner);
-    models.queued.digest = [lessonWords(battery(heard), table)];
+    models.queued.digest = [draft];
     await upload(learner, profileId, ["lesson.mp3", "one.txt"], "");
     await work({}, { "lesson.mp3": `[00:12] ${heard}\n\n[00:15] ${written}`, "one.txt": written });
     return { learner, profileId };
   }
 
-  it("asks to fix the word list when an example stands only in a recording", async () => {
-    const fresh = "La batería está cargada.";
-    models.answers.digestFix = () => lessonWords(battery(fresh));
+  /** The words of the lesson above, saved with no example that only the recording has. */
+  const WITHOUT_HEARD = [
+    {
+      title: "Дом и быт",
+      words: [
+        { word: "batería", translation: "батарея" },
+        { word: "mesa", translation: "стол", example: written },
+      ],
+    },
+  ];
+
+  it("removes an example that only a recording has, with no model call", async () => {
     const { learner, profileId } = await recordedLesson();
+
+    expect(models.calls).not.toContain("digestFix");
+    expect(await topicsOf(learner, profileId)).toEqual(WITHOUT_HEARD);
+  });
+
+  it("removes such an example before a fix of another fault, which does not name it", async () => {
+    const { learner, profileId } = await recordedLesson(
+      digest("Данный материал о прошедшем времени.", { lessonWords: [battery(heard), table] }),
+    );
 
     const fixes = models.requests.filter((r) => r.role === "digestFix");
     expect(fixes).toHaveLength(1);
-    const [remarks, sent] = fixes[0]!.user.split("Части Конспекта с ошибками:\n\n");
-    expect(remarks).toContain(`пример слова «batería» есть только в записи урока: «${heard}»`);
-    expect(Object.keys(JSON.parse(sent!.split("\n\nВсе блоки")[0]!))).toEqual(["lessonWords"]);
-    expect((await topicsOf(learner, profileId))[0]!.words).toMatchObject([
-      { word: "batería", example: fresh },
-      { word: "mesa", example: written },
-    ]);
-  });
-
-  it("removes an example that only a recording has when the fixes leave it", async () => {
-    const { learner, profileId } = await recordedLesson();
-
-    expect(models.calls.filter((r) => r === "digestFix")).toHaveLength(2);
-    expect(await topicsOf(learner, profileId)).toEqual([
-      {
-        title: "Дом и быт",
-        words: [
-          { word: "batería", translation: "батарея" },
-          { word: "mesa", translation: "стол", example: written },
-        ],
-      },
-    ]);
+    expect(fixes[0]!.user.split("Части Конспекта с ошибками:")[1]).not.toContain("lessonWords");
+    expect(await topicsOf(learner, profileId)).toEqual(WITHOUT_HEARD);
   });
 
   it("fills the Textbook when a translation is a word the glossary avoids", async () => {

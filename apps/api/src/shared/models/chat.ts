@@ -1,7 +1,8 @@
-// One OpenAI-compatible Chat Completions client for every model. Only the common minimum:
+// One client for every model: OpenAI-compatible Chat Completions, with only the common minimum of
 // messages (with a picture, for a model that reads one), temperature, max_tokens, response_format
 // json_object or a strict json_schema. OpenAI's own API differs in a few fields: see
-// `ModelConfig.openai`.
+// `ModelConfig.openai`. The lesson model is called through the Responses API instead: see
+// `ModelConfig.responses`.
 
 export interface ModelConfig {
   baseUrl: string;
@@ -12,6 +13,18 @@ export interface ModelConfig {
    * when an account has no money left. Nothing is sent to it without a key.
    */
   openai?: boolean;
+  /**
+   * Call the model through the Responses API. That API can change the shape of the answer from one
+   * message on and keep the cached prompt before it (ADR 0047). Only for a model with `openai`.
+   */
+  responses?: boolean;
+}
+
+/** A JSON schema that an answer follows, by its name. */
+export interface AnswerFormat {
+  name: string;
+  strict: boolean;
+  schema: unknown;
 }
 
 export interface ChatMessage {
@@ -19,6 +32,8 @@ export interface ChatMessage {
   content: string;
   /** A picture sent beside the text, as a data URL. */
   image?: string;
+  /** The shape of the answer from this message on, in place of `ChatOptions.json`. */
+  format?: AnswerFormat;
 }
 
 /** The message as the Chat Completions API takes it: with a picture, its content is in parts. */
@@ -28,6 +43,17 @@ const wireMessage = ({ role, content, image }: ChatMessage) => ({
     ? [
         { type: "text", text: content },
         { type: "image_url", image_url: { url: image } },
+      ]
+    : content,
+});
+
+/** The message as the Responses API takes it. */
+const inputItem = ({ role, content, image }: ChatMessage) => ({
+  role,
+  content: image
+    ? [
+        { type: "input_text", text: content },
+        { type: "input_image", image_url: image },
       ]
     : content,
 });
@@ -82,7 +108,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface ChatOptions {
   /** `true`: any JSON object; a `json_schema` value: an answer in exactly that schema. */
-  json?: boolean | { name: string; strict: boolean; schema: unknown };
+  json?: boolean | AnswerFormat;
   temperature?: number;
   /** Room for the answer, reasoning included. */
   maxTokens?: number;
@@ -103,12 +129,24 @@ export interface ChatOptions {
   retryRefusalsOnly?: boolean;
 }
 
+const newestFormat = (messages: ChatMessage[]) => messages.findLast((m) => m.format)?.format;
+
 const responseFormat = (json: ChatOptions["json"]) =>
   !json
     ? {}
     : json === true
       ? { response_format: { type: "json_object" } }
       : { response_format: { type: "json_schema", json_schema: json } };
+
+/** The same as `responseFormat`, as the Responses API takes it. */
+const textFormat = (json: ChatOptions["json"]) =>
+  !json
+    ? {}
+    : {
+        text: {
+          format: json === true ? { type: "json_object" } : { type: "json_schema", ...json },
+        },
+      };
 
 const cacheFields = (cache: NonNullable<ChatOptions["promptCache"]>) =>
   cache === "explicit"
@@ -128,7 +166,99 @@ const answerFields = (config: ModelConfig, options: ChatOptions) =>
         ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
       };
 
+const completionsBody = (config: ModelConfig, messages: ChatMessage[], options: ChatOptions) => ({
+  model: config.model,
+  messages: messages.map(wireMessage),
+  ...answerFields(config, options),
+  ...responseFormat(newestFormat(messages) ?? options.json),
+});
+
+/**
+ * The request of the Responses API. With `updates`, the shape of a message is a
+ * `configuration_update` item before it, so the request keeps its first format and the cached
+ * prompt. Without, the newest shape is the format of the whole request.
+ */
+const responsesBody = (
+  config: ModelConfig,
+  messages: ChatMessage[],
+  options: ChatOptions,
+  updates: boolean,
+) => ({
+  model: config.model,
+  input: messages.flatMap((m) => [
+    ...(updates && m.format ? [{ type: "configuration_update", ...textFormat(m.format) }] : []),
+    inputItem(m),
+  ]),
+  ...textFormat(updates ? options.json : (newestFormat(messages) ?? options.json)),
+  ...(options.maxTokens ? { max_output_tokens: options.maxTokens } : {}),
+  ...(options.reasoningEffort ? { reasoning: { effort: options.reasoningEffort } } : {}),
+  ...(options.promptCache ? cacheFields(options.promptCache) : {}),
+  // The provider keeps no copy of the lesson.
+  store: false,
+});
+
 type Attempt = { result: ChatResult } | { error: string; retry: boolean; refused?: boolean };
+
+/** An answer of the provider; an empty one is tried again. */
+const answered = (result: ChatResult): Attempt =>
+  result.text.trim() ? { result } : { error: "empty answer", retry: true };
+
+interface Completion {
+  choices?: { message?: { content?: string | null; refusal?: string | null } }[];
+  usage?: {
+    prompt_tokens?: number;
+    prompt_tokens_details?: {
+      cached_tokens?: number | null;
+      cache_write_tokens?: number | null;
+    } | null;
+    completion_tokens?: number;
+    completion_tokens_details?: { reasoning_tokens?: number | null } | null;
+  };
+}
+
+function readCompletion(body: Completion): Attempt {
+  const message = body.choices?.[0]?.message;
+  return answered({
+    // OpenAI puts a refusal to answer in its own field. It is an answer, so it is not tried again.
+    text: message?.content || message?.refusal || "",
+    inputTokens: body.usage?.prompt_tokens ?? 0,
+    outputTokens: body.usage?.completion_tokens ?? 0,
+    reasoningTokens: body.usage?.completion_tokens_details?.reasoning_tokens ?? 0,
+    cachedTokens: body.usage?.prompt_tokens_details?.cached_tokens ?? 0,
+    cacheWriteTokens: body.usage?.prompt_tokens_details?.cache_write_tokens ?? 0,
+  });
+}
+
+interface ModelResponse {
+  status?: string;
+  error?: { message?: string } | null;
+  /** The message of the answer, after the items of the reasoning. */
+  output?: { type: string; content?: { text?: string; refusal?: string }[] }[];
+  usage?: {
+    input_tokens?: number;
+    input_tokens_details?: {
+      cached_tokens?: number | null;
+      cache_write_tokens?: number | null;
+    } | null;
+    output_tokens?: number;
+    output_tokens_details?: { reasoning_tokens?: number | null } | null;
+  } | null;
+}
+
+function readResponse(body: ModelResponse): Attempt {
+  if (body.status === "failed")
+    return { error: `the response failed: ${body.error?.message ?? ""}`, retry: true };
+  const parts = (body.output ?? []).flatMap((o) => (o.type === "message" ? (o.content ?? []) : []));
+  return answered({
+    // A refusal to answer is a part of its own. It is an answer too.
+    text: parts.map((p) => p.text ?? "").join("") || parts.map((p) => p.refusal ?? "").join(""),
+    inputTokens: body.usage?.input_tokens ?? 0,
+    outputTokens: body.usage?.output_tokens ?? 0,
+    reasoningTokens: body.usage?.output_tokens_details?.reasoning_tokens ?? 0,
+    cachedTokens: body.usage?.input_tokens_details?.cached_tokens ?? 0,
+    cacheWriteTokens: body.usage?.input_tokens_details?.cache_write_tokens ?? 0,
+  });
+}
 
 /** One call of the provider. The limit covers the wait for the answer and the reading of it. */
 async function attemptOnce(
@@ -137,21 +267,30 @@ async function attemptOnce(
   options: ChatOptions,
 ): Promise<Attempt> {
   const timeoutMs = options.timeoutMs ?? MODEL_CALL_TIMEOUT_MS;
-  try {
-    const res = await fetch(`${config.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+  const post = (path: string, body: unknown) =>
+    fetch(`${config.baseUrl.replace(/\/$/, "")}/${path}`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
         ...(config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {}),
       },
-      body: JSON.stringify({
-        model: config.model,
-        messages: messages.map(wireMessage),
-        ...answerFields(config, options),
-        ...responseFormat(options.json),
-      }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     });
+  try {
+    let res = config.responses
+      ? await post("responses", responsesBody(config, messages, options, true))
+      : await post("chat/completions", completionsBody(config, messages, options));
+    // A provider may refuse the change of the shape. The call must not fail for that (ADR 0047).
+    if (res.status === 400 && config.responses && newestFormat(messages)) {
+      const detail = await res.text().catch(() => "");
+      console.warn(
+        "The model refused a change of the answer shape; the call goes once more without it",
+        config.model,
+        detail.slice(0, 300),
+      );
+      res = await post("responses", responsesBody(config, messages, options, false));
+    }
     if (!res.ok) {
       // An error body that cannot be read does not change what the status says.
       const detail = await res.text().catch(() => "");
@@ -162,32 +301,9 @@ async function attemptOnce(
         refused: retryable(res.status),
       };
     }
-    const body = (await res.json()) as {
-      choices?: { message?: { content?: string | null; refusal?: string | null } }[];
-      usage?: {
-        prompt_tokens?: number;
-        prompt_tokens_details?: {
-          cached_tokens?: number | null;
-          cache_write_tokens?: number | null;
-        } | null;
-        completion_tokens?: number;
-        completion_tokens_details?: { reasoning_tokens?: number | null } | null;
-      };
-    };
-    const message = body.choices?.[0]?.message;
-    // OpenAI puts a refusal to answer in its own field. It is an answer, so it is not tried again.
-    const text = message?.content || message?.refusal || "";
-    if (!text.trim()) return { error: "empty answer", retry: true };
-    return {
-      result: {
-        text,
-        inputTokens: body.usage?.prompt_tokens ?? 0,
-        outputTokens: body.usage?.completion_tokens ?? 0,
-        reasoningTokens: body.usage?.completion_tokens_details?.reasoning_tokens ?? 0,
-        cachedTokens: body.usage?.prompt_tokens_details?.cached_tokens ?? 0,
-        cacheWriteTokens: body.usage?.prompt_tokens_details?.cache_write_tokens ?? 0,
-      },
-    };
+    return config.responses
+      ? readResponse((await res.json()) as ModelResponse)
+      : readCompletion((await res.json()) as Completion);
   } catch (error) {
     // A silent model, a stall while the answer is read and an unreadable answer are temporary.
     const timedOut = error instanceof Error && error.name === "TimeoutError";

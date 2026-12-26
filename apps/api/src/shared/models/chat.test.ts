@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type ModelConfig, chat } from "./chat.ts";
+import { type ChatMessage, type ModelConfig, chat } from "./chat.ts";
 
 const config: ModelConfig = { baseUrl: "https://model.test/v1/", model: "m1", apiKey: "k" };
 const messages = [{ role: "user" as const, content: "hi" }];
@@ -328,6 +328,166 @@ describe("a message with a picture", () => {
           ],
         },
       ],
+    });
+  });
+});
+
+describe("a model called through the Responses API", () => {
+  const lesson: ModelConfig = { ...config, openai: true, responses: true };
+  const format = (name: string) => ({ name, strict: true, schema: { type: "object" } });
+  const textOf = (name: string) => ({ format: { type: "json_schema", ...format(name) } });
+  const first: ChatMessage[] = [
+    { role: "system", content: "rules" },
+    { role: "user", content: "text" },
+  ];
+  const fix: ChatMessage[] = [...first, { role: "user", content: "fix", format: format("narrow") }];
+  const options = {
+    json: format("whole"),
+    maxTokens: 100,
+    reasoningEffort: "medium" as const,
+    promptCache: { key: "material-1" },
+  };
+  const request = (input: unknown[], name: string) => ({
+    model: "m1",
+    input,
+    text: textOf(name),
+    max_output_tokens: 100,
+    reasoning: { effort: "medium" },
+    prompt_cache_options: { mode: "implicit", ttl: "30m" },
+    prompt_cache_key: "material-1",
+    store: false,
+  });
+  const message = (...content: Record<string, string>[]) => ({ type: "message", content });
+  const response = (output: unknown[], more: Record<string, unknown> = {}) =>
+    new Response(JSON.stringify({ status: "completed", output, ...more }));
+  const said = () => Promise.resolve(response([message({ type: "output_text", text: "hello" })]));
+
+  /** Every request sent, with its URL; the answers are `steps`, the last one for the rest. */
+  const stubRequests = (...steps: (() => Promise<Response>)[]) => {
+    const sent: { url: string; body: unknown }[] = [];
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+      sent.push({ url, body: JSON.parse(String(init.body)) });
+      return steps[Math.min(sent.length, steps.length) - 1]!();
+    });
+    return sent;
+  };
+
+  it("sends the messages as input and the shape as the format of the text", async () => {
+    const sent = stubRequests(said);
+    await chat(lesson, first, options);
+    expect(sent).toEqual([
+      { url: "https://model.test/v1/responses", body: request(first, "whole") },
+    ]);
+  });
+
+  it("changes the shape for a follow-up with an item before it, and keeps the format", async () => {
+    const sent = stubRequests(said);
+    await chat(lesson, fix, options);
+    expect(sent[0]!.body).toEqual(
+      request(
+        [
+          ...first,
+          { type: "configuration_update", text: textOf("narrow") },
+          { role: "user", content: "fix" },
+        ],
+        "whole",
+      ),
+    );
+  });
+
+  it("after a refused change, sends once more with the new shape as the format", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const sent = stubRequests(
+      () => Promise.resolve(new Response("unknown item", { status: 400 })),
+      said,
+    );
+    await expect(chat(lesson, fix, options)).resolves.toMatchObject({ text: "hello" });
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.body).toEqual(request([...first, { role: "user", content: "fix" }], "narrow"));
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("refused a change of the answer shape"),
+      "m1",
+      "unknown item",
+    );
+    warn.mockRestore();
+  });
+
+  it("sends a refused request with no change once, as before", async () => {
+    const sent = stubRequests(() => Promise.resolve(new Response("bad", { status: 400 })));
+    await expect(chat(lesson, first, options)).rejects.toMatchObject({
+      message: "m1: HTTP 400: bad",
+      refused: false,
+    });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("reads the answer after the reasoning, with every kind of tokens", async () => {
+    stubRequests(() =>
+      Promise.resolve(
+        response([{ type: "reasoning" }, message({ type: "output_text", text: "hello" })], {
+          usage: {
+            input_tokens: 100,
+            input_tokens_details: { cached_tokens: 60, cache_write_tokens: 30 },
+            output_tokens: 9,
+            output_tokens_details: { reasoning_tokens: 4 },
+          },
+        }),
+      ),
+    );
+    await expect(chat(lesson, first)).resolves.toEqual({
+      text: "hello",
+      inputTokens: 100,
+      outputTokens: 9,
+      reasoningTokens: 4,
+      cachedTokens: 60,
+      cacheWriteTokens: 30,
+    });
+  });
+
+  it("takes a refusal to answer as text", async () => {
+    const sent = stubRequests(() =>
+      Promise.resolve(response([message({ type: "refusal", refusal: "No." })])),
+    );
+    await expect(chat(lesson, first)).resolves.toMatchObject({ text: "No." });
+    expect(sent).toHaveLength(1);
+  });
+
+  it.each<[string, () => Response]>([
+    ["a failed response", () => new Response(JSON.stringify({ status: "failed", output: [] }))],
+    ["an answer of reasoning only", () => response([{ type: "reasoning" }])],
+  ])("tries again after %s", async (_what, step) => {
+    stubFetch(() => Promise.resolve(step()));
+    const outcome = await run({}, lesson);
+    expect(calls).toBe(4);
+    expect(outcome).toMatchObject({ error: { refused: false } });
+  });
+
+  it("sends a picture as a part of the content", async () => {
+    const sent = stubRequests(said);
+    const image = "data:image/jpeg;base64,/9j/";
+    await chat(lesson, [{ role: "user", content: "What is it?", image }]);
+    expect(sent[0]!.body).toMatchObject({
+      input: [
+        {
+          role: "user",
+          content: [
+            { type: "input_text", text: "What is it?" },
+            { type: "input_image", image_url: image },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("is not the way to a model without it, which takes the new shape as its format", async () => {
+    const sent = stubRequests(() => Promise.resolve(answer()));
+    await chat(config, fix, { json: format("whole") });
+    expect(sent[0]).toMatchObject({
+      url: "https://model.test/v1/chat/completions",
+      body: {
+        messages: [...first, { role: "user", content: "fix" }],
+        response_format: { type: "json_schema", json_schema: format("narrow") },
+      },
     });
   });
 });

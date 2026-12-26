@@ -13,12 +13,15 @@ import { material, materialDigest } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import type { ChatMessage, ModelConfig } from "../../shared/models/chat.ts";
 import { lessonModel } from "../../shared/models/roles.ts";
+import { heardOnly } from "../../shared/heardOnly.ts";
 import type { Structured } from "../../shared/structured.ts";
 import { loadPlaybook, standardsFor } from "../playbook/index.ts";
-import { answerShape, wordRules } from "./answer.ts";
+import { answerShape, fixShape, wordRules } from "./answer.ts";
 import {
+  type DigestFix,
   asksForViews,
-  fixSections,
+  fixSection,
+  repairDraft,
   retellingOnly,
   trimViews,
   violationTexts,
@@ -50,17 +53,24 @@ export const TUTOR_MAX_TOKENS = 32_000;
 /** Tries after an answer outside the schema, each with what was wrong; then the step fails. */
 const SCHEMA_RETRIES = 2;
 
+/** A follow-up message that the model answers in a shape of its own, not in that of the first call. */
+export interface ShapedFollowUp<T> {
+  content: string;
+  shape: Structured<T>;
+}
+
 /**
  * Asks `model` for an answer in a contract shape, in strict schema mode. An empty, cut or wrong
  * answer is read as far as it goes; if it still does not fit, the model gets the schema errors and
  * tries again. `what` names the shape for the model, e.g. «Конспекта». `followUps` are the messages
  * that a later call adds after those of the writing call: more of the input, or a fix by Code Checks
- * (`fixMessage`).
+ * (`fixMessage`). A `ShapedFollowUp` changes the shape of the answer from its message on; only the
+ * Responses API keeps the cached first messages then (`ModelConfig.responses`).
  *
  * The lesson model, a model of OpenAI, reasons at medium and caches the prompt under the payer, so a
  * later call reads the first messages from the cache. The other models take neither setting.
  */
-export async function askStructured<T>(
+export async function askStructured<T, F = T>(
   env: Env,
   model: ModelConfig,
   payer: Payer,
@@ -69,15 +79,22 @@ export async function askStructured<T>(
   what: string,
   system: string,
   user: string,
-  ...followUps: (string | undefined)[]
-): Promise<T> {
+  ...followUps: (string | ShapedFollowUp<F> | undefined)[]
+): Promise<T | F> {
   const messages: ChatMessage[] = [
     { role: "system", content: system },
-    ...[user, ...followUps.filter((m) => m !== undefined)].map((content) => ({
-      role: "user" as const,
-      content,
-    })),
+    { role: "user", content: user },
   ];
+  let reader: Structured<T | F> = shape;
+  for (const followUp of followUps) {
+    if (followUp === undefined) continue;
+    if (typeof followUp === "string") messages.push({ role: "user", content: followUp });
+    else {
+      reader = followUp.shape;
+      const format = followUp.shape.responseFormat();
+      messages.push({ role: "user", content: followUp.content, format });
+    }
+  }
   for (let attempt = 0; ; attempt++) {
     const answer = await ask(env, model, payer, step, messages, {
       json: shape.responseFormat(),
@@ -85,7 +102,7 @@ export async function askStructured<T>(
       reasoningEffort: "medium",
       ...(typeof payer === "string" ? { promptCache: { key: payer } } : {}),
     });
-    const read = shape.read(answer);
+    const read = reader.read(answer);
     if (read.ok) return read.value;
     if (attempt >= SCHEMA_RETRIES)
       throw new Error(`Answer outside the ${what} schema: ${read.errors.join("; ")}`);
@@ -113,6 +130,13 @@ export function digestSystemPrompt(
   ].join("\n\n");
 }
 
+/** The writer of «Конспект»: the lesson model through the Responses API (ADR 0047). */
+const writer = (env: Env): ModelConfig => ({ ...lessonModel(env), responses: true });
+
+/** A whole draft with the small faults that code repairs (`repairDraft`). */
+const repaired = <D extends DigestDraft>(input: MaterialInput, draft: D): D =>
+  repairDraft(draft, input.playbook.checks, heardOnly(input.languageCode, input.sources));
+
 /**
  * Asks the lesson model for a Digest by `system`, the message of `digestSystemPrompt`. A Digest
  * without main phrases gets an empty list: a missing list marks a Digest written before the marker.
@@ -124,18 +148,16 @@ async function askDigest(
   step: ModelStep,
   system: string,
   user: string,
-  fix?: string,
 ): Promise<{ draft: DigestDraft; noLanguage: DigestAnswer["noLanguage"] }> {
   const { lessonWords, noLanguage, ...written } = await askStructured(
     env,
-    lessonModel(env),
+    writer(env),
     input.materialId,
     step,
     answerShape,
     "Конспекта",
     system,
     user,
-    fix,
   );
   const digest = asksForViews(input.playbook.checks) ? trimViews(written) : withoutViews(written);
   return { draft: { ...digest, keyPhrases: digest.keyPhrases ?? [], lessonWords }, noLanguage };
@@ -153,11 +175,12 @@ export async function writeDraft(env: Env, materialId: string): Promise<Material
       sourcesBlock(input.sources),
     );
     const sources = input.sources.map((s) => s.text);
+    const digest = repaired(input, draft);
     // A wrong flag must not remove a real lesson: code looks for the words of the draft too.
     return {
       type: "DRAFTED",
-      digest: draft,
-      noLanguage: noLanguage && acceptsNoLanguage(draft, sources),
+      digest,
+      noLanguage: noLanguage && acceptsNoLanguage(digest, sources),
     };
   } catch (error) {
     console.error("The lesson model could not write the digest", materialId, error);
@@ -179,7 +202,7 @@ export async function writeRetelling(env: Env, materialId: string): Promise<Mate
       [digestSystemPrompt(input), retellingRule(input.playbook, input.language)].join("\n\n"),
       sourcesBlock(input.sources),
     );
-    return { type: "DRAFTED", digest: draft };
+    return { type: "DRAFTED", digest: repaired(input, draft) };
   } catch (error) {
     console.error("The lesson model could not retell the material", materialId, error);
     return { type: "MODEL_FAILED" };
@@ -209,30 +232,39 @@ export function fixMessage(
     .join("\n\n");
 }
 
-/** A fix by Code Checks: the writer writes only the broken parts of the draft, the others stay. */
+/**
+ * A fix by Code Checks: the writer writes only the broken items of the draft, in a shape that holds
+ * no other; the rest stays. A draft that code can repair needs no call.
+ */
 export async function fixDraft(
   env: Env,
   materialId: string,
-  draft: DigestDraft,
+  written: DigestDraft,
 ): Promise<MaterialDigestEvent> {
   const input = await loadInput(env, materialId);
-  // The checks are pure: they find again what the flow sent here, now with the parts.
+  // A draft of a lesson that started before the release is not repaired yet.
+  const draft = repaired(input, written);
+  // The checks are pure: they find again what the flow sent here, now with the items.
   const violations = draftViolations(input, draft);
+  if (!violations.length) return { type: "DRAFTED", digest: draft };
+  const content = fixMessage(input, "digest-fix.md", violationTexts(violations), [
+    fixSection(draft, violations),
+  ]);
+  const shape = fixShape(violations);
   try {
-    const { draft: fix } = await askDigest(
+    const answer: DigestFix = await askStructured(
       env,
-      input,
+      writer(env),
+      materialId,
       "revise",
+      answerShape,
+      "Конспекта",
       digestSystemPrompt(input),
       sourcesBlock(input.sources),
-      fixMessage(
-        input,
-        "digest-fix.md",
-        violationTexts(violations),
-        fixSections(draft, violations),
-      ),
+      shape ? { content, shape } : content,
     );
-    return { type: "DRAFTED", digest: withFixedParts(draft, fix, violations) };
+    const fix = asksForViews(input.playbook.checks) ? trimViews(answer) : withoutViews(answer);
+    return { type: "DRAFTED", digest: repaired(input, withFixedParts(draft, fix, violations)) };
   } catch (error) {
     console.error("The lesson model could not fix the digest", materialId, error);
     return { type: "MODEL_FAILED" };

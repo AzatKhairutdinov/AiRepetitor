@@ -2,6 +2,8 @@
 
 > Since [0046](0046-the-app-keeps-no-mistakes.md) a Digest has no part «Частые ошибки». The rest of this record still holds.
 
+> Since [0047](0047-a-fix-answers-only-the-named-items.md) the answer of a fix has a narrow shape that holds only the named items, not the same schema. A part is one item: a branch of the map, a block, a word or a topic of words. A broken map no longer goes with the list of all blocks. Code repairs some faults with no fix.
+
 A failed Code Check made the Tutor write the whole Digest or the whole Textbook edit again. A fix could break a part that was right. Now the Tutor writes only the broken parts, and code takes only those. A revision by the Methodologist's report still writes the whole text.
 
 **The call.** A fix call is the first messages of the writing call and one more user message. That message holds a short instruction, the remarks and the broken parts. The answer has the same schema. The standards block «Правка чужого текста» stands in that message. «База» and the packs are already in the system message.

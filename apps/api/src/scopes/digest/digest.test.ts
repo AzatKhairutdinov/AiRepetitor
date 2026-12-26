@@ -1,5 +1,6 @@
-// The Code Checks of formulas (ADR 0041), what code drops at the fix limit, and what «a text quotes
-// a wrong phrase» means for a saved lesson (ADR 0046).
+// The Code Checks of formulas (ADR 0041), what code drops at the fix limit, what «a text quotes a
+// wrong phrase» means for a saved lesson (ADR 0046), and the narrow fix and the code repairs of a
+// draft (ADR 0047).
 import { describe, expect, it } from "vitest";
 import type {
   Digest,
@@ -7,17 +8,20 @@ import type {
   RuleView,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
+import { answerShape, fixShape } from "./answer.ts";
 import {
   type DigestViolation,
   brokenParts,
-  fixSections,
+  fixSection,
   heardOnlyExamples,
+  repairDraft,
   runCodeChecks,
   violationTexts,
   withFixedParts,
   withSimpleViews,
   withoutWrongParts,
 } from "./digest.ts";
+import { faultyDraft, narrowAnswer, soundDraft } from "./draft.testing.ts";
 import { builtFromParts } from "./formula.ts";
 import { sameSides, usedAsCorrect } from "./pairs.ts";
 
@@ -186,28 +190,42 @@ describe("the fix of a Digest", () => {
     words: [],
   };
 
-  it("names the part of each violation", () => {
-    const map = [...draft.map, { title: "Третье правило", blockId: "b3" }];
-    const violations = runCodeChecks({ ...draft, map }, checks);
-    expect(new Set(violations.map((v) => v.part))).toEqual(new Set(["map", "blocks.b2"]));
+  it("names the item of each violation", () => {
+    const map = [...draft.map, { title: "Данная ветка", blockId: "b3" }];
+    const words = [
+      {
+        word: "ayer",
+        translation: "вчера",
+        note: "так говорят только о дне перед этим днём",
+        group: { verb: false, topic: "Все слова о том когда это было" },
+      },
+    ];
+    const violations = runCodeChecks({ ...draft, map, words }, checks);
+    expect(new Set(violations.map((v) => v.part))).toEqual(
+      new Set(["map.b3", "blocks.b2", "words.ayer", "topics.Все слова о том когда это было"]),
+    );
+    expect(violationTexts(violations)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^Ветка карты «Данная ветка»\. Запретное слово «данная»/),
+        expect.stringContaining("Пояснение к слову «ayer»"),
+        expect.stringContaining("Название темы слов «Все слова о том когда это было»"),
+        expect.stringContaining("В блоке «Второе правило» формула"),
+      ]),
+    );
   });
 
   it("asks only for the broken parts, or for all when a violation has no one part", () => {
     expect(brokenParts(draft, inPart("blocks.b2"))).toEqual({ blocks: [draft.blocks[1]] });
     const { about, map, blocks, words } = draft;
-    expect(brokenParts(draft, inPart("map", undefined))).toEqual({ about, map, blocks, words });
+    expect(brokenParts(draft, inPart("map.b1", undefined))).toEqual({ about, map, blocks, words });
   });
 
-  it("gives the fix of a map the id and title of every block", () => {
-    const sent = (section: string) => JSON.parse(section.slice(section.indexOf("\n\n")));
-    const [broken, blocks] = fixSections(draft, inPart("map"));
-    expect(sent(broken!)).toEqual({ map: draft.map });
-    expect(sent(blocks!)).toEqual([
-      { id: "b1", title: "Первое правило" },
-      { id: "b2", title: "Второе правило" },
-    ]);
-    expect(fixSections(draft, inPart("blocks.b2"))).toHaveLength(1);
-    expect(fixSections(draft, inPart("map", undefined))).toHaveLength(1);
+  it("sends only the broken items to the Tutor", () => {
+    const section = fixSection(draft, inPart("map.b2", "topics.Дом"));
+    expect(JSON.parse(section.slice(section.indexOf("\n\n")))).toEqual({
+      map: [draft.map[1]],
+      topics: ["Дом"],
+    });
   });
 
   it("takes only the broken parts from the fix", () => {
@@ -215,10 +233,10 @@ describe("the fix of a Digest", () => {
       ...draft,
       blocks: [draft.blocks[0], fix.blocks[1]],
     });
-    expect(withFixedParts(draft, fix, inPart("about", "map"))).toEqual({
+    expect(withFixedParts(draft, fix, inPart("about", "map.b1"))).toEqual({
       ...draft,
       about: fix.about,
-      map: fix.map,
+      map: [fix.map[0], draft.map[1]],
     });
     expect(withFixedParts(draft, fix, inPart(undefined))).toEqual(fix);
   });
@@ -226,8 +244,26 @@ describe("the fix of a Digest", () => {
   it("keeps a broken part that the fix does not answer", () => {
     const silent = { ...fix, about: "", map: [], blocks: [] };
     const worded = { ...draft, words: [{ word: "ayer", translation: "вчера" }] };
-    const parts = inPart("about", "map", "blocks.b2", "words");
+    const parts = inPart("about", "map.b1", "blocks.b2", "words.ayer");
     expect(withFixedParts(worded, silent, parts)).toEqual(worded);
+  });
+
+  it("keeps a fixed word in its group and renames a broken topic", () => {
+    const word = (word: string, translation: string, topic: string) => ({
+      word,
+      translation,
+      group: { verb: false, topic },
+    });
+    const worded = { ...draft, words: [word("ayer", "-", "Дни"), word("hoy", "сегодня", "Дни")] };
+    const answer = {
+      words: [{ word: "ayer", translation: "вчера" }],
+      topics: [{ topic: "Дни", name: "Когда" }],
+    };
+    const parts = inPart("words.ayer", "topics.Дни");
+    expect(withFixedParts(worded, answer, parts)).toEqual({
+      ...draft,
+      words: [word("ayer", "вчера", "Когда"), word("hoy", "сегодня", "Когда")],
+    });
   });
 
   const lessonWord = (word: string, example: string) => ({ word, translation: "—", example });
@@ -240,14 +276,14 @@ describe("the fix of a Digest", () => {
   it("faults the lesson words whose example is heard only", () => {
     const heard = (phrase: string) => phrase === "Compro pan.";
     expect(heardOnlyExamples(lesson.lessonWords, heard)).toEqual([
-      { message: expect.stringContaining("«pan»"), part: "lessonWords" },
+      { message: expect.stringContaining("«pan»"), part: "lessonWords.pan" },
     ]);
     expect(heardOnlyExamples(lesson.lessonWords, () => false)).toEqual([]);
   });
 
   it("fixes the lesson words by their text, and only when they hold a violation", () => {
-    const parts = inPart("lessonWords");
-    expect(brokenParts(lesson, parts)).toEqual({ lessonWords: lesson.lessonWords });
+    const parts = inPart("lessonWords.pan");
+    expect(brokenParts(lesson, parts)).toEqual({ lessonWords: [lesson.lessonWords[1]] });
     expect(withFixedParts(lesson, answered, parts)).toEqual({
       ...lesson,
       lessonWords: [lesson.lessonWords[0], answered.lessonWords[0]],
@@ -256,5 +292,156 @@ describe("the fix of a Digest", () => {
     expect(withFixedParts(lesson, answered, inPart(undefined)).lessonWords).toEqual(
       lesson.lessonWords,
     );
+  });
+});
+
+describe("a Digest over the word limit", () => {
+  const long = (id: string, sentences: number) => ({
+    ...block(id, `Правило ${id}`, tableView(contraction)),
+    rules: Array<string>(sentences).fill("Так говорят о месте."),
+  });
+  const of = digest([long("b1", 1), long("b2", 30), long("b3", 20), long("b4", 1)]);
+  const lengthOf = (maxWords: number) =>
+    runCodeChecks(of, { ...checks, maxWords }).filter((v) => v.message.startsWith("Конспект"));
+  const total = Number(/\((\d+)\)/.exec(lengthOf(0)[0]!.message)![1]);
+
+  it("names its longest blocks, until they hold twice the extra words", () => {
+    const one = lengthOf(total - 40);
+    expect(one.map((v) => v.part)).toEqual(["blocks.b2"]);
+    expect(one[0]!.message).toContain("Сколько слов убрать самое меньшее: «Правило b2» — 40.");
+
+    const two = lengthOf(total - 80);
+    expect(two.map((v) => v.part)).toEqual(["blocks.b2", "blocks.b3"]);
+    // One message for all of them, so the length stays one fault.
+    expect(violationTexts(two)).toHaveLength(1);
+    const cuts = [...two[0]!.message.matchAll(/» — (\d+)/g)].map((m) => Number(m[1]));
+    expect(cuts).toHaveLength(2);
+    expect(cuts[0]! + cuts[1]!).toBeGreaterThanOrEqual(80);
+  });
+
+  it("faults the whole Digest when the blocks hold too little", () => {
+    expect(lengthOf(1)).toEqual([
+      { message: `Конспект длиннее 1 слов (${total}). Сократите: оставьте главное.` },
+    ]);
+  });
+});
+
+describe("the faults that code repairs", () => {
+  const repair = <D extends Digest>(of: D) =>
+    repairDraft(of, checks, (phrase) => phrase === "Compro pan.");
+  const sound = digest([first(tableView(contraction))]);
+
+  it("leaves a sound draft as it is", () => {
+    expect(repair(soundDraft)).toEqual(soundDraft);
+  });
+
+  it("removes a lesson word example that only the recording has", () => {
+    const lessonWords = [
+      { word: "ir", translation: "идти", example: "Voy al cine." },
+      { word: "pan", translation: "хлеб", example: "Compro pan." },
+    ];
+    expect(repair({ ...sound, lessonWords }).lessonWords).toEqual([
+      lessonWords[0],
+      { word: "pan", translation: "хлеб" },
+    ]);
+  });
+
+  it("removes a word note over the caption limit, and keeps a short one", () => {
+    const words = [
+      { word: "ayer", translation: "вчера", note: "о прошлом дне" },
+      { word: "hoy", translation: "сегодня", note: "так говорят только об этом самом дне" },
+    ];
+    expect(repair({ ...sound, words }).words).toEqual([
+      words[0],
+      { word: "hoy", translation: "сегодня" },
+    ]);
+  });
+
+  it("removes a branch to a missing block and adds one for a block not on the map", () => {
+    const two = digest([
+      first(tableView(contraction)),
+      second(tableView(formula("del", "de", "el"))),
+    ]);
+    const map = [two.map[0]!, { title: "Третье правило", blockId: "b3" }];
+    expect(repair({ ...two, map })).toEqual(two);
+  });
+
+  it.each([
+    ["a branch for each block", ["Первое правило", "Второе правило"]],
+    ["one branch for both", ["Первое правило"]],
+  ])("gives a repeated block id a new id and its own branch, with %s", (_, titles) => {
+    const view = tableView(contraction);
+    const blocks = [
+      block("b1", "Первое правило", view),
+      block("b1", "Второе правило", tableView(formula("del", "de", "el"))),
+    ];
+    const map = titles.map((title) => ({ title, blockId: "b1" }));
+    const repaired = repair({ ...sound, blocks, map });
+    expect(repaired.blocks.map((b) => b.id)).toEqual(["b1", "b1-2"]);
+    expect(repaired.map).toEqual([
+      { title: "Первое правило", blockId: "b1" },
+      { title: "Второе правило", blockId: "b1-2" },
+    ]);
+    expect(runCodeChecks(repaired, checks)).toEqual([]);
+  });
+
+  it("removes a formula of an earlier block when the view can still be drawn", () => {
+    const other = formula("del", "de", "el");
+    const table = digest([first(formulaView(contraction)), second(tableView(contraction))]);
+    expect(repair(table).blocks[1]!.view).toEqual({ kind: "table", table: tableView().table });
+    const two = digest([first(tableView(contraction)), second(formulaView(contraction, other))]);
+    expect(repair(two).blocks[1]!.view).toEqual(formulaView(other));
+    // A formula view with no other formula stays, for the fix.
+    const only = digest([first(tableView(contraction)), second(formulaView(contraction))]);
+    expect(repair(only)).toEqual(only);
+  });
+});
+
+describe("the narrow fix of a draft of real size", () => {
+  const violations = runCodeChecks(faultyDraft, checks);
+  const shape = fixShape(violations)!;
+  const reads = (answer: unknown) => shape.read(JSON.stringify(answer)).ok;
+
+  it("names each faulty item with its reason", () => {
+    expect(new Set(violations.map((v) => v.part))).toEqual(
+      new Set([
+        "map.b5",
+        "blocks.b3",
+        "words.la mesa",
+        "topics.Все вещи которые стоят в нашей спальне",
+      ]),
+    );
+    expect(runCodeChecks(soundDraft, checks)).toEqual([]);
+  });
+
+  it("holds no part that no check named", () => {
+    expect(reads(narrowAnswer)).toBe(true);
+    expect(reads({ ...narrowAnswer, about: "О доме." })).toBe(false);
+    expect(reads({ ...narrowAnswer, lessonWords: [] })).toBe(false);
+    expect(reads({ ...narrowAnswer, blocks: [soundDraft.blocks[0]] })).toBe(false);
+    expect(reads({ ...narrowAnswer, map: [soundDraft.map[0]] })).toBe(false);
+    expect(reads({ ...narrowAnswer, words: [{ word: "la silla", translation: "стул" }] })).toBe(
+      false,
+    );
+    expect(reads({ ...narrowAnswer, topics: [{ topic: "Дом и уборка", name: "Дом" }] })).toBe(
+      false,
+    );
+    expect(reads({ ...soundDraft, noLanguage: false })).toBe(false);
+  });
+
+  it("is the whole answer when a fault belongs to no one item", () => {
+    expect(fixShape([...violations, { message: "У блоков повторяется id." }])).toBeUndefined();
+  });
+
+  it("repairs every fault, and keeps each right item", () => {
+    const fixed = withFixedParts(faultyDraft, narrowAnswer, violations);
+    expect(fixed).toEqual(soundDraft);
+    expect(runCodeChecks(fixed, checks)).toEqual([]);
+  });
+
+  it("answers at most a fifth of what the whole answer holds", () => {
+    const whole = JSON.stringify({ ...soundDraft, noLanguage: false });
+    expect(answerShape.read(whole).ok).toBe(true);
+    expect(JSON.stringify(narrowAnswer).length * 5).toBeLessThanOrEqual(whole.length);
   });
 });

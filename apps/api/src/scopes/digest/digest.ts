@@ -1,7 +1,8 @@
 // The Digest of a Material («Карта материала»): its JSON Schema for the model, reading the
-// model's answer, the Code Checks (content/checks.yaml), what code drops or turns into a simple
-// table when a rule view stays wrong, the short lines of a retelling and the plain text the
-// Methodologist reads. The shape comes from the TypeSpec model `Digest`; nothing here restates it.
+// model's answer, the Code Checks (content/checks.yaml), what code repairs before them, which items
+// a fix writes again, what code drops or turns into a simple table when a rule view stays wrong, the
+// short lines of a retelling and the plain text the Methodologist reads. The shape comes from the
+// TypeSpec model `Digest`; nothing here restates it.
 import { pointPieces, pointStarts } from "@airepetitor/formats/phrases";
 import { PICTURE_PLACES } from "@airepetitor/formats/pictures";
 import { wordGroups } from "@airepetitor/formats/words";
@@ -206,10 +207,17 @@ const ungrouped = ({ word, translation, note }: DigestWord): DigestWord => ({
 });
 
 /**
- * The part of the writer's answer that holds a violation, which a fix writes again: `about`, the map,
- * the words, a block by its id or the lesson words.
+ * The item of the writer's answer that holds a violation, which a fix writes again: `about`, a
+ * branch of the map by its block, a block by its id, a word or a lesson word by its text, or a topic
+ * of words by its name.
  */
-type DigestPart = "about" | "map" | "words" | "lessonWords" | `blocks.${string}`;
+type DigestPart =
+  | "about"
+  | `map.${string}`
+  | `blocks.${string}`
+  | `words.${string}`
+  | `topics.${string}`
+  | `lessonWords.${string}`;
 
 /** A draft as a fix takes it: a Digest, from the writer with the lesson words. */
 type Draft = Digest & { lessonWords?: LessonWordAnswer[] };
@@ -217,7 +225,7 @@ type Draft = Digest & { lessonWords?: LessonWordAnswer[] };
 export interface DigestViolation {
   /** In Russian, for the Tutor to fix. */
   message: string;
-  /** None when no one part holds it, as with the length of the whole Digest. */
+  /** None when no one item holds it, as with a Digest too long for its blocks to make up. */
   part?: DigestPart;
 }
 
@@ -235,14 +243,22 @@ function viewViolations(digest: Digest, max: number): DigestViolation[] {
     ...digest.blocks.flatMap((block) =>
       inPart(`blocks.${block.id}`, [...viewFaults(block, max), ...ruleFaults(block)]),
     ),
-    ...inPart("words", [
-      ...digest.words
-        .filter((w) => w.note && tooLong(w.note, max))
-        .map((w) => `Пояснение к слову «${w.word}» длиннее ${max} слов. Сократите подпись.`),
-      ...wordTopics(digest.words)
-        .filter((topic) => tooLong(topic, max))
-        .map((topic) => `Название темы слов «${topic}» длиннее ${max} слов. Сократите подпись.`),
-    ]),
+    ...digest.words.flatMap((w) =>
+      inPart(
+        `words.${w.word}`,
+        w.note && tooLong(w.note, max)
+          ? [`Пояснение к слову «${w.word}» длиннее ${max} слов. Сократите подпись.`]
+          : [],
+      ),
+    ),
+    ...wordTopics(digest.words).flatMap((topic) =>
+      inPart(
+        `topics.${topic}`,
+        tooLong(topic, max)
+          ? [`Название темы слов «${topic}» длиннее ${max} слов. Сократите подпись.`]
+          : [],
+      ),
+    ),
   ];
 }
 
@@ -262,30 +278,65 @@ function repeatedFormulas(blocks: readonly DigestBlock[]) {
 }
 
 /**
- * The text fields of each part, in reading order. The main phrases and the marked parts repeat words
- * of other fields: they are not counted and not checked again. The words of one topic repeat its
- * heading, which counts once.
+ * The text fields of each item, in reading order, with the words that name the item in a message. The
+ * main phrases and the marked parts repeat words of other fields: they are not counted and not
+ * checked again. The words of one topic repeat its heading, which counts once.
  */
-function partTexts(digest: Digest): { part: DigestPart; texts: TextField[] }[] {
+function partTexts(digest: Digest): { part: DigestPart; place: string; texts: TextField[] }[] {
   const of = (part: Partial<Digest>) => digestShape.texts(part as Digest);
   return [
-    { part: "about", texts: of({ about: digest.about }) },
-    { part: "map", texts: of({ map: digest.map }) },
+    { part: "about", place: "«О чём материал»", texts: of({ about: digest.about }) },
+    ...digest.map.map((m) => ({
+      part: `map.${m.blockId}` as const,
+      place: `Ветка карты «${m.title}»`,
+      texts: of({ map: [m] }),
+    })),
     ...digest.blocks.map((b) => ({
       part: `blocks.${b.id}` as const,
+      place: `Блок «${b.title}»`,
       texts: of({ blocks: [{ ...b, examples: b.examples.map(unmarked) }] }),
     })),
-    {
-      part: "words",
-      texts: [
-        ...of({ words: digest.words.map(ungrouped) }),
-        ...wordTopics(digest.words).map((text) => ({ text, target: false })),
-      ],
-    },
+    ...digest.words.map((w) => ({
+      part: `words.${w.word}` as const,
+      place: `Слово «${w.word}»`,
+      texts: of({ words: [ungrouped(w)] }),
+    })),
+    ...wordTopics(digest.words).map((text) => ({
+      part: `topics.${text}` as const,
+      place: `Тема слов «${text}»`,
+      texts: [{ text, target: false }],
+    })),
   ];
 }
 
-/** Code Check violations, each with the part that holds it; empty when the Digest passes. */
+/**
+ * The violations of a Digest over the word limit: one for each of its longest blocks, until they hold
+ * twice the extra words. They share one message, which says the least that each of them loses, so the
+ * length counts as one fault. When the blocks hold too little, no one item is at fault.
+ */
+function lengthViolations(
+  blocks: readonly { block: DigestBlock; size: number }[],
+  total: number,
+  max: number,
+): DigestViolation[] {
+  const excess = total - max;
+  const longest: (typeof blocks)[number][] = [];
+  let held = 0;
+  for (const sized of blocks.toSorted((a, b) => b.size - a.size)) {
+    if (held >= 2 * excess) break;
+    longest.push(sized);
+    held += sized.size;
+  }
+  const over = `Конспект длиннее ${max} слов (${total}).`;
+  if (held <= excess) return [{ message: `${over} Сократите: оставьте главное.` }];
+  const cuts = longest.map(
+    ({ block, size }) => `«${block.title}» — ${Math.ceil((excess * size) / held)}`,
+  );
+  const message = `${over} Сократите эти блоки. Сколько слов убрать самое меньшее: ${cuts.join(", ")}.`;
+  return longest.map(({ block }) => ({ message, part: `blocks.${block.id}` }));
+}
+
+/** Code Check violations, each with the item that holds it; empty when the Digest passes. */
 export function runCodeChecks(digest: Digest, checks: CodeChecks): DigestViolation[] {
   const violations: DigestViolation[] = [];
 
@@ -296,28 +347,42 @@ export function runCodeChecks(digest: Digest, checks: CodeChecks): DigestViolati
     if (!blockIds.has(item.blockId))
       violations.push({
         message: `Ветка карты «${item.title}» ведёт к блоку ${item.blockId}, которого нет.`,
-        part: "map",
+        part: `map.${item.blockId}`,
       });
   for (const block of digest.blocks)
     if (!mapped.has(block.id))
-      violations.push({ message: `Блока «${block.title}» нет на карте материала.`, part: "map" });
+      violations.push({
+        message: `Блока «${block.title}» нет на карте материала.`,
+        part: `map.${block.id}`,
+      });
   if (blockIds.size !== digest.blocks.length)
     violations.push({ message: "У блоков повторяется id: у каждого блока свой id." });
 
   const texts = partTexts(digest);
   // (2) Length of the whole Digest. A branch of a fork repeats an example, which counts once.
-  const repeated = digest.blocks.flatMap(branchExamples).join(" ");
-  const total = texts
-    .flatMap((p) => p.texts)
-    .reduce((sum, t) => sum + words(t.text).length, -words(repeated).length);
-  if (total > checks.maxWords)
-    violations.push({
-      message: `Конспект длиннее ${checks.maxWords} слов (${total}). Сократите: оставьте главное.`,
-    });
+  const wordCount = (fields: readonly TextField[]) =>
+    fields.reduce((sum, t) => sum + words(t.text).length, 0);
+  const repeatedCount = (block: DigestBlock) => words(branchExamples(block).join(" ")).length;
+  const total =
+    wordCount(texts.flatMap((p) => p.texts)) -
+    digest.blocks.reduce((sum, b) => sum + repeatedCount(b), 0);
+  if (total > checks.maxWords) {
+    const sized = digest.blocks.map((block) => ({
+      block,
+      size:
+        wordCount(texts.find((p) => p.part === `blocks.${block.id}`)!.texts) - repeatedCount(block),
+    }));
+    violations.push(...lengthViolations(sized, total, checks.maxWords));
+  }
 
   // (3) Plain Russian, in Russian fields only.
-  for (const { part, texts: fields } of texts)
-    violations.push(...inPart(part, plainRussianViolations(fields, checks)));
+  for (const { part, place, texts: fields } of texts)
+    violations.push(
+      ...inPart(
+        part,
+        plainRussianViolations(fields, checks).map((message) => `${place}. ${message}`),
+      ),
+    );
   // (4) Rule views, when the instructions of the lesson ask for them.
   if (checks.maxCaptionWords !== undefined)
     violations.push(...viewViolations(digest, checks.maxCaptionWords));
@@ -341,9 +406,9 @@ export const heardOnlyExamples = (
   lessonWords: readonly LessonWordAnswer[],
   isHeardOnly: (phrase: string) => boolean,
 ): DigestViolation[] =>
-  inPart(
-    "lessonWords",
-    lessonWords.flatMap(({ word, example }) =>
+  lessonWords.flatMap(({ word, example }) =>
+    inPart(
+      `lessonWords.${word}`,
       example && isHeardOnly(example)
         ? [
             `В словах урока пример слова «${word}» есть только в записи урока: «${example}». Напишите своё новое короткое предложение или возьмите фразу из письменного файла.`,
@@ -352,73 +417,190 @@ export const heardOnlyExamples = (
     ),
   );
 
-/** The parts a fix writes again; `whole` when a violation has no one part. */
-function faultedParts(violations: readonly DigestViolation[]) {
+/** The items a fix writes again, each kind by its keys; `whole` when a violation has no one item. */
+export function faultedItems(violations: readonly DigestViolation[]) {
+  const of = (kind: string) => [
+    ...new Set(
+      violations.flatMap((v) =>
+        v.part?.startsWith(`${kind}.`) ? [v.part.slice(kind.length + 1)] : [],
+      ),
+    ),
+  ];
   return {
     whole: violations.some((v) => !v.part),
-    parts: new Set<string>(violations.flatMap((v) => v.part ?? [])),
+    about: violations.some((v) => v.part === "about"),
+    map: of("map"),
+    blocks: of("blocks"),
+    words: of("words"),
+    topics: of("topics"),
+    lessonWords: of("lessonWords"),
   };
 }
 
 /** A value as the fix message holds it. */
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 
-/** What the Tutor gets to fix: only the parts of the draft that hold a violation. */
-export function brokenParts(draft: Draft, violations: readonly DigestViolation[]): Partial<Draft> {
-  const { about, map, blocks, words, lessonWords } = draft;
-  const { whole, parts } = faultedParts(violations);
-  const lesson = parts.has("lessonWords") && { lessonWords };
-  if (whole) return { about, map, blocks, words, ...lesson };
-  const broken = blocks.filter((b) => parts.has(`blocks.${b.id}`));
+/** What the Tutor gets to fix: only the items of the draft that hold a violation. */
+export function brokenParts(
+  draft: Draft,
+  violations: readonly DigestViolation[],
+): Partial<Draft> & { topics?: string[] } {
+  const broken = faultedItems(violations);
+  const { about, map, blocks, words, lessonWords = [] } = draft;
+  const lesson = lessonWords.filter((w) => broken.lessonWords.includes(w.word));
+  const ofLesson = lesson.length > 0 && { lessonWords: lesson };
+  if (broken.whole) return { about, map, blocks, words, ...ofLesson };
+  const branches = map.filter((m) => broken.map.includes(m.blockId));
+  const faulted = blocks.filter((b) => broken.blocks.includes(b.id));
+  const worded = words.filter((w) => broken.words.includes(w.word));
   return {
-    ...(parts.has("about") && { about }),
-    ...(parts.has("map") && { map }),
-    ...(broken.length > 0 && { blocks: broken }),
-    ...(parts.has("words") && { words }),
-    ...lesson,
+    ...(broken.about && { about }),
+    ...(branches.length > 0 && { map: branches }),
+    ...(faulted.length > 0 && { blocks: faulted }),
+    ...(worded.length > 0 && { words: worded }),
+    ...(broken.topics.length > 0 && { topics: broken.topics }),
+    ...ofLesson,
   };
 }
 
+/** The section of a fix message that follows the remarks: the broken items of the draft. */
+export const fixSection = (draft: Draft, violations: readonly DigestViolation[]) =>
+  `Части Конспекта с ошибками:\n\n${json(brokenParts(draft, violations))}`;
+
 /**
- * The sections of a fix message that follow the remarks: the broken parts and, for a broken map, the
- * id and title of every block. The fix call does not hold the draft, so without them the Tutor
- * cannot name a block on the map.
+ * What a fix answers: the broken items only, or every list when the whole draft is at fault. A topic
+ * of words gets a new name.
  */
-export function fixSections(draft: Draft, violations: readonly DigestViolation[]): string[] {
-  const { whole, parts } = faultedParts(violations);
-  const sections = [`Части Конспекта с ошибками:\n\n${json(brokenParts(draft, violations))}`];
-  // A whole draft holds its blocks already.
-  if (whole || !parts.has("map")) return sections;
-  const blocks = draft.blocks.map(({ id, title }) => ({ id, title }));
-  return [...sections, `Все блоки Конспекта, только для карты:\n\n${json(blocks)}`];
+export type DigestFix = Partial<
+  Pick<Draft, "about" | "map" | "blocks" | "words" | "lessonWords">
+> & { topics?: { topic: string; name: string }[] };
+
+/**
+ * `items` with each one of `named` taken from `answers` by its key. One with no answer stays, and so
+ * does every other item.
+ */
+function replaced<T>(
+  items: readonly T[],
+  answers: readonly T[] = [],
+  key: (item: T) => string,
+  named: readonly string[],
+): T[] {
+  const left = [...answers];
+  return items.map((item) => {
+    if (!named.includes(key(item))) return item;
+    const at = left.findIndex((answer) => key(answer) === key(item));
+    return at < 0 ? item : left.splice(at, 1)[0]!;
+  });
 }
 
 /**
- * The draft with its broken parts taken from the fix, and every other part as it was. A block is
- * found by its id and a lesson word by its text; one the fix does not answer stays. The main phrases
- * stay those of the draft.
+ * The draft with its broken items taken from the fix, and every other item as it was, letter for
+ * letter. A fixed word stays in its group. The main phrases stay those of the draft.
  */
 export function withFixedParts<D extends Draft>(
   draft: D,
-  fix: D,
+  fix: DigestFix,
   violations: readonly DigestViolation[],
 ): D {
-  const { whole, parts } = faultedParts(violations);
-  const rewritten = new Map(
-    parts.has("lessonWords") ? fix.lessonWords?.map((w) => [w.word, w]) : [],
-  );
+  const broken = faultedItems(violations);
   const lesson = draft.lessonWords && {
-    lessonWords: draft.lessonWords.map((w) => rewritten.get(w.word) ?? w),
+    lessonWords: replaced(draft.lessonWords, fix.lessonWords, (w) => w.word, broken.lessonWords),
   };
-  if (whole) return { ...fix, keyPhrases: draft.keyPhrases, ...lesson };
-  const fixed = new Map(fix.blocks.map((b) => [b.id, b]));
+  if (broken.whole) {
+    const { about = draft.about, map = draft.map, blocks = draft.blocks } = fix;
+    return { ...draft, about, map, blocks, words: fix.words ?? draft.words, ...lesson };
+  }
+  const names = new Map(
+    fix.topics
+      ?.filter((t) => t.name && broken.topics.includes(t.topic))
+      .map((t) => [t.topic, t.name]),
+  );
+  const answered = replaced(draft.words, fix.words, (w) => w.word, broken.words);
+  const fixedWords = draft.words.map((word, i) => {
+    const { group } = word;
+    const name = group?.topic && names.get(group.topic);
+    const next = answered[i]!;
+    if (next === word && !name) return word;
+    return { ...next, ...(group && { group: { ...group, ...(name && { topic: name }) } }) };
+  });
   return {
     ...draft,
     ...lesson,
-    ...(parts.has("about") && fix.about !== "" && { about: fix.about }),
-    ...(parts.has("map") && fix.map.length > 0 && { map: fix.map }),
-    ...(parts.has("words") && fix.words.length > 0 && { words: fix.words }),
-    blocks: draft.blocks.map((b) => (parts.has(`blocks.${b.id}`) && fixed.get(b.id)) || b),
+    ...(broken.about && fix.about && { about: fix.about }),
+    map: replaced(draft.map, fix.map, (m) => m.blockId, broken.map),
+    blocks: replaced(draft.blocks, fix.blocks, (b) => b.id, broken.blocks),
+    words: fixedWords,
+  };
+}
+
+/**
+ * A later block with the id of an earlier one gets an id of its own, and a branch of the map that
+ * leads to it.
+ */
+function withOwnIds({ blocks, map }: Pick<Digest, "blocks" | "map">) {
+  const taken = new Set([...blocks.map((b) => b.id), ...map.map((m) => m.blockId)]);
+  const seen = new Set<string>();
+  const branches = [...map];
+  const renamed = blocks.map((block) => {
+    if (!seen.has(block.id)) {
+      seen.add(block.id);
+      return block;
+    }
+    let n = 2;
+    while (taken.has(`${block.id}-${n}`)) n++;
+    const id = `${block.id}-${n}`;
+    taken.add(id);
+    // With a branch for each block of the old id, the branch with this title is its own.
+    const own = branches.findLastIndex((m) => m.blockId === block.id && m.title === block.title);
+    if (own >= 0 && branches.filter((m) => m.blockId === block.id).length > 1)
+      branches[own] = { title: block.title, blockId: id };
+    else branches.push({ title: block.title, blockId: id });
+    return { ...block, id };
+  });
+  return { blocks: renamed, map: branches };
+}
+
+/**
+ * The draft without the small faults that code repairs with no model call (ADR 0047). It runs on
+ * every whole draft, before the Code Checks: after the writer and after a fix. `isHeardOnly` is that
+ * of `heardOnlyExamples`.
+ */
+export function repairDraft<D extends Draft>(
+  draft: D,
+  checks: CodeChecks,
+  isHeardOnly: (phrase: string) => boolean,
+): D {
+  // A block id stands for one block, and the map and the blocks match.
+  const { blocks, map } = withOwnIds(draft);
+  const ids = new Set(blocks.map((b) => b.id));
+  const branches = map.filter((m) => ids.has(m.blockId));
+  const mapped = new Set(branches.map((m) => m.blockId));
+  // A formula stands in one block; a view that needs it keeps it, for the fix.
+  const repeated = repeatedFormulas(blocks);
+  const max = checks.maxCaptionWords;
+  return {
+    ...draft,
+    map: [
+      ...branches,
+      ...blocks.filter((b) => !mapped.has(b.id)).map((b) => ({ title: b.title, blockId: b.id })),
+    ],
+    blocks: blocks.map((block, i) => {
+      if (!block.view || !repeated[i]!.size) return block;
+      const view = filtered(block.view, (f) => !repeated[i]!.has(f));
+      return drawnView(view) ? { ...block, view } : block;
+    }),
+    words: draft.words.map((word) => {
+      if (max === undefined || !word.note || !tooLong(word.note, max)) return word;
+      const { note: _, ...rest } = word;
+      return rest;
+    }),
+    ...(draft.lessonWords && {
+      lessonWords: draft.lessonWords.map((word) => {
+        if (!word.example || !isHeardOnly(word.example)) return word;
+        const { example: _, ...rest } = word;
+        return rest;
+      }),
+    }),
   };
 }
 
@@ -426,17 +608,19 @@ export function withFixedParts<D extends Draft>(
  * A lesson whose instructions ask for no views gets none, and no groups of words, whatever the
  * model answers.
  */
-export function withoutViews(digest: Digest): Digest {
+export function withoutViews<D extends Partial<Pick<Digest, "blocks" | "words">>>(digest: D): D {
   return {
     ...digest,
-    blocks: digest.blocks.map(({ id, title, rules, table, examples }) => ({
-      id,
-      title,
-      rules,
-      ...(table ? { table } : {}),
-      examples: examples.map(unmarked),
-    })),
-    words: digest.words.map(ungrouped),
+    ...(digest.blocks && {
+      blocks: digest.blocks.map(({ id, title, rules, table, examples }) => ({
+        id,
+        title,
+        rules,
+        ...(table ? { table } : {}),
+        examples: examples.map(unmarked),
+      })),
+    }),
+    ...(digest.words && { words: digest.words.map(ungrouped) }),
   };
 }
 
@@ -457,13 +641,15 @@ export function drawnView(view: RuleView): RuleView | undefined {
  * Each view that can be drawn keeps only the parts of its kind, and its rule then has no table of
  * its own. A wrong view stays as written, for the fix.
  */
-export function trimViews(digest: Digest): Digest {
+export function trimViews<D extends Partial<Pick<Digest, "blocks">>>(digest: D): D {
   return {
     ...digest,
-    blocks: digest.blocks.map((block) => {
-      const { view, table: _, ...rest } = block;
-      const drawn = view && drawnView(view);
-      return drawn ? { ...rest, view: drawn } : block;
+    ...(digest.blocks && {
+      blocks: digest.blocks.map((block) => {
+        const { view, table: _, ...rest } = block;
+        const drawn = view && drawnView(view);
+        return drawn ? { ...rest, view: drawn } : block;
+      }),
     }),
   };
 }
