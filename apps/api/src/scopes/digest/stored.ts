@@ -61,8 +61,11 @@ const lessonTexts = ({ blocks }: StoredDigest) =>
 const lessonPairs = (digest: StoredDigest) =>
   mistakesIn([...(digest.mistakes ?? []), ...digest.blocks.flatMap((b) => viewPairs(b.view))]);
 
-/** Where a sentence ends: after its mark, before the start of the next one. «т. е.» does not split. */
-const SENTENCE_END = /(?<=[.!?…][»”"]?)(?=\s+[\p{Lu}«¿¡])/u;
+/**
+ * Where a sentence ends: after its mark, before the start of the next one. The period of one Russian
+ * letter is that of a short form, so «т. е.» does not split, also before a quote.
+ */
+const SENTENCE_END = /(?<=[.!?…][»”"]?)(?<!(?<![\p{L}-])\p{sc=Cyrl}\.)(?=\s+[\p{Lu}«¿¡])/u;
 
 /**
  * A cut of texts: it drops each sentence that holds a wrong phrase of `pairs`, outside its right

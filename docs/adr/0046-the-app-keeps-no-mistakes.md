@@ -9,7 +9,7 @@ The owner does not want the app to save or show mistakes (decision of 2026-12-26
 - The list of mistakes is left out.
 - A view «Было → надо» becomes a simple table: the examples of the rule, then each right phrase of the pairs that no example has, with no translation.
 - A sentence of an explanation or of an exception that quotes a saved wrong phrase is left out. Capitals and accents count. A wrong phrase inside its right one does not count. A phrase that the examples or tables of the lesson use as correct does not count.
-- A sentence ends at `.`, `!`, `?` or `…` before a space and a capital letter, «, ¿ or ¡. So «т. е.» does not end it.
+- A sentence ends at `.`, `!`, `?` or `…` before a space and a capital letter, «, ¿ or ¡. The period of one Russian letter does not end it either, so «т. е.» stays whole.
 
 **A sheet** takes its wrong phrases from its own old view and from the saved Digests of the lessons of the Profile. When a change of «Учебник» saves a cleaned sheet, it saves the cut explanation too. A cleaned view or rule changes the hash of the sheet, so «Тренажёр» writes new exercises for it.
 
