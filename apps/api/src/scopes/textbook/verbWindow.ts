@@ -1,9 +1,8 @@
 // The window «Спряжение» of a verb of «Словарь»: its ready table, with each form that does not
 // follow the regular model marked (ADR 0046, 0048), and each tense that «Учебник» teaches (ADR 0049)
 // marked, with its checked example (ADR 0050). A Spanish verb has tables by person in groups of
-// tenses, an English one a row of forms and a card for each tense (ADR 0051). French, German,
-// Italian, Portuguese and Turkish take the first shape, Japanese and Korean the second (ADR 0052). It
-// only reads what the jobs saved.
+// tenses, an English one a row of forms and a card for each tense (ADR 0051). French and German take
+// the first shape (ADR 0052). It only reads what the jobs saved.
 import { NO_FORM, VERB_CREDITS } from "@airepetitor/formats/verbs";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
@@ -31,7 +30,6 @@ import {
   regularTable as regularPersonTable,
 } from "./personTable.ts";
 import { type Examples, readyTables } from "./readyTables.ts";
-import { ROW_RULES, type RowCode, type RowTable, regularRows } from "./rowTable.ts";
 import { passedTenses } from "./ruleTenses.ts";
 import {
   TABLE_ROWS,
@@ -171,7 +169,7 @@ function markedForm(form: string | null | undefined, regular: string | null | un
   return { form, ...(regular && regular !== form ? { irregular: true } : {}) };
 }
 
-/** The tables by person of a verb of another language than Spanish. */
+/** The tables by person of a French or German verb. */
 function personWindow(
   language: PersonCode,
   verb: string,
@@ -209,31 +207,6 @@ function personWindow(
   };
 }
 
-/** The row of forms of a Japanese or Korean verb and its cards. */
-function rowsWindow(
-  language: RowCode,
-  verb: string,
-  table: RowTable,
-  passed: ReadonlySet<string>,
-  examples: Examples,
-) {
-  const regular = regularRows(language, verb, table);
-  return {
-    groups: [],
-    row: Object.entries(ROW_RULES[language].row).flatMap(([row, note]) => {
-      const shown = markedForm(table[row]?.[0], regular[row]?.[0]);
-      return shown ? [{ ...shown, note }] : [];
-    }),
-    cards: Object.entries(ROW_RULES[language].cards).flatMap(([row, name]) => {
-      if (table[row]!.every((form) => form === NO_FORM)) return [];
-      const example = shownExample(language, table, row, examples[row]);
-      return [
-        { name, ...(passed.has(row) ? { passed: true } : {}), ...(example ? { example } : {}) },
-      ];
-    }),
-  };
-}
-
 /** What the window shows of a table, by the language. */
 function windowOf(
   language: VerbLanguageCode,
@@ -247,9 +220,6 @@ function windowOf(
       return spanishWindow(verb, table as VerbTable, passed, examples);
     case "en":
       return englishWindow(verb, table as EnglishTable, passed, examples);
-    case "ja":
-    case "ko":
-      return rowsWindow(language, verb, table as RowTable, passed, examples);
     default:
       return personWindow(language, verb, table as PersonTable, passed, examples);
   }

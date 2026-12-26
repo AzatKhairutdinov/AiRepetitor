@@ -19,7 +19,6 @@ import {
 } from "./englishTable.ts";
 import { wholeWord } from "../../shared/wholeWord.ts";
 import { PERSON_RULES, type PersonCode, personSets, plainVerb } from "./personTable.ts";
-import { ROW_RULES, type RowCode, rowSets } from "./rowTable.ts";
 import {
   TABLE_ROWS,
   type TableRow,
@@ -39,6 +38,8 @@ export interface VerbSet {
   table: Forms;
   /** The names of the forms that are not known; empty for a full table. */
   missing: string;
+  /** The forms that the two sources differ on, with both; none or empty when they agree. */
+  differs?: string;
 }
 
 interface VerbLanguage {
@@ -121,15 +122,6 @@ function germanForm(sentence: string, form: string): Match | null {
   return words.toSorted((a, b) => b.word.length - a.word.length)[0]!.match;
 }
 
-/** Japanese writes no spaces, so a form is a part of the text. */
-function japaneseForm(sentence: string, form: string, row: string): Match | null {
-  const index = sentence.indexOf(form);
-  // «ません» is also the start of «ませんでした», the card of the past.
-  if (index < 0 || (row === "negative" && sentence.startsWith("でした", index + form.length)))
-    return null;
-  return { index, 0: form };
-}
-
 /** A language with a table by person, as Spanish. */
 const byPerson = (language: PersonCode): VerbLanguage => {
   const { tenses, persons, imperative } = PERSON_RULES[language];
@@ -150,32 +142,15 @@ const byPerson = (language: PersonCode): VerbLanguage => {
   };
 };
 
-/** A language with a row of forms and example cards, as English. */
-const byRow = (language: RowCode): VerbLanguage => ({
-  sourceWord: (verb) => verb,
-  sets: (verb, group) => rowSets(language, verb, group as RowsGroup),
-  cards: ROW_RULES[language].cards,
-  exampleOnEachCard: true,
-  formsText: (table, row) => table[row]!.filter(exists).join(", "),
-  markFrom: () => 0,
-  find: language === "ja" ? japaneseForm : wholeWord,
-  inDictionary: () => ({}),
-});
-
 /**
- * The languages with prepared sources of verb forms. Serbian is its own task and Chinese verbs do
- * not change (ADR 0052).
+ * The languages with prepared sources of verb forms. Italian, Portuguese, Turkish, Japanese, Korean
+ * and Chinese have no window, and Serbian is its own task (ADR 0052).
  */
 export const VERB_LANGUAGES = {
   es: spanish,
   en: english,
   fr: byPerson("fr"),
   de: byPerson("de"),
-  it: byPerson("it"),
-  pt: byPerson("pt"),
-  tr: byPerson("tr"),
-  ja: byRow("ja"),
-  ko: byRow("ko"),
 };
 
 export type VerbLanguageCode = keyof typeof VERB_LANGUAGES;

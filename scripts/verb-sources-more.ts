@@ -1,8 +1,6 @@
-// How the build command reads the sources of the verb forms of French, German, Italian, Portuguese,
-// Turkish, Japanese and Korean (ADR 0046, 0052). Code only reads forms: no rule here and no model
-// writes one.
+// How the build command reads the sources of the verb forms of French and German (ADR 0046, 0052).
+// Code only reads forms: no rule here and no model writes one.
 import { type Cell, NO_FORM, type RowsEntry, SIMPLE_ROWS } from "../libs/formats/src/verbs.ts";
-import { turkishForms } from "../libs/formats/src/turkishVerbs.ts";
 import type { WiktionaryLine } from "./verb-sources.ts";
 
 export type PersonLanguage = keyof typeof SIMPLE_ROWS;
@@ -33,30 +31,25 @@ const emptyRows = (language: PersonLanguage) =>
     ]),
   );
 
+/** An entry as Wiktionary gives it: with every form of each cell, by «row index». */
+export type ReadEntry = RowsEntry & { variants?: Record<string, string[]> };
+
 /** Adds an entry. An entry with the same forms as a known one adds only its meanings. */
-function addEntry(all: Map<string, RowsEntry[]>, verb: string, entry: RowsEntry): void {
+function addEntry(all: Map<string, ReadEntry[]>, verb: string, entry: ReadEntry): void {
   const entries = all.get(verb) ?? [];
   all.set(verb, entries);
   const key = JSON.stringify([entry.forms, entry.aux]);
   const same = entries.find((e) => JSON.stringify([e.forms, e.aux]) === key);
-  if (same)
-    same.meanings = [...new Set([...same.meanings, ...entry.meanings])].slice(0, MEANINGS_MOST);
-  else entries.push(entry);
+  if (!same) {
+    entries.push(entry);
+    return;
+  }
+  same.meanings = [...new Set([...same.meanings, ...entry.meanings])].slice(0, MEANINGS_MOST);
+  for (const [cell, forms] of Object.entries(entry.variants ?? {}))
+    same.variants![cell] = [...new Set([...(same.variants![cell] ?? []), ...forms])];
 }
 
 // --- Wiktionary: tables by person ----------------------------------------------------------------
-
-/** The accents that Italian writes: on the last letter, and on these words of one syllable. */
-const ITALIAN_KEPT = new Set("è dà dì può già giù più ciò là lì né sé sì".split(" "));
-
-/** Wiktionary marks the stress of an Italian word, which people do not write. */
-export const italianSpelling = (form: string) =>
-  form.replace(/\p{L}+/gu, (word) => {
-    const vowels = word.match(/[aeiouàèéìíòóùú]+/g)?.length ?? 0;
-    const last = vowels < 2 && !ITALIAN_KEPT.has(word) ? "" : word.slice(-1);
-    const rest = word.slice(0, word.length - last.length);
-    return rest.normalize("NFD").replace(/[̀́]/g, "").normalize("NFC") + last;
-  });
 
 type Place = [row: string, index: number];
 
@@ -75,10 +68,8 @@ function personOf(tags: ReadonlySet<string>): number | undefined {
 function imperativeAt(language: PersonLanguage, tags: ReadonlySet<string>): number | undefined {
   const at = personOf(tags);
   if (at === undefined || tags.has("negative")) return undefined;
-  if (language === "fr") return { 1: 0, 3: 1, 4: 2 }[at];
-  if (language === "de") return { 1: 0, 4: 1 }[at];
-  // tu, Lei, noi, voi, Loro, and as in Portuguese.
-  return { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4 }[at];
+  // fr: tu, nous, vous. de: du, ihr.
+  return language === "fr" ? { 1: 0, 3: 1, 4: 2 }[at] : { 1: 0, 4: 1 }[at];
 }
 
 /** The place of a form of the main table; none for a form that the window does not show. */
@@ -115,14 +106,10 @@ function placeOf(language: PersonLanguage, tags: ReadonlySet<string>): Place | u
         ? "conditional"
         : tags.has("present")
           ? "subjunctivePresent"
-          : tags.has("imperfect")
-            ? "subjunctiveImperfect"
-            : tags.has("future")
-              ? "subjunctiveFuture"
-              : undefined
+          : undefined
       : tags.has("imperfect")
         ? "imperfect"
-        : // French «passé simple» is not shown; Italian and Portuguese name their past here.
+        : // French «passé simple» is not shown: its row is not in the table.
           tags.has("historic") || tags.has("preterite")
           ? "preterite"
           : tags.has("future")
@@ -133,157 +120,89 @@ function placeOf(language: PersonLanguage, tags: ReadonlySet<string>): Place | u
   return row && row in SIMPLE_ROWS[language] ? [row, person] : undefined;
 }
 
-/** The helper verbs that the table of a French, German or Italian verb names. */
+/** The helper verbs that the table of a verb names. */
 function helpers(language: PersonLanguage, forms: ReturnType<typeof conjugation>): string[] {
   const named = forms.flatMap(({ form, tags }) => {
     if (language === "fr")
       return tags.has("infinitive") && tags.has("multiword-construction")
         ? (/^(avoir|être)/.exec(form)?.[1] ?? [])
         : [];
-    return tags.has("auxiliary") ? italianSpelling(form) : [];
+    return tags.has("auxiliary") ? form : [];
   });
   return [...new Set(named)];
 }
 
-/** How the «ben» form of each Turkish tense ends. */
-const TURKISH_FIRST: Record<string, RegExp> = {
-  present: /yorum$/,
-  aorist: /(?:r[ıiuü]m|mam|mem)$/,
-  preterite: /[dt][ıiuü]m$/,
-  inferred: /m[ıiuü]ş[ıiuü]m$/,
-  future: /[ae]c[ae]ğ[ıi]m$/,
-  necessitative: /m[ae]l[ıi]y[ıi]m$/,
-  conditional: /s[ae]m$/,
-};
-
-/**
- * The tables of Turkish Wiktionary tag the persons wrong, so the order in a block of one tense says
- * the person: ben, sen, o, biz, siz, onlar.
- */
-function turkishCells(forms: ReturnType<typeof conjugation>) {
-  const cells = emptyRows("tr");
-  const tense: Record<string, string> = {
-    continuative: "present",
-    aorist: "aorist",
-    past: "preterite",
-    inferential: "inferred",
-    future: "future",
-    necessitative: "necessitative",
-    conditional: "conditional",
-    imperative: "imperative",
-  };
-  const blocks = new Map<string, string[]>();
-  for (const { form, tags } of forms) {
-    const rows = Object.keys(tense).filter((tag) => tags.has(tag));
-    if (tags.has("negative") || rows.length !== 1) continue;
-    const row = tense[rows[0]!]!;
-    blocks.set(row, [...(blocks.get(row) ?? []), form]);
-  }
-  for (const [row, block] of blocks) {
-    // Compound tenses share the tag, so the block starts at its shortest form for «ben».
-    const ben = TURKISH_FIRST[row];
-    const [first] = ben ? block.filter((f) => ben.test(f)).sort((a, b) => a.length - b.length) : [];
-    const list = first ? block.slice(block.indexOf(first)) : block;
-    const taken = row === "imperative" ? [1, 2, 4, 5].map((i) => list[i]) : list.slice(0, 6);
-    cells[row] = cells[row]!.map((_, i) => taken[i] ?? null);
-  }
-  return cells;
-}
-
 /** A form of a reflexive verb without its pronoun, which the app's rules add. */
-const BARE: Partial<Record<PersonLanguage, [find: RegExp, put: string][]>> = {
+const BARE: Record<PersonLanguage, [find: RegExp, put: string][]> = {
   fr: [
     [/^(?:me |te |se |nous |vous |[mts]['’])/, ""],
     [/-(?:toi|nous|vous)$/, ""],
   ],
   de: [[/ (?:mich|dich|sich|uns|euch)(?= |$)/, ""]],
-  it: [
-    [/^(?:mi|ti|si|ci|vi) /, ""],
-    [/(?:si|ti|ci|vi)$/, ""],
-  ],
-  pt: [
-    [/^(?:me|te|se|nos|vos) /, ""],
-    [/mo-nos$/, "mos"],
-    [/-(?:me|te|se|nos|vos)$/, ""],
-  ],
 };
 
 /** Whether the table of a line is the one of a reflexive verb, with the pronoun in its forms. */
-function isReflexive(
-  language: PersonLanguage,
-  word: string,
-  forms: ReturnType<typeof conjugation>,
-) {
-  if (language === "it") return word.endsWith("rsi");
-  if (language === "pt") return word.endsWith("-se");
+function isReflexive(language: PersonLanguage, forms: ReturnType<typeof conjugation>) {
   const ich = forms.find((f) =>
     ["first-person", "singular", "present", "indicative"].every((tag) => f.tags.has(tag)),
   )?.form;
-  if (language === "fr") return /^(?:me |m['’])/.test(ich ?? "");
-  return language === "de" && / mich(?: |$)/.test(ich ?? "");
+  return (language === "fr" ? /^(?:me |m['’])/ : / mich(?: |$)/).test(ich ?? "");
 }
 
 const withoutPronoun = (language: PersonLanguage, form: string) =>
-  BARE[language]!.reduce((text, [find, put]) => text.replace(find, put), form);
+  BARE[language].reduce((text, [find, put]) => text.replace(find, put), form);
 
 /** The verb without its pronoun, as the app looks it up. */
-const plain = (word: string) =>
-  word
-    .replace(/^(?:se |s['’]|sich )/, "")
-    .replace(/([aei])rsi$/, "$1re")
-    .replace(/([ou])rsi$/, "$1rre")
-    .replace(/-se$/, "");
+const plain = (word: string) => word.replace(/^(?:se |s['’]|sich )/, "");
 
 /**
- * Adds the forms of a line of the extract for French, German, Italian, Portuguese or Turkish. A
- * table with pronouns goes into `reflexive`, under the plain verb and without them.
+ * Adds the forms of a line of the extract for French or German. A table with pronouns goes into
+ * `reflexive`, under the plain verb and without them.
  */
 export function addPersonLine(
   language: PersonLanguage,
-  all: Map<string, RowsEntry[]>,
+  all: Map<string, ReadEntry[]>,
   line: WiktionaryLine,
-  reflexive: Map<string, RowsEntry[]> = all,
+  reflexive: Map<string, ReadEntry[]> = all,
 ): void {
   if (line.pos !== "verb") return;
   const forms = conjugation(line);
   if (!forms.length) return;
-  let cells = emptyRows(language);
-  if (language === "tr") cells = turkishCells(forms);
-  else {
-    const brazil = new Set<string>();
-    for (const { form, tags } of forms) {
-      const place = placeOf(language, tags);
-      if (!place) continue;
-      const [row, index] = place;
-      const value = form === NO_FORM ? NO_FORM : language === "it" ? italianSpelling(form) : form;
-      // The first form of a cell, but a form of Brazil goes before it (ADR 0046). German writes the
-      // «e» of the imperative after «t» and «d»: «arbeite», not «arbeit».
-      const key = `${row} ${index}`;
-      const first = cells[row]![index]?.split(" ")[0];
-      const withE =
-        language === "de" &&
-        row === "imperative" &&
-        /[td]$/.test(first ?? "") &&
-        value.split(" ")[0] === `${first}e`;
-      if (withE || (tags.has("Brazil") && !brazil.has(key))) {
-        cells[row]![index] = value;
-        brazil.add(key);
-      } else cells[row]![index] ??= value;
-    }
+  const cells = emptyRows(language);
+  const variants: Record<string, string[]> = {};
+  for (const { form, tags } of forms) {
+    const place = placeOf(language, tags);
+    if (!place) continue;
+    const [row, index] = place;
+    // The first form of a cell. German writes the «e» of the imperative after «t» and «d»:
+    // «arbeite», not «arbeit».
+    const key = `${row} ${index}`;
+    const first = cells[row]![index];
+    const withE =
+      language === "de" &&
+      row === "imperative" &&
+      /[td]$/.test(first ?? "") &&
+      form === `${first}e`;
+    if (withE) cells[row]![index] = form;
+    else cells[row]![index] ??= form;
+    variants[key] = [...new Set([...(variants[key] ?? []), form])];
   }
   if (Object.values(cells).every((row) => row.every((cell) => cell === null))) return;
   // A German table with no imperative at all, as of «wollen», says that the verb has none.
   if (language === "de" && cells.imperative!.every((cell) => cell === null))
     cells.imperative = [NO_FORM, NO_FORM];
   const word = line.word.normalize("NFC");
-  if (language !== "tr" && isReflexive(language, word, forms)) {
+  if (isReflexive(language, forms)) {
+    const bare = (form: string) => withoutPronoun(language, form);
     for (const [row, list] of Object.entries(cells))
-      cells[row] = list.map((cell) => cell && withoutPronoun(language, cell));
+      cells[row] = list.map((cell) => cell && bare(cell));
+    for (const [cell, list] of Object.entries(variants)) variants[cell] = list.map(bare);
     // The helper of a reflexive verb is not the one of the plain verb.
     addEntry(reflexive, plain(word), {
       meanings: meaningsOf(line),
       source: "wiktionary",
       forms: cells,
+      variants,
     });
     return;
   }
@@ -292,14 +211,15 @@ export function addPersonLine(
     meanings: meaningsOf(line),
     source: "wiktionary",
     forms: cells,
+    variants,
     ...(aux.length ? { aux } : {}),
   });
 }
 
 /** A verb that is only reflexive takes the table of its reflexive entry. */
 export function addReflexive(
-  all: Map<string, RowsEntry[]>,
-  reflexive: ReadonlyMap<string, RowsEntry[]>,
+  all: Map<string, ReadEntry[]>,
+  reflexive: ReadonlyMap<string, ReadEntry[]>,
 ): void {
   for (const [verb, entries] of reflexive) if (!all.has(verb)) all.set(verb, entries);
 }
@@ -316,66 +236,53 @@ function addSecond(all: Map<string, SecondVerb>, lemma: string, place: Place, fo
   if (!verb.get(key)?.includes(form)) verb.set(key, [...(verb.get(key) ?? []), form]);
 }
 
-// The mood and tense of an EAGLES tag such as `VMIP1S0`.
+// The mood and tense of an EAGLES tag such as `VMIP1S0`. The passé simple is not shown.
 const EAGLES_ROWS: Record<string, string> = {
   IP: "present",
-  IS: "preterite",
   II: "imperfect",
   IF: "future",
   IC: "conditional",
   SP: "subjunctivePresent",
-  SI: "subjunctiveImperfect",
   M0: "imperative",
   MP: "imperative",
 };
 
-function eaglesPlace(language: "fr" | "it", tag: string): Place | undefined {
+function eaglesPlace(tag: string): Place | undefined {
   const [, , mood, tense, person, number, gender] = tag;
   if (mood === "G") return ["gerund", 0];
   if (mood === "P") return number === "S" && gender === "M" ? ["participle", 0] : undefined;
   const row = EAGLES_ROWS[`${mood}${tense}`];
-  if (!row || !(row in SIMPLE_ROWS[language])) return undefined;
-  const at = Number(person) - 1 + (number === "P" ? 3 : 0);
-  if (row !== "imperative") return [row, at];
-  const index = (language === "fr" ? ["2S", "1P", "2P"] : ["2S", "3S", "1P", "2P", "3P"]).indexOf(
-    `${person}${number}`,
-  );
+  if (!row) return undefined;
+  if (row !== "imperative") return [row, Number(person) - 1 + (number === "P" ? 3 : 0)];
+  const index = ["2S", "1P", "2P"].indexOf(`${person}${number}`);
   return index < 0 ? undefined : [row, index];
 }
 
-/** Adds the lines «form lemma tag» of a French or Italian verb file of FreeLing. */
-export function addEaglesLines(
-  language: "fr" | "it",
-  all: Map<string, SecondVerb>,
-  text: string,
-): void {
+/** Adds the lines «form lemma tag» of a French verb file of FreeLing. */
+export function addEaglesLines(all: Map<string, SecondVerb>, text: string): void {
   for (const line of text.split("\n")) {
     const [form, lemma, tag] = line.trim().split(" ");
     if (!form || !lemma || !tag?.startsWith("V")) continue;
-    const place = eaglesPlace(language, tag);
+    const place = eaglesPlace(tag);
     if (place) addSecond(all, lemma, place, form);
   }
 }
-
-/** Prefixes that Morphy joins to a form and German writes apart in a sentence. */
-const SEPARABLE =
-  /^(?:ab|an|auf|aus|bei|ein|fest|fort|her|hin|los|mit|nach|vor|weg|weiter|zu|zurück|zusammen)/;
 
 // The persons of a tag of Morphy such as `VVIP1S`.
 const MORPHY_ROWS: Record<string, string> = { IP: "present", IS: "preterite", SS: "conditional" };
 
 /**
  * Adds the lines «form lemma tag» of the German verb file of FreeLing. It joins a separable prefix
- * to its forms, so a verb that can have one is left out.
+ * to its forms: «aufstehe».
  */
 export function addMorphyLines(all: Map<string, SecondVerb>, text: string): void {
   for (const line of text.split("\n")) {
     const [form, lemma, tag] = line.trim().split(" ");
-    if (!form || !lemma || !tag?.startsWith("V") || SEPARABLE.test(lemma)) continue;
+    if (!form || !lemma || !tag?.startsWith("V")) continue;
     const [, , mood, tense, person, number] = tag;
     if (mood === "P") {
       // The same tag names «gehend».
-      if (!/nd$/.test(form)) addSecond(all, lemma, ["participle", 0], form);
+      if (!form.endsWith("nd")) addSecond(all, lemma, ["participle", 0], form);
     } else if (mood === "M") {
       const plural = tag.endsWith("P");
       addSecond(all, lemma, ["imperative", plural ? 1 : 0], form);
@@ -386,201 +293,86 @@ export function addMorphyLines(all: Map<string, SecondVerb>, text: string): void
   }
 }
 
-const MORPHO_ROWS: Record<string, string> = {
-  GRD: "gerund",
-  PTPST: "participle",
-  PRS: "present",
-  PRF: "preterite",
-  IMPF: "imperfect",
-  FUT: "future",
-  COND: "conditional",
-  SBJR: "subjunctivePresent",
-  SBJP: "subjunctiveImperfect",
-  SBJF: "subjunctiveFuture",
-  IMP: "imperative",
-};
-
-/** Adds the lines «form<tab>lemma+V+tense+person+number» of MorphoBr. */
-export function addMorphoLines(all: Map<string, SecondVerb>, text: string): void {
-  for (const line of text.split("\n")) {
-    const [form, analysis = ""] = line.trim().split("\t");
-    const [lemma, pos, tense = "", ...rest] = analysis.split("+");
-    const row = MORPHO_ROWS[tense];
-    if (!form || !lemma || pos !== "V" || !row) continue;
-    if (row === "gerund") addSecond(all, lemma, [row, 0], form);
-    else if (row === "participle") {
-      if (rest.join("+") === "M+SG") addSecond(all, lemma, [row, 0], form);
-    } else {
-      const [person, number] = rest;
-      const at = Number(person) - 1 + (number === "PL" ? 3 : 0);
-      // tu, você, nós, vós, vocês.
-      const index = row === "imperative" ? [1, 2, 3, 4, 5].indexOf(at) : at;
-      if (index >= 0) addSecond(all, lemma, [row, index], form);
-    }
-  }
-}
-
-const UNIMORPH_ROWS: Record<string, string> = {
-  "IND;PRS;PROG": "present",
-  "IND;PRS;HAB": "aorist",
-  "IND;PST": "preterite",
-  "INFR;PST": "inferred",
-  "IND;FUT": "future",
-  IMP: "imperative",
-};
-
-/**
- * Adds the positive statements of the lines «lemma<tab>form<tab>features» of UniMorph Turkish. Its
- * forms of necessity break the vowel harmony («oynameliyim»), so none is read: the rules fill them.
- */
-export function addUnimorphLines(all: Map<string, SecondVerb>, text: string): void {
-  for (const line of text.split("\n")) {
-    const [lemma, form, features = ""] = line.trim().split("\t");
-    const found = /^V;(.+);([123]);(SG|PL);POS(?:;DECL)?$/.exec(features);
-    const row = found && UNIMORPH_ROWS[found[1]!];
-    if (!lemma || !form || !row) continue;
-    const at = Number(found[2]) - 1 + (found[3] === "PL" ? 3 : 0);
-    // sen, o, siz, onlar.
-    const index = row === "imperative" ? [1, 2, 4, 5].indexOf(at) : at;
-    if (index >= 0) addSecond(all, lemma, [row, index], form);
-  }
-}
-
-/** A wrong form of the main source, put right by a developer. */
+/** A form that a person puts right. */
 export interface RowsCorrection {
   verb: string;
   row: string;
   index: number;
-  wrong: string;
+  /** The form to put right; without it, the cell is one where the two sources differ. */
+  wrong?: string;
   right: string;
 }
 
 /**
- * The sets of forms of each verb. The main source wins. A cell that it lacks takes the form of the
- * second source, and so does a verb that it lacks; Turkish rules fill what is left of it. `report`
- * lists where the two disagree.
+ * The sets of forms of each verb. The main source gives them. A cell that it lacks takes the form of
+ * the second source. Where the two give different forms, the set names the cell and both, so it gets
+ * no table until a correction puts the right form. `report` lists these cells too.
  */
 export function mergeRows(
   language: PersonLanguage,
   name: string,
-  wiktionary: Map<string, RowsEntry[]>,
+  wiktionary: Map<string, ReadEntry[]>,
   second: Map<string, SecondVerb>,
   corrections: readonly RowsCorrection[] = [],
 ): { verbs: Map<string, RowsEntry[]>; report: string[] } {
   const report: string[] = [];
   const verbs = new Map<string, RowsEntry[]>();
   for (const [verb, entries] of wiktionary) {
-    const other = second.get(verb);
-    for (const entry of entries) {
-      for (const c of corrections)
-        if (c.verb === verb && entry.forms[c.row]?.[c.index] === c.wrong)
-          entry.forms[c.row]![c.index] = c.right;
+    // Every form of each cell in any table of the verb: «wiegen» has a weak and a strong one.
+    const known = new Set(
+      entries.flatMap(({ variants = {} }) =>
+        Object.entries(variants).flatMap(([cell, forms]) => forms.map((f) => `${cell} ${f}`)),
+      ),
+    );
+    const merged = entries.map(({ variants = {}, ...entry }) => {
+      // The second source joins «stehe auf», so it has no form of such a table to compare.
+      const split = Object.values(entry.forms).some((cells) => cells.some((f) => f?.includes(" ")));
+      const other = split ? undefined : second.get(verb);
+      const differs: NonNullable<RowsEntry["differs"]> = [];
       for (const [row, cells] of Object.entries(entry.forms))
         cells.forEach((form, index) => {
-          const others = other?.get(`${row} ${index}`);
-          if (!others) return;
-          if (form === null) {
+          const cell = `${row} ${index}`;
+          const others = other?.get(cell);
+          // Wiktionary says that a form of `NO_FORM` does not exist: the table has no line for it.
+          const differ =
+            form !== null &&
+            form !== NO_FORM &&
+            others !== undefined &&
+            !others.some((f) => known.has(`${cell} ${f}`));
+          const fix = corrections.find(
+            (c) =>
+              c.verb === verb &&
+              c.row === row &&
+              c.index === index &&
+              (c.wrong === undefined ? differ : c.wrong === form),
+          );
+          if (fix) cells[index] = fix.right;
+          else if (!others || form === NO_FORM) return;
+          else if (form === null) {
             cells[index] = others.toSorted()[0]!;
             entry.source = `wiktionary+${name}`;
-          } else if (!others.includes(form)) {
+          } else if (differ) {
+            differs.push({ row, index, forms: [form, ...others] });
             report.push(`${verb}\t${row}\t${index}\t${form}\t${others.join(" ")}`);
-          }
+          } else if (!others.includes(form))
+            // Both sources give another form of the cell, as «lege» next to «leg».
+            cells[index] = variants[cell]?.find((f) => others.includes(f)) ?? form;
         });
-    }
-    verbs.set(verb, entries);
+      return differs.length ? { ...entry, differs } : entry;
+    });
+    verbs.set(verb, merged);
   }
-  for (const [verb, other] of second) {
+  // Only the second source has these verbs. German ones get no table: Morphy joins a separable
+  // prefix, and nothing says which of its verbs have one.
+  for (const [verb, other] of language === "de" ? [] : second) {
     if (verbs.has(verb)) continue;
-    const rules = language === "tr" ? turkishForms(verb) : undefined;
     const forms = Object.fromEntries(
       Object.entries(emptyRows(language)).map(([row, cells]) => [
         row,
-        cells.map(
-          (_, index) =>
-            other.get(`${row} ${index}`)?.toSorted()[0] ?? rules?.[row]?.[index] ?? null,
-        ),
+        cells.map((_, index) => other.get(`${row} ${index}`)?.toSorted()[0] ?? null),
       ]),
     );
     verbs.set(verb, [{ meanings: [], source: name, forms }]);
   }
   return { verbs, report };
-}
-
-// --- Japanese: JMdict -----------------------------------------------------------------------------
-
-/** The classes of verbs that the rules of the app cover. */
-const JMDICT_CLASS = /&(v1|v1-s|vz|v5[bgkmnrstu]|v5k-s|v5r-i|v5u-s|v5aru|vs-i|vk|vs|vs-s);/g;
-
-const texts = (xml: string, tag: string) =>
-  [...xml.matchAll(new RegExp(`<${tag}(?: [^>]*)?>([^<]*)</${tag}>`, "g"))].map((m) => m[1]!);
-
-/**
- * Adds the verbs of one `<entry>` of JMdict under each of their spellings, with the verb class. A
- * noun that takes «する» is the verb with it.
- */
-export function addJmdictEntry(all: Map<string, RowsEntry[]>, entry: string): void {
-  const spellings = [...texts(entry, "keb"), ...texts(entry, "reb")];
-  for (const sense of entry.split("<sense>").slice(1)) {
-    for (const [, kind] of texts(sense, "pos").join(" ").matchAll(JMDICT_CLASS)) {
-      const meanings = texts(sense, "gloss").slice(0, 3);
-      for (const spelling of spellings) {
-        const verb = kind === "vs" ? `${spelling}する` : spelling;
-        const known = all.get(verb)?.find((e) => e.forms.class![0] === kind);
-        if (known)
-          known.meanings = [...new Set([...known.meanings, ...meanings])].slice(0, MEANINGS_MOST);
-        else
-          all.set(verb, [
-            ...(all.get(verb) ?? []),
-            {
-              meanings,
-              source: "jmdict",
-              forms: { dictionary: [verb], class: [kind!] },
-            },
-          ]);
-      }
-    }
-  }
-}
-
-// --- Korean: Wiktionary ---------------------------------------------------------------------------
-
-/**
- * Adds the base forms of a Korean verb. The honorific table follows the plain one: the request
- * «-(으)세요» is in it, the other forms are in the first.
- */
-export function addKoreanLine(all: Map<string, RowsEntry[]>, line: WiktionaryLine): void {
-  if (line.pos !== "verb") return;
-  const forms = conjugation(line);
-  const first = (...tags: string[]) =>
-    forms.find((f) => tags.every((tag) => f.tags.has(tag)))?.form;
-  const honorific = forms.find(
-    (f) =>
-      ["imperative", "informal", "polite"].every((tag) => f.tags.has(tag)) &&
-      f.form.endsWith("세요"),
-  )?.form;
-  const found = {
-    polite: first("indicative", "informal", "non-past", "polite"),
-    politePast: first("indicative", "informal", "past", "polite"),
-    future: first("determiner", "formal", "future"),
-    go: first("conjunctive", "formal"),
-    request: honorific,
-  };
-  if (!Object.values(found).some(Boolean)) return;
-  addEntry(all, line.word.normalize("NFC"), {
-    meanings: meaningsOf(line),
-    source: "wiktionary",
-    forms: Object.fromEntries(Object.entries(found).map(([row, form]) => [row, [form ?? null]])),
-  });
-}
-
-/**
- * Marks «N하다» and «N되다» whose N is a noun: «안» stands after the noun. A noun of one syllable is
- * often a part of the verb, as in «원하다», so only «일» and «말» count.
- */
-export function markNouns(verbs: Map<string, RowsEntry[]>, nouns: ReadonlySet<string>): void {
-  for (const [verb, entries] of verbs) {
-    const noun = /^(.+)(?:하|되)다$/.exec(verb)?.[1];
-    if (noun && nouns.has(noun) && (noun.length > 1 || "일말".includes(noun)))
-      for (const entry of entries) entry.forms.noun = [noun];
-  }
 }

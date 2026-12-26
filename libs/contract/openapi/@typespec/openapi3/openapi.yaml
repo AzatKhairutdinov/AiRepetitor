@@ -1896,22 +1896,22 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VerbHeadForm'
-          description: The forms above the tables of a French, German, Italian, Portuguese or Turkish verb.
+          description: The forms above the tables of a French or German verb.
         groups:
           type: array
           items:
             $ref: '#/components/schemas/VerbTenseGroup'
-          description: The tables by person; none for a verb with a row of forms.
+          description: The tables by person; none for an English verb.
         row:
           type: array
           items:
             $ref: '#/components/schemas/VerbRowForm'
-          description: The row of forms of an English, Japanese or Korean verb, which has no table by person.
+          description: The row of forms of an English verb, which has no table by person.
         cards:
           type: array
           items:
             $ref: '#/components/schemas/VerbExampleCard'
-          description: The cards of a verb with a row of forms.
+          description: The cards of an English verb.
         credits:
           type: array
           items:
@@ -3628,7 +3628,9 @@ components:
           description: The infinitive, as «Словарь» holds it.
         missing:
           type: string
-          description: 'What is missing, in Russian: forms, or why there is no table at all.'
+          description: |-
+            What is missing, in Russian: forms, the forms that the sources differ on, or why there is no
+            table at all.
         triedAt:
           type: string
           format: date-time
@@ -4057,7 +4059,7 @@ components:
           $ref: '#/components/schemas/TargetText'
         form:
           $ref: '#/components/schemas/VerbShownForm'
-      description: 'A form above the cards of a verb with tables by person, e.g. «Participio: hablado».'
+      description: 'A form above the tables of a French or German verb, e.g. «Partizip II: gesprochen».'
     VerbPersonForm:
       type: object
       required:

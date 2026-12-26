@@ -3,17 +3,13 @@ import { describe, expect, it } from "vitest";
 import type { RowsEntry } from "../libs/formats/src/verbs.ts";
 import type { WiktionaryLine } from "./verb-sources.ts";
 import {
+  type ReadEntry,
+  type RowsCorrection,
   type SecondVerb,
   addEaglesLines,
-  addJmdictEntry,
-  addKoreanLine,
-  addMorphoLines,
   addMorphyLines,
   addPersonLine,
   addReflexive,
-  addUnimorphLines,
-  italianSpelling,
-  markNouns,
   mergeRows,
 } from "./verb-sources-more.ts";
 
@@ -30,26 +26,33 @@ const line = (word: string, forms: ReturnType<typeof form>[]): WiktionaryLine =>
 const entriesOf = (all: Map<string, RowsEntry[]>, verb: string) => all.get(verb)!;
 
 describe("the lines of Wiktionary for tables by person", () => {
-  it("puts each form in its person and takes the form of Brazil", () => {
-    const all = new Map<string, RowsEntry[]>();
+  it("puts each form in its person", () => {
+    const all = new Map<string, ReadEntry[]>();
     addPersonLine(
-      "pt",
+      "fr",
       all,
-      line("falar", [
-        present("falo", "first-person"),
-        form("falámos", "first-person", "plural", "preterite", "indicative"),
-        form("falamos", "first-person", "plural", "preterite", "indicative", "Brazil"),
+      line("parler", [
+        present("parle", "first-person"),
+        present("parlons", "first-person", "plural"),
       ]),
     );
-    const [entry] = entriesOf(all, "falar");
+    const [entry] = entriesOf(all, "parler");
     expect(entry).toMatchObject({ meanings: ["to do it"], source: "wiktionary" });
-    expect(entry!.forms.present?.[0]).toBe("falo");
-    expect(entry!.forms.preterite?.[3]).toBe("falamos");
+    expect(entry!.forms.present).toEqual(["parle", null, null, "parlons", null, null]);
+  });
+
+  it("keeps every form of a cell and the «e» of a German imperative", () => {
+    const all = new Map<string, ReadEntry[]>();
+    const du = ["imperative", "second-person", "singular"];
+    addPersonLine("de", all, line("arbeiten", [form("arbeit", ...du), form("arbeite", ...du)]));
+    const [entry] = all.get("arbeiten")!;
+    expect(entry!.forms.imperative?.[0]).toBe("arbeite");
+    expect(entry!.variants).toEqual({ "imperative 0": ["arbeit", "arbeite"] });
   });
 
   it("keeps a reflexive table without its pronoun, under the plain verb", () => {
-    const all = new Map<string, RowsEntry[]>();
-    const reflexive = new Map<string, RowsEntry[]>();
+    const all = new Map<string, ReadEntry[]>();
+    const reflexive = new Map<string, ReadEntry[]>();
     addPersonLine(
       "fr",
       all,
@@ -57,33 +60,15 @@ describe("the lines of Wiktionary for tables by person", () => {
       reflexive,
     );
     addReflexive(all, reflexive);
-    expect(entriesOf(all, "évanouir")[0]!.forms.present?.[0]).toBe("évanouis");
+    const [entry] = all.get("évanouir")!;
+    expect(entry!.forms.present?.[0]).toBe("évanouis");
+    expect(entry!.variants).toEqual({ "present 0": ["évanouis"] });
   });
 
   it("says that a German verb with no imperative has none", () => {
-    const all = new Map<string, RowsEntry[]>();
+    const all = new Map<string, ReadEntry[]>();
     addPersonLine("de", all, line("wollen", [present("will", "first-person")]));
     expect(entriesOf(all, "wollen")[0]!.forms.imperative).toEqual(["-", "-"]);
-  });
-
-  it("reads the Turkish persons from the order of a block", () => {
-    const all = new Map<string, RowsEntry[]>();
-    const tags = ["first-person", "singular", "past"];
-    addPersonLine(
-      "tr",
-      all,
-      line(
-        "gelmek",
-        ["geldim", "geldin", "geldi", "geldik", "geldiniz", "geldiler"].map((f) =>
-          form(f, ...tags),
-        ),
-      ),
-    );
-    expect(entriesOf(all, "gelmek")[0]!.forms.preterite?.[5]).toBe("geldiler");
-  });
-
-  it("drops the accent that only marks the stress of an Italian word", () => {
-    expect(italianSpelling("pàrlo parlò è")).toBe("parlo parlò è");
   });
 });
 
@@ -94,90 +79,101 @@ describe("the second sources", () => {
     return Object.fromEntries([...all].map(([verb, cells]) => [verb, Object.fromEntries(cells)]));
   };
 
-  it("reads the French and Italian files of FreeLing", () => {
+  it("reads the French file of Lefff", () => {
+    expect(read((all) => addEaglesLines(all, "vais aller VMIP1S0\nallée aller VMP00SF\n"))).toEqual(
+      { aller: { "present 0": ["vais"] } },
+    );
+  });
+
+  it("reads the German file of Morphy, with no present participle", () => {
     expect(
-      read((all) => addEaglesLines("fr", all, "vais aller VMIP1S0\nallée aller VMP00SF\n")),
-    ).toEqual({ aller: { "present 0": ["vais"] } });
-  });
-
-  it("leaves a German verb with a separable prefix out", () => {
-    expect(
-      read((all) => addMorphyLines(all, "gehe gehen VVIP1S\nstehe aufstehen VVIP1S\n")),
-    ).toEqual({ gehen: { "present 0": ["gehe"] } });
-  });
-
-  it("reads the lines of MorphoBr", () => {
-    expect(
-      read((all) => addMorphoLines(all, "falo\tfalar+V+PRS+1+SG\nfalai\tfalar+V+IMP+2+PL\n")),
-    ).toEqual({ falar: { "present 0": ["falo"], "imperative 3": ["falai"] } });
-  });
-
-  it("reads no Turkish form of necessity from UniMorph", () => {
-    const text =
-      "gelmek\tgeldim\tV;IND;PST;1;SG;POS;DECL\ngelmek\tgelmeliyim\tV;OBLIG;1;SG;POS;DECL\n";
-    expect(read((all) => addUnimorphLines(all, text))).toEqual({
-      gelmek: { "preterite 0": ["geldim"] },
-    });
-  });
-
-  it("fills what Wiktionary lacks and lists where the two disagree", () => {
-    const wiktionary = new Map<string, RowsEntry[]>([
-      [
-        "falar",
-        [{ meanings: [], source: "wiktionary", forms: { present: ["falo", null, "fale"] } }],
-      ],
-    ]);
-    const second = new Map<string, SecondVerb>([
-      [
-        "falar",
-        new Map([
-          ["present 1", ["falas"]],
-          ["present 2", ["fala"]],
-        ]),
-      ],
-      ["amar", new Map([["present 0", ["amo"]]])],
-    ]);
-    const { verbs, report } = mergeRows("pt", "morphobr", wiktionary, second);
-    expect(entriesOf(verbs, "falar")[0]).toMatchObject({
-      source: "wiktionary+morphobr",
-      forms: { present: ["falo", "falas", "fale"] },
-    });
-    expect(entriesOf(verbs, "amar")[0]!.source).toBe("morphobr");
-    expect(report).toEqual(["falar\tpresent\t2\tfale\tfala"]);
+      read((all) =>
+        addMorphyLines(all, "gehe gehen VVIP1S\ngehend gehen VVPP\ngegangen gehen VVPP\n"),
+      ),
+    ).toEqual({ gehen: { "present 0": ["gehe"], "participle 0": ["gegangen"] } });
   });
 });
 
-describe("the lines of JMdict and of Korean Wiktionary", () => {
-  it("takes each spelling of a Japanese verb with its class", () => {
-    const all = new Map<string, RowsEntry[]>();
-    addJmdictEntry(
-      all,
-      "<entry><keb>勉強</keb><reb>べんきょう</reb><sense><pos>&n;</pos><pos>&vs;</pos>" +
-        "<gloss>study</gloss></sense></entry>",
+describe("the two sources together", () => {
+  const entry = (cells: (string | null)[], variants: Record<string, string[]> = {}): ReadEntry => ({
+    meanings: [],
+    source: "wiktionary",
+    forms: { present: cells },
+    variants: {
+      ...Object.fromEntries(
+        cells.flatMap((cell, i) => (cell === null ? [] : [[`present ${i}`, [cell]]])),
+      ),
+      ...variants,
+    },
+  });
+  const merge = (
+    entries: ReadEntry[],
+    second: Record<string, string>,
+    corrections: RowsCorrection[] = [],
+  ) => {
+    const cells = Object.entries(second).map(([cell, f]): [string, string[]] => [cell, [f]]);
+    const { verbs, report } = mergeRows(
+      "de",
+      "morphy",
+      new Map([["gehen", entries]]),
+      new Map([["gehen", new Map(cells)]]),
+      corrections,
     );
-    expect(entriesOf(all, "勉強する")[0]).toMatchObject({
-      meanings: ["study"],
-      source: "jmdict",
-      forms: { class: ["vs"] },
-    });
-    expect(all.has("べんきょうする")).toBe(true);
+    return { sets: verbs.get("gehen")!, report };
+  };
+
+  it("fills the cell that Wiktionary lacks", () => {
+    const { sets, report } = merge([entry(["gehe", null])], { "present 1": "gehst" });
+    expect(sets).toEqual([
+      { meanings: [], source: "wiktionary+morphy", forms: { present: ["gehe", "gehst"] } },
+    ]);
+    expect(report).toEqual([]);
   });
 
-  it("takes the request of a Korean verb from its honorific table", () => {
-    const all = new Map<string, RowsEntry[]>();
-    const polite = ["indicative", "informal", "non-past", "polite"];
-    addKoreanLine(
-      all,
-      line("공부하다", [
-        form("공부해요", ...polite),
-        form("공부하세요", "imperative", "informal", "polite"),
-      ]),
-    );
-    markNouns(all, new Set(["공부"]));
-    expect(entriesOf(all, "공부하다")[0]!.forms).toMatchObject({
-      polite: ["공부해요"],
-      request: ["공부하세요"],
-      noun: ["공부"],
+  it("names the cell and both forms where the two differ", () => {
+    const { sets, report } = merge([entry(["gehe", "gehst"])], { "present 1": "gehest" });
+    expect(sets[0]!.differs).toEqual([{ row: "present", index: 1, forms: ["gehst", "gehest"] }]);
+    expect(report).toEqual(["gehen\tpresent\t1\tgehst\tgehest"]);
+  });
+
+  it("takes the form that both have where Wiktionary gives two", () => {
+    const { sets } = merge([entry(["geh"], { "present 0": ["geh", "gehe"] })], {
+      "present 0": "gehe",
     });
+    expect(sets[0]).toMatchObject({ forms: { present: ["gehe"] } });
+    expect(sets[0]!.differs).toBeUndefined();
+  });
+
+  it("agrees with a form of another table of the verb", () => {
+    const { sets } = merge([entry(["gehe"]), entry(["gang"])], { "present 0": "gang" });
+    expect(sets.map((set) => set.differs)).toEqual([undefined, undefined]);
+  });
+
+  it("does not compare a table of two-word forms or a form that does not exist", () => {
+    const split = merge([entry(["gehe aus", null])], { "present 0": "ausgehe", "present 1": "x" });
+    expect(split.sets[0]!.forms.present).toEqual(["gehe aus", null]);
+    expect(split.sets[0]!.differs).toBeUndefined();
+    const none = merge([entry(["-"])], { "present 0": "gehe" });
+    expect(none.sets[0]!.differs).toBeUndefined();
+  });
+
+  it("takes the form that a person puts right", () => {
+    const at = { verb: "gehen", row: "present", index: 0 };
+    const differing = merge([entry(["gehe"])], { "present 0": "geh" }, [{ ...at, right: "geh" }]);
+    expect(differing.sets[0]!.forms.present).toEqual(["geh"]);
+    expect(differing.sets[0]!.differs).toBeUndefined();
+    // Without `wrong`, a cell that the sources agree on stays.
+    const agreed = merge([entry(["gehe"])], { "present 0": "gehe" }, [{ ...at, right: "geh" }]);
+    expect(agreed.sets[0]!.forms.present).toEqual(["gehe"]);
+    const wrong = merge([entry(["gehe"])], {}, [{ ...at, wrong: "gehe", right: "geh" }]);
+    expect(wrong.sets[0]!.forms.present).toEqual(["geh"]);
+  });
+
+  it("gives a table to a French verb that only the second source has, not to a German one", () => {
+    const second = new Map([["finir", new Map([["present 0", ["finis"]]])]]);
+    expect(mergeRows("fr", "lefff", new Map(), second).verbs.get("finir")![0]).toMatchObject({
+      source: "lefff",
+    });
+    expect(mergeRows("de", "morphy", new Map(), second).verbs.size).toBe(0);
   });
 });

@@ -118,3 +118,6 @@ export const VERB_NOT_IN_SOURCES = "глагола нет в источника�
 export const VERB_SET_NOT_PICKED = "несколько наборов форм, нужный по значению не выбран";
 
 export const verbFormsMissing = (forms: string) => `нет форм: ${forms}`;
+
+/** Each cell where the two sources give different forms, with both; a person puts the right one. */
+export const verbSourcesDiffer = (cells: string) => `источники расходятся: ${cells}`;

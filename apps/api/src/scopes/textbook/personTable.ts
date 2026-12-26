@@ -1,7 +1,7 @@
-// The table by person of a French, German, Italian, Portuguese or Turkish verb from its stored sets
+// The table by person of a French or German verb from its stored sets
 // of forms and fixed rules (ADR 0046, 0052). No model writes a form. The rules make the compound
 // tenses with the helper verb and add the pronouns of a reflexive verb. A table is full only when
-// each form that exists is there.
+// each form that exists is there and the sources give the same ones.
 import {
   type Cell,
   NO_FORM,
@@ -9,19 +9,18 @@ import {
   type RowsGroup,
   SIMPLE_ROWS,
 } from "@airepetitor/formats/verbs";
-import { turkishForms } from "@airepetitor/formats/turkish-verbs";
 
 import { PERSON_MODELS } from "./personRegular.ts";
 
 export type PersonCode = keyof typeof SIMPLE_ROWS;
 
+type Difference = NonNullable<RowsEntry["differs"]>[number];
+
 /** The groups of the window, as of a Spanish verb. */
 const GROUP_TITLES = ["Настоящее и прошедшее", "Будущее и условие", "Желание и просьба"];
 const NOW = "что делаю сейчас или обычно";
-const ONCE = "что сделал однажды в прошлом";
 const OFTEN = "что делал раньше, часто";
 const BEFORE = "что случилось ещё раньше";
-const DONE = "что уже сделал, и это важно сейчас";
 const WILL = "что сделаю";
 const WOULD = "что сделал бы";
 const WISH = "после «хочу, чтобы…»";
@@ -74,61 +73,6 @@ export const PERSON_RULES: Record<PersonCode, PersonRules> = {
       [undefined, "aux"],
     ],
   },
-  it: {
-    persons: ["io", "tu", "lui / lei", "noi", "voi", "loro"],
-    imperative: ["tu", "Lei", "noi", "voi", "Loro"],
-    tenses: [
-      ["present", "Presente", NOW, 0],
-      ["perfect", "Passato prossimo", DONE, 0],
-      ["imperfect", "Imperfetto", OFTEN, 0],
-      ["preterite", "Passato remoto", "что сделал давно, в рассказе", 0],
-      ["pluperfect", "Trapassato prossimo", BEFORE, 0],
-      ["future", "Futuro semplice", WILL, 1],
-      ["conditional", "Condizionale presente", WOULD, 1],
-      ["subjunctivePresent", "Congiuntivo presente", WISH, 2],
-      ["subjunctiveImperfect", "Congiuntivo imperfetto", "после «хотел, чтобы…»", 2],
-      ["imperative", "Imperativo", ASK, 2],
-    ],
-    head: [
-      ["Gerundio", "gerund"],
-      ["Participio", "participle"],
-    ],
-  },
-  pt: {
-    persons: ["eu", "tu", "ele / ela", "nós", "vós", "eles / elas"],
-    imperative: ["tu", "você", "nós", "vós", "vocês"],
-    tenses: [
-      ["present", "Presente", NOW, 0],
-      ["preterite", "Pretérito perfeito", ONCE, 0],
-      ["imperfect", "Pretérito imperfeito", OFTEN, 0],
-      ["pluperfect", "Pretérito mais-que-perfeito composto", BEFORE, 0],
-      ["future", "Futuro do presente", WILL, 1],
-      ["conditional", "Futuro do pretérito", WOULD, 1],
-      ["subjunctivePresent", "Presente do subjuntivo", WISH, 2],
-      ["subjunctiveImperfect", "Imperfeito do subjuntivo", "после «хотел, чтобы…»", 2],
-      ["subjunctiveFuture", "Futuro do subjuntivo", "после «если» и «когда» о будущем", 2],
-      ["imperative", "Imperativo", ASK, 2],
-    ],
-    head: [
-      ["Gerúndio", "gerund"],
-      ["Particípio", "participle"],
-    ],
-  },
-  tr: {
-    persons: ["ben", "sen", "o", "biz", "siz", "onlar"],
-    imperative: ["sen", "o", "siz", "onlar"],
-    tenses: [
-      ["present", "Şimdiki zaman", "что делаю сейчас", 0],
-      ["aorist", "Geniş zaman", "что делаю обычно", 0],
-      ["preterite", "Görülen geçmiş zaman", "что сделал: видел сам", 0],
-      ["inferred", "Öğrenilen geçmiş zaman", "что сделал: знаю от других", 0],
-      ["future", "Gelecek zaman", WILL, 1],
-      ["conditional", "Dilek-şart kipi", "«если бы сделал»", 1],
-      ["necessitative", "Gereklilik kipi", "что нужно сделать", 2],
-      ["imperative", "Emir kipi", ASK, 2],
-    ],
-    head: [[undefined, "infinitive"]],
-  },
 };
 
 export const PERSON_GROUPS = GROUP_TITLES;
@@ -153,20 +97,7 @@ const HELPERS = {
     },
     sein: { perfect: "bin,bist,ist,sind,seid,sind", pluperfect: "war,warst,war,waren,wart,waren" },
   },
-  it: {
-    avere: {
-      perfect: "ho,hai,ha,abbiamo,avete,hanno",
-      pluperfect: "avevo,avevi,aveva,avevamo,avevate,avevano",
-    },
-    essere: {
-      perfect: "sono,sei,è,siamo,siete,sono",
-      pluperfect: "ero,eri,era,eravamo,eravate,erano",
-    },
-  },
-  pt: {
-    ter: { pluperfect: "tinha,tinhas,tinha,tínhamos,tínheis,tinham" },
-  },
-} as Record<PersonCode, Record<string, Record<string, string>> | undefined>;
+} as Record<PersonCode, Record<string, Record<string, string>>>;
 const WERDEN = ["werde", "wirst", "wird", "werden", "werdet", "werden"];
 
 /** The French verbs that take «être», as the grammar books list them. */
@@ -186,34 +117,18 @@ const DATIVE = new Set(
 
 /** The helper verb of the past tenses of a verb, from the ones that its source names. */
 function helperOf(language: PersonCode, verb: string, aux: string[], reflexive: boolean) {
-  if (language === "pt") return "ter";
   if (language === "fr")
     return reflexive || (aux.includes("être") && (ETRE.has(verb) || !aux.includes("avoir")))
       ? "être"
       : "avoir";
-  if (language === "it") return reflexive || aux.includes("essere") ? "essere" : "avere";
-  if (language === "de")
-    return !reflexive && aux.includes("sein") && !(aux.includes("haben") && HABEN.has(verb))
-      ? "sein"
-      : "haben";
-  return "";
+  return !reflexive && aux.includes("sein") && !(aux.includes("haben") && HABEN.has(verb))
+    ? "sein"
+    : "haben";
 }
 
-/** The verb without its reflexive pronoun; a Turkish reflexive verb is a verb of its own. */
-export function plainVerb(language: PersonCode, verb: string): string {
-  switch (language) {
-    case "fr":
-      return verb.replace(/^(?:se |s'|s’)/, "");
-    case "de":
-      return verb.replace(/^sich /, "");
-    case "it":
-      return verb.replace(/([aei])rsi$/, "$1re").replace(/([ou])rsi$/, "$1rre");
-    case "pt":
-      return verb.replace(/-se$/, "");
-    default:
-      return verb;
-  }
-}
+/** The verb without its reflexive pronoun. */
+export const plainVerb = (language: PersonCode, verb: string) =>
+  verb.replace(language === "fr" ? /^(?:se |s'|s’)/ : /^sich /, "");
 
 const exists = (form: Cell): form is string => form !== null && form !== NO_FORM;
 const each = (forms: Cell[], change: (form: string, i: number) => string) =>
@@ -228,8 +143,6 @@ const insert = (form: string, word: string) => {
 const PRONOUNS = {
   fr: ["me", "te", "se", "nous", "vous", "se"],
   de: ["mich", "dich", "sich", "uns", "euch", "sich"],
-  it: ["mi", "ti", "si", "ci", "vi", "si"],
-  pt: ["me", "te", "se", "nos", "vos", "se"],
 };
 
 /** The French pronoun before a form: «t'es», «m'habille»; «h» only for a verb that has «s'». */
@@ -240,20 +153,15 @@ function french(pronoun: string, form: string, mute: boolean) {
 
 /** The imperative of a reflexive verb, whose pronoun follows the form. */
 function reflexiveImperative(language: PersonCode, forms: Cell[]): Cell[] {
-  return each(forms, (form, i) => {
-    if (language === "fr") return `${form}-${["toi", "nous", "vous"][i]}`;
-    if (language === "pt")
-      return `${i === 2 ? form.replace(/s$/, "") : form}-${["te", "se", "nos", "vos", "se"][i]}`;
-    if (language === "de") return `${form} ${["dich", "uns", "euch", "sich"][i]}`;
-    // Italian: «lavati», «si lavi», «laviamoci»; «va'» gives «vatti».
-    if (i === 1 || i === 4) return `si ${form}`;
-    const pronoun = ["ti", "", "ci", "vi"][i]!;
-    return /['’]$/.test(form) ? `${form.slice(0, -1)}${pronoun[0]}${pronoun}` : form + pronoun;
-  });
+  return each(forms, (form, i) =>
+    language === "fr"
+      ? `${form}-${["toi", "nous", "vous"][i]}`
+      : `${form} ${["dich", "uns", "euch", "sich"][i]}`,
+  );
 }
 
 /** The whole table of a verb from its simple tenses. */
-export function tableOf(
+function tableOf(
   language: PersonCode,
   verb: string,
   simple: Record<string, Cell[]>,
@@ -267,19 +175,13 @@ export function tableOf(
   // A person that the verb has no simple form of, as «je» of «falloir», has no compound one.
   const has = (i: number) =>
     simple.present![i] !== NO_FORM || (simple.imperfect ?? simple.preterite)![i] !== NO_FORM;
-  for (const [row, list] of Object.entries(HELPERS[language]?.[helper] ?? {}))
+  for (const [row, list] of Object.entries(HELPERS[language][helper]!))
     table[row] = list.split(",").map((auxiliary, i) => {
       if (!has(i)) return NO_FORM;
       if (!exists(participle)) return participle;
-      // With «être» and «essere» the participle of a plural person is plural.
+      // With «être» the participle of a plural person is plural.
       const agreed =
-        i < 3
-          ? participle
-          : helper === "être" && !/[sx]$/.test(participle)
-            ? `${participle}s`
-            : helper === "essere"
-              ? participle.replace(/o$/, "i")
-              : participle;
+        i >= 3 && helper === "être" && !/[sx]$/.test(participle) ? `${participle}s` : participle;
       return `${auxiliary} ${agreed}`;
     });
   if (language === "de") {
@@ -295,29 +197,21 @@ export function tableOf(
             ? null
             : insert(simple.present![i]!, pronoun);
     table.imperative = [du, polite(3, "wir"), ihr, polite(5, "Sie")];
+    table.aux = [helper];
   }
-  if (language === "tr") table.infinitive = [verb];
-  else if (language === "de") table.aux = [helper];
-  if (!reflexive || language === "tr") return table;
+  if (!reflexive) return table;
 
   const pronouns = PRONOUNS[language];
   const mute = /^s['’]/.test(verb);
   const before = (form: string, i: number) =>
-    // «freue mich», and in Brazil «tinha me levantado».
-    language === "de" || (language === "pt" && form.includes(" "))
-      ? insert(form, pronouns[i]!)
-      : language === "fr"
-        ? french(pronouns[i]!, form, mute)
-        : `${pronouns[i]} ${form}`;
+    // «freue mich».
+    language === "de" ? insert(form, pronouns[i]!) : french(pronouns[i]!, form, mute);
   for (const [row, forms] of Object.entries(table)) {
     if (["participle", "gerund", "aux", "imperative"].includes(row)) continue;
     table[row] = each(forms, before);
   }
   table.imperative = reflexiveImperative(language, table.imperative!);
-  if (table.gerund)
-    table.gerund = each(table.gerund, (form) =>
-      language === "fr" ? french("se", form, mute) : language === "it" ? `${form}si` : `${form}-se`,
-    );
+  if (table.gerund) table.gerund = each(table.gerund, (form) => french("se", form, mute));
   return table;
 }
 
@@ -332,17 +226,25 @@ export function regularTable(language: PersonCode, verb: string, table: PersonTa
   );
   const model = PERSON_MODELS[language](base, { present });
   if (!model) return undefined;
-  return tableOf(language, verb, model, table.aux ?? helperFromPast(language, table));
+  const regular = tableOf(
+    language,
+    verb,
+    model,
+    table.aux?.filter(exists) ?? helperFromPast(language, table),
+  );
+  // A German imperative follows the rule with and without the «e»: «mach», «mache», «biet an».
+  const du = regular.imperative![0];
+  const shown = table.imperative?.[0];
+  const bare = (form: string) => form.replace(/^(\S+)e(?= |$)/, "$1");
+  if (language === "de" && du && shown && bare(du) === bare(shown)) regular.imperative![0] = shown;
+  return regular;
 }
 
 /** The helper of a table that does not name it, from the form of its past tense. */
 function helperFromPast(language: PersonCode, table: PersonTable): string[] {
   const past = `${table.perfect?.find(exists) ?? ""}`;
-  if (language === "fr")
-    return /(?:^|\s|')(?:suis|es|est|sommes|êtes|sont) /.test(past) ? ["être"] : ["avoir"];
-  if (language === "it")
-    return /(?:^|\s)(?:sono|sei|è|siamo|siete) /.test(past) ? ["essere"] : ["avere"];
-  return [];
+  if (language !== "fr") return [];
+  return /(?:^|\s|')(?:suis|es|est|sommes|êtes|sont) /.test(past) ? ["être"] : ["avoir"];
 }
 
 /** The names of the unknown cells: the row alone when it has no form at all. */
@@ -368,6 +270,22 @@ function unknownCells(language: PersonCode, table: PersonTable): string {
     .join("; ");
 }
 
+/** The names of the cells of a stored set of forms that are in no tense. */
+const PARTICIPLES: Record<PersonCode, Record<string, string>> = {
+  fr: { gerund: "Participes (présent)", participle: "Participes (passé)" },
+  de: { participle: "Partizip II" },
+};
+
+/** The cell of a stored set of forms where the sources differ, with the forms of both. */
+function differing(language: PersonCode, { row, index, forms }: Difference): string {
+  const { persons, imperative, tenses } = PERSON_RULES[language];
+  // The stored imperative of German has «du» and «ihr» only: the rules make the other two.
+  const cells = row !== "imperative" ? persons : language === "de" ? ["du", "ihr"] : imperative;
+  const tense = tenses.find(([name]) => name === row)?.[1];
+  const name = tense ? `${tense} (${cells[index]})` : PARTICIPLES[language][row];
+  return `${name}: ${forms.map((form) => `«${form}»`).join(" и ")}`;
+}
+
 /**
  * The sets of forms of a verb, from the group file that holds its plain verb. A reflexive verb that
  * has no entry of its own takes the forms of the verb without its pronoun. Sets with the same forms
@@ -376,15 +294,12 @@ function unknownCells(language: PersonCode, table: PersonTable): string {
 export function personSets(language: PersonCode, verb: string, group: RowsGroup) {
   const base = plainVerb(language, verb);
   if (language === "de" && base !== verb && DATIVE.has(base)) return [];
-  const own: RowsEntry[] = Object.hasOwn(group, base) ? group[base]! : [];
-  // A Turkish verb that no source has follows the rules (ADR 0046).
-  const rules = language === "tr" && !own.length ? turkishForms(base) : undefined;
-  const entries = rules ? [{ meanings: [], source: "rules", forms: rules }] : own;
+  const entries: RowsEntry[] = Object.hasOwn(group, base) ? group[base]! : [];
   const sets = new Map<
     string,
-    { meanings: string[]; source: string; table: PersonTable; missing: string }
+    { meanings: string[]; source: string; table: PersonTable; missing: string; differs: string }
   >();
-  for (const { meanings, source, forms, aux: helpers = [] } of entries) {
+  for (const { meanings, source, forms, aux: helpers = [], differs = [] } of entries) {
     const simple = Object.fromEntries(
       Object.entries(SIMPLE_ROWS[language]).map(([row, cells]) => [
         row,
@@ -394,8 +309,15 @@ export function personSets(language: PersonCode, verb: string, group: RowsGroup)
     const table = tableOf(language, verb, simple, helpers);
     const key = JSON.stringify(table);
     const known = sets.get(key);
-    if (known) known.meanings = [...new Set([...known.meanings, ...meanings])];
-    else sets.set(key, { meanings, source, table, missing: unknownCells(language, table) });
+    const cells = differs.map((difference) => differing(language, difference));
+    const all = [...new Set([...(known?.differs.split("; ") ?? []), ...cells])];
+    sets.set(key, {
+      meanings: [...new Set([...(known?.meanings ?? []), ...meanings])],
+      source: known?.source ?? source,
+      table,
+      missing: unknownCells(language, table),
+      differs: all.filter(Boolean).join("; "),
+    });
   }
   return [...sets.values()];
 }

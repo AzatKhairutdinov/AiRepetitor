@@ -1,8 +1,8 @@
-// The tables of the Spanish and English verbs of «Словарь» (ADR 0046, 0047, 0051). A job (orchestration/workflow.ts)
+// The tables of the verbs of «Словарь» (ADR 0046, 0047, 0051, 0052). A job (orchestration/workflow.ts)
 // builds them from the stored forms of the sources, one record for a verb and a meaning, shared by
 // all Learners. It asks the Tutor only to pick one of two sets of forms by the meaning. A table is
-// ready only when each form that exists is there; else the Team sees the verb, and the job tries it
-// again after each start of the app and once a day.
+// ready only when each form that exists is there and the sources do not differ on it; else the Team
+// sees the verb, and the job tries it again after each start of the app and once a day.
 import { verbBuiltKey, verbGroup, verbGroupKey } from "@airepetitor/formats/verbs";
 import type { WorkflowStep } from "cloudflare:workers";
 import { and, asc, eq, exists, lt, or, sql } from "drizzle-orm";
@@ -16,6 +16,7 @@ import {
   VERB_SET_NOT_PICKED,
   VERB_SOURCES_NOT_LOADED,
   verbFormsMissing,
+  verbSourcesDiffer,
 } from "../../shared/reasons.ts";
 import { objectStoreFor } from "../../shared/storage.ts";
 import { structured } from "../../shared/structured.ts";
@@ -169,12 +170,14 @@ async function pickSet(
   }
 }
 
-/** The record of a set of forms: ready only with each form. */
-const foundSet = (meaning: string, set: VerbSet): Found => ({
-  meaning,
-  set,
-  ...(set.missing ? { missing: verbFormsMissing(set.missing) } : {}),
-});
+/** The record of a set of forms: ready only with each form, and none that is in doubt. */
+function foundSet(meaning: string, set: VerbSet): Found {
+  const why = [
+    ...(set.differs ? [verbSourcesDiffer(set.differs)] : []),
+    ...(set.missing ? [verbFormsMissing(set.missing)] : []),
+  ].join("; ");
+  return { meaning, set, ...(why ? { missing: why } : {}) };
+}
 
 /** One record for a verb with one set of forms, one for each meaning for a verb with more. */
 async function findTables(

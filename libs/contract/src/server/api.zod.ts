@@ -385,7 +385,7 @@ export const ProfilesGetDictionaryWordFormsResponse = zod.object({
   "form": zod.string().describe('TargetText: text in the target language'),
   "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
 }).describe('A form of a verb as the window shows it.')
-}).describe('A form above the cards of a verb with tables by person, e.g. «Participio: hablado».')).optional().describe('The forms above the tables of a French, German, Italian, Portuguese or Turkish verb.'),
+}).describe('A form above the tables of a French or German verb, e.g. «Partizip II: gesprochen».')).optional().describe('The forms above the tables of a French or German verb.'),
   "groups": zod.array(zod.object({
   "title": zod.string().describe('In Russian, e.g. «Будущее и условие».'),
   "tenses": zod.array(zod.object({
@@ -406,13 +406,13 @@ export const ProfilesGetDictionaryWordFormsResponse = zod.object({
   "translation": zod.string().describe('The sentence in Russian.')
 }).describe('A checked sentence with a form of a tense, cut around the form so that the window marks it.').optional().describe('Only on a passed tense that has a checked example.')
 }).describe('One card of the window: a tense and its forms.'))
-})).describe('The tables by person; none for a verb with a row of forms.'),
+})).describe('The tables by person; none for an English verb.'),
   "row": zod.array(zod.object({
   "form": zod.string().describe('TargetText: text in the target language'),
   "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
 }).describe('A form of a verb as the window shows it.').and(zod.object({
   "note": zod.string().describe('When to use the form, in a few Russian words: «вчера», «после have».')
-})).describe('A form of the row of forms of an English verb.')).optional().describe('The row of forms of an English, Japanese or Korean verb, which has no table by person.'),
+})).describe('A form of the row of forms of an English verb.')).optional().describe('The row of forms of an English verb, which has no table by person.'),
   "cards": zod.array(zod.object({
   "name": zod.string().describe('TargetText: text in the target language'),
   "passed": zod.boolean().optional().describe('True when a rule of the Profile\'s «Учебник» teaches the tense: «Пройденные» shows it.'),
@@ -422,7 +422,7 @@ export const ProfilesGetDictionaryWordFormsResponse = zod.object({
   "after": zod.string().describe('TargetText: text in the target language'),
   "translation": zod.string().describe('The sentence in Russian.')
 }).describe('A checked sentence with a form of a tense, cut around the form so that the window marks it.').optional().describe('A card with no checked example has none.')
-}).describe('The card of a tense of a verb with a row of forms: its name and its example, no forms.')).optional().describe('The cards of a verb with a row of forms.'),
+}).describe('The card of a tense of a verb with a row of forms: its name and its example, no forms.')).optional().describe('The cards of an English verb.'),
   "credits": zod.array(zod.string()).describe('The credit of each source of the table, in the words of its licence.')
 })
 
@@ -1265,7 +1265,7 @@ export const TeamListVerbsResponse = zod.object({
   "items": zod.array(zod.object({
   "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.'),
   "verb": zod.string().describe('The infinitive, as «Словарь» holds it.'),
-  "missing": zod.string().describe('What is missing, in Russian: forms, or why there is no table at all.'),
+  "missing": zod.string().describe('What is missing, in Russian: forms, the forms that the sources differ on, or why there is no\ntable at all.'),
   "triedAt": zod.iso.datetime({"offset":true}).describe('When the app tried to prepare the table last.')
 }).describe('A verb of «Словарь» with no full table of its forms.'))
 })

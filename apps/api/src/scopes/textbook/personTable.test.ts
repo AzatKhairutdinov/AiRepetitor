@@ -13,13 +13,7 @@ const read = (language: PersonCode) => {
   const data = readFileSync(`${import.meta.dirname}/frequentVerbs.${language}.json.gz`);
   return (JSON.parse(gunzipSync(data).toString()) as { verbs: RowsGroup }).verbs;
 };
-const VERBS = {
-  fr: read("fr"),
-  de: read("de"),
-  it: read("it"),
-  pt: read("pt"),
-  tr: read("tr"),
-};
+const VERBS = { fr: read("fr"), de: read("de") };
 
 const set = (language: PersonCode, verb: string) => personSets(language, verb, VERBS[language])[0]!;
 const table = (language: PersonCode, verb: string) => set(language, verb).table;
@@ -28,9 +22,23 @@ const table = (language: PersonCode, verb: string) => set(language, verb).table;
 const GAPS: Record<PersonCode, string[]> = {
   fr: ["voilà: no table"],
   de: ["weiterempfehlen: no table", "eingeweiht: no table"],
-  it: ["dimmi: no table"],
-  pt: [],
-  tr: [],
+};
+
+/**
+ * The verbs with a cell where the two sources give different forms, so no button until a person
+ * puts the right form (ADR 0052).
+ */
+const DISAGREEMENTS: Record<PersonCode, string[]> = {
+  fr: [
+    "dire: Impératif (vous): «dites» и «disez»",
+    "inclure: Participes (passé): «inclus» и «inclu»",
+  ],
+  de: [
+    "führen: Konjunktiv II (er / sie / es): «führte» и «führe»",
+    "gelten: Imperativ (du): «gilt» и «gelte»",
+    "fallen: Imperativ (du): «fall» и «gefallen»",
+    "entfallen: Imperativ (du): «entfall» и «entgefallen»",
+  ],
 };
 
 describe.each(Object.keys(GAPS) as PersonCode[])(
@@ -46,6 +54,15 @@ describe.each(Object.keys(GAPS) as PersonCode[])(
         return sets.flatMap((one) => (one.missing ? [`${verb}: ${one.missing}`] : []));
       });
       expect(notFull).toEqual(GAPS[language]);
+    });
+
+    it("lists each of the 500 verbs that the sources differ on", () => {
+      const differing = listed.flatMap((verb) =>
+        personSets(language, verb, VERBS[language]).flatMap((one) =>
+          one.differs ? [`${verb}: ${one.differs}`] : [],
+        ),
+      );
+      expect(differing).toEqual(DISAGREEMENTS[language]);
     });
 
     it("has a cell for each person of each tense", () => {
@@ -76,7 +93,7 @@ describe("the shape of each language", () => {
     expect(freuen.perfect?.[0]).toBe("habe mich gefreut");
     expect(freuen.future?.[0]).toBe("werde mich freuen");
     expect(freuen.imperative).toEqual([
-      "freu dich",
+      "freue dich",
       "freuen wir uns",
       "freut euch",
       "freuen Sie sich",
@@ -87,52 +104,26 @@ describe("the shape of each language", () => {
     expect(personSets("de", "sich vorstellen", VERBS.de)).toEqual([]);
   });
 
-  it("writes the Italian past with «essere» and a plural participle", () => {
-    expect(table("it", "andare").perfect).toEqual([
-      "sono andato",
-      "sei andato",
-      "è andato",
-      "siamo andati",
-      "siete andati",
-      "sono andati",
-    ]);
-    expect(table("it", "andare").imperative).toEqual([
-      "vai",
-      "vada",
-      "andiamo",
-      "andate",
-      "vadano",
-    ]);
-  });
-
-  it("has the Portuguese forms of the five persons of the imperative", () => {
-    expect(table("pt", "fazer").imperative).toEqual(["faze", "faça", "façamos", "fazei", "façam"]);
-    expect(table("pt", "fazer").pluperfect?.[0]).toBe("tinha feito");
-  });
-
-  it("has the Turkish forms of the four persons of the imperative and the infinitive", () => {
-    expect(table("tr", "gitmek").imperative).toEqual(["git", "gitsin", "gidin", "gitsinler"]);
-    expect(table("tr", "gitmek").infinitive).toEqual(["gitmek"]);
-    expect(table("tr", "gitmek").aorist?.[0]).toBe("giderim");
-  });
-
-  it("makes a Turkish verb that no source has by the rules", () => {
-    const [made] = personSets("tr", "vazgeçmek", {});
-    expect(made).toMatchObject({ source: "rules", missing: "" });
-    expect(made!.table.aorist?.[0]).toBe("vazgeçerim");
-  });
-
   it("adds the pronouns of a reflexive verb", () => {
     expect(table("fr", "se lever").present?.[0]).toBe("me lève");
     expect(table("fr", "se lever").perfect?.[1]).toBe("t'es levé");
-    expect(table("it", "lavarsi").imperative?.[0]).toBe("lavati");
-    expect(table("pt", "levantar-se").imperative?.[0]).toBe("levanta-te");
-    expect(table("pt", "levantar-se").pluperfect?.[0]).toBe("tinha me levantado");
   });
 
   it("compares a form with the table of the regular model", () => {
     const model = regularTable("fr", "aller", table("fr", "aller"));
     expect(model?.present?.[0]).toBe("alle");
     expect(model?.perfect?.[0]).toBe("suis allé");
+  });
+
+  it("takes as regular the German forms that follow the rule", () => {
+    // The imperative with and without «e», «-nn-» and «-mm-» stems, «-ieln» and «-eln».
+    for (const verb of ["machen", "bauen", "sich freuen", "spielen", "sammeln"]) {
+      const model = regularTable("de", verb, table("de", verb));
+      expect(model?.present).toEqual(table("de", verb).present);
+      expect(model?.imperative).toEqual(table("de", verb).imperative);
+    }
+    expect(regularTable("de", "kommen", table("de", "kommen"))?.present).toEqual(
+      table("de", "kommen").present,
+    );
   });
 });

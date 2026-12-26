@@ -1437,7 +1437,7 @@ model VerbExampleCard {
   example?: VerbExample;
 }
 
-/** A form above the cards of a verb with tables by person, e.g. «Participio: hablado». */
+/** A form above the tables of a French or German verb, e.g. «Partizip II: gesprochen». */
 model VerbHeadForm {
   // Its name in the learned language; none for a form that goes on from the one before it.
   label?: TargetText;
@@ -1454,16 +1454,16 @@ model DictionaryWordForms {
   gerund?: VerbShownForm;
   participle?: VerbShownForm;
 
-  /** The forms above the tables of a French, German, Italian, Portuguese or Turkish verb. */
+  /** The forms above the tables of a French or German verb. */
   head?: VerbHeadForm[];
 
-  /** The tables by person; none for a verb with a row of forms. */
+  /** The tables by person; none for an English verb. */
   groups: VerbTenseGroup[];
 
-  /** The row of forms of an English, Japanese or Korean verb, which has no table by person. */
+  /** The row of forms of an English verb, which has no table by person. */
   row?: VerbRowForm[];
 
-  /** The cards of a verb with a row of forms. */
+  /** The cards of an English verb. */
   cards?: VerbExampleCard[];
 
   /** The credit of each source of the table, in the words of its licence. */
@@ -2074,7 +2074,10 @@ model TeamVerb {
   /** The infinitive, as «Словарь» holds it. */
   verb: string;
 
-  /** What is missing, in Russian: forms, or why there is no table at all. */
+  /**
+   * What is missing, in Russian: forms, the forms that the sources differ on, or why there is no
+   * table at all.
+   */
   missing: string;
 
   /** When the app tried to prepare the table last. */
