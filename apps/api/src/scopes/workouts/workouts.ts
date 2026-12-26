@@ -675,10 +675,7 @@ const TALK_EVERY = 3;
  * Whether the session still gives a task with a recording: at most `voiceTasksOf` its length, and
  * each only when the limit pays for the recording and its check.
  */
-const hasVoiceFor = async (
-  { env, session, last }: Turn,
-  step: "judgeReply" | "judgeTranslation",
-) =>
+const hasVoiceFor = async ({ env, session, last }: Turn, step: "judgeReply" | "judgeTranslation") =>
   (last?.voiced ?? 0) < voiceTasksOf(session.minutes) &&
   (await sessionCanHear(env, session.id, session.language, step));
 

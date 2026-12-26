@@ -172,10 +172,9 @@ export async function writeQuestions(
   const name = languageName(language as LanguageCode);
   const about = [REQUEST, ...(rules.length > 0 ? [rulesBlock(rules)] : [])];
   const request = (count: number) =>
-    [
-      ...about,
-      ...lacking.slice(0, count).map((w, i) => `## Слово ${i + 1}\n${wordBlock(w)}`),
-    ].join("\n\n");
+    [...about, ...lacking.slice(0, count).map((w, i) => `## Слово ${i + 1}\n${wordBlock(w)}`)].join(
+      "\n\n",
+    );
   const work: Writing = {
     writer: "writeReplies",
     reviewer: "reviewReplies",
