@@ -1115,8 +1115,7 @@ export async function hearTask(
   const written = row.language === "sr" ? cyrillicToLatin(heard ?? "") : (heard ?? "");
   const text = tokens(written).length > 0 ? written.trim() : "";
   const step = offered.task.kind === "speak" ? "judgeTranslation" : "judgeReply";
-  const again =
-    heard !== undefined && (await sessionCanHear(env, row.id, row.language, step));
+  const again = heard !== undefined && (await sessionCanHear(env, row.id, row.language, step));
   // The hint can change the task while the model hears, so the text is added to the task as it is.
   for (let current: string | null = row.task; ;) {
     const last = waiting(current);

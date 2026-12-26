@@ -18,14 +18,7 @@ import { tutorModel } from "../../shared/models/roles.ts";
 import { currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import type { TextbookRule } from "../textbook/index.ts";
-import {
-  type Writing,
-  instructions,
-  review,
-  rulesBlock,
-  sha256Hex,
-  sizeWriting,
-} from "./rules.ts";
+import { type Writing, instructions, review, rulesBlock, sha256Hex, sizeWriting } from "./rules.ts";
 import { wordBlock, wordHash } from "./sentences.ts";
 import { type BuiltTask, type Word, tokens, wholeWord } from "./tasks.ts";
 
