@@ -1,8 +1,15 @@
 // The rule tasks of a session: «Впиши форму», «Разложи по группам», «Найди ошибку» and «Измени
 // предложение». A model writes them (rules.ts). Here are the code checks of a written task and the
 // task the Learner gets from a stored one. No database and no model here.
-import type { CodeChecks } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { cyrillicToLatin } from "@airepetitor/formats/serbian";
+import type {
+  CodeChecks,
+  LanguageCode,
+  RuleView,
+} from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { areOpposites } from "../../shared/opposites.ts";
 import { plainRussianViolations } from "../../shared/structured.ts";
+import { prepositionsOf, type TextbookRule } from "../textbook/index.ts";
 import { type BuiltTask, plain, shuffled, tokens } from "./tasks.ts";
 
 /** What the Learner reads about an answer, in Russian. */
@@ -45,15 +52,69 @@ const holds = (text: string, part: string, language: string) =>
 const distinct = (texts: readonly string[], language: string) =>
   new Set(texts.map((t) => plain(t, language))).size === texts.length;
 
-/** The place of the one wrong word of «Найди ошибку», or null when not exactly one word differs. */
-function wrongPlace(wrong: string, right: string, language: string): number | null {
+/**
+ * The mistake of «Найди ошибку»: the wrong sentence changes one word of the right one or lacks one.
+ * `places` are the words of the wrong sentence that a right tap is on: the changed word, or the words
+ * before and after the gap. `word` is the right word, `changed` the one in its place. Null when the
+ * sentences differ in another way.
+ */
+function mistake(
+  wrong: string,
+  right: string,
+  language: string,
+): { places: number[]; word: string; changed?: string } | null {
   const given = tokens(wrong);
   const good = tokens(right);
-  if (given.length !== good.length || good.length < SENTENCE_WORDS) return null;
-  const places = given.flatMap((word, i) =>
-    plain(word, language) === plain(good[i]!, language) ? [] : [i],
+  const missing = good.length - given.length;
+  if (given.length < SENTENCE_WORDS || (missing !== 0 && missing !== 1)) return null;
+  const differs = (i: number, j: number) =>
+    plain(given[i]!, language) !== plain(good[j]!, language);
+  const found = given.findIndex((_, i) => differs(i, i));
+  if (found < 0 && !missing) return null;
+  const at = found < 0 ? given.length : found;
+  // Past the changed word or the gap, the two sentences have the same words.
+  if (given.some((_, i) => i > at - missing && differs(i, i + missing))) return null;
+  if (!missing) return { places: [at], word: good[at]!, changed: given[at]! };
+  return { places: [at - 1, at].filter((i) => i >= 0 && i < given.length), word: good[at]! };
+}
+
+/** A text in lower case without accents, as the lists of prepositions write it. */
+const unaccented = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/**
+ * Only a missing preposition is a sure mistake: a sentence without another word is often still right.
+ * The hint must not name it. The hint is Russian and names a Serbian word in Latin letters, so its
+ * Cyrillic words, such as «на» and «у», are not the Serbian prepositions.
+ */
+function missingPasses(word: string, hint: string, language: string): boolean {
+  const missing = unaccented(language === "sr" ? cyrillicToLatin(word) : word);
+  const prepositions = prepositionsOf(language as LanguageCode);
+  return (
+    prepositions.some((p) => unaccented(p) === missing) &&
+    !unaccented(hint)
+      .match(/[\p{L}\p{N}]+/gu)
+      ?.includes(missing)
   );
-  return places.length === 1 ? places[0]! : null;
+}
+
+/**
+ * Whether the rule shows the two words side by side as equal choices: each in its own mark of the
+ * picture or in its own step of the scale. One in place of the other then changes only the meaning.
+ * Forks and tables hold choices of grammar, so they do not count (ADR 0058).
+ */
+function equalChoices(
+  one: string,
+  other: string,
+  language: string,
+  { picture, scale }: Partial<RuleView>,
+): boolean {
+  return [picture, scale].some((parts) => {
+    const forms = (parts ?? []).map((part) => part.form.replaceAll("*", ""));
+    // A word that both forms hold does not tell them apart.
+    const only = (word: string, without: string) =>
+      forms.some((form) => holds(form, word, language) && !holds(form, without, language));
+    return only(one, other) && only(other, one);
+  });
 }
 
 function formPasses(body: RuleTaskBody & { kind: "form" }, language: string): boolean {
@@ -87,11 +148,22 @@ function sortPasses({ groups }: RuleTaskBody & { kind: "sort" }, language: strin
   );
 }
 
-function errorPasses(body: RuleTaskBody & { kind: "error" }, language: string): boolean {
+function errorPasses(
+  body: RuleTaskBody & { kind: "error" },
+  language: string,
+  view: RuleView | undefined,
+): boolean {
   const { wrong, right, hint } = body;
   if (!fits(wrong, TARGET_LENGTH) || !fits(right, TARGET_LENGTH)) return false;
-  const place = wrongPlace(wrong, right, language);
-  return place !== null && !holds(hint, tokens(right)[place]!, language);
+  const found = mistake(wrong, right, language);
+  if (!found) return false;
+  const { word, changed } = found;
+  if (changed === undefined) return missingPasses(word, hint, language);
+  return (
+    !holds(hint, word, language) &&
+    !areOpposites(changed, word, language as LanguageCode) &&
+    !equalChoices(changed, word, language, view ?? {})
+  );
 }
 
 function changePasses(body: RuleTaskBody & { kind: "change" }, language: string): boolean {
@@ -116,6 +188,7 @@ export function passesCodeChecks(
   body: RuleTaskBody,
   language: string,
   checks: CodeChecks,
+  { view }: Pick<TextbookRule, "view">,
 ): boolean {
   const russian = [
     body.hint,
@@ -129,7 +202,7 @@ export function passesCodeChecks(
   if (body.kind === "form") return formPasses(body, language);
   if (body.kind === "sort") return sortPasses(body, language);
   if (body.kind === "change") return changePasses(body, language);
-  return errorPasses(body, language);
+  return errorPasses(body, language, view);
 }
 
 /** The task of a session from a stored one. */
@@ -184,9 +257,10 @@ export function ruleTaskOf(
       right: words.map((w) => w.name),
     };
   }
+  const [wrong, wrongToo] = mistake(body.wrong, body.right, language)!.places;
   return {
     ...built,
-    rule: { ...rule, wrong: wrongPlace(body.wrong, body.right, language)! },
+    rule: { ...rule, wrong: wrong!, ...(wrongToo !== undefined && { wrongToo }) },
     task: { kind: "error", number, words: tokens(body.wrong) },
     shown: [body.right],
     right: [body.translation],

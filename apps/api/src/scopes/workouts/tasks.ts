@@ -81,8 +81,10 @@ export interface BuiltTask {
     taskId: string;
     hint: string;
     explanation: string;
-    /** «Найди ошибку»: the place of the wrong word. */
+    /** «Найди ошибку»: the place of the wrong word, or of a word beside the place of a missing one. */
     wrong?: number;
+    /** A missing word: the word on the other side of its place, which is right too. */
+    wrongToo?: number;
   };
 }
 

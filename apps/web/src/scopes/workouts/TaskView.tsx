@@ -18,7 +18,7 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Gap, Letters, Reply, Sentence, Write } from "./BuildTasks.tsx";
 import { type Pairing, type Side, tapPair } from "./pairs.ts";
-import { Change, Corrected, FindError, Form, Sort } from "./RuleTasks.tsx";
+import { addsWord, Change, Corrected, FindError, Form, Sort } from "./RuleTasks.tsx";
 import { Speak } from "./SpeakTask.tsx";
 import {
   Actions,
@@ -383,6 +383,14 @@ export function Verdict({
         {verdict.part && (
           <div>
             Целиком: {script(verdict.rightAnswers[0]!.word)} —{" "}
+            {verdict.rightAnswers[0]!.translation}
+          </div>
+        )}
+        {/* The sentence of the task lacks a word: here it is with the word. */}
+        {task?.kind === "error" && addsWord(task.words, verdict.rightAnswers[0]!.word) && (
+          <div>
+            Целиком:{" "}
+            <Corrected words={task.words} right={verdict.rightAnswers[0]!.word} script={script} /> —{" "}
             {verdict.rightAnswers[0]!.translation}
           </div>
         )}
