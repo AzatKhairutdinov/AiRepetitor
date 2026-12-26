@@ -39,7 +39,13 @@ condicional = "condicional"
 
 # Real German and French forms («sie», «ich habe», «er ist», «alle», «tu vas», «toi», «futur») in the tables of «Спряжение», their tests and their record (ADR 0052). Review: 2027-06-26.
 [type.personforms]
-extend-glob = ["personTable.ts", "personTable.test.ts", "rowTable.test.ts", "verbLanguages.ts", "0052-*.md"]
+extend-glob = [
+  "personTable.ts",
+  "personTable.test.ts",
+  "rowTable.test.ts",
+  "verbLanguages.ts",
+  "0052-*.md",
+]
 
 [type.personforms.extend-words]
 alle = "alle"
