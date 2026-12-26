@@ -3322,11 +3322,14 @@ describe("the different words of a session", () => {
     const made = await learner(400);
     const learned = new Set(wordsIn(await play(made, made.words, 10)));
     // Tomorrow's words are not due yet, and new words are many.
-    const words = wordsIn(await play(made, made.words, 10));
-    for (let count = 3; count <= words.length; count += 3)
-      expect(words.slice(0, count).filter((w) => learned.has(w)).length).toBeGreaterThanOrEqual(
-        count / 3,
+    const given = await play(made, made.words, 10);
+    // Counted after each whole task: the screen shows the words of «Найди пары» in a random order.
+    for (let tasks = 1; tasks <= given.length; tasks++) {
+      const words = wordsIn(given.slice(0, tasks));
+      expect(words.filter((w) => learned.has(w)).length).toBeGreaterThanOrEqual(
+        Math.floor(words.length / 3),
       );
+    }
   }, 120_000);
 
   it("gives a rule with no more sentences its turn to the words", async () => {
