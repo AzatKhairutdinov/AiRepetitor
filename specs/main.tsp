@@ -530,6 +530,14 @@ model RightAnswer {
   picture?: string;
 }
 
+/** A part of the right form of an answer. */
+model CorrectionPart {
+  text: TargetText;
+
+  /** A word that was changed or added, or that stands next to a word that was removed. */
+  changed: boolean;
+}
+
 model AnswerVerdict {
   correct: boolean;
 
@@ -555,6 +563,19 @@ model AnswerVerdict {
 
   // «Ответьте собеседнику»: one reply that fits the question, shown after the judgement.
   sample?: TargetText;
+
+  /**
+   * «Ответьте собеседнику» and «Переведите вслух», a right answer with a slip: the sentence of the
+   * Learner in its right form, in parts in the order of the sentence. Then the screen shows neither
+   * the sample nor the phrase of the lesson. Absent with no slip.
+   */
+  correction?: CorrectionPart[];
+
+  /** One short reason of the slip in Russian, only with `correction` and when there is a simple one. */
+  note?: string;
+
+  /** The sample or the phrase of the lesson says what the right answer of the Learner said. */
+  sameAsAnswer?: boolean;
 
   /** The rule of the task; absent for a task about words. */
   rule?: TaskRule;
@@ -1044,7 +1065,6 @@ union RuleViewKind {
   "formula",
   "picture",
   "scale",
-  "correction",
   "simple",
   "lines",
 }
@@ -1116,12 +1136,6 @@ model ScaleStep {
   caption: string;
 }
 
-/** «Было → надо»: a common mistake and the right phrase. */
-model RuleCorrection {
-  wrong: TargetText;
-  right: TableCell;
-}
-
 /** A rule as a view: its kind and the parts that the kind needs. */
 model RuleView {
   kind: RuleViewKind;
@@ -1137,8 +1151,6 @@ model RuleView {
 
   /** From the most to the least. */
   scale?: ScaleStep[];
-
-  corrections?: RuleCorrection[];
 
   /** The short lines of a retelling, in Russian. */
   lines?: string[];
@@ -1159,15 +1171,6 @@ model DigestBlock {
 
   view?: RuleView;
   examples: DigestExample[];
-}
-
-/** «как ошибаются → как правильно». */
-model DigestMistake {
-  wrong: TargetText;
-  right: TargetText;
-
-  /** Why, in one sentence. */
-  note?: string;
 }
 
 /** The group of a word of a new lesson: the verbs stand first, another word under its topic. */
@@ -1195,9 +1198,6 @@ model Digest {
   map: DigestMapItem[];
 
   blocks: DigestBlock[];
-
-  /** «Частые ошибки». */
-  mistakes: DigestMistake[];
 
   /** «Слова». */
   words: DigestWord[];
@@ -1590,9 +1590,6 @@ model TextbookEdit {
 
   /** The short ids of the Entries the model has not got in full and must see; no operations then. */
   needEntries?: string[];
-
-  /** The «wrong» sides of pairs of the Digest that are correct language; code removes the pairs. */
-  falseMistakes?: TargetText[];
 }
 
 // --- Source texts ------------------------------------------------------------

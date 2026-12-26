@@ -1,5 +1,5 @@
-// The Code Checks of formulas and pairs «было → надо» (ADR 0041), and what code drops at the fix
-// limit.
+// The Code Checks of formulas (ADR 0041), what code drops at the fix limit, and what «a text quotes
+// a wrong phrase» means for a saved lesson (ADR 0046).
 import { describe, expect, it } from "vitest";
 import type {
   Digest,
@@ -28,7 +28,6 @@ const formula = (result: string | undefined, ...parts: string[]) => ({
   ...(result && { result }),
 });
 const cell = (text: string) => ({ segments: [{ text, changed: false }] });
-const pair = (wrong: string, right: string) => ({ wrong, right: cell(right) });
 
 const cinema = { target: "Voy al cine.", translation: "Я иду в кино.", marked: ["al"] };
 const contraction = formula("al", "a", "el");
@@ -44,10 +43,6 @@ const formulaView = (...formulas: ReturnType<typeof formula>[]): RuleView => ({
   kind: "formula",
   formulas,
 });
-const correction = (...corrections: ReturnType<typeof pair>[]): RuleView => ({
-  kind: "correction",
-  corrections,
-});
 
 const block = (id: string, title: string, view: RuleView): DigestBlock => ({
   id,
@@ -59,11 +54,10 @@ const block = (id: string, title: string, view: RuleView): DigestBlock => ({
 const first = (view: RuleView) => block("b1", "Первое правило", view);
 const second = (view: RuleView) => block("b2", "Второе правило", view);
 
-const digest = (blocks: DigestBlock[], mistakes: Digest["mistakes"] = []): Digest => ({
+const digest = (blocks: DigestBlock[]): Digest => ({
   about: "Как говорить о планах.",
   map: blocks.map((b) => ({ title: b.title, blockId: b.id })),
   blocks,
-  mistakes,
   words: [],
 });
 
@@ -99,7 +93,7 @@ describe("a formula", () => {
   });
 });
 
-describe("a pair «было → надо»", () => {
+describe("a saved pair of a wrong phrase and a right one", () => {
   it.each([
     ["No me gustáis", "No me gustáis"],
     ["No me gustáis", " No  me *gustáis*. "],
@@ -120,7 +114,7 @@ describe("a pair «было → надо»", () => {
   it.each([
     ["no text", []],
     ["only the right side", ["Hay unos libros en la mesa."]],
-  ])("teaches a mistake when a text has %s", (_, texts) => {
+  ])("finds no use of the wrong side when there is %s", (_, texts) => {
     expect(usedAsCorrect(...many, texts)).toBe(false);
   });
 
@@ -134,18 +128,11 @@ describe("a pair «было → надо»", () => {
   });
 });
 
-describe("runCodeChecks: formulas and pairs", () => {
-  const written = ["Tengo que estudiar."];
-  const check = (blocks: DigestBlock[], mistakes: Digest["mistakes"] = []) =>
-    violationTexts(runCodeChecks(digest(blocks, mistakes), checks, written));
+describe("runCodeChecks: formulas", () => {
+  const check = (blocks: DigestBlock[]) => violationTexts(runCodeChecks(digest(blocks), checks));
 
-  it("passes sound formulas and pairs", () => {
-    expect(
-      check(
-        [first(tableView(contraction))],
-        [{ wrong: "Hay muchos libros", right: "Hay unos libros" }],
-      ),
-    ).toEqual([]);
+  it("passes sound formulas", () => {
+    expect(check([first(tableView(contraction))])).toEqual([]);
   });
 
   it("refuses a formula that does not come from its parts", () => {
@@ -160,39 +147,10 @@ describe("runCodeChecks: formulas and pairs", () => {
       expect.stringMatching(/^В блоке «Второе правило» формула .* уже есть в блоке «Первое/),
     ]);
   });
-
-  it.each([
-    ["two equal sides", "No me gustáis", "No me gustáis"],
-    ["a written file", "Tengo que estudiar", "Tengo de estudiar"],
-    ["an example", "Voy al cine", "Voy a cine"],
-    ["a table", "voy al", "voy a"],
-  ])("refuses a mistake with %s", (_, wrong, right) => {
-    expect(check([first(tableView(contraction))], [{ wrong, right }])).toEqual([
-      expect.stringContaining(wrong),
-    ]);
-  });
-
-  it.each([
-    ["two equal sides", pair("No me gustáis", "No me gustáis"), "обе части одинаковые"],
-    ["a correct wrong side", pair("Voy al cine", "Voy a cine"), "как верная фраза"],
-  ])("refuses a correction view with %s", (_, wrong, message) => {
-    expect(check([first(correction(wrong))])).toEqual([expect.stringContaining(message)]);
-  });
 });
 
 describe("the Digest at the fix limit", () => {
-  const save = (of: Digest) => withSimpleViews(withoutWrongParts(of, []), 6);
-
-  it("drops the pairs that teach no mistake", () => {
-    const real = { wrong: "Voy a el cine.", right: "Voy al cine." };
-    const equal = { wrong: "No me gustáis", right: "No me gustáis" };
-    const used = { wrong: "Voy al cine", right: "Voy a cine" };
-    const kept = pair("a el", "al");
-    const view = correction(pair("al", "al"), kept, pair("Voy al cine", "Voy a cine"));
-    const saved = save(digest([first(view)], [equal, real, used]));
-    expect(saved.mistakes).toEqual([real]);
-    expect(saved.blocks[0]?.view).toEqual(correction(kept));
-  });
+  const save = (of: Digest) => withSimpleViews(withoutWrongParts(of), 6);
 
   it("removes only the wrong formula of a table view", () => {
     const saved = save(digest([first(tableView(contraction, paso))]));
@@ -207,11 +165,8 @@ describe("the Digest at the fix limit", () => {
     expect(saved.blocks.map((b) => b.view)).toEqual([formulaView(contraction), formulaView(other)]);
   });
 
-  it.each([
-    ["a wrong formula view", formulaView(contraction, paso)],
-    ["a correction view with no pair left", correction(pair("al", "al"))],
-  ])("shows %s as a simple table", (_, view) => {
-    const saved = save(digest([first(view)]));
+  it("shows a wrong formula view as a simple table", () => {
+    const saved = save(digest([first(formulaView(contraction, paso))]));
     expect(saved.blocks[0]?.view).toMatchObject({
       kind: "simple",
       table: { columns: ["Форма", "Пример", "Перевод"] },
@@ -220,8 +175,7 @@ describe("the Digest at the fix limit", () => {
 });
 
 describe("the fix of a Digest", () => {
-  const wrong = { wrong: "Hay unos libros", right: "Hay unos libros" };
-  const draft = digest([first(tableView(contraction)), second(formulaView(paso))], [wrong]);
+  const draft = digest([first(tableView(contraction)), second(formulaView(paso))]);
   const inPart = (...parts: DigestViolation["part"][]) =>
     parts.map((part) => ({ message: "Плохо.", ...(part && { part }) }));
   const renamed = (id: string) => block(id, "Новое правило", tableView(contraction));
@@ -229,31 +183,19 @@ describe("the fix of a Digest", () => {
     about: "Новое.",
     map: [{ title: "Другая ветка", blockId: "b1" }],
     blocks: [renamed("b1"), renamed("b2")],
-    mistakes: [],
     words: [],
   };
 
   it("names the part of each violation", () => {
     const map = [...draft.map, { title: "Третье правило", blockId: "b3" }];
     const violations = runCodeChecks({ ...draft, map }, checks);
-    expect(new Set(violations.map((v) => v.part))).toEqual(
-      new Set(["map", "blocks.b2", "mistakes"]),
-    );
+    expect(new Set(violations.map((v) => v.part))).toEqual(new Set(["map", "blocks.b2"]));
   });
 
   it("asks only for the broken parts, or for all when a violation has no one part", () => {
-    expect(brokenParts(draft, inPart("blocks.b2", "mistakes"))).toEqual({
-      blocks: [draft.blocks[1]],
-      mistakes: draft.mistakes,
-    });
-    const { about, map, blocks, mistakes, words } = draft;
-    expect(brokenParts(draft, inPart("map", undefined))).toEqual({
-      about,
-      map,
-      blocks,
-      mistakes,
-      words,
-    });
+    expect(brokenParts(draft, inPart("blocks.b2"))).toEqual({ blocks: [draft.blocks[1]] });
+    const { about, map, blocks, words } = draft;
+    expect(brokenParts(draft, inPart("map", undefined))).toEqual({ about, map, blocks, words });
   });
 
   it("gives the fix of a map the id and title of every block", () => {
@@ -269,10 +211,9 @@ describe("the fix of a Digest", () => {
   });
 
   it("takes only the broken parts from the fix", () => {
-    expect(withFixedParts(draft, fix, inPart("blocks.b2", "mistakes"))).toEqual({
+    expect(withFixedParts(draft, fix, inPart("blocks.b2"))).toEqual({
       ...draft,
       blocks: [draft.blocks[0], fix.blocks[1]],
-      mistakes: [],
     });
     expect(withFixedParts(draft, fix, inPart("about", "map"))).toEqual({
       ...draft,

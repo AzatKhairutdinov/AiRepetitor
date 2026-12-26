@@ -124,7 +124,7 @@ export const MaterialsGetDigestResponse = zod.object({
 })))
 }).optional().describe('The table of a lesson written before the views.'),
   "view": zod.object({
-  "kind": zod.enum(['table', 'fork', 'formula', 'picture', 'scale', 'correction', 'simple', 'lines']).describe('The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of\nthe rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`\nfor a retelling.'),
+  "kind": zod.enum(['table', 'fork', 'formula', 'picture', 'scale', 'simple', 'lines']).describe('The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of\nthe rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`\nfor a retelling.'),
   "table": zod.object({
   "columns": zod.array(zod.string()).describe('Column headings, in Russian.'),
   "rows": zod.array(zod.array(zod.object({
@@ -158,15 +158,6 @@ export const MaterialsGetDigestResponse = zod.object({
   "form": zod.string().describe('TargetText: text in the target language'),
   "caption": zod.string().describe('In Russian.')
 }).describe('One step of a scale of «how often» or «how much».')).optional().describe('From the most to the least.'),
-  "corrections": zod.array(zod.object({
-  "wrong": zod.string().describe('TargetText: text in the target language'),
-  "right": zod.object({
-  "segments": zod.array(zod.object({
-  "text": zod.string().describe('TargetText: text in the target language'),
-  "changed": zod.boolean()
-}).describe('A part of a table cell or of a formula; `changed` marks the part that the rule is about.'))
-})
-}).describe('«Было → надо»: a common mistake and the right phrase.')).optional(),
   "lines": zod.array(zod.string()).optional().describe('The short lines of a retelling, in Russian.')
 }).optional().describe('A rule as a view: its kind and the parts that the kind needs.'),
   "examples": zod.array(zod.object({
@@ -175,11 +166,6 @@ export const MaterialsGetDigestResponse = zod.object({
   "marked": zod.array(zod.string().describe('TargetText: text in the target language')).optional().describe('The point of the example: parts of `target`, letter for letter. The lesson marks them.')
 }).describe('A pair «target language → translation».'))
 }).describe('One rule of the Material.')),
-  "mistakes": zod.array(zod.object({
-  "wrong": zod.string().describe('TargetText: text in the target language'),
-  "right": zod.string().describe('TargetText: text in the target language'),
-  "note": zod.string().optional().describe('Why, in one sentence.')
-}).describe('«как ошибаются → как правильно».')).describe('«Частые ошибки».'),
   "words": zod.array(zod.object({
   "word": zod.string().describe('TargetText: text in the target language'),
   "translation": zod.string(),
@@ -535,7 +521,7 @@ export const ProfilesGetTextbookResponse = zod.object({
   "title": zod.string(),
   "rule": zod.array(zod.string()).describe('Paragraphs of the rule. A sheet with a view shows them behind «Почему?».'),
   "view": zod.object({
-  "kind": zod.enum(['table', 'fork', 'formula', 'picture', 'scale', 'correction', 'simple', 'lines']).describe('The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of\nthe rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`\nfor a retelling.'),
+  "kind": zod.enum(['table', 'fork', 'formula', 'picture', 'scale', 'simple', 'lines']).describe('The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of\nthe rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`\nfor a retelling.'),
   "table": zod.object({
   "columns": zod.array(zod.string()).describe('Column headings, in Russian.'),
   "rows": zod.array(zod.array(zod.object({
@@ -569,15 +555,6 @@ export const ProfilesGetTextbookResponse = zod.object({
   "form": zod.string().describe('TargetText: text in the target language'),
   "caption": zod.string().describe('In Russian.')
 }).describe('One step of a scale of «how often» or «how much».')).optional().describe('From the most to the least.'),
-  "corrections": zod.array(zod.object({
-  "wrong": zod.string().describe('TargetText: text in the target language'),
-  "right": zod.object({
-  "segments": zod.array(zod.object({
-  "text": zod.string().describe('TargetText: text in the target language'),
-  "changed": zod.boolean()
-}).describe('A part of a table cell or of a formula; `changed` marks the part that the rule is about.'))
-})
-}).describe('«Было → надо»: a common mistake and the right phrase.')).optional(),
   "lines": zod.array(zod.string()).optional().describe('The short lines of a retelling, in Russian.')
 }).describe('A rule as a view: its kind and the parts that the kind needs.').optional().describe('The scheme of the sheet, or its table. A sheet with no view is an old one.'),
   "table": zod.object({
@@ -701,6 +678,12 @@ export const TrainerAnswerTaskResponse = zod.object({
   "part": zod.boolean().optional().describe('«Измени предложение»: the answer is right and was only a part of the sentence in\n`rightAnswers`.'),
   "reason": zod.string().optional().describe('Why nothing checked the answer: the AI model did not answer. Then `correct` is false, and nothing\ncounts: no mistake, no level, no date.'),
   "sample": zod.string().optional().describe('TargetText: text in the target language'),
+  "correction": zod.array(zod.object({
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "changed": zod.boolean().describe('A word that was changed or added, or that stands next to a word that was removed.')
+}).describe('A part of the right form of an answer.')).optional().describe('«Ответьте собеседнику» and «Переведите вслух», a right answer with a slip: the sentence of the\nLearner in its right form, in parts in the order of the sentence. Then the screen shows neither\nthe sample nor the phrase of the lesson. Absent with no slip.'),
+  "note": zod.string().optional().describe('One short reason of the slip in Russian, only with `correction` and when there is a simple one.'),
+  "sameAsAnswer": zod.boolean().optional().describe('The sample or the phrase of the lesson says what the right answer of the Learner said.'),
   "rule": zod.object({
   "entryId": zod.string(),
   "topicId": zod.string()
@@ -1014,7 +997,7 @@ export const TeamGetTextbookEditResponse = zod.object({
   "title": zod.string(),
   "rule": zod.array(zod.string()),
   "view": zod.object({
-  "kind": zod.enum(['table', 'fork', 'formula', 'picture', 'scale', 'correction', 'simple', 'lines']).describe('The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of\nthe rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`\nfor a retelling.'),
+  "kind": zod.enum(['table', 'fork', 'formula', 'picture', 'scale', 'simple', 'lines']).describe('The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of\nthe rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`\nfor a retelling.'),
   "table": zod.object({
   "columns": zod.array(zod.string()).describe('Column headings, in Russian.'),
   "rows": zod.array(zod.array(zod.object({
@@ -1048,15 +1031,6 @@ export const TeamGetTextbookEditResponse = zod.object({
   "form": zod.string().describe('TargetText: text in the target language'),
   "caption": zod.string().describe('In Russian.')
 }).describe('One step of a scale of «how often» or «how much».')).optional().describe('From the most to the least.'),
-  "corrections": zod.array(zod.object({
-  "wrong": zod.string().describe('TargetText: text in the target language'),
-  "right": zod.object({
-  "segments": zod.array(zod.object({
-  "text": zod.string().describe('TargetText: text in the target language'),
-  "changed": zod.boolean()
-}).describe('A part of a table cell or of a formula; `changed` marks the part that the rule is about.'))
-})
-}).describe('«Было → надо»: a common mistake and the right phrase.')).optional(),
   "lines": zod.array(zod.string()).optional().describe('The short lines of a retelling, in Russian.')
 }).optional().describe('A rule as a view: its kind and the parts that the kind needs.'),
   "table": zod.object({
@@ -1079,7 +1053,7 @@ export const TeamGetTextbookEditResponse = zod.object({
   "entry": zod.string(),
   "rule": zod.array(zod.string()).optional(),
   "view": zod.object({
-  "kind": zod.enum(['table', 'fork', 'formula', 'picture', 'scale', 'correction', 'simple', 'lines']).describe('The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of\nthe rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`\nfor a retelling.'),
+  "kind": zod.enum(['table', 'fork', 'formula', 'picture', 'scale', 'simple', 'lines']).describe('The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of\nthe rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`\nfor a retelling.'),
   "table": zod.object({
   "columns": zod.array(zod.string()).describe('Column headings, in Russian.'),
   "rows": zod.array(zod.array(zod.object({
@@ -1113,15 +1087,6 @@ export const TeamGetTextbookEditResponse = zod.object({
   "form": zod.string().describe('TargetText: text in the target language'),
   "caption": zod.string().describe('In Russian.')
 }).describe('One step of a scale of «how often» or «how much».')).optional().describe('From the most to the least.'),
-  "corrections": zod.array(zod.object({
-  "wrong": zod.string().describe('TargetText: text in the target language'),
-  "right": zod.object({
-  "segments": zod.array(zod.object({
-  "text": zod.string().describe('TargetText: text in the target language'),
-  "changed": zod.boolean()
-}).describe('A part of a table cell or of a formula; `changed` marks the part that the rule is about.'))
-})
-}).describe('«Было → надо»: a common mistake and the right phrase.')).optional(),
   "lines": zod.array(zod.string()).optional().describe('The short lines of a retelling, in Russian.')
 }).optional().describe('A rule as a view: its kind and the parts that the kind needs.'),
   "table": zod.object({
@@ -1155,8 +1120,7 @@ export const TeamGetTextbookEditResponse = zod.object({
   "entry": zod.string(),
   "seeAlso": zod.string()
 }).describe('link(entry, seeAlso).')),
-  "needEntries": zod.array(zod.string()).optional().describe('The short ids of the Entries the model has not got in full and must see; no operations then.'),
-  "falseMistakes": zod.array(zod.string().describe('TargetText: text in the target language')).optional().describe('The «wrong» sides of pairs of the Digest that are correct language; code removes the pairs.')
+  "needEntries": zod.array(zod.string()).optional().describe('The short ids of the Entries the model has not got in full and must see; no operations then.')
 }).describe('One edit of the Textbook after one Digest. Empty lists: nothing to add.')
 
 

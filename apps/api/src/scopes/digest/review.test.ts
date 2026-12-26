@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Digest } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { acceptsNoLanguage, proveReview, readReview } from "./index.ts";
 
-const digest: Digest = { about: "Про времена.", map: [], blocks: [], mistakes: [], words: [] };
+const digest: Digest = { about: "Про времена.", map: [], blocks: [], words: [] };
 const KINDS: ReadonlySet<ReviewError["kind"]> = new Set(["факт", "пропуск"]);
 
 describe("readReview", () => {

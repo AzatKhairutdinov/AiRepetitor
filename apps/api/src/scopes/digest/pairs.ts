@@ -1,12 +1,12 @@
-// The pairs «было → надо», of «Частые ошибки» and of a correction view: two equal sides teach no
-// mistake, and a «wrong» side that the lesson itself uses is correct (ADR 0041).
+// What «a text quotes a wrong phrase» means, for the saved lessons that hold pairs of a wrong phrase
+// and a right one (stored.ts): the whole phrase, capitals and accents count, outside the right side.
 import { phraseStarts } from "@airepetitor/formats/phrases";
 
 /** A side of a pair or a text, without what makes no difference: stars and extra spaces. */
-const plain = (text: string) =>
+export const plain = (text: string) =>
   text.normalize("NFC").replace(/\*/g, "").replace(/\s+/g, " ").trim();
 
-const side = (text: string) => plain(text).replace(/(?<!\.)\.$/, "");
+export const side = (text: string) => plain(text).replace(/(?<!\.)\.$/, "");
 
 /** The two sides differ at most in spaces, stars or a final period. Capitals and accents count. */
 export const sameSides = (wrong: string, right: string) => side(wrong) === side(right);

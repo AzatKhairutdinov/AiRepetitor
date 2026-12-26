@@ -1562,6 +1562,20 @@ components:
             counts: no mistake, no level, no date.
         sample:
           $ref: '#/components/schemas/TargetText'
+        correction:
+          type: array
+          items:
+            $ref: '#/components/schemas/CorrectionPart'
+          description: |-
+            «Ответьте собеседнику» and «Переведите вслух», a right answer with a slip: the sentence of the
+            Learner in its right form, in parts in the order of the sentence. Then the screen shows neither
+            the sample nor the phrase of the lesson. Absent with no slip.
+        note:
+          type: string
+          description: One short reason of the slip in Russian, only with `correction` and when there is a simple one.
+        sameAsAnswer:
+          type: boolean
+          description: The sample or the phrase of the lesson says what the right answer of the Learner said.
         rule:
           allOf:
             - $ref: '#/components/schemas/TaskRule'
@@ -1747,6 +1761,18 @@ components:
       properties:
         message:
           type: string
+    CorrectionPart:
+      type: object
+      required:
+        - text
+        - changed
+      properties:
+        text:
+          $ref: '#/components/schemas/TargetText'
+        changed:
+          type: boolean
+          description: A word that was changed or added, or that stands next to a word that was removed.
+      description: A part of the right form of an answer.
     CreateMaterialRequest:
       type: object
       required:
@@ -1920,7 +1946,6 @@ components:
         - about
         - map
         - blocks
-        - mistakes
         - words
       properties:
         about:
@@ -1935,11 +1960,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DigestBlock'
-        mistakes:
-          type: array
-          items:
-            $ref: '#/components/schemas/DigestMistake'
-          description: «Частые ошибки».
         words:
           type: array
           items:
@@ -1959,7 +1979,6 @@ components:
         - about
         - map
         - blocks
-        - mistakes
         - words
         - lessonWords
         - noLanguage
@@ -1976,11 +1995,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DigestBlock'
-        mistakes:
-          type: array
-          items:
-            $ref: '#/components/schemas/DigestMistake'
-          description: «Частые ошибки».
         words:
           type: array
           items:
@@ -2059,20 +2073,6 @@ components:
         blockId:
           type: string
       description: 'One branch of the map: a short name and the block it leads to.'
-    DigestMistake:
-      type: object
-      required:
-        - wrong
-        - right
-      properties:
-        wrong:
-          $ref: '#/components/schemas/TargetText'
-        right:
-          $ref: '#/components/schemas/TargetText'
-        note:
-          type: string
-          description: Why, in one sentence.
-      description: «как ошибаются → как правильно».
     DigestTable:
       type: object
       required:
@@ -3000,17 +3000,6 @@ components:
         picture:
           type: string
           description: '«Выберите картинку»: the id of the right picture.'
-    RuleCorrection:
-      type: object
-      required:
-        - wrong
-        - right
-      properties:
-        wrong:
-          $ref: '#/components/schemas/TargetText'
-        right:
-          $ref: '#/components/schemas/TableCell'
-      description: '«Было → надо»: a common mistake and the right phrase.'
     RuleFork:
       type: object
       required:
@@ -3067,10 +3056,6 @@ components:
           items:
             $ref: '#/components/schemas/ScaleStep'
           description: From the most to the least.
-        corrections:
-          type: array
-          items:
-            $ref: '#/components/schemas/RuleCorrection'
         lines:
           type: array
           items:
@@ -3085,7 +3070,6 @@ components:
         - formula
         - picture
         - scale
-        - correction
         - simple
         - lines
       description: |-
@@ -3759,11 +3743,6 @@ components:
           items:
             type: string
           description: The short ids of the Entries the model has not got in full and must see; no operations then.
-        falseMistakes:
-          type: array
-          items:
-            $ref: '#/components/schemas/TargetText'
-          description: The «wrong» sides of pairs of the Digest that are correct language; code removes the pairs.
       description: 'One edit of the Textbook after one Digest. Empty lists: nothing to add.'
     TextbookEntry:
       type: object

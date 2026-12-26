@@ -38,6 +38,10 @@ import {
   exceptionLines,
   viewCaptions,
   viewForms,
+  lessonsWithMistakes,
+  readSheet,
+  savedPairs,
+  type StoredView,
 } from "../digest/index.ts";
 import type { Env } from "../../shared/env.ts";
 import {
@@ -93,6 +97,11 @@ interface ViewEntry {
   examples: DigestExample[];
   exceptions?: string[];
   angles: ViewAngle[];
+  /**
+   * Set when the reader of the sheet took mistakes out of it (ADR 0046): the Angles whose text
+   * changed. An edit of the Entry stores the cleaned texts.
+   */
+  cut?: { angles: Pick<ViewAngle, "materialId" | "text">[] };
   /** Materials the rule, its view, table, examples and exceptions came from. */
   sources: string[];
   /** Entry ids. */
@@ -125,12 +134,14 @@ interface ViewRows {
   angles: (typeof textbookAngle.$inferSelect)[];
   links: (typeof textbookLink.$inferSelect)[];
   sources: (typeof textbookEntrySource.$inferSelect)[];
+  /** The saved lessons that hold mistakes: a sheet drops the sentences that quote one. */
+  lessons: { digest: string }[];
 }
 
 /**
  * The reads of the Textbook of a Profile (its id, or a subquery that selects it), for one D1
- * batch: topics, entries, Angles, links, Sources. Each finds its rows through subqueries, so none
- * waits for another; `buildView` turns the results into the view.
+ * batch: topics, entries, Angles, links, Sources, lessons with mistakes. Each finds its rows
+ * through subqueries, so none waits for another; `buildView` turns the results into the view.
  */
 export function viewStatements(d: DrizzleD1Database, profileIds: readonly string[] | SQLWrapper) {
   const topicIds = d
@@ -159,12 +170,15 @@ export function viewStatements(d: DrizzleD1Database, profileIds: readonly string
       .orderBy(asc(textbookAngle.createdAt)),
     d.select().from(textbookLink).where(inArray(textbookLink.entryId, entryIds)),
     d.select().from(textbookEntrySource).where(inArray(textbookEntrySource.entryId, entryIds)),
+    lessonsWithMistakes(d, profileIds),
   ] as const;
 }
 
 async function loadView(d: DrizzleD1Database, profileId: string): Promise<TextbookView> {
-  const [topics, entries, angles, links, sources] = await d.batch(viewStatements(d, [profileId]));
-  return buildView({ topics, entries, angles, links, sources });
+  const [topics, entries, angles, links, sources, lessons] = await d.batch(
+    viewStatements(d, [profileId]),
+  );
+  return buildView({ topics, entries, angles, links, sources, lessons });
 }
 
 /** One rule of the Textbook, with what «Тренажёр» writes tasks from. */
@@ -210,7 +224,9 @@ export function buildView({
   angles: angleRows,
   links: linkRows,
   sources: sourceRows,
+  lessons,
 }: ViewRows): TextbookView {
+  const pairs = savedPairs(lessons);
   const sectionOrder = (s: string) => SECTION_KEYS.indexOf(s as TextbookSectionKey);
   // A stored Topic of a Section that is gone (ADR 0023) is not part of the Textbook.
   const sorted = topicRows
@@ -233,19 +249,25 @@ export function buildView({
       entries: [],
     };
     for (const e of entryRows.filter((row) => row.topicId === t.id)) {
+      const sheet = readSheet(
+        {
+          rule: JSON.parse(e.rule) as string[],
+          ...(e.viewJson ? { view: JSON.parse(e.viewJson) as StoredView } : {}),
+          ...(e.tableJson ? { table: JSON.parse(e.tableJson) as DigestTable } : {}),
+          examples: JSON.parse(e.examples) as DigestExample[],
+          ...(e.exceptions ? { exceptions: JSON.parse(e.exceptions) as string[] } : {}),
+          angles: angleRows
+            .filter((a) => a.entryId === e.id)
+            .map((a) => ({ materialId: a.materialId, heading: a.heading, text: a.text })),
+        },
+        pairs,
+      );
       const entry: ViewEntry = {
         key: `E${++entryNo}`,
         id: e.id,
         topicId: t.id,
         title: e.title,
-        rule: JSON.parse(e.rule) as string[],
-        ...(e.viewJson ? { view: JSON.parse(e.viewJson) as RuleView } : {}),
-        ...(e.tableJson ? { table: JSON.parse(e.tableJson) as DigestTable } : {}),
-        examples: JSON.parse(e.examples) as DigestExample[],
-        ...(e.exceptions ? { exceptions: JSON.parse(e.exceptions) as string[] } : {}),
-        angles: angleRows
-          .filter((a) => a.entryId === e.id)
-          .map((a) => ({ materialId: a.materialId, heading: a.heading, text: a.text })),
+        ...sheet,
         sources: sourceRows.filter((r) => r.entryId === e.id).map((r) => r.materialId),
         seeAlso: linkRows.filter((l) => l.entryId === e.id).map((l) => l.seeAlsoId),
         position: e.position,
@@ -711,7 +733,6 @@ const operationKey = (op: EditOperation) => {
  * The edit with its faulted operations taken from the fix: the other operations never change. An
  * answer takes the place of the faulted operation with its key, or joins the end of its list; one
  * with the key of an operation that stays is not taken. A faulted operation with no answer goes.
- * The pairs that are correct language stay those of the edit.
  */
 export function withFixedOperations(
   edit: TextbookEdit,
@@ -743,7 +764,6 @@ export function withFixedOperations(
     removeAngles: merged("removeAngles", edit.removeAngles, fix.removeAngles),
     ...(dropEntries.length > 0 && { dropEntries }),
     links: merged("links", edit.links, fix.links),
-    ...(edit.falseMistakes && { falseMistakes: edit.falseMistakes }),
   };
 }
 
@@ -1068,6 +1088,8 @@ export async function applyEdit(
   // Every Angle of this lesson goes; those written again come back with `upsertAngles`.
   if (ctx.redo)
     statements.push(d.delete(textbookAngle).where(eq(textbookAngle.materialId, ctx.materialId)));
+  // Before the writes of the edit: what it writes itself takes the place of the cleaned text.
+  statements.push(...cleanedStatements(d, view, edit, rewritten));
   for (const t of edit.createTopics) {
     const id = crypto.randomUUID();
     topicIds.set(t.ref, id);
@@ -1210,6 +1232,41 @@ export async function applyEdit(
     ),
   ]);
   return touched;
+}
+
+/**
+ * The writes of the Entries that the edit changes or gives an Angle, and that the reader cleaned:
+ * their explanation and exceptions as the reader left them, so no quoted wrong phrase stays stored.
+ * A rewritten Entry takes nothing old but the Angles of other lessons.
+ */
+function cleanedStatements(
+  d: DrizzleD1Database,
+  view: TextbookView,
+  edit: TextbookEdit,
+  rewritten: ReadonlySet<string>,
+) {
+  const refs = new Set([...edit.updateEntries, ...edit.upsertAngles].map((o) => o.entry));
+  return [...refs].flatMap((ref) => {
+    const entry = view.entryByKey.get(ref);
+    if (!entry?.cut) return [];
+    const texts = {
+      rule: JSON.stringify(entry.rule),
+      exceptions: entry.exceptions ? JSON.stringify(entry.exceptions) : null,
+    };
+    const sheet = rewritten.has(ref)
+      ? []
+      : [d.update(textbookEntry).set(texts).where(eq(textbookEntry.id, entry.id))];
+    const angles = entry.cut.angles.map(({ materialId, text }) => {
+      const own = and(
+        eq(textbookAngle.entryId, entry.id),
+        eq(textbookAngle.materialId, materialId),
+      );
+      return text
+        ? d.update(textbookAngle).set({ text }).where(own)
+        : d.delete(textbookAngle).where(own);
+    });
+    return [...sheet, ...angles];
+  });
 }
 
 /** The edit applied after this Material's Digest, for the Team; null when none was applied. */

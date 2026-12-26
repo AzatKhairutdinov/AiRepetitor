@@ -6,7 +6,7 @@ import type { Digest } from "../../../../../libs/contract/src/server/api.schemas
 import { checkReport } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { heardOnly } from "../../shared/heardOnly.ts";
-import { type MaterialInput, loadInput, writtenTexts } from "./context.ts";
+import { type MaterialInput, loadInput } from "./context.ts";
 import { heardOnlyExamples, runCodeChecks, violationTexts } from "./digest.ts";
 import { type DroppedError, type ProofSubject, anyPhraseFound, proveFindings } from "./proof.ts";
 
@@ -80,7 +80,7 @@ export async function saveReport(
  * finds the same ones again, each with its part.
  */
 export const draftViolations = (input: MaterialInput, draft: DigestDraft) => [
-  ...runCodeChecks(draft, input.playbook.checks, writtenTexts(input.sources)),
+  ...runCodeChecks(draft, input.playbook.checks),
   ...heardOnlyExamples(draft.lessonWords, heardOnly(input.languageCode, input.sources)),
 ];
 

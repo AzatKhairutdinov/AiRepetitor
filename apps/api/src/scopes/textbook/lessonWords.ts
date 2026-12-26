@@ -24,6 +24,7 @@ import {
   digestText,
   lessonWordSchema,
   loadInput,
+  readDigest,
   sourcesBlock,
   wordRules,
 } from "../digest/index.ts";
@@ -115,7 +116,7 @@ async function loadLesson(env: Env, materialId: string) {
     profileId: row.profileId,
     language: row.language as LanguageCode,
     // A redo collects the words of its new Digest, which is not in place yet.
-    digest: JSON.parse(row.redoDigest ?? row.digest) as Digest,
+    digest: readDigest(row.redoDigest ?? row.digest),
   };
 }
 
@@ -130,7 +131,7 @@ export async function collectWords(
 ): Promise<LessonWord[] | null> {
   const { sources, languageCode: language, digestJson } = await loadInput(env, materialId);
   if (!digestJson) throw new Error(`Material ${materialId} has no Digest`);
-  const digest = JSON.parse(digestJson) as Digest;
+  const digest = readDigest(digestJson);
   if (answered) return lessonWords(answered, language, digest, sources);
   const prompt = wordsPrompt(language, digest, sources);
   try {

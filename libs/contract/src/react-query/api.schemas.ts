@@ -60,6 +60,15 @@ export interface RightAnswer {
 }
 
 /**
+ * A part of the right form of an answer.
+ */
+export interface CorrectionPart {
+  text: TargetText;
+  /** A word that was changed or added, or that stands next to a word that was removed. */
+  changed: boolean;
+}
+
+/**
  * A rule of the Textbook: one Entry and its Topic, so that «Открыть правило» can show it.
  */
 export interface TaskRule {
@@ -98,6 +107,16 @@ export interface AnswerVerdict {
      */
   reason?: string;
   sample?: TargetText;
+  /**
+     * «Ответьте собеседнику» and «Переведите вслух», a right answer with a slip: the sentence of the
+     * Learner in its right form, in parts in the order of the sentence. Then the screen shows neither
+     * the sample nor the phrase of the lesson. Absent with no slip.
+     */
+  correction?: CorrectionPart[];
+  /** One short reason of the slip in Russian, only with `correction` and when there is a simple one. */
+  note?: string;
+  /** The sample or the phrase of the lesson says what the right answer of the Learner said. */
+  sameAsAnswer?: boolean;
   /** The rule of the task; absent for a task about words. */
   rule?: TaskRule;
   /** Why the answer is wrong. */
@@ -594,7 +613,6 @@ export const RuleViewKind = {
   formula: 'formula',
   picture: 'picture',
   scale: 'scale',
-  correction: 'correction',
   simple: 'simple',
   lines: 'lines',
 } as const;
@@ -673,14 +691,6 @@ export interface ScaleStep {
 }
 
 /**
- * «Было → надо»: a common mistake and the right phrase.
- */
-export interface RuleCorrection {
-  wrong: TargetText;
-  right: TableCell;
-}
-
-/**
  * A rule as a view: its kind and the parts that the kind needs.
  */
 export interface RuleView {
@@ -693,7 +703,6 @@ export interface RuleView {
   picture?: PictureMark[];
   /** From the most to the least. */
   scale?: ScaleStep[];
-  corrections?: RuleCorrection[];
   /** The short lines of a retelling, in Russian. */
   lines?: string[];
 }
@@ -724,16 +733,6 @@ export interface DigestBlock {
 }
 
 /**
- * «как ошибаются → как правильно».
- */
-export interface DigestMistake {
-  wrong: TargetText;
-  right: TargetText;
-  /** Why, in one sentence. */
-  note?: string;
-}
-
-/**
  * The group of a word of a new lesson: the verbs stand first, another word under its topic.
  */
 export interface DigestWordGroup {
@@ -759,8 +758,6 @@ export interface Digest {
   /** «Карта материала». */
   map: DigestMapItem[];
   blocks: DigestBlock[];
-  /** «Частые ошибки». */
-  mistakes: DigestMistake[];
   /** «Слова». */
   words: DigestWord[];
   /**
@@ -813,8 +810,6 @@ export interface DigestAnswer {
   /** «Карта материала». */
   map: DigestMapItem[];
   blocks: DigestBlock[];
-  /** «Частые ошибки». */
-  mistakes: DigestMistake[];
   /** «Слова». */
   words: DigestWord[];
   /**
@@ -1751,8 +1746,6 @@ export interface TextbookEdit {
   links: TextbookLink[];
   /** The short ids of the Entries the model has not got in full and must see; no operations then. */
   needEntries?: string[];
-  /** The «wrong» sides of pairs of the Digest that are correct language; code removes the pairs. */
-  falseMistakes?: TargetText[];
 }
 
 /**

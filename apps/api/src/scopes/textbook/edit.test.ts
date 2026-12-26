@@ -1,14 +1,8 @@
 // What the lesson model reads for an edit (ADR 0045): the contents of the Textbook, few Entries in
 // full, and more of them when it asks.
 import { describe, expect, it } from "vitest";
-import type {
-  Digest,
-  RuleView,
-  TextbookEdit,
-} from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { digestWithoutPairs } from "../digest/index.ts";
+import type { Digest, TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
-import { editWithoutPairs } from "./sheet.ts";
 import {
   buildView,
   editRequest,
@@ -24,7 +18,6 @@ const digest = (...blocks: string[]): Digest => ({
   about: "Про прошедшее время.",
   map: [],
   blocks: blocks.map((title, i) => ({ id: `b${i}`, title, rules: [], examples: [] })),
-  mistakes: [],
   words: [],
 });
 const edit = (part: Partial<TextbookEdit> = {}): TextbookEdit => ({
@@ -69,6 +62,7 @@ const big = () =>
     angles: [],
     links: [],
     sources: [{ entryId: "e95", materialId: "m1" }],
+    lessons: [],
   });
 
 const contents = (text: string) => text.match(/^ {2}- E\d+ «.*$/gm) ?? [];
@@ -113,27 +107,14 @@ describe("editRequest: a Textbook of 100 Entries", () => {
 });
 
 const cell = (text: string) => ({ segments: [{ text, changed: false }] });
-const wrongPair = { wrong: "en la mañana", right: cell("por la mañana") };
-const realPair = { wrong: "en cocina", right: cell("en la cocina") };
-const example = { target: "Por la mañana leo.", translation: "Утром я читаю." };
-const correction = (...corrections: (typeof wrongPair)[]): RuleView => ({
-  kind: "correction",
-  corrections,
-});
-
 const viewRow = (rows: Partial<ReturnType<typeof entryRow>>) =>
   buildView({
     topics: [topicRow("t", 0)],
-    entries: [
-      {
-        ...entryRow("e", "t", "Утро", "Скажите так."),
-        viewJson: JSON.stringify(correction(wrongPair, realPair)),
-        ...rows,
-      },
-    ],
+    entries: [{ ...entryRow("e", "t", "Утро", "Скажите так."), ...rows }],
     angles: [],
     links: [],
     sources: [],
+    lessons: [],
   });
 
 describe("contents list: the main form of an Entry", () => {
@@ -152,58 +133,5 @@ describe("contents list: the main form of an Entry", () => {
   it("is cut to 80 characters", () => {
     const form = line({ rule: JSON.stringify(["а".repeat(200)]) })!.split(": ")[1];
     expect(form).toBe(`${"а".repeat(79)}…`);
-  });
-});
-
-describe("pairs that are correct language", () => {
-  const lesson: Digest = {
-    ...digest(),
-    mistakes: [
-      { wrong: "en la mañana", right: "por la mañana", note: "Так говорят." },
-      { wrong: "en cocina", right: "en la cocina", note: "Нужен артикль." },
-    ],
-    blocks: [
-      {
-        id: "b1",
-        title: "Утро",
-        rules: [],
-        view: correction(wrongPair, realPair),
-        examples: [example],
-      },
-    ],
-  };
-
-  it("leave «Частые ошибки» and the correction views of the Конспект", () => {
-    const left = digestWithoutPairs(lesson, ["en la mañana"]);
-    expect(left.mistakes.map((m) => m.wrong)).toEqual(["en cocina"]);
-    expect(left.blocks[0]?.view).toEqual(correction(realPair));
-  });
-
-  it("leave a simple table in place of a correction view with no pair left", () => {
-    const left = digestWithoutPairs(lesson, ["en la mañana", "en cocina"]);
-    expect(left.mistakes).toEqual([]);
-    expect(left.blocks[0]?.view).toMatchObject({
-      kind: "simple",
-      table: { rows: [[cell(example.target), cell(example.translation)]] },
-    });
-  });
-
-  it("leave the correction views of the edit", () => {
-    const changed = edit({
-      createEntries: [
-        {
-          ref: "ne1",
-          topic: "T1",
-          title: "Вечер",
-          rule: [],
-          view: correction(wrongPair, realPair),
-          examples: [example],
-        },
-      ],
-      updateEntries: [{ entry: "E1", view: correction(wrongPair, realPair) }],
-    });
-    const left = editWithoutPairs(viewRow({}), changed, ["en la mañana"]);
-    expect(left.createEntries[0]?.view).toEqual(correction(realPair));
-    expect(left.updateEntries[0]?.view).toEqual(correction(realPair));
   });
 });

@@ -10,13 +10,13 @@ import {
 } from "@airepetitor/flows";
 import { asc, eq } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
-import type { Digest, LanguageCode } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import type { LanguageCode } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { material, materialDigest, message, profile, source } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { languageName } from "../profiles/index.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
 import { type Playbook, currentEdition, loadPlaybook, standardsFor } from "../playbook/index.ts";
-import { ask, fill } from "../digest/index.ts";
+import { ask, fill, readDigest } from "../digest/index.ts";
 import {
   FAILURE_REASON,
   PROCESSING_BROKE,
@@ -233,7 +233,8 @@ function fallbackLine(p: Playbook, kind: string, facts: Record<string, string>):
 
 /** «О чём материал» of the saved Digest, so the Tutor can say what it is about. */
 function digestAbout(stored: string | undefined): string {
-  return stored ? `О чём материал: ${(JSON.parse(stored) as Digest).about}` : "";
+  const about = stored && readDigest(stored).about;
+  return about ? `О чём материал: ${about}` : "";
 }
 
 async function compose(

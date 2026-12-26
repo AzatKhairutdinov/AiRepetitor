@@ -1,5 +1,7 @@
 # Code refuses a wrong formula, a false mistake pair and a heard-only example
 
+> Since [0046](0046-the-app-keeps-no-mistakes.md) the model writes no pair of a wrong phrase and a right one. So the checks of pairs are gone, at the fix limit too. The matching of a wrong phrase stays only to clean saved lessons. The checks of formulas and of word examples still hold.
+
 Lessons showed formulas whose result did not come from their parts, such as «yo + paso → paso». They showed «mistakes» that were no mistakes, such as «No me gustáis → No me gustáis». A word of «Словарь» had an example that speech recognition had broken: «Las baterías no eran votos, no funcionan.» Code now checks all three.
 
 **Formulas.** `formula.ts` judges the look of a formula, not its grammar. At least one part is in the studied language. The result holds each such part, its form or a contraction («a + el» → «al»). A change of ending passes («-ar» → «-ado»). A formula with no result passes. An irregular form passes when the result has another word for each part that it does not show: «ir + форма „я“» → «voy». The word of an ending counts as such a word: «amar + -o» → «amo», «行く + ます» → «行きます». So some wrong formulas with a long result pass. Code takes every Cyrillic word for Russian. So it refuses a Serbian formula in Cyrillic.
