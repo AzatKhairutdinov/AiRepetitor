@@ -28,6 +28,7 @@ A tap on the word before or after the gap is right. After the answer, the app sh
 **Consequences:**
 
 - The lists are not complete. Other pairs that both fit depend on the two models.
+- The spell check reads some real words as typos, so the lists do not hold them: the German preposition under «on» and «above», the short form of the German «open», and the Serbian «expensive» of the masculine. An exception in `_typos.toml` needs the approval of a person.
 - A language with no list of prepositions gives no task with a missing word.
 - Japanese and Chinese have no list of opposites: their sentences have no spaces, so they give no «Найди ошибку».
 - Rule tasks are written again, at the cost of the sessions that need them.
