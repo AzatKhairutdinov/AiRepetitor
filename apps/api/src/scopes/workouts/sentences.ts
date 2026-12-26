@@ -16,12 +16,15 @@ import { askStructured } from "../digest/index.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
 import { currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
-import { instructions, review, sha256Hex } from "./rules.ts";
+import { type Writing, instructions, review, sha256Hex, sizeWriting } from "./rules.ts";
 import { type Sentence, type Word, plain, tokens, wholeWord } from "./tasks.ts";
 
 /** The most tokens one answer of each call gets; the limit of the session can give it fewer. */
 const WRITER_MAX_TOKENS = 4_000;
 const CHECKER_MAX_TOKENS = 6_000;
+
+/** What the sentences of one word take to write and to review. */
+const ITEM = { written: 500, candidate: 1_000, checked: 200 };
 
 /** Longer sentences and translations do not fit the screen of a phone. */
 const SENTENCE_WORDS = { min: 3, max: 10 };
@@ -93,7 +96,8 @@ const sentenceText = ({ sentence, translation }: Sentence, number: number) =>
 
 /**
  * Writes new sentences with a word with one call of the Tutor and one of the Methodologist, and
- * stores the good ones. Throws when a model gives no answer or the session has no money left.
+ * stores the good ones: none when the session cannot pay for both calls. Throws when a model gives no
+ * answer.
  */
 async function writeFor(
   env: Env,
@@ -105,17 +109,28 @@ async function writeFor(
   const p = await loadPlaybook(env, edition);
   const name = languageName(language as LanguageCode);
   const old = [...(word.example ? [word.example] : []), ...known.map((s) => s.sentence)];
+  const request = [
+    wordBlock(word),
+    ...(old.length > 0 ? ["Уже есть:", ...old.map((s) => `- ${s}`)] : []),
+  ].join("\n");
+  const work: Writing = {
+    writer: "writeSentences",
+    reviewer: "reviewSentences",
+    maxTokens: WRITER_MAX_TOKENS,
+    item: ITEM,
+    request: () => request,
+  };
+  const sized = await sizeWriting(env, workoutId, p, name, work, 1);
+  if (!sized) return;
   const answer = await askStructured(
     env,
     tutorModel(env),
-    { workoutId, maxTokens: WRITER_MAX_TOKENS },
+    { workoutId, maxTokens: sized.maxTokens },
     "writeSentences",
     written,
     "предложений",
     instructions(p, "tutor", name),
-    [wordBlock(word), ...(old.length > 0 ? ["Уже есть:", ...old.map((s) => `- ${s}`)] : [])].join(
-      "\n",
-    ),
+    request,
   );
   // The texts the Learner has: each new sentence differs from them and from the ones before it.
   const taken = new Set(old.map((s) => plain(s, language)));

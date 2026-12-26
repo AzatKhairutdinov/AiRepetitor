@@ -9,7 +9,9 @@
 // Russian phrase that the Learner says in the learned language; code takes the heard text that is the
 // phrase of the lesson (spoken.ts), and the model judges any other one, by its meaning. A reply can be
 // written or said; a said one is judged by the heard text. A right reply or translation with a slip
-// comes back in its right form (correction.ts). «Переведите вслух» changes no level. A
+// comes back in its right form (correction.ts). A session gives a limited number of tasks with a
+// recording, and goes on in text when it gives no more or the recognition fails twice in a row (ADR
+// 0048). «Переведите вслух» changes no level. A
 // right answer moves a word one level up: it is recognised, then built from parts, then written. A
 // word or a rule with a mistake comes again at the end of the session; progress.ts says when it comes
 // back. A word with no other task gets new
@@ -47,9 +49,16 @@ import {
   workoutAnswer,
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
-import { TRAINER_NO_JUDGEMENT, TRAINER_NO_RULE_TASKS } from "../../shared/reasons.ts";
+import {
+  TRAINER_NOT_HEARD,
+  TRAINER_NOT_HEARD_AGAIN,
+  TRAINER_NO_JUDGEMENT,
+  TRAINER_NO_RULE_TASKS,
+  TRAINER_VOICE_FAILED,
+  TRAINER_VOICE_SPENT,
+} from "../../shared/reasons.ts";
 import { storageFor } from "../../shared/storage.ts";
-import { sessionMoneyLeft } from "../economy/index.ts";
+import { sessionMoneyLeft, voiceTasksOf } from "../economy/index.ts";
 import { currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { findProfile } from "../profiles/index.ts";
 import {
@@ -61,7 +70,14 @@ import {
 import { type Said, reviewRight } from "./correction.ts";
 import { hearSpeech } from "./hear.ts";
 import { explanation, hint } from "./hints.ts";
-import { type Slip, judgeAnswer, judgeReply, judgeTranslation, sessionCanJudge } from "./judge.ts";
+import {
+  type Slip,
+  judgeAnswer,
+  judgeReply,
+  judgeTranslation,
+  sessionCanHear,
+  sessionCanJudge,
+} from "./judge.ts";
 import { lastLesson } from "./lesson.ts";
 import { judgePart, partOf } from "./parts.ts";
 import { wordPictures } from "./pictures.ts";
@@ -172,7 +188,23 @@ type LastTask = BuiltTask & {
   spoken?: string[];
   /** What the app heard in the last recording of this task: a phrase to say or a reply. */
   heard?: string;
+  /** How many tasks the session gave with a recording so far. */
+  voiced?: number;
+  /** How many recognitions failed in a row. Two of them turn voice off. */
+  failures?: number;
+  /** A recognition of this task failed, or its last recording held nothing: it takes a typed text. */
+  unheard?: boolean;
+  /** The session pays no other recording of this task. */
+  lastRecording?: boolean;
+  /** Why voice went off, said with this task. */
+  notice?: keyof typeof NOTICES;
 };
+
+const NOTICES = { failed: TRAINER_VOICE_FAILED, spent: TRAINER_VOICE_SPENT };
+
+/** Whether the Learner can record this task. */
+const offersRecording = (task: WorkoutTask) =>
+  (task.kind === "speak" || task.kind === "reply") && !task.noRecording;
 
 function storedTask(json: string): LastTask {
   const last = JSON.parse(json) as LastTask;
@@ -560,6 +592,8 @@ interface Turn {
   last: LastTask | undefined;
   /** A picture did not load in this session, so it gets no more «Выберите картинку». */
   skipPictures: boolean;
+  /** A task would have had voice, and the session gives no more. */
+  voiceEnded?: boolean;
 }
 
 const variantsOf = (task: BuiltTask) => task.wordIds.map((id) => variant(task, id));
@@ -638,12 +672,24 @@ async function wordTask(turn: Turn, step: Step, only?: string): Promise<BuiltTas
 const TALK_EVERY = 3;
 
 /**
+ * Whether the session still gives a task with a recording: at most `voiceTasksOf` its length, and
+ * each only when the limit pays for the recording and its check.
+ */
+const hasVoiceFor = async (
+  { env, session, last }: Turn,
+  step: "judgeReply" | "judgeTranslation",
+) =>
+  (last?.voiced ?? 0) < voiceTasksOf(session.minutes) &&
+  (await sessionCanHear(env, session.id, session.language, step));
+
+/**
  * «Ответьте собеседнику» about a word that has a question and no reply in this session, in the order
  * of the session; a word of the last task comes after the others. A word marked «Знаю» gets none,
- * also when its question is stored. Null when no word has one, or when the session cannot pay for
- * the check of a reply.
+ * also when its question is stored. Without voice the reply is for typing only. Null when no word
+ * has one, or when the session cannot pay for the check of a reply.
  */
-async function replyStepTask({ env, d, session, asked, last }: Turn): Promise<BuiltTask | null> {
+async function replyStepTask(turn: Turn): Promise<BuiltTask | null> {
+  const { env, d, session, asked, last } = turn;
   const replied = new Set(asked.filter((a) => a.exercise === "reply").map((a) => a.wordId));
   const lesson = (await lessonOf(d, session))?.words;
   const previous = new Set(last?.wordIds);
@@ -658,17 +704,22 @@ async function replyStepTask({ env, d, session, asked, last }: Turn): Promise<Bu
     session.language,
     session.taskNo + 1,
   );
-  if (!task || !(await sessionCanJudge(env, session.id, session.language, "judgeReply")))
-    return null;
-  return task;
+  if (!task) return null;
+  if (!session.voiceOff) {
+    if (await hasVoiceFor(turn, "judgeReply")) return task;
+    turn.voiceEnded = true;
+  }
+  if (!(await sessionCanJudge(env, session.id, session.language, "judgeReply"))) return null;
+  return { ...task, task: { ...task.task, noRecording: true } as WorkoutTask };
 }
 
 /**
  * «Переведите вслух» about a word of «Словарь»: the words of the last task come after the others, and
  * then the words said the fewest times. A word marked «Знаю» gets none. Null when voice is off, no
- * word is left or the session cannot pay for one judgement.
+ * word is left or the session gives no more voice.
  */
-async function speakStepTask({ env, d, session, last }: Turn): Promise<BuiltTask | null> {
+async function speakStepTask(turn: Turn): Promise<BuiltTask | null> {
+  const { d, session, last } = turn;
   if (session.voiceOff) return null;
   const lesson = (await lessonOf(d, session))?.words;
   const previous = new Set(last?.wordIds);
@@ -681,8 +732,11 @@ async function speakStepTask({ env, d, session, last }: Turn): Promise<BuiltTask
       (a, b) =>
         Number(previous.has(a.id)) - Number(previous.has(b.id)) || times(a.id) - times(b.id),
     );
-  if (!word || !(await sessionCanJudge(env, session.id, session.language, "judgeTranslation")))
+  if (!word) return null;
+  if (!(await hasVoiceFor(turn, "judgeTranslation"))) {
+    turn.voiceEnded = true;
     return null;
+  }
   const [asked] = await withRussian(d, session.profileId, [word]);
   const { phrase, russian, ofWord } = phraseOf(asked!);
   return {
@@ -851,6 +905,19 @@ async function asGiven(env: Env, built: BuiltTask): Promise<WorkoutTask> {
   };
 }
 
+/**
+ * The answer of `nextTask` with this task, and why voice went off when the task says it. While voice
+ * is off, a task to talk in offers no recording.
+ */
+const nextOf = async (env: Env, last: LastTask, voiceOff: boolean): Promise<NextTask> => {
+  const task = await asGiven(env, last);
+  const talk = task.kind === "speak" || task.kind === "reply";
+  return {
+    task: voiceOff && talk ? { ...task, noRecording: true } : task,
+    ...(last.notice && { voiceOff: NOTICES[last.notice] }),
+  };
+};
+
 /** A task of «Повторите вслух», stored before «Переведите вслух»: it has no Russian to show. */
 const outdated = ({ task }: LastTask) => task.kind === "speak" && !task.text;
 
@@ -866,10 +933,12 @@ const notRepeated = (last: LastTask): LastTask =>
  * then there is no task. So the Learner always finishes the current task. But a picture task whose
  * picture did not load, which `skipPictures` says, or a task about a word now marked «Знаю» makes
  * way for another one and counts for nothing. `noVoice` turns voice off for the rest of the session:
- * a «Переведите вслух» task on the screen makes way for a usual word task, and a reply stays, to be
- * written. A stored task of «Повторите вслух», the exercise before «Переведите вслух», makes way for a
- * new task too. Null when the session is not this Learner's. When a word of the new task has no other
- * one, `later` gets the writing of new sentences, so the Learner does not wait for it.
+ * a «Переведите вслух» task on the screen makes way for a usual word task, unless its recognition
+ * failed and it takes a typed text, and a reply stays, to be written. The session also turns voice
+ * off when it gives no more, and the task given then says why. A stored task of «Повторите вслух»,
+ * the exercise before «Переведите вслух», makes way for a new task too. Null when the session is not
+ * this Learner's. When a word of the new task has no other one, `later` gets the writing of new
+ * sentences, so the Learner does not wait for it.
  */
 export async function nextTask(
   env: Env,
@@ -892,10 +961,10 @@ export async function nextTask(
   let unsaid = false;
   if (last && !last.verdict) {
     const broken = skipPictures && last.task.kind === "picture";
-    unsaid = row.voiceOff && last.task.kind === "speak";
+    unsaid = row.voiceOff && last.task.kind === "speak" && !last.unheard;
     if (!broken && !unsaid && !outdated(last) && !(await asksKnownWord(d, row.profileId, last))) {
       await saveTime();
-      return { task: await asGiven(env, last) };
+      return nextOf(env, last, row.voiceOff);
     }
     last = notRepeated(last);
   }
@@ -931,6 +1000,17 @@ export async function nextTask(
   }
   const given = [...(last?.rules ?? []), ...(built.rule ? [built.rule.taskId] : [])];
   const had = new Set([...(last?.had ?? []), ...(built.rule ? [] : variantsOf(built))]);
+  const voiced = (last?.voiced ?? 0) + (offersRecording(built.task) ? 1 : 0);
+  // The task after the second failure in a row says why voice is off, and the count starts again. A
+  // task replaced before its answer gives its message to the new one.
+  const failed = (last?.failures ?? 0) >= 2;
+  const notice = turn.voiceEnded
+    ? "spent"
+    : failed
+      ? "failed"
+      : last && !last.verdict
+        ? last.notice
+        : undefined;
   // A reply and a translation to say need no new sentence of their word.
   const talk = built.task.kind === "reply" || built.task.kind === "speak";
   const lacking = built.rule || talk ? [] : await lackingWords(turn, built, had);
@@ -946,16 +1026,25 @@ export async function nextTask(
     ...(had.size > 0 && { had: [...had] }),
     ...(spoken.length > 0 && { spoken }),
     ...(Object.keys(sentencesAsked).length > 0 && { sentencesAsked }),
+    ...(voiced > 0 && { voiced }),
+    ...(!failed && last?.failures && { failures: last.failures }),
+    ...(notice && { notice }),
   };
   const taken = await d
     .update(workout)
-    .set({ ...saved, task: JSON.stringify(task), taskNo: row.taskNo + 1 })
+    .set({
+      ...saved,
+      // The message of the voice limit comes once: voice is off from now on.
+      ...(turn.voiceEnded && { voiceOff: true }),
+      task: JSON.stringify(task),
+      taskNo: row.taskNo + 1,
+    })
     .where(and(eq(workout.id, row.id), eq(workout.taskNo, row.taskNo)))
     .returning({ id: workout.id });
   // Another request gave a task first: that one is the current task.
   if (taken.length === 0) return nextTask(env, userId, profileId, workoutId, request, later);
   if (lacking.length > 0) later(writeSentences(env, row.id, row.language, lacking));
-  return { task: await asGiven(env, task) };
+  return nextOf(env, task, row.voiceOff || Boolean(turn.voiceEnded));
 }
 
 /**
@@ -995,8 +1084,10 @@ const MOST_AUDIO_BYTES = 1_000_000;
 
 /**
  * Hears one recording of «Переведите вслух» or of a reply and keeps the text for the check: a new
- * recording takes the place of the one before and counts no mistake. A session that cannot use voice
- * gets the reason and no more voice. "stale" when the session is at another task or voice is off.
+ * recording takes the place of the one before and counts no mistake. The task offered the recording,
+ * so it is not refused for money. After one failed recognition the Learner can send it again or type;
+ * after two in a row voice goes off. "stale" when the session is at another task, the task offers no
+ * recording or voice is off.
  */
 export async function hearTask(
   env: Env,
@@ -1013,28 +1104,42 @@ export async function hearTask(
   const waiting = (task: string | null) => {
     const last = task ? storedTask(task) : undefined;
     if (last?.task.number !== number || last.verdict) return undefined;
-    return last.task.kind === "speak" || last.task.kind === "reply" ? last : undefined;
+    return offersRecording(last.task) ? last : undefined;
   };
-  if (row.voiceOff || !waiting(row.task)) return "stale";
-  const hearing = await hearSpeech(env, row.id, audio, row.language);
-  if ("voiceOff" in hearing) {
-    await d.update(workout).set({ voiceOff: true }).where(eq(workout.id, row.id));
-    return { text: "", voiceOff: hearing.voiceOff };
-  }
+  const offered = row.voiceOff ? undefined : waiting(row.task);
+  if (!offered) return "stale";
+  // The answer to the last recording can be lost on its way: sent again, it is not heard again.
+  if (offered.lastRecording) return { text: offered.heard ?? "", again: false };
+  const heard = await hearSpeech(env, row.id, audio, row.language);
   // Serbian speech comes out in either script; the screen shows Latin.
-  const written =
-    row.language === "sr" ? cyrillicToLatin(hearing.text.trim()) : hearing.text.trim();
-  const text = tokens(written).length > 0 ? written : "";
+  const written = row.language === "sr" ? cyrillicToLatin(heard ?? "") : (heard ?? "");
+  const text = tokens(written).length > 0 ? written.trim() : "";
+  const step = offered.task.kind === "speak" ? "judgeTranslation" : "judgeReply";
+  const again =
+    heard !== undefined && (await sessionCanHear(env, row.id, row.language, step));
   // The hint can change the task while the model hears, so the text is added to the task as it is.
   for (let current: string | null = row.task; ;) {
     const last = waiting(current);
     if (!last) return "stale";
+    const failures = heard === undefined ? (last.failures ?? 0) + 1 : undefined;
+    const task: LastTask = {
+      ...last,
+      heard: text || undefined,
+      failures,
+      // Nothing was heard, and no recording is left: the Learner types.
+      unheard: last.unheard || Boolean(failures) || (!text && !again) || undefined,
+      lastRecording: heard !== undefined && !again ? true : undefined,
+    };
+    const off = (failures ?? 0) >= 2;
     const kept = await d
       .update(workout)
-      .set({ task: JSON.stringify({ ...last, heard: text || undefined }) })
+      .set({ task: JSON.stringify(task), ...(off && { voiceOff: true }) })
       .where(and(eq(workout.id, row.id), eq(workout.task, current!)))
       .returning({ id: workout.id });
-    if (kept.length > 0) return { text };
+    if (kept.length > 0) {
+      if (off) return { text, voiceOff: TRAINER_NOT_HEARD_AGAIN };
+      return failures ? { text, retry: TRAINER_NOT_HEARD } : { text, again };
+    }
     const [now] = await d
       .select({ task: workout.task })
       .from(workout)
@@ -1259,9 +1364,9 @@ export async function answerTask(
 }
 
 /**
- * The same for «Переведите вслух»: the check of the text the app heard, or «Показать ответ». The task
- * counts in the result of the session, but no word changes its level or its date. Null when the task
- * changed while the model judged.
+ * The same for «Переведите вслух»: the check of the text the app heard or, after a failed
+ * recognition, of the typed one, or «Показать ответ». The task counts in the result of the session,
+ * but no word changes its level or its date. Null when the task changed while the model judged.
  */
 async function answerSpoken(
   env: Env,
@@ -1276,9 +1381,11 @@ async function answerSpoken(
   let mistake: string | undefined;
   let reviewed: Awaited<ReturnType<typeof review>> | undefined;
   if (!answer.showAnswer) {
-    // The check is of the text the app showed, never of one that the browser sends.
-    const { heard } = last;
-    if (!answer.checkHeard || !heard) return "stale";
+    // `checkHeard` asks about the text the app showed, never about one that the browser sends. After
+    // a failed recognition the Learner types, and the text is checked as a heard one.
+    const typed = !answer.checkHeard && last.unheard ? answer.text?.trim() : undefined;
+    const heard = answer.checkHeard ? last.heard : typed;
+    if (!heard) return "stale";
     correct = [phrase, ...(last.accept ?? [])].some((text) =>
       saysPhrase(text, heard, row.language),
     );
@@ -1297,7 +1404,7 @@ async function answerSpoken(
         .where(eq(workout.id, row.id));
       if (current?.task !== row.task) return null;
     }
-    const said = { text: heard, spoken: true };
+    const said = { text: heard, spoken: !typed };
     if (correct) reviewed = await review(env, said, phrase, row.language, slip);
   }
   const verdict: AnswerVerdict = {

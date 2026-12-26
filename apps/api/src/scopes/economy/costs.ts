@@ -1,6 +1,7 @@
 // Every model call of a Processing is recorded as a model_call row and added to the Material's
 // running total in the same batch, so the two never disagree. A call of a practice session is
-// recorded as a workout_model_call row, before it is made, so a session never passes its limit.
+// recorded as a workout_model_call row, before it is made, so the session keeps its limit. The limit
+// holds money for voice apart, so that no recording is refused for money (ADR 0048).
 import { and, asc, desc, eq, inArray, min, sql } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
@@ -10,10 +11,12 @@ import type {
   ProcessingVersion,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import {
+  dictionaryWord,
   material,
   modelCall,
   processingVersion,
   profile,
+  workout,
   workoutModelCall,
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
@@ -152,6 +155,16 @@ const MIN_ANSWER_TOKENS = 1_000;
  */
 const JUDGEMENT_ROOM_MICRO_USD = 3_000;
 
+/** The calls of voice: a recording is recognised, and what was said or written instead is checked. */
+const VOICE_STEPS: readonly ModelStep[] = ["recognizeSpeech", "judgeReply", "judgeTranslation"];
+/** One voice task: 30 seconds of recognition (100) and one check (500). */
+const VOICE_TASK_MICRO_USD = 600;
+/** Held beyond the tasks, so the check of the last one still fits: it is reserved before it is made. */
+const VOICE_SPARE_MICRO_USD = 1_200;
+
+/** The most voice tasks of a session of this many minutes: 5, 15 and 30 for 10, 30 and 60. */
+export const voiceTasksOf = (minutes: number) => minutes / 2;
+
 /** A call of a session before it is made. */
 interface SessionCall {
   step: ModelStep;
@@ -160,17 +173,37 @@ interface SessionCall {
   maxTokens: number;
 }
 
-/** What the session has spent or taken so far, in SQL. */
-const spentBy = (workoutId: string) =>
+/** What the session has spent or taken so far, in SQL; of these steps only, when some are given. */
+const spentBy = (workoutId: string, steps?: readonly ModelStep[]) =>
   sql`(select coalesce(sum(${workoutModelCall.costMicroUsd}), 0)
-  from ${workoutModelCall} where ${workoutModelCall.workoutId} = ${workoutId})`;
+  from ${workoutModelCall} where ${and(
+    eq(workoutModelCall.workoutId, workoutId),
+    steps && inArray(workoutModelCall.step, [...steps]),
+  )})`;
 
-/** The part of the session's limit that calls of this step can take. */
-const limitOf = (step: ModelStep) =>
-  SESSION_LIMIT_MICRO_USD -
-  (step === "judgeAnswer" || step === "judgeReply" || step === "judgeTranslation"
-    ? 0
-    : JUDGEMENT_ROOM_MICRO_USD);
+/**
+ * The money for voice that the session has not spent on it yet, in SQL. The session holds money for
+ * `voiceTasksOf` its length only while the Profile has a word to say.
+ */
+function voiceHeld(workoutId: string) {
+  // As `voiceTasksOf`: one task for every two minutes.
+  const held = sql`(select ${workout.minutes} / 2 * ${VOICE_TASK_MICRO_USD}
+      + ${VOICE_SPARE_MICRO_USD}
+    from ${workout} where ${workout.id} = ${workoutId} and exists (select 1 from ${dictionaryWord}
+      where ${dictionaryWord.profileId} = ${workout.profileId} and ${dictionaryWord.knownAt} is null))`;
+  return sql`max(0, coalesce(${held}, 0) - ${spentBy(workoutId, VOICE_STEPS)})`;
+}
+
+/**
+ * The part of the session's limit that calls of this step can take, in SQL. Voice takes all of it.
+ * The judgement of a written answer leaves the voice money that is not spent yet, and the rest of the
+ * work also leaves room for that judgement.
+ */
+function limitOf(workoutId: string, step: ModelStep) {
+  if (VOICE_STEPS.includes(step)) return sql`${SESSION_LIMIT_MICRO_USD}`;
+  const room = step === "judgeAnswer" ? 0 : JUDGEMENT_ROOM_MICRO_USD;
+  return sql`(${SESSION_LIMIT_MICRO_USD - room} - ${voiceHeld(workoutId)})`;
+}
 
 /** What the limit of the session still pays for calls of this step, in millionths of a dollar. */
 export async function sessionMoneyLeft(
@@ -178,25 +211,58 @@ export async function sessionMoneyLeft(
   workoutId: string,
   step: ModelStep,
 ): Promise<number> {
-  const [row] = await drizzle(env.DB).all<{ spent: number }>(
-    sql`select ${spentBy(workoutId)} as spent`,
+  const [row] = await drizzle(env.DB).all<{ left: number }>(
+    sql`select ${limitOf(workoutId, step)} - ${spentBy(workoutId)} as "left"`,
   );
-  return limitOf(step) - row!.spent;
+  return row!.left;
 }
 
 /**
- * The most tokens the answer of this call can get within the session's limit, up to `maxTokens`, and
- * the limit of its step. Nothing when the limit pays for no answer, or when the model has no price.
+ * The most tokens the answer of this call can get with this money, up to `maxTokens`. Nothing when
+ * the money pays for no answer, or when the model has no price.
  */
-async function sessionRoom(env: Env, workoutId: string, call: SessionCall) {
-  const left = await sessionMoneyLeft(env, workoutId, call.step);
-  const maxTokens = tokensWithin(call.model, call.inputTokens, left, call.maxTokens);
-  return maxTokens < MIN_ANSWER_TOKENS ? null : { maxTokens, limit: limitOf(call.step) };
+function answerRoom(call: SessionCall, microUsd: number) {
+  const maxTokens = tokensWithin(call.model, call.inputTokens, microUsd, call.maxTokens);
+  return maxTokens < MIN_ANSWER_TOKENS ? null : maxTokens;
 }
 
 /** Whether the limit of the session still pays for this call. */
 export const sessionPays = async (env: Env, workoutId: string, call: SessionCall) =>
-  (await sessionRoom(env, workoutId, call)) !== null;
+  answerRoom(call, await sessionMoneyLeft(env, workoutId, call.step)) !== null;
+
+/** Whether the limit of the session still pays for one recording and then the check of it. */
+export async function sessionPaysRecording(
+  env: Env,
+  workoutId: string,
+  { model, minutes }: AudioCall,
+  check: SessionCall,
+): Promise<boolean> {
+  if (minutePrice(model) === undefined) return false;
+  const left = await sessionMoneyLeft(env, workoutId, check.step);
+  return answerRoom(check, left - audioCostMicroUsd(model, minutes)) !== null;
+}
+
+/**
+ * The most tokens the answer of a writing gets, up to its `maxTokens`, while the limit of the session
+ * still pays for the review of what it writes. `review.maxTokens` is what that answer takes. Nothing
+ * when the writer would get fewer than `needed`: then the session writes less.
+ */
+export async function sessionRoomBeforeReview(
+  env: Env,
+  workoutId: string,
+  writer: SessionCall,
+  needed: number,
+  review: SessionCall,
+): Promise<number | null> {
+  const left = await sessionMoneyLeft(env, workoutId, writer.step);
+  const kept = costMicroUsd(
+    review.model,
+    review.inputTokens,
+    Math.max(MIN_ANSWER_TOKENS, review.maxTokens),
+  );
+  const maxTokens = tokensWithin(writer.model, writer.inputTokens, left - kept, writer.maxTokens);
+  return maxTokens < Math.max(MIN_ANSWER_TOKENS, needed) ? null : maxTokens;
+}
 
 /**
  * Takes the most a call of a session can cost out of the session's limit, before the call. The
@@ -209,9 +275,8 @@ export async function reserveSessionCall(
   workoutId: string,
   call: SessionCall,
 ): Promise<{ id: string; maxTokens: number } | null> {
-  const room = await sessionRoom(env, workoutId, call);
-  if (!room) return null;
-  const { maxTokens, limit } = room;
+  const maxTokens = answerRoom(call, await sessionMoneyLeft(env, workoutId, call.step));
+  if (maxTokens === null) return null;
   const id = crypto.randomUUID();
   const cost = costMicroUsd(call.model, call.inputTokens, maxTokens);
   // One statement checks and takes, so two calls at once cannot share the same money.
@@ -220,7 +285,7 @@ export async function reserveSessionCall(
       (id, workout_id, role, step, model, input_tokens, output_tokens, cost_micro_usd)
     select ${id}, ${workoutId}, ${STEP_ROLE[call.step]}, ${call.step}, ${call.model},
       ${call.inputTokens}, ${maxTokens}, ${cost}
-    where ${spentBy(workoutId)} + ${cost} <= ${limit}`);
+    where ${spentBy(workoutId)} + ${cost} <= ${limitOf(workoutId, call.step)}`);
   return taken.meta.changes ? { id, maxTokens } : null;
 }
 
@@ -251,9 +316,10 @@ interface AudioCall {
 }
 
 /**
- * Takes the cost of the longest recording out of the session's limit, before the call. Returns
- * nothing when the limit does not pay for it, or when the model has no price. `settleAudioCall` then
- * writes the real length and what it cost.
+ * Takes the cost of the longest recording out of the session's limit, before the call. The limit is
+ * not checked here: the session offers a recording only when `sessionPaysRecording`, and then does
+ * not refuse it. Returns nothing when the model has no price. `settleAudioCall` then writes the real
+ * length and what it cost.
  */
 export async function reserveAudioCall(
   env: Env,
@@ -262,14 +328,18 @@ export async function reserveAudioCall(
 ): Promise<{ id: string } | null> {
   if (minutePrice(model) === undefined) return null;
   const id = crypto.randomUUID();
-  const cost = audioCostMicroUsd(model, minutes);
-  // One statement checks and takes, as `reserveSessionCall` does.
-  const taken = await drizzle(env.DB).run(sql`
-    insert into ${workoutModelCall}
-      (id, workout_id, role, step, model, audio_minutes, cost_micro_usd)
-    select ${id}, ${workoutId}, ${STEP_ROLE[step]}, ${step}, ${model}, ${minutes}, ${cost}
-    where ${spentBy(workoutId)} + ${cost} <= ${limitOf(step)}`);
-  return taken.meta.changes ? { id } : null;
+  await drizzle(env.DB)
+    .insert(workoutModelCall)
+    .values({
+      id,
+      workoutId,
+      role: STEP_ROLE[step],
+      step,
+      model,
+      audioMinutes: minutes,
+      costMicroUsd: audioCostMicroUsd(model, minutes),
+    });
+  return { id };
 }
 
 /** Writes the length and the cost of a speech call in place of what was taken for it. */

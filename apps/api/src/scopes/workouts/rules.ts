@@ -12,6 +12,7 @@ import type {
 import { ruleTask, textbookEntry, textbookTopic } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { methodologistModel, tutorModel } from "../../shared/models/roles.ts";
+import { sessionRoomBeforeReview } from "../economy/index.ts";
 import { structured } from "../../shared/structured.ts";
 import {
   METHODOLOGIST_MAX_TOKENS,
@@ -33,6 +34,22 @@ import { type RuleTask, type RuleTaskBody, passesCodeChecks } from "./ruleTasks.
  */
 const WRITER_MAX_TOKENS = 8_000;
 const CHECKER_MAX_TOKENS = 16_000;
+
+/** Characters of a request beside its texts: the shape of the answer and the escapes of JSON. */
+const REQUEST_ROOM = 2_000;
+
+/** What one item of a writing takes: a rule, the question of a word or the sentences of a word. */
+interface Item {
+  /** Tokens of the writer's answer. */
+  written: number;
+  /** Characters of what was written, as the reviewer gets it. */
+  candidate: number;
+  /** Tokens of the reviewer's answer. */
+  checked: number;
+}
+
+/** A rule gets up to 3 tasks, each with its hint and explanation. */
+const RULE: Item = { written: 1_000, candidate: 1_500, checked: 300 };
 
 /** A rule of one task and what the Learner reads about an answer. */
 const about = { rule: z.number().int(), hint: z.string(), explanation: z.string() };
@@ -226,23 +243,78 @@ export async function review(
   return passed;
 }
 
+/** The calls of one writing and its review, and what they are about. */
+export interface Writing {
+  writer: ModelStep;
+  reviewer: ModelStep;
+  /** The most tokens one answer of the writer gets. */
+  maxTokens: number;
+  item: Item;
+  /** The request for the first `count` items. */
+  request: (count: number) => string;
+}
+
+/**
+ * How many items, up to `most`, the session pays to write and to review, and the most tokens the
+ * answer of the writer gets so that the review keeps its money. Nothing when it pays for none.
+ */
+export async function sizeWriting(
+  env: Env,
+  workoutId: string,
+  p: Playbook,
+  language: string,
+  { writer, reviewer, maxTokens, item, request }: Writing,
+  most: number,
+): Promise<{ count: number; maxTokens: number } | null> {
+  const system = instructions(p, "tutor", language).length;
+  const checker = instructions(p, "methodologist", language).length;
+  for (let count = most; count > 0; count--) {
+    const input = request(count).length + REQUEST_ROOM;
+    const room = await sessionRoomBeforeReview(
+      env,
+      workoutId,
+      { step: writer, model: tutorModel(env).model, inputTokens: system + input, maxTokens },
+      count * item.written,
+      {
+        step: reviewer,
+        model: methodologistModel(env).model,
+        inputTokens: checker + input + count * item.candidate,
+        maxTokens: count * item.checked,
+      },
+    );
+    if (room !== null) return { count, maxTokens: room };
+  }
+  return null;
+}
+
 /**
  * Writes tasks for these rules with one call of the Tutor and one of the Methodologist, and stores
- * the good ones. Throws when a model gives no answer or the session has no money left.
+ * the good ones: for the first of the rules only, or none, when the session cannot pay for all.
+ * Throws when a model gives no answer.
  */
 export async function writeRuleTasks(
   env: Env,
   workoutId: string,
   language: string,
-  rules: readonly TextbookRule[],
+  asked: readonly TextbookRule[],
 ): Promise<void> {
   const edition = await currentEdition(env);
   const p = await loadPlaybook(env, edition);
   const name = languageName(language as LanguageCode);
+  const work: Writing = {
+    writer: "writeRuleTasks",
+    reviewer: "reviewRuleTasks",
+    maxTokens: WRITER_MAX_TOKENS,
+    item: RULE,
+    request: (count) => rulesBlock(asked.slice(0, count)),
+  };
+  const sized = await sizeWriting(env, workoutId, p, name, work, asked.length);
+  if (!sized) return;
+  const rules = asked.slice(0, sized.count);
   const answer = await askStructured(
     env,
     tutorModel(env),
-    { workoutId, maxTokens: WRITER_MAX_TOKENS },
+    { workoutId, maxTokens: sized.maxTokens },
     "writeRuleTasks",
     written,
     "заданий",

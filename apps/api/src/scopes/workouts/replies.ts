@@ -18,13 +18,23 @@ import { tutorModel } from "../../shared/models/roles.ts";
 import { currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import type { TextbookRule } from "../textbook/index.ts";
-import { instructions, review, rulesBlock, sha256Hex } from "./rules.ts";
+import {
+  type Writing,
+  instructions,
+  review,
+  rulesBlock,
+  sha256Hex,
+  sizeWriting,
+} from "./rules.ts";
 import { wordBlock, wordHash } from "./sentences.ts";
 import { type BuiltTask, type Word, tokens, wholeWord } from "./tasks.ts";
 
 /** The most tokens one answer of each call gets; the limit of the session can give it fewer. */
 const WRITER_MAX_TOKENS = 4_000;
 const CHECKER_MAX_TOKENS = 6_000;
+
+/** What one question takes to write and to review. */
+const ITEM = { written: 200, candidate: 400, checked: 100 };
 
 /** A short question and a short reply fit the screen of a phone. */
 const QUESTION = { words: 10, length: 80 };
@@ -148,8 +158,9 @@ const questionText = (word: Word, { question, translation, sample }: Question, n
 
 /**
  * Writes a question for each of these words that has none, with one call of the Tutor and one of the
- * Methodologist, and stores the good ones. `rules` are those of the session: each question uses one
- * of them. Throws when a model gives no answer or the session has no money left.
+ * Methodologist, and stores the good ones: for the first of the words only, or none, when the session
+ * cannot pay for all. `rules` are those of the session: each question uses one of them. Throws when
+ * a model gives no answer.
  */
 export async function writeQuestions(
   env: Env,
@@ -167,15 +178,29 @@ export async function writeQuestions(
   const p = await loadPlaybook(env, edition);
   const name = languageName(language as LanguageCode);
   const about = [REQUEST, ...(rules.length > 0 ? [rulesBlock(rules)] : [])];
+  const request = (count: number) =>
+    [
+      ...about,
+      ...lacking.slice(0, count).map((w, i) => `## Слово ${i + 1}\n${wordBlock(w)}`),
+    ].join("\n\n");
+  const work: Writing = {
+    writer: "writeReplies",
+    reviewer: "reviewReplies",
+    maxTokens: WRITER_MAX_TOKENS,
+    item: ITEM,
+    request,
+  };
+  const sized = await sizeWriting(env, workoutId, p, name, work, lacking.length);
+  if (!sized) return;
   const answer = await askStructured(
     env,
     tutorModel(env),
-    { workoutId, maxTokens: WRITER_MAX_TOKENS },
+    { workoutId, maxTokens: sized.maxTokens },
     "writeReplies",
     written,
     "вопросов",
     instructions(p, "tutor", name),
-    [...about, ...lacking.map((w, i) => `## Слово ${i + 1}\n${wordBlock(w)}`)].join("\n\n"),
+    request(sized.count),
   );
   const candidates = answer.questions.flatMap(({ number, ...body }) => {
     const word = lacking[number - 1];
