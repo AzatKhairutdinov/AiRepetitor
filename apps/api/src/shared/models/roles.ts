@@ -17,7 +17,7 @@ export const lessonModel = (env: Env): ModelConfig => ({
 
 /**
  * The lesson model as the writer of «Конспект» and of an edit of «Учебник»: through the Responses
- * API, so a fix can change the answer shape and keep the cached first messages (ADR 0047).
+ * API, so a fix can change the answer shape and keep the cached first messages (ADR 0048).
  */
 export const writerModel = (env: Env): ModelConfig => ({ ...lessonModel(env), responses: true });
 

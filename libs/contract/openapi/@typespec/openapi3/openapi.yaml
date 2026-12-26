@@ -1481,6 +1481,20 @@ components:
             counts: no mistake, no level, no date.
         sample:
           $ref: '#/components/schemas/TargetText'
+        correction:
+          type: array
+          items:
+            $ref: '#/components/schemas/CorrectionPart'
+          description: |-
+            «Ответьте собеседнику» and «Переведите вслух», a right answer with a slip: the sentence of the
+            Learner in its right form, in parts in the order of the sentence. Then the screen shows neither
+            the sample nor the phrase of the lesson. Absent with no slip.
+        note:
+          type: string
+          description: One short reason of the slip in Russian, only with `correction` and when there is a simple one.
+        sameAsAnswer:
+          type: boolean
+          description: The sample or the phrase of the lesson says what the right answer of the Learner said.
         rule:
           allOf:
             - $ref: '#/components/schemas/TaskRule'
@@ -1666,6 +1680,18 @@ components:
       properties:
         message:
           type: string
+    CorrectionPart:
+      type: object
+      required:
+        - text
+        - changed
+      properties:
+        text:
+          $ref: '#/components/schemas/TargetText'
+        changed:
+          type: boolean
+          description: A word that was changed or added, or that stands next to a word that was removed.
+      description: A part of the right form of an answer.
     CreateMaterialRequest:
       type: object
       required:

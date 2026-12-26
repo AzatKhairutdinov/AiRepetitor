@@ -561,7 +561,7 @@ function withOwnIds({ blocks, map }: Pick<Digest, "blocks" | "map">) {
 }
 
 /**
- * The draft without the small faults that code repairs with no model call (ADR 0047). It runs on
+ * The draft without the small faults that code repairs with no model call (ADR 0048). It runs on
  * every whole draft, before the Code Checks: after the writer and after a fix. `isHeardOnly` is that
  * of `heardOnlyExamples`.
  */

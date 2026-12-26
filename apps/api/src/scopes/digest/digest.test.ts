@@ -1,6 +1,6 @@
 // The Code Checks of formulas (ADR 0041), what code drops at the fix limit, what «a text quotes a
 // wrong phrase» means for a saved lesson (ADR 0046), and the narrow fix and the code repairs of a
-// draft (ADR 0047).
+// draft (ADR 0048).
 import { describe, expect, it } from "vitest";
 import type {
   Digest,

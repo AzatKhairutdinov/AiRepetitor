@@ -1,5 +1,5 @@
 // What the lesson model reads for an edit (ADR 0045): the contents of the Textbook, few Entries in
-// full, and more of them when it asks. And what a fix of an edit may answer (ADR 0047).
+// full, and more of them when it asks. And what a fix of an edit may answer (ADR 0048).
 import { describe, expect, it } from "vitest";
 import type { Digest, TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";

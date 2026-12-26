@@ -7,6 +7,7 @@ import { Banner } from "@/components/kit/banner.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
+import { cn } from "@/lib/utils.ts";
 import type {
   AnswerVerdict,
   ChoiceTask,
@@ -229,8 +230,52 @@ export function TaskView({
 }
 
 /**
- * The judgement of a reply: whether it fits the question, then one reply that does. «Показать ответ»
- * gives the sample reply only, as there was no reply to judge.
+ * The sentences under the judgement of a reply or a translation. A right answer with a slip: the
+ * sentence of the Learner in its right form, the changed words marked, and why. One with no slip:
+ * another way to say it, if the Learner did not say that one. Else `sentence` under `label`.
+ */
+function Sentences({
+  verdict,
+  script,
+  label,
+  sentence,
+}: {
+  verdict: AnswerVerdict;
+  script: (text: string) => string;
+  label: string;
+  /** The sample reply or the phrase of the lesson. */
+  sentence: string;
+}) {
+  if (verdict.correction)
+    return (
+      <>
+        <div>Чуть точнее:</div>
+        <div>
+          <b>
+            {verdict.correction.map((part, i) => (
+              <span key={`${i}-${part.text}`} className={cn(part.changed && "text-changed")}>
+                {script(part.text)}
+              </span>
+            ))}
+          </b>
+        </div>
+        {verdict.note && <div>{verdict.note}</div>}
+      </>
+    );
+  if (verdict.sameAsAnswer) return null;
+  return (
+    <>
+      <div>{verdict.correct ? "Можно и так:" : label}</div>
+      <div>
+        <b>{script(sentence)}</b>
+      </div>
+    </>
+  );
+}
+
+/**
+ * The judgement of a reply: whether it fits the question, then the sentences of `Sentences`.
+ * «Показать ответ» gives the sample reply only, as there was no reply to judge.
  */
 function ReplyVerdict({
   verdict,
@@ -251,10 +296,12 @@ function ReplyVerdict({
       className={noticeClass}
       title={verdict.correct ? "Ответ подходит" : !shown && "Ответ не подходит"}
     >
-      <div>Образец ответа</div>
-      <div>
-        <b>{script(verdict.sample!)}</b>
-      </div>
+      <Sentences
+        verdict={verdict}
+        script={script}
+        label="Образец ответа"
+        sentence={verdict.sample!}
+      />
       {!known && (
         <div className="mt-2">
           {verdict.correct
@@ -267,8 +314,8 @@ function ReplyVerdict({
 }
 
 /**
- * The judgement of a translation said aloud: whether it fits, the phrase of the lesson, then what was
- * wrong. «Показать ответ» gives the phrase only. No word comes back after it.
+ * The judgement of a translation said aloud: whether it fits, the sentences of `Sentences`, then
+ * what was wrong. «Показать ответ» gives the phrase of the lesson only. No word comes back after it.
  */
 function TranslationVerdict({
   verdict,
@@ -286,10 +333,12 @@ function TranslationVerdict({
       className={noticeClass}
       title={verdict.correct ? "Ответ подходит" : !shown && "Ответ не подходит"}
     >
-      <div>Фраза из урока</div>
-      <div>
-        <b>{script(verdict.rightAnswers[0]!.word)}</b>
-      </div>
+      <Sentences
+        verdict={verdict}
+        script={script}
+        label="Фраза из урока"
+        sentence={verdict.rightAnswers[0]!.word}
+      />
       {verdict.explanation && (
         <div className="mt-2">
           <Notes lines={verdict.explanation} script={script} />

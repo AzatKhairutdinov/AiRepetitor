@@ -15,7 +15,7 @@ export interface ModelConfig {
   openai?: boolean;
   /**
    * Call the model through the Responses API. That API can change the shape of the answer from one
-   * message on and keep the cached prompt before it (ADR 0047). Only for a model with `openai`.
+   * message on and keep the cached prompt before it (ADR 0048). Only for a model with `openai`.
    */
   responses?: boolean;
 }
@@ -281,7 +281,7 @@ async function attemptOnce(
     let res = config.responses
       ? await post("responses", responsesBody(config, messages, options, true))
       : await post("chat/completions", completionsBody(config, messages, options));
-    // A provider may refuse the change of the shape. The call must not fail for that (ADR 0047).
+    // A provider may refuse the change of the shape. The call must not fail for that (ADR 0048).
     if (res.status === 400 && config.responses && newestFormat(messages)) {
       const detail = await res.text().catch(() => "");
       console.warn(

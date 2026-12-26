@@ -1,5 +1,5 @@
 // A made-up draft of «Конспект» of the size of a real one, with four known faults, for the tests of
-// the narrow fix (ADR 0047). No real lesson stands here.
+// the narrow fix (ADR 0048). No real lesson stands here.
 import type {
   DigestBlock,
   DigestWord,

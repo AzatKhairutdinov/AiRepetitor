@@ -8,7 +8,8 @@
 // model judges each reply to a question of replies.ts, by its meaning. «Переведите вслух» shows a
 // Russian phrase that the Learner says in the learned language; code takes the heard text that is the
 // phrase of the lesson (spoken.ts), and the model judges any other one, by its meaning. A reply can be
-// written or said; a said one is judged by the heard text. «Переведите вслух» changes no level. A
+// written or said; a said one is judged by the heard text. A right reply or translation with a slip
+// comes back in its right form (correction.ts). «Переведите вслух» changes no level. A
 // right answer moves a word one level up: it is recognised, then built from parts, then written. A
 // word or a rule with a mistake comes again at the end of the session; progress.ts says when it comes
 // back. A word with no other task gets new
@@ -49,6 +50,7 @@ import type { Env } from "../../shared/env.ts";
 import { TRAINER_NO_JUDGEMENT, TRAINER_NO_RULE_TASKS } from "../../shared/reasons.ts";
 import { storageFor } from "../../shared/storage.ts";
 import { sessionMoneyLeft } from "../economy/index.ts";
+import { currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { findProfile } from "../profiles/index.ts";
 import {
   type TextbookRule,
@@ -56,9 +58,10 @@ import {
   exampleTranslations,
   textbookRules,
 } from "../textbook/index.ts";
+import { type Said, reviewRight } from "./correction.ts";
 import { hearSpeech } from "./hear.ts";
 import { explanation, hint } from "./hints.ts";
-import { judgeAnswer, judgeReply, judgeTranslation, sessionCanJudge } from "./judge.ts";
+import { type Slip, judgeAnswer, judgeReply, judgeTranslation, sessionCanJudge } from "./judge.ts";
 import { lastLesson } from "./lesson.ts";
 import { judgePart, partOf } from "./parts.ts";
 import { wordPictures } from "./pictures.ts";
@@ -1083,6 +1086,19 @@ async function leaveUnjudged(
   return saved.length > 0 ? verdict : null;
 }
 
+/** What the verdict of a right reply or translation adds: see `reviewRight`. */
+async function review(
+  env: Env,
+  said: Said,
+  model: string,
+  language: string,
+  { corrected, reason }: Slip,
+) {
+  // The plain-Russian checks of the Edition are read only for a reason that the model gave.
+  const checks = reason ? (await loadPlaybook(env, await currentEdition(env))).checks : undefined;
+  return reviewRight(said, model, language, { corrected, reason, checks });
+}
+
 /**
  * Checks the answer to the current task and saves it. The first answer stays: a request sent again
  * gets the same verdict. "stale" when the session is at another task.
@@ -1131,15 +1147,19 @@ export async function answerTask(
   // A said reply is judged as a written one, by the text the app showed, never by one of the browser.
   const reply = answer.checkHeard ? last.reply && last.heard : answer.text;
   if (answer.checkHeard && !reply) return "stale";
+  let reviewed: Awaited<ReturnType<typeof review>> | undefined;
   // A reply has no right wording, so code cannot check it: only the model can.
   if (last.reply && !answer.showAnswer && reply?.trim()) {
-    const judgement = await judgeReply(env, row.id, row.language, last, reply);
+    const said = { text: reply, spoken: Boolean(answer.checkHeard) };
+    const judgement = await judgeReply(env, row.id, row.language, last, said);
     if (judgement === "noReply" || judgement === "atLimit")
       return (
         (await leaveUnjudged(d, row, last, answer)) ??
         answerTask(env, userId, profileId, workoutId, answer)
       );
-    results[0] = judgement === "right";
+    results[0] = judgement.right;
+    if (judgement.right)
+      reviewed = await review(env, said, last.reply.sample, row.language, judgement);
   }
   if (last.rule) return answerRule(d, row, last, answer, last.rule, Boolean(results[0]));
 
@@ -1194,6 +1214,7 @@ export async function answerTask(
       ...(last.task.kind === "picture" && { picture: rightPicture(last) }),
     })),
     ...(last.reply && { sample: last.reply.sample }),
+    ...reviewed,
     ...(!correct && {
       // A reply has no one right answer to explain: the sample shows one.
       ...(!last.reply && {
@@ -1253,6 +1274,7 @@ async function answerSpoken(
   const [phrase, russian] = [last.shown[0]!, last.task.text];
   let correct = false;
   let mistake: string | undefined;
+  let reviewed: Awaited<ReturnType<typeof review>> | undefined;
   if (!answer.showAnswer) {
     // The check is of the text the app showed, never of one that the browser sends.
     const { heard } = last;
@@ -1260,11 +1282,14 @@ async function answerSpoken(
     correct = [phrase, ...(last.accept ?? [])].some((text) =>
       saysPhrase(text, heard, row.language),
     );
+    // The phrase of the lesson that code takes has no slip.
+    let slip: Slip = {};
     if (!correct) {
       const asked = { russian, phrase };
       const judgement = await judgeTranslation(env, row.id, row.language, asked, heard);
       if (!judgement) return leaveUnjudged(d, row, last, answer);
       ({ right: correct, mistake } = judgement);
+      slip = judgement;
       // The model took its time: a hint or a new recording can have changed the task.
       const [current] = await d
         .select({ task: workout.task })
@@ -1272,10 +1297,13 @@ async function answerSpoken(
         .where(eq(workout.id, row.id));
       if (current?.task !== row.task) return null;
     }
+    const said = { text: heard, spoken: true };
+    if (correct) reviewed = await review(env, said, phrase, row.language, slip);
   }
   const verdict: AnswerVerdict = {
     correct,
     rightAnswers: [{ word: phrase, translation: russian }],
+    ...reviewed,
     ...(mistake && { explanation: [{ text: mistake }] }),
   };
   await d.batch([

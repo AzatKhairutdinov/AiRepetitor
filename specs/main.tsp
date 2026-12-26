@@ -517,6 +517,14 @@ model RightAnswer {
   picture?: string;
 }
 
+/** A part of the right form of an answer. */
+model CorrectionPart {
+  text: TargetText;
+
+  /** A word that was changed or added, or that stands next to a word that was removed. */
+  changed: boolean;
+}
+
 model AnswerVerdict {
   correct: boolean;
 
@@ -542,6 +550,19 @@ model AnswerVerdict {
 
   // «Ответьте собеседнику»: one reply that fits the question, shown after the judgement.
   sample?: TargetText;
+
+  /**
+   * «Ответьте собеседнику» and «Переведите вслух», a right answer with a slip: the sentence of the
+   * Learner in its right form, in parts in the order of the sentence. Then the screen shows neither
+   * the sample nor the phrase of the lesson. Absent with no slip.
+   */
+  correction?: CorrectionPart[];
+
+  /** One short reason of the slip in Russian, only with `correction` and when there is a simple one. */
+  note?: string;
+
+  /** The sample or the phrase of the lesson says what the right answer of the Learner said. */
+  sameAsAnswer?: boolean;
 
   /** The rule of the task; absent for a task about words. */
   rule?: TaskRule;
