@@ -40,10 +40,7 @@ describe("a saved lesson", () => {
   });
 
   it("shows «Было → надо» as a table of its examples and the right phrases", () => {
-    const view = correction(
-      ["Voy a el cine.", "Voy al cine."],
-      ["Voy a el mar.", "Voy al mar."],
-    );
+    const view = correction(["Voy a el cine.", "Voy al cine."], ["Voy a el mar.", "Voy al mar."]);
     expect(withoutMistakes(lesson({ view })).blocks[0]!.view).toEqual({
       kind: "simple",
       table: {

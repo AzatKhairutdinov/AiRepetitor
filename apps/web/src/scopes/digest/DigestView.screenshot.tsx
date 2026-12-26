@@ -298,8 +298,7 @@ it("shows the study text of each view of a Serbian lesson in Cyrillic", async ()
   await page.getByRole("button", { name: "Ћирилица" }).click();
   await expect.element(page.getByText("сам био")).toBeVisible();
   const text = document.querySelector("article")!.textContent;
-  for (const word of ["јесам", "увек", "на — на: точка на предмете"])
-    expect(text).toContain(word);
+  for (const word of ["јесам", "увек", "на — на: точка на предмете"]) expect(text).toContain(word);
 });
 
 it("fits each view to the screen of a phone", async () => {

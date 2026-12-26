@@ -156,9 +156,7 @@ export const lessonsWithMistakes = (
     .from(materialDigest)
     .innerJoin(material, eq(material.id, materialDigest.materialId))
     // Both lists of pairs name the wrong side `wrong`: a lesson with no such key has no mistake.
-    .where(
-      and(inArray(material.profileId, profileIds), like(materialDigest.digest, '%"wrong":%')),
-    );
+    .where(and(inArray(material.profileId, profileIds), like(materialDigest.digest, '%"wrong":%')));
 
 /** The wrong phrases of these saved lessons, each pair once. */
 export function savedPairs(lessons: readonly { digest: string }[]): Pair[] {
@@ -187,10 +185,10 @@ interface StoredSheet<A> {
  * view changed: `angles` then names each Angle whose text changed, with its new text, which is empty
  * when nothing is left of it.
  */
-export function readSheet<
-  A extends { materialId: string; text: string },
-  S extends StoredSheet<A>,
->(sheet: S, lessons: readonly Pair[]) {
+export function readSheet<A extends { materialId: string; text: string }, S extends StoredSheet<A>>(
+  sheet: S,
+  lessons: readonly Pair[],
+) {
   const { view: stored, exceptions, ...rest } = sheet;
   const { rule, table, examples, angles } = sheet;
   const view = stored && currentView(stored, examples);
@@ -214,6 +212,8 @@ export function readSheet<
     ...(view && { view }),
     ...(cutExceptions.length > 0 && { exceptions: cutExceptions }),
     angles: texts.filter((a) => a.text),
-    ...(differs && { cut: { angles: changed.map(({ materialId, text }) => ({ materialId, text })) } }),
+    ...(differs && {
+      cut: { angles: changed.map(({ materialId, text }) => ({ materialId, text })) },
+    }),
   };
 }

@@ -1,10 +1,7 @@
 // What the lesson model reads for an edit (ADR 0045): the contents of the Textbook, few Entries in
 // full, and more of them when it asks.
 import { describe, expect, it } from "vitest";
-import type {
-  Digest,
-  TextbookEdit,
-} from "../../../../../libs/contract/src/server/api.schemas.ts";
+import type { Digest, TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import {
   buildView,
