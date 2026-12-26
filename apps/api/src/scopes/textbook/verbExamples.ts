@@ -1,10 +1,10 @@
-// One example sentence for each passed tense card of the window «Спряжение» (ADR 0050). A job
+// One example sentence for a tense card of the window «Спряжение» (ADR 0050, 0051): in Spanish for
+// each passed tense, in English for each card. A job
 // (orchestration/workflow.ts) writes the missing ones: the Tutor writes the sentence and its
 // translation, code finds the form of the table in it, and the Methodologist checks both. Only a
 // checked one is saved, on the record of the table, so all Learners share it. No model writes a form
 // of the table. One batch of cards of one Profile is one question to each model; a Material that
 // gave a word pays for it.
-import { NO_FORM } from "@airepetitor/formats/verbs";
 import type { WorkflowStep } from "cloudflare:workers";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
@@ -21,9 +21,8 @@ import { languageName } from "../profiles/index.ts";
 import { batchesByProfile, titleKey } from "./dictionary.ts";
 import { type Example, type Examples, readyTables } from "./readyTables.ts";
 import { passedTensesByProfile } from "./ruleTenses.ts";
-import type { TableRow } from "./spanishTable.ts";
 import {
-  type AnyVerbTable,
+  type Forms,
   VERB_LANGUAGES,
   VERB_LANGUAGE_CODES,
   type VerbLanguageCode,
@@ -40,29 +39,37 @@ const tries = new Map<string, number>();
 const SENTENCE_LENGTH = 120;
 const TRANSLATION_LENGTH = 300;
 
-/**
- * The example of a tense cut around its form, which the window marks. None when the sentence has no
- * form of the tense as a whole word: a table built again can have other forms.
- */
-export function shownExample(
-  language: VerbLanguageCode,
-  table: AnyVerbTable,
-  row: TableRow,
-  example: Example | undefined,
-) {
-  if (!example) return undefined;
-  const sentence = example.sentence.normalize("NFC");
+/** Where the sentence has a form of the tense as a whole word. */
+function foundForm(language: VerbLanguageCode, table: Forms, row: string, sentence: string) {
   // The longest first: «me voy» before «voy».
-  const found = VERB_LANGUAGES[language]
+  return VERB_LANGUAGES[language]
     .exampleForms(table, row)
     .toSorted((a, b) => b.length - a.length)
     .map((form) => wholeWord(sentence, form))
     .find((match) => match !== null);
+}
+
+/**
+ * The example of a tense cut around its form, which the window marks: in English without the
+ * auxiliary. None when the sentence has no form of the tense: a table built again can have other
+ * forms.
+ */
+export function shownExample(
+  language: VerbLanguageCode,
+  table: Forms,
+  row: string,
+  example: Example | undefined,
+) {
+  if (!example) return undefined;
+  const sentence = example.sentence.normalize("NFC");
+  const found = foundForm(language, table, row, sentence);
   if (!found) return undefined;
+  const from = found.index + VERB_LANGUAGES[language].markFrom(row, found[0]);
+  const to = found.index + found[0].length;
   return {
-    before: sentence.slice(0, found.index),
-    form: found[0],
-    after: sentence.slice(found.index + found[0].length),
+    before: sentence.slice(0, from),
+    form: sentence.slice(from, to),
+    after: sentence.slice(to),
     translation: example.translation,
   };
 }
@@ -72,9 +79,9 @@ interface Card {
   /** The record and the tense: two Learners of one table make one card. */
   id: string;
   recordId: string;
-  row: TableRow;
   language: VerbLanguageCode;
-  table: AnyVerbTable;
+  row: string;
+  table: Forms;
   /** The Profile and the word that the card is written for. */
   profileId: string;
   word: string;
@@ -83,33 +90,43 @@ interface Card {
 }
 
 /**
- * The cards that lack an example, those of one Profile together. A table by person needs one on each
- * passed tense only. A row of forms is to need one on each card; no window has such a row yet.
+ * The cards of one language that lack an example, those of one Profile together. A table by person
+ * needs one on each passed tense only, a row of forms one on each card.
  */
-async function lackingCards(env: Env): Promise<Card[]> {
-  const passed = await passedTensesByProfile(env);
-  if (passed.size === 0) return [];
+async function lackingCardsOf(
+  env: Env,
+  language: VerbLanguageCode,
+  passed: ReadonlyMap<string, ReadonlySet<string>>,
+): Promise<Card[]> {
+  const { cards: rows, exampleOnEachCard } = VERB_LANGUAGES[language];
+  if (!exampleOnEachCard && passed.size === 0) return [];
+  const uses = (await verbUses(env, language))
+    .filter((use) => exampleOnEachCard || passed.has(use.profileId))
+    .toSorted((a, b) => a.profileId.localeCompare(b.profileId));
+  const tables = await readyTables(env, language, [...new Set(uses.map((use) => use.verb))]);
   const cards = new Map<string, Card>();
-  for (const language of VERB_LANGUAGE_CODES) {
-    const uses = (await verbUses(env, language))
-      .filter((use) => passed.has(use.profileId))
-      .toSorted((a, b) => a.profileId.localeCompare(b.profileId));
-    const tables = await readyTables(env, language, [...new Set(uses.map((use) => use.verb))]);
-    for (const { verb, word, translation, profileId, materialId } of uses) {
-      const ready = tables(verb, titleKey(translation));
-      if (!ready) continue;
-      const { id: recordId, table, examples } = ready;
-      for (const row of passed.get(profileId)!) {
-        const id = `${recordId}:${row}`;
-        if (cards.has(id) || VERB_LANGUAGES[language].exampleForms(table, row).length === 0)
-          continue;
-        if (shownExample(language, table, row, examples[row])) continue;
-        const card = { id, recordId, row, language, table, profileId, word, translation };
-        cards.set(id, { ...card, materialId });
-      }
+  for (const { verb, word, translation, profileId, materialId } of uses) {
+    const ready = tables(verb, titleKey(translation));
+    if (!ready) continue;
+    const { id: recordId, table, examples } = ready;
+    for (const row of exampleOnEachCard ? Object.keys(rows) : passed.get(profileId)!) {
+      const id = `${recordId}:${row}`;
+      if (cards.has(id) || VERB_LANGUAGES[language].exampleForms(table, row).length === 0) continue;
+      if (shownExample(language, table, row, examples[row])) continue;
+      const card = { id, recordId, language, row, table, profileId, word, translation, materialId };
+      cards.set(id, card);
     }
   }
   return [...cards.values()];
+}
+
+/** The cards that lack an example. A Profile has one language, so its cards stay together. */
+async function lackingCards(env: Env): Promise<Card[]> {
+  const passed = await passedTensesByProfile(env);
+  const cards: Card[] = [];
+  for (const language of VERB_LANGUAGE_CODES)
+    cards.push(...(await lackingCardsOf(env, language, passed)));
+  return cards;
 }
 
 /** The cards still to try. */
@@ -138,18 +155,13 @@ const reviewed = structured(
   }),
 );
 
-/** The name of the tense of a card, and of its persons. */
-const rowOf = ({ language, row }: Card) => VERB_LANGUAGES[language].rows[row]!;
-
 /** A card as the Tutor reads it. */
-const cardText = (card: Card, number: number) =>
+const cardText = ({ word, translation, language, table, row }: Card, number: number) =>
   [
     `## Карточка ${number}`,
-    `Глагол: ${card.word} — ${card.translation}`,
-    `Время: ${rowOf(card).name}`,
-    `Формы: ${card.table[card.row]!.flatMap((form, i) =>
-      form === null || form === NO_FORM ? [] : [`${rowOf(card).cells[i]}: ${form}`],
-    ).join(", ")}`,
+    `Глагол: ${word} — ${translation}`,
+    `Время: ${VERB_LANGUAGES[language].cards[row]}`,
+    `Формы: ${VERB_LANGUAGES[language].formsText(table, row)}`,
   ].join("\n");
 
 /** A written example as the Methodologist reads it, with the form that code found. */
@@ -160,7 +172,7 @@ const exampleText = (
   [
     `## Пример ${number}`,
     `Глагол: ${card.word} — ${card.translation}`,
-    `Время: ${rowOf(card).name}`,
+    `Время: ${VERB_LANGUAGES[card.language].cards[card.row]}`,
     `Предложение: ${example.sentence}`,
     `Форма: ${form}`,
     `Перевод: ${example.translation}`,
@@ -175,7 +187,7 @@ const instructions = (p: Playbook, agent: "tutor" | "methodologist", code: VerbL
   ].join("\n\n");
 };
 
-/** The form that a written example shows, when the example passes the code checks. */
+/** The whole form that a written example has, when the example passes the code checks. */
 function checkedForm({ language, table, row }: Card, example: Example, checks: CodeChecks) {
   const { sentence, translation } = example;
   const fits =
@@ -183,7 +195,7 @@ function checkedForm({ language, table, row }: Card, example: Example, checks: C
     /\p{Script=Cyrillic}/u.test(translation) &&
     translation.length <= TRANSLATION_LENGTH &&
     plainRussianViolations([{ text: translation, target: false }], checks).length === 0;
-  return fits ? shownExample(language, table, row, example)?.form : undefined;
+  return fits ? foundForm(language, table, row, sentence.normalize("NFC"))?.[0] : undefined;
 }
 
 /**
@@ -195,7 +207,6 @@ async function writeBatch(env: Env, ids: readonly string[]): Promise<void> {
   const cards = (await lackingCards(env)).filter((card) => wanted.has(card.id));
   if (cards.length === 0) return;
   const p = await loadPlaybook(env, await currentEdition(env));
-  // The cards of one Profile have one language.
   const { materialId, language } = cards[0]!;
   const answer = await askStructured(
     env,

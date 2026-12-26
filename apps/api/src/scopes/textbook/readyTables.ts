@@ -4,8 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { verbForm } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
-import type { TableRow } from "./spanishTable.ts";
-import type { AnyVerbTable } from "./verbLanguages.ts";
+import type { Forms } from "./verbLanguages.ts";
 
 /** A list of values as one parameter: D1 allows about a hundred in a query. */
 export const listed = (values: readonly string[]) =>
@@ -17,14 +16,14 @@ export interface Example {
   translation: string;
 }
 
-/** The examples of one table by tense. */
-export type Examples = Partial<Record<TableRow, Example>>;
+/** The examples of one table by the row of the tense. */
+export type Examples = Partial<Record<string, Example>>;
 
 interface ReadyTable {
   /** The record of the table. */
   id: string;
-  table: AnyVerbTable;
-  /** Where the forms come from, such as «wiktionary+freeling». */
+  table: Forms;
+  /** Where the forms come from, e.g. «wiktionary+freeling». */
   source: string;
   /** The verb of the other aspect; none when the sources name none. */
   pair: string | null;
@@ -62,7 +61,7 @@ export async function readyTables(env: Env, language: string, verbs: readonly st
       JSON.stringify([r.verb, r.meaning]),
       {
         id: r.id,
-        table: r.forms as AnyVerbTable,
+        table: r.forms as Forms,
         source: r.source!,
         pair: r.pair,
         examples: (r.examples ?? {}) as Examples,

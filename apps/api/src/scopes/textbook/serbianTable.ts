@@ -1,4 +1,4 @@
-// The table of a Serbian verb from its stored sets of forms and fixed rules (ADR 0046, 0051). No
+// The table of a Serbian verb from its stored sets of forms and fixed rules (ADR 0046, 0053). No
 // model writes a form. The rules make Perfekat and Potencijal with both genders, the future in two
 // words and the pronoun «se». All forms are in Latin letters: the screen changes the script.
 import { cyrillicToLatin } from "@airepetitor/formats/serbian";

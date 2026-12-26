@@ -19,6 +19,9 @@ import { cn } from "@/lib/utils.ts";
 import { Mark } from "@/shared/study/parts.tsx";
 import type {
   DictionaryWordForms,
+  VerbExample,
+  VerbExampleCard,
+  VerbRowForm,
   VerbShownForm,
   VerbTense,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
@@ -32,15 +35,12 @@ export function ConjugationDialog({
   profileId,
   word,
   show,
-  credits,
   opener,
   onClose,
 }: {
   profileId: string;
   word: Entry;
   show: Show;
-  /** The path of the page with the licences of the sources of the language. */
-  credits: string;
   /** The button that opened the window and gets the focus back. */
   opener: HTMLElement;
   onClose: () => void;
@@ -98,7 +98,7 @@ export function ConjugationDialog({
               </Button>
             </div>
           ) : forms ? (
-            <Forms forms={forms} show={show} credits={credits} />
+            <Forms forms={forms} show={show} />
           ) : (
             <Loading />
           )}
@@ -115,27 +115,22 @@ function Form({ of, show }: { of: VerbShownForm; show: Show }) {
 
 /**
  * The switch «Пройденные» / «Все времена», the cards of the tenses, and at the bottom the sources of
- * the forms. «Пройденные» has the tenses that «Учебник» teaches; «Все времена» has every tense, in
- * its group. A card of a passed tense can have an example under its forms.
+ * the forms. «Пройденные» has the tenses that «Учебник» teaches; «Все времена» has every tense. A
+ * Spanish or Serbian card has a table by person, in its group, and can have an example under it on a
+ * passed tense. An English verb has a row of forms above its cards, and a card has an example only.
  */
-function Forms({
-  forms,
-  show,
-  credits,
-}: {
-  forms: DictionaryWordForms;
-  show: Show;
-  credits: string;
-}) {
-  const every = forms.groups.flatMap((group) => group.tenses);
-  const passed = every.filter((tense) => tense.passed);
+function Forms({ forms, show }: { forms: DictionaryWordForms; show: Show }) {
+  const tenses = forms.groups.flatMap((group) => group.tenses);
+  const passed = (forms.cards ?? tenses).filter((tense) => tense.passed);
   const [chosen, setChosen] = useState<"passed" | "all">();
   // Until the Learner chooses, «Все времена» opens only when no tense is passed.
   const shown = chosen ?? (passed.length ? "passed" : "all");
+  const inTables = tenses.filter((tense) => shown === "all" || tense.passed);
   const red = [
     forms.gerund,
     forms.participle,
-    ...(shown === "all" ? every : passed).flatMap((tense) => tense.forms),
+    ...(forms.row ?? []),
+    ...inTables.flatMap((tense) => tense.forms),
   ].some((form) => form?.irregular);
   return (
     <div className="flex flex-col gap-5">
@@ -158,7 +153,15 @@ function Forms({
           <span className="font-bold text-changed">Красным</span> отмечено то, что не по правилу.
         </Text>
       )}
-      {shown === "all" ? (
+      {forms.row && <RowOfForms forms={forms.row} show={show} />}
+      {shown === "passed" && !passed.length ? (
+        <Text variant="muted">В «Учебнике» пока нет времён.</Text>
+      ) : forms.cards ? (
+        <ExampleCards
+          cards={forms.cards.filter((card) => shown === "all" || card.passed)}
+          show={show}
+        />
+      ) : shown === "all" ? (
         forms.groups.map((group) => (
           <section key={group.title}>
             <Text as="h3" variant="muted" className="mb-2 font-semibold">
@@ -167,10 +170,8 @@ function Forms({
             <Cards tenses={group.tenses} heading="h4" show={show} />
           </section>
         ))
-      ) : passed.length ? (
-        <Cards tenses={passed} heading="h3" show={show} />
       ) : (
-        <Text variant="muted">В «Учебнике» пока нет времён.</Text>
+        <Cards tenses={inTables} heading="h3" show={show} />
       )}
       <footer className="flex flex-col items-start gap-1">
         {forms.credits.map((credit) => (
@@ -180,12 +181,64 @@ function Forms({
         ))}
         {/* A new tab, so that the window and the place in «Словарь» stay. */}
         <Button asChild variant="link" size="inline" className="-ml-2.5">
-          <Link to={credits} target="_blank">
+          <Link to="credits" target="_blank">
             Все источники и лицензии
           </Link>
         </Button>
       </footer>
     </div>
+  );
+}
+
+/** The forms of an English verb, each with a short note. */
+function RowOfForms({ forms, show }: { forms: VerbRowForm[]; show: Show }) {
+  return (
+    <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-5">
+      {forms.map((form) => (
+        <li key={form.note} className="min-w-0">
+          {/* `box-border`: with no base reset, `h-full` alone adds the padding on top of it. */}
+          <Card className="box-border h-full gap-0 wrap-break-word">
+            <Text as="span" variant="heading">
+              <Form of={form} show={show} />
+            </Text>
+            <CardDescription>{form.note}</CardDescription>
+          </Card>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The cards of the tenses of an English verb: the name and the example. No example yet, no card. */
+function ExampleCards({ cards, show }: { cards: VerbExampleCard[]; show: Show }) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {cards.map(
+        ({ name, example }) =>
+          example && (
+            <Card key={name} className="min-w-0 gap-2">
+              <CardHeader>
+                <Text as="h3" variant="subheading">
+                  {name}
+                </Text>
+              </CardHeader>
+              <Example of={example} show={show} />
+            </Card>
+          ),
+      )}
+    </div>
+  );
+}
+
+/** The sentence of a card with its marked form, and the translation under it. */
+function Example({ of, show }: { of: VerbExample; show: Show }) {
+  return (
+    <Text variant="small" className="wrap-break-word">
+      {show(of.before)}
+      <Mark>{show(of.form)}</Mark>
+      {show(of.after)}
+      <span className="block text-muted-foreground">{of.translation}</span>
+    </Text>
   );
 }
 
@@ -228,14 +281,7 @@ function TenseCard({ tense, heading, show }: CardProps & { tense: VerbTense }) {
           ))}
         </TableBody>
       </Table>
-      {tense.example && (
-        <Text variant="small" className="wrap-break-word">
-          {show(tense.example.before)}
-          <Mark>{show(tense.example.form)}</Mark>
-          {show(tense.example.after)}
-          <span className="block text-muted-foreground">{tense.example.translation}</span>
-        </Text>
-      )}
+      {tense.example && <Example of={tense.example} show={show} />}
     </Card>
   );
 }

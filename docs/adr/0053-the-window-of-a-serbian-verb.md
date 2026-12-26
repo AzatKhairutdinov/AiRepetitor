@@ -23,7 +23,7 @@ A Serbian verb with a full table has the button «Спряжение» in «Сл
 
 **Examples.** The window marks the participle of Perfekat and Potencijal, such as `radila` in `Juče sam radila.` The helper `sam` or `bih` can stand in another place of the sentence.
 
-**Data.** `node scripts/build-verbs.ts --language sr` builds the files. A developer corrects a wrong form of srLex in `scripts/verb-corrections.sr.json`. The credits of the Serbian sources are on the page `dictionary/credits/sr`.
+**Data.** `node scripts/build-verbs.ts --language sr` builds the files. A developer corrects a wrong form of srLex in `scripts/verb-corrections.sr.json`. The page `dictionary/credits` shows the credits of the language of the Profile.
 
 **Considered options:**
 

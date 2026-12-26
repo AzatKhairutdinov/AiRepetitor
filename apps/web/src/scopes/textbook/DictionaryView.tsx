@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Combobox } from "@/components/kit/combobox.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { Toast } from "@/components/kit/toast.tsx";
@@ -225,7 +225,6 @@ export function DictionaryView({
           profileId={profileId}
           word={conjugated}
           show={show}
-          credits={serbian ? "credits/sr" : "credits"}
           opener={conjugating.opener}
           onClose={() => setConjugating(undefined)}
         />
@@ -278,6 +277,7 @@ function Row({
   const pronoun = word.form?.match(PRONOUN)?.[0] ?? "";
   // Grey and blue text are not for the marker: a marked row takes the main colour. So does the red
   // form in the dark scheme, where red on the marker is hard to read.
+  const irregularClass = cn("font-bold text-changed", marked && "dark:text-foreground");
   return (
     <li
       id={rowId(word.id)}
@@ -303,11 +303,19 @@ function Row({
           ) : (
             <>
               {show(pronoun)}
-              <span className={cn("font-bold text-changed", marked && "dark:text-foreground")}>
-                {show(word.form.slice(pronoun.length))}
-              </span>
+              <span className={irregularClass}>{show(word.form.slice(pronoun.length))}</span>
             </>
           )}
+        </Text>
+      )}
+      {word.principalParts && (
+        <Text>
+          {word.principalParts.map((part, i) => (
+            <Fragment key={i === 0 ? "past" : "participle"}>
+              {i > 0 && ", "}
+              <span className={cn(part.irregular && irregularClass)}>{part.form}</span>
+            </Fragment>
+          ))}
         </Text>
       )}
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">

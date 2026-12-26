@@ -90,8 +90,8 @@ export function regularTable(verb: string): VerbTable | undefined {
 
 /** Whether a form does not follow the rule. False for a verb with no regular model. */
 export const isIrregular = (
-  regular: Partial<VerbTable> | undefined,
-  row: TableRow,
+  regular: Partial<Record<string, readonly Cell[]>> | undefined,
+  row: string,
   i: number,
   form: Cell,
 ) => regular !== undefined && regular[row]?.[i] !== form;

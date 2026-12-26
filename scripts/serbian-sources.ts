@@ -1,4 +1,4 @@
-// How the build command reads the sources of the Serbian verb forms (ADR 0046, 0051): srLex is the
+// How the build command reads the sources of the Serbian verb forms (ADR 0046, 0053): srLex is the
 // main source; the Wiktionary extract of kaikki.org gives the meanings, the verb of the other aspect
 // and the verbs that srLex lacks. Code only reads and picks forms: no model writes one.
 import {

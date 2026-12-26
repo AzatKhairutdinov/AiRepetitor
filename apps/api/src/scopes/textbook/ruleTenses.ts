@@ -22,7 +22,6 @@ import { askStructured, exceptionLines, fill, sheetLines, viewForms } from "../d
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import { batchesByProfile } from "./dictionary.ts";
-import type { TableRow } from "./spanishTable.ts";
 import { VERB_LANGUAGES, VERB_LANGUAGE_CODES, type VerbLanguageCode } from "./verbLanguages.ts";
 
 /** Rules of one Profile that one durable step asks about. */
@@ -31,18 +30,26 @@ const BATCH = 20;
 const TRIES = 3;
 const tries = new Map<string, number>();
 
-/** The tenses and moods of ADR 0046 by their names: each row of the verb table but the head. */
-const tensesOf = (language: VerbLanguageCode) =>
-  new Map(
-    Object.entries(VERB_LANGUAGES[language].rows)
-      .filter(([row]) => row !== "gerund" && row !== "participle")
-      .map(([row, { name }]) => [name, row as TableRow]),
+/** The Tutor's answer: the tenses that the rule of each number teaches. */
+const answerOf = (names: string[]) =>
+  structured(
+    "RuleTenses",
+    z.object({
+      rules: z.array(z.object({ number: z.number().int(), tenses: z.array(z.enum(names)) })),
+    }),
   );
 
-/**
- * The rules with no tenses recorded, of all Profiles whose language has verb tables, or those of
- * `ids`. Only these rules are asked about.
- */
+/** For each language with the window, its tenses by their names and the answer with these names. */
+const TENSES = Object.fromEntries(
+  VERB_LANGUAGE_CODES.map((language) => {
+    const rows = new Map(
+      Object.entries(VERB_LANGUAGES[language].cards).map(([row, name]) => [name, row]),
+    );
+    return [language, { rows, answered: answerOf([...rows.keys()]) }];
+  }),
+) as Record<VerbLanguageCode, { rows: Map<string, string>; answered: ReturnType<typeof answerOf> }>;
+
+/** The rules with no tenses recorded, of all Profiles of these languages or of `ids`. */
 const unreadRules = (env: Env, ids?: readonly string[]) =>
   drizzle(env.DB)
     .select({
@@ -96,15 +103,6 @@ function ruleText(r: UnreadRule, number: number): string {
   ].join("\n");
 }
 
-/** The Tutor's answer: the tenses that the rule of each number teaches. */
-const answered = (tenses: readonly string[]) =>
-  structured(
-    "RuleTenses",
-    z.object({
-      rules: z.array(z.object({ number: z.number().int(), tenses: z.array(z.enum(tenses)) })),
-    }),
-  );
-
 /**
  * Asks the Tutor about these rules of one Profile and saves the answers in one D1 batch. A rule with
  * no answer, or changed in the meantime, stays with none. Throws when the Tutor gives no answer.
@@ -114,18 +112,18 @@ async function writeBatch(env: Env, ids: readonly string[]): Promise<void> {
   if (rules.length === 0) return;
   // The embedded Playbook: the Editions of old Materials have no such instruction.
   const instruction = embeddedPlaybook().file("content/tutor/rule-tenses.md");
-  // The rules of one Profile have one language.
+  // A batch holds the rules of one Profile, which has one language.
   const language = rules[0]!.language as VerbLanguageCode;
-  const TENSES = tensesOf(language);
+  const { rows: tenses, answered } = TENSES[language];
   const answer = await askStructured(
     env,
     tutorModel(env),
     rules[0]!.materialId,
     "ruleTenses",
-    answered([...TENSES.keys()]),
+    answered,
     "времён правил",
     fill(instruction, languageName(language)),
-    [`Времена: ${[...TENSES.keys()].join(", ")}.`, ...rules.map((r, i) => ruleText(r, i + 1))].join(
+    [`Времена: ${[...tenses.keys()].join(", ")}.`, ...rules.map((r, i) => ruleText(r, i + 1))].join(
       "\n\n",
     ),
   );
@@ -135,7 +133,7 @@ async function writeBatch(env: Env, ids: readonly string[]): Promise<void> {
     if (!found) return [];
     // A later change of the rule is counted afresh.
     tries.delete(r.id);
-    const rows = [...new Set(found.tenses.map((name) => TENSES.get(name)!))];
+    const rows = [...new Set(found.tenses.map((name) => tenses.get(name)!))];
     return [
       d
         .update(textbookEntry)
@@ -191,9 +189,9 @@ export async function passedTensesByProfile(env: Env, profileId?: string) {
         isNotNull(textbookEntry.tenses),
       ),
     );
-  const passed = new Map<string, Set<TableRow>>();
+  const passed = new Map<string, Set<string>>();
   for (const r of rows) {
-    const tenses = JSON.parse(r.tenses!) as TableRow[];
+    const tenses = JSON.parse(r.tenses!) as string[];
     passed.set(r.profileId, new Set([...(passed.get(r.profileId) ?? []), ...tenses]));
   }
   return passed;
@@ -201,4 +199,4 @@ export async function passedTensesByProfile(env: Env, profileId?: string) {
 
 /** The tenses that the rules of the Profile's «Учебник» teach. */
 export const passedTenses = async (env: Env, profileId: string) =>
-  (await passedTensesByProfile(env, profileId)).get(profileId) ?? new Set<TableRow>();
+  (await passedTensesByProfile(env, profileId)).get(profileId) ?? new Set<string>();

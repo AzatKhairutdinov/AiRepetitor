@@ -1869,6 +1869,13 @@ components:
         hasForms:
           type: boolean
           description: 'True for a verb with a ready table of its forms: the word has the button «Спряжение».'
+        principalParts:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerbShownForm'
+          description: |-
+            The past and the past participle of an English verb with a ready table, when one of them does
+            not follow the rule: «went», «gone». They are as its window has them.
     DictionaryWordForms:
       type: object
       required:
@@ -1891,6 +1898,17 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VerbTenseGroup'
+          description: The tables by person of a Spanish verb; none for an English one.
+        row:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerbRowForm'
+          description: The row of forms of an English verb, which has no table by person.
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerbExampleCard'
+          description: The cards of an English verb.
         credits:
           type: array
           items:
@@ -4012,6 +4030,21 @@ components:
           type: string
           description: The sentence in Russian.
       description: A checked sentence with a form of a tense, cut around the form so that the window marks it.
+    VerbExampleCard:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          $ref: '#/components/schemas/TargetText'
+        passed:
+          type: boolean
+          description: "True when a rule of the Profile's «Учебник» teaches the tense: «Пройденные» shows it."
+        example:
+          allOf:
+            - $ref: '#/components/schemas/VerbExample'
+          description: A card with no checked example has none.
+      description: 'The card of a tense of a verb with a row of forms: its name and its example, no forms.'
     VerbPersonForm:
       type: object
       required:
@@ -4024,6 +4057,17 @@ components:
       allOf:
         - $ref: '#/components/schemas/VerbShownForm'
       description: The form of one person of a tense.
+    VerbRowForm:
+      type: object
+      required:
+        - note
+      properties:
+        note:
+          type: string
+          description: 'When to use the form, in a few Russian words: «вчера», «после have».'
+      allOf:
+        - $ref: '#/components/schemas/VerbShownForm'
+      description: A form of the row of forms of an English verb.
     VerbShownForm:
       type: object
       required:

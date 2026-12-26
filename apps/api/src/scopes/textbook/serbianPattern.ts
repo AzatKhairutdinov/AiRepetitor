@@ -1,5 +1,5 @@
 // The regular model of a Serbian verb: the forms that its ending gives when the verb follows the
-// rule (ADR 0048, 0051). A stored form that differs does not follow the rule, such as «pišem», and
+// rule (ADR 0048, 0053). A stored form that differs does not follow the rule, such as «pišem», and
 // the window «Спряжение» shows it in red. The model is also the table of a verb on «-irati» that the
 // sources lack (ADR 0046).
 import { type SerbianCells, emptySerbianCells } from "@airepetitor/formats/verbs";

@@ -1,10 +1,10 @@
-// The tables of the Spanish and Serbian verbs of «Словарь» (ADR 0046, 0047, 0051). A job
+// The tables of the Spanish, English and Serbian verbs of «Словарь» (ADR 0046, 0047, 0051, 0053). A job
 // (orchestration/workflow.ts)
 // builds them from the stored forms of the sources, one record for a verb and a meaning, shared by
 // all Learners. It asks the Tutor only to pick one of two sets of forms by the meaning. A table is
 // ready only when each form that exists is there; else the Team sees the verb, and the job tries it
 // again after each start of the app and once a day.
-import { verbBuiltKey, verbGroupKey } from "@airepetitor/formats/verbs";
+import { verbBuiltKey, verbGroup, verbGroupKey } from "@airepetitor/formats/verbs";
 import type { WorkflowStep } from "cloudflare:workers";
 import { and, asc, eq, exists, lt, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
@@ -27,10 +27,10 @@ import { languageName } from "../profiles/index.ts";
 import { titleKey } from "./dictionary.ts";
 import { listed } from "./readyTables.ts";
 import {
-  type AnyVerbSet,
   VERB_LANGUAGES,
   VERB_LANGUAGE_CODES,
   type VerbLanguageCode,
+  type VerbSet,
 } from "./verbLanguages.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -49,12 +49,12 @@ interface Use {
 /** What one run found for a verb and a meaning; the meaning is empty for a verb with one table. */
 interface Found {
   meaning: string;
-  set?: AnyVerbSet;
+  set?: VerbSet;
   /** Why the table is not ready; none for a ready one. */
   missing?: string;
 }
 
-/** The verbs of a language in all «Словарь», or those of `verbs`. */
+/** The verbs of one language of all «Словарь», or those of `verbs`. */
 export const verbUses = (
   env: Env,
   language: VerbLanguageCode,
@@ -141,8 +141,8 @@ async function pickSet(
   env: Env,
   language: VerbLanguageCode,
   use: Use,
-  sets: AnyVerbSet[],
-): Promise<AnyVerbSet | undefined> {
+  sets: VerbSet[],
+): Promise<VerbSet | undefined> {
   // The embedded Playbook: the Editions of old Materials have no such instruction.
   const instruction = embeddedPlaybook().file("content/tutor/verb-meaning.md");
   const word = [
@@ -171,14 +171,14 @@ async function pickSet(
 }
 
 /** The record of a set of forms: ready only with each form. */
-const foundSet = (meaning: string, set: AnyVerbSet): Found => ({
+const foundSet = (meaning: string, set: VerbSet): Found => ({
   meaning,
   set,
   ...(set.missing ? { missing: verbFormsMissing(set.missing) } : {}),
 });
 
 /** The set for a meaning with no pick: sets with the same forms differ in the pair only. */
-function sameForms(sets: readonly AnyVerbSet[]): AnyVerbSet | undefined {
+function sameForms(sets: readonly VerbSet[]): VerbSet | undefined {
   const [first, ...rest] = sets;
   const forms = JSON.stringify(first!.table);
   if (rest.some((set) => JSON.stringify(set.table) !== forms)) return undefined;
@@ -190,7 +190,7 @@ async function findTables(
   env: Env,
   language: VerbLanguageCode,
   uses: readonly Use[],
-  sets: AnyVerbSet[],
+  sets: VerbSet[],
 ): Promise<Found[]> {
   if (sets.length === 0) return [{ meaning: "", missing: VERB_NOT_IN_SOURCES }];
   if (sets.length === 1) return [foundSet("", sets[0]!)];
@@ -269,21 +269,21 @@ async function writeGroup(
 }
 
 /**
- * Builds the tables of every verb that is due, one durable step for each group file, so a step reads
- * one small file. A step is never retried and does not throw: a later run takes its verbs again.
+ * Builds the tables of every verb that is due, one durable step for each group file of a language, so
+ * a step reads one small file. A step is never retried and does not throw: a later run takes its verbs again.
  */
 export async function writeVerbTables(env: Env, step: Pick<WorkflowStep, "do">): Promise<void> {
   const groups = await step.do("verbs with no table", async () => {
-    const due: { language: VerbLanguageCode; group: number; verbs: string[] }[] = [];
+    const found: { language: VerbLanguageCode; group: number; verbs: string[] }[] = [];
     for (const language of VERB_LANGUAGE_CODES) {
       const byGroup = new Map<number, string[]>();
       for (const verb of (await dueVerbs(env, language)).keys()) {
-        const group = VERB_LANGUAGES[language].groupOf(verb);
+        const group = verbGroup(VERB_LANGUAGES[language].sourceWord(verb));
         byGroup.set(group, [...(byGroup.get(group) ?? []), verb]);
       }
-      due.push(...[...byGroup].map(([group, verbs]) => ({ language, group, verbs })));
+      found.push(...[...byGroup].map(([group, verbs]) => ({ language, group, verbs })));
     }
-    return due;
+    return found;
   });
   for (const { language, group, verbs } of groups)
     await step.do(

@@ -22,7 +22,6 @@ export const textbookRoutes: RouteObject[] = [
   { path: "dictionary", element: <DictionaryScreen /> },
   // The sources of the verb forms of the window «Спряжение».
   { path: "dictionary/credits", element: <VerbCredits /> },
-  { path: "dictionary/credits/sr", element: <VerbCredits language="sr" /> },
 ];
 
 /** The Team page of the verbs with no full table, drawn inside the shell. */

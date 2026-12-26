@@ -430,6 +430,15 @@ export interface CreatedMaterial {
   uploads: SourceUpload[];
 }
 
+/**
+ * A form of a verb as the window shows it.
+ */
+export interface VerbShownForm {
+  form: TargetText;
+  /** True for a form that does not follow the regular pattern: the window shows it in red. */
+  irregular?: boolean;
+}
+
 export interface DictionaryWord {
   id: string;
   word: TargetText;
@@ -445,6 +454,11 @@ export interface DictionaryWord {
   regularForm?: boolean;
   /** True for a verb with a ready table of its forms: the word has the button «Спряжение». */
   hasForms?: boolean;
+  /**
+     * The past and the past participle of an English verb with a ready table, when one of them does
+     * not follow the rule: «went», «gone». They are as its window has them.
+     */
+  principalParts?: VerbShownForm[];
 }
 
 export interface DictionaryTopic {
@@ -472,15 +486,6 @@ export interface Dictionary {
   topics: DictionaryTopic[];
   /** All fixed Topics by groups, in the order «Словарь» shows Topics. */
   choices: DictionaryChoiceGroup[];
-}
-
-/**
- * A form of a verb as the window shows it.
- */
-export interface VerbShownForm {
-  form: TargetText;
-  /** True for a form that does not follow the regular pattern: the window shows it in red. */
-  irregular?: boolean;
 }
 
 /**
@@ -522,13 +527,37 @@ export interface VerbTenseGroup {
   tenses: VerbTense[];
 }
 
+/**
+ * A form of the row of forms of an English verb.
+ */
+export type VerbRowForm = VerbShownForm & {
+  /** When to use the form, in a few Russian words: «вчера», «после have». */
+  note: string;
+};
+
+/**
+ * The card of a tense of a verb with a row of forms: its name and its example, no forms.
+ */
+export interface VerbExampleCard {
+  name: TargetText;
+  /** True when a rule of the Profile's «Учебник» teaches the tense: «Пройденные» shows it. */
+  passed?: boolean;
+  /** A card with no checked example has none. */
+  example?: VerbExample;
+}
+
 export interface DictionaryWordForms {
   verb: TargetText;
   translation: string;
   pair?: TargetText;
   gerund?: VerbShownForm;
   participle?: VerbShownForm;
+  /** The tables by person of a Spanish verb; none for an English one. */
   groups: VerbTenseGroup[];
+  /** The row of forms of an English verb, which has no table by person. */
+  row?: VerbRowForm[];
+  /** The cards of an English verb. */
+  cards?: VerbExampleCard[];
   /** The credit of each source of the table, in the words of its licence. */
   credits: string[];
 }

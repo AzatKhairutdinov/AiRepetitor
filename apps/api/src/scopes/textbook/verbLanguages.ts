@@ -1,20 +1,28 @@
-// The languages whose verbs have tables, each with its own rules (ADR 0046, 0051). A language that
-// is not here has no table, no button «Спряжение» and no «я» form of a table.
+// What differs between the languages with verb tables (ADR 0046, 0051, 0053): how the job reads the stored
+// forms, what «Словарь» shows and what the examples of the cards need. Another language gets no
+// table.
 import {
+  type Cell,
+  type EnglishGroup,
   NO_FORM,
   type SerbianGroup,
   type VerbGroup,
-  verbGroup,
-  withoutSe,
 } from "@airepetitor/formats/verbs";
+import type { DictionaryWord } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import {
+  CARDS,
+  type EnglishTable,
+  englishBase,
+  englishSets,
+  markFrom,
+  principalParts,
+} from "./englishTable.ts";
 import {
   SERBIAN_TABLE_ROWS,
-  type SerbianTable,
   type SerbianTableRow,
   serbianBase,
   serbianExampleForms,
   serbianFirstPersonForm,
-  serbianRegularTable,
   serbianSets,
 } from "./serbianTable.ts";
 import {
@@ -22,63 +30,109 @@ import {
   type TableRow,
   type VerbTable,
   firstPersonForm,
-  regularTable,
   spanishSets,
 } from "./spanishTable.ts";
 
-/** A table of one of the languages: the rows that its language has. */
-export type AnyVerbTable = Partial<VerbTable>;
+/** The forms of a verb by row, as its record stores them. */
+export type Forms = Record<string, Cell[]>;
 
 /** One set of forms of a verb. */
-export interface AnyVerbSet {
+export interface VerbSet {
   meanings: string[];
+  /** Where the forms come from, e.g. «wiktionary+agid». */
   source: string;
-  table: AnyVerbTable;
+  table: Forms;
+  /** The verb of the other aspect, when the sources name it. */
   pair?: string;
   /** The names of the forms that are not known; empty for a full table. */
   missing: string;
 }
 
 interface VerbLanguage {
-  /** The rows of the table with the name of each and of its cells. */
-  rows: Partial<Record<TableRow, { name: string; cells: readonly string[] }>>;
-  /** The number of the group file that holds the verb. */
-  groupOf: (verb: string) => number;
-  /** The sets of forms of a verb from the content of its group file. */
-  sets: (verb: string, group: unknown) => AnyVerbSet[];
-  regularTable: (verb: string, table: AnyVerbTable) => AnyVerbTable | undefined;
-  firstPersonForm: (
+  /** The verb as the sources write it. */
+  sourceWord: (verb: string) => string;
+  /** The sets of forms of a verb, from the group file that holds its `sourceWord`. */
+  sets: (verb: string, group: unknown) => VerbSet[];
+  /** The tenses that have a card by their rows, with the names that the Tutor answers with. */
+  cards: Record<string, string>;
+  /** Whether each card gets an example; else only the card of a passed tense. */
+  exampleOnEachCard: boolean;
+  /** The forms of a card as the Tutor reads them. */
+  formsText: (table: Forms, row: string) => string;
+  /** The forms of a card as a sentence can have them. */
+  exampleForms: (table: Forms, row: string) => string[];
+  /** Where the part that the window marks starts in a form of a card. */
+  markFrom: (row: string, form: string) => number;
+  /** What «Словарь» shows for a verb with this table. */
+  inDictionary: (
     verb: string,
-    table: AnyVerbTable,
-  ) => { form: string; irregular: boolean } | undefined;
-  /** The forms of a row that exist, as a sentence can have them. */
-  exampleForms: (table: AnyVerbTable, row: TableRow) => string[];
+    table: Forms,
+  ) => Pick<DictionaryWord, "form" | "regularForm" | "principalParts">;
 }
 
+const exists = (form: Cell): form is string => form !== null && form !== NO_FORM;
+
+const existing = (table: Forms, row: string) => table[row]!.filter(exists);
+
+/** The forms of a tense, each with its person: «yo: conduzco, tú: conduces». */
+const withPersons = (table: Forms, row: string, cells: readonly string[]) =>
+  table[row]!.flatMap((form, i) => (exists(form) ? [`${cells[i]}: ${form}`] : [])).join(", ");
+
+/** The «я» form of a verb, with the mark of a form that follows the rule. */
+const firstPerson = (form: { form: string; irregular: boolean } | undefined) =>
+  form ? { form: form.form, ...(form.irregular ? {} : { regularForm: true }) } : {};
+
 const spanish: VerbLanguage = {
-  rows: TABLE_ROWS,
-  groupOf: (verb) => verbGroup(withoutSe(verb)),
+  sourceWord: (verb) => verb,
   sets: (verb, group) => spanishSets(verb, group as VerbGroup),
-  regularTable: (verb) => regularTable(verb),
-  firstPersonForm: (verb, table) => firstPersonForm(verb, table as VerbTable),
-  exampleForms: (table, row) =>
-    (table[row] ?? []).filter((form): form is string => form !== null && form !== NO_FORM),
+  // Each row of the verb table but the head.
+  cards: Object.fromEntries(
+    Object.entries(TABLE_ROWS)
+      .filter(([row]) => row !== "gerund" && row !== "participle")
+      .map(([row, { name }]) => [row, name]),
+  ),
+  exampleOnEachCard: false,
+  formsText: (table, row) => withPersons(table, row, TABLE_ROWS[row as TableRow].cells),
+  exampleForms: existing,
+  markFrom: () => 0,
+  inDictionary: (verb, table) => firstPerson(firstPersonForm(verb, table as VerbTable)),
+};
+
+const english: VerbLanguage = {
+  sourceWord: englishBase,
+  sets: (verb, group) => englishSets(verb, group as EnglishGroup),
+  cards: CARDS,
+  exampleOnEachCard: true,
+  formsText: (table, row) => existing(table, row).join(", "),
+  exampleForms: existing,
+  markFrom,
+  inDictionary: (verb, table) => {
+    const parts = principalParts(verb, table as EnglishTable);
+    return parts ? { principalParts: parts } : {};
+  },
 };
 
 const serbian: VerbLanguage = {
-  rows: SERBIAN_TABLE_ROWS,
-  groupOf: (verb) => verbGroup(serbianBase(verb)),
+  sourceWord: serbianBase,
   sets: (verb, group) => serbianSets(verb, group as SerbianGroup),
-  regularTable: (verb, table) => serbianRegularTable(verb, table as SerbianTable),
-  firstPersonForm: (verb, table) => serbianFirstPersonForm(verb, table as SerbianTable),
-  exampleForms: (table, row) => serbianExampleForms(table as SerbianTable, row as SerbianTableRow),
+  cards: Object.fromEntries(
+    Object.entries(SERBIAN_TABLE_ROWS).map(([row, { name }]) => [row, name]),
+  ),
+  exampleOnEachCard: false,
+  formsText: (table, row) =>
+    withPersons(table, row, SERBIAN_TABLE_ROWS[row as SerbianTableRow].cells),
+  exampleForms: (table, row) => serbianExampleForms(table, row as SerbianTableRow),
+  markFrom: () => 0,
+  inDictionary: (verb, table) => firstPerson(serbianFirstPersonForm(verb, table)),
 };
 
-export const VERB_LANGUAGES = { es: spanish, sr: serbian };
+/** The languages with prepared sources of verb forms. */
+export const VERB_LANGUAGES = { es: spanish, en: english, sr: serbian };
 
 export type VerbLanguageCode = keyof typeof VERB_LANGUAGES;
 
 export const VERB_LANGUAGE_CODES = Object.keys(VERB_LANGUAGES) as VerbLanguageCode[];
 
-export const hasVerbTables = (language: string): language is VerbLanguageCode =>
-  Object.hasOwn(VERB_LANGUAGES, language);
+/** The rules of a language with verb tables; none for another. */
+export const verbLanguage = (code: string): VerbLanguage | undefined =>
+  Object.hasOwn(VERB_LANGUAGES, code) ? VERB_LANGUAGES[code as VerbLanguageCode] : undefined;

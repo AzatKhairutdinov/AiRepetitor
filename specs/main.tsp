@@ -1351,10 +1351,16 @@ model DictionaryWord {
 
   /** True for a verb with a ready table of its forms: the word has the button «Спряжение». */
   hasForms?: boolean;
+
+  /**
+   * The past and the past participle of an English verb with a ready table, when one of them does
+   * not follow the rule: «went», «gone». They are as its window has them.
+   */
+  principalParts?: VerbShownForm[];
 }
 
 // --- The window «Спряжение» -----------------------------------------------------
-// The ready table of a verb (ADR 0046, 0048). A form that does not exist is not in the answer.
+// The ready table of a verb (ADR 0046, 0048, 0051). A form that does not exist is not in the answer.
 
 /** A form of a verb as the window shows it. */
 model VerbShownForm {
@@ -1412,6 +1418,24 @@ model VerbTenseGroup {
   tenses: VerbTense[];
 }
 
+/** A form of the row of forms of an English verb. */
+model VerbRowForm extends VerbShownForm {
+  /** When to use the form, in a few Russian words: «вчера», «после have». */
+  note: string;
+}
+
+/** The card of a tense of a verb with a row of forms: its name and its example, no forms. */
+model VerbExampleCard {
+  // «Present Simple».
+  name: TargetText;
+
+  /** True when a rule of the Profile's «Учебник» teaches the tense: «Пройденные» shows it. */
+  passed?: boolean;
+
+  /** A card with no checked example has none. */
+  example?: VerbExample;
+}
+
 model DictionaryWordForms {
   // As the Dictionary writes it.
   verb: TargetText;
@@ -1423,7 +1447,15 @@ model DictionaryWordForms {
 
   gerund?: VerbShownForm;
   participle?: VerbShownForm;
+
+  /** The tables by person of a Spanish verb; none for an English one. */
   groups: VerbTenseGroup[];
+
+  /** The row of forms of an English verb, which has no table by person. */
+  row?: VerbRowForm[];
+
+  /** The cards of an English verb. */
+  cards?: VerbExampleCard[];
 
   /** The credit of each source of the table, in the words of its licence. */
   credits: string[];
