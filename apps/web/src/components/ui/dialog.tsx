@@ -114,10 +114,11 @@ function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-const titleVariants = cva("m-0 leading-none font-bold tracking-tight", {
+const titleVariants = cva("m-0 font-bold tracking-tight", {
   variants: {
-    // `large`: the word a `window` is about.
-    size: { default: "text-lg", large: "text-3xl" },
+    // `large`: the word a `window` is about. The line height comes after the size: a size that
+    // comes later takes it away in `cn`.
+    size: { default: "text-lg leading-none", large: "text-3xl leading-none" },
   },
   defaultVariants: { size: "default" },
 });

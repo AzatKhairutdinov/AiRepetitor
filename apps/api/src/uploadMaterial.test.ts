@@ -8,16 +8,20 @@ import { setImmediate } from "node:timers";
 import { MATERIAL_PROCESSING_VERSION } from "@airepetitor/flows";
 import {
   type SourceEntry,
+  VERB_CREDITS,
   VERB_ROWS,
   VERB_ROW_NAMES,
   type VerbCells,
   verbBuiltKey,
   verbGroup,
   verbGroupKey,
+  verbLicenceKey,
 } from "@airepetitor/formats/verbs";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   CreatedMaterial,
+  Dictionary,
+  DictionaryWordForms,
   Digest,
   DigestBlock,
   Material,
@@ -33,7 +37,7 @@ import { PLAYBOOK_EDITION } from "./playbook.generated.ts";
 import type { Env, ProcessingParams } from "./shared/env.ts";
 import { FakeS3 } from "./shared/fakeS3.testing.ts";
 import app from "./index.ts";
-import { WORDS_NOT_TAKEN } from "./shared/reasons.ts";
+import { VERB_FORMS_NOT_FOUND, WORDS_NOT_TAKEN } from "./shared/reasons.ts";
 import {
   type ProcessingStep,
   finishTextbookEdit,

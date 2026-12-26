@@ -420,7 +420,9 @@ it("opens the window «Спряжение» of a verb with its forms, the irregu
   await conjugation().click();
   await expect.element(dialog()).toHaveAccessibleName("conducir");
   await expect.element(dialog()).toHaveAccessibleDescription("водить");
-  await expect.element(dialog()).toHaveTextContent("Gerundio: conduciendo · Participio: conducido");
+  await expect
+    .element(dialog())
+    .toMatchTextContent("Gerundio: conduciendo · Participio: conducido");
   await expect.element(legend()).toBeVisible();
   await expect.element(page.getByText(CREDIT)).toBeInTheDocument();
   await matchScreen("dictionary-verb", dialog());
@@ -430,7 +432,7 @@ it("shows no line about red while no form is red", async () => {
   const [group] = CONDUCIR.groups;
   open(VERBS, "es", { ...CONDUCIR, groups: [{ ...group!, tenses: [group!.tenses[2]!] }] });
   await conjugation().click();
-  await expect.element(dialog()).toHaveTextContent("conducíamos");
+  await expect.element(dialog()).toMatchTextContent("conducíamos");
   await expect.element(legend()).not.toBeInTheDocument();
 });
 
@@ -474,6 +476,6 @@ it("says why the window could not load, and loads it by «Повторить»",
   await conjugation().click();
   await expect.element(page.getByText("Формы этого слова не найдены")).toBeVisible();
   await button("Повторить").click();
-  await expect.element(dialog()).toHaveTextContent("conduzco");
+  await expect.element(dialog()).toMatchTextContent("conduzco");
   await expect.element(button("Повторить")).not.toBeInTheDocument();
 });

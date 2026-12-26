@@ -48,7 +48,7 @@ export function ConjugationDialog({
           opener.focus({ preventScroll: true });
         }}
       >
-        <DialogHeader className="border-b border-ivory-line px-4 py-4 pr-14 md:px-8">
+        <DialogHeader className="border-b border-ivory-line py-4 pr-14 pl-4 md:pl-8">
           <DialogTitle size="large" className="wrap-break-word">
             {forms?.verb ?? word.word}
           </DialogTitle>
