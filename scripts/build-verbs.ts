@@ -1,15 +1,16 @@
-// Builds the stored verb forms of Spanish and English (ADR 0046, 0047, 0051) and puts them into the
-// file storage of the app, where the background job of «Словарь» reads them. Node only, no new
+// Builds the stored verb forms of Spanish, English and Serbian (ADR 0046, 0047, 0051, 0053) and puts
+// them into the file storage of the app, where the background job of «Словарь» reads them. Node only, no new
 // package.
 //
-//   node scripts/build-verbs.ts [--language es|en] [--cache <dir>] [--persist-to <dir>] [--newer]
+//   node scripts/build-verbs.ts [--language es|en|sr] [--cache <dir>] [--persist-to <dir>] [--newer]
 //     [--sample]
 //
-// Without `--language`, it builds both. With S3 settings in the environment (production), the files go into that storage. Without them,
+// Without `--language`, it builds all. With S3 settings in the environment (production), the files go into that storage. Without them,
 // they go into the local R2 storage of wrangler: of dev, or of the folder of `--persist-to`.
 // The downloaded sources stay in the cache folder: kaikki.org replaces its file, so a later run
 // needs the kept copy. `--newer` takes a file of kaikki.org of another date.
-// `--sample` also writes the sets of forms of the coverage test again, for the verbs it lists.
+// `--sample` also writes the sets of forms of the coverage test again: of the verbs that it lists, or
+// of the 500 most frequent verbs of the Serbian treebank.
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -32,6 +33,7 @@ import {
   verbGroup,
   verbGroupKey,
   verbLicenceKey,
+  withoutSerbianSe,
 } from "../libs/formats/src/verbs.ts";
 import {
   type EnglishCorrection,
@@ -41,6 +43,16 @@ import {
   agidVerbs,
   mergeEnglish,
 } from "./english-verb-sources.ts";
+import {
+  type SerbianCorrection,
+  type SerbianLine,
+  type SerbianWord,
+  type SrlexVerb,
+  addSerbianEntry,
+  addSrlexLine,
+  frequentVerbs,
+  mergeSerbian,
+} from "./serbian-sources.ts";
 import {
   type Correction,
   type FreelingVerb,
@@ -60,7 +72,12 @@ const KAIKKI = {
     url: "https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz",
     date: "Fri, 30 Oct 2026 23:09:26 GMT",
   },
+  sr: {
+    url: "https://kaikki.org/dictionary/Serbo-Croatian/kaikki.org-dictionary-SerboCroatian.jsonl.gz",
+    date: "Fri, 30 Oct 2026 23:15:57 GMT",
+  },
 };
+type Language = keyof typeof KAIKKI;
 const FREELING_URL = "https://raw.githubusercontent.com/TALP-UPC/FreeLing/0bae6b7f6d";
 const FREELING_FILES = ["data/es/dictionary/entries/MM.verb", "data/es/dictionary/entries/MM.vaux"];
 const FREELING_LICENCE = "LICENSES/LGPLLR.license";
@@ -68,6 +85,15 @@ const FREELING_LICENCE = "LICENSES/LGPLLR.license";
 const AGID_URL = "https://raw.githubusercontent.com/en-wl/wordlist/rel-2016.01.19/agid";
 /** The part of the README of AGID that holds the notices of its sources. */
 const AGID_NOTICES = "COPYRIGHT AND SOURCE:";
+const SRLEX_URL =
+  "https://www.clarin.si/repository/xmlui/bitstream/handle/11356/1233/srLex_v1.3.gz";
+const UD_URL = "https://raw.githubusercontent.com/UniversalDependencies/UD_Serbian-SET/81798c1cf1";
+const UD_FILES = ["train", "dev", "test"].map((part) => `sr_set-ud-${part}.conllu`);
+const UD_CREDIT =
+  "The 500 verbs with the most words marked VERB in the treebank UD_Serbian-SET at 81798c1cf1, " +
+  "by Universal Dependencies contributors, " +
+  "https://github.com/UniversalDependencies/UD_Serbian-SET. Licence CC BY-SA 4.0, " +
+  "https://creativecommons.org/licenses/by-sa/4.0/. We changed the data.";
 
 const sample = (language: string) =>
   `apps/api/src/scopes/textbook/frequentVerbs.${language}.json.gz`;
@@ -104,14 +130,15 @@ async function source(cache: string, url: string, date?: string): Promise<string
   return path;
 }
 
+/** The lines of a kept `.gz` file, one by one. */
+const gzipLines = (path: string) =>
+  createInterface({ input: createReadStream(path).pipe(createGunzip()), crlfDelay: Infinity });
+
 /** Each line of the kaikki.org extract that holds `mark`. */
-async function* kaikkiLines(cache: string, language: "es" | "en", mark: string) {
+async function* kaikkiLines(cache: string, language: Language, mark: string) {
   const { url, date } = KAIKKI[language];
-  const lines = createInterface({
-    input: createReadStream(await source(cache, url, date)).pipe(createGunzip()),
-    crlfDelay: Infinity,
-  });
-  for await (const line of lines) if (line.includes(mark)) yield JSON.parse(line) as unknown;
+  for await (const line of gzipLines(await source(cache, url, date)))
+    if (line.includes(mark)) yield JSON.parse(line) as unknown;
 }
 
 /** What one language stores: the sets of forms of each verb and what goes with them. */
@@ -124,6 +151,8 @@ interface Built {
   /** The forms that the two sources disagree about, one a line. */
   report: string[];
   columns: string;
+  /** The list and the verbs of a new sample; without it, the sample keeps its list. */
+  frequent?: { list: string; verbs: string[] };
 }
 
 async function spanish(cache: string): Promise<Built> {
@@ -174,18 +203,42 @@ async function english(cache: string): Promise<Built> {
   };
 }
 
-/** Writes the data of the coverage test again, with the same list and the sets of forms of now. */
-async function writeSample(language: string, { verbs, credits }: Built) {
-  const old = JSON.parse(gunzipSync(await readFile(sample(language))).toString()) as {
-    list: string;
-    verbs: VerbGroup | EnglishGroup;
+async function serbian(cache: string): Promise<Built> {
+  const words = new Map<string, SerbianWord[]>();
+  for await (const line of kaikkiLines(cache, "sr", '"verb"'))
+    addSerbianEntry(words, line as SerbianLine);
+  const srlex = new Map<string, SrlexVerb>();
+  for await (const line of gzipLines(await source(cache, SRLEX_URL))) addSrlexLine(srlex, line);
+  const { verbs, report } = mergeSerbian(srlex, words, await corrections<SerbianCorrection>("sr"));
+  const files: string[] = [];
+  if (options.sample)
+    for (const file of UD_FILES)
+      files.push(await readFile(await source(cache, `${UD_URL}/${file}`), "utf8"));
+  const credits = [VERB_CREDITS.srlex, VERB_CREDITS.wiktionary];
+  return {
+    verbs,
+    credits,
+    licences: `${credits.join("\n\n")}\n`,
+    report,
+    columns: "verb\trow\tcell\tsrLex\tWiktionary",
+    ...(options.sample ? { frequent: { list: UD_CREDIT, verbs: frequentVerbs(files, 500) } } : {}),
   };
-  const listed = Object.keys(old.verbs);
+}
+
+/** Writes the data of the coverage test again, with the same list and the sets of forms of now. */
+async function writeSample(language: Language, { verbs, credits, frequent }: Built) {
+  const old = async () => {
+    const kept = JSON.parse(gunzipSync(await readFile(sample(language))).toString()) as {
+      list: string;
+      verbs: VerbGroup | EnglishGroup;
+    };
+    return { list: kept.list, verbs: Object.keys(kept.verbs) };
+  };
+  const { list, verbs: listed } = frequent ?? (await old());
   const absent = listed.filter((verb) => !verbs.has(verb));
   if (absent.length) console.warn(`Not in the sources: ${absent.join(", ")}`);
   const sets = Object.fromEntries(listed.map((verb) => [verb, verbs.get(verb) ?? []]));
-  const data = { list: old.list, credits, verbs: sets };
-  await writeFile(sample(language), gzipSync(JSON.stringify(data)));
+  await writeFile(sample(language), gzipSync(JSON.stringify({ list, credits, verbs: sets })));
   console.log(`Wrote ${sample(language)}`);
 }
 
@@ -201,10 +254,12 @@ async function openStore(): Promise<{ store: ObjectStore; close: () => Promise<v
   return { store: objectStoreFor({ FILES: proxy.env.FILES } as Env), close: () => proxy.dispose() };
 }
 
-async function build(language: "es" | "en", store: ObjectStore) {
+const BUILDERS = { es: spanish, en: english, sr: serbian };
+
+async function build(language: Language, store: ObjectStore) {
   const cache = options.cache ?? join(homedir(), ".cache/airepetitor/verb-sources", language);
   await mkdir(cache, { recursive: true });
-  const built = await (language === "es" ? spanish(cache) : english(cache));
+  const built = await BUILDERS[language](cache);
 
   const differences = join(cache, `differences.${language}.tsv`);
   await writeFile(differences, `${built.columns}\n${built.report.join("\n")}\n`);
@@ -212,7 +267,8 @@ async function build(language: "es" | "en", store: ObjectStore) {
   if (options.sample) await writeSample(language, built);
 
   const groups = Array.from({ length: VERB_GROUPS }, (): Record<string, unknown[]> => ({}));
-  for (const [verb, entries] of built.verbs) groups[verbGroup(verb)]![verb] = entries;
+  for (const [verb, entries] of built.verbs)
+    groups[verbGroup(language === "sr" ? withoutSerbianSe(verb) : verb)]![verb] = entries;
 
   const text = (value: string) => new TextEncoder().encode(value);
   await store.write(verbLicenceKey(language), text(built.licences), "text/plain; charset=utf-8");
@@ -227,7 +283,7 @@ async function build(language: "es" | "en", store: ObjectStore) {
   console.log(`Stored ${built.verbs.size} verbs of «${language}» in ${VERB_GROUPS} files.`);
 }
 
-const languages = (["es", "en"] as const).filter(
+const languages = (["es", "en", "sr"] as const).filter(
   (language) => !options.language || options.language === language,
 );
 if (!languages.length) throw new Error(`No sources for the language ${options.language}`);

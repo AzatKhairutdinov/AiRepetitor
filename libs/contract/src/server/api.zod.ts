@@ -371,6 +371,7 @@ export const ProfilesGetDictionaryWordFormsParams = zod.object({
 export const ProfilesGetDictionaryWordFormsResponse = zod.object({
   "verb": zod.string().describe('TargetText: text in the target language'),
   "translation": zod.string(),
+  "pair": zod.string().optional().describe('TargetText: text in the target language'),
   "gerund": zod.object({
   "form": zod.string().describe('TargetText: text in the target language'),
   "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')

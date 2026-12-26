@@ -1442,6 +1442,9 @@ model DictionaryWordForms {
 
   translation: string;
 
+  // The verb of the other aspect, as «uraditi» of «raditi»; none when the sources name none.
+  pair?: TargetText;
+
   gerund?: VerbShownForm;
   participle?: VerbShownForm;
 

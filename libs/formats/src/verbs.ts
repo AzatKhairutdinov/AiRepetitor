@@ -100,4 +100,44 @@ export const VERB_CREDITS = {
     "Verb forms: Wiktionary contributors, https://en.wiktionary.org/, through kaikki.org. Licence CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/. We changed the data. No warranty.",
   freeling:
     "This app uses the Spanish dictionary of FreeLing, from the Spanish Resource Grammar (IULA, Universitat Pompeu Fabra). This resource and its use are covered by the Lesser General Public License For Linguistic Resources.",
+  srlex:
+    "Verb forms: Nikola Ljubešić, Inflectional lexicon srLex 1.3, http://hdl.handle.net/11356/1233. Licence CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/. We changed the data. No warranty.",
 };
+
+// --- Serbian ------------------------------------------------------------------------------------
+
+/** The rows of a stored Serbian verb and the number of cells of each. */
+export const SERBIAN_ROWS = {
+  // ja, ti, on/ona, mi, vi, oni/one.
+  present: 6,
+  // The past participle: «radio», «radila», «radili», «radile».
+  participle: 4,
+  // In one word, such as «radiću». A rule makes the future that is two words.
+  future: 6,
+  // ti, mi, vi.
+  imperative: 3,
+} as const;
+
+export type SerbianRow = keyof typeof SERBIAN_ROWS;
+
+export type SerbianCells = Record<SerbianRow, Cell[]>;
+
+/** One set of forms of a Serbian verb, in Latin letters. */
+export interface SerbianEntry {
+  /** The meanings of the entry, in the words of Wiktionary. None for a verb of srLex only. */
+  meanings: string[];
+  source: "srlex" | "wiktionary" | "srlex+wiktionary";
+  /** The verb of the other aspect, when Wiktionary names one. */
+  pair?: string;
+  cells: SerbianCells;
+}
+
+export type SerbianGroup = Record<string, SerbianEntry[]>;
+
+export const emptySerbianCells = (): SerbianCells =>
+  Object.fromEntries(
+    Object.entries(SERBIAN_ROWS).map(([row, length]) => [row, Array<Cell>(length).fill(null)]),
+  ) as SerbianCells;
+
+/** «smejati se» takes the forms of «smejati». Another verb comes back as it is. */
+export const withoutSerbianSe = (verb: string) => verb.replace(/ se$/, "");

@@ -158,7 +158,9 @@ export async function getDictionary(
     // The forms of a ready table, else the saved form.
     const forms = ready
       ? verbLanguage(owned.language)!.inDictionary(w.wordKey, ready.table)
-      : { ...(w.form ? { form: w.form } : {}) };
+      : w.form
+        ? { form: w.form }
+        : {};
     return {
       id: w.id,
       word: w.word,

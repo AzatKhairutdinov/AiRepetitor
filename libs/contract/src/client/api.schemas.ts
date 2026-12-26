@@ -549,6 +549,7 @@ export interface VerbExampleCard {
 export interface DictionaryWordForms {
   verb: TargetText;
   translation: string;
+  pair?: TargetText;
   gerund?: VerbShownForm;
   participle?: VerbShownForm;
   /** The tables by person of a Spanish verb; none for an English one. */

@@ -6453,6 +6453,67 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
     }
   });
 
+  it("stores a Serbian table with its pair, and gives the «я» form of its window", async () => {
+    /** The sets of a regular verb on «-iti» or «-ati», but for its present. */
+    const serbian = (stem: string, pair: string, present: string[]) => [
+      {
+        meanings: [],
+        source: "srlex",
+        pair,
+        cells: {
+          present,
+          participle: ["o", "la", "li", "le"].map((end) => `${stem}${end}`),
+          future: ["ću", "ćeš", "će", "ćemo", "ćete", "će"].map((end) => `${stem}${end}`),
+          imperative: ["j", "jmo", "jte"].map((end) => `${stem}${end}`),
+        },
+      },
+    ];
+    const present = ["vežem", "vežeš", "veže", "vežemo", "vežete", "vežu"];
+    const cooking = ["kuvam", "kuvaš", "kuva", "kuvamo", "kuvate", "kuvaju"];
+    const verbs = {
+      vezati: serbian("veza", "svezati", present),
+      kuvati: serbian("kuva", "skuvati", cooking),
+    };
+    for (const [name, sets] of Object.entries(verbs))
+      await bindings.FILES.put(
+        verbGroupKey("sr", verbGroup(name)),
+        JSON.stringify({ [name]: sets }),
+      );
+    await bindings.FILES.put(verbBuiltKey("sr"), "1");
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner, "sr");
+    models.queued.digest = [lessonWords(verb("vezati", "вязать"), verb("kuvati", "готовить"))];
+    await upload(learner, profileId, ["one.txt"]);
+    await work();
+    models.reset();
+
+    await build();
+
+    expect(await states()).toEqual([
+      ["kuvati", "", "ready", null],
+      ["vezati", "", "ready", null],
+    ]);
+    const words = await wordsOf(learner, profileId);
+    expect(words.get("vezati")).toMatchObject({ form: "ja vežem", hasForms: true });
+    expect(words.get("kuvati")).toMatchObject({ hasForms: true });
+    expect(words.get("kuvati")).not.toHaveProperty("form");
+
+    const window = await learner.json<DictionaryWordForms>(
+      formsPath(profileId, words.get("vezati")!.id),
+    );
+    expect(window).toMatchObject({ verb: "vezati", pair: "svezati" });
+    const tenses = window.groups.flatMap((g) => g.tenses);
+    expect(tenses.map((t) => t.name)).toEqual([
+      "Prezent",
+      "Perfekat",
+      "Futur",
+      "Potencijal",
+      "Imperativ",
+    ]);
+    expect(tenses[0]!.forms[0]).toEqual({ person: "ja", form: "vežem", irregular: true });
+    expect(tenses[1]!.forms[0]).toEqual({ person: "ja", form: "vezao/vezala sam" });
+  });
+
   it("refuses the forms of a word of another Learner", async () => {
     await writeFiles(WINDOW_FILES);
     const owner = await reusedLearner();

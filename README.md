@@ -204,13 +204,13 @@ Keep the old folder `v3/r2` until you are sure that the Materials work. Nothing 
 
 ### Verb forms
 
-The app builds the tables of Spanish and English verbs from files in the file storage ([ADR 0047](docs/adr/0047-the-app-stores-a-table-for-each-verb.md), [ADR 0051](docs/adr/0051-the-window-shows-english-verbs-as-a-row-and-cards.md)). With no files of a language, each of its verbs in «Словарь» stays on the Team page «Глаголы без таблицы».
+The app builds the tables of Spanish, English and Serbian verbs from files in the file storage ([ADR 0047](docs/adr/0047-the-app-stores-a-table-for-each-verb.md), [ADR 0051](docs/adr/0051-the-window-shows-english-verbs-as-a-row-and-cards.md), [ADR 0053](docs/adr/0053-the-window-of-a-serbian-verb.md)). With no files of a language, each of its verbs in «Словарь» stays on the Team page «Глаголы без таблицы».
 
-Do this after the first version with these tables reaches production. Do it again after a change of the sources or of a file `scripts/verb-corrections.<language>.json`. Do it also for the first version with English tables.
+Do this after the first version with these tables reaches production. Do it again after a change of the sources or of a file `scripts/verb-corrections.<language>.json`. Do it also for the first version with English or Serbian tables.
 
 1. Wait until the updater runs the new app image, or run `docker compose -f deploy/compose.yaml pull app`.
 
-2. Build the files and put them into Garage. The command builds both languages; `--language es` or `--language en` builds one. It downloads the sources once and keeps them in the cache folder.
+2. Build the files and put them into Garage. The command builds the files of all three languages; `--language es`, `--language en` or `--language sr` at the end builds one. It downloads the sources once and keeps them in the cache folder.
 
    ```sh
    mkdir -p ~/.cache/airepetitor/verbs
@@ -224,7 +224,7 @@ If `S3_ENDPOINT` is empty in `prod.env`, the files must go into the volume `aire
 
 kaikki.org replaces its file from time to time. If the command says that the file has another date, put the kept copy into the cache folder. To take the new file, add `--newer`.
 
-For dev, run `node scripts/build-verbs.ts` once.
+For dev, run `node scripts/build-verbs.ts` and `node scripts/build-verbs.ts --language sr` once.
 
 ### What the Mac needs
 

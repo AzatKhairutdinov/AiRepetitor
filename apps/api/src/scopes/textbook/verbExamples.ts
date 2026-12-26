@@ -5,7 +5,6 @@
 // checked one is saved, on the record of the table, so all Learners share it. No model writes a form
 // of the table. One batch of cards of one Profile is one question to each model; a Material that
 // gave a word pays for it.
-import { NO_FORM } from "@airepetitor/formats/verbs";
 import type { WorkflowStep } from "cloudflare:workers";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
@@ -40,14 +39,11 @@ const tries = new Map<string, number>();
 const SENTENCE_LENGTH = 120;
 const TRANSLATION_LENGTH = 300;
 
-/** The forms of a row that exist. */
-const formsOf = (table: Forms, row: string) =>
-  table[row]!.filter((form): form is string => form !== null && form !== NO_FORM);
-
 /** Where the sentence has a form of the tense as a whole word. */
-function foundForm(table: Forms, row: string, sentence: string) {
+function foundForm(language: VerbLanguageCode, table: Forms, row: string, sentence: string) {
   // The longest first: «me voy» before «voy».
-  return formsOf(table, row)
+  return VERB_LANGUAGES[language]
+    .exampleForms(table, row)
     .toSorted((a, b) => b.length - a.length)
     .map((form) => wholeWord(sentence, form))
     .find((match) => match !== null);
@@ -66,7 +62,7 @@ export function shownExample(
 ) {
   if (!example) return undefined;
   const sentence = example.sentence.normalize("NFC");
-  const found = foundForm(table, row, sentence);
+  const found = foundForm(language, table, row, sentence);
   if (!found) return undefined;
   const from = found.index + VERB_LANGUAGES[language].markFrom(row, found[0]);
   const to = found.index + found[0].length;
@@ -115,7 +111,7 @@ async function lackingCardsOf(
     const { id: recordId, table, examples } = ready;
     for (const row of exampleOnEachCard ? Object.keys(rows) : passed.get(profileId)!) {
       const id = `${recordId}:${row}`;
-      if (cards.has(id) || formsOf(table, row).length === 0) continue;
+      if (cards.has(id) || VERB_LANGUAGES[language].exampleForms(table, row).length === 0) continue;
       if (shownExample(language, table, row, examples[row])) continue;
       const card = { id, recordId, language, row, table, profileId, word, translation, materialId };
       cards.set(id, card);
@@ -192,14 +188,14 @@ const instructions = (p: Playbook, agent: "tutor" | "methodologist", code: VerbL
 };
 
 /** The whole form that a written example has, when the example passes the code checks. */
-function checkedForm({ table, row }: Card, example: Example, checks: CodeChecks) {
+function checkedForm({ language, table, row }: Card, example: Example, checks: CodeChecks) {
   const { sentence, translation } = example;
   const fits =
     sentence.length <= SENTENCE_LENGTH &&
     /\p{Script=Cyrillic}/u.test(translation) &&
     translation.length <= TRANSLATION_LENGTH &&
     plainRussianViolations([{ text: translation, target: false }], checks).length === 0;
-  return fits ? foundForm(table, row, sentence.normalize("NFC"))?.[0] : undefined;
+  return fits ? foundForm(language, table, row, sentence.normalize("NFC"))?.[0] : undefined;
 }
 
 /**
