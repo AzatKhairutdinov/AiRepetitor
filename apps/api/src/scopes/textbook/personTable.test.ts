@@ -5,6 +5,7 @@ import type { RowsGroup } from "@airepetitor/formats/verbs";
 import { describe, expect, it } from "vitest";
 
 import { PERSON_RULES, type PersonCode, personSets, regularTable } from "./personTable.ts";
+import { VERB_LANGUAGES } from "./verbLanguages.ts";
 
 // The 500 most frequent verbs of each language, in the order of their frequency, each with its sets
 // of forms as `scripts/build-verbs.ts --sample` writes them. Each file holds the credits of the list
@@ -125,5 +126,18 @@ describe("the shape of each language", () => {
     expect(regularTable("de", "kommen", table("de", "kommen"))?.present).toEqual(
       table("de", "kommen").present,
     );
+  });
+});
+
+describe("a form in the sentence of an example", () => {
+  it("is found where a German sentence splits it, with the whole form and the verb to mark", () => {
+    const { find } = VERB_LANGUAGES.de;
+    expect(find("Ich habe das Buch gekauft.", "habe gekauft", "perfect")).toEqual({
+      index: 18,
+      0: "gekauft",
+      whole: "habe gekauft",
+    });
+    expect(find("Ich habe das Buch.", "habe gekauft", "perfect")).toBeNull();
+    expect(find("Ich habe gekauft.", "habe gekauft", "perfect")?.[0]).toBe("habe gekauft");
   });
 });

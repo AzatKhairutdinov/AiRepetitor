@@ -33,7 +33,7 @@ A form that only one source gives is shown. A French verb that only Lefff has ge
 
 **Red forms.** A form is red when the regular model of its verb gives another form (`scopes/textbook/personRegular.ts`). The model is the plain rule of the ending. So a change of spelling is red too, such as French «mangeons». A German imperative follows the rule with and without the «e», as «mach» and «mache».
 
-**Examples.** A table shows an example on a passed tense only, as for Spanish. A German sentence splits a form such as «habe gekauft». The code looks for each word of the form and marks the longest one.
+**Examples.** A table shows an example on a passed tense only, as for Spanish. A German sentence splits a form such as «habe gekauft». The code looks for each word of the form and marks the longest one. The Methodologist gets the whole form, so it does not refuse the marked word as a part of it.
 
 **The frequent verbs.** A test builds the sets of the 500 most frequent verbs of each language and lists each verb with a gap and each verb with a disagreement. Its data files are `frequentVerbs.<language>.json.gz`, from the lists that 0046 names. `scripts/build-verbs.ts --sample` writes them again.
 

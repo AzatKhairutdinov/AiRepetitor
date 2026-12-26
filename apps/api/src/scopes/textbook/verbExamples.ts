@@ -198,7 +198,10 @@ function checkedForm({ language, table, row }: Card, example: Example, checks: C
     /\p{Script=Cyrillic}/u.test(translation) &&
     translation.length <= TRANSLATION_LENGTH &&
     plainRussianViolations([{ text: translation, target: false }], checks).length === 0;
-  return fits ? foundForm(language, table, row, sentence.normalize("NFC"))?.[0] : undefined;
+  if (!fits) return undefined;
+  const found = foundForm(language, table, row, sentence.normalize("NFC"));
+  // The Methodologist refuses a part of a form, so a split form goes to it whole.
+  return found?.whole ?? found?.[0];
 }
 
 /**

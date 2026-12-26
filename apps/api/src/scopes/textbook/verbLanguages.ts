@@ -68,6 +68,8 @@ interface VerbLanguage {
 interface Match {
   index: number;
   0: string;
+  /** The whole form, when the sentence splits it and the part is one word of it. */
+  whole?: string;
 }
 
 const exists = (form: Cell): form is string => form !== null && form !== NO_FORM;
@@ -119,7 +121,8 @@ function germanForm(sentence: string, form: string): Match | null {
   if (whole) return whole;
   const words = form.split(" ").map((word) => ({ word, match: wholeWord(sentence, word) }));
   if (words.some(({ match }) => !match)) return null;
-  return words.toSorted((a, b) => b.word.length - a.word.length)[0]!.match;
+  const { match } = words.toSorted((a, b) => b.word.length - a.word.length)[0]!;
+  return { index: match!.index, 0: match![0], whole: form };
 }
 
 /** A language with a table by person, as Spanish. */
