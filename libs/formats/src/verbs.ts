@@ -1,0 +1,75 @@
+// The stored forms of verbs (ADR 0046, 0047). The build command (`scripts/build-verbs.ts`) writes
+// them into the file storage, one file for each group of verbs. The background job of «Словарь»
+// reads the one file that holds its verb.
+
+/** The rows of a stored verb and the number of cells of each. */
+export const VERB_ROWS = {
+  gerund: 1,
+  participle: 1,
+  // yo, tú, él/ella, nosotros, vosotros, ellos/ellas.
+  present: 6,
+  preterite: 6,
+  imperfect: 6,
+  future: 6,
+  conditional: 6,
+  subjunctivePresent: 6,
+  subjunctiveImperfect: 6,
+  // tú, usted, nosotros, vosotros, ustedes.
+  imperative: 5,
+} as const;
+
+export type VerbRow = keyof typeof VERB_ROWS;
+
+export const VERB_ROW_NAMES = Object.keys(VERB_ROWS) as VerbRow[];
+
+/** The cell of a form that does not exist. */
+export const NO_FORM = "-";
+
+/** A form, `NO_FORM`, or null when the source lacks it. */
+export type Cell = string | null;
+
+export type VerbCells = Record<VerbRow, Cell[]>;
+
+/** One set of forms of a verb. */
+export interface SourceEntry {
+  /** The meanings of the entry, in the words of Wiktionary. None for a verb of FreeLing only. */
+  meanings: string[];
+  source: "wiktionary" | "freeling" | "wiktionary+freeling";
+  cells: VerbCells;
+  /** The forms that carry the reflexive pronoun at their end, for a verb that can take one. */
+  joined?: { gerund: Cell[]; imperative: Cell[] };
+}
+
+/** The content of one group file: the sets of forms of each verb of the group. */
+export type VerbGroup = Record<string, SourceEntry[]>;
+
+export const emptyCells = (): VerbCells =>
+  Object.fromEntries(
+    VERB_ROW_NAMES.map((row) => [row, Array<Cell>(VERB_ROWS[row]).fill(null)]),
+  ) as VerbCells;
+
+/** «ponerse» is «poner», and «darse cuenta» is «dar cuenta». Another verb comes back as it is. */
+export const withoutSe = (verb: string) => verb.replace(/^(\S*?(?:ar|er|ir|ír))se(?=\s|$)/, "$1");
+
+/** About 50 verbs a file: small enough for one step of the free plan. */
+export const VERB_GROUPS = 256;
+
+/** The group of a verb. «ponerse» is in the group of «poner», which may give its forms. */
+export function verbGroup(verb: string): number {
+  // FNV-1a.
+  let hash = 0x811c9dc5;
+  for (const char of withoutSe(verb))
+    hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193) >>> 0;
+  return hash % VERB_GROUPS;
+}
+
+const folder = (language: string) => `verb-sources/${language}`;
+
+export const verbGroupKey = (language: string, group: number) =>
+  `${folder(language)}/${group}.json`;
+
+/** When the files were written, in milliseconds: an older ready table is built again. */
+export const verbBuiltKey = (language: string) => `${folder(language)}/built.txt`;
+
+/** The credits and licences of the data, next to it. */
+export const verbLicenceKey = (language: string) => `${folder(language)}/LICENSE.txt`;

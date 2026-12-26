@@ -292,6 +292,7 @@ export function addWordStatements(
       article: base?.article ?? (item.article?.trim() || null),
       preposition: base?.preposition ?? (item.preposition?.trim() || null),
       example: base?.example ?? (item.example?.trim() || null),
+      partOfSpeech: base?.partOfSpeech ?? item.partOfSpeech ?? old?.partOfSpeech ?? null,
       // A known word keeps its form; one with none gets it.
       form: base?.form ? base.form : (item.form ?? base?.form ?? null),
       extra: (base?.extra ?? true) && !isListed(key, base?.preposition ?? item.preposition?.trim()),

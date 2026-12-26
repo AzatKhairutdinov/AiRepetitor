@@ -1305,6 +1305,30 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/SaveStandardsRequest'
+  /team/verbs:
+    get:
+      operationId: teamListVerbs
+      description: The verbs with no full table, by language and alphabet.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamVerbList'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
   /worker/claim:
     post:
       operationId: Worker_claimJob
@@ -2489,6 +2513,8 @@ components:
         - moveWords
         - sortWords
         - verbForms
+        - partsOfSpeech
+        - verbMeaning
         - writeRuleTasks
         - reviewRuleTasks
         - writeSentences
@@ -2659,7 +2685,7 @@ components:
         - adverb
         - preposition
         - phrase
-      description: The part of speech of a lesson word. The app reads it for the word rules and does not store it.
+      description: 'The part of speech of a word of «Словарь». The app stores it: a Spanish verb gets its forms.'
     PictureMark:
       type: object
       required:
@@ -3473,6 +3499,36 @@ components:
         topicId:
           type: string
       description: 'A rule of the Textbook: one Entry and its Topic, so that «Открыть правило» can show it.'
+    TeamVerb:
+      type: object
+      required:
+        - language
+        - verb
+        - missing
+        - triedAt
+      properties:
+        language:
+          $ref: '#/components/schemas/LanguageCode'
+        verb:
+          type: string
+          description: The infinitive, as «Словарь» holds it.
+        missing:
+          type: string
+          description: 'What is missing, in Russian: forms, or why there is no table at all.'
+        triedAt:
+          type: string
+          format: date-time
+          description: When the app tried to prepare the table last.
+      description: A verb of «Словарь» with no full table of its forms.
+    TeamVerbList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamVerb'
     Textbook:
       type: object
       required:

@@ -12,6 +12,8 @@ export {
 export { collectWords, saveWords, wordsPrompt, wordsShape } from "./lessonWords.ts";
 export { hasUnsortedWords, sortOldWords } from "./sortWords.ts";
 export { hasWordsWithoutForm, writeVerbForms } from "./verbForms.ts";
+export { hasWordsWithoutPartOfSpeech, writePartsOfSpeech } from "./partsOfSpeech.ts";
+export { hasVerbsWithoutTable, listVerbsWithoutTable, writeVerbTables } from "./verbTables.ts";
 export {
   type TextbookRule,
   forgetMaterialStatements,

@@ -100,3 +100,15 @@ export const TRAINER_NO_JUDGEMENT = "Проверка ответа сейчас 
 
 /** The line of a wrong translation said aloud, when the model wrote none. */
 export const TRAINER_WRONG_MEANING = "Смысл ответа не тот, что у русской фразы.";
+
+// Why a verb has no full table, on the Team page of such verbs.
+
+/** The file with the forms of the verb was not loaded into the storage, or cannot be read. */
+export const VERB_SOURCES_NOT_LOADED = "файл с формами из источников не прочитан";
+
+export const VERB_NOT_IN_SOURCES = "глагола нет в источниках";
+
+/** Two sets of forms, and the meaning of the word does not pick one. */
+export const VERB_SET_NOT_PICKED = "несколько наборов форм, нужный по значению не выбран";
+
+export const verbFormsMissing = (forms: string) => `нет форм: ${forms}`;

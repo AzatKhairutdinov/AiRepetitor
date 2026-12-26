@@ -193,6 +193,7 @@ export type TeamSettingsGetAsrProviderContext<E extends Env = any> = Context<E, 
 export type TeamSettingsSetAsrProviderContext<E extends Env = any> = Context<E, '/team/settings/asr-provider', { in: { json: AsrProviderSetting, }, out: { json: AsrProviderSetting, } }>
 export type TeamGetStandardsContext<E extends Env = any> = Context<E, '/team/standards'>
 export type TeamSaveStandardsContext<E extends Env = any> = Context<E, '/team/standards', { in: { json: SaveStandardsRequest, }, out: { json: SaveStandardsRequest, } }>
+export type TeamListVerbsContext<E extends Env = any> = Context<E, '/team/verbs'>
 export type WorkerClaimJobContext<E extends Env = any> = Context<E, '/worker/claim', { in: { json: ClaimJobRequest, }, out: { json: ClaimJobRequest, } }>
 export type WorkerCompleteJobContext<E extends Env = any> = Context<E, '/worker/jobs/:jobId/complete', { in: { param: {
  jobId: string,

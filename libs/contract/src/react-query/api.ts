@@ -67,6 +67,7 @@ import type {
   SourceText,
   Standards,
   StartWorkoutRequest,
+  TeamVerbList,
   Textbook,
   TextbookEdit,
   TextbookEntryIds,
@@ -4862,6 +4863,138 @@ export const useTeamSaveStandards = <TError = BadRequestError | UnauthorizedErro
       > => {
       return useMutation(getTeamSaveStandardsMutationOptions(options), queryClient);
     }
+
+export type teamListVerbsResponse200 = {
+  data: TeamVerbList
+  status: 200
+}
+
+export type teamListVerbsResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type teamListVerbsResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamListVerbsResponseSuccess = (teamListVerbsResponse200) & {
+  headers: Headers;
+};
+export type teamListVerbsResponseError = (teamListVerbsResponse401 | teamListVerbsResponse403) & {
+  headers: Headers;
+};
+
+export type teamListVerbsResponse = (teamListVerbsResponseSuccess | teamListVerbsResponseError)
+
+export const getTeamListVerbsUrl = () => {
+
+
+
+
+  return `/team/verbs`
+}
+
+/**
+ * The verbs with no full table, by language and alphabet.
+ */
+export const teamListVerbs = async ( options?: RequestInit): Promise<teamListVerbsResponse> => {
+
+  const res = await fetch(getTeamListVerbsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: teamListVerbsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamListVerbsResponse
+}
+
+
+
+
+
+export const getTeamListVerbsQueryKey = () => {
+    return [
+    `/team/verbs`
+    ] as const;
+    }
+
+
+export const getTeamListVerbsQueryOptions = <TData = Awaited<ReturnType<typeof teamListVerbs>>, TError = UnauthorizedError | ForbiddenError>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof teamListVerbs>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTeamListVerbsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof teamListVerbs>>> = ({ signal }) => teamListVerbs({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof teamListVerbs>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type TeamListVerbsQueryResult = NonNullable<Awaited<ReturnType<typeof teamListVerbs>>>
+export type TeamListVerbsQueryError = UnauthorizedError | ForbiddenError
+
+
+/** The verbs with no full table, by language and alphabet. */
+export function useTeamListVerbs<TData = Awaited<ReturnType<typeof teamListVerbs>>, TError = UnauthorizedError | ForbiddenError>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof teamListVerbs>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof teamListVerbs>>,
+          TError,
+          Awaited<ReturnType<typeof teamListVerbs>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The verbs with no full table, by language and alphabet. */
+export function useTeamListVerbs<TData = Awaited<ReturnType<typeof teamListVerbs>>, TError = UnauthorizedError | ForbiddenError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof teamListVerbs>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof teamListVerbs>>,
+          TError,
+          Awaited<ReturnType<typeof teamListVerbs>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The verbs with no full table, by language and alphabet. */
+export function useTeamListVerbs<TData = Awaited<ReturnType<typeof teamListVerbs>>, TError = UnauthorizedError | ForbiddenError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof teamListVerbs>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The verbs with no full table, by language and alphabet. */
+export function useTeamListVerbs<TData = Awaited<ReturnType<typeof teamListVerbs>>, TError = UnauthorizedError | ForbiddenError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof teamListVerbs>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getTeamListVerbsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export type workerClaimJobResponse200 = {
   data: WorkerJob

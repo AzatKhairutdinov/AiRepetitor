@@ -202,6 +202,30 @@ Do this once, to keep the Materials that were uploaded before Garage. It uses re
 
 Keep the old folder `v3/r2` until you are sure that the Materials work. Nothing deletes it.
 
+### Verb forms
+
+The app builds the tables of Spanish verbs from files in the file storage ([ADR 0047](docs/adr/0047-the-app-stores-a-table-for-each-verb.md)). With no files, each Spanish verb of «Словарь» stays on the Team page «Глаголы без таблицы».
+
+Do this after the first version with these tables reaches production. Do it again after a change of the sources or of `scripts/verb-corrections.es.json`.
+
+1. Wait until the updater runs the new app image, or run `docker compose -f deploy/compose.yaml pull app`.
+
+2. Build the files and put them into Garage. The command downloads the sources once and keeps them in the cache folder.
+
+   ```sh
+   mkdir -p ~/.cache/airepetitor/verbs
+   docker compose -f deploy/compose.yaml run --rm --no-deps --entrypoint node \
+     -v "$HOME/.cache/airepetitor/verbs:/cache" app scripts/build-verbs.ts --cache /cache
+   ```
+
+3. Restart the app with `docker compose -f deploy/compose.yaml restart app`. The app then tries each missing verb again.
+
+If `S3_ENDPOINT` is empty in `prod.env`, the files must go into the volume `airepetitor-data`. Stop the app first and add `--persist-to /data` to the command of step 2. Then start the app with `mise run prod:up`.
+
+kaikki.org replaces its file from time to time. If the command says that the file has another date, put the kept copy into the cache folder. To take the new file, add `--newer`.
+
+For dev, run `node scripts/build-verbs.ts` once.
+
 ### What the Mac needs
 
 - **Docker Desktop must run.** It must start at login (step 1 of the first start). The services restart with it.

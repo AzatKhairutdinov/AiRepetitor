@@ -1,0 +1,121 @@
+// The table of a Spanish verb from its stored sets of forms and fixed rules (ADR 0046, 0047). No
+// model writes a form. The rules make the two tenses with «haber» and add the pronouns of a verb
+// with «se». A table is full only when each form that exists is there.
+import {
+  type Cell,
+  NO_FORM,
+  type SourceEntry,
+  VERB_ROWS,
+  type VerbCells,
+  type VerbGroup,
+  withoutSe,
+} from "@airepetitor/formats/verbs";
+
+const PERSONS = ["yo", "tú", "él/ella", "nosotros", "vosotros", "ellos/ellas"];
+const PRONOUNS = ["me", "te", "se", "nos", "os", "se"];
+const HABER_PRESENT = ["he", "has", "ha", "hemos", "habéis", "han"];
+const HABER_IMPERFECT = ["había", "habías", "había", "habíamos", "habíais", "habían"];
+
+/** The rows of the table with the name of each and of its cells, in the order of the screen. */
+const TABLE_ROWS = {
+  gerund: { name: "Gerundio", cells: [] },
+  participle: { name: "Participio", cells: [] },
+  present: { name: "Presente", cells: PERSONS },
+  perfect: { name: "Pretérito perfecto", cells: PERSONS },
+  preterite: { name: "Pretérito indefinido", cells: PERSONS },
+  imperfect: { name: "Pretérito imperfecto", cells: PERSONS },
+  pluperfect: { name: "Pluscuamperfecto", cells: PERSONS },
+  future: { name: "Futuro", cells: PERSONS },
+  // The English word, as in ADR 0046: the spelling check reads the Spanish one as a mistake.
+  conditional: { name: "Conditional", cells: PERSONS },
+  subjunctivePresent: { name: "Subjuntivo presente", cells: PERSONS },
+  subjunctiveImperfect: { name: "Subjuntivo imperfecto", cells: PERSONS },
+  imperative: { name: "Imperativo", cells: ["tú", "usted", "nosotros", "vosotros", "ustedes"] },
+};
+
+type TableRow = keyof typeof TABLE_ROWS;
+
+/** The forms by row; `NO_FORM` for a form that does not exist, null for one that is not known. */
+type VerbTable = Record<TableRow, Cell[]>;
+
+/** One set of forms of a verb. */
+export interface VerbSet {
+  meanings: string[];
+  source: SourceEntry["source"];
+  table: VerbTable;
+  /** The names of the forms that are not known; empty for a full table. */
+  missing: string;
+}
+
+/** The cells with the reflexive pronoun: before a form with a person, at the end of the others. */
+function reflexive({ cells, joined }: SourceEntry): VerbCells {
+  const before = (forms: Cell[]) =>
+    forms.map((form, i) => (form === null || form === NO_FORM ? form : `${PRONOUNS[i]} ${form}`));
+  return {
+    gerund: joined?.gerund ?? [null],
+    participle: cells.participle,
+    present: before(cells.present),
+    preterite: before(cells.preterite),
+    imperfect: before(cells.imperfect),
+    future: before(cells.future),
+    conditional: before(cells.conditional),
+    subjunctivePresent: before(cells.subjunctivePresent),
+    subjunctiveImperfect: before(cells.subjunctiveImperfect),
+    imperative: joined?.imperative ?? Array<Cell>(VERB_ROWS.imperative).fill(null),
+  };
+}
+
+/** The table of one set of cells, with the two tenses that «haber» and the participle make. */
+function tableOf(cells: VerbCells, pronominal: boolean): VerbTable {
+  const participle = cells.participle[0]!;
+  // A person that the verb has no simple form of, as «yo» of «llover», has no compound one.
+  const compound = (haber: readonly string[]) =>
+    haber.map((auxiliary, i) => {
+      if (cells.present[i] === NO_FORM && cells.imperfect[i] === NO_FORM) return NO_FORM;
+      if (participle === null || participle === NO_FORM) return participle;
+      return [...(pronominal ? [PRONOUNS[i]] : []), auxiliary, participle].join(" ");
+    });
+  return { ...cells, perfect: compound(HABER_PRESENT), pluperfect: compound(HABER_IMPERFECT) };
+}
+
+/** The names of the unknown cells: the row alone when it has no form at all. */
+function unknownCells(table: VerbTable): string {
+  return Object.entries(TABLE_ROWS)
+    .flatMap(([row, { name, cells }]) => {
+      const forms = table[row as TableRow];
+      const unknown = forms.flatMap((form, i) => (form === null ? [cells[i]] : []));
+      if (!unknown.length) return [];
+      return [unknown.length === forms.length ? name : `${name} (${unknown.join(", ")})`];
+    })
+    .join("; ");
+}
+
+/**
+ * The sets of forms of a verb, from the group file that holds it. A verb with «se» that has no table
+ * of its own in the sources takes the forms of the verb without it. Sets with the same forms are one.
+ */
+export function spanishSets(verb: string, group: VerbGroup): VerbSet[] {
+  const base = withoutSe(verb);
+  const pronominal = base !== verb;
+  const own = Object.hasOwn(group, verb) ? group[verb]! : [];
+  const entries = own.length
+    ? own
+    : pronominal && Object.hasOwn(group, base)
+      ? group[base]!.map((entry) => ({ ...entry, cells: reflexive(entry) }))
+      : [];
+  const sets = new Map<string, VerbSet>();
+  for (const entry of entries) {
+    const table = tableOf(entry.cells, pronominal);
+    const forms = JSON.stringify(table);
+    const known = sets.get(forms);
+    if (known) known.meanings = [...new Set([...known.meanings, ...entry.meanings])];
+    else
+      sets.set(forms, {
+        meanings: entry.meanings,
+        source: entry.source,
+        table,
+        missing: unknownCells(table),
+      });
+  }
+  return [...sets.values()];
+}

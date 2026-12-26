@@ -230,6 +230,7 @@ describe("a word of a lesson", () => {
     expect(lesson(pedir, ["Siempre pido\ncafé."])).toEqual({
       word: "pedir",
       translation: "т",
+      partOfSpeech: "verb",
       form: "yo pido",
       example: "Siempre pido café.",
     });
