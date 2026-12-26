@@ -1,6 +1,6 @@
 # The window «Спряжение» shows a ready table
 
-A Spanish verb with a ready table has the button «Спряжение» in «Словарь» ([task](https://127.0.0.1:19173/tasks/c667922b-5f9c-4ee5-a905-71b36354988e)). This record says how the app fills the window. The tables are those of [0047](0047-the-app-stores-a-table-for-each-verb.md).
+A Spanish verb with a ready table has the button «Спряжение» in «Словарь» ([task](https://127.0.0.1:19173/tasks/c667922b-5f9c-4ee5-a905-71b36354988e)). This record says how the app fills the window. The tables are those of [0051](0051-the-app-stores-a-table-for-each-verb.md).
 
 **Read only.** The window reads the saved record. No model writes a form. A verb with no ready table has no button and no message.
 

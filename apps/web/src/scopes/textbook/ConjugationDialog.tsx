@@ -1,5 +1,5 @@
 import { useProfilesGetDictionaryWordForms } from "@airepetitor/contract/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
@@ -63,6 +63,17 @@ export function ConjugationDialog({
             {show(forms?.verb ?? word.word)}
           </DialogTitle>
           <DialogDescription>{forms?.translation ?? word.translation}</DialogDescription>
+          {forms?.head && (
+            <Text variant="small">
+              {forms.head.map(({ label, form }, i) => (
+                <Fragment key={label ?? form.form}>
+                  {i > 0 && " · "}
+                  {label && `${label}: `}
+                  <Form of={form} show={show} />
+                </Fragment>
+              ))}
+            </Text>
+          )}
           {forms?.pair && (
             <Text variant="small" className="wrap-break-word">
               Пара:{" "}
@@ -116,8 +127,9 @@ function Form({ of, show }: { of: VerbShownForm; show: Show }) {
 /**
  * The switch «Пройденные» / «Все времена», the cards of the tenses, and at the bottom the sources of
  * the forms. «Пройденные» has the tenses that «Учебник» teaches; «Все времена» has every tense. A
- * Spanish or Serbian card has a table by person, in its group, and can have an example under it on a
- * passed tense. An English verb has a row of forms above its cards, and a card has an example only.
+ * Spanish, Serbian, French or German card has a table by person, in its group, and can have an
+ * example under it on a passed tense. An English verb has a row of forms above its cards, and a card
+ * has an example only.
  */
 function Forms({ forms, show }: { forms: DictionaryWordForms; show: Show }) {
   const tenses = forms.groups.flatMap((group) => group.tenses);
@@ -130,6 +142,7 @@ function Forms({ forms, show }: { forms: DictionaryWordForms; show: Show }) {
     forms.gerund,
     forms.participle,
     ...(forms.row ?? []),
+    ...(forms.head ?? []).map((head) => head.form),
     ...inTables.flatMap((tense) => tense.forms),
   ].some((form) => form?.irregular);
   return (

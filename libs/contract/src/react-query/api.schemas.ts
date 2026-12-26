@@ -22,7 +22,7 @@ export interface AnswerRequest {
   /**
      * What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
      * «Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение», the reply
-     * of «Ответьте собеседнику».
+     * of «Ответьте собеседнику», the translation of «Переведите вслух» after a failed recognition.
      * @maxLength 1000
      */
   text?: string;
@@ -508,6 +508,14 @@ export interface Dictionary {
 }
 
 /**
+ * A form above the tables of a French or German verb, e.g. «Partizip II: gesprochen».
+ */
+export interface VerbHeadForm {
+  label?: TargetText;
+  form: VerbShownForm;
+}
+
+/**
  * The form of one person of a tense.
  */
 export type VerbPersonForm = VerbShownForm & {
@@ -571,7 +579,9 @@ export interface DictionaryWordForms {
   pair?: TargetText;
   gerund?: VerbShownForm;
   participle?: VerbShownForm;
-  /** The tables by person of a Spanish verb; none for an English one. */
+  /** The forms above the tables of a French or German verb. */
+  head?: VerbHeadForm[];
+  /** The tables by person; none for an English verb. */
   groups: VerbTenseGroup[];
   /** The row of forms of an English verb, which has no table by person. */
   row?: VerbRowForm[];
@@ -913,9 +923,16 @@ export interface Health {
 export interface Heard {
   /** Serbian is in Latin script. Empty when the app heard nothing: then nothing counts. */
   text: string;
+  /** The session can pay one more recording of this task: «Сказать ещё раз». */
+  again?: boolean;
   /**
-     * Why the session uses no more voice: the speech recognition failed, or the session has no money
-     * left for it. Nothing counts.
+     * The recognition failed once: the same recording can be sent again, and the Learner can type the
+     * answer. Nothing counts.
+     */
+  retry?: string;
+  /**
+     * The recognition failed twice in a row: the session uses no more voice, and the Learner types the
+     * answer. Nothing counts.
      */
   voiceOff?: string;
 }
@@ -1310,6 +1327,11 @@ export interface ReplyTask {
   kind: ReplyTaskKind;
   number: number;
   question: TargetText;
+  /**
+     * The reply is for typing only: voice is off, or the session gives no more. Without it the Learner
+     * can also say the reply.
+     */
+  noRecording?: boolean;
 }
 
 export type SpeakTaskKind = typeof SpeakTaskKind[keyof typeof SpeakTaskKind];
@@ -1320,7 +1342,8 @@ export const SpeakTaskKind = {
 } as const;
 
 /**
- * «Переведите вслух»: a Russian phrase that the Learner says in the learned language.
+ * «Переведите вслух»: a Russian phrase that the Learner says in the learned language. The session
+ * gives a new one only with a recording it can pay for.
  */
 export interface SpeakTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
@@ -1334,6 +1357,11 @@ export interface SpeakTask {
      * with the verdict only.
      */
   text: string;
+  /**
+     * Voice went off after a failed recognition of this task: the Learner types the translation. Else
+     * the Learner says it.
+     */
+  noRecording?: boolean;
 }
 
 export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | PictureTask | LettersTask | GapTask | SentenceTask | WriteTask | FormTask | SortTask | FindErrorTask | ChangeTask | ReplyTask | SpeakTask;
@@ -1341,6 +1369,11 @@ export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | PictureTask |
 export interface NextTask {
   /** The task to do now; absent when the session has ended. */
   task?: WorkoutTask;
+  /**
+     * Why the session uses no more voice from this task on: recognition failed twice in a row, or the
+     * voice money is spent. It comes with one task only.
+     */
+  voiceOff?: string;
 }
 
 export interface NextTaskRequest {
@@ -1356,8 +1389,9 @@ export interface NextTaskRequest {
   skipPictures?: boolean;
   /**
      * The Learner cannot speak now, or the browser cannot record: the session gives no more
-     * «Переведите вслух». Such a task with no answer makes way for a word task and counts for nothing.
-     * A reply with no answer stays, and the Learner writes it.
+     * «Переведите вслух». Such a task with no answer makes way for a word task and counts for nothing,
+     * unless its recognition failed and the Learner can type it. A reply with no answer stays, and the
+     * Learner writes it.
      */
   noVoice?: boolean;
 }
@@ -1595,7 +1629,10 @@ export interface TeamVerb {
   language: LanguageCode;
   /** The infinitive, as «Словарь» holds it. */
   verb: string;
-  /** What is missing, in Russian: forms, or why there is no table at all. */
+  /**
+     * What is missing, in Russian: forms, the forms that the sources differ on, or why there is no
+     * table at all.
+     */
   missing: string;
   /** When the app tried to prepare the table last. */
   triedAt: string;

@@ -1,4 +1,4 @@
-// The stored forms of verbs (ADR 0046, 0047). The build command (`scripts/build-verbs.ts`) writes
+// The stored forms of verbs (ADR 0050, 0051). The build command (`scripts/build-verbs.ts`) writes
 // them into the file storage, one file for each group of verbs. The background job of «Словарь»
 // reads the one file that holds its verb.
 
@@ -43,7 +43,7 @@ export interface SourceEntry {
 /** The content of one group file: the sets of forms of each verb of the group. */
 export type VerbGroup = Record<string, SourceEntry[]>;
 
-/** The forms of an English verb besides the base form, which is the verb itself (ADR 0046, 0051). */
+/** The forms of an English verb besides the base form, which is the verb itself (ADR 0050, 0055). */
 export const ENGLISH_FORMS = ["third", "past", "participle", "ing"] as const;
 
 export type EnglishForm = (typeof ENGLISH_FORMS)[number];
@@ -92,7 +92,7 @@ export const verbBuiltKey = (language: string) => `${folder(language)}/built.txt
 export const verbLicenceKey = (language: string) => `${folder(language)}/LICENSE.txt`;
 
 /**
- * The credit of each source of the forms, in the words its licence asks for (ADR 0046). AGID asks
+ * The credit of each source of the forms, in the words its licence asks for (ADR 0050). AGID asks
  * for no line on the screen: its notice is in the file of the licences only.
  */
 export const VERB_CREDITS = {
@@ -102,6 +102,42 @@ export const VERB_CREDITS = {
     "This app uses the Spanish dictionary of FreeLing, from the Spanish Resource Grammar (IULA, Universitat Pompeu Fabra). This resource and its use are covered by the Lesser General Public License For Linguistic Resources.",
   srlex:
     "Verb forms: Nikola Ljubešić, Inflectional lexicon srLex 1.3, http://hdl.handle.net/11356/1233. Licence CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/. We changed the data. No warranty.",
+  lefff:
+    "This app uses Lefff, by Benoît Sagot (INRIA, Université Paris 7), through FreeLing. This resource and its use are covered by the Lesser General Public License For Linguistic Resources.",
+  morphy:
+    "Morphy, http://www.wolfganglezius.de/doku.php?id=cl:morphy, by Daniel Naber, http://www.danielnaber.de/morphologie, through FreeLing. Licence CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/. We changed the data. No warranty.",
+};
+
+/** One set of forms of a French or German verb (ADR 0050, 0056). */
+export interface RowsEntry {
+  /** The meanings of the entry, in the words of its source. */
+  meanings: string[];
+  /** Where the forms come from, e.g. «wiktionary+lefff». */
+  source: string;
+  /** The forms of the simple tenses by row: the app makes the compound ones. */
+  forms: Record<string, Cell[]>;
+  /** The helper verbs of the past tenses, as Wiktionary names them. */
+  aux?: string[];
+  /** The cells where the two sources give different forms, with the forms of both. */
+  differs?: { row: string; index: number; forms: string[] }[];
+}
+
+/** The content of one group file of these languages. */
+export type RowsGroup = Record<string, RowsEntry[]>;
+
+/** The number of cells of each row that a table by person stores (ADR 0056). */
+export const SIMPLE_ROWS: Record<"fr" | "de", Record<string, number>> = {
+  fr: {
+    gerund: 1,
+    participle: 1,
+    present: 6,
+    imperfect: 6,
+    future: 6,
+    conditional: 6,
+    subjunctivePresent: 6,
+    imperative: 3,
+  },
+  de: { participle: 1, present: 6, preterite: 6, conditional: 6, imperative: 2 },
 };
 
 // --- Serbian ------------------------------------------------------------------------------------

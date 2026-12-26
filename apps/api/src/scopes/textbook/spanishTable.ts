@@ -1,4 +1,4 @@
-// The table of a Spanish verb from its stored sets of forms and fixed rules (ADR 0046, 0047). No
+// The table of a Spanish verb from its stored sets of forms and fixed rules (ADR 0050, 0051). No
 // model writes a form. The rules make the two tenses with «haber» and add the pronouns of a verb
 // with «se». A table is full only when each form that exists is there.
 import {

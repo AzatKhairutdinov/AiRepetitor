@@ -1,9 +1,8 @@
-// The tables of the Spanish, English and Serbian verbs of «Словарь» (ADR 0046, 0047, 0051, 0053). A job
-// (orchestration/workflow.ts)
+// The tables of the verbs of «Словарь» (ADR 0050, 0051, 0055 to 0057). A job (orchestration/workflow.ts)
 // builds them from the stored forms of the sources, one record for a verb and a meaning, shared by
 // all Learners. It asks the Tutor only to pick one of two sets of forms by the meaning. A table is
-// ready only when each form that exists is there; else the Team sees the verb, and the job tries it
-// again after each start of the app and once a day.
+// ready only when each form that exists is there and the sources do not differ on it; else the Team
+// sees the verb, and the job tries it again after each start of the app and once a day.
 import { verbBuiltKey, verbGroup, verbGroupKey } from "@airepetitor/formats/verbs";
 import type { WorkflowStep } from "cloudflare:workers";
 import { and, asc, eq, exists, lt, or, sql } from "drizzle-orm";
@@ -13,10 +12,13 @@ import type { TeamVerb } from "../../../../../libs/contract/src/server/api.schem
 import { dictionaryWord, dictionaryWordSource, profile, verbForm } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import {
+  VERB_HELPER_UNSURE,
   VERB_NOT_IN_SOURCES,
+  VERB_PRONOUN_UNSURE,
   VERB_SET_NOT_PICKED,
   VERB_SOURCES_NOT_LOADED,
   verbFormsMissing,
+  verbSourcesDiffer,
 } from "../../shared/reasons.ts";
 import { objectStoreFor } from "../../shared/storage.ts";
 import { structured } from "../../shared/structured.ts";
@@ -170,18 +172,23 @@ async function pickSet(
   }
 }
 
-/** The record of a set of forms: ready only with each form. */
-const foundSet = (meaning: string, set: VerbSet): Found => ({
-  meaning,
-  set,
-  ...(set.missing ? { missing: verbFormsMissing(set.missing) } : {}),
-});
+const UNSURE_REASONS = { pronoun: VERB_PRONOUN_UNSURE, helper: VERB_HELPER_UNSURE };
 
-/** The set for a meaning with no pick: sets with the same forms differ in the pair only. */
+/** The record of a set of forms: ready only with each form, and none that is in doubt. */
+function foundSet(meaning: string, set: VerbSet): Found {
+  const why = [
+    ...(set.unsure ? [UNSURE_REASONS[set.unsure]] : []),
+    ...(set.differs ? [verbSourcesDiffer(set.differs)] : []),
+    ...(set.missing ? [verbFormsMissing(set.missing)] : []),
+  ].join("; ");
+  return { meaning, set, ...(why ? { missing: why } : {}) };
+}
+
+/** The set for a meaning with no pick: sets with the same forms and doubt differ in the pair only. */
 function sameForms(sets: readonly VerbSet[]): VerbSet | undefined {
   const [first, ...rest] = sets;
-  const forms = JSON.stringify(first!.table);
-  if (rest.some((set) => JSON.stringify(set.table) !== forms)) return undefined;
+  const key = ({ table, unsure }: VerbSet) => JSON.stringify([table, unsure]);
+  if (rest.some((set) => key(set) !== key(first!))) return undefined;
   return { ...first!, pair: undefined };
 }
 

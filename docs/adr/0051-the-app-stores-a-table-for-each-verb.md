@@ -1,6 +1,6 @@
 # The app stores a table for each verb
 
-The record [0046](0046-verb-forms-come-from-references.md) names the sources of the verb forms. This record says how the app builds and keeps the tables ([task](https://127.0.0.1:19173/tasks/5d0ad49a-3794-400f-b3f6-e388336adf3e)). Spanish is the first language. A language with no prepared sources gets no table.
+The record [0050](0050-verb-forms-come-from-references.md) names the sources of the verb forms. This record says how the app builds and keeps the tables ([task](https://127.0.0.1:19173/tasks/5d0ad49a-3794-400f-b3f6-e388336adf3e)). Spanish is the first language. A language with no prepared sources gets no table.
 
 **Part of speech.** «Словарь» stores the part of speech of each word. A new word takes it from the lesson. A background job asks once for each saved word that has none, for all languages. A word that is not of the listed parts gets `other`. A word with no answer is asked again later.
 
@@ -18,7 +18,7 @@ The record [0046](0046-verb-forms-come-from-references.md) names the sources of 
 
 **When the job tries again.** A missing verb is due after each start of the app and a day after the last try. A request to the app starts the job, so there is no scheduled trigger. A file that cannot be read takes no ready table away.
 
-**The frequent verbs.** A test builds the tables of the 500 most frequent Spanish verbs ([0046](0046-verb-forms-come-from-references.md)). One compressed data file next to the test holds the list and the sets of forms of these verbs. It also holds the credits of both, and the sets keep the licences of their sources. `scripts/build-verbs.ts --sample` writes the sets again.
+**The frequent verbs.** A test builds the tables of the 500 most frequent Spanish verbs ([0050](0050-verb-forms-come-from-references.md)). One compressed data file next to the test holds the list and the sets of forms of these verbs. It also holds the credits of both, and the sets keep the licences of their sources. `scripts/build-verbs.ts --sample` writes the sets again.
 
 **Considered options:**
 

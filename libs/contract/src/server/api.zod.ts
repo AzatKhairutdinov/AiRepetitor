@@ -366,6 +366,13 @@ export const ProfilesGetDictionaryWordFormsResponse = zod.object({
   "form": zod.string().describe('TargetText: text in the target language'),
   "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
 }).optional().describe('A form of a verb as the window shows it.'),
+  "head": zod.array(zod.object({
+  "label": zod.string().optional().describe('TargetText: text in the target language'),
+  "form": zod.object({
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
+}).describe('A form of a verb as the window shows it.')
+}).describe('A form above the tables of a French or German verb, e.g. «Partizip II: gesprochen».')).optional().describe('The forms above the tables of a French or German verb.'),
   "groups": zod.array(zod.object({
   "title": zod.string().describe('In Russian, e.g. «Будущее и условие».'),
   "tenses": zod.array(zod.object({
@@ -386,7 +393,7 @@ export const ProfilesGetDictionaryWordFormsResponse = zod.object({
   "translation": zod.string().describe('The sentence in Russian.')
 }).describe('A checked sentence with a form of a tense, cut around the form so that the window marks it.').optional().describe('Only on a passed tense that has a checked example.')
 }).describe('One card of the window: a tense and its forms.'))
-})).describe('The tables by person of a Spanish verb; none for an English one.'),
+})).describe('The tables by person; none for an English verb.'),
   "row": zod.array(zod.object({
   "form": zod.string().describe('TargetText: text in the target language'),
   "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
@@ -660,7 +667,7 @@ export const TrainerAnswerTaskBody = zod.object({
   "choice": zod.string().optional().describe('«Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word.\n«Выберите картинку»: the id of the chosen picture.'),
   "pairs": zod.array(zod.string()).optional().describe('«Найди пары»: the translation the Learner gave each word, in the order of the words.'),
   "isTrue": zod.boolean().optional().describe('«Верно или нет»: what the Learner said.'),
-  "text": zod.string().max(trainerAnswerTaskBodyTextMax).optional().describe('What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of\n«Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение», the reply\nof «Ответьте собеседнику».'),
+  "text": zod.string().max(trainerAnswerTaskBodyTextMax).optional().describe('What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of\n«Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение», the reply\nof «Ответьте собеседнику», the translation of «Переведите вслух» after a failed recognition.'),
   "groups": zod.array(zod.string()).optional().describe('«Разложи по группам»: the group the Learner gave each word, in the order of the words.'),
   "wrongWord": zod.int().min(trainerAnswerTaskBodyWrongWordMin).optional().describe('«Найди ошибку»: the place of the word the Learner chose, from 0.'),
   "showAnswer": zod.boolean().optional().describe('The Learner pressed «Показать ответ». The task counts as a mistake.'),
@@ -710,7 +717,9 @@ export const TrainerHearTaskBody = zod.object({
 
 export const TrainerHearTaskResponse = zod.object({
   "text": zod.string().describe('Serbian is in Latin script. Empty when the app heard nothing: then nothing counts.'),
-  "voiceOff": zod.string().optional().describe('Why the session uses no more voice: the speech recognition failed, or the session has no money\nleft for it. Nothing counts.')
+  "again": zod.boolean().optional().describe('The session can pay one more recording of this task: «Сказать ещё раз».'),
+  "retry": zod.string().optional().describe('The recognition failed once: the same recording can be sent again, and the Learner can type the\nanswer. Nothing counts.'),
+  "voiceOff": zod.string().optional().describe('The recognition failed twice in a row: the session uses no more voice, and the Learner types the\nanswer. Nothing counts.')
 }).describe('What the app heard in a recording of «Переведите вслух» or of a reply.')
 
 
@@ -744,7 +753,7 @@ export const trainerNextTaskBodyActiveSecondsMin = 0;
 export const TrainerNextTaskBody = zod.object({
   "activeSeconds": zod.int().min(trainerNextTaskBodyActiveSecondsMin).describe('Seconds the session screen was visible from the start of the session.'),
   "skipPictures": zod.boolean().optional().describe('A picture did not load in this session: it gets no more «Выберите картинку». Such a task with no\nanswer makes way for another one and counts for nothing.'),
-  "noVoice": zod.boolean().optional().describe('The Learner cannot speak now, or the browser cannot record: the session gives no more\n«Переведите вслух». Such a task with no answer makes way for a word task and counts for nothing.\nA reply with no answer stays, and the Learner writes it.')
+  "noVoice": zod.boolean().optional().describe('The Learner cannot speak now, or the browser cannot record: the session gives no more\n«Переведите вслух». Such a task with no answer makes way for a word task and counts for nothing,\nunless its recognition failed and the Learner can type it. A reply with no answer stays, and the\nLearner writes it.')
 })
 
 export const TrainerNextTaskResponse = zod.object({
@@ -829,14 +838,17 @@ export const TrainerNextTaskResponse = zod.object({
   "noHint": zod.boolean().optional().describe('The task has no «Подсказка»: the screen offers «Показать ответ» at once.'),
   "kind": zod.enum(['reply']),
   "number": zod.int(),
-  "question": zod.string().describe('TargetText: text in the target language')
+  "question": zod.string().describe('TargetText: text in the target language'),
+  "noRecording": zod.boolean().optional().describe('The reply is for typing only: voice is off, or the session gives no more. Without it the Learner\ncan also say the reply.')
 }).describe('«Ответьте собеседнику»: a short question; the Learner writes or says a reply.'),zod.object({
   "wordId": zod.string().optional().describe('The word the task is about, for «Уже знаю». A task about a rule has none.'),
   "noHint": zod.boolean().optional().describe('The task has no «Подсказка»: the screen offers «Показать ответ» at once.'),
   "kind": zod.enum(['speak']),
   "number": zod.int(),
-  "text": zod.string().describe('The Russian of a lesson example of 8 words or fewer, else of a word. The phrase to say comes\nwith the verdict only.')
-}).describe('«Переведите вслух»: a Russian phrase that the Learner says in the learned language.')]).optional().describe('The task to do now; absent when the session has ended.')
+  "text": zod.string().describe('The Russian of a lesson example of 8 words or fewer, else of a word. The phrase to say comes\nwith the verdict only.'),
+  "noRecording": zod.boolean().optional().describe('Voice went off after a failed recognition of this task: the Learner types the translation. Else\nthe Learner says it.')
+}).describe('«Переведите вслух»: a Russian phrase that the Learner says in the learned language. The session\ngives a new one only with a recording it can pay for.')]).optional().describe('The task to do now; absent when the session has ended.'),
+  "voiceOff": zod.string().optional().describe('Why the session uses no more voice from this task on: recognition failed twice in a row, or the\nvoice money is spent. It comes with one task only.')
 })
 
 
@@ -1223,7 +1235,7 @@ export const TeamListVerbsResponse = zod.object({
   "items": zod.array(zod.object({
   "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.'),
   "verb": zod.string().describe('The infinitive, as «Словарь» holds it.'),
-  "missing": zod.string().describe('What is missing, in Russian: forms, or why there is no table at all.'),
+  "missing": zod.string().describe('What is missing, in Russian: forms, the forms that the sources differ on, or why there is no\ntable at all.'),
   "triedAt": zod.iso.datetime({"offset":true}).describe('When the app tried to prepare the table last.')
 }).describe('A verb of «Словарь» with no full table of its forms.'))
 })

@@ -1,4 +1,4 @@
-// The ready tables of verbs, as the job saved them (verbTables.ts, ADR 0047). «Словарь» and the window
+// The ready tables of verbs, as the job saved them (verbTables.ts, ADR 0051). «Словарь» and the window
 // «Спряжение» only read them.
 import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";

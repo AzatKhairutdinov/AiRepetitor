@@ -1,8 +1,8 @@
 // The window «Спряжение» of a verb of «Словарь»: its ready table, with each form that does not
-// follow the regular model marked (ADR 0046, 0048), and each tense that «Учебник» teaches (ADR 0049)
-// marked, with its checked example (ADR 0050). A Spanish or Serbian verb has tables by person in
-// groups of tenses (ADR 0053), an English one a row of forms and a card for each tense (ADR 0051).
-// It only reads what the jobs saved.
+// follow the regular model marked (ADR 0050, 0052), and each tense that «Учебник» teaches (ADR 0053)
+// marked, with its checked example (ADR 0054). A Spanish or Serbian verb has tables by person in groups
+// of tenses (ADR 0057), an English one a row of forms and a card for each tense (ADR 0055). French and German take
+// the first shape (ADR 0056). It only reads what the jobs saved.
 import { NO_FORM, VERB_CREDITS } from "@airepetitor/formats/verbs";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
@@ -22,6 +22,14 @@ import {
   regularTable as regularEnglishTable,
   rowForm,
 } from "./englishTable.ts";
+import {
+  PERSON_GROUPS,
+  PERSON_RULES,
+  type PersonCode,
+  type PersonTable,
+  isIrregular as isPersonIrregular,
+  regularTable as regularPersonTable,
+} from "./personTable.ts";
 import { type Examples, readyTables } from "./readyTables.ts";
 import { passedTenses } from "./ruleTenses.ts";
 import { serbianRegularTable } from "./serbianTable.ts";
@@ -71,8 +79,8 @@ const SPANISH_GROUPS: Window["groups"] = [
   },
 ];
 
-/** The languages with tables by person. */
-type PersonLanguage = Exclude<VerbLanguageCode, "en">;
+/** The languages with a regular model of their own; French and German share one (ADR 0056). */
+type PersonLanguage = Exclude<VerbLanguageCode, "en" | PersonCode>;
 
 const WINDOWS: Record<PersonLanguage, Window> = {
   es: {
@@ -182,6 +190,70 @@ function englishWindow(
   };
 }
 
+/** A form of a row, marked when it is irregular; none when it does not exist. */
+function markedForm(regular: PersonTable | undefined, table: PersonTable, row: string, i: number) {
+  const form = table[row]?.[i];
+  if (form === null || form === undefined || form === NO_FORM) return undefined;
+  return { form, ...(isPersonIrregular(regular, row, i, form) ? { irregular: true } : {}) };
+}
+
+/** The tables by person of a French or German verb. */
+function rowsWindow(
+  language: PersonCode,
+  verb: string,
+  table: PersonTable,
+  passed: ReadonlySet<string>,
+  examples: Examples,
+) {
+  const regular = regularPersonTable(language, verb, table);
+  const rules = PERSON_RULES[language];
+  const tenseOf = (row: string, name: string, use: string): VerbTense[] => {
+    const cells = row === "imperative" ? rules.imperative : rules.persons;
+    const forms = table[row]!.flatMap((_, i) => {
+      const shown = markedForm(regular, table, row, i);
+      return shown ? [{ person: cells[i]!, ...shown }] : [];
+    });
+    // A tense that the verb has no form of is not shown.
+    if (!forms.length) return [];
+    const isPassed = passed.has(row);
+    const example = isPassed ? shownExample(language, table, row, examples[row]) : undefined;
+    return [
+      { name, use, ...(isPassed ? { passed: true } : {}), ...(example ? { example } : {}), forms },
+    ];
+  };
+  return {
+    head: rules.head.flatMap(([label, row]) => {
+      const form = markedForm(regular, table, row, 0);
+      return form ? [{ ...(label ? { label } : {}), form }] : [];
+    }),
+    groups: PERSON_GROUPS.flatMap((title, group) => {
+      const tenses = rules.tenses.flatMap(([row, name, use, of]) =>
+        of === group ? tenseOf(row, name, use) : [],
+      );
+      return tenses.length ? [{ title, tenses }] : [];
+    }),
+  };
+}
+
+/** What the window shows of a table, by the language. */
+function windowOf(
+  language: VerbLanguageCode,
+  verb: string,
+  table: Forms,
+  passed: ReadonlySet<string>,
+  examples: Examples,
+) {
+  switch (language) {
+    case "en":
+      return englishWindow(verb, table as EnglishTable, passed, examples);
+    case "fr":
+    case "de":
+      return rowsWindow(language, verb, table as PersonTable, passed, examples);
+    default:
+      return personWindow(language, verb, table, passed, examples);
+  }
+}
+
 /**
  * The forms of a word of the Profile's Dictionary. Null when the Profile is not this Learner's, the
  * word is not a verb of it, or the verb has no ready table.
@@ -217,9 +289,7 @@ export async function getDictionaryWordForms(
     verb: word.word,
     translation: word.translation,
     ...(pair ? { pair } : {}),
-    ...(language === "en"
-      ? englishWindow(word.key, table as EnglishTable, passed, examples)
-      : personWindow(language, word.key, table, passed, examples)),
+    ...windowOf(language, word.key, table, passed, examples),
     credits: creditsOf(source),
   };
 }

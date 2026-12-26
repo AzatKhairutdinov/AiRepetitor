@@ -102,7 +102,7 @@ model CreateProfileRequest {
 @get
 op listLanguages(): LanguageList;
 
-/** The credits and the licences of the sources of the verb forms of a language (ADR 0046). */
+/** The credits and the licences of the sources of the verb forms of a language (ADR 0050). */
 @route("/languages/{language}/verb-credits")
 @get
 op getVerbCredits(@path language: LanguageCode): VerbCredits | NotFoundError;
@@ -384,9 +384,18 @@ model ReplyTask {
 
   // The question in the learned language.
   question: TargetText;
+
+  /**
+   * The reply is for typing only: voice is off, or the session gives no more. Without it the Learner
+   * can also say the reply.
+   */
+  noRecording?: boolean;
 }
 
-/** «Переведите вслух»: a Russian phrase that the Learner says in the learned language. */
+/**
+ * «Переведите вслух»: a Russian phrase that the Learner says in the learned language. The session
+ * gives a new one only with a recording it can pay for.
+ */
 model SpeakTask {
   ...OneWordTask;
   kind: "speak";
@@ -397,6 +406,12 @@ model SpeakTask {
    * with the verdict only.
    */
   text: string;
+
+  /**
+   * Voice went off after a failed recognition of this task: the Learner types the translation. Else
+   * the Learner says it.
+   */
+  noRecording?: boolean;
 }
 
 union WorkoutTask {
@@ -429,8 +444,9 @@ model NextTaskRequest {
 
   /**
    * The Learner cannot speak now, or the browser cannot record: the session gives no more
-   * «Переведите вслух». Such a task with no answer makes way for a word task and counts for nothing.
-   * A reply with no answer stays, and the Learner writes it.
+   * «Переведите вслух». Such a task with no answer makes way for a word task and counts for nothing,
+   * unless its recognition failed and the Learner can type it. A reply with no answer stays, and the
+   * Learner writes it.
    */
   noVoice?: boolean;
 }
@@ -438,6 +454,12 @@ model NextTaskRequest {
 model NextTask {
   /** The task to do now; absent when the session has ended. */
   task?: WorkoutTask;
+
+  /**
+   * Why the session uses no more voice from this task on: recognition failed twice in a row, or the
+   * voice money is spent. It comes with one task only.
+   */
+  voiceOff?: string;
 }
 
 /** The answer to one task: the field that fits its kind. */
@@ -460,7 +482,7 @@ model AnswerRequest {
   /**
    * What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
    * «Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение», the reply
-   * of «Ответьте собеседнику».
+   * of «Ответьте собеседнику», the translation of «Переведите вслух» after a failed recognition.
    */
   @maxLength(1000)
   text?: string;
@@ -491,9 +513,18 @@ model Heard {
   /** Serbian is in Latin script. Empty when the app heard nothing: then nothing counts. */
   text: string;
 
+  /** The session can pay one more recording of this task: «Сказать ещё раз». */
+  again?: boolean;
+
   /**
-   * Why the session uses no more voice: the speech recognition failed, or the session has no money
-   * left for it. Nothing counts.
+   * The recognition failed once: the same recording can be sent again, and the Learner can type the
+   * answer. Nothing counts.
+   */
+  retry?: string;
+
+  /**
+   * The recognition failed twice in a row: the session uses no more voice, and the Learner types the
+   * answer. Nothing counts.
    */
   voiceOff?: string;
 }
@@ -684,7 +715,8 @@ interface Trainer {
 
   /**
    * Turns a recording of the current task, «Переведите вслух» or «Ответьте собеседнику», into text,
-   * and keeps the text with the task for its check. The recording is not stored.
+   * and keeps the text with the task for its check. The recording is not stored. The session takes it
+   * only for a task that offers a recording, and never refuses it for money.
    */
   @route("/workouts/{workoutId}/heard")
   @post
@@ -1360,7 +1392,8 @@ model DictionaryWord {
 }
 
 // --- The window «Спряжение» -----------------------------------------------------
-// The ready table of a verb (ADR 0046, 0048, 0051). A form that does not exist is not in the answer.
+// The ready table of a verb (ADR 0050, 0052, 0055, 0056). A form that does not exist is not in the
+// answer.
 
 /** A form of a verb as the window shows it. */
 model VerbShownForm {
@@ -1436,6 +1469,14 @@ model VerbExampleCard {
   example?: VerbExample;
 }
 
+/** A form above the tables of a French or German verb, e.g. «Partizip II: gesprochen». */
+model VerbHeadForm {
+  // Its name in the learned language; none for a form that goes on from the one before it.
+  label?: TargetText;
+
+  form: VerbShownForm;
+}
+
 model DictionaryWordForms {
   // As the Dictionary writes it.
   verb: TargetText;
@@ -1448,7 +1489,10 @@ model DictionaryWordForms {
   gerund?: VerbShownForm;
   participle?: VerbShownForm;
 
-  /** The tables by person of a Spanish verb; none for an English one. */
+  /** The forms above the tables of a French or German verb. */
+  head?: VerbHeadForm[];
+
+  /** The tables by person; none for an English verb. */
   groups: VerbTenseGroup[];
 
   /** The row of forms of an English verb, which has no table by person. */
@@ -2062,7 +2106,10 @@ model TeamVerb {
   /** The infinitive, as «Словарь» holds it. */
   verb: string;
 
-  /** What is missing, in Russian: forms, or why there is no table at all. */
+  /**
+   * What is missing, in Russian: forms, the forms that the sources differ on, or why there is no
+   * table at all.
+   */
   missing: string;
 
   /** When the app tried to prepare the table last. */

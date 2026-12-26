@@ -7,7 +7,7 @@ import { useProfile } from "@/shared/profile.ts";
 
 /**
  * The credits and the licences of the sources of the verb forms of the Profile's language (ADR
- * 0046). The window «Спряжение» links here.
+ * 0050). The window «Спряжение» links here.
  */
 export function VerbCredits() {
   const { profile } = useProfile();

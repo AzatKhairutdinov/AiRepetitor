@@ -84,13 +84,20 @@ export const TRAINER_NO_RULE_TASKS =
 /** The answer came for a task that is not the current one, e.g. from another tab. */
 export const TASK_CHANGED = "Это задание уже сменилось.";
 
-/** The speech recognition did not answer: the session uses no more voice. */
-export const TRAINER_NO_SPEECH =
-  "Распознавание речи сейчас не работает. Ошибка не засчитана. Дальше будут задания с текстом.";
+/** The speech recognition failed once: the Learner keeps the recording. */
+export const TRAINER_NOT_HEARD =
+  "Не получилось распознать запись. Нажмите „Попробовать ещё раз“ или напишите ответ.";
 
-/** The limit of the session pays for no more speech recognition. */
-export const TRAINER_NO_SPEECH_MONEY =
-  "Задания с голосом в этом занятии закончились. Дальше будут задания с текстом.";
+/** The speech recognition failed twice in a row: the session uses no more voice. */
+export const TRAINER_NOT_HEARD_AGAIN = "Запись снова не распознана. Напишите ответ.";
+
+/** With the next task after those two failures. */
+export const TRAINER_VOICE_FAILED =
+  "Голос выключен: распознавание речи дважды не ответило. Пишите ответы. В новом занятии голос включится снова.";
+
+/** With the first task that would have had voice, when the session gives no more. */
+export const TRAINER_VOICE_SPENT =
+  "Голос выключен: лимит голоса этого занятия израсходован. Пишите ответы. В новом занятии голос включится снова.";
 
 /** The recording is larger than 30 seconds of sound can be. */
 export const TRAINER_LONG_RECORDING = "Запись слишком длинная. Скажите короче.";
@@ -117,4 +124,14 @@ export const VERB_NOT_IN_SOURCES = "глагола нет в источника�
 /** Two sets of forms, and the meaning of the word does not pick one. */
 export const VERB_SET_NOT_PICKED = "несколько наборов форм, нужный по значению не выбран";
 
+/** A reflexive verb whose pronoun or participle the rules are not sure of. */
+export const VERB_PRONOUN_UNSURE = "приложение не уверено в формах с возвратным местоимением";
+
+/** A German verb that takes «haben» or «sein», and the rules are not sure which one. */
+export const VERB_HELPER_UNSURE =
+  "приложение не уверено, «haben» или «sein» нужен в прошедшем времени";
+
 export const verbFormsMissing = (forms: string) => `нет форм: ${forms}`;
+
+/** Each cell where the two sources give different forms, with both; a person puts the right one. */
+export const verbSourcesDiffer = (cells: string) => `источники расходятся: ${cells}`;

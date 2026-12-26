@@ -1,5 +1,5 @@
 // The regular model of a Spanish verb: the forms that its ending gives when the verb follows the rule
-// (ADR 0048). A stored form that differs does not follow the rule, by its spelling («busqué») or by
+// (ADR 0052). A stored form that differs does not follow the rule, by its spelling («busqué») or by
 // its stress («envío»), and the window «Спряжение» shows it in red.
 import type { SourceEntry, VerbCells } from "@airepetitor/formats/verbs";
 
