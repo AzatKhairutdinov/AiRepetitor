@@ -7343,15 +7343,16 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
         },
         "haben",
       );
+      // A verb that names both helpers and is on no list of the app.
       await writeForms(
         "de",
-        "ziehen",
+        "biegen",
         {
-          participle: "gezogen",
-          present: "ziehe,ziehst,zieht,ziehen,zieht,ziehen",
-          preterite: "zog,zogst,zog,zogen,zogt,zogen",
-          conditional: "zöge,zögest,zöge,zögen,zöget,zögen",
-          imperative: "zieh,zieht",
+          participle: "gebogen",
+          present: "biege,biegst,biegt,biegen,biegt,biegen",
+          preterite: "bog,bogst,bog,bogen,bogt,bogen",
+          conditional: "böge,bögest,böge,bögen,böget,bögen",
+          imperative: "bieg,biegt",
         },
         "haben,sein",
       );
@@ -7361,7 +7362,7 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
         "de",
         verb("sich setzen", "садиться"),
         verb("sich verschaffen", "добывать себе"),
-        verb("ziehen", "тянуть"),
+        verb("biegen", "гнуть"),
       );
 
       await build();
@@ -7382,14 +7383,14 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
       expect(items).toEqual([
         {
           language: "de",
-          verb: "sich verschaffen",
-          missing: "приложение не уверено в формах с возвратным местоимением",
+          verb: "biegen",
+          missing: "приложение не уверено во вспомогательном глаголе",
           triedAt: expect.any(String),
         },
         {
           language: "de",
-          verb: "ziehen",
-          missing: "приложение не уверено, «haben» или «sein» нужен в прошедшем времени",
+          verb: "sich verschaffen",
+          missing: "приложение не уверено в формах с возвратным местоимением",
           triedAt: expect.any(String),
         },
       ]);
