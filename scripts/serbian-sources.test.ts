@@ -43,19 +43,19 @@ function wordsOf(...lines: SerbianLine[]) {
 }
 
 describe("addSerbianEntry", () => {
-  it("reads the pair and the forms with no stress mark", () => {
+  it("reads the partners and the forms with no stress mark", () => {
     const [word] = wordsOf(RADITI).get("raditi")!;
 
-    expect(word).toMatchObject({ meanings: ["to work"], pair: "uraditi" });
+    expect(word).toMatchObject({ meanings: ["to work"], partners: ["uraditi"] });
     expect(word!.cells.present[0]).toBe("radim");
     expect(word!.cells.participle).toEqual(["radio", "radila", null, null]);
     expect(word!.cells.imperative[0]).toBe("radi");
   });
 
-  it("gives no pair to a verb that names none", () => {
+  it("gives no partner to a verb that names none", () => {
     const [word] = wordsOf({ word: "smeti", pos: "verb" }).get("smeti")!;
 
-    expect(word).not.toHaveProperty("pair");
+    expect(word!.partners).toEqual([]);
   });
 
   it("skips a line that only names a form of another verb", () => {
@@ -86,6 +86,42 @@ describe("mergeSerbian", () => {
     expect(entry!.cells.present.slice(0, 2)).toEqual(["radim", "radiš"]);
     expect(entry!.cells.participle).toEqual(["radio", "radila", "radili", null]);
     expect(report).toContain("raditi\tpresent\t1\tradiš\t");
+  });
+
+  /** A perfective verb whose head names these verbs as its imperfective partners. */
+  const naming = (word: string, ...partners: string[]): SerbianLine => ({
+    word,
+    pos: "verb",
+    head_templates: [
+      { args: Object.fromEntries([["2", "pf"], ...partners.map((name, i) => [`impf${i + 1}`, name])]) },
+    ],
+  });
+
+  it("takes the Ekavian, Serbian spelling of the partner that Wiktionary also names", () => {
+    const words = wordsOf(
+      naming("prenositi", "prenijeti", "preneti"),
+      naming("steći", "stjecati", "sticati"),
+      naming("prihvatiti", "prihvaćati", "prihvatati"),
+      // The entry of another verb names the Serbian spelling.
+      naming("sprečavati", "spriječiti"),
+      { word: "sprečiti", pos: "verb" },
+    );
+    const srlex = srlexOf(srlexLine("sprečavam", "sprečavati", "Vmr1s"));
+
+    const { verbs } = mergeSerbian(srlex, words, []);
+
+    expect(
+      ["prenositi", "steći", "prihvatiti", "sprečavati"].map((verb) => verbs.get(verb)![0]!.pair),
+    ).toEqual(["preneti", "sticati", "prihvatati", "sprečiti"]);
+  });
+
+  it("writes no partner of its own, and gives none that is only Ijekavian", () => {
+    const words = wordsOf(naming("sjediniti", "sjedinjavati"), naming("razliti", "razlijevati"));
+
+    const { verbs } = mergeSerbian(new Map(), words, []);
+
+    expect(verbs.get("sjediniti")![0]!.pair).toBe("sjedinjavati");
+    expect(verbs.get("razliti")![0]).not.toHaveProperty("pair");
   });
 
   it("takes the Ekavian forms", () => {

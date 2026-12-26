@@ -46,7 +46,7 @@ export function regularFuture(verb: string): string[] {
   return CLITICS.map((clitic) => `${stem}${clitic}`);
 }
 
-/** The stem and the endings of the present; none for a verb on «-ći», which has no rule. */
+/** The stem and the endings of the present; none for a verb with no rule for them, as «ići». */
 function model(verb: string, ja: string): [string, Endings] | undefined {
   // A verb on «-ivati» follows one of two rules: «pokazujem», «plivam».
   const uj = /(?:ova|iva)ti$/.test(verb) && !(verb.endsWith("ivati") && ja.endsWith("ivam"));
@@ -60,16 +60,18 @@ function model(verb: string, ja: string): [string, Endings] | undefined {
 
 /**
  * The forms of a verb that follows the rule of its ending. `ja` is the present of «я» that the verb
- * has. A verb on «-ći» has no rule but for the future: its other cells are not known.
+ * has. A verb on «-ći» has no rule but for the future: its other cells are not known. A verb on
+ * another ending with no rule for the present, such as «čuti», has the future and the participle.
  */
 export function regularCells(verb: string, ja = ""): SerbianCells {
   const cells = emptySerbianCells();
   cells.future = regularFuture(verb);
+  if (!verb.endsWith("ći"))
+    cells.participle = ["o", "la", "li", "le"].map((ending) => `${verb.slice(0, -2)}${ending}`);
   const found = model(verb, ja);
   if (!found) return cells;
   const [stem, endings] = found;
   cells.present = endings.present.map((ending) => `${stem}${ending}`);
   cells.imperative = endings.imperative.map((ending) => `${stem}${ending}`);
-  cells.participle = ["o", "la", "li", "le"].map((ending) => `${verb.slice(0, -2)}${ending}`);
   return cells;
 }

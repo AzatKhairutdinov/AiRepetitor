@@ -10,14 +10,16 @@ A Serbian verb with a full table has the button «Спряжение» in «Сл
 
 - `-ovati` and `-ivati` give `-ujem`. A verb on `-ivati` with `-ivam` follows `-ati`.
 - `-nuti` gives `-nem`, `-sti` gives `-sem`, `-ati` gives `-am`, `-iti` and `-eti` give `-im`.
-- The participle is the infinitive without `-ti` with `o, la, li, le`.
+- The participle is the infinitive without `-ti` with `o, la, li, le`. A verb with no model for the present, such as `čuti`, has this model too.
 - A verb on `-ći` has a model for the future only. So all its other forms are red.
 
 **The «я» form.** The row follows the rule of 0048. A verb with no `se` shows `ja` and the form only when the form is red. A verb with `se` shows the form, such as `smejem se`.
 
 **Ekavian imperative.** srLex gives the imperative of some verbs on `-eti` in Ijekavian only, such as `uspij`. A fixed rule writes `uspej`.
 
-**Meanings with the same forms.** Wiktionary can give two entries that differ in the pair only. When the Tutor cannot pick one, the app saves the table with no pair.
+**Ekavian partner.** Wiktionary often names the Ijekavian or Croatian partner first, such as `prenijeti` or `prihvaćati`. The build takes the Ekavian, Serbian spelling when Wiktionary also names it. A verb whose partner is only Ijekavian has no pair. The build writes no partner of its own (0046).
+
+**Meanings with the same forms.** Wiktionary can give two entries that differ in the pair only. When the Tutor cannot pick one, the app saves the table with no pair. It does the same when the Tutor does not answer after the retries of the request, and asks again only after new files.
 
 **Examples.** The window marks the participle of Perfekat and Potencijal, such as `radila` in `Juče sam radila.` The helper `sam` or `bih` can stand in another place of the sentence.
 

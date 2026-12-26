@@ -95,7 +95,8 @@ export interface SerbianLine {
 /** One entry of Wiktionary: one verb with one meaning group. */
 export interface SerbianWord {
   meanings: string[];
-  pair?: string;
+  /** The verbs of the other aspect that the entry names, those of its head first. */
+  partners: string[];
   /** Each form of the table of the entry, with no stress mark. */
   forms: ReadonlySet<string>;
   /** The forms by cell, for a verb that srLex lacks. */
@@ -113,8 +114,8 @@ const unaccented = (text: string) =>
     .replace(/([aeiouAEIOUr])[̀́̄̏̑]+/g, "$1")
     .normalize("NFC");
 
-/** The verb of the other aspect, from the head of the entry or from its related words. */
-function pairOf(line: SerbianLine): string | undefined {
+/** The verbs of the other aspect, from the head of the entry and from its related words. */
+function partnersOf(line: SerbianLine): string[] {
   const args = line.head_templates?.[0]?.args ?? {};
   const aspect = args["2"] ?? "";
   const both = aspect.includes("impf") === /(?<!im)pf/.test(aspect);
@@ -129,7 +130,7 @@ function pairOf(line: SerbianLine): string | undefined {
     ...linked.filter((l) => l.tags?.some((tag) => tags.includes(tag))).map((l) => l.word),
   ]
     .map(unaccented)
-    .find((word) => WORD.test(word) && word !== line.word);
+    .filter((word) => WORD.test(word) && word !== line.word);
 }
 
 /** The forms of the table of an entry by cell, and the set of all of them. */
@@ -190,16 +191,43 @@ function tableOf(line: SerbianLine) {
 export function addSerbianEntry(words: Map<string, SerbianWord[]>, line: SerbianLine): void {
   if (line.pos !== "verb" || !WORD.test(line.word)) return;
   const meanings = (line.senses ?? []).flatMap((s) => s.glosses ?? []).slice(0, MEANINGS_MOST);
-  const pair = pairOf(line);
+  const partners = partnersOf(line);
   const table = tableOf(line);
   // A line with no table that only names a form of another verb is no verb, such as «smeti», the
   // imperative of «smesti»: its set would take the forms that the verb «smeti» leaves, as «smiju».
   if (!table.forms.size && line.senses?.length && line.senses.every((s) => s.form_of)) return;
-  const entry = { meanings, ...(pair ? { pair } : {}), ...table };
+  const entry = { meanings, partners, ...table };
   words.set(line.word, [...(words.get(line.word) ?? []), entry]);
 }
 
 // --- The two together ---------------------------------------------------------------------------
+
+/**
+ * The Ekavian and Serbian spellings that a verb can have: «prenijeti» is «preneti», «stjecati» is
+ * «sticati», «prihvaćati» is «prihvatati» and «dobivati» is «dobijati».
+ */
+const serbianSpellings = (verb: string) =>
+  [
+    verb.replace(/ije|je/, "e"),
+    verb.replace(/ije|je/, "i"),
+    verb.replace("bilje", "bele"),
+    verb.replace(/ćati$/, "tati"),
+    verb.replace(/bivati$/, "bijati"),
+  ].filter((spelling) => spelling !== verb);
+
+/** A spelling that only an Ijekavian verb has. */
+const IJEKAVIAN = /ije|bilje/;
+
+/**
+ * The partner of an entry: the first verb that it names, in its Ekavian Serbian spelling when
+ * Wiktionary names that too, as a partner or as a verb. A rule writes no partner of its own, so a
+ * verb whose partner is only Ijekavian has none.
+ */
+function pairOf({ partners: [first] }: SerbianWord, named: ReadonlySet<string>) {
+  if (!first) return undefined;
+  const serbian = serbianSpellings(first).find((spelling) => named.has(spelling));
+  return serbian ?? (IJEKAVIAN.test(first) ? undefined : first);
+}
 
 /**
  * The form of one cell for one entry of Wiktionary: the form that Wiktionary also has; with both or
@@ -248,6 +276,9 @@ export function mergeSerbian(
 ) {
   const verbs = new Map<string, SerbianEntry[]>();
   const report: string[] = [];
+  const named = new Set(words.keys());
+  for (const word of [...words.values()].flat())
+    for (const partner of word.partners) named.add(partner);
   for (const [verb, main] of srlex) {
     if (!WORD.test(verb) || !hasPresent(main)) continue;
     const entries = words.get(verb) ?? [];
@@ -262,10 +293,11 @@ export function mergeSerbian(
             report.push(`${verb}\t${row}\t${i}\t${form}\t${word.cells[row][i] ?? ""}`);
           return form ?? word?.cells[row][i] ?? null;
         });
+      const pair = word && pairOf(word, named);
       return {
         meanings: word?.meanings ?? [],
         source: word ? "srlex+wiktionary" : "srlex",
-        ...(word?.pair ? { pair: word.pair } : {}),
+        ...(pair ? { pair } : {}),
         cells,
       };
     });
@@ -275,12 +307,15 @@ export function mergeSerbian(
     if (verbs.has(verb)) continue;
     const sets = entries
       .filter((word) => hasPresent(word.cells))
-      .map(({ meanings, pair, cells }): SerbianEntry => ({
-        meanings,
-        source: "wiktionary",
-        ...(pair ? { pair } : {}),
-        cells,
-      }));
+      .map((word): SerbianEntry => {
+        const pair = pairOf(word, named);
+        return {
+          meanings: word.meanings,
+          source: "wiktionary",
+          ...(pair ? { pair } : {}),
+          cells: word.cells,
+        };
+      });
     if (sets.length) verbs.set(verb, unique(sets));
   }
   for (const { verb, row, index, wrong, right } of corrections)

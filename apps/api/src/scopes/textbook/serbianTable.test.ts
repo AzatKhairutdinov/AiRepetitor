@@ -67,6 +67,17 @@ describe("the tables of the most frequent Serbian verbs", () => {
     expect(serbianSets("smeti", verbs)[0]).not.toHaveProperty("pair");
   });
 
+  it("gives an Ekavian, Serbian partner", () => {
+    const verbsWithPair = ["prenositi", "predviđati", "sprečavati", "prihvatiti"];
+
+    expect(verbsWithPair.map((verb) => serbianSets(verb, verbs)[0]!.pair)).toEqual([
+      "preneti",
+      "predvideti",
+      "sprečiti",
+      "prihvatati",
+    ]);
+  });
+
   it("adds «se», which takes the place of «je»", () => {
     const [set] = serbianSets("sećati se", verbs);
 
@@ -123,6 +134,18 @@ describe("the tables of the most frequent Serbian verbs", () => {
     expect(serbianRegularTable("pokazivati", {}).present[0]).toBe("pokazujem");
     // A verb on «-ivati» whose «я» form ends in «-ivam» follows the rule of «-ati».
     expect(serbianRegularTable("plivati", { present: ["plivam"] }).present[1]).toBe("plivaš");
+  });
+
+  it("keeps the model of the participle of a verb with no model of the present", () => {
+    const regular = serbianRegularTable("čuti", tableOf("čuti"));
+
+    expect(regular.present[0]).toBe(NO_FORM);
+    expect(regular.perfect[0]).toBe("čuo/čula sam");
+    expect(regular.conditional[0]).toBe("čuo/čula bih");
+    expect([tableOf("čuti").perfect, tableOf("čuti").conditional]).toEqual([
+      regular.perfect,
+      regular.conditional,
+    ]);
   });
 
   it("finds in a sentence the participle without its helper", () => {
