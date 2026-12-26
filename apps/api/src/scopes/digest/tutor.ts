@@ -12,7 +12,7 @@ import type {
 import { material, materialDigest } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import type { ChatMessage, ModelConfig } from "../../shared/models/chat.ts";
-import { lessonModel } from "../../shared/models/roles.ts";
+import { writerModel } from "../../shared/models/roles.ts";
 import { heardOnly } from "../../shared/heardOnly.ts";
 import type { Structured } from "../../shared/structured.ts";
 import { loadPlaybook, standardsFor } from "../playbook/index.ts";
@@ -130,9 +130,6 @@ export function digestSystemPrompt(
   ].join("\n\n");
 }
 
-/** The writer of «Конспект»: the lesson model through the Responses API (ADR 0047). */
-const writer = (env: Env): ModelConfig => ({ ...lessonModel(env), responses: true });
-
 /** A whole draft with the small faults that code repairs (`repairDraft`). */
 const repaired = <D extends DigestDraft>(input: MaterialInput, draft: D): D =>
   repairDraft(draft, input.playbook.checks, heardOnly(input.languageCode, input.sources));
@@ -151,7 +148,7 @@ async function askDigest(
 ): Promise<{ draft: DigestDraft; noLanguage: DigestAnswer["noLanguage"] }> {
   const { lessonWords, noLanguage, ...written } = await askStructured(
     env,
-    writer(env),
+    writerModel(env),
     input.materialId,
     step,
     answerShape,
@@ -254,7 +251,7 @@ export async function fixDraft(
   try {
     const answer: DigestFix = await askStructured(
       env,
-      writer(env),
+      writerModel(env),
       materialId,
       "revise",
       answerShape,

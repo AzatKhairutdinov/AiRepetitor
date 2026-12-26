@@ -5,6 +5,7 @@ import type { LessonWord } from "@airepetitor/flows";
 import { type SQLWrapper, and, asc, eq, inArray, notExists } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
+import { z } from "zod";
 import type {
   CodeChecks,
   Digest,
@@ -56,7 +57,12 @@ import {
 } from "./dictionary.ts";
 import { sheetViolations, wholeSheets } from "./sheet.ts";
 import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
-import { plainRussianViolations, structured, words } from "../../shared/structured.ts";
+import {
+  type Structured,
+  plainRussianViolations,
+  structured,
+  words,
+} from "../../shared/structured.ts";
 
 /** Section keys in Textbook order, as TypeSpec lists them. */
 const SECTION_KEYS: readonly TextbookSectionKey[] =
@@ -470,9 +476,13 @@ export function leftOutEntries(
   });
 }
 
+/** The list in which an edit writes an Entry of a lesson made again. */
+const rewriteList = (e: ViewEntry, materialId: string) =>
+  e.sources.includes(materialId) ? "updateEntries" : "upsertAngles";
+
 /** How an edit writes an Entry of a lesson made again. */
 const writtenAgain = (e: ViewEntry, materialId: string) =>
-  e.sources.includes(materialId)
+  rewriteList(e, materialId) === "updateEntries"
     ? "весь Пункт заново в `updateEntries`"
     : "Ракурс этого урока заново в `upsertAngles`";
 
@@ -640,12 +650,23 @@ export const EDIT_LISTS = [
   "links",
 ] as const;
 
+/** What the fix of a violation can write besides the operation that holds it. */
+export interface FixNeed {
+  lists: readonly (typeof EDIT_LISTS)[number][];
+  /** The Entry that the violation names for these lists, by its short id. */
+  entry?: string;
+}
+
 export interface EditViolation {
   /** In Russian, for the Tutor to fix. */
   message: string;
   /** The operation that holds it, as `updateEntries.0`; none for an Entry that none writes. */
   operation?: string;
+  need?: FixNeed;
 }
+
+/** For a reference to an Entry that does not exist: a new one, maybe in a new Topic. */
+const NEW_ENTRY: FixNeed = { lists: ["createTopics", "createEntries"] };
 
 /**
  * Code Check violations of an edit, each with its operation; empty when it passes. `redo`: the lesson
@@ -659,10 +680,18 @@ export function checkEdit(
   redo = false,
 ): EditViolation[] {
   const named = editViolations(view, edit, checks, materialId, new Set(), redo).map(
-    ({ path, message }) => ({ message, operation: path.split(".").slice(0, 2).join(".") }),
+    ({ path, message, need }) => ({
+      message,
+      operation: path.split(".").slice(0, 2).join("."),
+      ...(need && { need }),
+    }),
   );
   const leftOut = (redo ? leftOutEntries(view, edit, materialId) : []).map((e) => ({
     message: `Пункт ${e.key} ${quote(e.title)} дал этот урок, а правка его пропускает. Дайте ${writtenAgain(e, materialId)} или уберите Пункт через \`dropEntries\`.`,
+    need: {
+      lists: [rewriteList(e, materialId), "createEntries", "dropEntries"] as const,
+      entry: e.key,
+    },
   }));
   const russian = EDIT_LISTS.flatMap((list) =>
     (edit[list] ?? []).flatMap((item, i) =>
@@ -720,6 +749,38 @@ export const faultedEdit = (
       return kept.length ? [[list, kept]] : [];
     }),
   );
+
+/**
+ * The shape of a fix of an edit: only the lists that its violations can need. Where each operation
+ * of a list is about an Entry of the Textbook that the violations name, no other Entry fits.
+ */
+export function editFixShape(
+  view: TextbookView,
+  edit: TextbookEdit,
+  violations: readonly EditViolation[],
+): Structured<Partial<TextbookEdit>> {
+  const faulted = faultedOperations(edit, violations);
+  const lists = EDIT_LISTS.flatMap((list) => {
+    const operations = (edit[list] ?? []).filter((_, i) => faulted.has(`${list}.${i}`));
+    const needs = violations.flatMap((v) => (v.need?.lists.includes(list) ? [v.need] : []));
+    if (!operations.length && !needs.length) return [];
+    const array =
+      list === "dropEntries"
+        ? TextbookEditSchema.shape[list].unwrap()
+        : TextbookEditSchema.shape[list];
+    const element: z.ZodObject = array.element;
+    const named = [...operations, ...needs].map((x) => ("entry" in x ? x.entry : undefined));
+    const known = named.filter((id): id is string => !!id && view.entryByKey.has(id));
+    // A new ref or an unknown id stays free: the fix can point its operation at another Entry.
+    const item =
+      "entry" in element.shape && known.length === named.length
+        ? element.extend({ entry: z.enum([...new Set(known)]) })
+        : element;
+    return [[list, z.array(item)] as const];
+  });
+  const shape: z.ZodType = z.strictObject(Object.fromEntries(lists));
+  return structured("textbook_edit_fix", shape as z.ZodType<Partial<TextbookEdit>>);
+}
 
 type EditOperation = NonNullable<TextbookEdit[(typeof EDIT_LISTS)[number]]>[number];
 
@@ -779,11 +840,11 @@ export function editViolations(
   materialId: string,
   noExampleNeeded: ReadonlySet<string> = new Set(),
   redo = false,
-): Violation[] {
-  const v: Violation[] = [];
+): (Violation & { need?: FixNeed })[] {
+  const v: (Violation & { need?: FixNeed })[] = [];
   const rewritten = rewrittenEntries(view, materialId, redo);
-  const add = (path: string, message: string, sameAs?: string) =>
-    v.push({ path, message, ...(sameAs ? { sameAs } : {}) });
+  const add = (path: string, message: string, more?: { sameAs?: string; need?: FixNeed }) =>
+    v.push({ path, message, ...more });
   const newTopics = new Map(edit.createTopics.map((t) => [t.ref, t]));
   const newEntries = new Map(edit.createEntries.map((e) => [e.ref, e]));
 
@@ -806,18 +867,21 @@ export function editViolations(
       add(
         `createEntries.${i}`,
         `Пункт ${quote(e.title)} ссылается на Тему ${e.topic}, которой нет.`,
+        { need: { lists: ["createTopics"] } },
       );
   for (const [i, u] of edit.updateEntries.entries())
     if (!view.entryByKey.has(u.entry))
       add(
         `updateEntries.${i}`,
         `Обновление ссылается на Пункт ${u.entry}, которого нет в Учебнике.`,
+        { need: NEW_ENTRY },
       );
   for (const [i, a] of edit.upsertAngles.entries())
     if (!isEntry(a.entry))
       add(
         `upsertAngles.${i}`,
         `Ракурс ${quote(a.heading)} ссылается на Пункт ${a.entry}, которого нет.`,
+        { need: NEW_ENTRY },
       );
   for (const [i, r] of edit.removeAngles.entries()) {
     const entry = view.entryByKey.get(r.entry);
@@ -850,27 +914,30 @@ export function editViolations(
       add(
         `links.${i}`,
         `Ссылка «см. также» ${l.entry} → ${l.seeAlso} ведёт к Пункту, которого нет.`,
+        { need: NEW_ENTRY },
       );
     if (l.entry === l.seeAlso) add(`links.${i}`, `Пункт ${l.entry} ссылается сам на себя.`);
   }
   for (const [i, t] of edit.createTopics.entries())
     if (!edit.createEntries.some((e) => e.topic === t.ref))
-      add(`createTopics.${i}`, `В новой Теме ${quote(t.title)} нет ни одного Пункта.`);
+      add(`createTopics.${i}`, `В новой Теме ${quote(t.title)} нет ни одного Пункта.`, {
+        need: { lists: ["createEntries"] },
+      });
 
   // (2) No second Topic or Entry with a known title, or one that has the same stems.
   for (const [i, t] of edit.createTopics.entries()) {
     const same = view.topics.find((x) => x.section === t.section && repeatsTopic(x.title, t.title));
     if (same)
-      add(
-        `createTopics.${i}`,
-        `Тема ${quote(t.title)} уже есть (${same.key}): дополните её.`,
-        same.key,
-      );
+      add(`createTopics.${i}`, `Тема ${quote(t.title)} уже есть (${same.key}): дополните её.`, {
+        sameAs: same.key,
+      });
   }
   for (const [i, e] of edit.createEntries.entries()) {
     const same = [...view.entryById.values()].find((x) => repeatsEntry(x.title, e.title));
     if (same)
-      add(`createEntries.${i}`, `Пункт ${quote(e.title)} уже есть (${same.key}): обновите его.`);
+      add(`createEntries.${i}`, `Пункт ${quote(e.title)} уже есть (${same.key}): обновите его.`, {
+        need: { lists: ["updateEntries", "upsertAngles"], entry: same.key },
+      });
   }
   for (const [i, t] of edit.createTopics.entries()) {
     const first = edit.createTopics
@@ -880,7 +947,7 @@ export function editViolations(
       add(
         `createTopics.${i}`,
         `Тема ${quote(t.title)} повторяет новую Тему ${quote(first.title)}: оставьте одну.`,
-        first.ref,
+        { sameAs: first.ref },
       );
   }
   for (const [i, e] of edit.createEntries.entries()) {
@@ -943,6 +1010,7 @@ export function editViolations(
       add(
         path,
         `Пункт ${quote(title)} длиннее ${checks.maxEntryWords} слов (${count}). Сожмите его или разделите на два Пункта.`,
+        { need: { lists: ["createEntries"] } },
       );
   }
 

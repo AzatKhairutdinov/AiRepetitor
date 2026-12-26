@@ -15,6 +15,12 @@ export const lessonModel = (env: Env): ModelConfig => ({
   openai: true,
 });
 
+/**
+ * The lesson model as the writer of «Конспект» and of an edit of «Учебник»: through the Responses
+ * API, so a fix can change the answer shape and keep the cached first messages (ADR 0047).
+ */
+export const writerModel = (env: Env): ModelConfig => ({ ...lessonModel(env), responses: true });
+
 /** The Tutor's model, from settings. */
 export const tutorModel = (env: Env): ModelConfig => ({
   baseUrl: env.TUTOR_BASE_URL || DEEPINFRA,
