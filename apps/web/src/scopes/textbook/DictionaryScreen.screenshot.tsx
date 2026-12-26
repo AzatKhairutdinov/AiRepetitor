@@ -19,11 +19,11 @@ import { DictionaryScreen } from "./DictionaryScreen.tsx";
  */
 const open = (
   dictionary: Dictionary = DICTIONARY,
-  language: "es" | "sr" = "es",
+  language: "es" | "sr" | "en" = "es",
   window?: DictionaryWordForms,
 ) => {
   let answer: (next: Dictionary) => void = () => undefined;
-  const name = language === "es" ? "Испанский" : "Сербский";
+  const name = { es: "Испанский", sr: "Сербский", en: "Английский" }[language];
   show(<DictionaryScreen />, {
     at: `/profiles/${PROFILE.id}/dictionary`,
     route: "/profiles/:profileId/dictionary",
@@ -432,6 +432,58 @@ const NOTHING_PASSED: DictionaryWordForms = {
   })),
 };
 
+/** An English Dictionary of one verb with a ready table. */
+const ENGLISH_VERBS: Dictionary = {
+  choices: [],
+  topics: [
+    {
+      id: "vt",
+      title: "Город",
+      words: [
+        {
+          id: "v1",
+          word: "go",
+          translation: "идти, ехать",
+          principalParts: [
+            { form: "went", irregular: true },
+            { form: "gone", irregular: true },
+          ],
+          hasForms: true,
+        },
+      ],
+    },
+  ],
+};
+
+/** A card of an English tense with its example; the first ones are of tenses of «Учебник». */
+const englishCard = (
+  name: string,
+  [before, form, after, translation]: [string, string, string, string],
+  passed = false,
+) => ({ name, passed, example: { before, form, after, translation } });
+
+const GO: DictionaryWordForms = {
+  verb: "go",
+  translation: "идти, ехать",
+  groups: [],
+  row: [
+    { form: "go", note: "основа" },
+    { form: "goes", note: "he, she, it" },
+    { form: "went", irregular: true, note: "вчера" },
+    { form: "gone", irregular: true, note: "после have" },
+    { form: "going", note: "прямо сейчас" },
+  ],
+  cards: [
+    englishCard("Present Simple", ["I ", "go", " to work.", "Я хожу на работу."], true),
+    englishCard("Past Simple", ["I ", "went", " home.", "Я пошёл домой."], true),
+    englishCard("Present Continuous", ["I am ", "going", " home.", "Я иду домой."], true),
+    englishCard("Present Perfect", ["She has ", "gone", ".", "Она ушла."]),
+    englishCard("Future Simple", ["I will ", "go", " tomorrow.", "Я пойду завтра."]),
+    { name: "Past Continuous" },
+  ],
+  credits: [CREDIT],
+};
+
 const conjugation = () => button("Спряжение: conducir");
 const legend = () => page.getByText("Красным отмечено то, что не по правилу.");
 const passedButton = () => button("Пройденные");
@@ -497,6 +549,25 @@ it("shows the line about red only while a red form is on the screen", async () =
   await expect.element(legend()).not.toBeInTheDocument();
   await allButton().click();
   await expect.element(legend()).toBeVisible();
+});
+
+it("shows an English verb with one row of forms and an example on each card, with no table", async () => {
+  open(ENGLISH_VERBS, "en", GO);
+  await button("Спряжение: go").click();
+  await expect.element(dialog()).toHaveAccessibleName("go");
+  await expect.element(dialog()).toMatchTextContent("после have");
+  await expect.element(legend()).toBeVisible();
+  await expect.element(title("Present Continuous")).toBeVisible();
+  await expect.element(title("Present Perfect")).not.toBeInTheDocument();
+  await allButton().click();
+  await expect.element(title("Past Continuous")).toBeInTheDocument();
+  const sheet = dialog().element();
+  expect(sheet.querySelector("table")).toBeNull();
+  const red = [...sheet.querySelectorAll("li .text-changed")].map((form) => form.textContent);
+  expect(red).toEqual(["went", "gone"]);
+  const marked = [...sheet.querySelectorAll("mark")].map((mark) => mark.textContent);
+  expect(marked).toEqual(["go", "went", "going", "gone", "go"]);
+  await matchScreen("dictionary-verb-english", dialog());
 });
 
 it("takes the whole screen of a phone for the window «Спряжение»", async () => {

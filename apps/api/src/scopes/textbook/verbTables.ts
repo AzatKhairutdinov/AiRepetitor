@@ -1,9 +1,9 @@
-// The tables of the Spanish verbs of «Словарь» (ADR 0046, 0047). A job (orchestration/workflow.ts)
+// The tables of the Spanish and English verbs of «Словарь» (ADR 0046, 0047, 0051). A job (orchestration/workflow.ts)
 // builds them from the stored forms of the sources, one record for a verb and a meaning, shared by
 // all Learners. It asks the Tutor only to pick one of two sets of forms by the meaning. A table is
 // ready only when each form that exists is there; else the Team sees the verb, and the job tries it
 // again after each start of the app and once a day.
-import { type VerbGroup, verbBuiltKey, verbGroup, verbGroupKey } from "@airepetitor/formats/verbs";
+import { verbBuiltKey, verbGroup, verbGroupKey } from "@airepetitor/formats/verbs";
 import type { WorkflowStep } from "cloudflare:workers";
 import { and, asc, eq, exists, lt, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
@@ -25,13 +25,16 @@ import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import { titleKey } from "./dictionary.ts";
 import { listed } from "./readyTables.ts";
-import { type VerbSet, spanishSets } from "./spanishTable.ts";
+import {
+  VERB_LANGUAGES,
+  VERB_LANGUAGE_CODES,
+  type VerbLanguageCode,
+  type VerbSet,
+} from "./verbLanguages.ts";
 
-/** The one language with prepared sources. A language with none gets no table. */
-const LANGUAGE = "es";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** A Spanish verb of a «Словарь», with the meaning it has there. */
+/** A verb of a «Словарь», with the meaning it has there. */
 interface Use {
   verb: string;
   word: string;
@@ -50,8 +53,12 @@ interface Found {
   missing?: string;
 }
 
-/** The Spanish verbs of all «Словарь», or those of `verbs`. */
-export const verbUses = (env: Env, verbs?: readonly string[]): Promise<Use[]> =>
+/** The verbs of one language of all «Словарь», or those of `verbs`. */
+export const verbUses = (
+  env: Env,
+  language: VerbLanguageCode,
+  verbs?: readonly string[],
+): Promise<Use[]> =>
   drizzle(env.DB)
     .select({
       verb: dictionaryWord.wordKey,
@@ -66,7 +73,7 @@ export const verbUses = (env: Env, verbs?: readonly string[]): Promise<Use[]> =>
     .innerJoin(dictionaryWordSource, eq(dictionaryWordSource.wordId, dictionaryWord.id))
     .where(
       and(
-        eq(profile.language, LANGUAGE),
+        eq(profile.language, language),
         eq(dictionaryWord.partOfSpeech, "verb"),
         verbs && sql`${dictionaryWord.wordKey} in ${listed(verbs)}`,
       ),
@@ -75,16 +82,20 @@ export const verbUses = (env: Env, verbs?: readonly string[]): Promise<Use[]> =>
     .orderBy(asc(dictionaryWord.wordKey));
 
 /** When the files of the forms were written; 0 when there are none. */
-const filesBuiltAt = async (env: Env) =>
-  Number((await objectStoreFor(env).readText(verbBuiltKey(LANGUAGE))) ?? 0);
+const filesBuiltAt = async (env: Env, language: VerbLanguageCode) =>
+  Number((await objectStoreFor(env).readText(verbBuiltKey(language))) ?? 0);
 
 /**
  * The verbs to build now, each with its uses that have no ready table of the current files. A verb
  * is due when one of them has no record, has a ready table of older files, or was last tried before
  * the last start of the app or a day ago.
  */
-async function dueVerbs(env: Env, verbs?: readonly string[]): Promise<Map<string, Use[]>> {
-  const uses = await verbUses(env, verbs);
+async function dueVerbs(
+  env: Env,
+  language: VerbLanguageCode,
+  verbs?: readonly string[],
+): Promise<Map<string, Use[]>> {
+  const uses = await verbUses(env, language, verbs);
   if (uses.length === 0) return new Map();
   const records = await drizzle(env.DB)
     .select({
@@ -95,10 +106,10 @@ async function dueVerbs(env: Env, verbs?: readonly string[]): Promise<Map<string
     })
     .from(verbForm)
     .where(
-      and(eq(verbForm.language, LANGUAGE), verbs && sql`${verbForm.verb} in ${listed(verbs)}`),
+      and(eq(verbForm.language, language), verbs && sql`${verbForm.verb} in ${listed(verbs)}`),
     );
   const known = new Map(records.map((r) => [JSON.stringify([r.verb, r.meaning]), r]));
-  const builtAt = await filesBuiltAt(env);
+  const builtAt = await filesBuiltAt(env, language);
   // APP_STARTED_AT is in seconds.
   const retryBefore = Math.max(Date.now() - DAY_MS, Number(env.APP_STARTED_AT ?? 0) * 1000);
   const open = new Map<string, Use[]>();
@@ -115,13 +126,22 @@ async function dueVerbs(env: Env, verbs?: readonly string[]): Promise<Map<string
   return new Map([...open].filter(([verb]) => due.has(verb)));
 }
 
-export const hasVerbsWithoutTable = async (env: Env) => (await dueVerbs(env)).size > 0;
+export async function hasVerbsWithoutTable(env: Env): Promise<boolean> {
+  for (const language of VERB_LANGUAGE_CODES)
+    if ((await dueVerbs(env, language)).size > 0) return true;
+  return false;
+}
 
 /** The Tutor's answer: the number of the set that fits the meaning, none when it cannot pick. */
 const picked = structured("VerbMeaning", z.object({ entry: z.number().int().optional() }));
 
 /** The set of forms that fits the meaning of the word. The Tutor only picks: it writes no form. */
-async function pickSet(env: Env, use: Use, sets: VerbSet[]): Promise<VerbSet | undefined> {
+async function pickSet(
+  env: Env,
+  language: VerbLanguageCode,
+  use: Use,
+  sets: VerbSet[],
+): Promise<VerbSet | undefined> {
   // The embedded Playbook: the Editions of old Materials have no such instruction.
   const instruction = embeddedPlaybook().file("content/tutor/verb-meaning.md");
   const word = [
@@ -139,7 +159,7 @@ async function pickSet(env: Env, use: Use, sets: VerbSet[]): Promise<VerbSet | u
       "verbMeaning",
       picked,
       "набора форм",
-      fill(instruction, languageName(LANGUAGE)),
+      fill(instruction, languageName(language)),
       [word, ...choices].join("\n\n"),
     );
     return answer.entry === undefined ? undefined : sets[answer.entry - 1];
@@ -157,23 +177,32 @@ const foundSet = (meaning: string, set: VerbSet): Found => ({
 });
 
 /** One record for a verb with one set of forms, one for each meaning for a verb with more. */
-async function findTables(env: Env, uses: readonly Use[], sets: VerbSet[]): Promise<Found[]> {
+async function findTables(
+  env: Env,
+  language: VerbLanguageCode,
+  uses: readonly Use[],
+  sets: VerbSet[],
+): Promise<Found[]> {
   if (sets.length === 0) return [{ meaning: "", missing: VERB_NOT_IN_SOURCES }];
   if (sets.length === 1) return [foundSet("", sets[0]!)];
   const meanings = new Map(uses.map((use) => [titleKey(use.translation), use]));
   const found: Found[] = [];
   for (const [meaning, use] of meanings) {
-    const set = await pickSet(env, use, sets);
+    const set = await pickSet(env, language, use, sets);
     found.push(set ? foundSet(meaning, set) : { meaning, missing: VERB_SET_NOT_PICKED });
   }
   return found;
 }
 
 /** The stored forms of a group of verbs; null when their file is not there or cannot be read. */
-async function readGroup(env: Env, group: number): Promise<VerbGroup | null> {
+async function readGroup(
+  env: Env,
+  language: VerbLanguageCode,
+  group: number,
+): Promise<object | null> {
   try {
-    const text = await objectStoreFor(env).readText(verbGroupKey(LANGUAGE, group));
-    return text === null ? null : (JSON.parse(text) as VerbGroup);
+    const text = await objectStoreFor(env).readText(verbGroupKey(language, group));
+    return text === null ? null : (JSON.parse(text) as object);
   } catch (error) {
     console.error("Could not read the forms of verbs", group, error);
     return null;
@@ -181,15 +210,20 @@ async function readGroup(env: Env, group: number): Promise<VerbGroup | null> {
 }
 
 /** Builds and saves the tables of the verbs of one group file. */
-async function writeGroup(env: Env, group: number, verbs: readonly string[]): Promise<void> {
-  const forms = await readGroup(env, group);
-  const builtAt = new Date(await filesBuiltAt(env));
+async function writeGroup(
+  env: Env,
+  language: VerbLanguageCode,
+  group: number,
+  verbs: readonly string[],
+): Promise<void> {
+  const forms = await readGroup(env, language, group);
+  const builtAt = new Date(await filesBuiltAt(env, language));
   const d = drizzle(env.DB);
-  for (const [verb, uses] of await dueVerbs(env, verbs)) {
+  for (const [verb, uses] of await dueVerbs(env, language, verbs)) {
     const found = forms
-      ? await findTables(env, uses, spanishSets(verb, forms))
+      ? await findTables(env, language, uses, VERB_LANGUAGES[language].sets(verb, forms))
       : [{ meaning: "", missing: VERB_SOURCES_NOT_LOADED }];
-    const ofVerb = and(eq(verbForm.language, LANGUAGE), eq(verbForm.verb, verb));
+    const ofVerb = and(eq(verbForm.language, language), eq(verbForm.verb, verb));
     // The records that are not ready go, and with new files so do the old ready ones. A record that
     // is written again stays, with its examples. A file that cannot be read takes no ready table
     // away.
@@ -212,7 +246,7 @@ async function writeGroup(env: Env, group: number, verbs: readonly string[]): Pr
         };
         const insert = d
           .insert(verbForm)
-          .values({ id: crypto.randomUUID(), language: LANGUAGE, verb, meaning, ...values });
+          .values({ id: crypto.randomUUID(), language, verb, meaning, ...values });
         return forms
           ? insert.onConflictDoUpdate({
               target: [verbForm.language, verbForm.verb, verbForm.meaning],
@@ -225,26 +259,34 @@ async function writeGroup(env: Env, group: number, verbs: readonly string[]): Pr
 }
 
 /**
- * Builds the tables of every verb that is due, one durable step for each group file, so a step reads
- * one small file. A step is never retried and does not throw: a later run takes its verbs again.
+ * Builds the tables of every verb that is due, one durable step for each group file of a language, so
+ * a step reads one small file. A step is never retried and does not throw: a later run takes its verbs again.
  */
 export async function writeVerbTables(env: Env, step: Pick<WorkflowStep, "do">): Promise<void> {
   const groups = await step.do("verbs with no table", async () => {
-    const byGroup = new Map<number, string[]>();
-    for (const verb of (await dueVerbs(env)).keys()) {
-      const group = verbGroup(verb);
-      byGroup.set(group, [...(byGroup.get(group) ?? []), verb]);
-    }
-    return [...byGroup];
-  });
-  for (const [group, verbs] of groups)
-    await step.do(`verb tables ${group}`, { retries: { limit: 0, delay: 0 } }, async () => {
-      try {
-        await writeGroup(env, group, verbs);
-      } catch (error) {
-        console.error("Could not build the tables of verbs", verbs, error);
+    const found: { language: VerbLanguageCode; group: number; verbs: string[] }[] = [];
+    for (const language of VERB_LANGUAGE_CODES) {
+      const byGroup = new Map<number, string[]>();
+      for (const verb of (await dueVerbs(env, language)).keys()) {
+        const group = verbGroup(VERB_LANGUAGES[language].sourceWord(verb));
+        byGroup.set(group, [...(byGroup.get(group) ?? []), verb]);
       }
-    });
+      found.push(...[...byGroup].map(([group, verbs]) => ({ language, group, verbs })));
+    }
+    return found;
+  });
+  for (const { language, group, verbs } of groups)
+    await step.do(
+      `verb tables ${language} ${group}`,
+      { retries: { limit: 0, delay: 0 } },
+      async () => {
+        try {
+          await writeGroup(env, language, group, verbs);
+        } catch (error) {
+          console.error("Could not build the tables of verbs", verbs, error);
+        }
+      },
+    );
 }
 
 /** The verbs of «Словарь» with no full table, for the Team. */

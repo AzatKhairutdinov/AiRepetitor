@@ -43,6 +43,23 @@ export interface SourceEntry {
 /** The content of one group file: the sets of forms of each verb of the group. */
 export type VerbGroup = Record<string, SourceEntry[]>;
 
+/** The forms of an English verb besides the base form, which is the verb itself (ADR 0046, 0051). */
+export const ENGLISH_FORMS = ["third", "past", "participle", "ing"] as const;
+
+export type EnglishForm = (typeof ENGLISH_FORMS)[number];
+
+/** One set of forms of an English verb. */
+export interface EnglishEntry {
+  /** The meanings of the entry, in the words of Wiktionary. Only a verb with two sets has them. */
+  meanings: string[];
+  source: "wiktionary" | "agid" | "wiktionary+agid";
+  /** One cell for each form; only the past of «be» has two, «was» and «were». */
+  forms: Record<EnglishForm, Cell[]>;
+}
+
+/** The content of one group file of English. */
+export type EnglishGroup = Record<string, EnglishEntry[]>;
+
 export const emptyCells = (): VerbCells =>
   Object.fromEntries(
     VERB_ROW_NAMES.map((row) => [row, Array<Cell>(VERB_ROWS[row]).fill(null)]),
@@ -74,7 +91,10 @@ export const verbBuiltKey = (language: string) => `${folder(language)}/built.txt
 /** The credits and licences of the data, next to it. */
 export const verbLicenceKey = (language: string) => `${folder(language)}/LICENSE.txt`;
 
-/** The credit of each source of the forms, in the words its licence asks for (ADR 0046). */
+/**
+ * The credit of each source of the forms, in the words its licence asks for (ADR 0046). AGID asks
+ * for no line on the screen: its notice is in the file of the licences only.
+ */
 export const VERB_CREDITS = {
   wiktionary:
     "Verb forms: Wiktionary contributors, https://en.wiktionary.org/, through kaikki.org. Licence CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/. We changed the data. No warranty.",

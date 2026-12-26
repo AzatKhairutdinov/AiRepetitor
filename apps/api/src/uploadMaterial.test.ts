@@ -7,6 +7,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { setImmediate } from "node:timers";
 import { MATERIAL_PROCESSING_VERSION } from "@airepetitor/flows";
 import {
+  type EnglishEntry,
   type SourceEntry,
   VERB_CREDITS,
   VERB_ROWS,
@@ -6533,7 +6534,7 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
       expect(await hasRulesWithoutTenses(env)).toBe(true);
     });
 
-    it("counts the rules of its own Profile only, and asks about Spanish rules only", async () => {
+    it("counts the rules of its own Profile only, and asks about no language with no tables", async () => {
       const { learner, profileId, wordId } = await taught();
       models.queued.ruleTenses = [tensesOf(["Pretérito indefinido"])];
       await record();
@@ -6678,6 +6679,182 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
           Presente: { ...present, form: "guia-present-0" },
         });
       });
+    });
+  });
+
+  describe("an English verb", () => {
+    /** A set of forms of an English verb: «he/she/it», past, past participle and «-ing». */
+    const englishEntry = (forms: string, meanings: string[] = []): EnglishEntry => {
+      const [third, past, participle, ing] = forms.split(" ").map((form) => [form]);
+      return {
+        meanings,
+        source: "wiktionary",
+        forms: { third: third!, past: past!, participle: participle!, ing: ing! },
+      };
+    };
+    const ENGLISH_FILES = {
+      lie: [
+        englishEntry("lies lay lain lying", ["to recline"]),
+        englishEntry("lies lied lied lying", ["to tell untruths"]),
+      ],
+      swim: [englishEntry("swims swam swum swimming")],
+      walk: [englishEntry("walks walked walked walking")],
+    };
+
+    beforeEach(async () => {
+      for (const [name, entries] of Object.entries(ENGLISH_FILES))
+        await bindings.FILES.put(
+          verbGroupKey("en", verbGroup(name)),
+          JSON.stringify({ [name]: entries }),
+        );
+      await bindings.FILES.put(verbBuiltKey("en"), "1");
+    });
+
+    /** A new English Profile whose lesson gave these words. */
+    async function englishWith(learner: Learner, ...words: object[]) {
+      const profileId = await profileOf(learner, "en");
+      models.queued.digest = [lessonWords(...words)];
+      await upload(learner, profileId, ["one.txt"]);
+      await work();
+      models.reset();
+      return profileId;
+    }
+
+    const windowOf = async (learner: Learner, profileId: string, word: string) =>
+      learner.json<DictionaryWordForms>(
+        formsPath(profileId, (await wordsOf(learner, profileId)).get(word)!.id),
+      );
+
+    it("has the set of forms of «lie» that fits its meaning", async () => {
+      await englishWith(await reusedLearner(), verb("lie", "лежать"), verb("blimp", "блимпить"));
+      models.queued.verbMeaning = [JSON.stringify({ entry: 1 })];
+
+      await build();
+
+      expect(await states()).toEqual([
+        ["blimp", "", "missing", "глагола нет в источниках"],
+        ["lie", "лежать", "ready", null],
+      ]);
+      expect(models.requests[0]!.system).toContain("Ученик изучает язык: Английский.");
+      expect(models.requests[0]!.user).toContain("Набор 2: to tell untruths");
+      const forms = JSON.parse((await tables())[1]!.forms!) as Record<string, string[]>;
+      expect(forms).toMatchObject({ past: ["lay"], participle: ["lain"] });
+    });
+
+    it("shows no «Спряжение» while no set of forms is picked for the meaning", async () => {
+      const learner = await reusedLearner();
+      const profileId = await englishWith(learner, verb("lie", "врать"));
+
+      await build();
+
+      expect((await wordsOf(learner, profileId)).get("lie")).not.toHaveProperty("hasForms");
+    });
+
+    it("shows its past forms in «Словарь» and one row of forms in its window", async () => {
+      const learner = await reusedLearner();
+      const profileId = await englishWith(learner, verb("swim", "плавать"), verb("walk", "гулять"));
+      // A form that was saved before the tables.
+      await plainDb.prepare("UPDATE dictionary_word SET form = word_key || 'x'").run();
+
+      await build();
+
+      const words = await wordsOf(learner, profileId);
+      expect(words.get("swim")).toMatchObject({
+        principalParts: [
+          { form: "swam", irregular: true },
+          { form: "swum", irregular: true },
+        ],
+        hasForms: true,
+      });
+      expect(words.get("walk")).toMatchObject({ hasForms: true });
+      expect(words.get("walk")).not.toHaveProperty("principalParts");
+      for (const word of words.values()) expect(word).not.toHaveProperty("form");
+      const window = await windowOf(learner, profileId, "swim");
+      expect(window).toEqual({
+        verb: "swim",
+        translation: "плавать",
+        groups: [],
+        row: [
+          { form: "swim", note: "основа" },
+          { form: "swims", note: "he, she, it" },
+          { form: "swam", irregular: true, note: "вчера" },
+          { form: "swum", irregular: true, note: "после have" },
+          { form: "swimming", irregular: true, note: "прямо сейчас" },
+        ],
+        cards: [
+          { name: "Present Simple" },
+          { name: "Past Simple" },
+          { name: "Present Continuous" },
+          { name: "Present Perfect" },
+          { name: "Future Simple" },
+          { name: "Past Continuous" },
+        ],
+        credits: [VERB_CREDITS.wiktionary],
+      });
+    });
+
+    it("shows a checked example on each card, passed or not, with the verb marked", async () => {
+      const learner = await reusedLearner();
+      const profileId = await englishWith(learner, verb("swim", "плавать"));
+      await build();
+      models.reset();
+      const sentences = [
+        "I swim daily.",
+        "I swam yesterday.",
+        "I am swimming now.",
+        "She has swum.",
+        "I will swim tomorrow.",
+        "I was swimming.",
+      ];
+      const translation = "Я плаваю.";
+      models.queued.verbExamples = [
+        JSON.stringify({
+          examples: sentences.map((sentence, i) => ({ number: i + 1, sentence, translation })),
+        }),
+      ];
+
+      await writeVerbExamples(env, jobStep);
+
+      const [tutor, methodologist] = models.requests;
+      expect(tutor!.system).toContain("Ученик изучает язык: Английский.");
+      expect(tutor!.user).toContain("Время: Present Perfect\nФормы: have swum, has swum");
+      expect(methodologist!.user).toContain("Предложение: She has swum.\nФорма: has swum");
+      const { cards } = await windowOf(learner, profileId, "swim");
+      expect(cards!.map((card) => card.example?.form)).toEqual([
+        "swim",
+        "swam",
+        "swimming",
+        "swum",
+        "swim",
+        "swimming",
+      ]);
+      expect(cards![3]!.example).toEqual({
+        before: "She has ",
+        form: "swum",
+        after: ".",
+        translation,
+      });
+      expect(await hasCardsWithoutExample(env)).toBe(false);
+    });
+
+    it("marks the cards of the tenses that «Учебник» teaches", async () => {
+      // Rules that other tests left would be work too.
+      await plainDb.prepare("UPDATE textbook_entry SET tenses = '[]'").run();
+      const learner = await reusedLearner();
+      models.queued.textbookEdit = [firstEdit];
+      const profileId = await englishWith(learner, verb("swim", "плавать"));
+      await build();
+      models.reset();
+      models.queued.ruleTenses = [tensesOf(["Past Simple"])];
+
+      await writeRuleTenses(env, jobStep);
+
+      expect(models.requests[0]!.system).toContain("Ученик изучает язык: Английский.");
+      expect(models.requests[0]!.user).toContain("Времена: Present Simple, Past Simple, ");
+      const { cards } = await windowOf(learner, profileId, "swim");
+      expect(cards!.filter((card) => card.passed).map((card) => card.name)).toEqual([
+        "Past Simple",
+      ]);
     });
   });
 

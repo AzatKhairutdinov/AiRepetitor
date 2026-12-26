@@ -346,7 +346,11 @@ export const ProfilesGetDictionaryResponse = zod.object({
   "known": zod.boolean().optional().describe('True for a word with the mark «Знаю»: «Тренажёр» does not ask it.'),
   "form": zod.string().optional().describe('TargetText: text in the target language'),
   "regularForm": zod.boolean().optional().describe('True for a form of a ready table that follows the rule, as «me levanto»: it is not red.'),
-  "hasForms": zod.boolean().optional().describe('True for a verb with a ready table of its forms: the word has the button «Спряжение».')
+  "hasForms": zod.boolean().optional().describe('True for a verb with a ready table of its forms: the word has the button «Спряжение».'),
+  "principalParts": zod.array(zod.object({
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
+}).describe('A form of a verb as the window shows it.')).optional().describe('The past and the past participle of an English verb with a ready table, when one of them does\nnot follow the rule: «went», «gone». They are as its window has them.')
 }))
 })),
   "choices": zod.array(zod.object({
@@ -395,7 +399,23 @@ export const ProfilesGetDictionaryWordFormsResponse = zod.object({
   "translation": zod.string().describe('The sentence in Russian.')
 }).describe('A checked sentence with a form of a tense, cut around the form so that the window marks it.').optional().describe('Only on a passed tense that has a checked example.')
 }).describe('One card of the window: a tense and its forms.'))
-})),
+})).describe('The tables by person of a Spanish verb; none for an English one.'),
+  "row": zod.array(zod.object({
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
+}).describe('A form of a verb as the window shows it.').and(zod.object({
+  "note": zod.string().describe('When to use the form, in a few Russian words: «вчера», «после have».')
+})).describe('A form of the row of forms of an English verb.')).optional().describe('The row of forms of an English verb, which has no table by person.'),
+  "cards": zod.array(zod.object({
+  "name": zod.string().describe('TargetText: text in the target language'),
+  "passed": zod.boolean().optional().describe('True when a rule of the Profile\'s «Учебник» teaches the tense: «Пройденные» shows it.'),
+  "example": zod.object({
+  "before": zod.string().describe('TargetText: text in the target language'),
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "after": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string().describe('The sentence in Russian.')
+}).describe('A checked sentence with a form of a tense, cut around the form so that the window marks it.').optional().describe('A card with no checked example has none.')
+}).describe('The card of a tense of a verb with a row of forms: its name and its example, no forms.')).optional().describe('The cards of an English verb.'),
   "credits": zod.array(zod.string()).describe('The credit of each source of the table, in the words of its licence.')
 })
 
