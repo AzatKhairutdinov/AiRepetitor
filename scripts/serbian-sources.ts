@@ -101,7 +101,7 @@ const WORD = /^[a-zčćžšđ]+$/;
 const MEANINGS_MOST = 8;
 
 /** A word with no mark of stress or length: «ráditi» is «raditi», and «ć» stays. */
-export const unaccented = (text: string) =>
+const unaccented = (text: string) =>
   text
     .normalize("NFD")
     .replace(/([aeiouAEIOUr])[̀́̄̏̑]+/g, "$1")
