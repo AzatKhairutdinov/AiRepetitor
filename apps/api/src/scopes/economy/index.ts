@@ -8,8 +8,11 @@ export {
   reserveSessionCall,
   sessionMoneyLeft,
   sessionPays,
+  sessionPaysRecording,
+  sessionRoomBeforeReview,
   settleAudioCall,
   settleSessionCall,
   tokensWithin,
+  voiceTasksOf,
 } from "./costs.ts";
 export { costMicroUsd, pictureCostMicroUsd, usageCostMicroUsd } from "./prices.ts";

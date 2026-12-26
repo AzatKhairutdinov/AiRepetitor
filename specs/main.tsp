@@ -371,9 +371,18 @@ model ReplyTask {
 
   // The question in the learned language.
   question: TargetText;
+
+  /**
+   * The reply is for typing only: voice is off, or the session gives no more. Without it the Learner
+   * can also say the reply.
+   */
+  noRecording?: boolean;
 }
 
-/** «Переведите вслух»: a Russian phrase that the Learner says in the learned language. */
+/**
+ * «Переведите вслух»: a Russian phrase that the Learner says in the learned language. The session
+ * gives a new one only with a recording it can pay for.
+ */
 model SpeakTask {
   ...OneWordTask;
   kind: "speak";
@@ -384,6 +393,12 @@ model SpeakTask {
    * with the verdict only.
    */
   text: string;
+
+  /**
+   * Voice went off after a failed recognition of this task: the Learner types the translation. Else
+   * the Learner says it.
+   */
+  noRecording?: boolean;
 }
 
 union WorkoutTask {
@@ -416,8 +431,9 @@ model NextTaskRequest {
 
   /**
    * The Learner cannot speak now, or the browser cannot record: the session gives no more
-   * «Переведите вслух». Such a task with no answer makes way for a word task and counts for nothing.
-   * A reply with no answer stays, and the Learner writes it.
+   * «Переведите вслух». Such a task with no answer makes way for a word task and counts for nothing,
+   * unless its recognition failed and the Learner can type it. A reply with no answer stays, and the
+   * Learner writes it.
    */
   noVoice?: boolean;
 }
@@ -425,6 +441,12 @@ model NextTaskRequest {
 model NextTask {
   /** The task to do now; absent when the session has ended. */
   task?: WorkoutTask;
+
+  /**
+   * Why the session uses no more voice from this task on: recognition failed twice in a row, or the
+   * voice money is spent. It comes with one task only.
+   */
+  voiceOff?: string;
 }
 
 /** The answer to one task: the field that fits its kind. */
@@ -447,7 +469,7 @@ model AnswerRequest {
   /**
    * What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of
    * «Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение», the reply
-   * of «Ответьте собеседнику».
+   * of «Ответьте собеседнику», the translation of «Переведите вслух» after a failed recognition.
    */
   @maxLength(1000)
   text?: string;
@@ -478,9 +500,18 @@ model Heard {
   /** Serbian is in Latin script. Empty when the app heard nothing: then nothing counts. */
   text: string;
 
+  /** The session can pay one more recording of this task: «Сказать ещё раз». */
+  again?: boolean;
+
   /**
-   * Why the session uses no more voice: the speech recognition failed, or the session has no money
-   * left for it. Nothing counts.
+   * The recognition failed once: the same recording can be sent again, and the Learner can type the
+   * answer. Nothing counts.
+   */
+  retry?: string;
+
+  /**
+   * The recognition failed twice in a row: the session uses no more voice, and the Learner types the
+   * answer. Nothing counts.
    */
   voiceOff?: string;
 }
@@ -671,7 +702,8 @@ interface Trainer {
 
   /**
    * Turns a recording of the current task, «Переведите вслух» or «Ответьте собеседнику», into text,
-   * and keeps the text with the task for its check. The recording is not stored.
+   * and keeps the text with the task for its check. The recording is not stored. The session takes it
+   * only for a task that offers a recording, and never refuses it for money.
    */
   @route("/workouts/{workoutId}/heard")
   @post

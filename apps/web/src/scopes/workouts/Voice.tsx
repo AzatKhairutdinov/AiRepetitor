@@ -1,6 +1,6 @@
 // The voice of a task, for «Переведите вслух» and «Ответьте собеседнику»: the Learner records, reads
-// what the app heard, and records again at no cost to the word. Without voice the session goes on in
-// text.
+// what the app heard, and records again at no cost to the word. A recording that the app could not
+// recognise goes again as it is. Without voice the session goes on in text.
 import { Banner } from "@/components/kit/banner.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
@@ -13,6 +13,7 @@ const LONGEST_SECONDS = 30;
 const BITS_PER_SECOND = 64_000;
 
 const NOTHING_HEARD = "Ничего не слышно. Скажите ещё раз.";
+const NOTHING_HEARD_LAST = "Ничего не слышно. Напишите ответ.";
 const NOT_RECORDED = "Не удалось записать голос. Скажите ещё раз.";
 /** Why voice goes off when the device gives no microphone. */
 const NO_MICROPHONE = {
@@ -29,6 +30,12 @@ export interface Speaking {
   off?: string;
   /** Why the app did not take the last recording. */
   trouble?: string;
+  /** Why recognition of the last recording failed: the same one can go again. */
+  failed?: string;
+  /** The session cannot pay one more recording of this task. */
+  last?: boolean;
+  /** Recognition failed on this task, or it heard nothing and takes no more: the answer can be typed. */
+  typing?: boolean;
   /** Voice is off: the Learner or the device cannot use it, or the session gives no more. */
   quiet: boolean;
   /** A recording is on its way. */
@@ -38,6 +45,8 @@ export interface Speaking {
   /** A new recording starts: what came of the one before goes. */
   onStart: () => void;
   onRecorded: (recording: File) => void;
+  /** «Попробовать ещё раз»: the last recording goes again. */
+  onRetry: () => void;
   /** The device gives no microphone. */
   onNoMicrophone: (reason: string) => void;
   /** «Сейчас не могу говорить». */
@@ -55,11 +64,12 @@ export function Heard({ text }: { text: string }) {
 }
 
 /**
- * The heard text, what came of the recording and the button that records. A running recording is
- * dropped when this part leaves the screen.
+ * The heard text, what came of the recording and the button that records, or that sends a failed
+ * recording again. A running recording is dropped when this part leaves the screen.
  */
 export function Voice({ speaking }: { speaking: Speaking }) {
-  const { heard, off, trouble, sending, leaving, onStart, onRecorded, onNoMicrophone } = speaking;
+  const { heard, off, trouble, failed, last, sending, leaving } = speaking;
+  const { onStart, onRecorded, onRetry, onNoMicrophone } = speaking;
   const voice = useVoiceRecorder(onRecorded, {
     maxSeconds: LONGEST_SECONDS,
     bitsPerSecond: BITS_PER_SECOND,
@@ -69,11 +79,13 @@ export function Voice({ speaking }: { speaking: Speaking }) {
   });
   const recording = voice.state.kind === "recording";
   const notRecorded = voice.state.kind === "failed" && voice.state.problem === "failed";
+  const nothing = last ? NOTHING_HEARD_LAST : NOTHING_HEARD;
   const message =
     recording || sending
       ? undefined
       : (off ??
-        (notRecorded ? NOT_RECORDED : (trouble ?? (heard === "" ? NOTHING_HEARD : undefined))));
+        failed ??
+        (notRecorded ? NOT_RECORDED : (trouble ?? (heard === "" ? nothing : undefined))));
 
   return (
     <>
@@ -83,7 +95,7 @@ export function Voice({ speaking }: { speaking: Speaking }) {
           {message}
         </Banner>
       )}
-      {off === undefined && (
+      {off === undefined && (recording || sending || failed || !last) && (
         <div className="flex flex-col items-center gap-2">
           {recording ? (
             <>
@@ -98,6 +110,10 @@ export function Voice({ speaking }: { speaking: Speaking }) {
             <Text variant="muted" role="status">
               Слушаем запись…
             </Text>
+          ) : failed ? (
+            <Button type="button" size="xl" disabled={leaving} onClick={onRetry}>
+              Попробовать ещё раз
+            </Button>
           ) : (
             <Button
               type="button"
