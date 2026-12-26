@@ -89,12 +89,8 @@ export function regularTable(verb: string): VerbTable | undefined {
 }
 
 /** Whether a form does not follow the rule. False for a verb with no regular model. */
-export const isIrregular = (
-  regular: VerbTable | undefined,
-  row: TableRow,
-  i: number,
-  form: Cell,
-) => regular !== undefined && regular[row][i] !== form;
+export const isIrregular = (regular: VerbTable | undefined, row: TableRow, i: number, form: Cell) =>
+  regular !== undefined && regular[row][i] !== form;
 
 /**
  * The «я» form that «Словарь» shows for a verb with this table, as its window has it: «yo conduzco»,
