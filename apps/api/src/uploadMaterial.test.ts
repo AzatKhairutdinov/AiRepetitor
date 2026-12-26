@@ -6467,12 +6467,12 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
         },
       },
     ];
-    const present = ["pišem", "pišeš", "piše", "pišemo", "pišete", "pišu"];
+    const present = ["vežem", "vežeš", "veže", "vežemo", "vežete", "vežu"];
     const verbs = {
-      pisati: serbian("pisa", "napisati", present),
-      gledati: serbian("gleda", "pogledati", [
-        ...["gledam", "gledaš", "gleda"],
-        ...["gledamo", "gledate", "gledaju"],
+      vezati: serbian("veza", "svezati", present),
+      kuvati: serbian("kuva", "skuvati", [
+        ...["kuvam", "kuvaš", "kuva"],
+        ...["kuvamo", "kuvate", "kuvaju"],
       ]),
     };
     for (const [name, sets] of Object.entries(verbs))
@@ -6483,7 +6483,7 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
     await bindings.FILES.put(verbBuiltKey("sr"), "1");
     const learner = await reusedLearner();
     const profileId = await profileOf(learner, "sr");
-    models.queued.digest = [lessonWords(verb("pisati", "писать"), verb("gledati", "смотреть"))];
+    models.queued.digest = [lessonWords(verb("vezati", "вязать"), verb("kuvati", "готовить"))];
     await upload(learner, profileId, ["one.txt"]);
     await work();
     models.reset();
@@ -6491,18 +6491,18 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
     await build();
 
     expect(await states()).toEqual([
-      ["gledati", "", "ready", null],
-      ["pisati", "", "ready", null],
+      ["kuvati", "", "ready", null],
+      ["vezati", "", "ready", null],
     ]);
     const words = await wordsOf(learner, profileId);
-    expect(words.get("pisati")).toMatchObject({ form: "ja pišem", hasForms: true });
-    expect(words.get("gledati")).toMatchObject({ hasForms: true });
-    expect(words.get("gledati")).not.toHaveProperty("form");
+    expect(words.get("vezati")).toMatchObject({ form: "ja vežem", hasForms: true });
+    expect(words.get("kuvati")).toMatchObject({ hasForms: true });
+    expect(words.get("kuvati")).not.toHaveProperty("form");
 
     const window = await learner.json<DictionaryWordForms>(
-      formsPath(profileId, words.get("pisati")!.id),
+      formsPath(profileId, words.get("vezati")!.id),
     );
-    expect(window).toMatchObject({ verb: "pisati", pair: "napisati" });
+    expect(window).toMatchObject({ verb: "vezati", pair: "svezati" });
     const tenses = window.groups.flatMap((g) => g.tenses);
     expect(tenses.map((t) => t.name)).toEqual([
       "Prezent",
@@ -6511,8 +6511,8 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
       "Potencijal",
       "Imperativ",
     ]);
-    expect(tenses[0]!.forms[0]).toEqual({ person: "ja", form: "pišem", irregular: true });
-    expect(tenses[1]!.forms[0]).toEqual({ person: "ja", form: "pisao/pisala sam" });
+    expect(tenses[0]!.forms[0]).toEqual({ person: "ja", form: "vežem", irregular: true });
+    expect(tenses[1]!.forms[0]).toEqual({ person: "ja", form: "vezao/vezala sam" });
   });
 
   it("refuses the forms of a word of another Learner", async () => {

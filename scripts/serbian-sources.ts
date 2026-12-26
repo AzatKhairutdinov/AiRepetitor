@@ -113,7 +113,7 @@ function pairOf(line: SerbianLine): string | undefined {
   const aspect = args["2"] ?? "";
   const both = aspect.includes("impf") === /(?<!im)pf/.test(aspect);
   const other = both ? ["impf", "pf"] : aspect.includes("impf") ? ["pf"] : ["impf"];
-  const tags = other.map((name) => (name === "pf" ? "perfective" : "imperfective"));
+  const tags: string[] = other.map((name) => (name === "pf" ? "perfective" : "imperfective"));
   const linked = [line, ...(line.senses ?? [])].flatMap((part) => [
     ...(part.related ?? []),
     ...(part.synonyms ?? []),
