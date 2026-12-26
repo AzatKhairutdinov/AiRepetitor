@@ -166,11 +166,11 @@ export type StandardsPrompt =
         | "chat.md"
         | "digest.md"
         | "textbook.md"
-        | "revise.md"
-        | "textbook-revise.md"
+        | "digest-fix.md"
+        | "textbook-fix.md"
         | "exercises.md";
     }
-  | { agent: "methodologist"; prompt: "digest.md" | "textbook.md" | "exercises.md" };
+  | { agent: "methodologist"; prompt: "exercises.md" };
 
 export type StandardsCall = StandardsPrompt & {
   /** The Profile's language by its Russian name; a language without a pack adds nothing. */
@@ -181,10 +181,14 @@ export type StandardsCall = StandardsPrompt & {
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** The prompts of a fix by Code Checks: they follow the messages of the writing call. */
+const FIX_PROMPTS: ReadonlySet<string> = new Set(["digest-fix.md", "textbook-fix.md"]);
+
 /**
- * The text rules of one prompt: «База» with the reply language, then «Правка чужого текста» or
- * «Строгий регистр», then the reply pack and the learned pack. An Edition saved before text
- * standards gives the old Russian rules. The stop words never enter the text.
+ * The text rules of one prompt: «База» with the reply language, for the Methodologist «Строгий
+ * регистр», then the reply pack and the learned pack. An Edition saved before text
+ * standards gives the old Russian rules. The stop words never enter the text. A fix prompt gets
+ * only «Правка чужого текста»: the messages before it already hold the other rules.
  */
 export function standardsFor(playbook: StandardsSource, call: StandardsCall): string {
   if (!playbook.has(STANDARDS_CONFIG_PATH)) return playbook.file(OLD_RULES_PATH);
@@ -194,16 +198,16 @@ export function standardsFor(playbook: StandardsSource, call: StandardsCall): st
   const reply = config.replyPacks.find((p) => p.code === call.replyLanguage);
   if (!reply) throw new Error(`${STANDARDS_CONFIG_PATH} has no reply pack "${call.replyLanguage}"`);
 
-  const blocks: StandardsBlock[] = ["base"];
+  const fix = call.agent === "tutor" && FIX_PROMPTS.has(call.prompt);
+  const blocks: StandardsBlock[] = fix ? ["revise"] : ["base"];
   if (call.agent === "methodologist") blocks.push("strict");
-  else if (call.prompt === "revise.md" || call.prompt === "textbook-revise.md")
-    blocks.push("revise");
 
   const parts = blocks
     .filter((block) => assigned.blocks.includes(block))
     .map((block) =>
       playbook.file(blockPath(block)).replaceAll("{reply_language}", reply.promptName),
     );
+  if (fix) return parts.map((p) => p.trim()).join("\n\n");
   if (assigned.replyPacks.includes(reply.code))
     parts.push(playbook.file(replyPackPath(reply.code)));
   const learned = config.learnedPacks.find((p) => sameName(p.name, call.learnedLanguage));

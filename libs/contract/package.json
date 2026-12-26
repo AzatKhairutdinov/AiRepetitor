@@ -6,6 +6,7 @@
   "exports": {
     "./server": "./src/server/api.ts",
     "./client": "./src/client/api.ts",
+    "./models": "./src/models/models.zod.ts",
     "./react-query": "./src/react-query/api.ts"
   },
   "dependencies": {

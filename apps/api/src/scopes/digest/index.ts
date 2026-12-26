@@ -1,45 +1,51 @@
 export {
   MAX_WHY_SENTENCES,
   asksForViews,
-  digestShape,
+  cellText,
   digestText,
+  digestWithoutPairs,
   drawnView,
   exceptionLines,
+  mendedView,
   ruleTable,
-  runCodeChecks,
   sheetLines,
   simpleTable,
+  soundView,
   tableLines,
   tooLong,
   viewCaptions,
   viewFaults,
   viewForms,
-  viewLines,
+  viewWithoutPairs,
+  violationTexts,
 } from "./digest.ts";
-export { PROOF_THRESHOLD, type ProofText, proofText, quoteFound } from "./proof.ts";
-export { type Payer, SessionLimitReached, ask, fill, loadInput, sourcesBlock } from "./context.ts";
 export {
-  DIGEST_KINDS,
-  type DigestReviewInput,
+  type Payer,
+  SessionLimitReached,
+  type SourceInput,
+  ask,
+  fill,
+  loadInput,
+  sourcesBlock,
+} from "./context.ts";
+export {
   METHODOLOGIST_MAX_TOKENS,
   acceptsNoLanguage,
   checkDraft,
-  digestReviewMessages,
   proveReview,
   readReview,
-  reviewDigest,
   saveReport,
 } from "./review.ts";
-export { markChosenStatement, versionId } from "./versions.ts";
+export { answerShape, lessonWordSchema, wordRules } from "./answer.ts";
 export { swapDigestStatements } from "./redo.ts";
 export { hasOldLessons, markOldLessons } from "./oldLessons.ts";
-export { judgeFiles, judgeOptions, judgeText } from "./relevance.ts";
+export { judgeFiles, judgeOptions, judgeTexts } from "./relevance.ts";
 export {
   TUTOR_MAX_TOKENS,
   askStructured,
   digestSystemPrompt,
-  remarksFromReport,
-  reviseDraft,
+  fixDraft,
+  fixMessage,
   saveDigest,
   writeDraft,
   writeRetelling,

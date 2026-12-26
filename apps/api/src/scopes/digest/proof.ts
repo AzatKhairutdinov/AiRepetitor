@@ -8,7 +8,7 @@ import type { ReviewError } from "@airepetitor/flows";
  * that keeps no quote of another case. At 0.85 a quote of 8 words with the words of another text
  * in 7 places is kept. At 0.9 one changed word is accepted in a quote of 10 words or more.
  */
-export const PROOF_THRESHOLD = 0.9;
+const PROOF_THRESHOLD = 0.9;
 
 /** A quote of fewer words must match exactly: one damaged word would change too much of it. */
 const MIN_FUZZY_WORDS = 4;
@@ -33,12 +33,12 @@ function proofWords(text: string): string[] {
 }
 
 /** A text as a word list with the places of each word, made once for all quotes. */
-export interface ProofText {
+interface ProofText {
   words: readonly string[];
   places: ReadonlyMap<string, readonly number[]>;
 }
 
-export function proofText(text: string): ProofText {
+function proofText(text: string): ProofText {
   const words = proofWords(text);
   const places = new Map<string, number[]>();
   words.forEach((w, i) => {
@@ -136,7 +136,7 @@ function foundNearly(text: ProofText, quote: readonly string[], threshold: numbe
 }
 
 /** Whether `quote` is in `text`: exactly, or for a quote of 4 words or more nearly. */
-export function quoteFound(text: ProofText, quote: string, threshold = PROOF_THRESHOLD): boolean {
+function quoteFound(text: ProofText, quote: string, threshold = PROOF_THRESHOLD): boolean {
   const words = proofWords(quote);
   if (!words.length) return false;
   if (foundExactly(text, words)) return true;

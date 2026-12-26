@@ -46,11 +46,10 @@ model {
   learnerApp.extraction -> deepinfra.visionModel 'читает фото и сканы'
 
   // Конспект, Учебник и Чат
-  learnerApp.digest -> deepinfra.tutorModel 'пишет Конспект'
-  learnerApp.digest -> deepinfra.methodologistModel 'проверяет Конспект'
+  learnerApp.digest -> openai.lessonModel 'проверяет файлы и пишет Конспект'
   learnerApp.digest -> teamConsole.playbook 'берёт шаблон и инструкции'
-  learnerApp.textbook -> deepinfra.tutorModel 'пишет правку Учебника'
-  learnerApp.textbook -> deepinfra.methodologistModel 'проверяет правку'
+  learnerApp.textbook -> openai.lessonModel 'пишет правку Учебника, берёт слова урока, если их нет'
+  learnerApp.textbook -> deepinfra.tutorModel 'пишет формы глаголов и темы слов Словаря'
   learnerApp.textbook -> teamConsole.playbook 'берёт шаблон и инструкции'
   learnerApp.chat -> deepinfra.tutorModel 'пишет реплики'
   learnerApp.chat -> teamConsole.playbook 'берёт инструкции и готовые реплики'

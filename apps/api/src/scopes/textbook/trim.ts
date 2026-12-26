@@ -1,27 +1,25 @@
-// Trimming an edit that no review accepted (ADR 0027): code removes the smallest part that each
-// remark of the Methodologist and each Code Check violation names, and the rest goes into the
-// Textbook and the Dictionary. No model is called.
-import type { ReviewError } from "@airepetitor/flows";
+// Trimming an edit that its fixes did not make right (ADR 0027): code removes the smallest part that
+// each Code Check violation names, and the rest goes into the Textbook and the Dictionary. No model
+// is called.
 import type {
   CodeChecks,
   DigestExample,
   DigestTable,
   TextbookEdit,
-  TextbookSectionKey,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { proofText, quoteFound, tableLines } from "../digest/index.ts";
-import { type EditPart, folded } from "./dictionary.ts";
+import { tableLines } from "../digest/index.ts";
+import { folded } from "./dictionary.ts";
 import {
+  EDIT_LISTS,
   type TextbookView,
-  editParts,
   editViolations,
   rewrittenEntries,
   russianViolations,
+  textPieces,
 } from "./textbook.ts";
 
 export interface TrimInput {
   view: TextbookView;
-  titles: Record<TextbookSectionKey, string>;
   materialId: string;
   checks: CodeChecks;
   /** The lesson is made again. */
@@ -36,68 +34,10 @@ interface TrimmedEdit {
   empty: boolean;
 }
 
-/** The lists of an edit: all of them change rules. */
-const RULE_LISTS = [
-  "createTopics",
-  "createEntries",
-  "updateEntries",
-  "upsertAngles",
-  "removeAngles",
-  "dropEntries",
-  "links",
-] as const;
-
 const piecesOf = (edit: TextbookEdit, lists: readonly (keyof TextbookEdit)[]) =>
   lists.flatMap((list) =>
     Array.from({ length: edit[list]?.length ?? 0 }, (_, i) => `${list}.${i}`),
   );
-
-/** A quote and a value are the same when the proof of a finding reads the same words in them. */
-const sameWords = (text: string) => proofText(text).words.join(" ");
-
-/** The pieces a quote of the edit text names; none when the quote is nowhere in it. */
-function named(parts: readonly EditPart[], quote: string): string[] {
-  const wanted = sameWords(quote);
-  if (!wanted) return [];
-  const paths = (found: readonly EditPart[]) => found.flatMap((p) => p.path ?? []);
-  // A piece that is the quote wins over pieces that only contain it.
-  const equal = paths(
-    parts.filter((p) => [p.line, ...(p.values ?? [])].some((v) => sameWords(v) === wanted)),
-  );
-  if (equal.length) return equal;
-  const withWord = paths(parts.filter((p) => p.withWord && sameWords(p.withWord) === wanted));
-  if (withWord.length) return withWord;
-  const inText = (run: readonly EditPart[]) =>
-    quoteFound(proofText(run.map((p) => p.line).join("\n")), quote);
-  if (!inText(parts)) return [];
-  // The shortest runs of lines that hold the quote: one line, more for a quote across lines.
-  for (let size = 1; size <= parts.length; size++) {
-    const found = parts.flatMap((_, start) => {
-      const run = parts.slice(start, start + size);
-      return inText(run) ? run : [];
-    });
-    if (found.length) return paths(found);
-  }
-  return [];
-}
-
-/** The pieces of `edit` a quote of its text names; none when the quote is nowhere in it. */
-export const namedPieces = (input: TrimInput, edit: TextbookEdit, quote: string) =>
-  named(editParts(input.view, input.titles, edit), quote);
-
-function remarkedPieces(
-  input: TrimInput,
-  edit: TextbookEdit,
-  remarks: readonly ReviewError[],
-): string[] {
-  const parts = editParts(input.view, input.titles, edit);
-  return remarks.flatMap((remark) => {
-    const found = named(parts, remark.quote);
-    if (found.length) return found;
-    // With no place, no rule change can be trusted.
-    return piecesOf(edit, RULE_LISTS);
-  });
-}
 
 /** `value` without the array items and object keys at `paths`. */
 function prune(value: unknown, path: string, paths: ReadonlySet<string>): unknown {
@@ -210,22 +150,18 @@ function skippedNames(view: TextbookView, edit: TextbookEdit, kept: TextbookEdit
 }
 
 /**
- * The edit without what the remarks and the Code Checks find wrong. It checks again after each
- * removal until nothing is wrong: every pass removes something, so it ends.
+ * The edit without what the Code Checks find wrong. It checks again after each removal until
+ * nothing is wrong: every pass removes something, so it ends.
  */
-export function trimEdit(
-  input: TrimInput,
-  edit: TextbookEdit,
-  remarks: readonly ReviewError[],
-): TrimmedEdit {
-  const { view, titles, materialId, checks, redo = false } = input;
+export function trimEdit(input: TrimInput, edit: TextbookEdit): TrimmedEdit {
+  const { view, materialId, checks, redo = false } = input;
   const rewritten = rewrittenEntries(view, materialId, redo);
   // A sheet written in full may lose its example here and still go in.
   const hadExample = new Set([
     ...edit.createEntries.filter((e) => e.examples.length).map((e) => e.ref),
     ...edit.updateEntries.filter((u) => u.examples?.length).map((u) => u.entry),
   ]);
-  let kept = without(edit, new Set(remarkedPieces(input, edit, remarks)));
+  let kept = edit;
   for (;;) {
     let wrong = emptyPieces(view, kept, rewritten);
     if (!wrong.length) {
@@ -234,8 +170,8 @@ export function trimEdit(
         const topic = kept.createTopics[Number(path.split(".")[1])];
         if (sameAs && topic) kept = moved(kept, topic.ref, sameAs);
       }
-      const russian = editParts(view, titles, kept).flatMap((p) =>
-        p.path && p.own && russianViolations(p.own as TextbookEdit, checks).length ? p.path : [],
+      const russian = textPieces(kept).flatMap((p) =>
+        russianViolations(p.own as TextbookEdit, checks).length ? p.path : [],
       );
       wrong = [...violations.map((v) => v.path), ...russian];
     }
@@ -245,6 +181,6 @@ export function trimEdit(
   return {
     edit: kept,
     skipped: skippedNames(view, edit, kept),
-    empty: piecesOf(kept, RULE_LISTS).length === 0,
+    empty: piecesOf(kept, EDIT_LISTS).length === 0,
   };
 }

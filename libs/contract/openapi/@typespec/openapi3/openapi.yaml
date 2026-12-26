@@ -789,7 +789,7 @@ paths:
     post:
       operationId: Trainer_hearTask
       description: |-
-        Turns a recording of the current task, «Повторите вслух» or «Ответьте собеседнику», into text,
+        Turns a recording of the current task, «Переведите вслух» or «Ответьте собеседнику», into text,
         and keeps the text with the task for its check. The recording is not stored.
       parameters:
         - name: profileId
@@ -1444,7 +1444,7 @@ components:
         checkHeard:
           type: boolean
           description: |-
-            «Повторите вслух» and «Ответьте собеседнику»: check the text that `hearTask` gave last, in place
+            «Переведите вслух» and «Ответьте собеседнику»: check the text that `hearTask` gave last, in place
             of `text`.
         activeSeconds:
           type: integer
@@ -1467,13 +1467,8 @@ components:
           description: |-
             The words of the task with their right translations; for «Собери предложение», the sentence. For
             «Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for
-            «Разложи по группам», each word with its group as the translation. Empty when nothing checked the
-            answer, and for «Повторите вслух», which has `spoken`.
-        spoken:
-          type: array
-          items:
-            $ref: '#/components/schemas/SpokenWord'
-          description: '«Повторите вслух»: each word of the phrase, in order.'
+            «Разложи по группам», each word with its group as the translation. For «Переведите вслух», the
+            phrase of the lesson with its Russian. Empty when nothing checked the answer.
         part:
           type: boolean
           description: |-
@@ -1566,6 +1561,9 @@ components:
         wordId:
           type: string
           description: The word the task is about, for «Уже знаю». A task about a rule has none.
+        noHint:
+          type: boolean
+          description: 'The task has no «Подсказка»: the screen offers «Показать ответ» at once.'
         kind:
           type: string
           enum:
@@ -1823,6 +1821,56 @@ components:
             A few short main phrases, copied word for word from `about` and the block rules. The lesson page
             puts a yellow marker behind each one.
       description: The Digest of one Material, by the Template «Карта материала».
+    DigestAnswer:
+      type: object
+      required:
+        - about
+        - map
+        - blocks
+        - mistakes
+        - words
+        - lessonWords
+        - noLanguage
+      properties:
+        about:
+          type: string
+          description: '«О чём материал»: two or three sentences.'
+        map:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestMapItem'
+          description: «Карта материала».
+        blocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestBlock'
+        mistakes:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestMistake'
+          description: «Частые ошибки».
+        words:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestWord'
+          description: «Слова».
+        keyPhrases:
+          type: array
+          items:
+            type: string
+          description: |-
+            A few short main phrases, copied word for word from `about` and the block rules. The lesson page
+            puts a yellow marker behind each one.
+        lessonWords:
+          type: array
+          items:
+            $ref: '#/components/schemas/LessonWordAnswer'
+        noLanguage:
+          type: boolean
+          description: The Source texts hold nothing in the studied language and nothing about it.
+      description: |-
+        The answer of the lesson model that writes «Конспект»: the Digest, the words of the lesson for
+        «Словарь» and the language flag.
     DigestBlock:
       type: object
       required:
@@ -2032,6 +2080,9 @@ components:
         wordId:
           type: string
           description: The word the task is about, for «Уже знаю». A task about a rule has none.
+        noHint:
+          type: boolean
+          description: 'The task has no «Подсказка»: the screen offers «Показать ответ» at once.'
         kind:
           type: string
           enum:
@@ -2073,7 +2124,7 @@ components:
           description: |-
             Why the session uses no more voice: the speech recognition failed, or the session has no money
             left for it. Nothing counts.
-      description: What the app heard in a recording of «Повторите вслух» or of a reply.
+      description: What the app heard in a recording of «Переведите вслух» or of a reply.
     Hint:
       type: object
       required:
@@ -2133,6 +2184,36 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Language'
+    LessonWordAnswer:
+      type: object
+      required:
+        - word
+        - translation
+      properties:
+        topic:
+          type: string
+          description: The title of one of the fixed Topics, which the instructions list.
+        word:
+          $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+        article:
+          $ref: '#/components/schemas/TargetText'
+        preposition:
+          $ref: '#/components/schemas/TargetText'
+        example:
+          $ref: '#/components/schemas/TargetText'
+        partOfSpeech:
+          $ref: '#/components/schemas/PartOfSpeech'
+        form:
+          allOf:
+            - $ref: '#/components/schemas/TargetText'
+          description: The «я» form of a verb.
+        used:
+          allOf:
+            - $ref: '#/components/schemas/TargetText'
+          description: The form of the word that stands in the example.
+      description: A word of a lesson for «Словарь», as the model writes it (content/tutor/words.md).
     LettersTask:
       type: object
       required:
@@ -2144,6 +2225,9 @@ components:
         wordId:
           type: string
           description: The word the task is about, for «Уже знаю». A task about a rule has none.
+        noHint:
+          type: boolean
+          description: 'The task has no «Подсказка»: the screen offers «Показать ответ» at once.'
         kind:
           type: string
           enum:
@@ -2413,6 +2497,7 @@ components:
         - writeReplies
         - reviewReplies
         - judgeReply
+        - judgeTranslation
         - recognizeSpeech
         - describeWords
         - reviewDescriptions
@@ -2422,7 +2507,8 @@ components:
       description: |-
         Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
         (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
-        judgeAnswer, judgeReply, recognizeSpeech). Every call is recorded under one of these.
+        judgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of
+        these.
         split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
         before #58 carry them, and the Team costs page still shows those.
     ModelUsage:
@@ -2507,7 +2593,7 @@ components:
           type: boolean
           description: |-
             The Learner cannot speak now, or the browser cannot record: the session gives no more
-            «Повторите вслух». Such a task with no answer makes way for a word task and counts for nothing.
+            «Переведите вслух». Such a task with no answer makes way for a word task and counts for nothing.
             A reply with no answer stays, and the Learner writes it.
     NotFoundError:
       type: object
@@ -2536,6 +2622,9 @@ components:
         wordId:
           type: string
           description: The word the task is about, for «Уже знаю». A task about a rule has none.
+        noHint:
+          type: boolean
+          description: 'The task has no «Подсказка»: the screen offers «Показать ответ» at once.'
       description: A task about one word of the Dictionary.
     PairsTask:
       type: object
@@ -2561,6 +2650,16 @@ components:
           items:
             type: string
       description: '«Найди пары»: words and their translations in another order.'
+    PartOfSpeech:
+      type: string
+      enum:
+        - noun
+        - verb
+        - adjective
+        - adverb
+        - preposition
+        - phrase
+      description: The part of speech of a lesson word. The app reads it for the word rules and does not store it.
     PictureMark:
       type: object
       required:
@@ -2620,6 +2719,9 @@ components:
         wordId:
           type: string
           description: The word the task is about, for «Уже знаю». A task about a rule has none.
+        noHint:
+          type: boolean
+          description: 'The task has no «Подсказка»: the screen offers «Показать ответ» at once.'
         kind:
           type: string
           enum:
@@ -2716,6 +2818,9 @@ components:
         wordId:
           type: string
           description: The word the task is about, for «Уже знаю». A task about a rule has none.
+        noHint:
+          type: boolean
+          description: 'The task has no «Подсказка»: the screen offers «Показать ответ» at once.'
         kind:
           type: string
           enum:
@@ -2904,6 +3009,9 @@ components:
         wordId:
           type: string
           description: The word the task is about, for «Уже знаю». A task about a rule has none.
+        noHint:
+          type: boolean
+          description: 'The task has no «Подсказка»: the screen offers «Показать ответ» at once.'
         kind:
           type: string
           enum:
@@ -3091,11 +3199,14 @@ components:
       required:
         - kind
         - number
-        - phrase
+        - text
       properties:
         wordId:
           type: string
           description: The word the task is about, for «Уже знаю». A task about a rule has none.
+        noHint:
+          type: boolean
+          description: 'The task has no «Подсказка»: the screen offers «Показать ответ» at once.'
         kind:
           type: string
           enum:
@@ -3103,20 +3214,12 @@ components:
         number:
           type: integer
           format: int32
-        phrase:
-          $ref: '#/components/schemas/TargetText'
-      description: '«Повторите вслух»: a word or a lesson example that the Learner says.'
-    SpokenWord:
-      type: object
-      required:
-        - word
-        - found
-      properties:
-        word:
-          $ref: '#/components/schemas/TargetText'
-        found:
-          type: boolean
-      description: One word of the phrase of «Повторите вслух», and whether the heard text has it.
+        text:
+          type: string
+          description: |-
+            The Russian of a lesson example of 8 words or fewer, else of a word. The phrase to say comes
+            with the verdict only.
+      description: '«Переведите вслух»: a Russian phrase that the Learner says in the learned language.'
     Standards:
       type: object
       required:
@@ -3484,6 +3587,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TextbookLink'
+        needEntries:
+          type: array
+          items:
+            type: string
+          description: The short ids of the Entries the model has not got in full and must see; no operations then.
+        falseMistakes:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+          description: The «wrong» sides of pairs of the Digest that are correct language; code removes the pairs.
       description: 'One edit of the Textbook after one Digest. Empty lists: nothing to add.'
     TextbookEntry:
       type: object
@@ -3686,6 +3799,9 @@ components:
         wordId:
           type: string
           description: The word the task is about, for «Уже знаю». A task about a rule has none.
+        noHint:
+          type: boolean
+          description: 'The task has no «Подсказка»: the screen offers «Показать ответ» at once.'
         kind:
           type: string
           enum:
@@ -3930,6 +4046,9 @@ components:
         wordId:
           type: string
           description: The word the task is about, for «Уже знаю». A task about a rule has none.
+        noHint:
+          type: boolean
+          description: 'The task has no «Подсказка»: the screen offers «Показать ответ» at once.'
         kind:
           type: string
           enum:

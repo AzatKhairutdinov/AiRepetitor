@@ -46,7 +46,6 @@ mise run worker     # extraction worker; recordings need ffmpeg in PATH
   - `src/app/` the shell: providers, the layout and the sign-in gate; `src/main.tsx` builds the route table from the scopes
 - `tools/workspace-plugin/` Nx generators (`endpoint`, `app-api`, `app-web`); `endpoint` takes the scope that owns the new logic
 - `architecture/` the system map as LikeC4 code: products, scopes, clients, external modules and processes ([ADR 0008](docs/adr/0008-likec4-system-map.md)); the Team page «Карта системы» (`/team/map`) draws it in the web app
-- `evals/methodologist/` the reference set of the Methodologist and the manual, paid `mise run eval:methodologist`, which measures it and its variants with promptfoo ([ADR 0018](docs/adr/0018-promptfoo-for-the-methodologist-eval.md), [ADR 0019](docs/adr/0019-variants-of-the-methodologist-eval.md), [ADR 0020](docs/adr/0020-decision-models-in-the-methodologist-eval.md)); [the report for the owner](docs/methodologist-eval.md)
 - `evals/dictionary-topics/` words of five languages with the accepted Topics of «Словарь», and the manual, paid `mise run eval:dictionary-topics`, which lists each word the Tutor puts elsewhere ([ADR 0031](docs/adr/0031-fixed-topics-of-the-dictionary.md))
 - `.dependency-cruiser.cjs` the layer rules of `apps/api/src` and `apps/web/src`: code sits in `scopes/<scope>` folders named after the scopes of the map, and the code check fails on a deep import, a cycle and the other broken layers ([ADR 0011](docs/adr/0011-scopes-and-layer-control.md)); `mise run architecture:graph` writes a report of the scopes
 
@@ -78,7 +77,7 @@ Production runs on the product owner's Mac with Docker Compose. It serves the we
    chmod 600 ~/.config/airepetitor/prod.env
    ```
 
-3. Fill in `~/.config/airepetitor/prod.env`. Make `BETTER_AUTH_SECRET` and `WORKER_TOKEN` with `openssl rand -hex 32`. Take `DEEPINFRA_API_KEY` from your DeepInfra account. Set `BETTER_AUTH_URL` and `BETTER_AUTH_TRUSTED_ORIGINS` as the section "Адрес" says. For the file storage, make three more secrets: `GARAGE_RPC_SECRET` and `S3_SECRET_ACCESS_KEY` with `openssl rand -hex 32`, and `S3_ACCESS_KEY_ID` with `echo "GK$(openssl rand -hex 12)"`. Leave `S3_ENDPOINT` and `S3_PUBLIC_ENDPOINT` empty for now (see "Where things live").
+3. Fill in `~/.config/airepetitor/prod.env`. Make `BETTER_AUTH_SECRET` and `WORKER_TOKEN` with `openssl rand -hex 32`. Take `DEEPINFRA_API_KEY` from your DeepInfra account and `OPENAI_API_KEY` from your OpenAI account. Set `BETTER_AUTH_URL` and `BETTER_AUTH_TRUSTED_ORIGINS` as the section "Адрес" says. For the file storage, make three more secrets: `GARAGE_RPC_SECRET` and `S3_SECRET_ACCESS_KEY` with `openssl rand -hex 32`, and `S3_ACCESS_KEY_ID` with `echo "GK$(openssl rand -hex 12)"`. Leave `S3_ENDPOINT` and `S3_PUBLIC_ENDPOINT` empty for now (see "Where things live").
 
 4. Start production with `mise run prod:up`. Docker pulls the images, which takes a few minutes the first time.
 
@@ -122,7 +121,7 @@ docker compose -f deploy/compose.yaml exec -w /app/apps/api app /app/node_module
 
 ### Restore of a copy
 
-Every day at 03:15 the backup service writes `airepetitor-<time>.tar.gz` into `~/Backups/airepetitor` and keeps the 14 newest days. For the seconds of the copy it stops the app and Garage.
+Every day at 03:15 the backup service writes `airepetitor-<time>.tar.gz` into `~/Backups/airepetitor` and keeps the 5 newest days. For the seconds of the copy it stops the app and Garage.
 
 1. List the copies with `ls ~/Backups/airepetitor`.
 

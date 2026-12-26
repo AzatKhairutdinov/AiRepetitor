@@ -102,17 +102,14 @@ function seedStandards(): StandardsDraft {
 
 type StandardsRow = typeof playbookStandards.$inferSelect;
 
-/** The columns of a revision that make its edition; the evaluation reads them from a copy of the D1 file. */
-export type StoredStandards = Pick<
+/** The columns of a revision that make its edition. */
+type StoredStandards = Pick<
   StandardsRow,
   "revision" | "blocks" | "replyPacks" | "learnedPacks" | "assignments" | "stopWords"
 >;
 
 /** The columns of a stored edition. */
-export type StoredEdition = Pick<
-  typeof playbookEdition.$inferSelect,
-  "edition" | "files" | "checks"
->;
+type StoredEdition = Pick<typeof playbookEdition.$inferSelect, "edition" | "files" | "checks">;
 
 const toRow = (s: StandardsRevision, createdBy: string | null) => ({
   revision: s.revision,
@@ -277,18 +274,6 @@ function readStoredEdition(row: StoredEdition): {
   };
   // Editions stored before stop words existed have none: they catch nothing.
   return { files: JSON.parse(row.files), checks: { ...checks, stopWords: checks.stopWords ?? [] } };
-}
-
-/** The playbook of a stored edition, as `loadPlaybook` gives it. */
-export function storedPlaybook(row: StoredEdition): Playbook {
-  const { files, checks } = readStoredEdition(row);
-  return makePlaybook(row.edition, files, checks);
-}
-
-/** The playbook of the edition that a revision of the standards makes, as `loadPlaybook` gives it. */
-export async function revisionPlaybook(row: StoredStandards): Promise<Playbook> {
-  const { edition, files, checks } = await editionOf(fromRow(row));
-  return makePlaybook(edition, files, checks);
 }
 
 export async function loadPlaybook(env: Env, edition: string): Promise<Playbook> {

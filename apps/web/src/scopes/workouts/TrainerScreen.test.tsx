@@ -9,7 +9,7 @@ import { ResultView, resultText } from "./ResultView.tsx";
 import { workoutsRoutes } from "./routes.tsx";
 import { SessionScreen } from "./SessionScreen.tsx";
 import { TaskView, Verdict } from "./TaskView.tsx";
-import { Notes } from "./task.tsx";
+import { type Answer, Notes } from "./task.tsx";
 import { TrainerScreen } from "./TrainerScreen.tsx";
 
 // The choice of Serbian script lives in the browser, so a static page has none to read.
@@ -338,12 +338,12 @@ describe("TaskView", () => {
     expect(out).not.toContain("<button");
   });
 
-  const speak = { kind: "speak" as const, number: 1, phrase: "La manta es roja." };
+  const speak = { kind: "speak" as const, number: 1, text: "Плед красный." };
 
-  it("asks to say a phrase, with no check before something is heard", () => {
+  it("asks to translate aloud, with no check before something is heard", () => {
     const out = view({ task: speak });
-    expect(out).toContain("Повторите вслух");
-    expect(out).toContain("La manta es roja.");
+    expect(out).toContain("Переведите вслух");
+    expect(out).toContain("Плед красный.");
     expect(out).toContain(">Говорить</button>");
     expect(out).toContain(">Сейчас не могу говорить</button>");
     expect(out).not.toContain("Проверить");
@@ -357,7 +357,8 @@ describe("TaskView", () => {
       script: (value) => value.toUpperCase(),
       speaking: { ...speaking, heard: "la manta roja" },
     });
-    expect(text(out)).toContain("|LA MANTA ES ROJA.|");
+    // The Russian is not of the chosen script.
+    expect(text(out)).toContain("|Плед красный.|");
     expect(text(out)).toContain("|Приложение услышало|");
     expect(text(out)).toContain("|la manta roja|");
     expect(out).toContain(">Сказать ещё раз</button>");
@@ -401,7 +402,7 @@ describe("SessionScreen", () => {
     expect(draw(write)).toContain(">Уже знаю</button>");
     const reply = { kind: "reply" as const, number: 1, question: "¿La manta?", wordId: "w3" };
     expect(draw(reply)).toContain(">Уже знаю</button>");
-    const speak = { kind: "speak" as const, number: 1, phrase: "la manta", wordId: "w4" };
+    const speak = { kind: "speak" as const, number: 1, text: "плед", wordId: "w4" };
     expect(draw(speak)).toContain(">Уже знаю</button>");
   });
 
@@ -409,6 +410,18 @@ describe("SessionScreen", () => {
     const pairs = { kind: "pairs" as const, number: 1, words: ["la manta"], translations: ["x"] };
     const rule = { kind: "form" as const, number: 1, cue: "tener · yo" };
     for (const task of [pairs, rule]) expect(draw(task)).not.toContain("Уже знаю");
+  });
+
+  it("offers the answer at once on a task with no hint", () => {
+    const write = { kind: "write" as const, number: 1, translation: "подушка", wordId: "w2" };
+    const hinted = draw(write);
+    expect(hinted).toContain(">Показать подсказку</button>");
+    expect(hinted).not.toContain("Показать ответ");
+    const bare = draw({ ...write, noHint: true });
+    expect(bare).toContain(">Показать ответ</button>");
+    expect(bare).not.toContain("Показать подсказку");
+    const speak = { kind: "speak" as const, number: 1, text: "плед", noHint: true };
+    expect(draw(speak)).toContain(">Показать ответ</button>");
   });
 });
 
@@ -558,20 +571,38 @@ describe("a task about a rule", () => {
 });
 
 describe("Verdict", () => {
-  it("marks each word of a said phrase as heard or not, in order", () => {
-    const spoken = [
-      { word: "La", found: true },
-      { word: "manta", found: false },
-    ];
-    const out = text(
+  /** The verdict of «Переведите вслух», with the text between its tags. */
+  const translated = (correct: boolean, mistake?: string, sent: Answer = { checkHeard: true }) =>
+    text(
       renderToStaticMarkup(
-        <Verdict verdict={{ correct: false, rightAnswers: [], spoken }} script={same} />,
+        <Verdict
+          task={{ kind: "speak", number: 1, text: "Плед." }}
+          sent={sent}
+          verdict={{
+            correct,
+            rightAnswers: [{ word: "La manta.", translation: "Плед." }],
+            ...(mistake && { explanation: [{ text: mistake }] }),
+          }}
+          script={(value) => value.toUpperCase()}
+        />,
       ),
     );
-    expect(out).toContain("Не все слова услышаны");
-    expect(out).toMatch(/✓ La\|+ — услышано.*✗ manta\|+ — не услышано/);
-    expect(out).not.toContain("запомнили");
-    expect(out).not.toContain("вернётся");
+
+  it("says that a translation fits, or what was wrong, after the phrase of the lesson", () => {
+    const right = translated(true);
+    expect(right).toMatch(/Ответ подходит\|+Фраза из урока\|+LA MANTA\./);
+    const wrong = translated(false, "Нет отрицания.");
+    expect(wrong).toMatch(/Ответ не подходит\|+Фраза из урока\|+LA MANTA\.\|+Нет отрицания\./);
+    for (const out of [right, wrong]) {
+      expect(out).not.toContain("запомнили");
+      expect(out).not.toContain("вернётся");
+    }
+  });
+
+  it("shows only the phrase of the lesson after «Показать ответ»", () => {
+    const out = translated(false, undefined, { showAnswer: true });
+    expect(out).toMatch(/Фраза из урока\|+LA MANTA\./);
+    expect(out).not.toContain("Ответ не подходит");
   });
 
   const show = (correct: boolean, words: string[]) =>

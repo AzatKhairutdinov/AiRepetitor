@@ -10,7 +10,7 @@ export type Exercise = WorkoutTask["kind"];
 
 /**
  * An exercise about words that code makes from them and answers by a choice or a text. «Ответьте
- * собеседнику» is made from a written question (replies.ts), «Повторите вслух» is answered by voice,
+ * собеседнику» is made from a written question (replies.ts), «Переведите вслух» is answered by voice,
  * and the other ones are about a rule of «Учебник».
  */
 type WordExercise = Exclude<Exercise, "reply" | "speak" | "form" | "sort" | "error" | "change">;
@@ -103,8 +103,15 @@ export interface Description {
   translation: string;
 }
 
+/** A word with the same root as a word of «Словарь»: of the learned language, Russian or English. */
+export interface Link {
+  language: "learned" | "ru" | "en";
+  word: string;
+}
+
 /** What is written ahead about one word, for «Подсказка». */
 export interface WordHelp {
+  link?: Link;
   description?: Description;
   /** The question about each sentence with the word, by the sentence. */
   questions: ReadonlyMap<string, string>;
@@ -426,6 +433,12 @@ function sentenceTask({ target, number, queue, random }: Draft): BuiltTask | nul
     shown: [example],
     accept: [parts.join(" ")],
   });
+}
+
+/** The other words of the Dictionary that share a translation with `target`: each says it too. */
+export function synonyms(target: Word, words: readonly Word[]): string[] {
+  const own = ready(target);
+  return words.filter((w) => w.id !== target.id && !apart(own, ready(w))).map((w) => w.word);
 }
 
 /** «Напиши слово». Another word of the Dictionary with the same translation is right too. */

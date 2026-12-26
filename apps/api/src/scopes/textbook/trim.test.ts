@@ -1,5 +1,5 @@
-// The trim of an edit that no review accepted (ADR 0027): only the smallest wrong part goes.
-import type { ReviewError } from "@airepetitor/flows";
+// The trim of an edit that its fixes did not make right (ADR 0027): only the smallest wrong part
+// that a Code Check violation names goes.
 import { describe, expect, it } from "vitest";
 import type { TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
@@ -51,13 +51,9 @@ const input = {
   materialId: "m1",
   checks: playbook.checks,
 };
-const trim = (part: Partial<TextbookEdit>, remarks: ReviewError[] = []) =>
-  trimEdit(input, edit(part), remarks);
-const remark = (quote: string, kind: ReviewError["kind"] = "факт"): ReviewError => ({
-  kind,
-  quote,
-  fix: "Уберите.",
-});
+const trim = (part: Partial<TextbookEdit>) => trimEdit(input, edit(part));
+/** A translation that is not plain Russian: a Code Check names the example that holds it. */
+const unplain = { target: kitchen.target, translation: "Данный стол." };
 
 const cell = (text: string) => ({ segments: [{ text, changed: false }] });
 const home = { ref: "nt1", section: "grammar" as const, title: "Дом" };
@@ -77,38 +73,33 @@ const rooms = {
   examples: [kitchen],
 };
 
-describe("trimEdit: the smallest part a remark names", () => {
+describe("trimEdit: the smallest part a violation names", () => {
   it("removes a table row and a rule line, and keeps the rule", () => {
-    const out = trim({ createTopics: [home], createEntries: [rooms] }, [
-      remark("Перед кухней всегда стоит la.", "добавлено"),
-      remark("suelo | el", "добавлено"),
-    ]);
-    expect(out.edit.createEntries).toEqual([
-      {
-        ...rooms,
-        rule: ["Комнаты называют с артиклем."],
-        table: { ...rooms.table, rows: [[cell("mesa"), cell("la")]] },
-      },
-    ]);
+    const long = cell("это очень длинная подпись из многих разных слов для одной клетки таблицы");
+    const table = { ...rooms.table, rows: [...rooms.table.rows, [cell("silla"), long]] };
+    const out = trim({
+      createTopics: [home],
+      createEntries: [{ ...rooms, rule: [rooms.rule[0]!, "Данный стол."], table }],
+    });
+    expect(out.edit.createEntries).toEqual([{ ...rooms, rule: [rooms.rule[0]!] }]);
     expect(out).toMatchObject({ skipped: [], empty: false });
   });
 
   it("removes the only example of a new rule, and keeps the rule", () => {
-    const out = trim({ createTopics: [home], createEntries: [rooms] }, [remark(kitchen.target)]);
+    const out = trim({
+      createTopics: [home],
+      createEntries: [{ ...rooms, examples: [unplain] }],
+    });
     expect(out.edit.createEntries).toEqual([{ ...rooms, examples: [] }]);
     expect(out.skipped).toEqual([]);
   });
 
   it("skips a whole wrong rule with what points to it, and names it", () => {
-    const out = trim(
-      {
-        createTopics: [home],
-        createEntries: [rooms],
-        upsertAngles: [{ entry: "ne1", heading: "Через дом", text: "Осмотрите дом." }],
-        links: [{ entry: "E1", seeAlso: "ne1" }],
-      },
-      [remark("Комнаты", "добавлено")],
-    );
+    const out = trim({
+      createEntries: [{ ...rooms, topic: "T9" }],
+      upsertAngles: [{ entry: "ne1", heading: "Через дом", text: "Осмотрите дом." }],
+      links: [{ entry: "E1", seeAlso: "ne1" }],
+    });
     expect(out.edit).toEqual(edit({}));
     expect(out).toMatchObject({ skipped: ["Комнаты"], empty: true });
   });
@@ -118,40 +109,22 @@ describe("trimEdit: a change of an old rule", () => {
   const added = { target: kitchen.target, translation: kitchen.translation };
   const change = { entry: "E1", examples: [oldExample, added] };
 
-  it("keeps the old rule when the added line is wrong", () => {
-    const out = trim({ updateEntries: [{ ...change, rule: [OLD_LINE, "Лишняя строка."] }] }, [
-      remark("Лишняя строка.", "добавлено"),
-    ]);
+  it("keeps the old rule when the added line may not go in", () => {
+    const out = trim({ updateEntries: [{ ...change, rule: [OLD_LINE, "Лишняя строка."] }] });
     expect(out.edit.updateEntries).toEqual([change]);
     expect(out.skipped).toEqual([]);
   });
 
-  it("skips the part of the change that would lose an old line", () => {
-    const out = trim({ updateEntries: [{ ...change, rule: [OLD_LINE, "Новая строка."] }] }, [
-      remark(OLD_LINE),
-    ]);
-    expect(out.edit.updateEntries).toEqual([change]);
+  it("skips the part of the change that would lose an old example", () => {
+    const out = trim({ updateEntries: [{ entry: "E1", examples: [added] }] });
+    expect(out.edit.updateEntries).toEqual([]);
+    expect(out).toMatchObject({ skipped: ["Pretérito indefinido: -ar"], empty: true });
   });
 
   it("names the rule when nothing of the change goes in", () => {
     const out = trim({ updateEntries: [{ entry: "E1", rule: ["Другая строка."] }] });
     expect(out.edit.updateEntries).toEqual([]);
     expect(out).toMatchObject({ skipped: ["Pretérito indefinido: -ar"], empty: true });
-  });
-});
-
-describe("trimEdit: a remark with no place", () => {
-  const part = { createTopics: [home], createEntries: [rooms] };
-
-  it("skips every rule change for a repeated rule", () => {
-    const out = trim(part, [remark("Это уже сказано в другом месте Учебника.", "дубль")]);
-    expect(out.edit).toEqual(edit({}));
-    expect(out).toMatchObject({ skipped: ["Комнаты"], empty: true });
-  });
-
-  it("leaves nothing for another kind of remark", () => {
-    const out = trim(part, [remark("Это нигде не стоит в тексте правки.", "добавлено")]);
-    expect(out).toMatchObject({ skipped: ["Комнаты"], empty: true });
   });
 });
 
@@ -190,8 +163,7 @@ describe("trimEdit: Code Check violations", () => {
 });
 
 describe("trimSheets: a new sheet that stays wrong", () => {
-  const sheets = (part: Partial<TextbookEdit>, remarks: ReviewError[] = []) =>
-    trimSheets(input, edit(part), remarks);
+  const sheets = (part: Partial<TextbookEdit>) => trimSheets(input, edit(part));
   const simple = {
     kind: "simple",
     table: {
@@ -199,19 +171,48 @@ describe("trimSheets: a new sheet that stays wrong", () => {
       rows: [[cell(kitchen.target), cell(kitchen.translation)]],
     },
   };
-  const created = { createTopics: [home], createEntries: [rooms] };
-
-  it("shows a simple table in place of a view that the report faults", () => {
-    const out = sheets(created, [remark("Формула: en")]);
-    expect(out.edit.createEntries).toEqual([{ ...rooms, view: simple }]);
-    expect(out).toMatchObject({ skipped: [], empty: false });
-  });
-
   it("shows a simple table where there is no view", () => {
     const { view: _, ...bare } = rooms;
     const out = sheets({ createTopics: [home], createEntries: [bare] });
     expect(out.edit.createEntries).toEqual([{ ...bare, view: simple }]);
     expect(out.skipped).toEqual([]);
+  });
+
+  const formula = (result: string, ...parts: string[]) => ({
+    parts: parts.map((text) => ({ text, changed: false })),
+    result,
+  });
+  const sound = formula("en la", "en", "la");
+  const unbuilt = formula("paso", "yo", "paso");
+  const viewed = (view: object) => ({
+    createTopics: [home],
+    createEntries: [{ ...rooms, table: undefined, view } as TextbookEdit["createEntries"][number]],
+  });
+  const viewOf = (out: ReturnType<typeof sheets>) => out.edit.createEntries[0]?.view;
+  const table = { kind: "table", table: rooms.table, formulas: [sound, unbuilt] };
+
+  it("removes only the wrong formula of a table view", () => {
+    const out = sheets(viewed(table));
+    expect(viewOf(out)).toEqual({ ...table, formulas: [sound] });
+    expect(out.skipped).toEqual([]);
+  });
+
+  it("shows a simple table in place of a wrong formula view", () => {
+    const out = sheets(viewed({ kind: "formula", formulas: [unbuilt] }));
+    expect(viewOf(out)).toEqual(simple);
+  });
+
+  const equal = { wrong: "No me gustáis", right: cell("No me gustáis") };
+  const real = { wrong: "en cocina", right: cell("en la cocina") };
+
+  it("removes a pair of two equal sides from a correction view", () => {
+    const out = sheets(viewed({ kind: "correction", corrections: [equal, real] }));
+    expect(viewOf(out)).toEqual({ kind: "correction", corrections: [real] });
+  });
+
+  it("shows a simple table where a correction view has no pair left", () => {
+    const out = sheets(viewed({ kind: "correction", corrections: [equal] }));
+    expect(viewOf(out)).toEqual(simple);
   });
 
   it("cuts a long explanation to three sentences", () => {
@@ -224,7 +225,7 @@ describe("trimSheets: a new sheet that stays wrong", () => {
   it("builds no table for instructions from before the views", () => {
     const { view: _, ...bare } = rooms;
     const older = { ...input, checks: { ...playbook.checks, maxCaptionWords: undefined } };
-    const out = trimSheets(older, edit({ createTopics: [home], createEntries: [bare] }), []);
+    const out = trimSheets(older, edit({ createTopics: [home], createEntries: [bare] }));
     expect(out.edit.createEntries).toEqual([bare]);
   });
 });
@@ -250,12 +251,12 @@ describe("trimEdit: a lesson made again", () => {
     links: [],
     sources: [{ entryId: "entry-1", materialId: "m1" }],
   });
-  const redo = (part: Partial<TextbookEdit>, remarks: ReviewError[] = []) =>
-    trimEdit({ ...input, view: lesson, redo: true }, edit(part), remarks);
+  const redo = (part: Partial<TextbookEdit>) =>
+    trimEdit({ ...input, view: lesson, redo: true }, edit(part));
 
   it("keeps a rule written again without its wrong example and with no old line", () => {
-    const whole = { entry: "E1", rule: ["Новая строка."], view: rooms.view, examples: [kitchen] };
-    const out = redo({ updateEntries: [whole] }, [remark(kitchen.target)]);
+    const whole = { entry: "E1", rule: ["Новая строка."], view: rooms.view, examples: [unplain] };
+    const out = redo({ updateEntries: [whole] });
     expect(out.edit.updateEntries).toEqual([{ ...whole, examples: [] }]);
     expect(leftOutEntries(lesson, out.edit, "m1")).toEqual([]);
   });
@@ -264,13 +265,5 @@ describe("trimEdit: a lesson made again", () => {
     const out = redo({ dropEntries: [{ entry: "E1" }] });
     expect(out.edit.dropEntries).toEqual([{ entry: "E1" }]);
     expect(out.empty).toBe(false);
-  });
-
-  it("leaves the Пункт out when a remark names its drop", () => {
-    const out = redo({ dropEntries: [{ entry: "E1" }] }, [
-      remark("Урок больше не даёт Пункт «Окончания»"),
-    ]);
-    expect(out.edit.dropEntries).toEqual([]);
-    expect(leftOutEntries(lesson, out.edit, "m1")).toHaveLength(1);
   });
 });

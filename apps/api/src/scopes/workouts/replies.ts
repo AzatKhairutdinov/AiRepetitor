@@ -14,6 +14,7 @@ import { dictionaryWord, wordTask } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { plainRussianViolations, structured } from "../../shared/structured.ts";
 import { askStructured } from "../digest/index.ts";
+import { tutorModel } from "../../shared/models/roles.ts";
 import { currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import type { TextbookRule } from "../textbook/index.ts";
@@ -168,6 +169,7 @@ export async function writeQuestions(
   const about = [REQUEST, ...(rules.length > 0 ? [rulesBlock(rules)] : [])];
   const answer = await askStructured(
     env,
+    tutorModel(env),
     { workoutId, maxTokens: WRITER_MAX_TOKENS },
     "writeReplies",
     written,

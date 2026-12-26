@@ -36,7 +36,7 @@ export interface AnswerRequest {
   /** The Learner pressed «Показать ответ». The task counts as a mistake. */
   showAnswer?: boolean;
   /**
-     * «Повторите вслух» and «Ответьте собеседнику»: check the text that `hearTask` gave last, in place
+     * «Переведите вслух» and «Ответьте собеседнику»: check the text that `hearTask` gave last, in place
      * of `text`.
      */
   checkHeard?: boolean;
@@ -57,14 +57,6 @@ export interface RightAnswer {
   translation: string;
   /** «Выберите картинку»: the id of the right picture. */
   picture?: string;
-}
-
-/**
- * One word of the phrase of «Повторите вслух», and whether the heard text has it.
- */
-export interface SpokenWord {
-  word: TargetText;
-  found: boolean;
 }
 
 /**
@@ -91,12 +83,10 @@ export interface AnswerVerdict {
   /**
      * The words of the task with their right translations; for «Собери предложение», the sentence. For
      * «Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for
-     * «Разложи по группам», each word with its group as the translation. Empty when nothing checked the
-     * answer, and for «Повторите вслух», which has `spoken`.
+     * «Разложи по группам», each word with its group as the translation. For «Переведите вслух», the
+     * phrase of the lesson with its Russian. Empty when nothing checked the answer.
      */
   rightAnswers: RightAnswer[];
-  /** «Повторите вслух»: each word of the phrase, in order. */
-  spoken?: SpokenWord[];
   /**
      * «Измени предложение»: the answer is right and was only a part of the sentence in
      * `rightAnswers`.
@@ -179,6 +169,8 @@ export const ChoiceTaskKind = {
 export interface ChoiceTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: ChoiceTaskKind;
   /** The number of the task in its session, from 1. */
   number: number;
@@ -686,6 +678,63 @@ export interface Digest {
   keyPhrases?: string[];
 }
 
+/**
+ * The part of speech of a lesson word. The app reads it for the word rules and does not store it.
+ */
+export type PartOfSpeech = typeof PartOfSpeech[keyof typeof PartOfSpeech];
+
+
+export const PartOfSpeech = {
+  noun: 'noun',
+  verb: 'verb',
+  adjective: 'adjective',
+  adverb: 'adverb',
+  preposition: 'preposition',
+  phrase: 'phrase',
+} as const;
+
+/**
+ * A word of a lesson for «Словарь», as the model writes it (content/tutor/words.md).
+ */
+export interface LessonWordAnswer {
+  /** The title of one of the fixed Topics, which the instructions list. */
+  topic?: string;
+  word: TargetText;
+  translation: string;
+  article?: TargetText;
+  preposition?: TargetText;
+  example?: TargetText;
+  partOfSpeech?: PartOfSpeech;
+  /** The «я» form of a verb. */
+  form?: TargetText;
+  /** The form of the word that stands in the example. */
+  used?: TargetText;
+}
+
+/**
+ * The answer of the lesson model that writes «Конспект»: the Digest, the words of the lesson for
+ * «Словарь» and the language flag.
+ */
+export interface DigestAnswer {
+  /** «О чём материал»: two or three sentences. */
+  about: string;
+  /** «Карта материала». */
+  map: DigestMapItem[];
+  blocks: DigestBlock[];
+  /** «Частые ошибки». */
+  mistakes: DigestMistake[];
+  /** «Слова». */
+  words: DigestWord[];
+  /**
+     * A few short main phrases, copied word for word from `about` and the block rules. The lesson page
+     * puts a yellow marker behind each one.
+     */
+  keyPhrases?: string[];
+  lessonWords: LessonWordAnswer[];
+  /** The Source texts hold nothing in the studied language and nothing about it. */
+  noLanguage: boolean;
+}
+
 export type FindErrorTaskKind = typeof FindErrorTaskKind[keyof typeof FindErrorTaskKind];
 
 
@@ -749,6 +798,8 @@ export const GapTaskKind = {
 export interface GapTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: GapTaskKind;
   number: number;
   before: TargetText;
@@ -770,7 +821,7 @@ export interface Health {
 }
 
 /**
- * What the app heard in a recording of «Повторите вслух» or of a reply.
+ * What the app heard in a recording of «Переведите вслух» or of a reply.
  */
 export interface Heard {
   /** Serbian is in Latin script. Empty when the app heard nothing: then nothing counts. */
@@ -817,6 +868,8 @@ export const LettersTaskKind = {
 export interface LettersTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: LettersTaskKind;
   number: number;
   translation: string;
@@ -826,7 +879,8 @@ export interface LettersTask {
 /**
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
  * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
- * judgeAnswer, judgeReply, recognizeSpeech). Every call is recorded under one of these.
+ * judgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of
+ * these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -861,6 +915,7 @@ export const ModelStep = {
   writeReplies: 'writeReplies',
   reviewReplies: 'reviewReplies',
   judgeReply: 'judgeReply',
+  judgeTranslation: 'judgeTranslation',
   recognizeSpeech: 'recognizeSpeech',
   describeWords: 'describeWords',
   reviewDescriptions: 'reviewDescriptions',
@@ -1049,6 +1104,8 @@ export const TrueFalseTaskKind = {
 export interface TrueFalseTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: TrueFalseTaskKind;
   number: number;
   word: TargetText;
@@ -1077,6 +1134,8 @@ export interface PictureOption {
 export interface PictureTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: PictureTaskKind;
   number: number;
   word: TargetText;
@@ -1096,6 +1155,8 @@ export const SentenceTaskKind = {
 export interface SentenceTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: SentenceTaskKind;
   number: number;
   translation: string;
@@ -1115,6 +1176,8 @@ export const WriteTaskKind = {
 export interface WriteTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: WriteTaskKind;
   number: number;
   translation: string;
@@ -1150,6 +1213,8 @@ export const ReplyTaskKind = {
 export interface ReplyTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: ReplyTaskKind;
   number: number;
   question: TargetText;
@@ -1163,14 +1228,20 @@ export const SpeakTaskKind = {
 } as const;
 
 /**
- * «Повторите вслух»: a word or a lesson example that the Learner says.
+ * «Переведите вслух»: a Russian phrase that the Learner says in the learned language.
  */
 export interface SpeakTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
   kind: SpeakTaskKind;
   number: number;
-  phrase: TargetText;
+  /**
+     * The Russian of a lesson example of 8 words or fewer, else of a word. The phrase to say comes
+     * with the verdict only.
+     */
+  text: string;
 }
 
 export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | PictureTask | LettersTask | GapTask | SentenceTask | WriteTask | FormTask | SortTask | FindErrorTask | ChangeTask | ReplyTask | SpeakTask;
@@ -1193,7 +1264,7 @@ export interface NextTaskRequest {
   skipPictures?: boolean;
   /**
      * The Learner cannot speak now, or the browser cannot record: the session gives no more
-     * «Повторите вслух». Such a task with no answer makes way for a word task and counts for nothing.
+     * «Переведите вслух». Such a task with no answer makes way for a word task and counts for nothing.
      * A reply with no answer stays, and the Learner writes it.
      */
   noVoice?: boolean;
@@ -1209,6 +1280,8 @@ export interface NotFoundError {
 export interface OneWordTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
 }
 
 /**
@@ -1562,6 +1635,10 @@ export interface TextbookEdit {
   /** Only for a lesson made again. */
   dropEntries?: TextbookDropEntry[];
   links: TextbookLink[];
+  /** The short ids of the Entries the model has not got in full and must see; no operations then. */
+  needEntries?: string[];
+  /** The «wrong» sides of pairs of the Digest that are correct language; code removes the pairs. */
+  falseMistakes?: TargetText[];
 }
 
 /**

@@ -11,7 +11,7 @@ import type {
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { ruleTask, textbookEntry, textbookTopic } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
-import { methodologistModel } from "../../shared/models/roles.ts";
+import { methodologistModel, tutorModel } from "../../shared/models/roles.ts";
 import { structured } from "../../shared/structured.ts";
 import {
   METHODOLOGIST_MAX_TOKENS,
@@ -241,6 +241,7 @@ export async function writeRuleTasks(
   const name = languageName(language as LanguageCode);
   const answer = await askStructured(
     env,
+    tutorModel(env),
     { workoutId, maxTokens: WRITER_MAX_TOKENS },
     "writeRuleTasks",
     written,

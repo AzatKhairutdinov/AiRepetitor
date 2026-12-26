@@ -1,12 +1,14 @@
-// The judgement of a written answer by the model. Code checks each answer first (workouts.ts); the
-// model is asked only about a text that code refuses, because a right answer can be worded in another
-// way. A reply of «Ответьте собеседнику» has no right wording, so the model judges each one, by its
-// meaning only. The session pays for each call within its cost limit.
+// The judgement of a written or said answer by the model. Code checks each answer first
+// (workouts.ts); the model is asked only about a text that code refuses, because a right answer can be
+// worded in another way. A reply of «Ответьте собеседнику» has no right wording, so the model judges
+// each one, by its meaning only. A translation of «Переведите вслух» is judged by its meaning too.
+// The session pays for each call within its cost limit.
 import { z } from "zod";
 import type { LanguageCode } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import type { Env } from "../../shared/env.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
-import { structured } from "../../shared/structured.ts";
+import { TRAINER_WRONG_MEANING } from "../../shared/reasons.ts";
+import { type Structured, structured } from "../../shared/structured.ts";
 import { SessionLimitReached, ask, fill } from "../digest/index.ts";
 import { sessionPays } from "../economy/index.ts";
 import { currentEdition, loadPlaybook } from "../playbook/index.ts";
@@ -22,11 +24,17 @@ const JUDGE_TIMEOUT_MS = 20 * 1000;
 const REQUEST_ROOM = 3_000;
 
 const judged = structured("AnswerJudgement", z.object({ right: z.boolean() }));
+/** A wrong translation comes with one line in Russian: what was wrong. */
+const translated = structured(
+  "TranslationJudgement",
+  z.object({ right: z.boolean(), mistake: z.string().optional() }),
+);
 
 /** The instructions of each kind of judgement. */
 const INSTRUCTIONS = {
   judgeAnswer: "content/tutor/answer.md",
   judgeReply: "content/tutor/reply.md",
+  judgeTranslation: "content/tutor/translate.md",
 } as const;
 
 type Judging = keyof typeof INSTRUCTIONS;
@@ -80,18 +88,17 @@ function request({ task, shown, accept = [] }: BuiltTask, text: string, language
 }
 
 /**
- * What the model says about one answer. "atLimit" when the session cannot pay for the call.
- * "noReply" when the model gave no answer that can be read.
+ * What the model says about one answer, in the given shape. "atLimit" when the session cannot pay for
+ * the call. "noReply" when the model gave no answer that can be read.
  */
-type Judgement = "right" | "wrong" | "atLimit" | "noReply";
-
-async function judge(
+async function askJudge<T>(
   env: Env,
   step: Judging,
   workoutId: string,
   language: string,
   user: string,
-): Promise<Judgement> {
+  shape: Structured<T>,
+): Promise<T | "atLimit" | "noReply"> {
   const system = await instructions(env, step, language);
   try {
     const answer = await ask(
@@ -103,16 +110,31 @@ async function judge(
         { role: "system", content: system },
         { role: "user", content: user },
       ],
-      { json: judged.responseFormat(), temperature: 0, timeoutMs: JUDGE_TIMEOUT_MS },
+      { json: shape.responseFormat(), temperature: 0, timeoutMs: JUDGE_TIMEOUT_MS },
     );
-    const read = judged.read(answer);
+    const read = shape.read(answer);
     if (!read.ok) throw new Error(`Answer outside the judgement schema: ${read.errors.join("; ")}`);
-    return read.value.right ? "right" : "wrong";
+    return read.value;
   } catch (error) {
     if (error instanceof SessionLimitReached) return "atLimit";
     console.error("No judgement of an answer of the session", workoutId, error);
     return "noReply";
   }
+}
+
+type Judgement = "right" | "wrong" | "atLimit" | "noReply";
+
+/** The same for a judgement that says right or wrong only. */
+async function judge(
+  env: Env,
+  step: Judging,
+  workoutId: string,
+  language: string,
+  user: string,
+): Promise<Judgement> {
+  const said = await askJudge(env, step, workoutId, language, user, judged);
+  if (typeof said === "string") return said;
+  return said.right ? "right" : "wrong";
 }
 
 /** Whether the model calls a written answer right. At "atLimit" the check of code stands. */
@@ -144,3 +166,32 @@ export const judgeReply = (
       `Ответ Ученика: ${JSON.stringify(text)}`,
     ].join("\n"),
   );
+
+/**
+ * Whether the heard text says the Russian in the learned language, and what was wrong when it does
+ * not. `phrase` is the one of the lesson. Nothing when the model cannot judge.
+ */
+export async function judgeTranslation(
+  env: Env,
+  workoutId: string,
+  language: string,
+  { russian, phrase }: { russian: string; phrase: string },
+  heard: string,
+): Promise<{ right: boolean; mistake?: string } | undefined> {
+  const said = await askJudge(
+    env,
+    "judgeTranslation",
+    workoutId,
+    language,
+    [
+      `Русская фраза: ${russian}`,
+      `Фраза из урока: ${phrase}`,
+      // Quoted, as in `request`.
+      `Ответ Ученика: ${JSON.stringify(heard)}`,
+    ].join("\n"),
+    translated,
+  );
+  if (typeof said === "string") return undefined;
+  if (said.right) return { right: true };
+  return { right: false, mistake: said.mistake?.trim() || TRAINER_WRONG_MEANING };
+}

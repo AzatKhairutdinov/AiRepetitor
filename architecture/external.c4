@@ -46,13 +46,13 @@ model {
 
     tutorModel = externalModule 'DeepSeek V4.1 Flash' {
       #vendor
-      description 'Модель Репетитора. Пишет Конспект, правки Учебника и реплики Чата.'
+      description 'Модель Репетитора. Пишет упражнения и реплики Чата.'
       link ../apps/api/src/shared/models/roles.ts 'Модель Репетитора'
       link ../docs/research/model-selection.md 'Исследование: выбор моделей'
     }
     methodologistModel = externalModule 'Qwen3.6-27B' {
       #vendor
-      description 'Модель Методиста. Проверяет Конспект и правки Учебника до того, как Ученик их увидит.'
+      description 'Модель Методиста. Проверяет упражнения до того, как Ученик их увидит.'
       link ../apps/api/src/shared/models/roles.ts 'Модель Методиста'
       link ../docs/research/model-selection.md 'Исследование: выбор моделей'
     }
@@ -70,6 +70,24 @@ model {
       link ../apps/api/src/shared/models/speech.ts 'Распознавание фраз в Тренажёре'
       link ../docs/adr/0003-processing-worker.md 'ADR 0003: Worker'
       link ../docs/research/code-switching-asr.md 'Исследование: речь на двух языках'
+    }
+  }
+
+  openai = externalModule 'OpenAI' {
+    #vendor
+    description 'Сервис моделей OpenAI. Читает тексты исходников: проверяет файлы и пишет Конспект. Дополняет Учебник по Конспекту.'
+    link ../apps/api/src/shared/models/roles.ts 'Модель урока'
+    link ../docs/adr/0042-the-lesson-moves-to-gpt-6-sol.md 'ADR 0042: модель урока'
+    link ../docs/adr/0044-gpt-6-sol-writes-the-digest-and-the-words.md 'ADR 0044: Конспект и слова урока'
+    link ../docs/adr/0045-gpt-6-sol-changes-the-textbook.md 'ADR 0045: правка Учебника'
+
+    lessonModel = externalModule 'GPT-6.2 Sol' {
+      #vendor
+      description 'Модель урока. Одним запросом проверяет, есть ли в каждом файле изучаемый язык. Другим пишет Конспект и слова урока. Третьим пишет правку Учебника.'
+      link ../apps/api/src/shared/models/roles.ts 'Модель урока'
+      link ../apps/api/src/scopes/digest/relevance.ts 'Проверка файлов'
+      link ../apps/api/src/scopes/digest/tutor.ts 'Конспект и слова урока'
+      link ../apps/api/src/scopes/textbook/edit.ts 'Правка Учебника'
     }
   }
 

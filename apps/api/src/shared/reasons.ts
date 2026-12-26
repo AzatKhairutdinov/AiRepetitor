@@ -97,3 +97,6 @@ export const TRAINER_LONG_RECORDING = "Запись слишком длинна�
 
 /** The model did not answer, and code alone cannot say that the answer is wrong. */
 export const TRAINER_NO_JUDGEMENT = "Проверка ответа сейчас не работает. Ошибка не засчитана.";
+
+/** The line of a wrong translation said aloud, when the model wrote none. */
+export const TRAINER_WRONG_MEANING = "Смысл ответа не тот, что у русской фразы.";

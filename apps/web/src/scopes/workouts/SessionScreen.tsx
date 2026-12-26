@@ -1,6 +1,6 @@
 // A session of «Тренажёр»: one task at a time until the chosen time is over, then «Готово». A
 // session of 60 minutes offers one break in the middle. «Уже знаю» marks the word of a task. A
-// recording of «Повторите вслух» or of a reply goes to the server, which keeps the heard text for the
+// recording of «Переведите вслух» or of a reply goes to the server, which keeps the heard text for the
 // check.
 import {
   useTrainerAnswerTask,
@@ -235,7 +235,7 @@ export function SessionScreen({
       goQuiet();
       setSpeech({ number: task.number, off: reason });
     },
-    // A reply stays, to be written. A usual word task takes the place of a phrase to say.
+    // A reply stays, to be written. A usual word task takes the place of a translation to say.
     onQuiet: () => {
       goQuiet();
       if (task.kind === "speak") void next();
@@ -331,18 +331,15 @@ export function SessionScreen({
                   )
                 }
                 help={
-                  lines ? (
-                    // The phrase to say is on the screen: there is no answer to show.
-                    task.kind !== "speak" && (
-                      <Button
-                        type="button"
-                        variant="tint"
-                        size="xl"
-                        onClick={() => void answer({ showAnswer: true })}
-                      >
-                        Показать ответ
-                      </Button>
-                    )
+                  lines || ("noHint" in task && task.noHint) ? (
+                    <Button
+                      type="button"
+                      variant="tint"
+                      size="xl"
+                      onClick={() => void answer({ showAnswer: true })}
+                    >
+                      Показать ответ
+                    </Button>
                   ) : (
                     <Button
                       type="button"
@@ -368,7 +365,7 @@ export function SessionScreen({
             </>
           )}
           {problem && <Failure {...problem} />}
-          {/* A phrase to say has no other way on without voice; a reply waits for its text. */}
+          {/* A translation to say has no other way on without voice; a reply waits for its text. */}
           {(verdict || (task.kind === "speak" && said?.off)) && !problem && (
             <div className="flex flex-wrap items-center gap-3">
               {verdict?.rule && !verdict.correct && rest !== "open" && (

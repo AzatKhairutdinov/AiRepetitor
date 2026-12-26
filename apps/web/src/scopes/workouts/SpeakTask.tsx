@@ -1,4 +1,5 @@
-// «Повторите вслух»: the Learner says the phrase, reads what the app heard, then asks for the check.
+// «Переведите вслух»: the Learner says the Russian text in the learned language, reads what the app
+// heard, then asks for the check.
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import type { SpeakTask } from "../../../../../libs/contract/src/client/api.schemas.ts";
@@ -8,7 +9,6 @@ import { Heard, Quiet, type Speaking, Voice } from "./Voice.tsx";
 export function Speak({
   task,
   sent,
-  script,
   onAnswer,
   hint,
   help,
@@ -22,7 +22,7 @@ export function Speak({
     <>
       <Stage>
         <Text variant="question" className="text-center wrap-break-word">
-          {script(task.phrase)}
+          {task.text}
         </Text>
         {sent === undefined ? <Voice speaking={speaking} /> : heard && <Heard text={heard} />}
       </Stage>

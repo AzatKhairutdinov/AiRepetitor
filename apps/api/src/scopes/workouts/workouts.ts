@@ -4,15 +4,18 @@
 // right answer of a task, so the browser never gets it before. Code checks each answer; a written one
 // that it refuses in «Напиши слово» or «Измени предложение» goes to the model (judge.ts). A part of
 // the sentence in «Измени предложение» can be right too, and code decides most parts (parts.ts).
-// Every third task of the word steps is «Ответьте собеседнику» or «Повторите вслух», in turns: the
-// model judges each reply to a question of replies.ts, by its meaning, and code compares the heard
-// text with the phrase to say (spoken.ts). A reply can be written or said; a said one is judged by
-// the heard text. «Повторите вслух» changes no level. A right answer moves a word one level up: it is
-// recognised, then built from parts, then written. A word or a rule with a mistake comes again at
-// the end of the session; progress.ts says when it comes back. A word with no other task gets new
-// sentences from sentences.ts. A hint leads by the texts that wordHelp.ts wrote ahead. A 60-minute
-// session takes the words and the rules of the last lesson first (lesson.ts). «Выберите картинку»
-// shows the pictures that pictures.ts stored.
+// Every third task of the word steps is «Ответьте собеседнику» or «Переведите вслух», in turns: the
+// model judges each reply to a question of replies.ts, by its meaning. «Переведите вслух» shows a
+// Russian phrase that the Learner says in the learned language; code takes the heard text that is the
+// phrase of the lesson (spoken.ts), and the model judges any other one, by its meaning. A reply can be
+// written or said; a said one is judged by the heard text. «Переведите вслух» changes no level. A
+// right answer moves a word one level up: it is recognised, then built from parts, then written. A
+// word or a rule with a mistake comes again at the end of the session; progress.ts says when it comes
+// back. A word with no other task gets new
+// sentences from sentences.ts. A hint leads by the texts that wordHelp.ts wrote ahead; a task to
+// build, to write or to fill a gap with no word with the same root has no hint. A 60-minute session
+// takes the words and the rules of the last lesson first (lesson.ts). «Выберите картинку» shows the
+// pictures that pictures.ts stored.
 import { cyrillicToLatin } from "@airepetitor/formats/serbian";
 import { and, desc, eq, getTableColumns, inArray, ne } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
@@ -55,7 +58,7 @@ import {
 } from "../textbook/index.ts";
 import { hearSpeech } from "./hear.ts";
 import { explanation, hint } from "./hints.ts";
-import { judgeAnswer, judgeReply, sessionCanJudge } from "./judge.ts";
+import { judgeAnswer, judgeReply, judgeTranslation, sessionCanJudge } from "./judge.ts";
 import { lastLesson } from "./lesson.ts";
 import { judgePart, partOf } from "./parts.ts";
 import { wordPictures } from "./pictures.ts";
@@ -64,7 +67,7 @@ import { replyTask, writeQuestions } from "./replies.ts";
 import { storedRuleTasks, writeRuleTasks } from "./rules.ts";
 import { type RuleTask, ruleTaskOf } from "./ruleTasks.ts";
 import { type Lacking, storedSentences, writeSentences } from "./sentences.ts";
-import { phraseOf, spokenWords } from "./spoken.ts";
+import { phraseOf, saysPhrase } from "./spoken.ts";
 import { storedHelp } from "./wordHelp.ts";
 import {
   type Asked,
@@ -78,6 +81,7 @@ import {
   otherTasks,
   plain,
   shuffled,
+  synonyms,
   tokens,
   variant,
 } from "./tasks.ts";
@@ -161,7 +165,7 @@ type LastTask = BuiltTask & {
    * only when more are stored, so it does not pay twice for a call that gave nothing.
    */
   sentencesAsked?: Record<string, number>;
-  /** The word of each «Повторите вслух» task the session gave so far. */
+  /** The word of each «Переведите вслух» task the session gave so far. */
   spoken?: string[];
   /** What the app heard in the last recording of this task: a phrase to say or a reply. */
   heard?: string;
@@ -293,7 +297,7 @@ async function inOrder<T extends { id: string; dueAt: Date | null; mistakes?: nu
   });
 }
 
-/** What an answer is about: its word or its rule, or nothing for «Повторите вслух». */
+/** What an answer is about: its word or its rule, or nothing for «Переведите вслух». */
 const subject = (a: { wordId: string | null; entryId: string | null }) => a.wordId ?? a.entryId;
 
 /** A rule of the Textbook with what «Тренажёр» knows about it. */
@@ -657,35 +661,40 @@ async function replyStepTask({ env, d, session, asked, last }: Turn): Promise<Bu
 }
 
 /**
- * «Повторите вслух» about a word of «Словарь»: the words of the last task come after the others, and
- * then the words said the fewest times. A word marked «Знаю» gets none. Null when voice is off or
- * no word is left.
+ * «Переведите вслух» about a word of «Словарь»: the words of the last task come after the others, and
+ * then the words said the fewest times. A word marked «Знаю» gets none. Null when voice is off, no
+ * word is left or the session cannot pay for one judgement.
  */
-async function speakStepTask({ d, session, last }: Turn): Promise<BuiltTask | null> {
+async function speakStepTask({ env, d, session, last }: Turn): Promise<BuiltTask | null> {
   if (session.voiceOff) return null;
   const lesson = (await lessonOf(d, session))?.words;
   const previous = new Set(last?.wordIds);
   const times = tally(last?.spoken ?? []);
+  const all = await dictionaryWords(d, session.profileId);
   // The sort is stable: words said as often keep the order of the session.
-  const [word] = (await inOrder(d, session, await dictionaryWords(d, session.profileId), lesson))
+  const [word] = (await inOrder(d, session, all, lesson))
     .filter((w) => !w.known)
     .sort(
       (a, b) =>
         Number(previous.has(a.id)) - Number(previous.has(b.id)) || times(a.id) - times(b.id),
     );
-  if (!word) return null;
-  const phrase = phraseOf(word);
+  if (!word || !(await sessionCanJudge(env, session.id, session.language, "judgeTranslation")))
+    return null;
+  const [asked] = await withRussian(d, session.profileId, [word]);
+  const { phrase, russian, ofWord } = phraseOf(asked!);
   return {
-    task: { kind: "speak", number: session.taskNo + 1, phrase },
+    task: { kind: "speak", number: session.taskNo + 1, text: russian },
     wordIds: [word.id],
-    right: [word.translation],
+    right: [russian],
     shown: [phrase],
+    // A word asked by its translation: another word with that translation says it too.
+    ...(ofWord && { accept: synonyms(word, all) }),
     levels: [word.level],
   };
 }
 
 /**
- * A task of a word step: every third one is «Ответьте собеседнику» or «Повторите вслух», in turns,
+ * A task of a word step: every third one is «Ответьте собеседнику» or «Переведите вслух», in turns,
  * when one can be given.
  */
 async function wordStepTask(turn: Turn, step: Step): Promise<BuiltTask | null> {
@@ -806,15 +815,25 @@ async function repeatTask(turn: Turn, rules: readonly Rule[]): Promise<LastTask 
 /** A link of a picture works this long: a task can wait on the screen. */
 const PICTURE_LINK_SECONDS = 60 * 60;
 
+/** «Собери предложение» has no hint; the other tasks to build, write or say have one with a link. */
+async function lacksHint(env: Env, kind: WorkoutTask["kind"], wordId: string): Promise<boolean> {
+  if (kind === "sentence") return true;
+  if (kind !== "letters" && kind !== "write" && kind !== "gap" && kind !== "speak") return false;
+  return !(await storedHelp(drizzle(env.DB), [wordId])).get(wordId)?.link;
+}
+
 /**
- * The task as the browser gets it: a task about one word names it, for «Уже знаю», and «Выберите
- * картинку» has a signed read link for each picture.
+ * The task as the browser gets it: a task about one word names it, for «Уже знаю», and says when it
+ * has no hint; «Выберите картинку» has a signed read link for each picture.
  */
 async function asGiven(env: Env, built: BuiltTask): Promise<WorkoutTask> {
   const { task, pictures, wordIds, rule } = built;
   if (rule || task.kind === "pairs") return task;
   const wordId = wordIds[0]!;
-  if (task.kind !== "picture") return { ...task, wordId } as WorkoutTask;
+  if (task.kind !== "picture") {
+    const noHint = await lacksHint(env, task.kind, wordId);
+    return { ...task, wordId, ...(noHint && { noHint }) } as WorkoutTask;
+  }
   // The address the Learner uses: behind a proxy, the request has another one.
   const storage = storageFor(env, new URL(env.BETTER_AUTH_URL).origin);
   return {
@@ -829,6 +848,9 @@ async function asGiven(env: Env, built: BuiltTask): Promise<WorkoutTask> {
   };
 }
 
+/** A task of «Повторите вслух», stored before «Переведите вслух»: it has no Russian to show. */
+const outdated = ({ task }: LastTask) => task.kind === "speak" && !task.text;
+
 /** The last task without the repeat it was, so that its word or rule is still to come once more. */
 const notRepeated = (last: LastTask): LastTask =>
   last.repeat
@@ -841,9 +863,10 @@ const notRepeated = (last: LastTask): LastTask =>
  * then there is no task. So the Learner always finishes the current task. But a picture task whose
  * picture did not load, which `skipPictures` says, or a task about a word now marked «Знаю» makes
  * way for another one and counts for nothing. `noVoice` turns voice off for the rest of the session:
- * a «Повторите вслух» task on the screen makes way for a usual word task, and a reply stays, to be
- * written. Null when the session is not this Learner's. When a word of the new task has no other one,
- * `later` gets the writing of new sentences, so the Learner does not wait for it.
+ * a «Переведите вслух» task on the screen makes way for a usual word task, and a reply stays, to be
+ * written. A stored task of «Повторите вслух», the exercise before «Переведите вслух», makes way for a
+ * new task too. Null when the session is not this Learner's. When a word of the new task has no other
+ * one, `later` gets the writing of new sentences, so the Learner does not wait for it.
  */
 export async function nextTask(
   env: Env,
@@ -867,7 +890,7 @@ export async function nextTask(
   if (last && !last.verdict) {
     const broken = skipPictures && last.task.kind === "picture";
     unsaid = row.voiceOff && last.task.kind === "speak";
-    if (!broken && !unsaid && !(await asksKnownWord(d, row.profileId, last))) {
+    if (!broken && !unsaid && !outdated(last) && !(await asksKnownWord(d, row.profileId, last))) {
       await saveTime();
       return { task: await asGiven(env, last) };
     }
@@ -905,7 +928,7 @@ export async function nextTask(
   }
   const given = [...(last?.rules ?? []), ...(built.rule ? [built.rule.taskId] : [])];
   const had = new Set([...(last?.had ?? []), ...(built.rule ? [] : variantsOf(built))]);
-  // A reply and a phrase to say need no new sentence of their word.
+  // A reply and a translation to say need no new sentence of their word.
   const talk = built.task.kind === "reply" || built.task.kind === "speak";
   const lacking = built.rule || talk ? [] : await lackingWords(turn, built, had);
   const spoken = [...(last?.spoken ?? []), ...(built.task.kind === "speak" ? built.wordIds : [])];
@@ -968,7 +991,7 @@ export async function getHint(
 const MOST_AUDIO_BYTES = 1_000_000;
 
 /**
- * Hears one recording of «Повторите вслух» or of a reply and keeps the text for the check: a new
+ * Hears one recording of «Переведите вслух» or of a reply and keeps the text for the check: a new
  * recording takes the place of the one before and counts no mistake. A session that cannot use voice
  * gets the reason and no more voice. "stale" when the session is at another task or voice is off.
  */
@@ -1077,7 +1100,11 @@ export async function answerTask(
   const last = row.task ? storedTask(row.task) : undefined;
   if (!last || last.task.number !== answer.number) return "stale";
   if (last.verdict) return last.verdict;
-  if (last.task.kind === "speak") return answerSpoken(d, row, last, answer);
+  if (last.task.kind === "speak")
+    return (
+      (await answerSpoken(env, d, row, last, answer)) ??
+      answerTask(env, userId, profileId, workoutId, answer)
+    );
 
   const results = answer.showAnswer
     ? last.wordIds.map(() => false)
@@ -1211,20 +1238,46 @@ export async function answerTask(
 }
 
 /**
- * The same for «Повторите вслух»: the check of the text the app heard. The task counts in the result
- * of the session, but no word changes its level or its date.
+ * The same for «Переведите вслух»: the check of the text the app heard, or «Показать ответ». The task
+ * counts in the result of the session, but no word changes its level or its date. Null when the task
+ * changed while the model judged.
  */
 async function answerSpoken(
+  env: Env,
   d: DrizzleD1Database,
   row: Session,
   last: LastTask,
   answer: AnswerRequest,
-): Promise<AnswerVerdict | "stale"> {
-  // The check is of the text the app showed, never of one that the browser sends.
-  if (!answer.checkHeard || !last.heard) return "stale";
-  const spoken = spokenWords(last.shown[0]!, last.heard, row.language);
-  const correct = spoken.every((w) => w.found);
-  const verdict: AnswerVerdict = { correct, rightAnswers: [], spoken };
+): Promise<AnswerVerdict | "stale" | null> {
+  if (last.task.kind !== "speak" || outdated(last)) return "stale";
+  const [phrase, russian] = [last.shown[0]!, last.task.text];
+  let correct = false;
+  let mistake: string | undefined;
+  if (!answer.showAnswer) {
+    // The check is of the text the app showed, never of one that the browser sends.
+    const { heard } = last;
+    if (!answer.checkHeard || !heard) return "stale";
+    correct = [phrase, ...(last.accept ?? [])].some((text) =>
+      saysPhrase(text, heard, row.language),
+    );
+    if (!correct) {
+      const asked = { russian, phrase };
+      const judgement = await judgeTranslation(env, row.id, row.language, asked, heard);
+      if (!judgement) return leaveUnjudged(d, row, last, answer);
+      ({ right: correct, mistake } = judgement);
+      // The model took its time: a hint or a new recording can have changed the task.
+      const [current] = await d
+        .select({ task: workout.task })
+        .from(workout)
+        .where(eq(workout.id, row.id));
+      if (current?.task !== row.task) return null;
+    }
+  }
+  const verdict: AnswerVerdict = {
+    correct,
+    rightAnswers: [{ word: phrase, translation: russian }],
+    ...(mistake && { explanation: [{ text: mistake }] }),
+  };
   await d.batch([
     d
       .update(workout)
@@ -1373,7 +1426,7 @@ export async function getWorkoutResult(
   const tasks = new Map<number, boolean>();
   const failed = new Set<string>();
   for (const a of answers) {
-    // A «Повторите вслух» task counts by itself: it is about no word and no rule.
+    // A «Переведите вслух» task counts by itself: it is about no word and no rule.
     const about = subject(a) ?? a.id;
     const first = a.correct && !failed.has(about);
     tasks.set(a.taskNo, (tasks.get(a.taskNo) ?? true) && first);

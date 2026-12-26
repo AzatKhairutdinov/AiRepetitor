@@ -214,6 +214,9 @@ model Workout {
 model OneWordTask {
   /** The word the task is about, for «Уже знаю». A task about a rule has none. */
   wordId?: string;
+
+  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
+  noHint?: boolean;
 }
 
 /** «Выбор перевода»: one word and translations to choose from. */
@@ -370,14 +373,17 @@ model ReplyTask {
   question: TargetText;
 }
 
-/** «Повторите вслух»: a word or a lesson example that the Learner says. */
+/** «Переведите вслух»: a Russian phrase that the Learner says in the learned language. */
 model SpeakTask {
   ...OneWordTask;
   kind: "speak";
   number: int32;
 
-  // A word with its article, or a lesson example of 8 words or fewer.
-  phrase: TargetText;
+  /**
+   * The Russian of a lesson example of 8 words or fewer, else of a word. The phrase to say comes
+   * with the verdict only.
+   */
+  text: string;
 }
 
 union WorkoutTask {
@@ -410,7 +416,7 @@ model NextTaskRequest {
 
   /**
    * The Learner cannot speak now, or the browser cannot record: the session gives no more
-   * «Повторите вслух». Such a task with no answer makes way for a word task and counts for nothing.
+   * «Переведите вслух». Such a task with no answer makes way for a word task and counts for nothing.
    * A reply with no answer stays, and the Learner writes it.
    */
   noVoice?: boolean;
@@ -457,7 +463,7 @@ model AnswerRequest {
   showAnswer?: boolean;
 
   /**
-   * «Повторите вслух» and «Ответьте собеседнику»: check the text that `hearTask` gave last, in place
+   * «Переведите вслух» and «Ответьте собеседнику»: check the text that `hearTask` gave last, in place
    * of `text`.
    */
   checkHeard?: boolean;
@@ -467,7 +473,7 @@ model AnswerRequest {
   activeSeconds: int32;
 }
 
-/** What the app heard in a recording of «Повторите вслух» or of a reply. */
+/** What the app heard in a recording of «Переведите вслух» or of a reply. */
 model Heard {
   /** Serbian is in Latin script. Empty when the app heard nothing: then nothing counts. */
   text: string;
@@ -477,14 +483,6 @@ model Heard {
    * left for it. Nothing counts.
    */
   voiceOff?: string;
-}
-
-/** One word of the phrase of «Повторите вслух», and whether the heard text has it. */
-model SpokenWord {
-  // As the phrase writes it, with its punctuation.
-  word: TargetText;
-
-  found: boolean;
 }
 
 /** One line of a hint or of an explanation. */
@@ -525,13 +523,10 @@ model AnswerVerdict {
   /**
    * The words of the task with their right translations; for «Собери предложение», the sentence. For
    * «Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for
-   * «Разложи по группам», each word with its group as the translation. Empty when nothing checked the
-   * answer, and for «Повторите вслух», which has `spoken`.
+   * «Разложи по группам», each word with its group as the translation. For «Переведите вслух», the
+   * phrase of the lesson with its Russian. Empty when nothing checked the answer.
    */
   rightAnswers: RightAnswer[];
-
-  /** «Повторите вслух»: each word of the phrase, in order. */
-  spoken?: SpokenWord[];
 
   /**
    * «Измени предложение»: the answer is right and was only a part of the sentence in
@@ -654,7 +649,7 @@ interface Trainer {
   ): Hint | UnauthorizedError | NotFoundError | ConflictError;
 
   /**
-   * Turns a recording of the current task, «Повторите вслух» or «Ответьте собеседнику», into text,
+   * Turns a recording of the current task, «Переведите вслух» or «Ответьте собеседнику», into text,
    * and keeps the text with the task for its check. The recording is not stored.
    */
   @route("/workouts/{workoutId}/heard")
@@ -1201,6 +1196,47 @@ model Digest {
   keyPhrases?: string[];
 }
 
+/** The part of speech of a lesson word. The app reads it for the word rules and does not store it. */
+union PartOfSpeech {
+  "noun",
+  "verb",
+  "adjective",
+  "adverb",
+  "preposition",
+  "phrase",
+}
+
+/** A word of a lesson for «Словарь», as the model writes it (content/tutor/words.md). */
+model LessonWordAnswer {
+  /** The title of one of the fixed Topics, which the instructions list. */
+  topic?: string;
+
+  word: TargetText;
+  translation: string;
+  article?: TargetText;
+  preposition?: TargetText;
+  example?: TargetText;
+  partOfSpeech?: PartOfSpeech;
+
+  /** The «я» form of a verb. */
+  form?: TargetText;
+
+  /** The form of the word that stands in the example. */
+  used?: TargetText;
+}
+
+/**
+ * The answer of the lesson model that writes «Конспект»: the Digest, the words of the lesson for
+ * «Словарь» and the language flag.
+ */
+model DigestAnswer {
+  ...Digest;
+  lessonWords: LessonWordAnswer[];
+
+  /** The Source texts hold nothing in the studied language and nothing about it. */
+  noLanguage: boolean;
+}
+
 // --- Textbook of a Profile -----------------------------------------------------
 // Sections (fixed by the Playbook) → Topics → Entries → Angles. The Learner sees only the current
 // content; which Materials it came from stays inside.
@@ -1419,6 +1455,12 @@ model TextbookEdit {
   /** Only for a lesson made again. */
   dropEntries?: TextbookDropEntry[];
   links: TextbookLink[];
+
+  /** The short ids of the Entries the model has not got in full and must see; no operations then. */
+  needEntries?: string[];
+
+  /** The «wrong» sides of pairs of the Digest that are correct language; code removes the pairs. */
+  falseMistakes?: TargetText[];
 }
 
 // --- Source texts ------------------------------------------------------------
@@ -1738,7 +1780,8 @@ op teamRedoMaterial(@path materialId: string):
 /**
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
  * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
- * judgeAnswer, judgeReply, recognizeSpeech). Every call is recorded under one of these.
+ * judgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of
+ * these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -1770,6 +1813,7 @@ union ModelStep {
   "writeReplies",
   "reviewReplies",
   "judgeReply",
+  "judgeTranslation",
   "recognizeSpeech",
   "describeWords",
   "reviewDescriptions",

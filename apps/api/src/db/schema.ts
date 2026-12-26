@@ -476,7 +476,7 @@ export const dictionaryTopic = sqliteTable(
     title: text("title").notNull(),
     /** The order the Topics were made in. */
     position: integer("position").notNull(),
-    /** Marks a fixed Topic and «Разобрать» (textbook/topics.ts); null for an older Topic. */
+    /** Marks a fixed Topic and «Разобрать» (shared/topics.ts); null for an older Topic. */
     key: text("key"),
   },
   (table) => [
@@ -570,7 +570,7 @@ export const workout = sqliteTable(
     taskNo: integer("task_no").default(0).notNull(),
     /** JSON of the last task given, with its right answer and, once answered, the verdict. */
     task: text("task"),
-    /** The session gives no more «Повторите вслух»: the Learner does not speak, or nothing hears. */
+    /** The session gives no more «Переведите вслух»: the Learner does not speak, or nothing hears. */
     voiceOff: integer("voice_off", { mode: "boolean" }).default(false).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
@@ -660,8 +660,8 @@ export const ruleProgress = sqliteTable("rule_progress", {
 
 /**
  * What the model wrote about one word, kept to use it again. Of kind «sentence»: a new sentence with
- * the word and its Russian, from which code makes tasks. Of kind «description» and «question»: the
- * texts that «Подсказка» shows, see scopes/workouts/wordHelp.ts. Of kind «picture»: the pictures of
+ * the word and its Russian, from which code makes tasks. Of kind «description», «question» and
+ * «link»: what «Подсказка» shows, see scopes/workouts/wordHelp.ts. Of kind «picture»: the pictures of
  * the meanings of the word, see scopes/workouts/pictures.ts. Of kind «reply»: a question with the
  * word, its Russian and a sample reply, see scopes/workouts/replies.ts.
  */

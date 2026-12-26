@@ -1,5 +1,7 @@
 # promptfoo measures the Methodologist
 
+**The eval of the Methodologist is removed ([ADR 0045](0045-gpt-6-sol-changes-the-textbook.md)).** This report is history: its commands no longer exist.
+
 The team wants to change the Methodologist: another model, more than one call, a check of each finding. Before any change, it needs a number for the Methodologist that runs today. Without the number, nobody can say that a variant is better, or what it costs.
 
 **Decision:** the eval uses promptfoo, a dev dependency of the repository. It lives in `evals/methodologist/`.
