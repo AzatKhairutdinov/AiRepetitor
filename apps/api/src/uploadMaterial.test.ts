@@ -6468,12 +6468,10 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
       },
     ];
     const present = ["vežem", "vežeš", "veže", "vežemo", "vežete", "vežu"];
+    const cooking = ["kuvam", "kuvaš", "kuva", "kuvamo", "kuvate", "kuvaju"];
     const verbs = {
       vezati: serbian("veza", "svezati", present),
-      kuvati: serbian("kuva", "skuvati", [
-        ...["kuvam", "kuvaš", "kuva"],
-        ...["kuvamo", "kuvate", "kuvaju"],
-      ]),
+      kuvati: serbian("kuva", "skuvati", cooking),
     };
     for (const [name, sets] of Object.entries(verbs))
       await bindings.FILES.put(
