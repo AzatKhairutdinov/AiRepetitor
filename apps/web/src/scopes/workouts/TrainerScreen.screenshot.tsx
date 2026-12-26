@@ -1309,6 +1309,29 @@ describe("pictures", () => {
     await matchScreen("trainer-speak-phone", undefined, 360);
   });
 
+  it("of a recording that was not recognised, on a phone", async () => {
+    await page.viewport(360, 800);
+    microphone();
+    await session({ tasks: [SPEAK], heard: [{ text: "", retry: RETRY }] });
+    await record();
+    await expect.element(button("Попробовать ещё раз")).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-recording-failed-phone", undefined, 360);
+  });
+
+  it("of a new task that says why voice is off", async () => {
+    await session({
+      tasks: [CHOICE, { ...REPLY, noRecording: true }],
+      voiceEnds: [undefined, FAILED_VOICE],
+      verdicts: [WRONG],
+    });
+    await button(/^простыня/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByText(FAILED_VOICE)).toBeVisible();
+    await parkPointer();
+    await matchScreen("trainer-voice-off");
+  });
+
   it("of the check of a said phrase", async () => {
     microphone();
     api({ tasks: [SPEAK], verdicts: [SAID] });
