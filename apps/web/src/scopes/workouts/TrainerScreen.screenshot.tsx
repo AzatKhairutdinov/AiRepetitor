@@ -150,6 +150,12 @@ function microphone(refusal?: string) {
     return stream;
   });
 }
+/** What the server says about a recording that was not recognised, then about the next one. */
+const RETRY = "Не получилось распознать запись. Нажмите „Попробовать ещё раз“ или напишите ответ.";
+const NOT_HEARD_AGAIN = "Запись снова не распознана. Напишите ответ.";
+/** What comes with the next task once voice is off. */
+const FAILED_VOICE = "Голос выключен: распознавание речи дважды не ответило.";
+const SPENT_VOICE = "Голос выключен: лимит голоса этого занятия израсходован.";
 /** An answer that nothing checked: the model gave no answer. */
 const UNCHECKED = {
   correct: false,
@@ -196,7 +202,8 @@ function api({
   minutes = 10,
   preparation = {} as { reason?: string },
   hint = HINT as object,
-  heard = [{ text: "la manta roja" }] as object[],
+  heard = [{ text: "la manta roja", again: true }] as object[],
+  voiceEnds = [] as (string | undefined)[],
 } = {}) {
   let heardCount = 0;
   const sent: { call: string; body: Record<string, unknown> }[] = [];
@@ -223,7 +230,7 @@ function api({
     }
     if (call === "workouts") return reply(201, { id: "w1", minutes });
     if (call === "rules") return reply(200, preparation);
-    if (call === "next") return reply(200, { task: tasks[given++] });
+    if (call === "next") return reply(200, { voiceOff: voiceEnds[given], task: tasks[given++] });
     if (call === "hint") return reply(200, hint);
     if (call === "heard") return reply(200, heard[heardCount++]!);
     if (call === "known") return reply(200, sent.at(-1)!.body);
@@ -249,6 +256,12 @@ async function session(replies: Parameters<typeof api>[0]) {
 }
 const answers = (sent: ReturnType<typeof api>) =>
   sent.filter((s) => s.call === "answer").map((s) => s.body);
+const field = () => page.getByRole("textbox", { name: "Ваш ответ" });
+/** Records with the button of this name, then stops. */
+const record = async (name = "Говорить") => {
+  await button(name).click();
+  await button("Стоп").click();
+};
 /** A letter or a word of a task, by its whole name. */
 const block = (name: string) => page.getByRole("button", { name, exact: true });
 const phoneFits = () => expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
@@ -784,7 +797,7 @@ describe("«Переведите вслух»", () => {
     microphone();
     const sent = await session({
       tasks: [SPEAK],
-      heard: [{ text: "la manta" }, { text: "la manta roja" }],
+      heard: [{ text: "la manta", again: true }, { text: "la manta roja" }],
       verdicts: [SAID],
     });
     await say();
@@ -836,18 +849,61 @@ describe("«Переведите вслух»", () => {
     expect(noVoice(sent)).toEqual([undefined, true]);
   });
 
-  it("gives the reason of the server when voice goes off, and goes on", async () => {
+  it("sends a failed recording again by «Попробовать ещё раз»", async () => {
     microphone();
-    const voiceOff = "Распознавание речи сейчас не работает. Ошибка не засчитана.";
-    await session({
-      tasks: [SPEAK, { ...CHOICE, number: 2 }],
-      heard: [{ text: "", voiceOff }],
+    const sent = await session({
+      tasks: [SPEAK],
+      heard: [{ text: "", retry: RETRY }, { text: "la manta roja" }],
     });
-    await button("Говорить").click();
-    await button("Стоп").click();
-    await expect.element(page.getByText(voiceOff)).toBeVisible();
+    await record();
+    await expect.element(page.getByText(RETRY)).toBeVisible();
+    await expect.element(field()).toBeVisible();
+    await expect.element(button("Говорить")).not.toBeInTheDocument();
+
+    await button("Попробовать ещё раз").click();
+    await expect.element(page.getByText("la manta roja")).toBeVisible();
+    await expect.element(page.getByText(RETRY)).not.toBeInTheDocument();
+    await expect.element(button("Сказать ещё раз")).not.toBeInTheDocument();
+    const [first, second] = sent.filter((s) => s.call === "heard");
+    expect(second!.body.recording).toEqual(first!.body.recording);
+  });
+
+  it("checks a typed translation after two failures, then says why voice is off", async () => {
+    microphone();
+    const sent = await session({
+      tasks: [SPEAK, { ...CHOICE, number: 2 }],
+      heard: [
+        { text: "", retry: RETRY },
+        { text: "", voiceOff: NOT_HEARD_AGAIN },
+      ],
+      voiceEnds: [undefined, FAILED_VOICE],
+      verdicts: [SAID],
+    });
+    await record();
+    await button("Попробовать ещё раз").click();
+    await expect.element(page.getByText(NOT_HEARD_AGAIN)).toBeVisible();
+    await expect.element(button("Попробовать ещё раз")).not.toBeInTheDocument();
+    await expect.element(button("Говорить")).not.toBeInTheDocument();
+    // The translation waits for its text.
+    await expect.element(button("Дальше")).not.toBeInTheDocument();
+
+    await field().fill("La manta roja.");
+    await button("Проверить").click();
+    await expect.element(page.getByText("Ответ не подходит")).toBeVisible();
+    expect(answers(sent)).toMatchObject([{ number: 1, text: "La manta roja." }]);
     await button("Дальше").click();
-    await expect.element(page.getByText("Выберите перевод")).toBeVisible();
+    await expect.element(page.getByText(FAILED_VOICE)).toBeVisible();
+    expect(noVoice(sent)).toEqual([undefined, true]);
+  });
+
+  it("keeps a failed translation for typing after «Сейчас не могу говорить»", async () => {
+    microphone();
+    const sent = await session({ tasks: [SPEAK], heard: [{ text: "", retry: RETRY }] });
+    await record();
+    await button("Сейчас не могу говорить").click();
+    await expect.element(button("Попробовать ещё раз")).not.toBeInTheDocument();
+    await expect.element(field()).toBeVisible();
+    expect(noVoice(sent)).toEqual([undefined]);
   });
 
   it("sends the same recording again by «Повторить»", async () => {
@@ -875,11 +931,6 @@ describe("«Ответьте собеседнику» by voice", () => {
     vi.restoreAllMocks();
   });
 
-  const record = async (name = "Говорить") => {
-    await button(name).click();
-    await button("Стоп").click();
-  };
-  const field = () => page.getByRole("textbox", { name: "Ваш ответ" });
   const question = () => page.getByText(REPLY.question);
   const heardTitle = () => page.getByText("Приложение услышало");
   const NEXT = { ...CHOICE, number: 4 };
@@ -887,7 +938,7 @@ describe("«Ответьте собеседнику» by voice", () => {
   it("shows the heard text, records again, then checks what it showed", async () => {
     const sent = await session({
       tasks: [REPLY],
-      heard: [{ text: "en la mesa" }, { text: "en la cama" }],
+      heard: [{ text: "en la mesa", again: true }, { text: "en la cama" }],
       verdicts: [FITS],
     });
     await record();
@@ -895,6 +946,8 @@ describe("«Ответьте собеседнику» by voice", () => {
     await record("Сказать ещё раз");
     await expect.element(page.getByText("en la cama")).toBeVisible();
     await expect.element(page.getByText("en la mesa")).not.toBeInTheDocument();
+    // The session cannot pay one more recording.
+    await expect.element(button("Сказать ещё раз")).not.toBeInTheDocument();
     expect(answers(sent)).toEqual([]);
 
     await button("Проверить").click();
@@ -922,7 +975,7 @@ describe("«Ответьте собеседнику» by voice", () => {
   });
 
   it("counts nothing and says so when it hears nothing", async () => {
-    const sent = await session({ tasks: [REPLY], heard: [{ text: "" }] });
+    const sent = await session({ tasks: [REPLY], heard: [{ text: "", again: true }] });
     await record();
     await expect.element(page.getByText("Ничего не слышно. Скажите ещё раз.")).toBeVisible();
     await expect.element(button("Проверить")).toBeDisabled();
@@ -956,17 +1009,19 @@ describe("«Ответьте собеседнику» by voice", () => {
     await expect.element(button("Дальше")).not.toBeInTheDocument();
   });
 
-  it.each([
-    "Распознавание речи сейчас не работает. Ошибка не засчитана.",
-    "Задания с голосом в этом занятии закончились.",
-  ])("keeps the question and says why when voice goes off: %s", async (voiceOff) => {
+  it("keeps the question for typing when recognition fails twice", async () => {
     const sent = await session({
       tasks: [REPLY],
-      heard: [{ text: "", voiceOff }],
+      heard: [
+        { text: "", retry: RETRY },
+        { text: "", voiceOff: NOT_HEARD_AGAIN },
+      ],
       verdicts: [FITS],
     });
     await record();
-    await expect.element(page.getByText(voiceOff)).toBeVisible();
+    await expect.element(page.getByText(RETRY)).toBeVisible();
+    await button("Попробовать ещё раз").click();
+    await expect.element(page.getByText(NOT_HEARD_AGAIN)).toBeVisible();
     await expect.element(question()).toBeVisible();
     await expect.element(button("Говорить")).not.toBeInTheDocument();
     await expect.element(button("Дальше")).not.toBeInTheDocument();
@@ -975,6 +1030,26 @@ describe("«Ответьте собеседнику» by voice", () => {
     await button("Проверить").click();
     await expect.element(page.getByText("Ответ подходит")).toBeVisible();
     expect(answers(sent)).toMatchObject([{ number: 3, text: "En la cama." }]);
+  });
+
+  it("says with a new task why the session gives no more voice, and only there", async () => {
+    await session({
+      tasks: [CHOICE, { ...REPLY, noRecording: true }, NEXT],
+      voiceEnds: [undefined, SPENT_VOICE],
+      verdicts: [WRONG, FITS],
+    });
+    await button(/^простыня/).click();
+    await button("Дальше").click();
+    await expect.element(page.getByText(SPENT_VOICE)).toBeVisible();
+    await expect.element(field()).toBeVisible();
+    await expect.element(button("Говорить")).not.toBeInTheDocument();
+    await expect.element(button("Сейчас не могу говорить")).not.toBeInTheDocument();
+
+    await field().fill("En la cama.");
+    await button("Проверить").click();
+    await button("Дальше").click();
+    await expect.element(page.getByText("Выберите перевод")).toBeVisible();
+    await expect.element(page.getByText(SPENT_VOICE)).not.toBeInTheDocument();
   });
 
   it("shows no «Говорить» in a browser that cannot record", async () => {
