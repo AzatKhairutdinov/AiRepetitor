@@ -91,7 +91,9 @@ function missingPasses(word: string, hint: string, language: string): boolean {
   const prepositions = prepositionsOf(language as LanguageCode);
   return (
     prepositions.some((p) => unaccented(p) === missing) &&
-    !(unaccented(hint).match(/[\p{L}\p{N}]+/gu) ?? []).includes(missing)
+    !unaccented(hint)
+      .match(/[\p{L}\p{N}]+/gu)
+      ?.includes(missing)
   );
 }
 
