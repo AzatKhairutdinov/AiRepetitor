@@ -57,6 +57,16 @@ describe("addSerbianEntry", () => {
 
     expect(word).not.toHaveProperty("pair");
   });
+
+  it("skips a line that only names a form of another verb", () => {
+    const imperative: SerbianLine = {
+      word: "raditi",
+      pos: "verb",
+      senses: [{ glosses: ["imperative of rasti"], form_of: [{ word: "rasti" }] }],
+    };
+
+    expect(wordsOf(RADITI, imperative).get("raditi")).toHaveLength(1);
+  });
 });
 
 describe("mergeSerbian", () => {

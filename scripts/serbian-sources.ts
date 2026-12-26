@@ -80,7 +80,13 @@ export interface SerbianLine {
   word: string;
   pos: string;
   head_templates?: { args?: Record<string, string> }[];
-  senses?: { glosses?: string[]; related?: Linked[]; synonyms?: Linked[] }[];
+  senses?: {
+    glosses?: string[];
+    /** The word whose form this sense names. */
+    form_of?: { word: string }[];
+    related?: Linked[];
+    synonyms?: Linked[];
+  }[];
   related?: Linked[];
   synonyms?: Linked[];
   forms?: { form: string; tags?: string[]; source?: string }[];
@@ -185,7 +191,11 @@ export function addSerbianEntry(words: Map<string, SerbianWord[]>, line: Serbian
   if (line.pos !== "verb" || !WORD.test(line.word)) return;
   const meanings = (line.senses ?? []).flatMap((s) => s.glosses ?? []).slice(0, MEANINGS_MOST);
   const pair = pairOf(line);
-  const entry = { meanings, ...(pair ? { pair } : {}), ...tableOf(line) };
+  const table = tableOf(line);
+  // A line with no table that only names a form of another verb is no verb, such as «smeti», the
+  // imperative of «smesti»: its set would take the forms that the verb «smeti» leaves, as «smiju».
+  if (!table.forms.size && line.senses?.length && line.senses.every((s) => s.form_of)) return;
+  const entry = { meanings, ...(pair ? { pair } : {}), ...table };
   words.set(line.word, [...(words.get(line.word) ?? []), entry]);
 }
 
