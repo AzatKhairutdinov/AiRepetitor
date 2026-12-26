@@ -12,6 +12,10 @@ export {
 export { collectWords, saveWords, wordsPrompt, wordsShape } from "./lessonWords.ts";
 export { hasUnsortedWords, sortOldWords } from "./sortWords.ts";
 export { hasWordsWithoutForm, writeVerbForms } from "./verbForms.ts";
+export { hasWordsWithoutPartOfSpeech, writePartsOfSpeech } from "./partsOfSpeech.ts";
+export { hasRulesWithoutTenses, writeRuleTenses } from "./ruleTenses.ts";
+export { hasCardsWithoutExample, writeVerbExamples } from "./verbExamples.ts";
+export { hasVerbsWithoutTable, listVerbsWithoutTable, writeVerbTables } from "./verbTables.ts";
 export { prepositionsOf } from "./wordFields.ts";
 export {
   type TextbookRule,
@@ -24,3 +28,5 @@ export {
 export { FIXED_TOPICS, UNSORTED_TOPIC } from "../../shared/topics.ts";
 export { moveDictionaryWord } from "./moveDictionaryWord.ts";
 export { setDictionaryWordKnown } from "./setDictionaryWordKnown.ts";
+export { getDictionaryWordForms } from "./verbWindow.ts";
+export { getVerbCredits } from "./verbCredits.ts";

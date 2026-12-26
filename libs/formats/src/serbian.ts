@@ -37,14 +37,21 @@ const LETTERS: Readonly<Record<string, string>> = {
   ž: "ж",
 };
 
+// Words where the two letters of a digraph are on the two sides of a prefix and stay two letters:
+// «nad-živeti» is «надживети». The match is the prefix.
+const SPLIT =
+  /(?<!\p{L})(?:nad(?=živ)|od(?=živ|žal|žvak)|pod(?=žeg|žet|žig|žiz)|in(?=jek)|kon(?=jug|junk))/giu;
+
 const isUpper = (ch: string) => ch !== ch.toLowerCase();
 
 export function latinToCyrillic(text: string): string {
   const s = text.normalize("NFC");
+  // Where the last letter of such a prefix stands: no digraph starts there.
+  const split = new Set([...s.matchAll(SPLIT)].map((m) => m.index + m[0].length - 1));
   let out = "";
   for (let i = 0; i < s.length; i++) {
     const pair = s.slice(i, i + 2);
-    const digraph = DIGRAPHS[pair.toLowerCase()];
+    const digraph = split.has(i) ? undefined : DIGRAPHS[pair.toLowerCase()];
     if (digraph) {
       // Lj, LJ → Љ; lj → љ.
       out += isUpper(pair[0]!) ? digraph.toUpperCase() : digraph;

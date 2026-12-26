@@ -1,6 +1,6 @@
 // Words that differ by their meaning only: words of place, time and frequency, and common
 // adjectives. A sentence with one of them in place of the other is still right, so «Найди ошибку»
-// takes no such pair as a mistake (ADR 0050). Forms of grammar are not listed: they make real errors.
+// takes no such pair as a mistake (ADR 0058). Forms of grammar are not listed: they make real errors.
 import { cyrillicToLatin } from "@airepetitor/formats/serbian";
 import type { LanguageCode } from "../../../../libs/contract/src/server/api.schemas.ts";
 
@@ -18,8 +18,7 @@ const ENDINGS: Partial<Record<LanguageCode, readonly string[]>> = {
 
 /**
  * A pair is two sides joined by «/»; the forms of one side are joined by «,». Serbian is in Latin
- * letters. A few German and Serbian forms are not listed: the spell check reads them as typos
- * (ADR 0050).
+ * letters.
  */
 const OPPOSITES: Record<LanguageCode, readonly string[]> = {
   es: list(
@@ -32,7 +31,7 @@ const OPPOSITES: Record<LanguageCode, readonly string[]> = {
     "sur/sous dessus/dessous devant/derrière dedans/dehors près/loin gauche/droite avant/après tôt/tard hier/aujourd'hui aujourd'hui/demain hier/demain toujours,souvent/jamais souvent/rarement plus/moins beaucoup/peu grand*/petit* bon,bonne,bons,bonnes/mauvais,mauvaise,mauvaises nouveau,nouvel,nouvelle,nouveaux,nouvelles,neuf,neuve,jeune,jeunes/vieux,vieil,vieille,vieilles haut*/bas,basse,basses long,longue,longs,longues/court* chaud*/froid* facile,faciles/difficile,difficiles rapide,rapides/lent* plein*/vide* propre,propres/sale,sales ouvert*/fermé* clair*/foncé*,sombre,sombres premier,première/dernier,dernière avec/sans",
   ),
   de: list(
-    "vor/hinter oben/unten drinnen/draußen nah/weit links/rechts vor/nach früh/spät gestern/heute heute/morgen gestern/morgen immer/nie,niemals oft/selten mehr/weniger viel*/wenig* groß*/klein* gut*/schlecht* neu*,jung*/alt* lang*/kurz* hoch,hohe,hohen,hoher,hohes/niedrig* heiß*/kalt* teuer,teure,teuren,teurer,teures/billig* leicht*/schwer*,schwierig* schnell*/langsam* voll*/leer* sauber*/schmutzig* offene,offenen,offenes/geschlossen* hell*/dunkel,dunkle,dunklen,dunkler,dunkles mit/ohne",
+    "auf/unter über/unter vor/hinter oben/unten drinnen/draußen nah/weit links/rechts vor/nach früh/spät gestern/heute heute/morgen gestern/morgen immer/nie,niemals oft/selten mehr/weniger viel*/wenig* groß*/klein* gut*/schlecht* neu*,jung*/alt* lang*/kurz* hoch,hohe,hohen,hoher,hohes/niedrig* heiß*/kalt* teuer,teure,teuren,teurer,teures/billig* leicht*/schwer*,schwierig* schnell*/langsam* voll*/leer* sauber*/schmutzig* offen,offene,offenen,offener,offenes/geschlossen* hell*/dunkel,dunkle,dunklen,dunkler,dunkles mit/ohne",
   ),
   it: list(
     "sopra/sotto su/giù davanti/dietro dentro/fuori vicino/lontano sinistra/destra prima/dopo presto/tardi ieri/oggi oggi/domani ieri/domani sempre/mai spesso/raramente più/meno molt*/poc*,pochi,poche grande,grandi/piccol* buon,buon*/cattiv* nuov*,giovane,giovani/vecchi,vecchio,vecchia,vecchie alt*/bass* lung*,lunghi,lunghe/cort* caldo,calda,caldi,calde/fredd* car*/economic* facile,facili/difficile,difficili veloce,veloci/lent* pien*/vuot* pulit*/sporc*,sporchi,sporche apert*/chius* chiar*/scur* prim*/ultim* bene/male con/senza",
@@ -44,7 +43,7 @@ const OPPOSITES: Record<LanguageCode, readonly string[]> = {
     "üst/alt üstünde/altında yukarı/aşağı ön/arka önünde/arkasında içinde/dışında içeri/dışarı yakın/uzak sol/sağ solda/sağda önce/sonra erken/geç dün/bugün bugün/yarın dün/yarın sık/nadiren çok/az büyük/küçük iyi/kötü yeni/eski genç/yaşlı uzun/kısa sıcak/soğuk pahalı/ucuz kolay/zor hızlı/yavaş dolu/boş temiz/kirli açık/kapalı",
   ),
   sr: list(
-    "iznad/ispod ispred/iza unutra/napolju,napolje blizu/daleko levo,lijevo/desno gore/dole,dolje pre,prije/posle,poslije rano/kasno juče,jučer/danas danas/sutra juče,jučer/sutra uvek,uvijek/nikad,nikada često/retko,rijetko više/manje mnogo,puno/malo velik*/mal* dobar,dobr*/loš* nov*,mlad*/star* dug*,dugačak,dugačk*/kratak,kratk* visok*/nizak,nisk* topao,topl*,vruć*/hladan,hladn* skupi,skupa,skupo,skupe/jeftin* lak*/težak,tešk* brz*/spor* pun*/prazan,prazn* čist*/prljav* otvoren*/zatvoren* prv*/poslednj*,posljednj* s,sa/bez",
+    "iznad/ispod ispred/iza unutra/napolju,napolje blizu/daleko levo,lijevo/desno gore/dole,dolje pre,prije/posle,poslije rano/kasno juče,jučer/danas danas/sutra juče,jučer/sutra uvek,uvijek/nikad,nikada često/retko,rijetko više/manje mnogo,puno/malo velik*/mal* dobar,dobr*/loš* nov*,mlad*/star* dug*,dugačak,dugačk*/kratak,kratk* visok*/nizak,nisk* topao,topl*,vruć*/hladan,hladn* skup,skupi,skupa,skupo,skupe/jeftin* lak*/težak,tešk* brz*/spor* pun*/prazan,prazn* čist*/prljav* otvoren*/zatvoren* prv*/poslednj*,posljednj* s,sa/bez",
   ),
   // Japanese and Chinese sentences have no spaces, so they make no «Найди ошибку» task.
   ja: [],

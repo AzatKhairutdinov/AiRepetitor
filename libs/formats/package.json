@@ -9,6 +9,7 @@
     "./phrases": "./src/phrases.ts",
     "./pictures": "./src/pictures.ts",
     "./serbian": "./src/serbian.ts",
-    "./words": "./src/words.ts"
+    "./words": "./src/words.ts",
+    "./verbs": "./src/verbs.ts"
   }
 }

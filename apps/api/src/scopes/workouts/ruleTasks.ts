@@ -100,7 +100,7 @@ function missingPasses(word: string, hint: string, language: string): boolean {
 /**
  * Whether the rule shows the two words side by side as equal choices: each in its own mark of the
  * picture or in its own step of the scale. One in place of the other then changes only the meaning.
- * Forks and tables hold choices of grammar, so they do not count (ADR 0050).
+ * Forks and tables hold choices of grammar, so they do not count (ADR 0058).
  */
 function equalChoices(
   one: string,

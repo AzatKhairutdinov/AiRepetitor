@@ -11,7 +11,7 @@ import { intakeRoutes, UploadDialog } from "./scopes/intake/index.ts";
 import { observabilityRoutes, preloadTeamMap } from "./scopes/observability/index.ts";
 import { playbookRoutes } from "./scopes/playbook/index.ts";
 import { languageRoutes, profileRoute, profileStartRoutes } from "./scopes/profiles/index.ts";
-import { textbookRoutes } from "./scopes/textbook/index.ts";
+import { textbookRoutes, textbookTeamRoutes } from "./scopes/textbook/index.ts";
 import { workoutsRoutes } from "./scopes/workouts/index.ts";
 import { startTheme } from "./shared/theme.ts";
 import "./styles/tokens.css";
@@ -41,6 +41,7 @@ const routes: RouteObject[] = [
       ...economyRoutes,
       ...extractionTeamRoutes,
       ...playbookRoutes,
+      ...textbookTeamRoutes,
       profileRoute([...textbookRoutes, ...intakeRoutes, ...extractionRoutes, ...workoutsRoutes]),
     ],
   },

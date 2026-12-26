@@ -11,7 +11,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `Button`, `buttonVariants` (`ui/button.tsx`): A button with a fixed look and size; it can also wrap a link.
 - `Card`, `CardContent`, `CardDescription`, `CardFooter`, `CardHeader`, `CardTitle` (`ui/card.tsx`): A bordered box that groups related content, with a header, a body and a footer.
 - `Collapsible`, `CollapsibleContent`, `CollapsibleTrigger` (`ui/collapsible.tsx`): A block whose content the reader can open and close.
-- `Dialog`, `DialogClose`, `DialogContent`, `DialogDescription`, `DialogFooter`, `DialogHeader`, `DialogOverlay`, `DialogTitle`, `DialogTrigger` (`ui/dialog.tsx`): A window over the page that asks for attention and closes with a button or Escape.
+- `Dialog`, `DialogBody`, `DialogClose`, `DialogContent`, `DialogDescription`, `DialogFooter`, `DialogHeader`, `DialogOverlay`, `DialogTitle`, `DialogTrigger` (`ui/dialog.tsx`): A window over the page that asks for attention and closes with a button or Escape.
 - `Field`, `FieldDescription`, `FieldError`, `FieldLabel` (`ui/field.tsx`): One form field: a label, the control, a hint and an error.
 - `Input` (`ui/input.tsx`): A one-line text input.
 - `Label` (`ui/label.tsx`): A text label that names a form control.

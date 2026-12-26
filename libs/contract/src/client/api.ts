@@ -17,6 +17,7 @@ import type {
   CreateProfileRequest,
   CreatedMaterial,
   Dictionary,
+  DictionaryWordForms,
   Digest,
   FlowList,
   ForbiddenError,
@@ -24,6 +25,7 @@ import type {
   Heard,
   Hint,
   HintRequest,
+  LanguageCode,
   LanguageList,
   Material,
   MaterialCostList,
@@ -46,6 +48,7 @@ import type {
   SourceText,
   Standards,
   StartWorkoutRequest,
+  TeamVerbList,
   Textbook,
   TextbookEdit,
   TextbookEntryIds,
@@ -53,6 +56,7 @@ import type {
   TrainerStart,
   UnauthorizedError,
   UpgradeRequiredError,
+  VerbCredits,
   WorkerJob,
   Workout,
   WorkoutResult
@@ -161,6 +165,56 @@ export const listLanguages = async ( options?: RequestInit): Promise<listLanguag
 
   const data: listLanguagesResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as listLanguagesResponse
+}
+
+
+
+export type getVerbCreditsResponse200 = {
+  data: VerbCredits
+  status: 200
+}
+
+export type getVerbCreditsResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type getVerbCreditsResponseSuccess = (getVerbCreditsResponse200) & {
+  headers: Headers;
+};
+export type getVerbCreditsResponseError = (getVerbCreditsResponse404) & {
+  headers: Headers;
+};
+
+export type getVerbCreditsResponse = (getVerbCreditsResponseSuccess | getVerbCreditsResponseError)
+
+export const getGetVerbCreditsUrl = (language: LanguageCode,) => {
+
+
+
+
+  return `/languages/${language}/verb-credits`
+}
+
+/**
+ * The credits and the licences of the sources of the verb forms of a language (ADR 0050).
+ */
+export const getVerbCredits = async (language: LanguageCode, options?: RequestInit): Promise<getVerbCreditsResponse> => {
+
+  const res = await fetch(getGetVerbCreditsUrl(language),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getVerbCreditsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getVerbCreditsResponse
 }
 
 
@@ -905,6 +959,63 @@ export const profilesGetDictionary = async (profileId: string, options?: Request
 
   const data: profilesGetDictionaryResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as profilesGetDictionaryResponse
+}
+
+
+
+export type profilesGetDictionaryWordFormsResponse200 = {
+  data: DictionaryWordForms
+  status: 200
+}
+
+export type profilesGetDictionaryWordFormsResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesGetDictionaryWordFormsResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type profilesGetDictionaryWordFormsResponseSuccess = (profilesGetDictionaryWordFormsResponse200) & {
+  headers: Headers;
+};
+export type profilesGetDictionaryWordFormsResponseError = (profilesGetDictionaryWordFormsResponse401 | profilesGetDictionaryWordFormsResponse404) & {
+  headers: Headers;
+};
+
+export type profilesGetDictionaryWordFormsResponse = (profilesGetDictionaryWordFormsResponseSuccess | profilesGetDictionaryWordFormsResponseError)
+
+export const getProfilesGetDictionaryWordFormsUrl = (profileId: string,
+    wordId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/dictionary/words/${wordId}/forms`
+}
+
+/**
+ * The forms of a verb of the Profile's Dictionary that has a ready table: the window «Спряжение».
+ */
+export const profilesGetDictionaryWordForms = async (profileId: string,
+    wordId: string, options?: RequestInit): Promise<profilesGetDictionaryWordFormsResponse> => {
+
+  const res = await fetch(getProfilesGetDictionaryWordFormsUrl(profileId,wordId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesGetDictionaryWordFormsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesGetDictionaryWordFormsResponse
 }
 
 
@@ -2295,6 +2406,61 @@ export const teamSaveStandards = async (saveStandardsRequest: SaveStandardsReque
 
   const data: teamSaveStandardsResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as teamSaveStandardsResponse
+}
+
+
+
+export type teamListVerbsResponse200 = {
+  data: TeamVerbList
+  status: 200
+}
+
+export type teamListVerbsResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type teamListVerbsResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type teamListVerbsResponseSuccess = (teamListVerbsResponse200) & {
+  headers: Headers;
+};
+export type teamListVerbsResponseError = (teamListVerbsResponse401 | teamListVerbsResponse403) & {
+  headers: Headers;
+};
+
+export type teamListVerbsResponse = (teamListVerbsResponseSuccess | teamListVerbsResponseError)
+
+export const getTeamListVerbsUrl = () => {
+
+
+
+
+  return `/team/verbs`
+}
+
+/**
+ * The verbs with no full table, by language and alphabet.
+ */
+export const teamListVerbs = async ( options?: RequestInit): Promise<teamListVerbsResponse> => {
+
+  const res = await fetch(getTeamListVerbsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: teamListVerbsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as teamListVerbsResponse
 }
 
 
