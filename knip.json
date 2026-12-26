@@ -6,6 +6,7 @@
     ".": {
       "entry": [
         ".dependency-cruiser.resolve.cjs",
+        "scripts/build-verbs.ts",
         "scripts/s3-stack-check.ts",
         "evals/**/*.test.ts"
       ]

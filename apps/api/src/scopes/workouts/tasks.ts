@@ -5,6 +5,7 @@
 // ruleTasks.ts; the model writes new sentences for a word with no other task in sentences.ts.
 import { latinToCyrillic } from "@airepetitor/formats/serbian";
 import type { WorkoutTask } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { wholeWord } from "../../shared/wholeWord.ts";
 
 export type Exercise = WorkoutTask["kind"];
 
@@ -175,14 +176,6 @@ function unmarked(token: string): string {
 /** The words of a text, without the punctuation around them. */
 export const tokens = (text: string) =>
   text.normalize("NFC").split(/\s+/).map(unmarked).filter(Boolean);
-
-/** Where `word` stands in `text` as a whole word, or null. */
-export function wholeWord(text: string, word: string): RegExpExecArray | null {
-  const escaped = word.normalize("NFC").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${escaped}(?![\\p{L}\\p{M}\\p{N}])`, "iu").exec(
-    text.normalize("NFC"),
-  );
-}
 
 /** The letters of a word. «lj», «nj» and «dž» of Serbian are one letter each. */
 const lettersOf = (word: string, language: string): string[] =>

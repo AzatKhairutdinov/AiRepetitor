@@ -1,0 +1,1 @@
+ALTER TABLE `textbook_entry` ADD `tenses` text;

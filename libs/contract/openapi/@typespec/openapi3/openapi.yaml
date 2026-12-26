@@ -26,6 +26,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LanguageList'
+  /languages/{language}/verb-credits:
+    get:
+      operationId: getVerbCredits
+      description: The credits and the licences of the sources of the verb forms of a language (ADR 0050).
+      parameters:
+        - name: language
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/LanguageCode'
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerbCredits'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
   /materials/{materialId}:
     get:
       operationId: Materials_getMaterial
@@ -436,6 +459,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Dictionary'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+  /profiles/{profileId}/dictionary/words/{wordId}/forms:
+    get:
+      operationId: Profiles_getDictionaryWordForms
+      description: "The forms of a verb of the Profile's Dictionary that has a ready table: the window «Спряжение»."
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: wordId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DictionaryWordForms'
         '401':
           description: Access is unauthorized.
           content:
@@ -1306,6 +1363,30 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/SaveStandardsRequest'
+  /team/verbs:
+    get:
+      operationId: teamListVerbs
+      description: The verbs with no full table, by language and alphabet.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamVerbList'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
   /worker/claim:
     post:
       operationId: Worker_claimJob
@@ -1809,6 +1890,62 @@ components:
           description: 'True for a word with the mark «Знаю»: «Тренажёр» does not ask it.'
         form:
           $ref: '#/components/schemas/TargetText'
+        regularForm:
+          type: boolean
+          description: 'True for a form of a ready table that follows the rule, as «me levanto»: it is not red.'
+        hasForms:
+          type: boolean
+          description: 'True for a verb with a ready table of its forms: the word has the button «Спряжение».'
+        principalParts:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerbShownForm'
+          description: |-
+            The past and the past participle of an English verb with a ready table, when one of them does
+            not follow the rule: «went», «gone». They are as its window has them.
+    DictionaryWordForms:
+      type: object
+      required:
+        - verb
+        - translation
+        - groups
+        - credits
+      properties:
+        verb:
+          $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+        pair:
+          $ref: '#/components/schemas/TargetText'
+        gerund:
+          $ref: '#/components/schemas/VerbShownForm'
+        participle:
+          $ref: '#/components/schemas/VerbShownForm'
+        head:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerbHeadForm'
+          description: The forms above the tables of a French or German verb.
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerbTenseGroup'
+          description: The tables by person; none for an English verb.
+        row:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerbRowForm'
+          description: The row of forms of an English verb, which has no table by person.
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerbExampleCard'
+          description: The cards of an English verb.
+        credits:
+          type: array
+          items:
+            type: string
+          description: The credit of each source of the table, in the words of its licence.
     Digest:
       type: object
       required:
@@ -2498,6 +2635,11 @@ components:
         - moveWords
         - sortWords
         - verbForms
+        - partsOfSpeech
+        - verbMeaning
+        - ruleTenses
+        - writeVerbExamples
+        - reviewVerbExamples
         - writeRuleTasks
         - reviewRuleTasks
         - writeSentences
@@ -2674,7 +2816,7 @@ components:
         - adverb
         - preposition
         - phrase
-      description: The part of speech of a lesson word. The app reads it for the word rules and does not store it.
+      description: 'The part of speech of a word of «Словарь». The app stores it: a Spanish verb gets its forms.'
     PictureMark:
       type: object
       required:
@@ -3484,6 +3626,38 @@ components:
         topicId:
           type: string
       description: 'A rule of the Textbook: one Entry and its Topic, so that «Открыть правило» can show it.'
+    TeamVerb:
+      type: object
+      required:
+        - language
+        - verb
+        - missing
+        - triedAt
+      properties:
+        language:
+          $ref: '#/components/schemas/LanguageCode'
+        verb:
+          type: string
+          description: The infinitive, as «Словарь» holds it.
+        missing:
+          type: string
+          description: |-
+            What is missing, in Russian: forms, the forms that the sources differ on, or why there is no
+            table at all.
+        triedAt:
+          type: string
+          format: date-time
+          description: When the app tried to prepare the table last.
+      description: A verb of «Словарь» with no full table of its forms.
+    TeamVerbList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamVerb'
     Textbook:
       type: object
       required:
@@ -3843,6 +4017,128 @@ components:
         - complete
         - abort
       description: The call of an upload in parts that the browser asks the API to sign.
+    VerbCredits:
+      type: object
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          description: The credits of the sources, then the licence text, as plain text.
+    VerbExample:
+      type: object
+      required:
+        - before
+        - form
+        - after
+        - translation
+      properties:
+        before:
+          $ref: '#/components/schemas/TargetText'
+        form:
+          $ref: '#/components/schemas/TargetText'
+        after:
+          $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+          description: The sentence in Russian.
+      description: A checked sentence with a form of a tense, cut around the form so that the window marks it.
+    VerbExampleCard:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          $ref: '#/components/schemas/TargetText'
+        passed:
+          type: boolean
+          description: "True when a rule of the Profile's «Учебник» teaches the tense: «Пройденные» shows it."
+        example:
+          allOf:
+            - $ref: '#/components/schemas/VerbExample'
+          description: A card with no checked example has none.
+      description: 'The card of a tense of a verb with a row of forms: its name and its example, no forms.'
+    VerbHeadForm:
+      type: object
+      required:
+        - form
+      properties:
+        label:
+          $ref: '#/components/schemas/TargetText'
+        form:
+          $ref: '#/components/schemas/VerbShownForm'
+      description: 'A form above the tables of a French or German verb, e.g. «Partizip II: gesprochen».'
+    VerbPersonForm:
+      type: object
+      required:
+        - person
+      properties:
+        person:
+          $ref: '#/components/schemas/TargetText'
+        note:
+          $ref: '#/components/schemas/TargetText'
+      allOf:
+        - $ref: '#/components/schemas/VerbShownForm'
+      description: The form of one person of a tense.
+    VerbRowForm:
+      type: object
+      required:
+        - note
+      properties:
+        note:
+          type: string
+          description: 'When to use the form, in a few Russian words: «вчера», «после have».'
+      allOf:
+        - $ref: '#/components/schemas/VerbShownForm'
+      description: A form of the row of forms of an English verb.
+    VerbShownForm:
+      type: object
+      required:
+        - form
+      properties:
+        form:
+          $ref: '#/components/schemas/TargetText'
+        irregular:
+          type: boolean
+          description: 'True for a form that does not follow the regular pattern: the window shows it in red.'
+      description: A form of a verb as the window shows it.
+    VerbTense:
+      type: object
+      required:
+        - name
+        - use
+        - forms
+      properties:
+        name:
+          $ref: '#/components/schemas/TargetText'
+        use:
+          type: string
+          description: A short Russian line on when to use the tense.
+        passed:
+          type: boolean
+          description: "True when a rule of the Profile's «Учебник» teaches the tense: «Пройденные» shows it."
+        forms:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerbPersonForm'
+        example:
+          allOf:
+            - $ref: '#/components/schemas/VerbExample'
+          description: Only on a passed tense that has a checked example.
+      description: 'One card of the window: a tense and its forms.'
+    VerbTenseGroup:
+      type: object
+      required:
+        - title
+        - tenses
+      properties:
+        title:
+          type: string
+          description: In Russian, e.g. «Будущее и условие».
+        tenses:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerbTense'
     WordLevels:
       type: object
       required:

@@ -14,9 +14,16 @@ import { lower } from "../../shared/heardOnly.ts";
 import { FIXED_TOPICS } from "../../shared/topics.ts";
 import { ruleTable, viewForms } from "../digest/index.ts";
 
-const PARTS_OF_SPEECH = ["noun", "verb", "adjective", "adverb", "preposition", "phrase"] as const;
+export const PARTS_OF_SPEECH = [
+  "noun",
+  "verb",
+  "adjective",
+  "adverb",
+  "preposition",
+  "phrase",
+] as const;
 
-/** A word as a model writes it. Its part of speech is read for the rules and not stored. */
+/** A word as a model writes it. */
 export const modelWordSchema = z.object({
   // A name outside the list counts as no Topic: it must not fail the whole answer.
   topic: z
@@ -355,6 +362,7 @@ export function cleanLessonWord(
     translation: item.translation.trim(),
     ...(article ? { article } : {}),
     ...(preposition ? { preposition } : {}),
+    ...(item.partOfSpeech ? { partOfSpeech: item.partOfSpeech } : {}),
     ...(example && !isHeardOnly(example) && showsWord(item, example, language) ? { example } : {}),
     ...(form === undefined ? {} : { form }),
   };

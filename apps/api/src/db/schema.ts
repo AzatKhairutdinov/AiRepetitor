@@ -388,6 +388,11 @@ export const textbookEntry = sqliteTable(
     viewJson: text("view_json"),
     /** JSON string[] of the exception lines, or null. */
     exceptions: text("exceptions"),
+    /**
+     * JSON TableRow[]: the tenses that the rule teaches; null until they are recorded
+     * (textbook/ruleTenses.ts, ADR 0053).
+     */
+    tenses: text("tenses"),
     position: integer("position").notNull(),
   },
   (table) => [index("textbook_entry_topic_idx").on(table.topicId)],
@@ -522,6 +527,11 @@ export const dictionaryWord = sqliteTable(
      * moved, or moved back there. A lesson made again does not drop a moved word (ADR 0035).
      */
     topicBeforeMove: text("topic_before_move"),
+    /**
+     * The part of speech of the word: one of `PartOfSpeech` of the contract, or «other». No value:
+     * not asked yet, and a job asks for it.
+     */
+    partOfSpeech: text("part_of_speech"),
   },
   (table) => [
     uniqueIndex("dictionary_word_profile_key_uq").on(table.profileId, table.wordKey),
@@ -551,6 +561,46 @@ export const setting = sqliteTable("setting", {
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
     .notNull(),
 });
+
+/**
+ * The table of the forms of a verb, one for all Learners (ADR 0050, 0051). A background job
+ * prepares it from the stored sources; no model writes a form.
+ */
+export const verbForm = sqliteTable(
+  "verb_form",
+  {
+    id: text("id").primaryKey(),
+    language: text("language").notNull(),
+    /** The infinitive, as «Словарь» keys the word: «ponerse». */
+    verb: text("verb").notNull(),
+    /**
+     * The translation the set of forms was picked for, when the verb has two sets. Empty: the verb
+     * has one table, whatever it means.
+     */
+    meaning: text("meaning").notNull(),
+    /** The forms by tense, and by person in each tense; null while the table is not ready. */
+    forms: text("forms", { mode: "json" }).$type<Record<string, readonly string[]>>(),
+    /** The verb of the other aspect, as the source names it; none for Spanish. */
+    pair: text("pair"),
+    /** Where the forms come from; null while the table is not ready. */
+    source: text("source"),
+    state: text("state", { enum: ["ready", "missing"] }).notNull(),
+    /** Russian text for the Team: what a table that is not ready lacks. */
+    missing: text("missing"),
+    /**
+     * One checked sentence with a form of a tense, with its translation, by tense; no key: none yet
+     * (textbook/verbExamples.ts, ADR 0054).
+     */
+    examples: text("examples", { mode: "json" }).$type<
+      Record<string, { sentence: string; translation: string }>
+    >(),
+    /** When the job tried to prepare the table last. */
+    triedAt: integer("tried_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("verb_form_language_verb_meaning_uq").on(table.language, table.verb, table.meaning),
+  ],
+);
 
 // --- «Тренажёр»: the sessions of a Profile, their answers and what the Learner knows --------------
 

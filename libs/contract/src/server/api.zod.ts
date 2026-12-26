@@ -20,6 +20,15 @@ export const ListLanguagesResponse = zod.object({
 })
 
 
+export const GetVerbCreditsParams = zod.object({
+  "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr'])
+})
+
+export const GetVerbCreditsResponse = zod.object({
+  "text": zod.string().describe('The credits of the sources, then the licence text, as plain text.')
+})
+
+
 export const MaterialsGetMaterialParams = zod.object({
   "materialId": zod.string()
 })
@@ -321,7 +330,13 @@ export const ProfilesGetDictionaryResponse = zod.object({
   "preposition": zod.string().optional().describe('TargetText: text in the target language'),
   "example": zod.string().optional().describe('TargetText: text in the target language'),
   "known": zod.boolean().optional().describe('True for a word with the mark «Знаю»: «Тренажёр» does not ask it.'),
-  "form": zod.string().optional().describe('TargetText: text in the target language')
+  "form": zod.string().optional().describe('TargetText: text in the target language'),
+  "regularForm": zod.boolean().optional().describe('True for a form of a ready table that follows the rule, as «me levanto»: it is not red.'),
+  "hasForms": zod.boolean().optional().describe('True for a verb with a ready table of its forms: the word has the button «Спряжение».'),
+  "principalParts": zod.array(zod.object({
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
+}).describe('A form of a verb as the window shows it.')).optional().describe('The past and the past participle of an English verb with a ready table, when one of them does\nnot follow the rule: «went», «gone». They are as its window has them.')
 }))
 })),
   "choices": zod.array(zod.object({
@@ -331,6 +346,71 @@ export const ProfilesGetDictionaryResponse = zod.object({
   "title": zod.string()
 }).describe('One of the fixed Topics a word can be moved to.'))
 })).describe('All fixed Topics by groups, in the order «Словарь» shows Topics.')
+})
+
+
+export const ProfilesGetDictionaryWordFormsParams = zod.object({
+  "profileId": zod.string(),
+  "wordId": zod.string()
+})
+
+export const ProfilesGetDictionaryWordFormsResponse = zod.object({
+  "verb": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string(),
+  "pair": zod.string().optional().describe('TargetText: text in the target language'),
+  "gerund": zod.object({
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
+}).optional().describe('A form of a verb as the window shows it.'),
+  "participle": zod.object({
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
+}).optional().describe('A form of a verb as the window shows it.'),
+  "head": zod.array(zod.object({
+  "label": zod.string().optional().describe('TargetText: text in the target language'),
+  "form": zod.object({
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
+}).describe('A form of a verb as the window shows it.')
+}).describe('A form above the tables of a French or German verb, e.g. «Partizip II: gesprochen».')).optional().describe('The forms above the tables of a French or German verb.'),
+  "groups": zod.array(zod.object({
+  "title": zod.string().describe('In Russian, e.g. «Будущее и условие».'),
+  "tenses": zod.array(zod.object({
+  "name": zod.string().describe('TargetText: text in the target language'),
+  "use": zod.string().describe('A short Russian line on when to use the tense.'),
+  "passed": zod.boolean().optional().describe('True when a rule of the Profile\'s «Учебник» teaches the tense: «Пройденные» shows it.'),
+  "forms": zod.array(zod.object({
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
+}).describe('A form of a verb as the window shows it.').and(zod.object({
+  "person": zod.string().describe('TargetText: text in the target language'),
+  "note": zod.string().optional().describe('TargetText: text in the target language')
+})).describe('The form of one person of a tense.')),
+  "example": zod.object({
+  "before": zod.string().describe('TargetText: text in the target language'),
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "after": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string().describe('The sentence in Russian.')
+}).describe('A checked sentence with a form of a tense, cut around the form so that the window marks it.').optional().describe('Only on a passed tense that has a checked example.')
+}).describe('One card of the window: a tense and its forms.'))
+})).describe('The tables by person; none for an English verb.'),
+  "row": zod.array(zod.object({
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
+}).describe('A form of a verb as the window shows it.').and(zod.object({
+  "note": zod.string().describe('When to use the form, in a few Russian words: «вчера», «после have».')
+})).describe('A form of the row of forms of an English verb.')).optional().describe('The row of forms of an English verb, which has no table by person.'),
+  "cards": zod.array(zod.object({
+  "name": zod.string().describe('TargetText: text in the target language'),
+  "passed": zod.boolean().optional().describe('True when a rule of the Profile\'s «Учебник» teaches the tense: «Пройденные» shows it.'),
+  "example": zod.object({
+  "before": zod.string().describe('TargetText: text in the target language'),
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "after": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string().describe('The sentence in Russian.')
+}).describe('A checked sentence with a form of a tense, cut around the form so that the window marks it.').optional().describe('A card with no checked example has none.')
+}).describe('The card of a tense of a verb with a row of forms: its name and its example, no forms.')).optional().describe('The cards of an English verb.'),
+  "credits": zod.array(zod.string()).describe('The credit of each source of the table, in the words of its licence.')
 })
 
 
@@ -842,7 +922,7 @@ export const TeamListCostsResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "costMicroUsd": zod.int().describe('The Material\'s running total, in millionths of a dollar. Equals the sum of its steps for\nMaterials processed since calls are recorded one by one; older ones have the total only.'),
   "steps": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of\nthese.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
+  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'partsOfSpeech', 'verbMeaning', 'ruleTenses', 'writeVerbExamples', 'reviewVerbExamples', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of\nthese.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "models": zod.array(zod.string()).describe('Models used in this step, as sent to the provider.'),
   "calls": zod.int(),
@@ -853,7 +933,7 @@ export const TeamListCostsResponse = zod.object({
   "costMicroUsd": zod.int().describe('Millionths of a dollar.')
 }).describe('Model calls of one step of one Material, summed.')),
   "calls": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of\nthese.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
+  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'partsOfSpeech', 'verbMeaning', 'ruleTenses', 'writeVerbExamples', 'reviewVerbExamples', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of\nthese.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "model": zod.string(),
   "inputTokens": zod.int(),
@@ -1149,6 +1229,16 @@ export const TeamSaveStandardsResponse = zod.object({
 })),
   "stopWords": zod.array(zod.string())
 }).describe('The current text standards: a revision and the Edition it makes.')
+
+
+export const TeamListVerbsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.'),
+  "verb": zod.string().describe('The infinitive, as «Словарь» holds it.'),
+  "missing": zod.string().describe('What is missing, in Russian: forms, the forms that the sources differ on, or why there is no\ntable at all.'),
+  "triedAt": zod.iso.datetime({"offset":true}).describe('When the app tried to prepare the table last.')
+}).describe('A verb of «Словарь» with no full table of its forms.'))
+})
 
 
 export const WorkerClaimJobHeader = zod.object({

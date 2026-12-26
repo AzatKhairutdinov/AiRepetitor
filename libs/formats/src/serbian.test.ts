@@ -13,6 +13,13 @@ describe("latinToCyrillic", () => {
     expect(latinToCyrillic("Ljubav, njiva i DŽEMPER")).toBe("Љубав, њива и ЏЕМПЕР");
   });
 
+  it("keeps two letters where a prefix ends before the second one", () => {
+    expect(latinToCyrillic("nadživeti, Injekcija, konjugacija i odžalovati")).toBe(
+      "надживети, Инјекција, конјугација и оджаловати",
+    );
+    expect(latinToCyrillic("odžak i konj")).toBe("оџак и коњ");
+  });
+
   it("leaves Russian text as it is", () => {
     expect(latinToCyrillic("voda — вода")).toBe("вода — вода");
   });

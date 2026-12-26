@@ -31,6 +31,8 @@ export interface LessonWord {
   article?: string;
   preposition?: string;
   example?: string;
+  /** Absent: the model gave none, so a job asks for it later. */
+  partOfSpeech?: LessonWordAnswer["partOfSpeech"];
   /** The «я» form of a verb. An empty text: there is none to show. Absent: not checked yet. */
   form?: string;
 }
