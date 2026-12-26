@@ -613,6 +613,8 @@ it("shows the window of a Serbian verb in Latin or Cyrillic, as the Learner chos
 
 it("shows no pair in the head of a verb with none", async () => {
   open(SERBIAN_VERBS, "sr", { ...RADITI, pair: undefined });
+  // The app keeps the choice of the script, so this test makes its own.
+  await button("Latinica").click();
   await button("Спряжение: raditi").click();
   await expect.element(title("Perfekat")).toBeVisible();
   await expect.element(dialog()).not.toMatchTextContent("Пара:");
