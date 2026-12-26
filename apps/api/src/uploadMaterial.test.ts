@@ -4171,6 +4171,7 @@ describe("Учебник", () => {
     ],
   });
   const SKIPPED_LINE = "Не добавил из урока: «Предлоги». Остальное на месте.";
+  const anyMessage = expect.objectContaining({ role: "user" });
   const wordsOf = async (learner: Learner, profileId: string) =>
     (
       await learner.json<{ topics: { words: { word: string }[] }[] }>(
@@ -4190,8 +4191,14 @@ describe("Учебник", () => {
 
     const first = models.requests.find((r) => r.role === "textbookEdit")!;
     const request = models.requests.find((r) => r.role === "textbookFix")!;
-    // The fix keeps the first messages, so it reads them from the prompt cache.
-    expect(request.body.messages.slice(0, -1)).toEqual(first.body.messages);
+    // The fix is the writing call with one more message and, before it, the narrow shape: it keeps
+    // the first messages, so it reads them from the prompt cache.
+    const format = expect.objectContaining({ name: "textbook_edit_fix" });
+    expect(request.body).toEqual({
+      ...first.body,
+      input: [...first.body.input!, { type: "configuration_update", text: { format } }, anyMessage],
+      messages: [...first.body.messages, anyMessage],
+    });
     const sent = request.user.split("Операции с ошибками:\n\n")[1]!;
     expect(sent).toContain("Предлоги");
     expect(sent).not.toContain("Через таблицу");

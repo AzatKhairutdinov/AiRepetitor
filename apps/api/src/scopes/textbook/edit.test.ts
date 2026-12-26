@@ -1,10 +1,12 @@
 // What the lesson model reads for an edit (ADR 0045): the contents of the Textbook, few Entries in
-// full, and more of them when it asks.
+// full, and more of them when it asks. And what a fix of an edit may answer (ADR 0047).
 import { describe, expect, it } from "vitest";
 import type { Digest, TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import {
   buildView,
+  checkEdit,
+  editFixShape,
   editRequest,
   fullEntries,
   moreEntries,
@@ -132,5 +134,81 @@ describe("contents list: the main form of an Entry", () => {
   it("is cut to 80 characters", () => {
     const form = line({ rule: JSON.stringify(["а".repeat(200)]) })!.split(": ")[1];
     expect(form).toBe(`${"а".repeat(79)}…`);
+  });
+});
+
+describe("editFixShape: the lists and Entries of a fix", () => {
+  const checks = embeddedPlaybook().checks;
+  const example = { target: "Hablé con Ana.", translation: "Я поговорил с Аной." };
+  /** «m1» gave the rule of E1 and only an Angle of E2. */
+  const view = buildView({
+    topics: [topicRow("t", 0)],
+    entries: [
+      entryRow("e1", "t", "Pretérito indefinido", "Окончание -é.", 0),
+      entryRow("e2", "t", "Предлоги места", "Скажите так.", 1),
+    ],
+    angles: [{ entryId: "e2", materialId: "m1", heading: "Где", text: "Где предмет." }],
+    links: [],
+    sources: [
+      { entryId: "e1", materialId: "m1" },
+      { entryId: "e2", materialId: "m0" },
+    ],
+    lessons: [],
+  });
+  const fixOf = (part: Partial<TextbookEdit>, redo = false) => {
+    const written = edit(part);
+    return editFixShape(view, written, checkEdit(view, written, checks, "m1", redo));
+  };
+  /** Each list of the shape with the Entries it may name, or «any». */
+  const lists = (shape: ReturnType<typeof fixOf>) => {
+    type List = { items: { properties: { entry?: { enum?: string[] } } } };
+    const { properties } = shape.responseFormat().schema as { properties: Record<string, List> };
+    return Object.fromEntries(
+      Object.entries(properties).map(([name, { items }]) => [
+        name,
+        items.properties.entry?.enum ?? "any",
+      ]),
+    );
+  };
+  const tooMany = { entry: "E1", examples: [example, example, example] };
+  const repeated = {
+    ref: "ne1",
+    topic: "T1",
+    title: "Pretérito indefinido",
+    rule: ["Правило."],
+    examples: [example],
+  };
+
+  it("holds only the list of the faulted operation, with its Entry", () => {
+    const shape = fixOf({ updateEntries: [tooMany] });
+    expect(lists(shape)).toEqual({ updateEntries: ["E1"] });
+    expect(shape.read(JSON.stringify({ updateEntries: [{ entry: "E1" }] })).ok).toBe(true);
+    expect(shape.read(JSON.stringify({ updateEntries: [{ entry: "E2" }] })).ok).toBe(false);
+    expect(shape.read(JSON.stringify({ updateEntries: [], links: [] })).ok).toBe(false);
+  });
+
+  it("lets a new Пункт that repeats one update the named Пункт", () => {
+    expect(lists(fixOf({ createEntries: [repeated] }))).toEqual({
+      createEntries: "any",
+      updateEntries: ["E1"],
+      upsertAngles: ["E1"],
+    });
+  });
+
+  it("lets a Пункт that the edit left out be written as the remark asks, or dropped", () => {
+    expect(lists(fixOf({}, true))).toEqual({
+      createEntries: "any",
+      updateEntries: ["E1"],
+      upsertAngles: ["E2"],
+      dropEntries: ["E1", "E2"],
+    });
+  });
+
+  it("names no Entry where the edit names one that is not there", () => {
+    expect(lists(fixOf({ updateEntries: [{ ...tooMany, entry: "E9" }] }))).toEqual({
+      createTopics: "any",
+      createEntries: "any",
+      updateEntries: "any",
+    });
   });
 });
