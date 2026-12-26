@@ -15,6 +15,8 @@ A Serbian verb with a full table has the button «Спряжение» in «Сл
 
 **The «я» form.** The row follows the rule of 0048. A verb with no `se` shows `ja` and the form only when the form is red. A verb with `se` shows the form, such as `smejem se`.
 
+**The same form in another tense.** The build takes a form of srLex more readily when Wiktionary has it too. The aorist, the imperfect and the passive participle of Wiktionary do not count. So the aorist `uspe` of `uspeti`, «to climb», does not replace its present `uspne`.
+
 **Ekavian imperative.** srLex gives the imperative of some verbs on `-eti` in Ijekavian only, such as `uspij`. A fixed rule writes `uspej`.
 
 **Ekavian partner.** Wiktionary often names the Ijekavian or Croatian partner first, such as `prenijeti` or `prihvaćati`. The build takes the Ekavian, Serbian spelling when Wiktionary also names it. A verb whose partner is only Ijekavian has no pair. The build writes no partner of its own (0046).

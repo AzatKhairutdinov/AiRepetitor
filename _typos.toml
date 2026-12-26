@@ -38,7 +38,7 @@ extend-glob = ["spanishTable.ts"]
 condicional = "condicional"
 
 # «Futur», the Serbian name of a tense in the window «Спряжение», and «rade», a form of «raditi»
-# (ADR 0046, 0051). Review: 2027-06-26.
+# (ADR 0046, 0053). Review: 2027-06-26.
 [type.serbianverbs]
 extend-glob = ["serbianTable.ts", "serbianTable.test.ts", "uploadMaterial.test.ts"]
 

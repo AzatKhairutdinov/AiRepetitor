@@ -88,6 +88,37 @@ describe("mergeSerbian", () => {
     expect(report).toContain("raditi\tpresent\t1\tradiš\t");
   });
 
+  it("takes no form of another verb that is an aorist or a passive participle of this one", () => {
+    const uspeti = (meaning: string, ...forms: ReturnType<typeof form>[]): SerbianLine => ({
+      word: "uspeti",
+      pos: "verb",
+      senses: [{ glosses: [meaning] }],
+      forms,
+    });
+    const words = wordsOf(
+      uspeti("to succeed", form("uspe", "present", "singular", "third-person")),
+      uspeti(
+        "to climb",
+        form("uspne", "present", "singular", "third-person"),
+        form("uspnemo", "present", "plural"),
+        form("uspnete", "present", "plural"),
+        form("uspe", "aorist", "past", "singular", "third-person"),
+        form("uspete f", "error-unrecognized-form", "plural", "third-person"),
+      ),
+    );
+    const srlex = srlexOf(
+      srlexLine("uspe", "uspeti", "Vmr3s", 9),
+      srlexLine("uspne", "uspeti", "Vmr3s"),
+      srlexLine("uspete", "uspeti", "Vmr2p", 9),
+      srlexLine("uspnete", "uspeti", "Vmr2p"),
+    );
+
+    const [succeed, climb] = mergeSerbian(srlex, words, []).verbs.get("uspeti")!;
+
+    expect([succeed!.cells.present[2], succeed!.cells.present[4]]).toEqual(["uspe", "uspete"]);
+    expect([climb!.cells.present[2], climb!.cells.present[4]]).toEqual(["uspne", "uspnete"]);
+  });
+
   /** A perfective verb that names these verbs as its imperfective partners. */
   const naming = (word: string, ...partners: string[]): SerbianLine => ({
     word,

@@ -97,7 +97,10 @@ export interface SerbianWord {
   meanings: string[];
   /** The verbs of the other aspect that the entry names, those of its head first. */
   partners: string[];
-  /** Each form of the table of the entry, with no stress mark. */
+  /**
+   * Each form of the table of the entry, with no stress mark. It holds no aorist, imperfect or
+   * passive participle: we show none, and they look like forms of another verb.
+   */
   forms: ReadonlySet<string>;
   /** The forms by cell, for a verb that srLex lacks. */
   cells: SerbianCells;
@@ -154,10 +157,15 @@ function tableOf(line: SerbianLine) {
     const gender = words.length === 2 ? ["m", "f"].indexOf(words[1]!) : -1;
     if (tags.has("error-unrecognized-form") && gender >= 0) {
       const index = (plural ? 2 : 0) + gender;
-      if (words[0]!.endsWith(["o", "la", "li", "le"][index]!)) participle[index] ??= words[0]!;
-      forms.add(words[0]!);
+      // The passive participle, such as «uspete», has other endings.
+      if (words[0]!.endsWith(["o", "la", "li", "le"][index]!)) {
+        participle[index] ??= words[0]!;
+        forms.add(words[0]!);
+      }
       continue;
     }
+    // «uspe» is the aorist of «uspeti», «to climb», and the present of «uspeti», «to succeed».
+    if (tags.has("aorist") || tags.has("imperfect")) continue;
     if (tags.has("perfect")) forms.add(words[0]!);
     if (words.length > 1 || text === "-") continue;
     forms.add(text);

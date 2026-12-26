@@ -210,15 +210,13 @@ Do this after the first version with these tables reaches production. Do it agai
 
 1. Wait until the updater runs the new app image, or run `docker compose -f deploy/compose.yaml pull app`.
 
-2. Build the files and put them into Garage. The command builds both languages; `--language es` or `--language en` builds one. It downloads the sources once and keeps them in the cache folder.
+2. Build the files and put them into Garage. The command builds the files of all three languages; `--language es`, `--language en` or `--language sr` at the end builds one. It downloads the sources once and keeps them in the cache folder.
 
    ```sh
    mkdir -p ~/.cache/airepetitor/verbs
    docker compose -f deploy/compose.yaml run --rm --no-deps --entrypoint node \
      -v "$HOME/.cache/airepetitor/verbs:/cache" app scripts/build-verbs.ts --cache /cache
    ```
-
-   This command builds the Spanish files. For Serbian, run it again with `--language sr` at the end.
 
 3. Restart the app with `docker compose -f deploy/compose.yaml restart app`. The app then tries each missing verb again.
 
