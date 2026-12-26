@@ -81,6 +81,8 @@ export interface BuiltTask {
     taskId: string;
     hint: string;
     explanation: string;
+    /** What the task is about: a session gives no two tasks with one key. */
+    key: string;
     /** «Найди ошибку»: the place of the wrong word, or of a word beside the place of a missing one. */
     wrong?: number;
     /** A missing word: the word on the other side of its place, which is right too. */
@@ -243,10 +245,61 @@ export function wording({ task, wordIds }: Pick<BuiltTask, "task" | "wordIds">):
   return variant({ task }, wordIds[0]!);
 }
 
+/** What decides which of the words not used yet comes next. */
+export interface Mix {
+  /** The words with an answer in an earlier session: they are due or learned before. */
+  learned: ReadonlySet<string>;
+  /** The words of the last lesson, when the session takes it first. */
+  lesson?: ReadonlySet<string>;
+}
+
+/** The words a session used, the one used longest ago first, once `ids` were used too. */
+export const withUsed = (seen: readonly string[], ids: readonly string[]) => [
+  ...seen.filter((id) => !ids.includes(id)),
+  ...ids,
+];
+
+/**
+ * The words not used yet, the one to take next at the start: in the order of `words`, which is the
+ * order of the session. But one word in three is due or learned before, so while the session has used
+ * fewer of those, they go ahead. The words of the last lesson come before this rule.
+ */
+export function unusedWords<W extends { id: string }>(
+  words: readonly W[],
+  seen: readonly string[],
+  { learned, lesson }: Mix,
+): W[] {
+  const used = new Set(seen);
+  const left = words.filter((w) => !used.has(w.id));
+  const short = seen.filter((id) => learned.has(id)).length < Math.floor((seen.length + 1) / 3);
+  if (!short || left.some((w) => lesson?.has(w.id))) return left;
+  // The sort is stable: each of the two parts keeps its order.
+  return left.sort((a, b) => Number(learned.has(b.id)) - Number(learned.has(a.id)));
+}
+
+/**
+ * All the words, the one to take next at the start: the ones not used yet, then the used ones, the
+ * one used longest ago first. A word of `spent`, with two mistakes in the session, comes last.
+ */
+export function inTurn<W extends { id: string }>(
+  words: readonly W[],
+  seen: readonly string[],
+  mix: Mix & { spent: ReadonlySet<string> },
+): W[] {
+  const at = new Map(seen.map((id, i) => [id, i]));
+  const spent = (w: W) => Number(mix.spent.has(w.id));
+  const used = words
+    .filter((w) => at.has(w.id))
+    .sort((a, b) => spent(a) - spent(b) || at.get(a.id)! - at.get(b.id)!);
+  return [...unusedWords(words, seen, mix), ...used];
+}
+
 /** What one exercise needs to make a task about `target`. */
 interface Draft {
   target: Ready;
   number: number;
+  /** The two other words of «Найди пары» about `target`, or fewer when the words give no two. */
+  partners: (target: Ready) => Ready[];
   queue: readonly Ready[];
   language: string;
   random: () => number;
@@ -262,9 +315,40 @@ const built = (task: WorkoutTask, words: Ready[], answer: Partial<BuiltTask> = {
   ...answer,
 });
 
-function pairsTask({ target, number, queue, random }: Draft): BuiltTask | null {
-  const choosable = queue.filter((w) => w.level !== "write" && !w.known);
-  const others = companions(target, choosable, PAIRS - 1);
+/** A word that «Найди пары» can ask about. */
+const choosable = (w: Ready) => w.level !== "write" && !w.known;
+
+/**
+ * The two other words of «Найди пары»: not used yet, in the order of the session. When `target` was
+ * used, no word is left that was not: then the ones used longest ago. A word of `spent` comes only
+ * beside another one.
+ */
+function partnersOf(
+  target: Ready,
+  words: readonly Ready[],
+  seen: readonly string[],
+  mix: Mix & { spent: ReadonlySet<string> },
+): Ready[] {
+  if (seen.includes(target.id)) {
+    const used = inTurn(words, seen, mix).filter(
+      (w) => choosable(w) && (mix.spent.has(target.id) || !mix.spent.has(w.id)),
+    );
+    return companions(target, used, PAIRS - 1);
+  }
+  const picked: Ready[] = [];
+  while (picked.length < PAIRS - 1) {
+    const taken = withUsed(seen, [target.id, ...picked.map((w) => w.id)]);
+    const next = unusedWords(words, taken, mix).find(
+      (w) => choosable(w) && [target, ...picked].every((other) => apart(other, w)),
+    );
+    if (!next) break;
+    picked.push(next);
+  }
+  return picked;
+}
+
+function pairsTask({ target, number, partners, random }: Draft): BuiltTask | null {
+  const others = partners(target);
   if (others.length < PAIRS - 1) return null;
   const words = shuffled([target, ...others], random);
   return built(
@@ -455,83 +539,52 @@ const MAKERS: Record<WordExercise, (draft: Draft) => BuiltTask | null> = {
 };
 
 /**
- * The task of the first group of `groups` that fits. It takes the word the group asked about the
- * fewest times, and of those the word the session met first, so a few words go through the steps one
- * after another. «Напиши слово» counts in each group: a word takes it when the group has no other
- * exercise for it. The word gets another exercise than the last time: of this group, else of a later
- * one, else the same again. With `only`, the task is about that word alone. A word of `lesson` with
- * no task yet goes before the words the session met, also with an exercise of a later group.
+ * The task about the word of `draft`, or null when no exercise gives one that fits. The exercises of
+ * the step come in the order of its groups, the least used first in each. The word gets another
+ * exercise than the last time, also of a later group, when it has one.
  */
-function groupTask(
-  groups: readonly (readonly WordExercise[])[],
-  draft: Omit<Draft, "target">,
+function taskAbout(
+  step: Step,
+  draft: Draft,
   asked: readonly Asked[],
-  lastIds: ReadonlySet<string>,
   fits: (task: BuiltTask) => boolean,
   only?: string,
-  lesson?: ReadonlySet<string>,
 ): BuiltTask | null {
-  const group = groups[0]!;
-  const later = groups.slice(1);
-  const counts = new Map<string, number>();
-  const first = new Map<string, number>();
-  // The exercise each word had the last time.
-  const had = new Map<string, Exercise>();
-  asked.forEach((a, i) => {
-    if (!first.has(a.wordId)) first.set(a.wordId, i);
-    if ((group as readonly Exercise[]).includes(a.exercise) || a.exercise === "write")
-      counts.set(a.wordId, (counts.get(a.wordId) ?? 0) + 1);
-    had.set(a.wordId, a.exercise);
-  });
-  const fresh = (t: BuiltTask) => t.wordIds.every((id) => had.get(id) !== t.task.kind);
-  const unmet = (w: Ready) => Boolean(lesson?.has(w.id)) && !first.has(w.id);
-  const rank = (w: Ready) =>
-    [
-      Number(lastIds.has(w.id)),
-      Number(!unmet(w)),
-      counts.get(w.id) ?? 0,
-      first.get(w.id) ?? asked.length,
-    ] as const;
-  // The sort is stable: words of the same rank keep their order.
-  const asks = draft.queue.filter((w) => !w.known && (!only || w.id === only));
-  const targets = asks.sort((a, b) => {
-    const [aLast, aMet, aCount, aFirst] = rank(a);
-    const [bLast, bMet, bCount, bFirst] = rank(b);
-    return aLast - bLast || aMet - bMet || aCount - bCount || aFirst - bFirst;
-  });
+  const { id, level } = draft.target;
+  const had = asked.findLast((a) => a.wordId === id)?.exercise;
   const times = (test: (a: Asked) => boolean) => asked.filter(test).length;
-  for (const target of targets) {
-    const used = (exercise: WordExercise) =>
-      [
-        times((a) => a.exercise === exercise && a.wordId === target.id),
-        times((a) => a.exercise === exercise),
-      ] as const;
-    /** The tasks about the word that fit, the least used exercise first. */
-    const tasksOf = (exercises: readonly WordExercise[]) =>
-      exercises
-        .filter((e) => target.level !== "write" || !CHOOSE.includes(e))
-        // «Найди пары» asks about other words too.
-        .filter((e) => !only || e !== "pairs")
-        .sort((a, b) => {
-          const [aWord, aAll] = used(a);
-          const [bWord, bAll] = used(b);
-          return aWord - bWord || aAll - bAll;
-        })
-        .flatMap((exercise) => MAKERS[exercise]({ ...draft, target }) ?? [])
-        .filter(fits);
-    let own = tasksOf(group);
-    // Such a word does not wait for a step that has an exercise for its level.
-    if (own.length === 0 && unmet(target)) own = later.flatMap(tasksOf);
-    if (own.length > 0) return own.find(fresh) ?? later.flatMap(tasksOf).find(fresh) ?? own[0]!;
+  const used = (exercise: WordExercise) =>
+    [
+      times((a) => a.exercise === exercise && a.wordId === id),
+      times((a) => a.exercise === exercise),
+    ] as const;
+  let same: BuiltTask | undefined;
+  for (const group of GROUPS[step]) {
+    const tasks = group
+      .filter((e) => level !== "write" || !CHOOSE.includes(e))
+      // «Найди пары» asks about other words too.
+      .filter((e) => !only || e !== "pairs")
+      .sort((a, b) => {
+        const [aWord, aAll] = used(a);
+        const [bWord, bAll] = used(b);
+        return aWord - bWord || aAll - bAll;
+      })
+      .flatMap((exercise) => MAKERS[exercise](draft) ?? [])
+      .filter(fits);
+    const other = tasks.find((t) => t.task.kind !== had);
+    if (other) return other;
+    same ??= tasks[0];
   }
-  return null;
+  return same ?? null;
 }
 
 /**
- * The next task of a step, or null when there is no word. The words come again until the time ends.
- * A word is not in two tasks in a row, and the same wording is not either. A word that comes back
- * gets another exercise than the last time. Each of these gives way only when the words give nothing
- * else. Each word of `lesson` gets its first task before the session takes a word again.
+ * The next task of a step, or null when there is no word. It takes a word not used yet (see
+ * `unusedWords`). With none left, the words come again, the one used longest ago first and one with
+ * two mistakes last. A word is not in two tasks in a row, and the same wording is not either. A word
+ * that comes back gets another exercise than the last time. Each of these gives way only when the
+ * words give nothing else. With `pairs`, the task is «Найди пары» of words not used yet, when the
+ * next word can be in one.
  */
 export function buildTask({
   words,
@@ -543,6 +596,10 @@ export function buildTask({
   random = Math.random,
   only,
   lesson,
+  seen = asked.reduce<string[]>((ids, a) => withUsed(ids, [a.wordId]), []),
+  learned = new Set<string>(),
+  spent = new Set<string>(),
+  pairs = false,
 }: {
   /** The words of the Dictionary, the one to take first at the start. */
   words: readonly Word[];
@@ -559,11 +616,26 @@ export function buildTask({
   only?: string;
   /** The words of the last lesson, when the session takes it first. */
   lesson?: ReadonlySet<string>;
+  /** The words of the given tasks, the one used longest ago first; by default those of `asked`. */
+  seen?: readonly string[];
+  /** See `Mix`. */
+  learned?: ReadonlySet<string>;
+  /** The words with two mistakes in the session. */
+  spent?: ReadonlySet<string>;
+  /** The session needs «Найди пары» to reach its number of words. */
+  pairs?: boolean;
 }): BuiltTask | null {
-  const counts = new Map<string, number>();
-  for (const a of asked) counts.set(a.wordId, (counts.get(a.wordId) ?? 0) + 1);
-  // The words asked about the fewest times come first. The sort is stable.
-  const queue = words.map(ready).sort((a, b) => (counts.get(a.id) ?? 0) - (counts.get(b.id) ?? 0));
+  const queue = words.map(ready);
+  const asks = queue.filter((w) => !w.known);
+  const mix = { learned, spent, ...(lesson && { lesson }) };
+  const targets = only ? asks.filter((w) => w.id === only) : inTurn(asks, seen, mix);
+  const partners = (target: Ready) => partnersOf(target, asks, seen, mix);
+  const draft = { number, queue, partners, language, random };
+  const [first] = targets;
+  if (pairs && !only && first && choosable(first) && !seen.includes(first.id)) {
+    const task = pairsTask({ ...draft, target: first });
+    if (task) return task;
+  }
   const lastIds = new Set(previous?.wordIds);
   const last = previous && wording(previous);
   // What a task must give, the most first. The next one is for words that cannot give it.
@@ -572,19 +644,21 @@ export function buildTask({
     (t) => wording(t) !== last,
     () => true,
   ];
-  for (const fits of wanted) {
-    for (const i of GROUPS[step].keys()) {
-      const draft = { number, queue, language, random };
-      const task = groupTask(GROUPS[step].slice(i), draft, asked, lastIds, fits, only, lesson);
-      if (task) return task;
+  // A word with two mistakes is asked only when no other word can be.
+  for (const some of [false, true]) {
+    for (const fits of wanted) {
+      for (const target of targets.filter((w) => spent.has(w.id) === some)) {
+        const task = taskAbout(step, { ...draft, target }, asked, fits, only);
+        if (task) return task;
+      }
     }
   }
   return null;
 }
 
 /**
- * The tasks about one word that the session has not given: of every exercise, with the example of
- * the word and with each of `sentences`. The exercises of the step come first.
+ * The tasks about one word that the session has not given: of every exercise about that word alone,
+ * with the example of the word and with each of `sentences`. The exercises of the step come first.
  */
 export function otherTasks({
   words,
@@ -618,12 +692,13 @@ export function otherTasks({
       exampleTranslation: s.translation,
     })),
   ];
+  const partners = () => [];
   // Not each step has «Собери предложение»; BUILD adds it.
   return [...new Set([...GROUPS[step].flat(), ...BUILD])]
-    .filter((e) => target.level !== "write" || !CHOOSE.includes(e))
+    .filter((e) => e !== "pairs" && (target.level !== "write" || !CHOOSE.includes(e)))
     .flatMap((e) =>
       (FROM_SENTENCE.includes(e) ? withSentences : [target]).flatMap(
-        (w) => MAKERS[e]({ target: w, number, queue, language, random }) ?? [],
+        (w) => MAKERS[e]({ target: w, number, queue, partners, language, random }) ?? [],
       ),
     )
     .filter((t) => !had.has(variant(t, wordId)));

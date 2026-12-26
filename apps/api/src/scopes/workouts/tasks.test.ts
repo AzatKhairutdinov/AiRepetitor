@@ -7,8 +7,10 @@ import {
   type Word,
   type WordPicture,
   buildTask,
+  inTurn,
   otherTasks,
   plain,
+  unusedWords,
   wording,
 } from "./tasks.ts";
 
@@ -103,6 +105,33 @@ describe("a word marked «Знаю»", () => {
   });
 });
 
+describe("the words a session takes", () => {
+  const words = ["1", "2", "3", "4", "5", "6"].map((id) => ({ id }));
+  /** The words in the order a session takes them, one at a time. */
+  const taken = (learned: string[], lesson?: string[]) => {
+    const mix = { learned: new Set(learned), ...(lesson && { lesson: new Set(lesson) }) };
+    const seen: string[] = [];
+    for (let i = 0; i < words.length; i++) seen.push(unusedWords(words, seen, mix)[0]!.id);
+    return seen;
+  };
+
+  it("are one in three due or learned before, while there are such words", () => {
+    expect(taken(["5", "6"])).toEqual(["1", "2", "5", "3", "4", "6"]);
+    expect(taken(["5"])).toEqual(["1", "2", "5", "3", "4", "6"]);
+    expect(taken([])).toEqual(["1", "2", "3", "4", "5", "6"]);
+  });
+
+  it("start with the words of the last lesson, and the learned words catch up after", () => {
+    expect(taken(["6"], ["1", "2", "3", "4"])).toEqual(["1", "2", "3", "4", "6", "5"]);
+  });
+
+  it("come again the one used longest ago first, a word with two mistakes last", () => {
+    const mix = { learned: new Set<string>(), spent: new Set(["3"]) };
+    const order = inTurn(words.slice(0, 4), ["3", "2", "1"], mix);
+    expect(order.map((w) => w.id)).toEqual(["4", "2", "1", "3"]);
+  });
+});
+
 describe("tasks of a session", () => {
   it("makes all three exercises and takes every word before it repeats one", () => {
     const tasks = session(WORDS, 30);
@@ -180,7 +209,7 @@ describe("tasks of a session", () => {
     expect(kinds(session(at(PHRASES, "write"), 20))).toEqual(new Set(["letters", "gap", "write"]));
   });
 
-  it("takes the words of the first step on to the next one", () => {
+  it("takes a word not used yet in the next step", () => {
     const recall = session(PHRASES, 2);
     const next = buildTask({
       words: PHRASES,
@@ -191,23 +220,43 @@ describe("tasks of a session", () => {
       number: 3,
       random: seeded(1),
     })!;
-    const before = recall[0]!.wordIds.filter((id) => !recall[1]!.wordIds.includes(id));
-    expect(before).toContain(next.wordIds[0]);
+    expect(recall.flatMap((t) => t.wordIds)).not.toContain(next.wordIds[0]);
   });
 
-  it("takes a word of the last lesson with no task before the words the session met", () => {
-    const next = (lesson?: ReadonlySet<string>) =>
+  it("gives «Найди пары» of three words not used yet when the session needs more words", () => {
+    const next = (seen: string[]) =>
       buildTask({
         words: WORDS,
-        asked: [{ wordId: "1", exercise: "choice" }],
-        step: "buildPhrase",
+        asked: [],
+        step: "writeFromMemory",
+        language: "es",
+        number: 1,
+        random: seeded(1),
+        seen,
+        pairs: true,
+      })!;
+    expect(next(["1"]).task.kind).toBe("pairs");
+    expect([...next(["1", "2"]).wordIds].sort()).toEqual(["3", "4", "5"]);
+    // Two words are left that were not used: a task of one of them.
+    expect(next(["1", "2", "3"]).wordIds).toEqual(["4"]);
+  });
+
+  it("asks a word with two mistakes only when no other word can be asked", () => {
+    const next = (words: readonly Word[]) =>
+      buildTask({
+        words,
+        asked: [],
+        previous: session(WORDS.slice(0, 1), 1)[0],
+        step: "writeFromMemory",
         language: "es",
         number: 2,
         random: seeded(1),
-        ...(lesson && { lesson }),
+        seen: ["2", "1"],
+        spent: new Set(["2"]),
       })!.wordIds;
-    expect(next()).toEqual(["1"]);
-    expect(next(new Set(["3"]))).toEqual(["3"]);
+    // Also when the other word was in the last task.
+    expect(next(WORDS.slice(0, 2))).toEqual(["1"]);
+    expect(next(WORDS.slice(1, 2))).toEqual(["2"]);
   });
 
   it("gives a word of the last lesson at the writing level in the first step", () => {

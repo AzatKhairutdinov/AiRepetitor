@@ -95,6 +95,17 @@ async function storedQuestions(
   return out;
 }
 
+/** The words among these that have a stored question for «Ответьте собеседнику». */
+export async function wordsWithQuestion(
+  env: Env,
+  d: DrizzleD1Database,
+  profileId: string,
+  words: readonly Word[],
+  language: string,
+): Promise<ReadonlySet<string>> {
+  return new Set((await storedQuestions(env, d, profileId, words, language)).keys());
+}
+
 /**
  * «Ответьте собеседнику» about the first of these words that has a question; null when none has one.
  */
