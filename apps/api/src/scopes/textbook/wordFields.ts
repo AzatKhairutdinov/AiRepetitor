@@ -1,13 +1,18 @@
 // The article, preposition and example of a word as a model writes them, and the rules that remove
 // a wrong one before the word goes into the Dictionary (ADR 0029). The rules never change the word
 // or its translation and never drop the word. A word of a language with no rules keeps its fields.
-// A word of a lesson also has its example checked against the lesson (ADR 0033).
+// A word of a lesson (ADR 0033) also loses an example that only a recording has (ADR 0041).
 import type { LessonWord } from "@airepetitor/flows";
 import { cyrillicToLatin } from "@airepetitor/formats/serbian";
 import { z } from "zod";
-import type { Digest, LanguageCode } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { digestText, ruleTable, viewForms } from "../digest/index.ts";
-import { FIXED_TOPICS } from "./topics.ts";
+import type {
+  Digest,
+  LanguageCode,
+  LessonWordAnswer,
+} from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { lower } from "../../shared/heardOnly.ts";
+import { FIXED_TOPICS } from "../../shared/topics.ts";
+import { ruleTable, viewForms } from "../digest/index.ts";
 
 const PARTS_OF_SPEECH = ["noun", "verb", "adjective", "adverb", "preposition", "phrase"] as const;
 
@@ -27,16 +32,6 @@ export const modelWordSchema = z.object({
 });
 
 export type ModelWord = z.infer<typeof modelWordSchema>;
-
-/** A word of a lesson as the Tutor writes it (content/tutor/words.md). */
-export const modelLessonWordSchema = modelWordSchema.extend({
-  /** The «я» form of a verb. */
-  form: z.string().optional(),
-  /** The form of the word that stands in the example. */
-  used: z.string().optional(),
-});
-
-export type ModelLessonWord = z.infer<typeof modelLessonWordSchema>;
 
 /** A form is a word or two: a longer answer explains something. */
 const FORM_LENGTH = 60;
@@ -121,9 +116,6 @@ const RULES: Partial<Record<LanguageCode, LanguageRules>> = {
   },
 };
 
-const APOSTROPHES = /[’‘ʼ´`]/g;
-/** Lower case with one kind of apostrophe. */
-const lower = (s: string) => s.toLowerCase().replace(APOSTROPHES, "'");
 /** The words of a text in lower case without accents; an elided article is a word of its own. */
 const tokens = (s: string): string[] =>
   lower(s.normalize("NFD").replace(/\p{M}/gu, "")).match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -289,35 +281,12 @@ export function cleanWord<T extends Omit<ModelWord, "topic">>(
 
 /** Languages that glue endings to a word: a form is looked for as a piece of the text. */
 const GLUED: ReadonlySet<LanguageCode> = new Set(["zh", "ja", "ko", "tr"]);
-/** Languages that write no spaces between words. */
-const UNSPACED: ReadonlySet<LanguageCode> = new Set(["zh", "ja"]);
 
 /** The pronouns a «я» form is written with: an example need not hold them. */
 const FIRST_PERSON = new Set(list("yo je j io eu ich ja me m mi mich se"));
 
-/** The letters and digits of a text in lower case, its accents kept. */
-const exact = (s: string) =>
-  lower(s.normalize("NFC").replace(/[*_]/g, "")).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
-
-/**
- * Finds whether a Source text or the Digest has a phrase word for word. A paragraph of a Source
- * text is one line: its own lines may cut a sentence.
- */
-export function lessonText(language: LanguageCode, digest: Digest, sources: readonly string[]) {
-  const gap = UNSPACED.has(language) ? "" : " ";
-  // Serbian words are stored in Latin letters; a file may hold them in Cyrillic.
-  const inLatin = (s: string) => (language === "sr" ? cyrillicToLatin(s) : s);
-  const squeeze = (s: string) => `${gap}${exact(inLatin(s)).join(gap)}${gap}`;
-  const lines = [
-    ...digestText(digest).split("\n"),
-    ...sources.flatMap((s) => s.split(/\n\s*\n/)),
-  ].map(squeeze);
-  return (phrase: string) =>
-    exact(phrase).length > 0 && lines.some((l) => l.includes(squeeze(phrase)));
-}
-
 /** The «я» form without its pronouns, and the form the Tutor found in the lesson. */
-const formsOf = (item: ModelLessonWord) => [
+const formsOf = (item: LessonWordAnswer) => [
   tokens(item.form ?? "")
     .filter((w) => !FIRST_PERSON.has(w))
     .join(" "),
@@ -325,7 +294,7 @@ const formsOf = (item: ModelLessonWord) => [
 ];
 
 /** The example holds the word, its «я» form or the form the Tutor found in it. */
-function showsWord(item: ModelLessonWord, example: string, language: LanguageCode): boolean {
+function showsWord(item: LessonWordAnswer, example: string, language: LanguageCode): boolean {
   const forms = formsOf(item);
   const found = tokens(example);
   const holds = (form: string) => {
@@ -344,7 +313,7 @@ function showsWord(item: ModelLessonWord, example: string, language: LanguageCod
  * The form to store with a word: the one to show, an empty text when there is none, no value when
  * it is not checked yet (verbForms.ts checks it then). Chinese verbs have no forms.
  */
-function storedForm(item: ModelLessonWord, language: LanguageCode): string | undefined {
+function storedForm(item: LessonWordAnswer, language: LanguageCode): string | undefined {
   if (language === "zh" || (item.partOfSpeech && item.partOfSpeech !== "verb")) return "";
   const form = item.form?.trim() ?? "";
   if (!form) return item.partOfSpeech ? "" : undefined;
@@ -353,15 +322,15 @@ function storedForm(item: ModelLessonWord, language: LanguageCode): string | und
 
 /**
  * A word of a lesson as it goes into the Dictionary: with the article, preposition and example that
- * pass the rules, and the form of a verb. `has` tells the lesson holds a phrase word for word; it
- * is of `lessonText` with the same Digest and Source texts.
+ * pass the rules, and the form of a verb. An example need not stand in the lesson: the Tutor may
+ * write one. `isHeardOnly` is of `heardOnly` with the Source texts of the lesson.
  */
 export function cleanLessonWord(
-  item: ModelLessonWord,
+  item: LessonWordAnswer,
   language: LanguageCode,
   digest: Digest,
   sources: readonly string[],
-  has: (phrase: string) => boolean,
+  isHeardOnly: (phrase: string) => boolean,
 ): LessonWord {
   const optional = (value: string | undefined) => value?.trim() || undefined;
   const word = item.word.trim();
@@ -386,7 +355,7 @@ export function cleanLessonWord(
     translation: item.translation.trim(),
     ...(article ? { article } : {}),
     ...(preposition ? { preposition } : {}),
-    ...(example && has(example) && showsWord(item, example, language) ? { example } : {}),
+    ...(example && !isHeardOnly(example) && showsWord(item, example, language) ? { example } : {}),
     ...(form === undefined ? {} : { form }),
   };
 }

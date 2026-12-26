@@ -22,7 +22,6 @@ import {
   profile,
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
-import { revisionRounds } from "../../shared/models/roles.ts";
 import { FAILURE_REASON, RESTART_INTERRUPTED, WORDS_NOT_TAKEN } from "../../shared/reasons.ts";
 import { postMessages } from "../chat/index.ts";
 import { saveMaterialFlow } from "../observability/index.ts";
@@ -402,7 +401,6 @@ async function upgradeFlow(env: Env, materialId: string, version: number): Promi
     // A redo shows nothing new until all of it worked.
     digestShown: !redo && row.status === "digestReady",
     forced: row.forced,
-    revisionRounds: revisionRounds(env),
     ...(redo ? { redo: { readBefore: redo.readBefore, fullBefore: redo.fullBefore } } : {}),
   });
   const noneRead = to.value === "failed";

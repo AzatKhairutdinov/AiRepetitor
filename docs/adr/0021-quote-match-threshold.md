@@ -1,5 +1,7 @@
 # The quote check accepts a quote when 0.9 of its words are found
 
+**The eval of the Methodologist is removed ([ADR 0045](0045-gpt-6-sol-changes-the-textbook.md)).** The test and the cases below are gone with it. The threshold stays.
+
 The quote check of the Methodologist («Методист») drops a finding whose quote is not in the text. A quote with a little damage still counts as found: a share of its words must be found, in order, in one place of the text. That share is the threshold `PROOF_THRESHOLD` in `apps/api/src/scopes/digest/proof.ts`. The first task set it to 0.85 as a start value. This record gives the value a proof from the reference cases, with no paid model call.
 
 **Decision:** the threshold is **0.9**.

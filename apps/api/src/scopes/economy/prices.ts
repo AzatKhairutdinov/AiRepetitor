@@ -1,12 +1,23 @@
 // Prices of every model the Processing calls, in the API or in the worker.
 import type { ModelUsage } from "../../../../../libs/contract/src/server/api.schemas.ts";
 
-/** Dollars per million tokens. */
-const TOKEN_PRICES: Readonly<Record<string, { input: number; output: number }>> = {
+/**
+ * Dollars per million tokens. Cached and written tokens of a model with no own price for them cost
+ * the input price.
+ */
+interface TokenPrice {
+  input: number;
+  cachedInput?: number;
+  cacheWrite?: number;
+  output: number;
+}
+
+const TOKEN_PRICES: Readonly<Record<string, TokenPrice>> = {
   "deepseek-ai/DeepSeek-V4.1-Flash": { input: 0.2, output: 0.6 },
   "Qwen/Qwen3.5-397B-A17B": { input: 0.45, output: 3.0 },
   "Qwen/Qwen3.6-27B": { input: 0.32, output: 3.2 },
   "Qwen/Qwen3-VL-30B-A3B-Instruct": { input: 0.15, output: 0.6 },
+  "gpt-6.2-sol": { input: 2, cachedInput: 0.1, cacheWrite: 2.5, output: 10 },
 };
 
 /** Dollars per picture: 0.25 megapixels in the mode `cost`. */
@@ -24,15 +35,29 @@ const MINUTE_PRICES: Readonly<Record<string, number>> = {
 
 export const tokenPrice = (model: string) => TOKEN_PRICES[model];
 
-/** Cost of one token-priced call in millionths of a dollar. Unknown models cost 0 and are logged. */
-export function costMicroUsd(model: string, inputTokens: number, outputTokens: number): number {
+/**
+ * Cost of one token-priced call in millionths of a dollar. Cached and written tokens are parts of
+ * the input tokens. Unknown models cost 0 and are logged.
+ */
+export function costMicroUsd(
+  model: string,
+  inputTokens: number,
+  outputTokens: number,
+  cache: { cachedTokens?: number; cacheWriteTokens?: number } = {},
+): number {
   const price = TOKEN_PRICES[model];
   if (!price) {
     console.warn("No token price for model", model);
     return 0;
   }
+  const { cachedTokens = 0, cacheWriteTokens = 0 } = cache;
   // $ per million tokens × tokens = millionths of a dollar.
-  return Math.round(price.input * inputTokens + price.output * outputTokens);
+  return Math.round(
+    price.input * (inputTokens - cachedTokens - cacheWriteTokens) +
+      (price.cachedInput ?? price.input) * cachedTokens +
+      (price.cacheWrite ?? price.input) * cacheWriteTokens +
+      price.output * outputTokens,
+  );
 }
 
 export const minutePrice = (model: string) => MINUTE_PRICES[model];

@@ -52,8 +52,11 @@ const stubFetch = (...steps: Stub[]) => {
 };
 
 /** Runs `chat` with the retry pauses skipped by fake timers; the abort timer stays real. */
-async function run(options: Parameters<typeof chat>[2] = { timeoutMs: LIMIT_MS }) {
-  const outcome = chat(config, messages, options).then(
+async function run(
+  options: Parameters<typeof chat>[2] = { timeoutMs: LIMIT_MS },
+  model: ModelConfig = config,
+) {
+  const outcome = chat(model, messages, options).then(
     (value) => ({ value }) as const,
     (error: unknown) => ({ error }) as const,
   );
@@ -88,7 +91,14 @@ describe("chat time limit", () => {
     const outcome = await run();
     expect(calls).toBe(2);
     expect(outcome).toEqual({
-      value: { text: "hello", inputTokens: 3, outputTokens: 5, reasoningTokens: 2 },
+      value: {
+        text: "hello",
+        inputTokens: 3,
+        outputTokens: 5,
+        reasoningTokens: 2,
+        cachedTokens: 0,
+        cacheWriteTokens: 0,
+      },
     });
   });
 
@@ -189,6 +199,112 @@ describe("chat retry rules", () => {
     const outcome = await run();
     expect(calls).toBe(2);
     expect(outcome).toMatchObject({ value: { text: "hello" } });
+  });
+});
+
+describe("a model of OpenAI", () => {
+  const openai: ModelConfig = { ...config, openai: true };
+  const refusal = (status: number, error: Record<string, string>) => () =>
+    Promise.resolve(new Response(JSON.stringify({ error }), { status }));
+
+  it("gets max_completion_tokens, no temperature, the reasoning effort and the cache mode", async () => {
+    const sent: Record<string, unknown>[] = [];
+    stubFetch((init) => {
+      sent.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return Promise.resolve(answer());
+    });
+    await chat(openai, messages, {
+      maxTokens: 100,
+      temperature: 0,
+      reasoningEffort: "low",
+      promptCache: "explicit",
+    });
+    expect(sent[0]).toEqual({
+      model: "m1",
+      messages,
+      max_completion_tokens: 100,
+      reasoning_effort: "low",
+      prompt_cache_options: { mode: "explicit" },
+    });
+
+    await chat(config, messages, { maxTokens: 100, reasoningEffort: "low" });
+    expect(sent[1]).toEqual({ model: "m1", messages, temperature: 0.2, max_tokens: 100 });
+  });
+
+  it("caches the prompt for 30 minutes under a key, and only for OpenAI", async () => {
+    const sent: Record<string, unknown>[] = [];
+    stubFetch((init) => {
+      sent.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return Promise.resolve(answer());
+    });
+    await chat(openai, messages, { promptCache: { key: "material-1" } });
+    expect(sent[0]).toEqual({
+      model: "m1",
+      messages,
+      prompt_cache_options: { mode: "implicit", ttl: "30m" },
+      prompt_cache_key: "material-1",
+    });
+
+    await chat(config, messages, { promptCache: { key: "material-1" } });
+    expect(sent[1]).toEqual({ model: "m1", messages, temperature: 0.2 });
+  });
+
+  it("is not called without a key", async () => {
+    stubFetch(() => Promise.resolve(answer()));
+    await expect(chat({ ...openai, apiKey: "" }, messages)).rejects.toMatchObject({
+      message: "m1: no OpenAI key",
+      refused: true,
+    });
+    expect(calls).toBe(0);
+  });
+
+  it.each<[string, number, Record<string, string>]>([
+    ["a refused key", 401, { code: "invalid_api_key" }],
+    ["a forbidden request", 403, {}],
+    ["an empty balance", 429, { code: "credit_balance_exhausted" }],
+    ["a spending limit", 429, { code: "project_spend_limit_exceeded" }],
+    ["a used up quota", 429, { type: "insufficient_quota" }],
+  ])("is not tried again after %s", async (_what, status, error) => {
+    stubFetch(refusal(status, error));
+    const outcome = await run({ timeoutMs: LIMIT_MS }, openai);
+    expect(calls).toBe(1);
+    expect(outcome).toHaveProperty("error");
+  });
+
+  it.each<[string, Stub]>([
+    ["a rate limit", refusal(429, { code: "rate_limit_exceeded", type: "requests" })],
+    ["a 429 with no code", () => Promise.resolve(new Response("oops", { status: 429 }))],
+    ["a server error", refusal(500, {})],
+    ["a network error", () => Promise.reject(new TypeError("fetch failed"))],
+  ])("is tried again 3 times after %s", async (_what, step) => {
+    stubFetch(step);
+    const outcome = await run({ timeoutMs: LIMIT_MS }, openai);
+    expect(calls).toBe(4);
+    expect(outcome).toHaveProperty("error");
+  });
+
+  it("reports the cached and the written tokens, and a refusal to answer as text", async () => {
+    stubFetch(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: null, refusal: "No." } }],
+            usage: {
+              prompt_tokens: 100,
+              completion_tokens: 5,
+              prompt_tokens_details: { cached_tokens: 60, cache_write_tokens: 30 },
+            },
+          }),
+        ),
+      ),
+    );
+    await expect(chat(openai, messages)).resolves.toMatchObject({
+      text: "No.",
+      inputTokens: 100,
+      cachedTokens: 60,
+      cacheWriteTokens: 30,
+    });
+    expect(calls).toBe(1);
   });
 });
 

@@ -66,8 +66,9 @@ describe("standardsFor the Tutor", () => {
     },
   );
 
-  it.each(["revise.md", "textbook-revise.md"] as const)(
-    "adds «Правка чужого текста» after «База» for %s",
+  // A fix call also has the system message of the writing call, which holds «База» and the packs.
+  it.each(["digest-fix.md", "textbook-fix.md"] as const)(
+    "gives only «Правка чужого текста» for %s",
     (prompt) => {
       expect(
         standardsFor(source(), {
@@ -76,25 +77,22 @@ describe("standardsFor the Tutor", () => {
           learnedLanguage: "Сербский",
           replyLanguage: "ru",
         }),
-      ).toBe(`${base}\n\nREVISE\n\nПАКЕТ РУССКИЙ\n\nПАКЕТ СЕРБСКИЙ`);
+      ).toBe("REVISE");
     },
   );
 });
 
 describe("standardsFor the Methodologist", () => {
-  it.each(["digest.md", "textbook.md"] as const)(
-    "gives «База» and «Строгий регистр» for %s",
-    (prompt) => {
-      expect(
-        standardsFor(source(), {
-          agent: "methodologist",
-          prompt,
-          learnedLanguage: "Сербский",
-          replyLanguage: "ru",
-        }),
-      ).toBe(`${base}\n\nSTRICT\n\nПАКЕТ РУССКИЙ\n\nПАКЕТ СЕРБСКИЙ`);
-    },
-  );
+  it("gives «База» and «Строгий регистр»", () => {
+    expect(
+      standardsFor(source(), {
+        agent: "methodologist",
+        prompt: "exercises.md",
+        learnedLanguage: "Сербский",
+        replyLanguage: "ru",
+      }),
+    ).toBe(`${base}\n\nSTRICT\n\nПАКЕТ РУССКИЙ\n\nПАКЕТ СЕРБСКИЙ`);
+  });
 });
 
 describe("standardsFor the packs", () => {
@@ -148,8 +146,8 @@ describe("standardsFor an old Edition", () => {
   it("gives the old Russian rules when the Edition has no standards", () => {
     const old = source({}, ["content/standards.json"]);
     for (const agent of [
-      { agent: "tutor", prompt: "revise.md" },
-      { agent: "methodologist", prompt: "digest.md" },
+      { agent: "tutor", prompt: "textbook-fix.md" },
+      { agent: "methodologist", prompt: "exercises.md" },
     ] as const)
       expect(
         standardsFor(old, { ...agent, learnedLanguage: "Сербский", replyLanguage: "ru" }),

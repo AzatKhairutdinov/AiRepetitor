@@ -1821,6 +1821,56 @@ components:
             A few short main phrases, copied word for word from `about` and the block rules. The lesson page
             puts a yellow marker behind each one.
       description: The Digest of one Material, by the Template «Карта материала».
+    DigestAnswer:
+      type: object
+      required:
+        - about
+        - map
+        - blocks
+        - mistakes
+        - words
+        - lessonWords
+        - noLanguage
+      properties:
+        about:
+          type: string
+          description: '«О чём материал»: two or three sentences.'
+        map:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestMapItem'
+          description: «Карта материала».
+        blocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestBlock'
+        mistakes:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestMistake'
+          description: «Частые ошибки».
+        words:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestWord'
+          description: «Слова».
+        keyPhrases:
+          type: array
+          items:
+            type: string
+          description: |-
+            A few short main phrases, copied word for word from `about` and the block rules. The lesson page
+            puts a yellow marker behind each one.
+        lessonWords:
+          type: array
+          items:
+            $ref: '#/components/schemas/LessonWordAnswer'
+        noLanguage:
+          type: boolean
+          description: The Source texts hold nothing in the studied language and nothing about it.
+      description: |-
+        The answer of the lesson model that writes «Конспект»: the Digest, the words of the lesson for
+        «Словарь» and the language flag.
     DigestBlock:
       type: object
       required:
@@ -2134,6 +2184,36 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Language'
+    LessonWordAnswer:
+      type: object
+      required:
+        - word
+        - translation
+      properties:
+        topic:
+          type: string
+          description: The title of one of the fixed Topics, which the instructions list.
+        word:
+          $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+        article:
+          $ref: '#/components/schemas/TargetText'
+        preposition:
+          $ref: '#/components/schemas/TargetText'
+        example:
+          $ref: '#/components/schemas/TargetText'
+        partOfSpeech:
+          $ref: '#/components/schemas/PartOfSpeech'
+        form:
+          allOf:
+            - $ref: '#/components/schemas/TargetText'
+          description: The «я» form of a verb.
+        used:
+          allOf:
+            - $ref: '#/components/schemas/TargetText'
+          description: The form of the word that stands in the example.
+      description: A word of a lesson for «Словарь», as the model writes it (content/tutor/words.md).
     LettersTask:
       type: object
       required:
@@ -2570,6 +2650,16 @@ components:
           items:
             type: string
       description: '«Найди пары»: words and their translations in another order.'
+    PartOfSpeech:
+      type: string
+      enum:
+        - noun
+        - verb
+        - adjective
+        - adverb
+        - preposition
+        - phrase
+      description: The part of speech of a lesson word. The app reads it for the word rules and does not store it.
     PictureMark:
       type: object
       required:
@@ -3497,6 +3587,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TextbookLink'
+        needEntries:
+          type: array
+          items:
+            type: string
+          description: The short ids of the Entries the model has not got in full and must see; no operations then.
+        falseMistakes:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+          description: The «wrong» sides of pairs of the Digest that are correct language; code removes the pairs.
       description: 'One edit of the Textbook after one Digest. Empty lists: nothing to add.'
     TextbookEntry:
       type: object

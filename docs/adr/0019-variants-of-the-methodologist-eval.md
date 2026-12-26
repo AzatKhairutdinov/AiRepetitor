@@ -1,5 +1,7 @@
 # The Methodologist eval compares variants that are settings of the eval
 
+**The eval of the Methodologist is removed ([ADR 0045](0045-gpt-6-sol-changes-the-textbook.md)).** This report is history: its commands no longer exist.
+
 The eval of ADR 0018 measures today's Methodologist. The request needs to know which change gives better quality inside a limit of price and time. This record says what the variants are, and how the eval scores them. Nothing here changes the pipeline, `content/` or the version that the system saves.
 
 **Decision:** every variant is a setting of the eval in `evals/methodologist/`. The command builds each variant as a promptfoo provider in `eval.ts`, as ADR 0018 chose, and does not use a YAML file.

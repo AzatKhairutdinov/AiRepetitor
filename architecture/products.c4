@@ -46,11 +46,11 @@ model {
       link ../docs/research/workflow-engine.md 'Исследование: движок процессов'
     }
     digest = scope 'Конспект' {
-      description 'Репетитор пишет один Конспект на один Материал. Методист проверяет его до того, как Ученик его увидит.'
+      description 'Репетитор пишет один Конспект на один Материал. Код проверяет его до того, как Ученик его увидит.'
       link ../apps/api/src/scopes/digest/digest.ts 'Конспект в API'
       link ../libs/flows/src/materialDigest.ts 'Машина Конспекта'
       link ../apps/api/src/scopes/digest/tutor.ts 'Работа Репетитора'
-      link ../apps/api/src/scopes/digest/review.ts 'Проверка Методиста'
+      link ../apps/api/src/scopes/digest/review.ts 'Проверки кодом'
       link ../apps/web/src/scopes/digest/DigestView.tsx 'Экран Конспекта'
       link ../content/templates/digest.md 'Шаблон Конспекта'
       link ../docs/adr/0006-digest-per-material-and-textbook.md 'ADR 0006: Конспект и Учебник'
@@ -61,6 +61,7 @@ model {
       link ../apps/api/src/scopes/textbook/edit.ts 'Правка Учебника'
       link ../libs/flows/src/textbookEdit.ts 'Машина правки Учебника'
       link ../docs/adr/0027-add-the-correct-part-of-a-textbook-edit.md 'ADR 0027: верная часть правки Учебника'
+      link ../docs/adr/0045-gpt-6-sol-changes-the-textbook.md 'ADR 0045: правка Учебника моделью урока'
       link ../apps/web/src/scopes/textbook/TextbookScreen.tsx 'Экран Учебника'
       link ../content/templates/textbook.md 'Шаблон Учебника'
       link ../docs/research/textbook-structure.md 'Исследование: устройство Учебника'

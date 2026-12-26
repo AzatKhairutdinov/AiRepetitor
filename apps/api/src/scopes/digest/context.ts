@@ -1,8 +1,8 @@
-// What the Tutor and the Methodologist read in one Processing: the Material's Source texts,
+// What the models read in one Processing: the Material's Source texts,
 // the Profile's language and the Playbook edition fixed at the start.
 import { and, asc, eq, isNull, ne, or } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
-import type { StandardsPrompt } from "@airepetitor/formats";
+import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
+import { type SourceKind, type StandardsPrompt, isMedia } from "@airepetitor/formats";
 import type {
   LanguageCode,
   ModelStep,
@@ -29,6 +29,8 @@ import {
 export interface SourceInput {
   fileName: string;
   text: string;
+  /** The text of an audio or video file: speech recognition may have garbled it. */
+  recording?: boolean;
 }
 
 export interface MaterialInput {
@@ -46,6 +48,40 @@ export interface MaterialInput {
   sources: SourceInput[];
 }
 
+/** The query of the Source texts of a Material, without those of skipped files, in Source order. */
+export const sourceTextsQuery = (d: DrizzleD1Database, materialId: string) =>
+  d
+    .select({ fileName: source.fileName, kind: source.kind, textKey: sourceText.textKey })
+    .from(sourceText)
+    .innerJoin(source, eq(source.id, sourceText.sourceId))
+    .where(
+      and(
+        eq(source.materialId, materialId),
+        or(isNull(source.relevance), ne(source.relevance, "skipped")),
+      ),
+    )
+    .orderBy(asc(source.position));
+
+/** The Source texts of the rows of `sourceTextsQuery`, from storage. */
+export function readSources(
+  env: Env,
+  rows: Awaited<ReturnType<typeof sourceTextsQuery>>,
+): Promise<SourceInput[]> {
+  const store = objectStoreFor(env);
+  return Promise.all(
+    rows.map(async (t) => {
+      const text = await store.readText(t.textKey);
+      // An empty text would give a Digest of nothing: the step fails, and the Material with it.
+      if (text === null) throw new Error(`The text of ${t.fileName} is not in storage`);
+      return { fileName: t.fileName, text, recording: isMedia(t.kind as SourceKind) };
+    }),
+  );
+}
+
+/** The texts of the written files: all but those of audio and video. */
+export const writtenTexts = (sources: readonly SourceInput[]) =>
+  sources.filter((s) => !s.recording).map((s) => s.text);
+
 /**
  * The Material with its Profile, its saved Digest and its Source texts, without those of skipped
  * files. One D1 batch.
@@ -59,31 +95,13 @@ export async function loadInput(env: Env, materialId: string): Promise<MaterialI
       .innerJoin(profile, eq(profile.id, material.profileId))
       .leftJoin(materialDigest, eq(materialDigest.materialId, material.id))
       .where(eq(material.id, materialId)),
-    d
-      .select({ fileName: source.fileName, textKey: sourceText.textKey })
-      .from(sourceText)
-      .innerJoin(source, eq(source.id, sourceText.sourceId))
-      .where(
-        and(
-          eq(source.materialId, materialId),
-          or(isNull(source.relevance), ne(source.relevance, "skipped")),
-        ),
-      )
-      .orderBy(asc(source.position)),
+    sourceTextsQuery(d, materialId),
   ]);
   if (!row) throw new Error(`Material ${materialId} not found`);
   if (!row.material.playbookEdition)
     throw new Error(`Material ${materialId} has no Playbook edition`);
 
-  const store = objectStoreFor(env);
-  const sources = await Promise.all(
-    texts.map(async (t) => {
-      const text = await store.readText(t.textKey);
-      // An empty text would give a Digest of nothing: the step fails, and the Material with it.
-      if (text === null) throw new Error(`The text of ${t.fileName} is not in storage`);
-      return { fileName: t.fileName, text };
-    }),
-  );
+  const sources = await readSources(env, texts);
   return {
     materialId,
     profileId: row.material.profileId,
@@ -107,14 +125,14 @@ export const fill = (template: string, language: string) =>
   template.replaceAll("{{language}}", language);
 
 /**
- * The rule of «Всё равно разобрать» for the Tutor and the Methodologist: nothing of their own. It
+ * The rule of «Всё равно разобрать» for the writer of «Конспект»: nothing of its own. It
  * is from the current Playbook: the edition of an older Material may have no such file.
  */
 export const onlyMaterialRule = (language: string) =>
   fill(embeddedPlaybook().file("content/templates/digest-only-material.md"), language);
 
 /**
- * The rule of a retelling for the Tutor: the Source texts hold nothing about the language. It is
+ * The rule of a retelling for the writer: the Source texts hold nothing about the language. It is
  * from the edition of the lesson, which says how a retelling looks; from the current Playbook when
  * that edition has no such file.
  */
@@ -194,7 +212,7 @@ export async function ask(
     inputTokens: result.inputTokens,
     outputTokens: result.outputTokens,
     reasoningTokens: result.reasoningTokens,
-    costMicroUsd: costMicroUsd(model.model, result.inputTokens, result.outputTokens),
+    costMicroUsd: costMicroUsd(model.model, result.inputTokens, result.outputTokens, result),
   });
   return result.text;
 }

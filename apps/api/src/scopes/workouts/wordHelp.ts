@@ -18,6 +18,7 @@ import { dictionaryWord, dictionaryWordSource, profile, wordTask } from "../../d
 import type { Env } from "../../shared/env.ts";
 import { plainRussianViolations, structured, words } from "../../shared/structured.ts";
 import { askStructured } from "../digest/index.ts";
+import { tutorModel } from "../../shared/models/roles.ts";
 import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import { exampleTranslations } from "../textbook/index.ts";
@@ -462,6 +463,7 @@ async function writeOnce(
   const name = languageName(language as LanguageCode);
   const answer = await askStructured(
     env,
+    tutorModel(env),
     materialId,
     "describeWords",
     written,

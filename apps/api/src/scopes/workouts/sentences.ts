@@ -13,6 +13,7 @@ import { wordTask } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { plainRussianViolations, structured } from "../../shared/structured.ts";
 import { askStructured } from "../digest/index.ts";
+import { tutorModel } from "../../shared/models/roles.ts";
 import { currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import { instructions, review, sha256Hex } from "./rules.ts";
@@ -106,6 +107,7 @@ async function writeFor(
   const old = [...(word.example ? [word.example] : []), ...known.map((s) => s.sentence)];
   const answer = await askStructured(
     env,
+    tutorModel(env),
     { workoutId, maxTokens: WRITER_MAX_TOKENS },
     "writeSentences",
     written,

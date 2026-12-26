@@ -47,13 +47,10 @@ import {
   postMessages,
   textbookChatEvents,
 } from "../chat/index.ts";
-import { revisionRounds } from "../../shared/models/roles.ts";
 import { flowRunId } from "../../shared/instanceId.ts";
 import {
   checkDraft,
-  remarksFromReport,
-  reviewDigest,
-  reviseDraft,
+  fixDraft,
   saveDigest,
   writeDraft,
   writeRetelling,
@@ -63,9 +60,7 @@ import {
   applyEditStep,
   checkEditStep,
   collectWords,
-  reviewEdit,
-  reviewWords,
-  reviseEdit,
+  fixEdit,
   saveWords,
   trimEditStep,
   writeEdit,
@@ -264,7 +259,7 @@ export async function runProcessing(
   };
 
   /** «Конспект» of this Material, as a child flow of this instance (one per `key`). */
-  const digestMaterial = (rounds: number, forced: boolean, redo: boolean, key: string) => {
+  const digestMaterial = (forced: boolean, redo: boolean, key: string) => {
     const ctx = (context: unknown) => context as MaterialDigestContext;
     /** Every action after the draft has one; the machine stores it on DRAFTED. */
     const draft = (context: unknown) => {
@@ -272,35 +267,19 @@ export async function runProcessing(
       if (!d) throw new Error("materialDigest has no draft");
       return d;
     };
-    /** The saved version: the one with the lowest score. */
-    const best = (context: unknown) => {
-      const b = ctx(context).best;
-      if (!b) throw new Error("materialDigest has no reviewed draft");
-      return b;
-    };
-    // The run of this flow for its versions: the Material's run and the key of this action.
-    const flowKey = `${key}-digest`;
     return runFlow({
       machine: materialDigest,
-      prefix: `${flowKey}-`,
-      input: { revisionRounds: rounds, forced },
+      prefix: `${key}-digest-`,
+      input: { forced },
       actions: {
         writeDraft: { step: () => writeDraft(env, materialId) },
-        runCodeChecks: { step: (c) => checkDraft(env, materialId, draft(c), ctx(c).rounds) },
+        runCodeChecks: { step: (c) => checkDraft(env, materialId, draft(c)) },
         fixByChecks: {
-          step: (c) => reviseDraft(env, materialId, draft(c), ctx(c).violations),
-        },
-        reviewDigest: {
-          step: (c) =>
-            reviewDigest(env, materialId, draft(c), ctx(c).rounds, ctx(c).violations, flowKey),
-        },
-        reviseByReport: {
-          step: (c) => reviseDraft(env, materialId, draft(c), remarksFromReport(ctx(c).errors)),
+          step: (c) => fixDraft(env, materialId, draft(c)),
         },
         writeRetelling: { step: () => writeRetelling(env, materialId) },
         saveDigest: {
-          step: (c) =>
-            saveDigest(env, materialId, best(c), ctx(c).rounds, ctx(c).retelling, flowKey),
+          step: (c) => saveDigest(env, materialId, draft(c), ctx(c).retelling),
         },
       },
       ...(redo
@@ -322,7 +301,6 @@ export async function runProcessing(
    * `words` are those of the word step for «Словарь», null when it failed.
    */
   const editMaterialTextbook = async (
-    rounds: number,
     key: string,
     words: MaterialProcessingContext["words"],
     redo: boolean,
@@ -341,49 +319,23 @@ export async function runProcessing(
       if (!e) throw new Error("textbookEdit has no edit");
       return e;
     };
-    /** The edit to apply: the accepted one with the lowest score, or a trimmed one. */
-    const best = (context: unknown) => {
-      const b = ctx(context).best;
-      if (!b) throw new Error("textbookEdit has no edit to apply");
-      return b;
-    };
-    /** The edit a trim starts from: the one not accepted with the lowest score. */
-    const reviewed = (context: unknown) => {
-      const r = ctx(context).reviewed;
-      if (!r) throw new Error("textbookEdit has no reviewed edit");
-      return r;
-    };
     return runFlow({
       machine: textbookEdit,
       prefix: `${key}-textbook-`,
-      input: { revisionRounds: rounds, trim },
+      input: { trim },
       actions: {
         writeEdit: { step: (c) => writeEdit(env, materialId, ctx(c).extraEntries) },
-        runCodeChecks: { step: (c) => checkEditStep(env, materialId, edit(c), ctx(c).rounds) },
+        runCodeChecks: { step: (c) => checkEditStep(env, materialId, edit(c)) },
         fixByChecks: {
-          step: (c) => reviseEdit(env, materialId, edit(c), ctx(c).violations, ctx(c).extraEntries),
+          step: (c) => fixEdit(env, materialId, edit(c), ctx(c).extraEntries),
         },
-        reviewEdit: {
-          step: (c) =>
-            reviewEdit(env, materialId, edit(c), ctx(c).rounds, ctx(c).violations, runId),
-        },
-        reviseByReport: {
-          step: (c) =>
-            reviseEdit(
-              env,
-              materialId,
-              edit(c),
-              [...remarksFromReport(ctx(c).errors), ...ctx(c).violations],
-              ctx(c).extraEntries,
-            ),
-        },
-        trimEdit: { step: (c) => trimEditStep(env, materialId, reviewed(c), words) },
+        trimEdit: { step: (c) => trimEditStep(env, materialId, edit(c), words) },
         applyEdit: {
           step: (c) =>
             applyEditStep(
               env,
               materialId,
-              best(c),
+              edit(c),
               ctx(c).skipped,
               runId,
               words,
@@ -522,7 +474,6 @@ export async function runProcessing(
       ...(resume ? { resume } : {}),
       input: {
         sourceIds,
-        revisionRounds: revisionRounds(env),
         ...(redo
           ? {
               forced: redo.forced,
@@ -537,16 +488,11 @@ export async function runProcessing(
         judgeFiles: { step: () => judgeFiles(env, materialId) },
         writeDigest: {
           flow: async (c, key) => {
-            const done = await digestMaterial(
-              mp(c).revisionRounds,
-              mp(c).forced,
-              redo !== null,
-              key,
-            );
+            const done = await digestMaterial(mp(c).forced, redo !== null, key);
             if (done.snapshot.value === "failed") return { type: "MODEL_FAILED" };
             if (done.snapshot.value === "noLanguage") return { type: "NO_LANGUAGE" };
-            const { retelling } = done.snapshot.context as MaterialDigestContext;
-            return { type: "DIGEST_DONE", retelling };
+            const { retelling, draft } = done.snapshot.context as MaterialDigestContext;
+            return { type: "DIGEST_DONE", retelling, words: draft?.lessonWords };
           },
         },
         // The Material stays «обрабатывается» meanwhile, so «Повторить» cannot come and there is
@@ -559,10 +505,10 @@ export async function runProcessing(
         },
         showDigest: { step: showDigest },
         collectWords: {
-          flow: async (_c, key) => {
-            const found = await stepJson(`${key}-collect`, () => collectWords(env, materialId));
-            const words =
-              found && (await stepJson(`${key}-review`, () => reviewWords(env, materialId, found)));
+          flow: async (c, key) => {
+            const words = await stepJson(`${key}-collect`, () =>
+              collectWords(env, materialId, mp(c).answeredWords),
+            );
             return words ? { type: "WORDS_DONE", words } : { type: "MODEL_FAILED" };
           },
         },
@@ -576,12 +522,7 @@ export async function runProcessing(
             // Shown by the word step already, unless that one broke before it could.
             else await step.do(`${key}-digest-shown`, showDigest);
             await waitForTextbookTurn(key);
-            const done = await editMaterialTextbook(
-              mp(c).revisionRounds,
-              key,
-              mp(c).words,
-              redo !== null,
-            );
+            const done = await editMaterialTextbook(key, mp(c).words, redo !== null);
             return { type: "TEXTBOOK_DONE", applied: done.snapshot.value === "saved" };
           },
         },

@@ -36,30 +36,15 @@ import {
   workoutAnswer,
 } from "../../db/schema.ts";
 import { askStructured, exceptionLines, fill, sheetLines } from "../digest/index.ts";
+import { tutorModel } from "../../shared/models/roles.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import type { Env } from "../../shared/env.ts";
 import { structured, words } from "../../shared/structured.ts";
-import { FIXED_TOPICS, TOPIC_GROUPS, UNSORTED_TOPIC } from "./topics.ts";
+import { FIXED_TOPICS, TOPIC_GROUPS, UNSORTED_TOPIC } from "../../shared/topics.ts";
 import { articlesOf, cleanWord, modelWordSchema } from "./wordFields.ts";
 
 // --- The parts of an edit -----------------------------------------------------------------------
-
-/**
- * One part of an edit: a line of the edit text and the piece of the edit it shows. A remark is
- * about the lines its quote is found in, and `trim.ts` removes their pieces.
- */
-export interface EditPart {
-  /** Where the piece stands, «createEntries.0.rule.1». Null for a line that shows none. */
-  path: string | null;
-  line: string;
-  /** The values the line shows: a quote equal to one of them names this piece. */
-  values?: readonly string[];
-  /** A value with its word, «la mesa»: it names the piece when no value is the quote. */
-  withWord?: string;
-  /** An edit with only what the line shows, for the plain-Russian check. */
-  own?: object;
-}
 
 /** A Code Check violation of an edit and the piece of the edit it names. */
 export interface Violation {
@@ -613,6 +598,7 @@ async function moveTopic(env: Env, topicId: string): Promise<void> {
   const instruction = embeddedPlaybook().file("content/tutor/vocabulary-move.md");
   const answer = await askStructured(
     env,
+    tutorModel(env),
     materialId,
     "moveWords",
     movedWords,

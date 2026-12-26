@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { TextbookEdit } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
-import { checkEdit } from "./index.ts";
 import { cleanSheets } from "./sheet.ts";
-import { buildView, lessonBlock } from "./textbook.ts";
+import {
+  buildView,
+  checkEdit,
+  faultedEdit,
+  faultedOperations,
+  keptRefs,
+  lessonBlock,
+  withFixedOperations,
+} from "./textbook.ts";
 
 const checks = embeddedPlaybook().checks;
 const example = [{ target: "Hablé con mi madre.", translation: "Я поговорил с мамой." }];
@@ -51,7 +58,9 @@ const edit = (part: Partial<TextbookEdit>): TextbookEdit => ({
   ...part,
 });
 
-const check = (part: Partial<TextbookEdit>) => checkEdit(view, edit(part), checks, "m1");
+const messages = (...args: Parameters<typeof checkEdit>) =>
+  checkEdit(...args).map((v) => v.message);
+const check = (part: Partial<TextbookEdit>) => messages(view, edit(part), checks, "m1");
 
 describe("checkEdit: a repeated Topic", () => {
   const topic = (title: string, section: "grammar" | "functions" = "grammar") => ({
@@ -189,7 +198,7 @@ describe("checkEdit: the sheets", () => {
     sources: [],
   });
   const checkSheets = (part: Partial<TextbookEdit>, rules = checks) =>
-    checkEdit(sheets, edit(part), rules, "m1");
+    messages(sheets, edit(part), rules, "m1");
   const created = (parts: object) => ({
     createEntries: [{ ...entry("n1", "Предлоги места"), ...parts }],
   });
@@ -213,6 +222,54 @@ describe("checkEdit: the sheets", () => {
       { exceptions: [caption] },
     ])
       expect(checkSheets(created(parts))).toEqual([expect.stringContaining("длиннее 6 слов")]);
+  });
+
+  const formula = (result: string, ...parts: string[]) => ({
+    parts: parts.map((text) => ({ text, changed: false })),
+    result,
+  });
+  const pair = (wrong: string, right: string) => ({ wrong, right: cell(right) });
+
+  it.each([
+    ["yo + paso → paso", formula("paso", "yo", "paso")],
+    ["глагол + форма „я“ → tengo", formula("tengo", "глагол", "форма „я“")],
+  ])("refuses a new sheet with the formula «%s»", (_, wrong) => {
+    expect(
+      checkSheets(created({ view: { kind: "formula", formulas: [wrong] }, examples: [hay] })),
+    ).toEqual([expect.stringContaining("не собирается из своих частей")]);
+  });
+
+  it("refuses a new sheet with a pair of two equal sides", () => {
+    const corrections = [pair("No me gustáis", "No me gustáis.")];
+    expect(
+      checkSheets(created({ view: { kind: "correction", corrections }, examples: [hay] })),
+    ).toEqual([expect.stringContaining("обе части одинаковые")]);
+  });
+
+  it("lets a change leave out a wrong formula of an older lesson", () => {
+    const sound = formula("al", "a", "el");
+    const view = (...formulas: ReturnType<typeof formula>[]) => ({
+      kind: "formula" as const,
+      formulas,
+    });
+    const older = buildView({
+      topics: [
+        { id: "topic-1", profileId: "p", section: "grammar", title: "Глаголы", position: 0 },
+      ],
+      entries: [
+        row(
+          "old-1",
+          "Слияние",
+          { viewJson: JSON.stringify(view(sound, formula("paso", "yo", "paso"))) },
+          0,
+        ),
+      ],
+      angles: [],
+      links: [],
+      sources: [],
+    });
+    const change = { entry: "E1", view: view(sound) };
+    expect(messages(older, edit({ updateEntries: [change] }), checks, "m1")).toEqual([]);
   });
 
   it("limits each explanation to three sentences", () => {
@@ -253,7 +310,7 @@ describe("checkEdit: the sheets", () => {
       expect(cleaned.updateEntries).toEqual([
         { entry: "E4", view: { kind: "simple", table: added } },
       ]);
-      expect(checkEdit(sheets, cleaned, checks, "m1")).toEqual([]);
+      expect(messages(sheets, cleaned, checks, "m1")).toEqual([]);
     }
   });
 
@@ -323,7 +380,7 @@ describe("checkEdit: a lesson made again", () => {
       { entryId: "c", materialId: "m2" },
     ],
   });
-  const redo = (part: Partial<TextbookEdit>) => checkEdit(lessons, edit(part), checks, "m1", true);
+  const redo = (part: Partial<TextbookEdit>) => messages(lessons, edit(part), checks, "m1", true);
   const whole = {
     entry: "E1",
     rule: ["Новое правило."],
@@ -359,7 +416,7 @@ describe("checkEdit: a lesson made again", () => {
     expect(redo({ dropEntries: drops, updateEntries: [whole] })).toEqual([
       expect.stringContaining("и написан заново, и убран"),
     ]);
-    expect(checkEdit(lessons, edit({ dropEntries: drops }), checks, "m1")).toHaveLength(2);
+    expect(messages(lessons, edit({ dropEntries: drops }), checks, "m1")).toHaveLength(2);
   });
 
   it("marks a Пункт that another lesson also gave, by a source mark alone too", () => {
@@ -379,5 +436,88 @@ describe("checkEdit: a lesson made again", () => {
     const list = lessonBlock(shared, "m1");
     expect(list).toContain("- E1 «Окончания»: весь Пункт");
     expect(list).toContain("- E2 «Артикли» (общий): весь Пункт");
+  });
+});
+
+describe("the fix of an edit", () => {
+  const long = "Раз. Два. Три. Четыре.";
+  const update = { entry: "E1", examples: [...example, ...example] };
+  const angle = (text: string) => ({ entry: "E1", heading: "Проще", text });
+  const written = edit({
+    createTopics: [{ ref: "t1", section: "grammar", title: "Прошедшее время" }],
+    createEntries: [entry("n1", "Новый пункт", "t1"), entry("n2", "Другой пункт")],
+    updateEntries: [update],
+    upsertAngles: [{ ...angle("Проще."), entry: "n1" }],
+    links: [{ entry: "n1", seeAlso: "E1" }],
+  });
+  const topicFault = [{ message: "Тема уже есть.", operation: "createTopics.0" }];
+
+  it("names the operation of each violation, also of a plain-Russian one", () => {
+    const violations = checkEdit(
+      view,
+      edit({
+        createEntries: [entry("n1", "Предлоги места"), { ...entry("n2", "Артикли"), rule: [long] }],
+        upsertAngles: [angle("Это является правилом.")],
+      }),
+      checks,
+      "m1",
+    );
+    expect([...new Set(violations.map((v) => v.operation))].sort()).toEqual([
+      "createEntries.1",
+      "upsertAngles.0",
+    ]);
+  });
+
+  it("asks for an operation with the ones that point to its new Topic or Пункт", () => {
+    const faulted = faultedOperations(written, topicFault);
+    expect([...faulted]).toEqual([
+      "createTopics.0",
+      "createEntries.0",
+      "upsertAngles.0",
+      "links.0",
+    ]);
+    expect(faultedEdit(written, faulted)).toEqual({
+      createTopics: written.createTopics,
+      createEntries: [written.createEntries[0]],
+      upsertAngles: written.upsertAngles,
+      links: written.links,
+    });
+    expect(keptRefs(written, faulted)).toEqual(["n2 «Другой пункт»"]);
+  });
+
+  it("changes only the faulted operations, each in its place", () => {
+    const fixed = entry("n1", "Новое название", "T1");
+    const other = { ...entry("n2", "Чужой пункт"), rule: ["Не то."] };
+    const result = withFixedOperations(
+      written,
+      edit({ createEntries: [other, fixed], updateEntries: [{ entry: "E1", examples: [] }] }),
+      [{ message: "Плохо.", operation: "createEntries.0" }],
+    );
+    expect(result).toEqual({
+      ...written,
+      createEntries: [fixed, written.createEntries[1]],
+      upsertAngles: [],
+      links: [],
+    });
+  });
+
+  it("adds a new operation of the fix and removes a faulted one with no answer", () => {
+    const fixed = { entry: "E1", examples: example };
+    const result = withFixedOperations(written, edit({ updateEntries: [fixed] }), [
+      { message: "Плохо.", operation: "createEntries.1" },
+    ]);
+    expect(result).toEqual({
+      ...written,
+      createEntries: [written.createEntries[0]],
+      // `update` of E1 was right, so the answer with its key is not taken.
+      updateEntries: [update],
+    });
+    const added = withFixedOperations(
+      edit({ createEntries: [entry("n1", "Предлоги места")] }),
+      edit({ updateEntries: [fixed] }),
+      [{ message: "Повтор.", operation: "createEntries.0" }],
+    );
+    expect(added.createEntries).toEqual([]);
+    expect(added.updateEntries).toEqual([fixed]);
   });
 });

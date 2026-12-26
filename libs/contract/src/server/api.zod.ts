@@ -1081,7 +1081,9 @@ export const TeamGetTextbookEditResponse = zod.object({
   "links": zod.array(zod.object({
   "entry": zod.string(),
   "seeAlso": zod.string()
-}).describe('link(entry, seeAlso).'))
+}).describe('link(entry, seeAlso).')),
+  "needEntries": zod.array(zod.string()).optional().describe('The short ids of the Entries the model has not got in full and must see; no operations then.'),
+  "falseMistakes": zod.array(zod.string().describe('TargetText: text in the target language')).optional().describe('The «wrong» sides of pairs of the Digest that are correct language; code removes the pairs.')
 }).describe('One edit of the Textbook after one Digest. Empty lists: nothing to add.')
 
 
