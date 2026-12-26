@@ -5,7 +5,6 @@
 // checked one is saved, on the record of the table, so all Learners share it. No model writes a form
 // of the table. One batch of cards of one Profile is one question to each model; a Material that
 // gave a word pays for it.
-import { NO_FORM } from "@airepetitor/formats/verbs";
 import type { WorkflowStep } from "cloudflare:workers";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
@@ -39,14 +38,11 @@ const tries = new Map<string, number>();
 const SENTENCE_LENGTH = 120;
 const TRANSLATION_LENGTH = 300;
 
-/** The forms of a row that exist. */
-const formsOf = (table: Forms, row: string) =>
-  table[row]!.filter((form): form is string => form !== null && form !== NO_FORM);
-
 /** Where the sentence has a form of the tense. */
 function foundForm(language: VerbLanguageCode, table: Forms, row: string, sentence: string) {
   // The longest first: «me voy» before «voy».
-  return formsOf(table, row)
+  return VERB_LANGUAGES[language]
+    .exampleForms(table, row)
     .toSorted((a, b) => b.length - a.length)
     .map((form) => VERB_LANGUAGES[language].find(sentence, form, row))
     .find((match) => match !== null);
@@ -114,7 +110,7 @@ async function lackingCardsOf(
     const { id: recordId, table, examples } = ready;
     for (const row of exampleOnEachCard ? Object.keys(rows) : passed.get(profileId)!) {
       const id = `${recordId}:${row}`;
-      if (cards.has(id) || formsOf(table, row).length === 0) continue;
+      if (cards.has(id) || VERB_LANGUAGES[language].exampleForms(table, row).length === 0) continue;
       if (shownExample(language, table, row, examples[row])) continue;
       const card = { id, recordId, language, row, table, profileId, word, translation, materialId };
       cards.set(id, card);

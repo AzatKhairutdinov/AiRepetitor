@@ -25,6 +25,8 @@ interface ReadyTable {
   table: Forms;
   /** Where the forms come from, e.g. «wiktionary+freeling». */
   source: string;
+  /** The verb of the other aspect; none when the sources name none. */
+  pair: string | null;
   /** The checked sentences of the record; one may not fit the forms of a table built again. */
   examples: Examples;
 }
@@ -42,6 +44,7 @@ export async function readyTables(env: Env, language: string, verbs: readonly st
           meaning: verbForm.meaning,
           forms: verbForm.forms,
           source: verbForm.source,
+          pair: verbForm.pair,
           examples: verbForm.examples,
         })
         .from(verbForm)
@@ -60,6 +63,7 @@ export async function readyTables(env: Env, language: string, verbs: readonly st
         id: r.id,
         table: r.forms as Forms,
         source: r.source!,
+        pair: r.pair,
         examples: (r.examples ?? {}) as Examples,
       },
     ]),

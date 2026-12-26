@@ -6,7 +6,7 @@ The button «Спряжение» now covers French and German verbs, with the t
 
 - Italian, Portuguese, Turkish, Japanese and Korean: 0046 gives each a window, but the owner left them for later (2026-12-26). The branch of the task first held the work for them (commit `53c88a04`).
 - Chinese: a Chinese verb does not change its form, so a table would show the same word in each cell.
-- Serbian is not part of this record. 0046 gives it a button, and it is the work of its own task.
+- Serbian is not part of this record. It has its own ([0053](0053-the-window-of-a-serbian-verb.md)).
 
 **What the sources give.** The build command (`scripts/build-verbs.ts`) stores the simple tenses. The main source is Wiktionary. The second source is Lefff for French and Morphy for German, both through FreeLing. When the job builds a table (`scopes/textbook/personTable.ts`), fixed rules make the rest:
 

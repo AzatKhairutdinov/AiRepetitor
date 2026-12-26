@@ -557,6 +557,7 @@ export interface VerbExampleCard {
 export interface DictionaryWordForms {
   verb: TargetText;
   translation: string;
+  pair?: TargetText;
   gerund?: VerbShownForm;
   participle?: VerbShownForm;
   /** The forms above the tables of a French or German verb. */

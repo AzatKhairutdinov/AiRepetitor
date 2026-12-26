@@ -1,4 +1,4 @@
-// The tables of the verbs of «Словарь» (ADR 0046, 0047, 0051, 0052). A job (orchestration/workflow.ts)
+// The tables of the verbs of «Словарь» (ADR 0046, 0047, 0051 to 0053). A job (orchestration/workflow.ts)
 // builds them from the stored forms of the sources, one record for a verb and a meaning, shared by
 // all Learners. It asks the Tutor only to pick one of two sets of forms by the meaning. A table is
 // ready only when each form that exists is there and the sources do not differ on it; else the Team
@@ -179,6 +179,14 @@ function foundSet(meaning: string, set: VerbSet): Found {
   return { meaning, set, ...(why ? { missing: why } : {}) };
 }
 
+/** The set for a meaning with no pick: sets with the same forms differ in the pair only. */
+function sameForms(sets: readonly VerbSet[]): VerbSet | undefined {
+  const [first, ...rest] = sets;
+  const forms = JSON.stringify(first!.table);
+  if (rest.some((set) => JSON.stringify(set.table) !== forms)) return undefined;
+  return { ...first!, pair: undefined };
+}
+
 /** One record for a verb with one set of forms, one for each meaning for a verb with more. */
 async function findTables(
   env: Env,
@@ -191,7 +199,7 @@ async function findTables(
   const meanings = new Map(uses.map((use) => [titleKey(use.translation), use]));
   const found: Found[] = [];
   for (const [meaning, use] of meanings) {
-    const set = await pickSet(env, language, use, sets);
+    const set = (await pickSet(env, language, use, sets)) ?? sameForms(sets);
     found.push(set ? foundSet(meaning, set) : { meaning, missing: VERB_SET_NOT_PICKED });
   }
   return found;
@@ -242,6 +250,7 @@ async function writeGroup(
       ...found.map(({ meaning, set, missing }) => {
         const values = {
           forms: missing ? null : (set!.table as Record<string, string[]>),
+          pair: missing ? null : (set!.pair ?? null),
           source: set?.source ?? null,
           state: missing ? ("missing" as const) : ("ready" as const),
           missing: missing ?? null,

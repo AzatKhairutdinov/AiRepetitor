@@ -1,7 +1,7 @@
 // The window «Спряжение» of a verb of «Словарь»: its ready table, with each form that does not
 // follow the regular model marked (ADR 0046, 0048), and each tense that «Учебник» teaches (ADR 0049)
-// marked, with its checked example (ADR 0050). A Spanish verb has tables by person in groups of
-// tenses, an English one a row of forms and a card for each tense (ADR 0051). French and German take
+// marked, with its checked example (ADR 0050). A Spanish or Serbian verb has tables by person in groups
+// of tenses (ADR 0053), an English one a row of forms and a card for each tense (ADR 0051). French and German take
 // the first shape (ADR 0052). It only reads what the jobs saved.
 import { NO_FORM, VERB_CREDITS } from "@airepetitor/formats/verbs";
 import { and, eq } from "drizzle-orm";
@@ -31,32 +31,26 @@ import {
 } from "./personTable.ts";
 import { type Examples, readyTables } from "./readyTables.ts";
 import { passedTenses } from "./ruleTenses.ts";
-import {
-  TABLE_ROWS,
-  type TableRow,
-  type VerbTable,
-  isIrregular,
-  regularTable,
-} from "./spanishTable.ts";
+import { serbianRegularTable } from "./serbianTable.ts";
+import { type TableRow, isIrregular, regularTable } from "./spanishTable.ts";
 import { shownExample } from "./verbExamples.ts";
-import type { VerbLanguageCode } from "./verbLanguages.ts";
+import { type Forms, VERB_LANGUAGES, type VerbLanguageCode } from "./verbLanguages.ts";
 
 /** The person of each form of a tense, with «usted» and «ustedes» beside another person. */
 type Person = Pick<VerbPersonForm, "person" | "note">;
 
-const PERSONS: Person[] = ["yo", "tú", "él / ella", "nosotros", "vosotros", "ellos / ellas"].map(
-  (person) => ({ person }),
-);
-const IMPERATIVE_PERSONS: Person[] = [
-  { person: "tú" },
-  { person: "él / ella", note: "usted" },
-  { person: "nosotros" },
-  { person: "vosotros" },
-  { person: "ellos / ellas", note: "ustedes" },
-];
+const persons = (...names: string[]): Person[] => names.map((person) => ({ person }));
 
-/** The cards of the window in their groups, each tense with when to use it. */
-const GROUPS: { title: string; tenses: [TableRow, string][] }[] = [
+interface Window {
+  /** The table that the verb has when it follows the rule; none for a verb with no rule. */
+  regular: (verb: string, table: Forms) => Forms | undefined;
+  persons: Person[];
+  imperative: Person[];
+  /** The cards of the window in their groups, each tense with when to use it. */
+  groups: { title: string; tenses: [TableRow, string][] }[];
+}
+
+const SPANISH_GROUPS: Window["groups"] = [
   {
     title: "Настоящее и прошедшее",
     tenses: [
@@ -84,57 +78,89 @@ const GROUPS: { title: string; tenses: [TableRow, string][] }[] = [
   },
 ];
 
+/** The languages with a regular model of their own; French and German share one (ADR 0052). */
+type PersonLanguage = Exclude<VerbLanguageCode, "en" | PersonCode>;
+
+const WINDOWS: Record<PersonLanguage, Window> = {
+  es: {
+    regular: (verb) => regularTable(verb),
+    persons: persons("yo", "tú", "él / ella", "nosotros", "vosotros", "ellos / ellas"),
+    imperative: [
+      { person: "tú" },
+      { person: "él / ella", note: "usted" },
+      { person: "nosotros" },
+      { person: "vosotros" },
+      { person: "ellos / ellas", note: "ustedes" },
+    ],
+    groups: SPANISH_GROUPS,
+  },
+  sr: {
+    regular: (verb, table) => serbianRegularTable(verb, table),
+    persons: persons("ja", "ti", "on / ona", "mi", "vi", "oni / one"),
+    imperative: persons("ti", "mi", "vi"),
+    groups: [
+      {
+        title: "Главные времена",
+        tenses: [
+          ["present", "что делаю сейчас или обычно"],
+          ["perfect", "что делал; мужской / женский род"],
+          ["future", "что буду делать"],
+        ],
+      },
+      {
+        title: "Условие и просьба",
+        tenses: [
+          ["conditional", "что делал бы; мужской / женский род"],
+          ["imperative", "просьба или приказ"],
+        ],
+      },
+    ],
+  },
+};
+
 /**
  * The credits of the sources that the table names, e.g. «wiktionary+freeling» names both. A source
- * with no credit asks for none on the screen.
+ * with no credit asks for none on the screen, and a table of the rule names no source.
  */
 const creditsOf = (source: string) =>
   source.split("+").flatMap((name) => VERB_CREDITS[name as keyof typeof VERB_CREDITS] ?? []);
 
 /** The forms of a row that exist, each marked when the regular model gives another one. */
-function shownForms(table: VerbTable, regular: VerbTable | undefined, row: TableRow) {
-  return table[row].flatMap((form, i) => {
+function shownForms(table: Forms, regular: Forms | undefined, row: TableRow) {
+  return (table[row] ?? []).flatMap((form, i) => {
     if (form === null || form === NO_FORM) return [];
     const irregular = isIrregular(regular, row, i, form);
     return [{ i, shown: { form, ...(irregular ? { irregular } : {}) } }];
   });
 }
 
-function tense(
-  table: VerbTable,
-  regular: VerbTable | undefined,
-  passed: ReadonlySet<string>,
-  examples: Examples,
-  [row, use]: [TableRow, string],
-): VerbTense {
-  const persons = row === "imperative" ? IMPERATIVE_PERSONS : PERSONS;
-  const example = passed.has(row) ? shownExample("es", table, row, examples[row]) : undefined;
-  return {
-    name: TABLE_ROWS[row].name,
-    use,
-    ...(passed.has(row) ? { passed: true } : {}),
-    ...(example ? { example } : {}),
-    forms: shownForms(table, regular, row).map(({ i, shown }) => ({ ...persons[i]!, ...shown })),
-  };
-}
-
-/** The tables by person of a Spanish verb. */
-function spanishWindow(
+/** The tables by person of a Spanish or Serbian verb. */
+function personWindow(
+  language: PersonLanguage,
   verb: string,
-  table: VerbTable,
+  table: Forms,
   passed: ReadonlySet<string>,
   examples: Examples,
 ) {
-  const regular = regularTable(verb);
+  const window = WINDOWS[language];
+  const regular = window.regular(verb, table);
+  const tense = ([row, use]: [TableRow, string]): VerbTense => {
+    const names = row === "imperative" ? window.imperative : window.persons;
+    const example = passed.has(row) ? shownExample(language, table, row, examples[row]) : undefined;
+    return {
+      name: VERB_LANGUAGES[language].cards[row]!,
+      use,
+      ...(passed.has(row) ? { passed: true } : {}),
+      ...(example ? { example } : {}),
+      forms: shownForms(table, regular, row).map(({ i, shown }) => ({ ...names[i]!, ...shown })),
+    };
+  };
   const [gerund] = shownForms(table, regular, "gerund");
   const [participle] = shownForms(table, regular, "participle");
   return {
     ...(gerund ? { gerund: gerund.shown } : {}),
     ...(participle ? { participle: participle.shown } : {}),
-    groups: GROUPS.map(({ title, tenses }) => ({
-      title,
-      tenses: tenses.map((row) => tense(table, regular, passed, examples, row)),
-    })),
+    groups: window.groups.map(({ title, tenses }) => ({ title, tenses: tenses.map(tense) })),
   };
 }
 
@@ -170,7 +196,7 @@ function markedForm(form: string | null | undefined, regular: string | null | un
 }
 
 /** The tables by person of a French or German verb. */
-function personWindow(
+function rowsWindow(
   language: PersonCode,
   verb: string,
   table: PersonTable,
@@ -211,17 +237,18 @@ function personWindow(
 function windowOf(
   language: VerbLanguageCode,
   verb: string,
-  table: unknown,
+  table: Forms,
   passed: ReadonlySet<string>,
   examples: Examples,
 ) {
   switch (language) {
-    case "es":
-      return spanishWindow(verb, table as VerbTable, passed, examples);
     case "en":
       return englishWindow(verb, table as EnglishTable, passed, examples);
+    case "fr":
+    case "de":
+      return rowsWindow(language, verb, table as PersonTable, passed, examples);
     default:
-      return personWindow(language, verb, table as PersonTable, passed, examples);
+      return personWindow(language, verb, table, passed, examples);
   }
 }
 
@@ -249,16 +276,18 @@ export async function getDictionaryWordForms(
       and(eq(dictionaryWord.id, wordId), eq(profile.id, profileId), eq(profile.userId, userId)),
     );
   if (word?.partOfSpeech !== "verb") return null;
-  const tables = await readyTables(env, word.language, [word.key]);
+  // A table is ready only in a language that has verb tables.
+  const language = word.language as VerbLanguageCode;
+  const tables = await readyTables(env, language, [word.key]);
   const ready = tables(word.key, titleKey(word.translation));
   if (!ready) return null;
-  const { table, source, examples } = ready;
+  const { table, source, pair, examples } = ready;
   const passed = await passedTenses(env, profileId);
   return {
     verb: word.word,
     translation: word.translation,
-    // Only a language with verb tables has a ready one.
-    ...windowOf(word.language as VerbLanguageCode, word.key, table, passed, examples),
+    ...(pair ? { pair } : {}),
+    ...windowOf(language, word.key, table, passed, examples),
     credits: creditsOf(source),
   };
 }
