@@ -1,7 +1,7 @@
 // The writing steps of Processing: the lesson model writes «Конспект» and the lesson words (ADR
 // 0044). Each step returns the event for its machine; a model that does not answer after the retries,
 // or keeps answering outside the schema, becomes MODEL_FAILED. `askStructured` also asks the Tutor.
-import type { DigestDraft, MaterialDigestEvent, ReviewError } from "@airepetitor/flows";
+import type { DigestDraft, MaterialDigestEvent } from "@airepetitor/flows";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type {
@@ -55,11 +55,12 @@ const SCHEMA_RETRIES = 2;
 /**
  * Asks `model` for an answer in a contract shape, in strict schema mode. An empty, cut or wrong
  * answer is read as far as it goes; if it still does not fit, the model gets the schema errors and
- * tries again. `what` names the shape for the model, e.g. «Конспекта». `fix` is the message of a fix
- * by Code Checks (`fixMessage`), which follows those of the writing call.
+ * tries again. `what` names the shape for the model, e.g. «Конспекта». `followUps` are the messages
+ * that a later call adds after those of the writing call: more of the input, or a fix by Code Checks
+ * (`fixMessage`).
  *
  * The lesson model, a model of OpenAI, reasons at medium and caches the prompt under the payer, so a
- * fix reads the first messages from the cache. The other models take neither setting.
+ * later call reads the first messages from the cache. The other models take neither setting.
  */
 export async function askStructured<T>(
   env: Env,
@@ -70,12 +71,14 @@ export async function askStructured<T>(
   what: string,
   system: string,
   user: string,
-  fix?: string,
+  ...followUps: (string | undefined)[]
 ): Promise<T> {
   const messages: ChatMessage[] = [
     { role: "system", content: system },
-    { role: "user", content: user },
-    ...(fix ? [{ role: "user" as const, content: fix }] : []),
+    ...[user, ...followUps.filter((m) => m !== undefined)].map((content) => ({
+      role: "user" as const,
+      content,
+    })),
   ];
   for (let attempt = 0; ; attempt++) {
     const answer = await ask(env, model, payer, step, messages, {
@@ -237,12 +240,6 @@ export async function fixDraft(
     return { type: "MODEL_FAILED" };
   }
 }
-
-export const remarksFromReport = (errors: ReviewError[]) =>
-  errors.map(
-    (e) =>
-      `[${e.kind}] «${e.quote}»${e.sourceQuote ? ` (исходник: «${e.sourceQuote}»)` : ""} — ${e.fix}`,
-  );
 
 /**
  * The draft as it is saved. Code drops what still breaks a Code Check of pairs and formulas;

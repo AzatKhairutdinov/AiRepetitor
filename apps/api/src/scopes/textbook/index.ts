@@ -1,15 +1,4 @@
-export {
-  EDIT_KINDS,
-  type EditReviewInput,
-  applyEditStep,
-  checkEditStep,
-  editReviewMessages,
-  fixEdit,
-  reviewEdit,
-  reviseEdit,
-  trimEditStep,
-  writeEdit,
-} from "./edit.ts";
+export { applyEditStep, checkEditStep, fixEdit, trimEditStep, writeEdit } from "./edit.ts";
 export {
   bareWord,
   chosenTopic,
@@ -25,13 +14,9 @@ export { hasUnsortedWords, sortOldWords } from "./sortWords.ts";
 export { hasWordsWithoutForm, writeVerbForms } from "./verbForms.ts";
 export {
   type TextbookRule,
-  buildView,
-  checkEdit,
-  editText,
   forgetMaterialStatements,
   getTextbook,
   materialEntryIds,
-  sectionTitles,
   storedEdit,
   textbookRules,
 } from "./textbook.ts";

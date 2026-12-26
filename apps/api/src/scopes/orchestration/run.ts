@@ -47,11 +47,9 @@ import {
   postMessages,
   textbookChatEvents,
 } from "../chat/index.ts";
-import { revisionRounds } from "../../shared/models/roles.ts";
 import { flowRunId } from "../../shared/instanceId.ts";
 import {
   checkDraft,
-  remarksFromReport,
   fixDraft,
   saveDigest,
   writeDraft,
@@ -62,9 +60,7 @@ import {
   applyEditStep,
   checkEditStep,
   collectWords,
-  reviewEdit,
   fixEdit,
-  reviseEdit,
   saveWords,
   trimEditStep,
   writeEdit,
@@ -305,7 +301,6 @@ export async function runProcessing(
    * `words` are those of the word step for «Словарь», null when it failed.
    */
   const editMaterialTextbook = async (
-    rounds: number,
     key: string,
     words: MaterialProcessingContext["words"],
     redo: boolean,
@@ -324,49 +319,23 @@ export async function runProcessing(
       if (!e) throw new Error("textbookEdit has no edit");
       return e;
     };
-    /** The edit to apply: the accepted one with the lowest score, or a trimmed one. */
-    const best = (context: unknown) => {
-      const b = ctx(context).best;
-      if (!b) throw new Error("textbookEdit has no edit to apply");
-      return b;
-    };
-    /** The edit a trim starts from: the one not accepted with the lowest score. */
-    const reviewed = (context: unknown) => {
-      const r = ctx(context).reviewed;
-      if (!r) throw new Error("textbookEdit has no reviewed edit");
-      return r;
-    };
     return runFlow({
       machine: textbookEdit,
       prefix: `${key}-textbook-`,
-      input: { revisionRounds: rounds, trim },
+      input: { trim },
       actions: {
         writeEdit: { step: (c) => writeEdit(env, materialId, ctx(c).extraEntries) },
-        runCodeChecks: { step: (c) => checkEditStep(env, materialId, edit(c), ctx(c).rounds) },
+        runCodeChecks: { step: (c) => checkEditStep(env, materialId, edit(c)) },
         fixByChecks: {
           step: (c) => fixEdit(env, materialId, edit(c), ctx(c).extraEntries),
         },
-        reviewEdit: {
-          step: (c) =>
-            reviewEdit(env, materialId, edit(c), ctx(c).rounds, ctx(c).violations, runId),
-        },
-        reviseByReport: {
-          step: (c) =>
-            reviseEdit(
-              env,
-              materialId,
-              edit(c),
-              [...remarksFromReport(ctx(c).errors), ...ctx(c).violations],
-              ctx(c).extraEntries,
-            ),
-        },
-        trimEdit: { step: (c) => trimEditStep(env, materialId, reviewed(c), words) },
+        trimEdit: { step: (c) => trimEditStep(env, materialId, edit(c), words) },
         applyEdit: {
           step: (c) =>
             applyEditStep(
               env,
               materialId,
-              best(c),
+              edit(c),
               ctx(c).skipped,
               runId,
               words,
@@ -505,7 +474,6 @@ export async function runProcessing(
       ...(resume ? { resume } : {}),
       input: {
         sourceIds,
-        revisionRounds: revisionRounds(env),
         ...(redo
           ? {
               forced: redo.forced,
@@ -554,12 +522,7 @@ export async function runProcessing(
             // Shown by the word step already, unless that one broke before it could.
             else await step.do(`${key}-digest-shown`, showDigest);
             await waitForTextbookTurn(key);
-            const done = await editMaterialTextbook(
-              mp(c).revisionRounds,
-              key,
-              mp(c).words,
-              redo !== null,
-            );
+            const done = await editMaterialTextbook(key, mp(c).words, redo !== null);
             return { type: "TEXTBOOK_DONE", applied: done.snapshot.value === "saved" };
           },
         },

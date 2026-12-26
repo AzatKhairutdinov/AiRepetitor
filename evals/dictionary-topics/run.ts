@@ -8,7 +8,7 @@ import { wordsPrompt, wordsShape } from "../../apps/api/src/scopes/textbook/inde
 import type { Env } from "../../apps/api/src/shared/env.ts";
 import { chat } from "../../apps/api/src/shared/models/chat.ts";
 import { tutorModel } from "../../apps/api/src/shared/models/roles.ts";
-import { KEY_MISSING, SETTINGS_FILE, readKey } from "../methodologist/settings.ts";
+import { KEY_MISSING, SETTINGS_FILE, readKey } from "../settings.ts";
 import { mismatches } from "./mismatches.ts";
 import { LESSONS, type Lesson } from "./words.ts";
 

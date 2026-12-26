@@ -220,9 +220,3 @@ export async function chat(
   }
   throw new ModelUnavailable(`${config.model}: ${lastError}`, refused);
 }
-
-/** Parses a JSON answer, tolerating a ```json fence around it. */
-export function parseJson(text: string): unknown {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
-  return JSON.parse((fenced ? fenced[1]! : text).trim());
-}

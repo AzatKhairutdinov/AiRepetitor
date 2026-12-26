@@ -1,7 +1,7 @@
 import type { ReviewError } from "@airepetitor/flows";
 import { describe, expect, it } from "vitest";
 import type { Digest } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { acceptsNoLanguage, proveReview, readReview, remarksFromReport } from "./index.ts";
+import { acceptsNoLanguage, proveReview, readReview } from "./index.ts";
 
 const digest: Digest = { about: "Про времена.", map: [], blocks: [], mistakes: [], words: [] };
 const KINDS: ReadonlySet<ReviewError["kind"]> = new Set(["факт", "пропуск"]);
@@ -101,19 +101,5 @@ describe("proveReview", () => {
     const review = proveReview({ errors: [lost] }, subject);
     expect(review).toMatchObject({ passed: true, errors: [] });
     expect(review.dropped).toHaveLength(1);
-  });
-});
-
-describe("remarksFromReport", () => {
-  it("shows the source quote next to the quote of the text", () => {
-    expect(
-      remarksFromReport([
-        { kind: "пропуск", quote: "Блок «Отрицание»", sourceQuote: "did not", fix: "Добавьте." },
-        { kind: "шаблон", quote: "Она не дома", fix: "Переведите." },
-      ]),
-    ).toEqual([
-      "[пропуск] «Блок «Отрицание»» (исходник: «did not») — Добавьте.",
-      "[шаблон] «Она не дома» — Переведите.",
-    ]);
   });
 });

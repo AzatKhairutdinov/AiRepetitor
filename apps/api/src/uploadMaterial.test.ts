@@ -34,7 +34,7 @@ import {
   takeTextbookTurn,
 } from "./scopes/orchestration/index.ts";
 import { purgeDeletedUploads, purgeOriginals } from "./scopes/lifecycle/index.ts";
-import { markOldLessons, saveReport } from "./scopes/digest/index.ts";
+import { markOldLessons } from "./scopes/digest/index.ts";
 import {
   applyEditStep,
   cleanSavedWords,
@@ -67,9 +67,7 @@ type Role =
   | "digest"
   | "digestFix"
   | "textbookEdit"
-  | "textbookRevise"
   | "textbookFix"
-  | "reviewTextbookEdit"
   | "chat"
   | "keyPhrases"
   | "moveWords"
@@ -84,8 +82,6 @@ const ROLE_BY_HEADING: Record<string, Role> = {
   "# Репетитор: проверка файла": "relevance",
   "# Репетитор: Конспект": "digest",
   "# Репетитор: правка Учебника": "textbookEdit",
-  "# Репетитор: исправление правки Учебника": "textbookRevise",
-  "# Методист: проверка правки Учебника": "reviewTextbookEdit",
   "# Репетитор: Реплика в Чате": "chat",
   "# Репетитор: главные фразы": "keyPhrases",
   "# Репетитор: перенос слов в Словарь": "moveWords",
@@ -156,12 +152,6 @@ const digest = (
     lessonWords,
     noLanguage,
   });
-
-const PASSED = JSON.stringify({ passed: true, errors: [] });
-
-/** Quotes of the Digest above; the Methodologist's remarks need quotes that are in the text. */
-/** A remark about the Digest, with a quote of the Source text («Lección 1. Hablé.»). */
-const fact = (quote: string) => ({ kind: "факт", quote, sourceQuote: "Hablé", fix: "Уберите." });
 
 /** A Textbook edit with nothing to add. */
 const EMPTY_EDIT = JSON.stringify({
@@ -244,9 +234,7 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
   digest: () => digest(),
   digestFix: () => digest(),
   textbookEdit: () => EMPTY_EDIT,
-  textbookRevise: () => EMPTY_EDIT,
   textbookFix: () => EMPTY_EDIT,
-  reviewTextbookEdit: () => PASSED,
   // Echo the event, so a test sees which Message it was.
   chat: (user) => `Реплика: ${/^Событие: (.+)\.$/m.exec(user)?.[1] ?? "?"}`,
   keyPhrases: () => PHRASES,
@@ -602,8 +590,6 @@ beforeAll(async () => {
     LESSON_BASE_URL: MODELS,
     TUTOR_BASE_URL: MODELS,
     METHODOLOGIST_BASE_URL: MODELS,
-    TEXTBOOK_METHODOLOGIST_BASE_URL: MODELS,
-    REVISION_ROUNDS: "1",
     WORKER_TOKEN: randomValue(),
     BETTER_AUTH_SECRET: randomValue(),
     BETTER_AUTH_URL: ORIGIN,
@@ -1247,7 +1233,6 @@ describe("Проверка файлов", () => {
         awaiting: [],
         extracted: sourceIds,
         failed: [],
-        revisionRounds: 1,
         failure: null,
         failedAt: null,
         textbook: null,
@@ -1777,14 +1762,12 @@ describe("Обработка", () => {
       .bind(materialId)
       .first<{ cost: number }>();
     // Adds up: the worker's call plus every model call of the API, 1000 + 500 tokens each, by
-    // the price table (DeepSeek 0.2 / 0.6, Qwen 0.32 / 3.2, GPT-6.2 Sol 2 / 10 dollars per million
-    // tokens). Only the Methodologist runs on Qwen. GPT-6.2 Sol checks the files and writes
-    // «Конспект».
-    const sol = models.calls.filter((r) => r === "relevance" || r === "digest").length;
-    const qwen = models.calls.filter((r) => r === "reviewTextbookEdit").length;
-    const deepseek = models.calls.length - qwen - sol;
-    expect(qwen).toBeGreaterThan(0);
-    expect(row!.cost).toBe(237 + deepseek * 500 + qwen * 1920 + sol * 7000);
+    // the price table (DeepSeek 0.2 / 0.6, GPT-6.2 Sol 2 / 10 dollars per million tokens).
+    // GPT-6.2 Sol checks the files, writes «Конспект» and changes «Учебник»; DeepSeek writes the
+    // Chat.
+    const sol = models.calls.filter((r) => r !== "chat").length;
+    expect(sol).toBe(3);
+    expect(row!.cost).toBe(237 + (models.calls.length - sol) * 500 + sol * 7000);
   });
 
   const writerCalls = () =>
@@ -1806,10 +1789,8 @@ describe("Обработка", () => {
       prompt_cache_key: materialId,
       response_format: { type: "json_schema", json_schema: { name: "digest_answer" } },
     });
-    // No check of «Конспект» on Qwen: only the check of the change of «Учебник» runs on it.
-    expect(models.requests.filter((r) => r.model.startsWith("Qwen/")).map((r) => r.role)).toEqual([
-      "reviewTextbookEdit",
-    ]);
+    // No model checks «Конспект» or the change of «Учебник»: nothing runs on Qwen.
+    expect(models.requests.filter((r) => r.model.startsWith("Qwen/"))).toEqual([]);
     expect(
       (
         await learner.json<{ topics: { words: { word: string }[] }[] }>(
@@ -2284,15 +2265,21 @@ describe("Обработка", () => {
     });
   });
 
-  describe("versions of a Processing", () => {
-    /** A change of «Учебник» that stays not accepted: each round of it is a stored version. */
-    const notAccepted = async () => {
-      models.queued.textbookEdit = [firstEdit, firstEdit];
-      models.queued.reviewTextbookEdit = [NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED];
-      models.queued.textbookRevise = [firstEdit, firstEdit];
+  describe("versions of an old lesson", () => {
+    /** A lesson of a Team member with a stored version of its change of «Учебник», as before. */
+    const withVersion = async () => {
+      models.queued.textbookEdit = [firstEdit];
       const learner = await signUp({ team: true });
       const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
       await work();
+      await plainDb
+        .prepare(
+          `INSERT INTO processing_version
+             (id, material_id, run, flow, round, content, errors, violations, score, accepted)
+           VALUES (?, ?, 'old', 'textbook', 0, '{}', '[]', '[]', 5, 0)`,
+        )
+        .bind(crypto.randomUUID(), materialId)
+        .run();
       return { learner, materialId };
     };
     const versionCount = async (materialId: string) =>
@@ -2302,48 +2289,12 @@ describe("Обработка", () => {
           .first<{ n: number }>()
       )?.n;
 
-    it("stores one version for a review step that runs twice, and none for a Material without any", async () => {
-      const { learner, materialId } = await notAccepted();
-      const before = await versionCount(materialId);
-      const stored = await env.DB.prepare(
-        "SELECT run, content, errors, violations, score FROM processing_version WHERE material_id = ? AND round = 0 AND flow = 'textbook'",
-      )
-        .bind(materialId)
-        .first<{
-          run: string;
-          content: string;
-          errors: string;
-          violations: string;
-          score: number;
-        }>();
-
-      await saveReport(
-        env,
-        { materialId, kind: "methodologist", round: 0, passed: false, findings: {} },
-        {
-          materialId,
-          run: stored!.run,
-          flow: "textbook",
-          round: 0,
-          content: JSON.parse(stored!.content),
-          errors: JSON.parse(stored!.errors),
-          violations: JSON.parse(stored!.violations),
-          score: stored!.score,
-          accepted: false,
-        },
-      );
-      expect(await versionCount(materialId)).toBe(before);
-
-      await env.DB.prepare("DELETE FROM processing_version WHERE material_id = ?")
-        .bind(materialId)
-        .run();
+    it("shows them on the cost page, and deletes them with the Material", async () => {
+      const { learner, materialId } = await withVersion();
       const { items } = await learner.json<MaterialCostList>("/team/costs");
-      expect(items.find((m) => m.materialId === materialId)!.versions).toEqual([]);
-    });
-
-    it("deletes the versions with the Material", async () => {
-      const { learner, materialId } = await notAccepted();
-      expect(await versionCount(materialId)).toBeGreaterThan(0);
+      expect(items.find((m) => m.materialId === materialId)!.versions).toEqual([
+        { flow: "textbook", round: 0, score: 5, accepted: false, chosen: false },
+      ]);
 
       expect((await learner.call(`/materials/${materialId}`, { method: "DELETE" })).status).toBe(
         204,
@@ -2863,7 +2814,6 @@ describe("Перезапуск приложения", () => {
         awaiting: [],
         extracted: [sourceId],
         failed: [],
-        revisionRounds: 1,
         failure: null,
         failedAt: null,
         textbook: null,
@@ -3403,7 +3353,6 @@ describe("Перезапуск приложения", () => {
             awaiting: [],
             extracted: [sourceId],
             failed: [],
-            revisionRounds: 1,
             failure: null,
             failedAt: null,
             textbook: null,
@@ -3508,9 +3457,8 @@ describe("Перезапуск приложения", () => {
       env.APP_STARTED_AT = startedMinutesAgo(5);
       const nextRuns = runsOf(next);
       // The new run is not accepted once: the automatic retry is still there for it.
-      models.queued.textbookEdit = [firstEdit];
-      models.queued.reviewTextbookEdit = [NOT_ACCEPTED, NOT_ACCEPTED];
-      models.queued.textbookRevise = [firstEdit];
+      models.queued.textbookEdit = ["DOWN", firstEdit];
+      vi.spyOn(console, "error").mockImplementation(() => {});
 
       await recoverProcessing(env);
       await workflows.settle();
@@ -3562,9 +3510,8 @@ describe("Перезапуск приложения", () => {
     });
 
     it("starts a failed addition that is still pending again after 5 quiet minutes", async () => {
-      models.queued.textbookEdit = [firstEdit, firstEdit];
-      models.queued.reviewTextbookEdit = [NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED];
-      models.queued.textbookRevise = [firstEdit, firstEdit];
+      models.queued.textbookEdit = ["DOWN", "DOWN"];
+      vi.spyOn(console, "error").mockImplementation(() => {});
       const learner = await reusedLearner();
       const materialId = await lesson(learner, await profileOf(learner), "lesson.txt");
       expect((await materialOf(learner, materialId)).textbookStatus).toBe("failed");
@@ -3666,7 +3613,6 @@ describe("Перезапуск приложения", () => {
           awaiting: state === "extracting" ? [sourceId] : [],
           extracted: state === "extracting" ? [] : [sourceId],
           failed: [],
-          revisionRounds: 1,
           failure: null,
           failedAt: null,
           textbook: null,
@@ -3824,18 +3770,6 @@ const firstEdit = edit({
   ],
   upsertAngles: [{ entry: "ne1", heading: "Через таблицу", text: "Смотрим на окончание." }],
 });
-const NOT_ACCEPTED = JSON.stringify({
-  passed: false,
-  errors: [
-    {
-      kind: "добавлено",
-      quote: "Окончания",
-      absent: true,
-      fix: "Уберите то, чего нет в Конспекте.",
-    },
-  ],
-});
-
 const textbookOf = (learner: Learner, profileId: string) =>
   learner.json(`/profiles/${profileId}/textbook`);
 /** Entries of the Textbook as «title: Angle headings». */
@@ -3922,38 +3856,119 @@ describe("Учебник", () => {
     });
   });
 
-  it("edits the Textbook on DeepSeek V4.1 Flash and checks it on Qwen, without the Source texts", async () => {
+  it("changes «Учебник» with GPT-6.2 Sol, with no Source text, in 3 requests for the lesson", async () => {
     models.queued.textbookEdit = [firstEdit];
-    models.queued.reviewTextbookEdit = [NOT_ACCEPTED];
-    models.queued.textbookRevise = [firstEdit];
     const learner = await reusedLearner();
-    await upload(learner, await profileOf(learner), ["lesson.txt"]);
+    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
     await work();
 
-    const digestCall = models.requests.find((r) => r.role === "digest")!;
-    expect(digestCall.user).toContain(BODY);
-    const edits = models.requests.filter((r) =>
-      ["textbookEdit", "textbookRevise", "reviewTextbookEdit"].includes(r.role),
-    );
-    expect(edits.map((r) => r.role)).toEqual([
-      "textbookEdit",
-      "reviewTextbookEdit",
-      "textbookRevise",
-      "reviewTextbookEdit",
-    ]);
-    for (const r of edits) {
-      expect(r.model).toBe(
-        r.role === "reviewTextbookEdit" ? "Qwen/Qwen3.6-27B" : "deepseek-ai/DeepSeek-V4.1-Flash",
-      );
-      expect(r.user).not.toContain(BODY);
-      expect(r.user).toContain("Hablé con Ana."); // the Digest it works from
-    }
+    // No fix and no extra Entry: the check of the files, «Конспект» and one change of «Учебник».
+    const lessonRequests = models.requests.filter((r) => r.role !== "chat");
+    expect(lessonRequests.map((r) => r.role)).toEqual(["relevance", "digest", "textbookEdit"]);
+    const request = lessonRequests.at(-1)!;
+    expect(request.model).toBe("gpt-6.2-sol");
+    expect(request.body).toMatchObject({
+      reasoning_effort: "medium",
+      prompt_cache_key: materialId,
+    });
+    expect(request.user).not.toContain(BODY);
+    expect(request.user).toContain("Hablé con Ana."); // the Digest it works from
+  });
+
+  /** «Окончания» (E1) and, in a Topic that the Digest does not name, «Место» (E2). */
+  const twoTopics = edit({
+    createTopics: [
+      { ref: "nt1", section: "grammar", title: "Прошедшие времена" },
+      { ref: "nt2", section: "grammar", title: "Предлоги" },
+    ],
+    createEntries: ["Окончания", "Место"].map((title, i) => ({
+      ref: `ne${i + 1}`,
+      topic: `nt${i + 1}`,
+      title,
+      rule: ["Правило урока."],
+      view: sheetView,
+      table: null,
+      examples: [example],
+    })),
+  });
+  const hiddenAngle = { entry: "E2", heading: "Где", text: "Где стоит предмет." };
+
+  it.each([
+    ["asks for it", edit({ needEntries: ["E2"], upsertAngles: [hiddenAngle] })],
+    ["changes it from its contents line alone", edit({ upsertAngles: [hiddenAngle] })],
+  ])(
+    "sends an Entry in one more request, and only once, when the model %s",
+    async (_how, answer) => {
+      const learner = await signUp({ team: true });
+      const profileId = await profileOf(learner);
+      models.queued.textbookEdit = [twoTopics];
+      await upload(learner, profileId, ["one.txt"]);
+      await work();
+
+      models.reset();
+      // The second answer is the same: what it asks for again brings no third request.
+      models.answers.textbookEdit = () => answer;
+      const materialId = await upload(learner, profileId, ["two.txt"]);
+      await work();
+
+      const requests = models.requests.filter((r) => r.role === "textbookEdit");
+      expect(requests).toHaveLength(2);
+      const [first, second] = requests;
+      // The contents list names every Entry; only the one that the Digest names is in full.
+      expect(first!.user).toContain("- E2 «Место»");
+      expect(first!.user).toContain("### E1 «Окончания»");
+      expect(first!.user).not.toContain("### E2");
+      // The extra request keeps the first messages, so it reads them from the prompt cache.
+      expect(second!.body.messages.slice(0, -1)).toEqual(first!.body.messages);
+      expect(second!.body.messages.at(-1)!.content).toContain("### E2 «Место»");
+      expect(await entriesOf(learner, profileId)).toEqual(["Окончания: ", "Место: Где"]);
+      const { items } = await learner.json<MaterialCostList>("/team/costs");
+      const { steps } = items.find((m) => m.materialId === materialId)!;
+      expect(steps.find((s) => s.step === "textbookEdit")).toMatchObject({ calls: 2 });
+    },
+  );
+
+  it("removes a pair that is correct language from «Конспект» and «Учебник»", async () => {
+    const pair = (wrong: string, right: string) => ({
+      wrong,
+      right: { segments: [{ text: right, changed: true }] },
+    });
+    const view = {
+      kind: "correction",
+      corrections: [
+        pair("Yo hablo ayer.", "Yo hablé ayer."),
+        pair("Yo como ayer.", "Yo comí ayer."),
+      ],
+    };
+    const written = JSON.parse(digest()) as { blocks: object[]; mistakes: object[] };
+    written.blocks = [{ ...written.blocks[0], view }];
+    written.mistakes.push({ wrong: "Yo como ayer.", right: "Yo comí ayer.", note: null });
+    models.queued.digest = [JSON.stringify(written)];
+    const added = JSON.parse(firstEdit) as { createEntries: object[] };
+    models.queued.textbookEdit = [
+      edit({
+        ...added,
+        createEntries: [{ ...added.createEntries[0], view }],
+        falseMistakes: ["Yo hablo ayer."],
+      }),
+    ];
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    const materialId = await upload(learner, profileId, ["lesson.txt"]);
+    await work();
+
+    const saved = (await learner.json(`/materials/${materialId}/digest`)) as Digest;
+    expect(saved.mistakes.map((m) => m.wrong)).toEqual(["Yo como ayer."]);
+    expect(saved.blocks[0]!.view!.corrections!.map((c) => c.wrong)).toEqual(["Yo como ayer."]);
+    const textbook = JSON.stringify(await textbookOf(learner, profileId));
+    expect(textbook).toContain("Yo como ayer.");
+    expect(textbook).not.toContain("Yo hablo ayer.");
+    expect(models.calls.filter((r) => r === "digestFix" || r === "textbookFix")).toEqual([]);
   });
 
   /** What 1000 tokens in and 500 out cost on each model, in millionths of a dollar. */
   const PRICE_OF_CALL: Record<string, number> = {
     "gpt-6.2-sol": 7000,
-    "Qwen/Qwen3.6-27B": 1920,
     "deepseek-ai/DeepSeek-V4.1-Flash": 500,
   };
 
@@ -3971,7 +3986,6 @@ describe("Учебник", () => {
         "tutor:relevance",
         "tutor:digest",
         "tutor:textbookEdit",
-        "methodologist:reviewTextbookEdit",
         ...Array.from({ length: 4 }, () => "tutor:chat"),
       ].sort(),
     );
@@ -3982,13 +3996,14 @@ describe("Учебник", () => {
     const sum = (xs: { costMicroUsd: number }[]) => xs.reduce((n, x) => n + x.costMicroUsd, 0);
     expect(cost.costMicroUsd).toBe(sum(cost.calls));
     expect(sum(cost.steps)).toBe(cost.costMicroUsd);
+    // A new lesson has no «Версии» table.
+    expect(cost.versions).toEqual([]);
   });
 
-  it("leaves the Textbook as it was when the Methodologist does not accept, then «Повторить» adds it", async () => {
-    // Not accepted, revised, not accepted; the same after the automatic retry.
-    models.queued.textbookEdit = [firstEdit, firstEdit];
-    models.queued.reviewTextbookEdit = [NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED];
-    models.queued.textbookRevise = [firstEdit, firstEdit];
+  it("tries the change of «Учебник» once more when OpenAI gives no answer, then «Повторить» adds it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    // No answer, and none after the automatic retry.
+    models.queued.textbookEdit = ["DOWN", "DOWN"];
     const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     const first = await upload(learner, profileId, ["one.txt"]);
@@ -3998,6 +4013,7 @@ describe("Учебник", () => {
       status: "digestReady",
       textbookStatus: "failed",
     });
+    expect(models.calls.filter((r) => r === "textbookEdit")).toHaveLength(2);
     expect(await textbookOf(learner, profileId)).toEqual({ sections: [] });
     expect((await chatOf(learner, first)).slice(-2)).toEqual([
       "Реплика: Учебник, повторю сам",
@@ -4019,23 +4035,24 @@ describe("Учебник", () => {
     expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
   });
 
-  /** `firstEdit` with a second rule, which the Methodologist finds wrong. */
-  const editWithExtra = edit({
+  /** A rule that points to a Topic that does not exist. */
+  const lostEntry = {
+    ref: "ne2",
+    topic: "T9",
+    title: "Предлоги",
+    rule: ["После глагола часто стоит предлог."],
+    view: sheetView,
+    table: null,
+    examples: [{ target: "Hablé con mi madre.", translation: "Я поговорил с мамой." }],
+  };
+  /** `firstEdit` with a second rule, which the Code Checks find wrong. */
+  const editWithWrong = edit({
     ...JSON.parse(firstEdit),
     createEntries: [
       ...(JSON.parse(firstEdit) as { createEntries: object[] }).createEntries,
-      {
-        ref: "ne2",
-        topic: "nt1",
-        title: "Предлоги",
-        rule: ["После глагола часто стоит предлог."],
-        view: sheetView,
-        table: null,
-        examples: [{ target: "Hablé con mi madre.", translation: "Я поговорил с мамой." }],
-      },
+      lostEntry,
     ],
   });
-  const WRONG_RULE = JSON.stringify({ passed: false, errors: [fact("Предлоги")] });
   const SKIPPED_LINE = "Не добавил из урока: «Предлоги». Остальное на месте.";
   const wordsOf = async (learner: Learner, profileId: string) =>
     (
@@ -4045,16 +4062,23 @@ describe("Учебник", () => {
     ).topics.flatMap((t) => t.words.map((w) => w.word));
   const oneWord = lessonWords({ word: "charlar", translation: "болтать" });
 
-  it("adds the correct part of an edit that stays not accepted, and names what it skipped", async () => {
+  it("asks only for the wrong operation, and removes it when the fixes leave it wrong", async () => {
     models.queued.digest = [oneWord];
-    models.queued.textbookEdit = [editWithExtra];
-    models.queued.textbookRevise = [editWithExtra];
-    models.queued.reviewTextbookEdit = [WRONG_RULE, WRONG_RULE];
+    models.queued.textbookEdit = [editWithWrong];
+    models.answers.textbookFix = () => editWithWrong;
     const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     const materialId = await upload(learner, profileId, ["lesson.txt"]);
     await work();
 
+    const first = models.requests.find((r) => r.role === "textbookEdit")!;
+    const request = models.requests.find((r) => r.role === "textbookFix")!;
+    // The fix keeps the first messages, so it reads them from the prompt cache.
+    expect(request.body.messages.slice(0, -1)).toEqual(first.body.messages);
+    const sent = request.user.split("Операции с ошибками:\n\n")[1]!;
+    expect(sent).toContain("Предлоги");
+    expect(sent).not.toContain("Через таблицу");
+    expect(models.calls.filter((r) => r === "textbookFix")).toHaveLength(2);
     expect((await materialOf(learner, materialId)).textbookStatus).toBe("done");
     expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
     expect(await wordsOf(learner, profileId)).toEqual(["charlar"]);
@@ -4064,34 +4088,12 @@ describe("Учебник", () => {
     ]);
   });
 
-  it("asks only for the wrong operation, and removes it when the fixes leave it wrong", async () => {
-    // The second rule points to a Topic that does not exist.
-    const wrong = editWithExtra.replace('"ref":"ne2","topic":"nt1"', '"ref":"ne2","topic":"T9"');
-    models.queued.textbookEdit = [wrong];
-    models.answers.textbookFix = () => wrong;
-    models.answers.textbookRevise = () => wrong;
-    const learner = await reusedLearner();
-    const profileId = await profileOf(learner);
-    const materialId = await upload(learner, profileId, ["lesson.txt"]);
-    await work();
-
-    const request = models.requests.find((r) => r.role === "textbookFix")!;
-    const sent = request.user.split("Операции с ошибками:\n\n")[1]!;
-    expect(sent).toContain("Предлоги");
-    expect(sent).not.toContain("Через таблицу");
-    // Two fixes of the first edit, and two of its revision by the report.
-    expect(models.calls.filter((r) => r === "textbookFix")).toHaveLength(4);
-    expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
-    expect((await chatOf(learner, materialId)).at(-1)).toBe(SKIPPED_LINE);
-  });
-
   it("ends an attempt that started before the release as it did then", async () => {
     // The first attempt replays the run id as a release before trimming saved it.
     savedSteps.set("-textbook-run", JSON.stringify(crypto.randomUUID()));
     models.queued.digest = [oneWord];
-    models.queued.textbookEdit = [editWithExtra, editWithExtra];
-    models.queued.textbookRevise = [editWithExtra, editWithExtra];
-    models.queued.reviewTextbookEdit = [WRONG_RULE, WRONG_RULE, WRONG_RULE, WRONG_RULE];
+    models.answers.textbookEdit = () => editWithWrong;
+    models.answers.textbookFix = () => editWithWrong;
     const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     const materialId = await upload(learner, profileId, ["lesson.txt"]);
@@ -4107,12 +4109,10 @@ describe("Учебник", () => {
   });
 
   it("adds the words of a lesson when no rule of the edit is left", async () => {
-    const repeated = { kind: "дубль", quote: "Это уже сказано.", fix: "Уберите." };
-    const refused = JSON.stringify({ passed: false, errors: [repeated] });
+    const lost = edit({ createEntries: [lostEntry] });
     models.queued.digest = [oneWord];
-    models.queued.textbookEdit = [firstEdit];
-    models.queued.textbookRevise = [firstEdit];
-    models.queued.reviewTextbookEdit = [refused, refused];
+    models.answers.textbookEdit = () => lost;
+    models.answers.textbookFix = () => lost;
     const learner = await reusedLearner();
     const profileId = await profileOf(learner);
     const materialId = await upload(learner, profileId, ["lesson.txt"]);
@@ -4121,37 +4121,6 @@ describe("Учебник", () => {
     expect((await materialOf(learner, materialId)).textbookStatus).toBe("done");
     expect(await entriesOf(learner, profileId)).toEqual([]);
     expect(await wordsOf(learner, profileId)).toEqual(["charlar"]);
-  });
-
-  it("stores every reviewed Textbook edit, and marks none while no edit is accepted", async () => {
-    models.queued.textbookEdit = [firstEdit, firstEdit];
-    models.queued.reviewTextbookEdit = [NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED, NOT_ACCEPTED];
-    models.queued.textbookRevise = [firstEdit, firstEdit];
-    const learner = await signUp({ team: true });
-    const materialId = await upload(learner, await profileOf(learner), ["one.txt"]);
-    await work();
-
-    const { items } = await learner.json<MaterialCostList>("/team/costs");
-    const versions = items.find((m) => m.materialId === materialId)!.versions;
-    // No review of «Конспект», so no version of it.
-    expect(versions.filter((v) => v.flow === "digest")).toEqual([]);
-    // The latest run only: the Textbook edit ran again by itself, with the same two rounds.
-    expect(versions.filter((v) => v.flow === "textbook")).toEqual([
-      { flow: "textbook", round: 0, score: 5, accepted: false, chosen: false },
-      { flow: "textbook", round: 1, score: 5, accepted: false, chosen: false },
-    ]);
-  });
-
-  it("marks the applied Textbook edit as chosen", async () => {
-    models.queued.textbookEdit = [firstEdit];
-    const learner = await signUp({ team: true });
-    const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
-    await work();
-
-    const { items } = await learner.json<MaterialCostList>("/team/costs");
-    expect(
-      items.find((m) => m.materialId === materialId)!.versions.filter((v) => v.flow === "textbook"),
-    ).toEqual([{ flow: "textbook", round: 0, score: 0, accepted: true, chosen: true }]);
   });
 
   it("makes no more D1 round trips than the limit from signing up to the finished Textbook", async () => {
@@ -4201,11 +4170,9 @@ describe("Учебник", () => {
       expect((await materialOf(learner, id)).textbookStatus).toBe("done");
   });
 
-  it("goes on with the next Material's edit while the first one is not accepted", async () => {
-    models.answers.textbookEdit = () => firstEdit;
-    models.answers.textbookRevise = () => firstEdit;
-    models.answers.reviewTextbookEdit = (user) =>
-      user.includes("Про первый") ? NOT_ACCEPTED : PASSED;
+  it("goes on with the next Material's edit when OpenAI gives no answer for the first one", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    models.answers.textbookEdit = (user) => (user.includes("Про первый") ? "DOWN" : firstEdit);
     models.queued.digest = [digest("Про первый материал."), digest("Про второй материал.")];
     const learner = await reusedLearner();
     const profileId = await profileOf(learner);
@@ -4925,7 +4892,7 @@ describe("Словарь", () => {
         await applyEditStep(
           env,
           materialId,
-          { round: 0, edit: JSON.parse(late) },
+          JSON.parse(late),
           [],
           "late",
           [],

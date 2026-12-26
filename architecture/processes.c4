@@ -23,8 +23,7 @@ views {
     learnerApp.digest -> openai.lessonModel 'Репетитор пишет Конспект и слова урока'
     learner -> learnerApp.digest 'читает Конспект'
     learnerApp.orchestration -> learnerApp.textbook 'просит дополнить Учебник, когда подойдёт очередь'
-    learnerApp.textbook -> deepinfra.tutorModel 'Репетитор пишет правку Учебника'
-    learnerApp.textbook -> deepinfra.methodologistModel 'Методист проверяет правку'
+    learnerApp.textbook -> openai.lessonModel 'Репетитор пишет правку Учебника'
     learner -> learnerApp.textbook 'читает Учебник'
   }
 

@@ -1,6 +1,5 @@
-// Checks of a writer's work. A draft of «Конспект» gets the Code Checks only (ADR 0044); the
-// Methodologist reads a Textbook edit. Every check stores a Check Report; the Learner never sees
-// them.
+// Checks of a writer's work. A draft of «Конспект» and a Textbook edit get the Code Checks only
+// (ADR 0044, 0045). Every check stores a Check Report; the Learner never sees them.
 import type { DigestDraft, MaterialDigestEvent, ReviewError } from "@airepetitor/flows";
 import { drizzle } from "drizzle-orm/d1";
 import type { Digest } from "../../../../../libs/contract/src/server/api.schemas.ts";
@@ -10,7 +9,6 @@ import { heardOnly } from "../../shared/heardOnly.ts";
 import { type MaterialInput, loadInput, writtenTexts } from "./context.ts";
 import { heardOnlyExamples, runCodeChecks, violationTexts } from "./digest.ts";
 import { type DroppedError, type ProofSubject, anyPhraseFound, proveFindings } from "./proof.ts";
-import { type VersionRecord, saveVersionStatement } from "./versions.ts";
 
 /**
  * Room for Qwen's reasoning and answer. On «Урок 1» it reasoned 7.5k tokens over a Digest and ran
@@ -67,18 +65,14 @@ export function proveReview(
   return { passed: kept.length === 0, errors: kept, dropped };
 }
 
-/** Stores a Check Report; with a reviewed version, the version goes in the same D1 batch. */
+/** Stores a Check Report. */
 export async function saveReport(
   env: Env,
   report: { materialId: string; kind: string; round: number; passed: boolean; findings: unknown },
-  version?: VersionRecord,
 ) {
-  const d = drizzle(env.DB);
-  const insert = d
+  await drizzle(env.DB)
     .insert(checkReport)
     .values({ id: crypto.randomUUID(), ...report, findings: JSON.stringify(report.findings) });
-  if (version) await d.batch([insert, saveVersionStatement(d, version)]);
-  else await insert;
 }
 
 /**

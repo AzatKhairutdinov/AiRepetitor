@@ -1,7 +1,7 @@
 /** Finding kinds of the Digest review of lessons before ADR 0044, whose versions are stored. */
 export const DIGEST_KINDS = ["факт", "пропуск", "шаблон", "простой русский"] as const;
 
-/** Finding kinds of the Textbook edit review (content/methodologist/textbook.md). */
+/** Finding kinds of the Textbook edit review of lessons before ADR 0045, whose versions are stored. */
 export const EDIT_KINDS = [
   "добавлено",
   "слиты ракурсы",
