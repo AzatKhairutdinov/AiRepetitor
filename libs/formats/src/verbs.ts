@@ -73,3 +73,11 @@ export const verbBuiltKey = (language: string) => `${folder(language)}/built.txt
 
 /** The credits and licences of the data, next to it. */
 export const verbLicenceKey = (language: string) => `${folder(language)}/LICENSE.txt`;
+
+/** The credit of each source of the forms, in the words its licence asks for (ADR 0046). */
+export const VERB_CREDITS = {
+  wiktionary:
+    "Verb forms: Wiktionary contributors, https://en.wiktionary.org/, through kaikki.org. Licence CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/. We changed the data. No warranty.",
+  freeling:
+    "This app uses the Spanish dictionary of FreeLing, from the Spanish Resource Grammar (IULA, Universitat Pompeu Fabra). This resource and its use are covered by the Lesser General Public License For Linguistic Resources.",
+};

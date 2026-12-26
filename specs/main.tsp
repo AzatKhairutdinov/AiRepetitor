@@ -102,6 +102,11 @@ model CreateProfileRequest {
 @get
 op listLanguages(): LanguageList;
 
+/** The credits and the licences of the sources of the verb forms of a language (ADR 0046). */
+@route("/languages/{language}/verb-credits")
+@get
+op getVerbCredits(@path language: LanguageCode): VerbCredits | NotFoundError;
+
 @route("/profiles")
 interface Profiles {
   @get
@@ -126,6 +131,14 @@ interface Profiles {
   @route("/{profileId}/dictionary")
   @get
   getDictionary(@path profileId: string): Dictionary | UnauthorizedError | NotFoundError;
+
+  /** The forms of a verb of the Profile's Dictionary that has a ready table: the window «Спряжение». */
+  @route("/{profileId}/dictionary/words/{wordId}/forms")
+  @get
+  getDictionaryWordForms(
+    @path profileId: string,
+    @path wordId: string,
+  ): DictionaryWordForms | UnauthorizedError | NotFoundError;
 
   /** Puts a word of the Profile's Dictionary into the Topic the Learner chose, or back. */
   @route("/{profileId}/dictionary/words/{wordId}/topic")
@@ -1332,6 +1345,70 @@ model DictionaryWord {
 
   // Of a verb that has a form to learn by heart: «yo conduzco», «me pongo», «went».
   form?: TargetText;
+
+  /** True for a form of a ready table that follows the rule, as «me levanto»: it is not red. */
+  regularForm?: boolean;
+
+  /** True for a verb with a ready table of its forms: the word has the button «Спряжение». */
+  hasForms?: boolean;
+}
+
+// --- The window «Спряжение» -----------------------------------------------------
+// The ready table of a verb (ADR 0046, 0048). A form that does not exist is not in the answer.
+
+/** A form of a verb as the window shows it. */
+model VerbShownForm {
+  // With its pronoun and its «haber», e.g. «me he puesto».
+  form: TargetText;
+
+  /** True for a form that does not follow the regular pattern: the window shows it in red. */
+  irregular?: boolean;
+}
+
+/** The form of one person of a tense. */
+model VerbPersonForm extends VerbShownForm {
+  // «él / ella».
+  person: TargetText;
+
+  // Of an imperative form for «usted» or «ustedes», which stands beside another person.
+  note?: TargetText;
+}
+
+/** One card of the window: a tense and its forms. */
+model VerbTense {
+  // «Pretérito perfecto».
+  name: TargetText;
+
+  /** A short Russian line on when to use the tense. */
+  use: string;
+
+  forms: VerbPersonForm[];
+}
+
+model VerbTenseGroup {
+  /** In Russian, e.g. «Будущее и условие». */
+  title: string;
+
+  tenses: VerbTense[];
+}
+
+model DictionaryWordForms {
+  // As the Dictionary writes it.
+  verb: TargetText;
+
+  translation: string;
+
+  gerund?: VerbShownForm;
+  participle?: VerbShownForm;
+  groups: VerbTenseGroup[];
+
+  /** The credit of each source of the table, in the words of its licence. */
+  credits: string[];
+}
+
+model VerbCredits {
+  /** The credits of the sources, then the licence text, as plain text. */
+  text: string;
 }
 
 model DictionaryTopic {

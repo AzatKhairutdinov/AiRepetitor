@@ -101,6 +101,12 @@ export const TRAINER_NO_JUDGEMENT = "Проверка ответа сейчас 
 /** The line of a wrong translation said aloud, when the model wrote none. */
 export const TRAINER_WRONG_MEANING = "Смысл ответа не тот, что у русской фразы.";
 
+/** Why the window «Спряжение» does not open: no such verb of the Learner with a ready table. */
+export const VERB_FORMS_NOT_FOUND = "Формы этого слова не найдены";
+
+/** Why the page of the credits of the verb forms is empty. */
+export const VERB_CREDITS_NOT_LOADED = "Тексты лицензий ещё не загружены";
+
 // Why a verb has no full table, on the Team page of such verbs.
 
 /** The file with the forms of the verb was not loaded into the storage, or cannot be read. */

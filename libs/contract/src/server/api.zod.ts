@@ -20,6 +20,15 @@ export const ListLanguagesResponse = zod.object({
 })
 
 
+export const GetVerbCreditsParams = zod.object({
+  "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr'])
+})
+
+export const GetVerbCreditsResponse = zod.object({
+  "text": zod.string().describe('The credits of the sources, then the licence text, as plain text.')
+})
+
+
 export const MaterialsGetMaterialParams = zod.object({
   "materialId": zod.string()
 })
@@ -335,7 +344,9 @@ export const ProfilesGetDictionaryResponse = zod.object({
   "preposition": zod.string().optional().describe('TargetText: text in the target language'),
   "example": zod.string().optional().describe('TargetText: text in the target language'),
   "known": zod.boolean().optional().describe('True for a word with the mark «Знаю»: «Тренажёр» does not ask it.'),
-  "form": zod.string().optional().describe('TargetText: text in the target language')
+  "form": zod.string().optional().describe('TargetText: text in the target language'),
+  "regularForm": zod.boolean().optional().describe('True for a form of a ready table that follows the rule, as «me levanto»: it is not red.'),
+  "hasForms": zod.boolean().optional().describe('True for a verb with a ready table of its forms: the word has the button «Спряжение».')
 }))
 })),
   "choices": zod.array(zod.object({
@@ -345,6 +356,40 @@ export const ProfilesGetDictionaryResponse = zod.object({
   "title": zod.string()
 }).describe('One of the fixed Topics a word can be moved to.'))
 })).describe('All fixed Topics by groups, in the order «Словарь» shows Topics.')
+})
+
+
+export const ProfilesGetDictionaryWordFormsParams = zod.object({
+  "profileId": zod.string(),
+  "wordId": zod.string()
+})
+
+export const ProfilesGetDictionaryWordFormsResponse = zod.object({
+  "verb": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string(),
+  "gerund": zod.object({
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
+}).optional().describe('A form of a verb as the window shows it.'),
+  "participle": zod.object({
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
+}).optional().describe('A form of a verb as the window shows it.'),
+  "groups": zod.array(zod.object({
+  "title": zod.string().describe('In Russian, e.g. «Будущее и условие».'),
+  "tenses": zod.array(zod.object({
+  "name": zod.string().describe('TargetText: text in the target language'),
+  "use": zod.string().describe('A short Russian line on when to use the tense.'),
+  "forms": zod.array(zod.object({
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "irregular": zod.boolean().optional().describe('True for a form that does not follow the regular pattern: the window shows it in red.')
+}).describe('A form of a verb as the window shows it.').and(zod.object({
+  "person": zod.string().describe('TargetText: text in the target language'),
+  "note": zod.string().optional().describe('TargetText: text in the target language')
+})).describe('The form of one person of a tense.'))
+}).describe('One card of the window: a tense and its forms.'))
+})),
+  "credits": zod.array(zod.string()).describe('The credit of each source of the table, in the words of its licence.')
 })
 
 

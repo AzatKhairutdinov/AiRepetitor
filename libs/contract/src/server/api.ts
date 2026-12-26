@@ -11,6 +11,7 @@ import {
 
 import { healthHandlers } from '../../../../apps/api/src/handlers/health';
 import { listLanguagesHandlers } from '../../../../apps/api/src/handlers/listLanguages';
+import { getVerbCreditsHandlers } from '../../../../apps/api/src/handlers/getVerbCredits';
 import { materialsGetMaterialHandlers } from '../../../../apps/api/src/handlers/materialsGetMaterial';
 import { materialsDeleteMaterialHandlers } from '../../../../apps/api/src/handlers/materialsDeleteMaterial';
 import { materialsAnalyzeAnywayHandlers } from '../../../../apps/api/src/handlers/materialsAnalyzeAnyway';
@@ -24,6 +25,7 @@ import { profilesListProfilesHandlers } from '../../../../apps/api/src/handlers/
 import { profilesCreateProfileHandlers } from '../../../../apps/api/src/handlers/profilesCreateProfile';
 import { profilesGetProfileHandlers } from '../../../../apps/api/src/handlers/profilesGetProfile';
 import { profilesGetDictionaryHandlers } from '../../../../apps/api/src/handlers/profilesGetDictionary';
+import { profilesGetDictionaryWordFormsHandlers } from '../../../../apps/api/src/handlers/profilesGetDictionaryWordForms';
 import { profilesSetDictionaryWordKnownHandlers } from '../../../../apps/api/src/handlers/profilesSetDictionaryWordKnown';
 import { profilesMoveDictionaryWordHandlers } from '../../../../apps/api/src/handlers/profilesMoveDictionaryWord';
 import { profileMaterialsListMaterialsHandlers } from '../../../../apps/api/src/handlers/profileMaterialsListMaterials';
@@ -58,6 +60,12 @@ const app = new Hono()
 
 
   .get('/languages', ...listLanguagesHandlers)
+
+/**
+ * The credits and the licences of the sources of the verb forms of a language (ADR 0046).
+ */
+
+  .get('/languages/:language/verb-credits', ...getVerbCreditsHandlers)
 
 
   .get('/materials/:materialId', ...materialsGetMaterialHandlers)
@@ -137,6 +145,12 @@ const app = new Hono()
  */
 
   .get('/profiles/:profileId/dictionary', ...profilesGetDictionaryHandlers)
+
+/**
+ * The forms of a verb of the Profile's Dictionary that has a ready table: the window «Спряжение».
+ */
+
+  .get('/profiles/:profileId/dictionary/words/:wordId/forms', ...profilesGetDictionaryWordFormsHandlers)
 
 /**
  * Marks a word of the Profile's Dictionary as known, or removes the mark.

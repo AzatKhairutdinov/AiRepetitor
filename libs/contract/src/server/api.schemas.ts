@@ -441,6 +441,10 @@ export interface DictionaryWord {
   /** True for a word with the mark «Знаю»: «Тренажёр» does not ask it. */
   known?: boolean;
   form?: TargetText;
+  /** True for a form of a ready table that follows the rule, as «me levanto»: it is not red. */
+  regularForm?: boolean;
+  /** True for a verb with a ready table of its forms: the word has the button «Спряжение». */
+  hasForms?: boolean;
 }
 
 export interface DictionaryTopic {
@@ -468,6 +472,49 @@ export interface Dictionary {
   topics: DictionaryTopic[];
   /** All fixed Topics by groups, in the order «Словарь» shows Topics. */
   choices: DictionaryChoiceGroup[];
+}
+
+/**
+ * A form of a verb as the window shows it.
+ */
+export interface VerbShownForm {
+  form: TargetText;
+  /** True for a form that does not follow the regular pattern: the window shows it in red. */
+  irregular?: boolean;
+}
+
+/**
+ * The form of one person of a tense.
+ */
+export type VerbPersonForm = VerbShownForm & {
+  person: TargetText;
+  note?: TargetText;
+};
+
+/**
+ * One card of the window: a tense and its forms.
+ */
+export interface VerbTense {
+  name: TargetText;
+  /** A short Russian line on when to use the tense. */
+  use: string;
+  forms: VerbPersonForm[];
+}
+
+export interface VerbTenseGroup {
+  /** In Russian, e.g. «Будущее и условие». */
+  title: string;
+  tenses: VerbTense[];
+}
+
+export interface DictionaryWordForms {
+  verb: TargetText;
+  translation: string;
+  gerund?: VerbShownForm;
+  participle?: VerbShownForm;
+  groups: VerbTenseGroup[];
+  /** The credit of each source of the table, in the words of its licence. */
+  credits: string[];
 }
 
 /**
@@ -1722,6 +1769,11 @@ export interface UnauthorizedError {
 
 export interface UpgradeRequiredError {
   message: string;
+}
+
+export interface VerbCredits {
+  /** The credits of the sources, then the licence text, as plain text. */
+  text: string;
 }
 
 /**

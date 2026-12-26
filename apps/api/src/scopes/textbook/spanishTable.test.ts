@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import type { SourceEntry, VerbGroup } from "@airepetitor/formats/verbs";
 import { describe, expect, it } from "vitest";
 
-import { spanishSets } from "./spanishTable.ts";
+import { type VerbTable, firstPersonForm, regularTable, spanishSets } from "./spanishTable.ts";
 
 // The 500 most frequent verbs, in the order of their frequency, each with its sets of forms as
 // `scripts/build-verbs.ts --sample` wrote them. The file holds the credits of the list and the forms.
@@ -140,5 +140,91 @@ describe("the tables of the most frequent Spanish verbs", () => {
 
   it("has no set for a verb that the file does not hold", () => {
     expect(spanishSets("toString", verbs)).toEqual([]);
+  });
+});
+
+describe("the regular model of a verb", () => {
+  const tableOf = (verb: string): VerbTable => spanishSets(verb, verbs)[0]!.table;
+
+  /** The forms of a verb that the model does not give, by row. */
+  const irregular = (verb: string) => {
+    const regular = regularTable(verb)!;
+    return Object.fromEntries(
+      Object.entries(tableOf(verb)).flatMap(([row, forms]) => {
+        const other = forms.filter((form, i) => form !== regular[row as keyof VerbTable][i]);
+        return other.length ? [[row, other]] : [];
+      }),
+    );
+  };
+
+  it.each(["hablar", "comer", "vivir", "cambiar", "levantarse", "meterse", "quedarse"])(
+    "gives each form of the regular verb «%s»",
+    (verb) => expect(irregular(verb)).toEqual({}),
+  );
+
+  it("differs from «conducir» in its irregular forms only", () => {
+    expect(irregular("conducir")).toEqual({
+      present: ["conduzco"],
+      preterite: ["conduje", "condujiste", "condujo", "condujimos", "condujisteis", "condujeron"],
+      subjunctivePresent: [
+        "conduzca",
+        "conduzcas",
+        "conduzca",
+        "conduzcamos",
+        "conduzcáis",
+        "conduzcan",
+      ],
+      subjunctiveImperfect: [
+        "condujera",
+        "condujeras",
+        "condujera",
+        "condujéramos",
+        "condujerais",
+        "condujeran",
+      ],
+      imperative: ["conduzca", "conduzcamos", "conduzcan"],
+    });
+  });
+
+  it("differs by a change of stress, also of a verb with «se»", () => {
+    expect(irregular("enviar").present).toEqual(["envío", "envías", "envía", "envían"]);
+    expect(irregular("sentarse").imperative).toEqual(["siéntate", "siéntese", "siéntense"]);
+  });
+
+  it("puts no accent on a form of one syllable", () => {
+    expect(regularTable("ver")!.preterite).toEqual([
+      "vi",
+      "viste",
+      "vio",
+      "vimos",
+      "visteis",
+      "vieron",
+    ]);
+    // Two vowels of two syllables keep the accent.
+    expect(regularTable("reír")!.preterite[0]).toBe("reí");
+  });
+
+  it("keeps the words after the infinitive, and has no model for another word", () => {
+    expect(regularTable("darse cuenta")!.present[0]).toBe("me do cuenta");
+    expect(regularTable("darse cuenta")!.imperative[0]).toBe("date cuenta");
+    expect(regularTable("manta")).toBeUndefined();
+  });
+
+  it("gives «Словарь» the «я» form only when there is a form to learn", () => {
+    expect(firstPersonForm("conducir", tableOf("conducir"))).toEqual({
+      form: "yo conduzco",
+      irregular: true,
+    });
+    expect(firstPersonForm("hablar", tableOf("hablar"))).toBeUndefined();
+    // A verb with «se» always shows it, and says whether it follows the rule.
+    expect(firstPersonForm("levantarse", tableOf("levantarse"))).toEqual({
+      form: "me levanto",
+      irregular: false,
+    });
+    expect(firstPersonForm("sentarse", tableOf("sentarse"))).toEqual({
+      form: "me siento",
+      irregular: true,
+    });
+    expect(firstPersonForm("llover", { ...tableOf("hablar"), present: ["-"] })).toBeUndefined();
   });
 });

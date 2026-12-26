@@ -29,3 +29,10 @@ extend-glob = ["numberWords.ts"]
 ein = "ein"
 quarante = "quarante"
 tre = "tre"
+
+# «Condicional», the Spanish name of a tense in the window «Спряжение» (ADR 0046). Review: 2027-06-26.
+[type.tensenames]
+extend-glob = ["spanishTable.ts"]
+
+[type.tensenames.extend-words]
+condicional = "condicional"
