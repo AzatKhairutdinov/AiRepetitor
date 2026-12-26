@@ -1,7 +1,7 @@
 // Every model call of a Processing is recorded as a model_call row and added to the Material's
 // running total in the same batch, so the two never disagree. A call of a practice session is
 // recorded as a workout_model_call row, before it is made, so the session keeps its limit. The limit
-// holds money for voice apart, so that no recording is refused for money (ADR 0048).
+// holds money for voice apart, so that no recording is refused for money (ADR 0049).
 import { and, asc, desc, eq, inArray, min, sql } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {

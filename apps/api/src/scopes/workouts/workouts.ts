@@ -11,7 +11,7 @@
 // written or said; a said one is judged by the heard text. A right reply or translation with a slip
 // comes back in its right form (correction.ts). A session gives a limited number of tasks with a
 // recording, and goes on in text when it gives no more or the recognition fails twice in a row (ADR
-// 0048). «Переведите вслух» changes no level. A
+// 0049). «Переведите вслух» changes no level. A
 // right answer moves a word one level up: it is recognised, then built from parts, then written. A
 // word or a rule with a mistake comes again at the end of the session; progress.ts says when it comes
 // back. A word with no other task gets new
