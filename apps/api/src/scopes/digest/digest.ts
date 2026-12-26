@@ -207,12 +207,32 @@ const ungrouped = ({ word, translation, note }: DigestWord): DigestWord => ({
 
 /**
  * The part of the writer's answer that holds a violation, which a fix writes again: `about`, the map,
- * the words, a block by its id or the lesson words.
+ * a block by its id or the lesson words, whose translations, notes and topics «Слова» shows.
  */
-type DigestPart = "about" | "map" | "words" | "lessonWords" | `blocks.${string}`;
+type DigestPart = "about" | "map" | "lessonWords" | `blocks.${string}`;
 
-/** A draft as a fix takes it: a Digest, from the writer with the lesson words. */
-type Draft = Digest & { lessonWords?: LessonWordAnswer[] };
+/** A draft as a fix takes it: a Digest, from the writer with the words of the lesson. */
+type Draft = Digest & { lessonWords?: LessonWordAnswer[]; knownWords?: string[] };
+
+/** The word with its article before it, as «Слова» shows it: «la mesa», «l'amico». */
+function withArticle(word: string, article: string): string {
+  const head = /['’]$/.test(article) || !article ? article : `${article} `;
+  return word.toLowerCase().startsWith(head.toLowerCase()) ? word : head + word;
+}
+
+/** «Слова» of «Конспект»: the words of the lesson that go into «Словарь» (ADR 0048). */
+export const wordList = (
+  lessonWords: readonly Pick<
+    LessonWordAnswer,
+    "word" | "article" | "translation" | "note" | "group"
+  >[],
+): DigestWord[] =>
+  lessonWords.map(({ word, article, translation, note, group }) => ({
+    word: withArticle(word.trim(), article?.trim() ?? ""),
+    translation: translation.trim(),
+    ...(note ? { note } : {}),
+    ...(group ? { group } : {}),
+  }));
 
 export interface DigestViolation {
   /** In Russian, for the Tutor to fix. */
@@ -235,7 +255,7 @@ function viewViolations(digest: Digest, max: number): DigestViolation[] {
     ...digest.blocks.flatMap((block) =>
       inPart(`blocks.${block.id}`, [...viewFaults(block, max), ...ruleFaults(block)]),
     ),
-    ...inPart("words", [
+    ...inPart("lessonWords", [
       ...digest.words
         .filter((w) => w.note && tooLong(w.note, max))
         .map((w) => `Пояснение к слову «${w.word}» длиннее ${max} слов. Сократите подпись.`),
@@ -276,7 +296,7 @@ function partTexts(digest: Digest): { part: DigestPart; texts: TextField[] }[] {
       texts: of({ blocks: [{ ...b, examples: b.examples.map(unmarked) }] }),
     })),
     {
-      part: "words",
+      part: "lessonWords",
       texts: [
         ...of({ words: digest.words.map(ungrouped) }),
         ...wordTopics(digest.words).map((text) => ({ text, target: false })),
@@ -365,16 +385,16 @@ const json = (value: unknown) => JSON.stringify(value, null, 2);
 
 /** What the Tutor gets to fix: only the parts of the draft that hold a violation. */
 export function brokenParts(draft: Draft, violations: readonly DigestViolation[]): Partial<Draft> {
-  const { about, map, blocks, words, lessonWords } = draft;
+  const { about, map, blocks, lessonWords } = draft;
   const { whole, parts } = faultedParts(violations);
   const lesson = parts.has("lessonWords") && { lessonWords };
-  if (whole) return { about, map, blocks, words, ...lesson };
+  // «Слова» comes from the lesson words, which a fix of the whole Digest must not drop.
+  if (whole) return { about, map, blocks, ...lesson };
   const broken = blocks.filter((b) => parts.has(`blocks.${b.id}`));
   return {
     ...(parts.has("about") && { about }),
     ...(parts.has("map") && { map }),
     ...(broken.length > 0 && { blocks: broken }),
-    ...(parts.has("words") && { words }),
     ...lesson,
   };
 }
@@ -396,7 +416,7 @@ export function fixSections(draft: Draft, violations: readonly DigestViolation[]
 /**
  * The draft with its broken parts taken from the fix, and every other part as it was. A block is
  * found by its id and a lesson word by its text; one the fix does not answer stays. The main phrases
- * stay those of the draft.
+ * and the known words stay those of the draft, and «Слова» follows its lesson words.
  */
 export function withFixedParts<D extends Draft>(
   draft: D,
@@ -407,17 +427,21 @@ export function withFixedParts<D extends Draft>(
   const rewritten = new Map(
     parts.has("lessonWords") ? fix.lessonWords?.map((w) => [w.word, w]) : [],
   );
-  const lesson = draft.lessonWords && {
-    lessonWords: draft.lessonWords.map((w) => rewritten.get(w.word) ?? w),
-  };
-  if (whole) return { ...fix, keyPhrases: draft.keyPhrases, ...lesson };
+  const lessonWords = draft.lessonWords?.map((w) => rewritten.get(w.word) ?? w);
+  const lesson = lessonWords && { lessonWords, words: wordList(lessonWords) };
+  if (whole)
+    return {
+      ...fix,
+      keyPhrases: draft.keyPhrases,
+      ...(draft.knownWords && { knownWords: draft.knownWords }),
+      ...lesson,
+    };
   const fixed = new Map(fix.blocks.map((b) => [b.id, b]));
   return {
     ...draft,
     ...lesson,
     ...(parts.has("about") && fix.about !== "" && { about: fix.about }),
     ...(parts.has("map") && fix.map.length > 0 && { map: fix.map }),
-    ...(parts.has("words") && fix.words.length > 0 && { words: fix.words }),
     blocks: draft.blocks.map((b) => (parts.has(`blocks.${b.id}`) && fixed.get(b.id)) || b),
   };
 }

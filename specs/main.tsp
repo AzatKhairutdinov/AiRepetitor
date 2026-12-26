@@ -1223,15 +1223,27 @@ model LessonWordAnswer {
 
   /** The form of the word that stands in the example. */
   used?: TargetText;
+
+  /** The short note of the word in «Слова» of «Конспект», in Russian. */
+  note?: string;
+
+  /** The heading of the word in «Слова» of «Конспект». */
+  group?: DigestWordGroup;
 }
 
 /**
- * The answer of the lesson model that writes «Конспект»: the Digest, the words of the lesson for
- * «Словарь» and the language flag.
+ * The answer of the lesson model that writes «Конспект»: the Digest without «Слова», the words of
+ * the lesson and the language flag. Code builds «Слова» from the words that go into «Словарь»
+ * (ADR 0048).
  */
 model DigestAnswer {
-  ...Digest;
+  ...OmitProperties<Digest, "words">;
+
+  /** The new words of the lesson, the most important first. */
   lessonWords: LessonWordAnswer[];
+
+  /** The words of «Словарь» that the lesson uses. The model writes no entry for them. */
+  knownWords: TargetText[];
 
   /** The Source texts hold nothing in the studied language and nothing about it. */
   noLanguage: boolean;

@@ -87,7 +87,10 @@ const variants = (translation: string) =>
     .map((v) => v.trim())
     .filter(Boolean);
 
-/** The known translations and after them the new ones, joined by «; ». */
+/**
+ * The known translations and after them the new ones, joined by «; »: for the words of the old
+ * vocabulary of the Textbook, which may hold one word in two Topics.
+ */
 function joinTranslations(known: string, added: string): string {
   const have = new Set(variants(known).map(titleKey));
   return [known, ...variants(added).filter((v) => !have.has(titleKey(v)))].join("; ");
@@ -183,19 +186,69 @@ export async function getDictionary(
 
 // --- The words a lesson gives ---------------------------------------------------------------------
 
-/**
- * The keys under which the «Слова» list of a «Конспект» holds its words: as written, and without
- * the article before it.
- */
-export function listedKeys(digest: Digest, language: LanguageCode): Set<string> {
+/** The keys under which words may be held: as written, and without the article before each. */
+export function nameKeys(names: readonly string[], language: LanguageCode): Set<string> {
   const keys = new Set<string>();
-  for (const { word } of digest.words) {
-    const written = spaced(word.replace(/[*_]|\([^)]*\)/g, ""));
+  for (const name of names) {
+    const written = spaced(name.replace(/[*_]|\([^)]*\)/g, ""));
     const text = language === "sr" ? cyrillicToLatin(written) : written;
     keys.add(folded(text));
     for (const article of articlesOf(language)) keys.add(folded(bareWord(text, article)));
   }
   return keys;
+}
+
+/** The keys of the «Слова» list of a «Конспект». */
+export const listedKeys = (digest: Digest, language: LanguageCode) =>
+  nameKeys(
+    digest.words.map((w) => w.word),
+    language,
+  );
+
+/** Whether `keys` hold a stored word, as written or with its preposition. */
+export const holdsKey = (keys: ReadonlySet<string>, key: string, preposition?: string | null) =>
+  keys.has(key) || (!!preposition && keys.has(`${key} ${folded(preposition)}`));
+
+// --- The words of other lessons (ADR 0048) --------------------------------------------------------
+
+/** The reads of what a lesson finds in the Dictionary, for one D1 batch: its upload, then links. */
+export function linkStatements(d: DrizzleD1Database, materialId: string) {
+  const profileOf = d
+    .select({ id: material.profileId })
+    .from(material)
+    .where(eq(material.id, materialId));
+  return [
+    d.select({ uploadedAt: material.createdAt }).from(material).where(eq(material.id, materialId)),
+    d
+      .select({
+        wordId: dictionaryWordSource.wordId,
+        materialId: dictionaryWordSource.materialId,
+        uploadedAt: material.createdAt,
+      })
+      .from(dictionaryWordSource)
+      .innerJoin(material, eq(material.id, dictionaryWordSource.materialId))
+      .where(inArray(material.profileId, profileOf)),
+  ] as const;
+}
+
+/**
+ * The words of the Dictionary that a lesson has from other lessons, and the ids of those that a
+ * lesson uploaded before it gave. A lesson's own words are those it gave that no earlier lesson has;
+ * it knows all other words.
+ */
+export function knownWordsOf(
+  materialId: string,
+  words: DictionaryRows["words"],
+  [uploaded, links]: readonly [
+    readonly { uploadedAt: Date }[],
+    readonly { wordId: string; materialId: string; uploadedAt: Date }[],
+  ],
+) {
+  const at = uploaded[0]?.uploadedAt;
+  if (!at) throw new Error(`Material ${materialId} not found`);
+  const given = new Set(links.filter((l) => l.materialId === materialId).map((l) => l.wordId));
+  const earlier = new Set(links.filter((l) => l.uploadedAt < at).map((l) => l.wordId));
+  return { known: words.filter((w) => !given.has(w.id) || earlier.has(w.id)), earlier };
 }
 
 /** The Topic a new word goes into. */
@@ -253,9 +306,10 @@ export function topicIdsOf(
 
 /**
  * The statements that put words into the Dictionary, for one D1 batch with what brought them. A
- * known word gets what it lacks: a new translation, the article, the preposition, the example, the
- * form. It keeps its Topic; only a word in «Разобрать» can get a fixed one. A Topic is made when a
- * word needs it. A word of `replaced` (`redoWordStatements`) keeps none of its old fields.
+ * stored word gets what it lacks: the article, the preposition, the example, the form. It keeps its
+ * translation and its Topic; only a word in «Разобрать» can get a fixed one. With `join` it gets
+ * the new translations too. A Topic is made when a word needs it. A word of `replaced`
+ * (`redoWordStatements`) keeps none of its old fields.
  *
  * `listed` are the keys of the «Слова» list of the lesson's «Конспект» (`listedKeys`): a new word
  * that is not there is extra, and a word that is there is extra no longer (ADR 0033).
@@ -268,11 +322,17 @@ export function addWordStatements(
     profileId,
     listed,
     replaced,
-  }: { profileId: string; listed?: ReadonlySet<string>; replaced?: ReadonlySet<string> },
+    join,
+  }: {
+    profileId: string;
+    listed?: ReadonlySet<string>;
+    replaced?: ReadonlySet<string>;
+    join?: boolean;
+  },
 ) {
   const known = new Map(rows.words.map((w) => [folded(w.wordKey), w]));
   const isListed = (key: string, preposition?: string | null) =>
-    !listed || listed.has(key) || (!!preposition && listed.has(`${key} ${folded(preposition)}`));
+    !listed || holdsKey(listed, key, preposition);
 
   const statements: BatchItem<"sqlite">[] = [];
   const { ids: topicIds, idOf: topicId } = topicIdsOf(d, rows.topics, profileId, statements);
@@ -294,10 +354,13 @@ export function addWordStatements(
       item.topic.key !== UNSORTED_TOPIC.key;
     // The record whose fields the new ones are added to.
     const base = old && !replaced?.has(old.id) ? old : undefined;
+    const translation = item.translation.trim();
     const filled = {
-      translation: base
-        ? joinTranslations(base.translation, item.translation)
-        : item.translation.trim(),
+      translation: !base
+        ? translation
+        : join
+          ? joinTranslations(base.translation, translation)
+          : base.translation,
       article: base?.article ?? (item.article?.trim() || null),
       preposition: base?.preposition ?? (item.preposition?.trim() || null),
       example: base?.example ?? (item.example?.trim() || null),
@@ -346,7 +409,8 @@ export function addWordStatements(
  * the new words (ADR 0035). A word that only this lesson gave and gives again is `replaced`:
  * `addWordStatements` writes the new fields over its own, and `statements` drop the help written
  * from a field that changes. A word the new version lacks forgets this lesson if another one gave it
- * too. Else it goes, unless the Learner practised it, pressed «Уже знаю» or moved it by hand.
+ * too. Else it goes, unless the Learner practised it, pressed «Уже знаю» or moved it by hand. The
+ * words of other lessons that the new version uses (`used`) stay as they are.
  */
 export async function redoWordStatements(
   d: DrizzleD1Database,
@@ -354,8 +418,14 @@ export async function redoWordStatements(
   {
     materialId,
     words,
+    used,
     forgetHelp,
-  }: { materialId: string; words: readonly LessonWord[]; forgetHelp: ForgetHelp },
+  }: {
+    materialId: string;
+    words: readonly LessonWord[];
+    used: DictionaryRows["words"];
+    forgetHelp: ForgetHelp;
+  },
 ) {
   const fromLesson = d
     .select({ id: dictionaryWordSource.wordId })
@@ -384,7 +454,7 @@ export async function redoWordStatements(
   }
 
   // One parameter for all the keys: D1 allows about a hundred in a query.
-  const keys = JSON.stringify([...given.keys()]);
+  const keys = JSON.stringify([...given.keys(), ...used.map((w) => w.wordKey)]);
   const lacking = sql`${dictionaryWord.wordKey} not in (select value from json_each(${keys}))`;
   const other = alias(dictionaryWordSource, "other_source");
   statements.push(
@@ -666,6 +736,7 @@ async function moveTopic(env: Env, topicId: string): Promise<void> {
     d.delete(textbookTopic).where(eq(textbookTopic.id, topicId)),
     ...addWordStatements(d, { topics, words: known }, added, {
       profileId: topic.profileId,
+      join: true,
     }),
   ]);
 }

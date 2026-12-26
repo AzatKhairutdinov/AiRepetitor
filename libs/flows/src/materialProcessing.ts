@@ -1,10 +1,10 @@
 import { assign, enqueueActions, setup } from "xstate";
-import type { LessonWordAnswer } from "../../contract/src/server/api.schemas.ts";
+import type { DigestWordGroup, LessonWordAnswer } from "../../contract/src/server/api.schemas.ts";
 import { type StateMeta, WAITS_FOR_LEARNER } from "./meta.ts";
 import { type PersistedFlow, snapshotAt } from "./runtime.ts";
 
 /** Bump when states or context change shape; stored next to each snapshot in D1. */
-export const MATERIAL_PROCESSING_VERSION = 17;
+export const MATERIAL_PROCESSING_VERSION = 18;
 
 export interface MaterialProcessingInput {
   sourceIds: string[];
@@ -33,6 +33,9 @@ export interface LessonWord {
   example?: string;
   /** The «я» form of a verb. An empty text: there is none to show. Absent: not checked yet. */
   form?: string;
+  /** The short note and the heading of the word in «Слова» of «Конспект». */
+  note?: string;
+  group?: DigestWordGroup;
 }
 
 /** Why a Material ended in «ошибка». */
@@ -61,6 +64,8 @@ export interface MaterialProcessingContext {
   textbook: "done" | null;
   /** The lesson words as the writer of «Конспект» answered them; null when there are none yet. */
   answeredWords: LessonWordAnswer[] | null;
+  /** The known words that the writer named; none after a restart. */
+  namedWords: string[];
   /** The words of the lesson for «Словарь»; null until the word step gives them. */
   words: LessonWord[] | null;
   /** The word step failed: the words of the «Конспект» go in without it, and it waits. */
@@ -91,9 +96,9 @@ export type MaterialProcessingEvent =
   | { type: "ANALYZE_ANYWAY" }
   /**
    * The Digest is saved; `retelling`: it only retells the files, with nothing to learn. `words` are
-   * the lesson words of the same answer.
+   * the lesson words of the same answer, `named` the known words it names.
    */
-  | { type: "DIGEST_DONE"; retelling?: boolean; words?: LessonWordAnswer[] }
+  | { type: "DIGEST_DONE"; retelling?: boolean; words?: LessonWordAnswer[]; named?: string[] }
   /** The writer and code found nothing about the language: no Digest was saved. */
   | { type: "NO_LANGUAGE" }
   /** The word step gave the words of the lesson. */
@@ -167,7 +172,9 @@ export const materialProcessing = setup({
     pauseBeforeRetry: () => {},
     textbookDone: assign({ textbook: "done" as const }),
     keepAnsweredWords: assign(({ event }) =>
-      event.type === "DIGEST_DONE" ? { answeredWords: event.words ?? null } : {},
+      event.type === "DIGEST_DONE"
+        ? { answeredWords: event.words ?? null, namedWords: event.named ?? [] }
+        : {},
     ),
     keepWords: assign(({ event }) => (event.type === "WORDS_DONE" ? { words: event.words } : {})),
     giveUpWords: assign({ words: null, wordsFailed: true }),
@@ -244,6 +251,7 @@ export const materialProcessing = setup({
     failedAt: null,
     textbook: null,
     answeredWords: null,
+    namedWords: [],
     words: null,
     wordsFailed: false,
     autoRetries: 0,
@@ -678,6 +686,7 @@ export function rebuildProcessing(
     failedAt: null,
     textbook: null,
     answeredWords: null,
+    namedWords: [],
     words: null,
     wordsFailed: false,
     autoRetries: 0,

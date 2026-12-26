@@ -334,8 +334,8 @@ export async function trimEditStep(
 /**
  * Applies the edit to save. The event names the Entries it touched and what was skipped, for the
  * Chat. `flowKey` names this run of the flow. `words` are those of the word step; null when it
- * failed, and then the words of the «Конспект» go into «Словарь». `forgetHelp` is for the words a
- * redo replaces.
+ * failed, and then the words of the «Конспект» go into «Словарь». `named` are the known words the
+ * writer named. `forgetHelp` is for the words a redo replaces.
  */
 export async function applyEditStep(
   env: Env,
@@ -344,6 +344,7 @@ export async function applyEditStep(
   skipped: string[],
   flowKey: string,
   words: readonly LessonWord[] | null,
+  named: readonly string[],
   forgetHelp: ForgetHelp,
 ): Promise<TextbookEditEvent> {
   const input = await loadEditInput(env, materialId);
@@ -359,6 +360,7 @@ export async function applyEditStep(
   const touched = await applyEdit(env, input.view, edit, {
     ...input,
     words: words ?? digestWords(input.digest, input.languageCode),
+    named,
     applyKey: flowKey,
     alongside,
     redo: input.redoDigest ? { forgetHelp } : undefined,

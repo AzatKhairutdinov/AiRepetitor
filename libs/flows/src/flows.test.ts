@@ -46,6 +46,7 @@ const draft = {
   blocks: [],
   words: [],
   lessonWords: [],
+  knownWords: [],
 };
 const emptyEdit = {
   createTopics: [],

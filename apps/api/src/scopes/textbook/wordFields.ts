@@ -357,5 +357,7 @@ export function cleanLessonWord(
     ...(preposition ? { preposition } : {}),
     ...(example && !isHeardOnly(example) && showsWord(item, example, language) ? { example } : {}),
     ...(form === undefined ? {} : { form }),
+    ...(optional(item.note) ? { note: optional(item.note) } : {}),
+    ...(item.group ? { group: item.group } : {}),
   };
 }

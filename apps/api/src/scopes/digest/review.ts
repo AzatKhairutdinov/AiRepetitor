@@ -46,7 +46,10 @@ export function readReview(
  * so it stands only when no word and no example sentence of the Digest is in a Source text: then
  * the Tutor made them up.
  */
-export function acceptsNoLanguage(draft: Digest, sources: readonly string[]): boolean {
+export function acceptsNoLanguage(
+  draft: Pick<Digest, "words" | "blocks">,
+  sources: readonly string[],
+): boolean {
   return !anyPhraseFound(sources, [
     ...draft.words.map((w) => w.word),
     ...draft.blocks.flatMap((b) => b.examples.map((e) => e.target)),

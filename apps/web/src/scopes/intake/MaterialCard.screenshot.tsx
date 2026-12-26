@@ -265,6 +265,27 @@ it.each([1280, 360])(
   },
 );
 
+it("reads the lesson again when its words are saved, so «Слова» shows the final list", async () => {
+  card({ ...MATERIAL, textbookStatus: "pending" });
+  const saved = { ...DIGEST, words: [{ word: "swim", translation: "плавать" }] };
+  vi.stubGlobal("fetch", (url: RequestInfo | URL) => {
+    const address = String(url);
+    if (!address.includes(`/materials/${MATERIAL_ID}`))
+      return new Promise<Response>(() => undefined);
+    const body = address.includes("/messages")
+      ? MESSAGES
+      : address.includes("/digest")
+        ? saved
+        : { ...MATERIAL, textbookStatus: "done" };
+    return Promise.resolve(Response.json(body));
+  });
+  await expect.element(page.getByText("ходить пешком")).toBeVisible();
+
+  // The next read of the Material, after 5 s, finds the edit done.
+  await expect.element(page.getByText("плавать"), { timeout: 10_000 }).toBeVisible();
+  await expect.element(page.getByText("ходить пешком")).not.toBeInTheDocument();
+});
+
 it("moves to the start when the Learner chooses the lesson that is open", async () => {
   await page.viewport(1280, 500);
   twoLessons();
