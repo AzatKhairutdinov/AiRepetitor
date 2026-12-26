@@ -16,6 +16,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
+import { Mark } from "@/shared/study/parts.tsx";
 import type {
   DictionaryWordForms,
   VerbShownForm,
@@ -99,7 +100,7 @@ function Form({ of }: { of: VerbShownForm }) {
 /**
  * The switch «Пройденные» / «Все времена», the cards of the tenses, and at the bottom the sources of
  * the forms. «Пройденные» has the tenses that «Учебник» teaches; «Все времена» has every tense, in
- * its group.
+ * its group. A card of a passed tense can have an example under its forms.
  */
 function Forms({ forms }: { forms: DictionaryWordForms }) {
   const every = forms.groups.flatMap((group) => group.tenses);
@@ -198,6 +199,14 @@ function TenseCard({ tense, heading }: { tense: VerbTense; heading: "h3" | "h4" 
           ))}
         </TableBody>
       </Table>
+      {tense.example && (
+        <Text variant="small" className="wrap-break-word">
+          {tense.example.before}
+          <Mark>{tense.example.form}</Mark>
+          {tense.example.after}
+          <span className="block text-muted-foreground">{tense.example.translation}</span>
+        </Text>
+      )}
     </Card>
   );
 }

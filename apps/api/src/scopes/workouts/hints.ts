@@ -4,6 +4,7 @@
 // the whole answer: for a word to build, to write, to say or to put into a gap it names a word with
 // the same root, never the word or one almost like it. With no such word these tasks have no hint.
 import type { AnswerRequest, Note } from "../../../../../libs/contract/src/server/api.schemas.ts";
+import { wholeWord } from "../../shared/wholeWord.ts";
 import { partOf } from "./parts.ts";
 import {
   type BuiltTask,
@@ -14,7 +15,6 @@ import {
   type WordHelp,
   plain,
   tokens,
-  wholeWord,
 } from "./tasks.ts";
 
 const grammar = ({ article, preposition }: Word): Note[] => [

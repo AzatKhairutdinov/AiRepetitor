@@ -492,6 +492,17 @@ export type VerbPersonForm = VerbShownForm & {
 };
 
 /**
+ * A checked sentence with a form of a tense, cut around the form so that the window marks it.
+ */
+export interface VerbExample {
+  before: TargetText;
+  form: TargetText;
+  after: TargetText;
+  /** The sentence in Russian. */
+  translation: string;
+}
+
+/**
  * One card of the window: a tense and its forms.
  */
 export interface VerbTense {
@@ -501,6 +512,8 @@ export interface VerbTense {
   /** True when a rule of the Profile's «Учебник» teaches the tense: «Пройденные» shows it. */
   passed?: boolean;
   forms: VerbPersonForm[];
+  /** Only on a passed tense that has a checked example. */
+  example?: VerbExample;
 }
 
 export interface VerbTenseGroup {
@@ -959,6 +972,8 @@ export const ModelStep = {
   partsOfSpeech: 'partsOfSpeech',
   verbMeaning: 'verbMeaning',
   ruleTenses: 'ruleTenses',
+  writeVerbExamples: 'writeVerbExamples',
+  reviewVerbExamples: 'reviewVerbExamples',
   writeRuleTasks: 'writeRuleTasks',
   reviewRuleTasks: 'reviewRuleTasks',
   writeSentences: 'writeSentences',

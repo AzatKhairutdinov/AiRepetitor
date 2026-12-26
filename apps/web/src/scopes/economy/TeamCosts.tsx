@@ -38,6 +38,8 @@ const STEPS: Record<ModelStep, string> = {
   partsOfSpeech: "части речи слов",
   verbMeaning: "выбор форм глагола по значению",
   ruleTenses: "времена правил Учебника",
+  writeVerbExamples: "примеры спряжения",
+  reviewVerbExamples: "проверка примеров спряжения",
   writeRuleTasks: "задания по правилам",
   reviewRuleTasks: "проверка заданий по правилам",
   writeSentences: "новые предложения для слов",

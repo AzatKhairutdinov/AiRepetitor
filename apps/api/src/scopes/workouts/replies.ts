@@ -13,6 +13,7 @@ import type {
 import { dictionaryWord, wordTask } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { plainRussianViolations, structured } from "../../shared/structured.ts";
+import { wholeWord } from "../../shared/wholeWord.ts";
 import { askStructured } from "../digest/index.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
 import { currentEdition, loadPlaybook } from "../playbook/index.ts";
@@ -20,7 +21,7 @@ import { languageName } from "../profiles/index.ts";
 import type { TextbookRule } from "../textbook/index.ts";
 import { instructions, review, rulesBlock, sha256Hex } from "./rules.ts";
 import { wordBlock, wordHash } from "./sentences.ts";
-import { type BuiltTask, type Word, tokens, wholeWord } from "./tasks.ts";
+import { type BuiltTask, type Word, tokens } from "./tasks.ts";
 
 /** The most tokens one answer of each call gets; the limit of the session can give it fewer. */
 const WRITER_MAX_TOKENS = 4_000;

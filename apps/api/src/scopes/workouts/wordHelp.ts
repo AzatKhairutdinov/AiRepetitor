@@ -17,6 +17,7 @@ import type {
 import { dictionaryWord, dictionaryWordSource, profile, wordTask } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { plainRussianViolations, structured, words } from "../../shared/structured.ts";
+import { wholeWord } from "../../shared/wholeWord.ts";
 import { askStructured } from "../digest/index.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
 import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
@@ -34,7 +35,6 @@ import {
   plain,
   tokens,
   variants,
-  wholeWord,
 } from "./tasks.ts";
 
 /** What `word_task.kind` says about a description, a question and a link. */

@@ -168,9 +168,10 @@ export type StandardsPrompt =
         | "textbook.md"
         | "digest-fix.md"
         | "textbook-fix.md"
-        | "exercises.md";
+        | "exercises.md"
+        | "verb-examples.md";
     }
-  | { agent: "methodologist"; prompt: "exercises.md" };
+  | { agent: "methodologist"; prompt: "exercises.md" | "verb-examples.md" };
 
 export type StandardsCall = StandardsPrompt & {
   /** The Profile's language by its Russian name; a language without a pack adds nothing. */
