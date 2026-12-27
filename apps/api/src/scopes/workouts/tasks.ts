@@ -198,9 +198,19 @@ export function plain(text: string, language: string): string {
 export const headword = (word: string, article: string | null) =>
   !article ? word : /['’]$/.test(article) ? `${article}${word}` : `${article} ${word}`;
 
-/** The translations of a word, as they are compared. */
+/**
+ * The label of a local variant in a translation, «стоять (в Испании)», as content/tutor/variants.md
+ * writes it: a place with a capital letter after «в», «во» or «на».
+ */
+const PLACE_LABEL = /\((?:в|во|на)\s[^()]*\p{Lu}[^()]*\)/gu;
+
+/**
+ * The translations of a word, as they are compared: without the place labels, so a local word and
+ * the common word share their translation.
+ */
 export const variants = (translation: string) =>
   translation
+    .replace(PLACE_LABEL, "")
     .split(/[;,]/)
     .map((v) => v.trim().toLowerCase().replaceAll("ё", "е"))
     .filter(Boolean);

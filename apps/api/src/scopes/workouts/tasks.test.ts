@@ -10,7 +10,9 @@ import {
   inTurn,
   otherTasks,
   plain,
+  synonyms,
   unusedWords,
+  variants,
   wording,
 } from "./tasks.ts";
 
@@ -411,6 +413,42 @@ describe("tasks of a session", () => {
         expect(task.translation.split("; ").filter((v) => own.includes(v))).toEqual([]);
       }
     }
+  });
+});
+
+describe("a local word and the common word", () => {
+  const SPAIN = "машина (в Испании)";
+  const AMERICA = "машина (в Латинской Америке)";
+  const words = [...WORDS, word("6", "el", "coche", SPAIN), word("7", "el", "carro", AMERICA)];
+
+  it("are never the wrong answer of each other", () => {
+    for (const { task, wordIds } of session(words, 100)) {
+      if (task.kind === "choice" || task.kind === "pairs") {
+        const shown = task.kind === "choice" ? task.options : task.translations;
+        expect(shown.filter((t) => t === SPAIN || t === AMERICA).length).toBeLessThan(2);
+      }
+      if (task.kind === "trueFalse" && wordIds[0] === "6")
+        expect(task.translation).not.toBe(AMERICA);
+      if (task.kind === "trueFalse" && wordIds[0] === "7") expect(task.translation).not.toBe(SPAIN);
+    }
+  });
+
+  it("are both right for their shared translation", () => {
+    const tasks = session(words, 7, { step: "writeFromMemory" });
+    for (const id of ["6", "7"])
+      expect(tasks.find((t) => t.wordIds[0] === id)!.accept!.sort()).toEqual([
+        "el carro",
+        "el coche",
+      ]);
+    expect(synonyms(words[5]!, words)).toEqual(["el carro"]);
+  });
+
+  it("are compared without the place label only", () => {
+    expect(variants("стоять (в Испании); стоя (во Франции, в Канаде)")).toEqual(["стоять", "стоя"]);
+    expect(variants("банк (учреждение), сидеть (в кресле)")).toEqual([
+      "банк (учреждение)",
+      "сидеть (в кресле)",
+    ]);
   });
 });
 

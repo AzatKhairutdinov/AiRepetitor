@@ -970,6 +970,7 @@ describe("Проверка файлов", () => {
       expect(requestOf("digest")).toContain("### lesson.txt");
       expect(requestOf("digest")).not.toContain("bill.txt");
       expect(systemOf("digest")).not.toContain("# Только из материала");
+      expect(systemOf("digest")).toContain("## Местные варианты языка");
       expect(await skippedLines(learner, materialId)).toEqual([
         `Пропущен файл bill.txt: ${reason}`,
       ]);
@@ -1979,6 +1980,7 @@ describe("Обработка", () => {
     const request = models.requests.find((r) => r.role === "digestFix")!;
     const sent = request.user.split("Части Конспекта с ошибками:\n\n")[1]!;
     expect(JSON.parse(sent)).toEqual({ about });
+    expect(request.system).toContain("## Местные варианты языка");
     // The fix call is the writing call with one more message and, before it, the narrow shape.
     const written = models.requests.find((r) => r.role === "digest")!.body;
     const message = { role: "user", content: expect.stringContaining(about) };
@@ -3949,6 +3951,7 @@ describe("Учебник", () => {
     // The fallback line names the Entries; the fake model echoes only the event.
     const chatRequest = models.requests.filter((r) => r.role === "chat").at(-1)!;
     expect(chatRequest.user).toContain("«Окончания»");
+    expect(chatRequest.system).toContain("## Местные варианты языка");
 
     const textbook = await textbookOf(learner, profileId);
     expect(textbook.sections).toHaveLength(1);
@@ -4278,6 +4281,7 @@ describe("Учебник", () => {
     const sent = request.user.split("Операции с ошибками:\n\n")[1]!;
     expect(sent).toContain("Предлоги");
     expect(sent).not.toContain("Через таблицу");
+    expect(request.system).toContain("## Местные варианты языка");
     expect(models.calls.filter((r) => r === "textbookFix")).toHaveLength(2);
     expect((await materialOf(learner, materialId)).textbookStatus).toBe("done");
     expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
@@ -6868,6 +6872,8 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
 
         const [tutor, methodologist] = models.requests;
         expect(tutor!.system).toContain("Ученик изучает язык: Испанский.");
+        for (const r of [tutor!, methodologist!])
+          expect(r.system).toContain("## Местные варианты языка");
         expect(tutor!.user).toContain(
           "## Карточка 1\nГлагол: conducir — водить\nВремя: Presente\nФормы: yo: conduzco, tú: ",
         );

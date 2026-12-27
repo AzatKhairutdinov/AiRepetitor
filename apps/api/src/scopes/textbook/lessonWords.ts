@@ -30,6 +30,7 @@ import {
   wordList,
   wordRules,
 } from "../digest/index.ts";
+import { embeddedPlaybook, withVariants } from "../playbook/index.ts";
 import {
   type DictionaryRows,
   addWordStatements,
@@ -67,7 +68,7 @@ export const wordsPrompt = (
   digest: Digest,
   sources: Parameters<typeof sourcesBlock>[0],
 ) => ({
-  system: wordRules(language),
+  system: wordRules(language, withVariants(embeddedPlaybook(), "content/tutor/words.md")),
   user: [
     `# Конспект материала\n\n${digestText(digest)}`,
     sourcesBlock(sources),

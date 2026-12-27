@@ -26,6 +26,7 @@ describe("the instructions of the word step", () => {
       { fileName: "urok.pdf", text: "Pido pan." },
     ]);
     expect(system).toContain("estar, haber, tener");
+    expect(system).toContain("## Местные варианты языка");
     expect(system).not.toContain("{{");
     expect(user).toContain("# Конспект материала");
     expect(user).toContain("Pido pan.");

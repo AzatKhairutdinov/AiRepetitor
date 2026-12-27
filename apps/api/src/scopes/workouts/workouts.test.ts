@@ -1160,6 +1160,7 @@ describe("«Потренировать правило»", () => {
     const bothSteps = ["tutor", "methodologist", "tutor", "methodologist"];
     expect(models.calls.map((c) => c.role)).toEqual(bothSteps);
     expect(models.calls[0]!.system).toContain("# Репетитор: задания по правилам");
+    for (const c of models.calls) expect(c.system).toContain("## Местные варианты языка");
     expect((await tasksOf(learner.ids)).map((t) => t.kind).sort()).toEqual([
       "error",
       "error",
@@ -2358,6 +2359,7 @@ describe("«Ответьте собеседнику»", () => {
     const [judge] = judgeCalls();
     // Spelling and grammar do not fail a reply: the judge looks at the meaning only.
     expect(judge!.system).toContain("Оценивайте только смысл.");
+    expect(judge!.system).toContain("## Местные варианты языка");
     for (const part of [task.question, "Está en la cama.", "Sí, claro."])
       expect(judge!.user).toContain(part);
     expect((await callsOf(s.id)).map((c) => c.step)).toContain("judgeReply");
@@ -2890,6 +2892,7 @@ describe("«Переведите вслух»", () => {
     });
     const [asked] = judgeCalls();
     expect(asked!.system).toContain("# Репетитор: перевод вслух");
+    expect(asked!.system).toContain("## Местные варианты языка");
     for (const part of [task.text, headwordOf(task.text), '"no sé"'])
       expect(asked!.user).toContain(part);
     expect((await callsOf(s.id)).map((c) => c.step)).toContain("judgeTranslation");
@@ -3566,6 +3569,7 @@ describe("«Домашка»", () => {
     expect(request!.user).toContain("la manta — одеяло; плед");
     // No example of «Конспект» leaves the app.
     expect(request!.user).not.toContain("secreto");
+    expect(request!.system).toContain("## Местные варианты языка");
 
     expect((await made.open()).status).toBe("ready");
     expect(models.calls).toHaveLength(1);
@@ -3646,6 +3650,7 @@ describe("«Домашка»", () => {
     await made.save({ choices: [1, 1, 1, 0], questions: ["Hay mucho luz", ""] });
     models.checked = () => ({ answers: [{ right: true, corrected: "Hay mucha luz" }] });
     const { read } = await made.checked("read");
+    expect(models.calls.at(-1)!.system).toContain("## Местные варианты языка");
     expect(read!.choices.map((c) => [c.chosen, c.answer])).toEqual([
       [1, 1],
       [1, 1],
