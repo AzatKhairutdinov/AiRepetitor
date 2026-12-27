@@ -103,7 +103,7 @@ export function StartView({
       {ready ? (
         <ul className="m-0 grid list-none gap-6 p-0 lg:grid-cols-3">
           {plans.map(({ minutes, words, minRules, maxRules }) => (
-            <li key={minutes} className="row-span-4 grid min-w-0 grid-rows-subgrid">
+            <li key={minutes} className="grid min-w-0">
               <Button
                 type="button"
                 variant="outline"
@@ -120,7 +120,8 @@ export function StartView({
                 <Text as="span" variant="heading">
                   {CARDS[minutes]?.title}
                 </Text>
-                <Text as="span" className="text-muted-foreground">
+                {/* Room for two lines, so the numbers of the two times stay level. */}
+                <Text as="span" className="text-muted-foreground lg:min-h-12">
                   {CARDS[minutes]?.about}
                 </Text>
                 <span className="flex w-full flex-col">
@@ -134,7 +135,7 @@ export function StartView({
               </Button>
             </li>
           ))}
-          <li className="row-span-4 min-w-0">{homework}</li>
+          <li className="grid min-w-0">{homework}</li>
         </ul>
       ) : (
         <>

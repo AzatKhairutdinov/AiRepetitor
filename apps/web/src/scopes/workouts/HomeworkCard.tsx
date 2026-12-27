@@ -32,7 +32,7 @@ export function HomeworkCard({
   const { data: res, isError, refetch } = useTrainerListHomework(profileId);
   const lessons = res?.status === 200 ? res.data.items : undefined;
   return (
-    <Card className="h-full min-w-0 gap-3 px-6 pt-8 pb-6 shadow-glass md:px-8">
+    <Card className="min-w-0 gap-3 px-6 pt-8 pb-6 shadow-glass md:px-8">
       <Text as="h2" variant="hero" className="text-primary">
         Домашка
       </Text>

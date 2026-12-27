@@ -1222,11 +1222,29 @@ describe("the layout of the start screen", () => {
     open();
     await expect.element(button(/^30 минут/)).toBeVisible();
     const tops = page
-      .getByText("Разных слов")
+      .getByText(/^Разных слов/)
       .elements()
       .map((element) => element.getBoundingClientRect().top);
     expect(tops).toHaveLength(2);
     expect(new Set(tops).size).toBe(1);
+  });
+
+  it.each([
+    ["on a computer", 1280],
+    ["on a phone", 360],
+  ])("has no card over another %s, with three lessons in «Домашка»", async (_, width) => {
+    await page.viewport(width, 800);
+    open();
+    await expect.element(button("Посмотреть: Поездка")).toBeVisible();
+    const boxes = [
+      ...[/^10 минут/, /^30 минут/].map((name) => button(name).element()),
+      ...document.querySelectorAll('main [data-slot="card"]'),
+    ].map((element) => element.getBoundingClientRect());
+    // The two times, «Домашка» and the three notes.
+    expect(boxes).toHaveLength(6);
+    const overlap = (a: DOMRect, b: DOMRect) =>
+      a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    expect(boxes.filter((a, i) => boxes.slice(i + 1).some((b) => overlap(a, b)))).toEqual([]);
   });
 
   it("puts each number of the words under the start of its part of the bar", async () => {
