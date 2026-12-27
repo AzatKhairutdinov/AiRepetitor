@@ -1,5 +1,5 @@
-// The start screen of «Тренажёр»: the question, the three times with their steps, three notes and how
-// well the words stuck.
+// The start screen of «Тренажёр»: the question, the two times with how much each holds, «Домашка»,
+// three notes and how well the words stuck.
 import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { Glass } from "@/components/kit/glass.tsx";
 import { PageHeader } from "@/components/kit/page-header.tsx";
@@ -12,25 +12,13 @@ import type {
   TrainerStart,
   WordLevels,
   WorkoutMinutes,
-  WorkoutStepName,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Failure, type Problem } from "./Failure.tsx";
 
-const CARDS: Record<WorkoutMinutes, { title: string; about: string }> = {
+/** The times a session can start with; one of 60 minutes is only finished. */
+const CARDS: Partial<Record<WorkoutMinutes, { title: string; about: string }>> = {
   10: { title: "Коротко, но до конца", about: "Слова и несколько правил." },
-  30: { title: "Обычное занятие", about: "Новые слова, старые слова и несколько правил." },
-  60: {
-    title: "Как урок",
-    about: "Всё из последнего урока и трудное из прошлых, с перерывом посередине.",
-  },
-};
-
-const STEP_NAMES: Record<WorkoutStepName, string> = {
-  recallWords: "Вспомнить слова",
-  buildPhrase: "Собрать фразу",
-  writeFromMemory: "Написать по памяти",
-  practiceRule: "Потренировать правило",
-  showResult: "Посмотреть итог",
+  30: { title: "Обычное занятие", about: "Новые слова, старые слова и правила." },
 };
 
 const NOTES = [
@@ -93,9 +81,12 @@ export function StartView({
   levels,
   allKnown,
   problem,
+  homework,
   onPick,
   onUpload,
 }: TrainerStart & {
+  /** The «Домашка» card. It stands also when the sessions have nothing to ask. */
+  homework: React.ReactNode;
   /** Why the chosen session did not start. */
   problem?: Problem;
   onPick: (minutes: WorkoutMinutes) => void;
@@ -105,18 +96,14 @@ export function StartView({
     <main aria-label="Тренажёр" className="flex w-full min-w-0 flex-col gap-6 pt-5">
       <PageHeader
         size="large"
-        title="Сколько у вас есть времени?"
-        description={
-          ready
-            ? "Выберите, и занятие начнётся. Шаги всегда одни и те же, меняется только время."
-            : undefined
-        }
+        title="Что делаем сегодня?"
+        description="Короткая тренировка или домашка по уроку."
       />
       {problem && <Failure {...problem} />}
       {ready ? (
         <ul className="m-0 grid list-none gap-6 p-0 lg:grid-cols-3">
-          {plans.map(({ minutes, steps }) => (
-            <li key={minutes} className="row-span-4 grid min-w-0 grid-rows-subgrid">
+          {plans.map(({ minutes, words, minRules, maxRules }) => (
+            <li key={minutes} className="grid min-w-0">
               <Button
                 type="button"
                 variant="outline"
@@ -131,41 +118,41 @@ export function StartView({
                   </Text>
                 </Text>
                 <Text as="span" variant="heading">
-                  {CARDS[minutes].title}
+                  {CARDS[minutes]?.title}
                 </Text>
-                <Text as="span" className="text-muted-foreground">
-                  {CARDS[minutes].about}
+                {/* Room for two lines, so the numbers of the two times stay level. */}
+                <Text as="span" className="text-muted-foreground lg:min-h-12">
+                  {CARDS[minutes]?.about}
                 </Text>
                 <span className="flex w-full flex-col">
-                  {steps.map((s) => (
-                    <span
-                      key={s.step}
-                      className="flex justify-between gap-3 border-t border-border py-2"
-                    >
-                      <Text as="span" className="min-w-0">
-                        {STEP_NAMES[s.step]}
-                      </Text>
-                      <Text as="span" className="shrink-0 font-bold">
-                        {s.minutes} мин
-                      </Text>
-                    </span>
-                  ))}
+                  <Text as="span" className="border-t border-border py-2">
+                    Разных слов — <b>около {words}</b>
+                  </Text>
+                  <Text as="span" className="border-t border-border py-2">
+                    Правил — <b>{`${minRules}–${maxRules}`}</b>
+                  </Text>
                 </span>
               </Button>
             </li>
           ))}
+          <li className="grid min-w-0">{homework}</li>
         </ul>
-      ) : allKnown ? (
-        <EmptyState title="Все слова отмечены «Знаю». Чтобы тренировать слово, верните его в «Словаре»." />
       ) : (
-        <EmptyState
-          title="Загрузите урок, и здесь появятся задания."
-          action={
-            <Button type="button" onClick={onUpload}>
-              Загрузить материал
-            </Button>
-          }
-        />
+        <>
+          {allKnown ? (
+            <EmptyState title="Все слова отмечены «Знаю». Чтобы тренировать слово, верните его в «Словаре»." />
+          ) : (
+            <EmptyState
+              title="Загрузите урок, и здесь появятся задания."
+              action={
+                <Button type="button" onClick={onUpload}>
+                  Загрузить материал
+                </Button>
+              }
+            />
+          )}
+          {homework}
+        </>
       )}
       <div className="grid gap-6 lg:grid-cols-3">
         {NOTES.map((note) => (

@@ -61,9 +61,9 @@ const buttonVariants = cva(
         // One letter of a word that the Learner builds.
         letter:
           "h-auto min-h-12 min-w-11 rounded-xl px-2 py-2 text-xl font-bold [font-family:inherit]",
-        // A large choice with a number, a title, a text and a list, e.g. a time of «Тренажёр». In a grid
-        // with `row-span-4 grid-rows-subgrid` around it, the four stand level with those of its neighbours.
-        card: "row-span-4 grid h-full w-full min-w-0 shrink grid-cols-1 grid-rows-subgrid items-start justify-stretch gap-3 rounded-panel px-6 pt-8 pb-6 text-left whitespace-normal wrap-break-word [font:inherit] md:px-8",
+        // A large choice with a number, a title, a text and a list, e.g. a time of «Тренажёр». They stay
+        // together at the top, also when a neighbour in the row is taller.
+        card: "grid h-full w-full min-w-0 shrink grid-cols-1 content-start items-start justify-stretch gap-3 rounded-panel px-6 pt-8 pb-6 text-left whitespace-normal wrap-break-word [font:inherit] md:px-8",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

@@ -75,7 +75,7 @@ model {
 
   openai = externalModule 'OpenAI' {
     #vendor
-    description 'Сервис моделей OpenAI. Читает тексты исходников: проверяет файлы и пишет Конспект. Дополняет Учебник по Конспекту.'
+    description 'Сервис моделей OpenAI. Читает тексты исходников: проверяет файлы и пишет Конспект. Дополняет Учебник по Конспекту. Пишет домашку по уроку.'
     link ../apps/api/src/shared/models/roles.ts 'Модель урока'
     link ../docs/adr/0042-the-lesson-moves-to-gpt-6-sol.md 'ADR 0042: модель урока'
     link ../docs/adr/0044-gpt-6-sol-writes-the-digest-and-the-words.md 'ADR 0044: Конспект и слова урока'
@@ -83,11 +83,12 @@ model {
 
     lessonModel = externalModule 'GPT-6.2 Sol' {
       #vendor
-      description 'Модель урока. Одним запросом проверяет, есть ли в каждом файле изучаемый язык. Другим пишет Конспект и слова урока. Третьим пишет правку Учебника.'
+      description 'Модель урока. Одним запросом проверяет, есть ли в каждом файле изучаемый язык. Другим пишет Конспект и слова урока. Третьим пишет правку Учебника. Пишет домашку по правилам и словам урока.'
       link ../apps/api/src/shared/models/roles.ts 'Модель урока'
       link ../apps/api/src/scopes/digest/relevance.ts 'Проверка файлов'
       link ../apps/api/src/scopes/digest/tutor.ts 'Конспект и слова урока'
       link ../apps/api/src/scopes/textbook/edit.ts 'Правка Учебника'
+      link ../apps/api/src/scopes/workouts/homeworkWrite.ts 'Домашка'
     }
   }
 

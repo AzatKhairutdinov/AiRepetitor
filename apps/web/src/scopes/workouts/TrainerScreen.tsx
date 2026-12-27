@@ -1,4 +1,4 @@
-// «Тренажёр» of one Profile: the start screen, then the session.
+// «Тренажёр» of one Profile: the start screen, then the session or «Домашка».
 import {
   useTrainerGetStart,
   useTrainerNextTask,
@@ -18,6 +18,8 @@ import type {
   WorkoutTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { FAILED, Failure, NO_LINK, type Problem } from "./Failure.tsx";
+import { HomeworkCard } from "./HomeworkCard.tsx";
+import { HomeworkScreen } from "./HomeworkScreen.tsx";
 import { SEND_AGAIN, SessionScreen } from "./SessionScreen.tsx";
 import { StartView } from "./StartView.tsx";
 
@@ -34,9 +36,12 @@ function Trainer({ profile, openUpload }: { profile: Profile; openUpload: () => 
   const [session, setSession] = useState<{ workout: Workout; first: WorkoutTask }>();
   const [problem, setProblem] = useState<Problem>();
   const [starting, setStarting] = useState(false);
+  // The lesson whose «Домашка» is open.
+  const [homework, setHomework] = useState<{ materialId: string; made: boolean }>();
 
   const leave = () => {
     setSession(undefined);
+    setHomework(undefined);
     void refetch();
   };
 
@@ -94,6 +99,18 @@ function Trainer({ profile, openUpload }: { profile: Profile; openUpload: () => 
         onLeave={leave}
       />
     );
+  if (homework)
+    return (
+      <HomeworkScreen
+        key={homework.materialId}
+        profileId={profile.id}
+        language={profile.language}
+        languageName={profile.name}
+        {...homework}
+        // Its failed gaps changed what a session has to ask.
+        onLeave={leave}
+      />
+    );
   if ((isError && !res) || (res && res.status !== 200))
     return (
       <main className="w-full min-w-0">
@@ -114,6 +131,12 @@ function Trainer({ profile, openUpload }: { profile: Profile; openUpload: () => 
     <StartView
       {...res.data}
       problem={problem}
+      homework={
+        <HomeworkCard
+          profileId={profile.id}
+          onOpen={({ materialId, state }) => setHomework({ materialId, made: state !== "new" })}
+        />
+      }
       onPick={(minutes) => void begin(minutes)}
       onUpload={openUpload}
     />

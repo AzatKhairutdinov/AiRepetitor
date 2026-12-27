@@ -34,7 +34,7 @@ export const SOURCE_STATUS: Record<SourceStatus, string> = {
   failed: "ошибка",
 };
 
-export const materialTitle = (m: MaterialSummary) =>
+export const materialTitle = (m: Pick<MaterialSummary, "title" | "createdAt">) =>
   m.title ??
   `Материал от ${new Date(m.createdAt).toLocaleString("ru-RU", { dateStyle: "medium", timeStyle: "short" })}`;
 
