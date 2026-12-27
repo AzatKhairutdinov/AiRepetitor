@@ -15,7 +15,13 @@ import { material, materialDigest, message, profile, source } from "../../db/sch
 import type { Env } from "../../shared/env.ts";
 import { languageName } from "../profiles/index.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
-import { type Playbook, currentEdition, loadPlaybook, standardsFor } from "../playbook/index.ts";
+import {
+  type Playbook,
+  currentEdition,
+  loadPlaybook,
+  standardsFor,
+  withVariants,
+} from "../playbook/index.ts";
 import { ask, fill, readDigest } from "../digest/index.ts";
 import {
   FAILURE_REASON,
@@ -253,7 +259,7 @@ async function compose(
   if (!row) return fallback;
   try {
     const system = [
-      fill(p.file("content/tutor/chat.md"), languageName(row.language as LanguageCode)),
+      fill(withVariants(p, "content/tutor/chat.md"), languageName(row.language as LanguageCode)),
       standardsFor(p, {
         agent: "tutor",
         prompt: "chat.md",

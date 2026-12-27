@@ -16,7 +16,7 @@ import { material, materialDigest, profile, textbookEdit } from "../../db/schema
 import type { Env } from "../../shared/env.ts";
 import { languageName } from "../profiles/index.ts";
 import { writerModel } from "../../shared/models/roles.ts";
-import { type Playbook, loadPlaybook, standardsFor } from "../playbook/index.ts";
+import { type Playbook, loadPlaybook, standardsFor, withVariants } from "../playbook/index.ts";
 import {
   type TextbookView,
   applyEdit,
@@ -135,7 +135,7 @@ const editRules = (p: Playbook, language: string, prompt: StandardsPrompt) =>
   ].join("\n\n");
 
 const system = (input: Pick<EditInput, "playbook" | "language">, prompt: StandardsPrompt) =>
-  `${fill(input.playbook.file(`content/${prompt.agent}/${prompt.prompt}`), input.language)}\n\n${editRules(input.playbook, input.language, prompt)}`;
+  `${fill(withVariants(input.playbook, `content/${prompt.agent}/${prompt.prompt}`), input.language)}\n\n${editRules(input.playbook, input.language, prompt)}`;
 
 /** The message with the Entries that the first answer needed; none before it asked. */
 const extraMessage = (input: EditInput, extra: readonly string[]) =>

@@ -55,6 +55,16 @@ export interface Playbook {
   weights: PlaybookWeights;
 }
 
+/** The protocol of local variants, for every call that writes or judges the learned language. */
+const VARIANTS = "content/tutor/variants.md";
+
+/**
+ * The instruction `path` of this edition with the protocol of local variants after it (ADR 0064). An
+ * edition saved before the protocol has no such file: its instruction stands alone.
+ */
+export const withVariants = (p: Playbook, path: string): string =>
+  [p.file(path), ...(p.has(VARIANTS) ? [p.file(VARIANTS)] : [])].join("\n\n");
+
 /** The names the Team knows the blocks by. */
 const BLOCK_NAMES: Record<BlockId, string> = {
   base: "База",

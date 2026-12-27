@@ -9,4 +9,5 @@ export {
   repinMissingFiles,
   saveStandards,
   standardsFor,
+  withVariants,
 } from "./playbook.ts";

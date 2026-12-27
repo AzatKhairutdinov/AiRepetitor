@@ -15,7 +15,7 @@ import type { ChatMessage, ModelConfig } from "../../shared/models/chat.ts";
 import { writerModel } from "../../shared/models/roles.ts";
 import { heardOnly } from "../../shared/heardOnly.ts";
 import type { Structured } from "../../shared/structured.ts";
-import { loadPlaybook, standardsFor } from "../playbook/index.ts";
+import { loadPlaybook, standardsFor, withVariants } from "../playbook/index.ts";
 import { answerShape, fixShape, wordRules } from "./answer.ts";
 import {
   type DigestFix,
@@ -124,7 +124,7 @@ export function digestSystemPrompt(
   input: Pick<MaterialInput, "playbook" | "language" | "languageCode" | "forced">,
 ): string {
   return [
-    fill(input.playbook.file("content/tutor/digest.md"), input.language),
+    fill(withVariants(input.playbook, "content/tutor/digest.md"), input.language),
     digestRules(input.playbook, input.language, { agent: "tutor", prompt: "digest.md" }),
     wordRules(input.languageCode),
     ...(input.forced ? [onlyMaterialRule(input.language)] : []),

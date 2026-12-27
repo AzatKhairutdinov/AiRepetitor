@@ -1160,6 +1160,7 @@ describe("«Потренировать правило»", () => {
     const bothSteps = ["tutor", "methodologist", "tutor", "methodologist"];
     expect(models.calls.map((c) => c.role)).toEqual(bothSteps);
     expect(models.calls[0]!.system).toContain("# Репетитор: задания по правилам");
+    for (const c of models.calls) expect(c.system).toContain("## Местные варианты языка");
     expect((await tasksOf(learner.ids)).map((t) => t.kind).sort()).toEqual([
       "error",
       "error",
@@ -1218,23 +1219,22 @@ describe("«Потренировать правило»", () => {
   const SEVEN = ["Один", "Два", "Три", "Четыре", "Пять", "Шесть", "Семь"];
 
   it.each([
-    [10, 2],
-    [30, 5],
-    // The session holds $0.0192 for its 30 voice tasks, so less is left to write with.
-    [60, 3],
+    [10, 2, true],
+    [30, 5, true],
+    // The session holds $0.0192 for its 30 voice tasks, so less is left to write with. With the
+    // protocol of local variants in the prompts (ADR 0064), it pays for two rules and no questions.
+    [60, 2, false],
   ] as const)(
     "writes tasks for more rules in a session of %i minutes with no stored task: %i",
-    async (minutes, count) => {
+    async (minutes, count, questions) => {
       tasksFor(() => 3);
       const learner = await ruleLearner({ rules: titled(...SEVEN) });
       await (await newSession(learner, minutes)).prepare();
       expect(new Set(rulesAsked()).size).toBe(count);
-      expect(models.calls.map((c) => c.role)).toEqual([
-        "tutor",
-        "methodologist",
-        "tutor",
-        "methodologist",
-      ]);
+      const writing = ["tutor", "methodologist"];
+      expect(models.calls.map((c) => c.role)).toEqual(
+        questions ? [...writing, ...writing] : writing,
+      );
     },
   );
 
@@ -1371,7 +1371,8 @@ describe("«Потренировать правило»", () => {
     await addLesson(learner.profileId, -1, { words: ["manta"], rules: [learner.ids[2]!] });
     const s = await newSession(learner, 60);
     await s.prepare();
-    expect(rulesAsked()).toEqual(["Три", "Два", "Один"]);
+    // The session pays to write for two rules: the third one is left for a later session.
+    expect(rulesAsked()).toEqual(["Три", "Два"]);
     // The word steps take 33 minutes.
     const task = (await s.next(33 * 60))!;
     expect((await s.verdict(ruleAnswer(task, 33 * 60))).rule!.entryId).toBe(learner.ids[2]);
@@ -2358,6 +2359,7 @@ describe("«Ответьте собеседнику»", () => {
     const [judge] = judgeCalls();
     // Spelling and grammar do not fail a reply: the judge looks at the meaning only.
     expect(judge!.system).toContain("Оценивайте только смысл.");
+    expect(judge!.system).toContain("## Местные варианты языка");
     for (const part of [task.question, "Está en la cama.", "Sí, claro."])
       expect(judge!.user).toContain(part);
     expect((await callsOf(s.id)).map((c) => c.step)).toContain("judgeReply");
@@ -2890,6 +2892,7 @@ describe("«Переведите вслух»", () => {
     });
     const [asked] = judgeCalls();
     expect(asked!.system).toContain("# Репетитор: перевод вслух");
+    expect(asked!.system).toContain("## Местные варианты языка");
     for (const part of [task.text, headwordOf(task.text), '"no sé"'])
       expect(asked!.user).toContain(part);
     expect((await callsOf(s.id)).map((c) => c.step)).toContain("judgeTranslation");
@@ -3566,6 +3569,7 @@ describe("«Домашка»", () => {
     expect(request!.user).toContain("la manta — одеяло; плед");
     // No example of «Конспект» leaves the app.
     expect(request!.user).not.toContain("secreto");
+    expect(request!.system).toContain("## Местные варианты языка");
 
     expect((await made.open()).status).toBe("ready");
     expect(models.calls).toHaveLength(1);
@@ -3646,6 +3650,7 @@ describe("«Домашка»", () => {
     await made.save({ choices: [1, 1, 1, 0], questions: ["Hay mucho luz", ""] });
     models.checked = () => ({ answers: [{ right: true, corrected: "Hay mucha luz" }] });
     const { read } = await made.checked("read");
+    expect(models.calls.at(-1)!.system).toContain("## Местные варианты языка");
     expect(read!.choices.map((c) => [c.chosen, c.answer])).toEqual([
       [1, 1],
       [1, 1],

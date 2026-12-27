@@ -10,7 +10,7 @@ import { HOMEWORK_BROKEN, HOMEWORK_NO_ANSWER } from "../../shared/reasons.ts";
 import { type Structured, structured } from "../../shared/structured.ts";
 import { fill, ruleTable, tableLines } from "../digest/index.ts";
 import { costMicroUsd, recordCall, tokensWithin } from "../economy/index.ts";
-import { currentEdition, loadPlaybook } from "../playbook/index.ts";
+import { currentEdition, loadPlaybook, withVariants } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import type { TextbookRule } from "../textbook/index.ts";
 
@@ -238,7 +238,10 @@ export async function writeHomework(
   input: LessonInput,
 ): Promise<Written> {
   const playbook = await loadPlaybook(env, await currentEdition(env));
-  const system = fill(playbook.file("content/tutor/homework.md"), languageName(input.language));
+  const system = fill(
+    withVariants(playbook, "content/tutor/homework.md"),
+    languageName(input.language),
+  );
   const rules = ruleTexts(input.rules);
   const user = [
     block("Правила урока", rules),
