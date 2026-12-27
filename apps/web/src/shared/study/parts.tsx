@@ -99,17 +99,22 @@ function Segments({ cell, point = false }: { cell: Cell; point?: boolean }) {
 /**
  * A table whose changing part of the stem is marked by colour and underline. `view` is for the
  * table of a rule view: its headings follow the script of the study text, and in a `simple` one
- * the marked part is the point of an example, with the yellow marker.
+ * the marked part is the point of an example, with the yellow marker. `inColumn` is for a table
+ * in a column of a wide sheet: its words stay whole, so a table too wide for the column takes the
+ * width of the sheet.
  */
 export function RuleTable({
   table,
   view,
+  inColumn = false,
   className,
 }: {
   table: DigestTable;
   view?: RuleViewKind;
+  inColumn?: boolean;
   className?: string;
 }) {
+  const cellClass = cn(CELL, inColumn && "@2xl/sheet:wrap-break-word");
   return (
     <Table
       className={cn(
@@ -120,7 +125,7 @@ export function RuleTable({
       <TableHeader>
         <TableRow>
           {table.columns.map((c, i) => (
-            <TableHead key={i} className={CELL}>
+            <TableHead key={i} className={cellClass}>
               {view ? <Target text={c} hints={false} /> : c}
             </TableHead>
           ))}
@@ -130,7 +135,7 @@ export function RuleTable({
         {table.rows.map((row, r) => (
           <TableRow key={r}>
             {row.map((cell, c) => (
-              <TableCell key={c} className={cn(CELL, "align-middle")}>
+              <TableCell key={c} className={cn(cellClass, "align-middle")}>
                 <Segments cell={cell} point={view === "simple"} />
               </TableCell>
             ))}
@@ -158,17 +163,30 @@ function Phrase({ example, point }: { example: DigestExample; point: boolean }) 
   );
 }
 
-/** «изучаемый язык → перевод». `point` puts the marker on the point of the example. */
-function Example({ example, point }: { example: DigestExample; point: boolean }) {
+/**
+ * «изучаемый язык → перевод», or with `stacked` the translation on its own line and no arrow.
+ * `point` puts the marker on the point of the example.
+ */
+function Example({
+  example,
+  point,
+  stacked,
+}: {
+  example: DigestExample;
+  point: boolean;
+  stacked: boolean;
+}) {
   return (
     <li className="mb-1 print:m-0 print:break-inside-avoid">
       <span className="font-semibold">
         <Phrase example={example} point={point} />
       </span>
-      <span className="mx-[0.4rem] text-muted-foreground" aria-hidden="true">
-        →
-      </span>
-      <span className="text-muted-foreground">{example.translation}</span>
+      {!stacked && (
+        <span className="mx-[0.4rem] text-muted-foreground" aria-hidden="true">
+          →
+        </span>
+      )}
+      <span className={cn("text-muted-foreground", stacked && "block")}>{example.translation}</span>
     </li>
   );
 }
@@ -176,15 +194,17 @@ function Example({ example, point }: { example: DigestExample; point: boolean })
 export function Examples({
   examples,
   point = false,
+  stacked = false,
 }: {
   examples: readonly DigestExample[];
   point?: boolean;
+  stacked?: boolean;
 }) {
   if (examples.length === 0) return null;
   return (
     <ul className={LIST}>
       {examples.map((e, i) => (
-        <Example key={i} example={e} point={point} />
+        <Example key={i} example={e} point={point} stacked={stacked} />
       ))}
     </ul>
   );
@@ -210,21 +230,27 @@ function BranchExample({
 
 /**
  * The view of a rule: each part that it has. A table and its formulas stand in one frame.
- * `examples` are those of the rule, which a fork shows in its branches.
+ * `examples` are those of the rule, which a fork shows in its branches. «Конспект» gives `beside`:
+ * the examples that it lists beside the view. Then a fork does not show them again, a picture is
+ * small, and each part keeps to the width of its column.
  */
 export function RuleViewParts({
   view,
   examples,
+  beside,
 }: {
   view: RuleView;
   examples: readonly DigestExample[];
+  beside?: readonly DigestExample[];
 }) {
   const script = useScript();
   const { kind, table, formulas, fork, picture, scale } = view;
+  const inColumn = beside !== undefined;
+  const fit = inColumn ? "box" : "window";
   return (
     <div className={table && formulas ? "my-2 rounded-lg border border-border px-2" : undefined}>
       {/* A plain ground, so the grid does not cross the table. */}
-      {table && <RuleTable table={table} view={kind} className="bg-sheet" />}
+      {table && <RuleTable table={table} view={kind} inColumn={inColumn} className="bg-sheet" />}
       {formulas?.map((formula, i) => (
         <Formula
           key={i}
@@ -235,16 +261,20 @@ export function RuleViewParts({
       {fork && (
         <Fork
           question={<Target text={fork.question} hints={false} />}
+          fit={fit}
           branches={fork.branches.map((b) => ({
             label: <Target text={b.label} hints={false} />,
             form: <Target text={b.form} />,
-            example: <BranchExample target={b.example} examples={examples} />,
+            example: beside?.some((e) => e.target === b.example) ? undefined : (
+              <BranchExample target={b.example} examples={examples} />
+            ),
           }))}
         />
       )}
       {/* The drawing and its description take plain text, so a picture has no word hints. */}
       {picture && (
         <Picture
+          layout={inColumn ? "row" : "stack"}
           marks={picture.map((m) => ({
             place: m.place,
             form: script(m.form),
@@ -254,6 +284,7 @@ export function RuleViewParts({
       )}
       {scale && (
         <Scale
+          fit={fit}
           steps={scale.map((s) => ({
             form: <Target text={s.form} />,
             caption: <Target text={s.caption} hints={false} />,
@@ -279,18 +310,30 @@ export function Lines({ lines }: { lines: readonly string[] }) {
 }
 
 /**
+ * The columns of a word list: as many as fit; one, for a list that stands in a column itself; or
+ * up to three by the width of the sheet.
+ */
+const WORDS_CLASSES = {
+  fill: "grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-6 print:gap-x-[1.5em]",
+  one: "grid-cols-1",
+  three: "grid-cols-1 gap-x-8 @md/sheet:grid-cols-2 @2xl/sheet:grid-cols-3",
+};
+
+/**
  * Each word with its translation, in columns. The words under the heading of a group take
  * `grouped`: a short dash, written in the text.
  */
 export function Words({
   words,
   grouped = false,
+  columns = "fill",
 }: {
   words: readonly DigestWord[];
   grouped?: boolean;
+  columns?: keyof typeof WORDS_CLASSES;
 }) {
   return (
-    <dl className="my-2 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-6 gap-y-1 print:my-[0.2em] print:gap-y-0 print:gap-x-[1.5em]">
+    <dl className={cn("my-2 grid gap-y-1 print:my-[0.2em] print:gap-y-0", WORDS_CLASSES[columns])}>
       {words.map((w, i) => (
         <div key={i}>
           <dt

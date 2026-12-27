@@ -69,40 +69,103 @@ function Contents({ items }: { items: readonly { id: string; title: string }[] }
 }
 
 /**
- * A rule of a lesson with rule views: its view, its examples with the marker on their point, and
- * its explanation behind «Почему?». The examples of a `simple` table are its rows, and those in the
- * branches of a fork are not listed again. A block of a retelling has its short lines only.
+ * A topic in two columns: what to learn at the left, its examples at the right. The right part
+ * stands under the left one on a narrow sheet, and also beside a table that needs the whole width.
+ * With nothing at the right, the left part takes the whole width.
  */
-function Rule({ block }: { block: DigestBlock }) {
+function Columns({
+  left,
+  right,
+  printsRight = true,
+}: {
+  left: React.ReactNode;
+  right?: React.ReactNode;
+  /** `false` when paper shows nothing of the right part, so the left one takes its width. */
+  printsRight?: boolean;
+}) {
+  return (
+    // The first lines of the two parts stand level: the first example beside the heading.
+    <div className="flex flex-wrap items-baseline gap-x-8">
+      <div className="max-w-full flex-1 basis-76">{left}</div>
+      {right && (
+        <div className={cn("max-w-full flex-1 basis-72", !printsRight && "print:hidden")}>
+          {right}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The explanation of a rule, behind «Почему?». */
+function Why({
+  rules,
+  open,
+  onOpenChange,
+}: {
+  rules: readonly string[];
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  if (rules.length === 0) return null;
+  return (
+    <Collapsible open={open} onOpenChange={onOpenChange}>
+      <CollapsibleTrigger asChild>
+        <Button variant="tint" size="sm" className="print:hidden">
+          Почему?
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        {rules.map((rule, r) => (
+          <Paragraph key={r} className="mt-2 mb-0">
+            <Target text={rule} hints={false} />
+          </Paragraph>
+        ))}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+/**
+ * A topic of a lesson with rule views: its heading and view, then its examples with the marker on
+ * their point and its explanation behind «Почему?». The examples of a `simple` table are its rows.
+ */
+function Rule({ block, heading }: { block: DigestBlock; heading: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { view, rules } = block;
+  const examples = view?.kind === "simple" && view.table ? [] : block.examples;
+  return (
+    <Columns
+      left={
+        <>
+          {heading}
+          {view && <RuleViewParts view={view} examples={block.examples} beside={examples} />}
+        </>
+      }
+      right={
+        (examples.length > 0 || rules.length > 0) && (
+          <>
+            <Examples examples={examples} point stacked />
+            <Why rules={rules} open={open} onOpenChange={setOpen} />
+          </>
+        )
+      }
+      printsRight={examples.length > 0 || open}
+    />
+  );
+}
+
+/** A topic of a retelling: its short lines under the heading, in one column. */
+function RetoldTopic({ block, heading }: { block: DigestBlock; heading: React.ReactNode }) {
   const { view } = block;
-  const inView = new Set(view?.fork?.branches.map((b) => b.example));
-  const examples =
-    view?.kind === "simple" && view.table
-      ? []
-      : block.examples.filter((e) => !inView.has(e.target));
   return (
     <>
+      {heading}
       <div className="print:break-inside-avoid">
         {view && <RuleViewParts view={view} examples={block.examples} />}
-        <Examples examples={examples} point />
+        <Examples examples={block.examples} point />
         <Lines lines={view?.lines ?? []} />
       </div>
-      {block.rules.length > 0 && (
-        <Collapsible>
-          <CollapsibleTrigger asChild>
-            <Button variant="tint" size="sm" className="print:hidden">
-              Почему?
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            {block.rules.map((rule, r) => (
-              <Paragraph key={r} className="mt-2 mb-0">
-                <Target text={rule} hints={false} />
-              </Paragraph>
-            ))}
-          </CollapsibleContent>
-        </Collapsible>
-      )}
+      <Why rules={block.rules} />
     </>
   );
 }
@@ -112,6 +175,9 @@ function Rule({ block }: { block: DigestBlock }) {
  * views shows no Russian paragraph «О чём материал». In an older lesson a yellow marker shows the
  * main phrases. Words show their translation: the verbs first and the others by topic, or one list
  * «Слова» in a lesson with no groups. `serbian` adds the Latin/Cyrillic switch.
+ *
+ * On a wide sheet each topic has two columns and the words have three, with a thin line between the
+ * topics (ADR 0063). A retelling is one narrow column.
  */
 export function DigestView({
   digest,
@@ -132,6 +198,9 @@ export function DigestView({
   const [script, setScript] = useSerbianScript();
   const marked = markLesson(digest);
   const views = digest.blocks.some((b) => b.view);
+  const retelling = digest.blocks.some((b) => b.view?.kind === "lines");
+  // The thin line over each topic after the first and over the words.
+  const lineClass = retelling ? undefined : "mt-4 border-t border-border";
   const groups = wordGroups(digest.words);
   const contents = digest.blocks.map((b) => ({ id: blockDomId(b.id), title: b.title }));
 
@@ -143,8 +212,8 @@ export function DigestView({
           aria-label="Конспект"
           className="sheet-grid box-border min-w-0 max-w-none rounded-panel py-6 pr-4 pl-10 leading-6 wrap-break-word shadow-glass md:py-12 md:pr-12 md:pl-24 lg:flex-1 print:rounded-none print:p-0 print:shadow-none"
         >
-          {/* The sheet takes the full width; its lines of text stay short enough to read. */}
-          <div className="max-w-3xl print:max-w-none">
+          {/* The columns follow the width of the sheet. A retelling keeps its lines short. */}
+          <div className={retelling ? "max-w-3xl print:max-w-none" : "@container/sheet"}>
             {serbian && (
               <div className="print:hidden">
                 <ScriptToggle script={script} onChange={setScript} />
@@ -164,43 +233,76 @@ export function DigestView({
               </Paragraph>
             )}
 
-            {digest.blocks.map((block, b) => (
-              <section key={block.id} id={blockDomId(block.id)}>
+            {digest.blocks.map((block, b) => {
+              const heading = (
                 <StudyHeading as="h2" className={headingClass}>
                   {block.title}
                 </StudyHeading>
-                {views ? (
-                  <Rule block={block} />
-                ) : (
-                  <>
-                    {marked.rules[b]!.map((pieces, r) => (
-                      <Paragraph key={r} className="my-0 mb-6">
-                        <Marked pieces={pieces} />
-                      </Paragraph>
-                    ))}
-                    {/* A plain ground, so the grid does not cross the table. */}
-                    {block.table && <RuleTable table={block.table} className="bg-sheet" />}
-                    <Examples examples={block.examples} />
-                  </>
-                )}
-              </section>
-            ))}
+              );
+              return (
+                <section
+                  key={block.id}
+                  id={blockDomId(block.id)}
+                  className={cn(!retelling && "print:break-inside-avoid", b > 0 && lineClass)}
+                >
+                  {retelling ? (
+                    <RetoldTopic block={block} heading={heading} />
+                  ) : views ? (
+                    <Rule block={block} heading={heading} />
+                  ) : (
+                    <Columns
+                      left={
+                        <>
+                          {heading}
+                          {marked.rules[b]!.map((pieces, r) => (
+                            <Paragraph key={r} className="my-0 mb-6">
+                              <Marked pieces={pieces} />
+                            </Paragraph>
+                          ))}
+                          {/* A plain ground, so the grid does not cross the table. */}
+                          {block.table && (
+                            <RuleTable table={block.table} inColumn className="bg-sheet" />
+                          )}
+                        </>
+                      }
+                      right={
+                        block.examples.length > 0 && <Examples examples={block.examples} stacked />
+                      }
+                    />
+                  )}
+                </section>
+              );
+            })}
 
-            {groups.map((group) => (
-              <section key={group.title}>
-                <StudyHeading as="h2" className={headingClass}>
-                  {group.title}
-                </StudyHeading>
-                <Words words={group.words} grouped />
-              </section>
-            ))}
+            {groups.length > 0 && (
+              // Columns of whole groups: a group does not break between two of them.
+              <div
+                className={cn(
+                  lineClass,
+                  !retelling && "gap-x-8 @md/sheet:columns-2 @2xl/sheet:columns-3",
+                )}
+              >
+                {groups.map((group) => (
+                  <section key={group.title} className={cn(!retelling && "break-inside-avoid")}>
+                    <StudyHeading
+                      as="h2"
+                      // Padding, not margin: a margin is lost at the top of the next column.
+                      className={cn(headingClass, !retelling && "mt-0 pt-6 print:mt-0 print:pt-3")}
+                    >
+                      {group.title}
+                    </StudyHeading>
+                    <Words words={group.words} grouped columns={retelling ? "fill" : "one"} />
+                  </section>
+                ))}
+              </div>
+            )}
 
             {groups.length === 0 && digest.words.length > 0 && (
-              <section>
+              <section className={cn(lineClass)}>
                 <StudyHeading as="h2" className={headingClass}>
                   Слова
                 </StudyHeading>
-                <Words words={digest.words} />
+                <Words words={digest.words} columns={retelling ? "fill" : "three"} />
               </section>
             )}
 

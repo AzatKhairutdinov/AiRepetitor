@@ -16,27 +16,41 @@ const TONE_CLASSES = [
 const tone = (step: number, steps: number) =>
   TONE_CLASSES[Math.round((step * (TONE_CLASSES.length - 1)) / Math.max(steps - 1, 1))];
 
+/** Left to right from a width of the window, or of the scale itself; else top to bottom. */
+const FIT_CLASSES = {
+  window: { root: "", list: "sm:flex-row", step: "sm:border-t-8 sm:border-l-0 sm:pl-0" },
+  box: { root: "@container", list: "@md:flex-row", step: "@md:border-t-8 @md:border-l-0 @md:pl-0" },
+};
+
 function Scale({
   steps,
+  fit = "window",
 }: {
   steps: readonly { form: React.ReactNode; caption: React.ReactNode }[];
+  /** `box` for a scale in a column narrower than the window. */
+  fit?: keyof typeof FIT_CLASSES;
 }) {
   return (
-    // Top to bottom on a phone, left to right on a wider screen.
-    <ol data-slot="scale" className="my-2 flex list-none flex-col gap-1 p-0 sm:flex-row">
-      {steps.map((step, i) => (
-        <li
-          key={i}
-          className={cn(
-            "flex-1 border-l-8 py-1 pl-3 wrap-anywhere sm:border-t-8 sm:border-l-0 sm:pl-0",
-            tone(i, steps.length),
-          )}
-        >
-          <span className="block font-bold">{step.form}</span>
-          <span className="block text-sm text-muted-foreground">{step.caption}</span>
-        </li>
-      ))}
-    </ol>
+    <div className={FIT_CLASSES[fit].root}>
+      <ol
+        data-slot="scale"
+        className={cn("my-2 flex list-none flex-col gap-1 p-0", FIT_CLASSES[fit].list)}
+      >
+        {steps.map((step, i) => (
+          <li
+            key={i}
+            className={cn(
+              "flex-1 border-l-8 py-1 pl-3 wrap-anywhere",
+              FIT_CLASSES[fit].step,
+              tone(i, steps.length),
+            )}
+          >
+            <span className="block font-bold">{step.form}</span>
+            <span className="block text-sm text-muted-foreground">{step.caption}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 

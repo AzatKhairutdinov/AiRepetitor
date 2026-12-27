@@ -2,6 +2,8 @@
 
 > Since [0046](0046-the-app-keeps-no-mistakes.md) there is no view `correction`, and a Digest keeps no notes of mistakes. The rest of this record still holds.
 
+> Since [0063](0063-a-topic-of-a-lesson-stands-in-two-columns.md) «Конспект» lists the examples of a fork beside it, not in its branches. «Учебник» keeps them in the branches.
+
 A rule of «Конспект» was a few Russian paragraphs, at times with a table. A new lesson shows each rule as a view with examples. A marker shows the point of each example. The explanation stands behind «Почему?», closed. The page shows no Russian paragraph.
 
 **The view stands beside the rule text.** A block of the lesson has the optional field `view`. It has a kind and the parts that the kind needs. The rule text stays in `rules`: the page shows it behind «Почему?». The Chat, the Методист, the exercises and «Учебник» read the same text as before.

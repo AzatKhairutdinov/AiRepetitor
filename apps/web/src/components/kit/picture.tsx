@@ -1,6 +1,7 @@
 /** Words of a place or a direction, each with a small drawing and a caption, and a text of it all. */
 import { PICTURE_PLACES } from "@airepetitor/formats/pictures";
 import type * as React from "react";
+import { cn } from "@/lib/utils.ts";
 
 type Place = keyof typeof PICTURE_PLACES;
 
@@ -90,25 +91,55 @@ const DRAWINGS: Record<Place, React.ReactNode> = {
   away: moving(9, 20),
 };
 
-function Picture({ marks }: { marks: readonly { place: Place; form: string; caption: string }[] }) {
+/**
+ * `stack`: a large drawing over its words. `row`: a small drawing at the left of its words, in as
+ * many columns as the picture has room for.
+ */
+const LAYOUT_CLASSES = {
+  stack: {
+    root: "",
+    list: "grid-cols-2 sm:grid-cols-3",
+    mark: "text-center",
+    drawing: "mx-auto block h-20 w-24",
+  },
+  row: {
+    root: "@container",
+    list: "grid-cols-1 @xs:grid-cols-2 @2xl:grid-cols-4",
+    mark: "flex items-center gap-2",
+    drawing: "h-10 w-12 shrink-0",
+  },
+};
+
+function Picture({
+  marks,
+  layout = "stack",
+}: {
+  marks: readonly { place: Place; form: string; caption: string }[];
+  layout?: keyof typeof LAYOUT_CLASSES;
+}) {
   return (
-    <figure data-slot="picture" className="m-0 my-2">
+    <figure data-slot="picture" className={cn("m-0 my-2", LAYOUT_CLASSES[layout].root)}>
       {/* The description for a screen reader, which does not see the drawings. */}
       <figcaption className="sr-only">
         Схема. {marks.map((m) => `${m.form} — ${m.caption}: ${PICTURE_PLACES[m.place]}`).join("; ")}
         .
       </figcaption>
-      <div aria-hidden="true" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div aria-hidden="true" className={cn("grid gap-2", LAYOUT_CLASSES[layout].list)}>
         {marks.map((m, i) => (
           <div
             key={i}
-            className="rounded-lg border border-border bg-card p-2 text-center wrap-anywhere print:break-inside-avoid"
+            className={cn(
+              "rounded-lg border border-border bg-card p-2 wrap-anywhere print:break-inside-avoid",
+              LAYOUT_CLASSES[layout].mark,
+            )}
           >
-            <svg viewBox="0 0 48 40" className="mx-auto block h-20 w-24">
+            <svg viewBox="0 0 48 40" className={LAYOUT_CLASSES[layout].drawing}>
               {DRAWINGS[m.place]}
             </svg>
-            <span className="block font-bold">{m.form}</span>
-            <span className="block text-sm text-muted-foreground">{m.caption}</span>
+            <span className="block">
+              <span className="block font-bold">{m.form}</span>
+              <span className="block text-sm text-muted-foreground">{m.caption}</span>
+            </span>
           </div>
         ))}
       </div>
