@@ -39,9 +39,12 @@ const byTitle = new Intl.Collator("ru");
 const sheetClass =
   "box-border rounded-panel border border-ivory-line bg-ivory px-4 py-5 shadow-glass md:px-12 md:py-9";
 
-/** A column beside the words: it stays below the top menu and scrolls in itself. */
+/**
+ * A column beside the words: it stays below the top menu and scrolls in itself. Below `md` the menu
+ * has two rows, so the column stops lower.
+ */
 const sideColumnClass =
-  "box-border sm:sticky sm:top-24 sm:max-h-below-menu sm:shrink-0 sm:overflow-y-auto";
+  "box-border sm:sticky sm:top-32 sm:max-h-below-menu sm:shrink-0 sm:overflow-y-auto md:top-24";
 
 /**
  * «Словарь» on one sheet: the search, the Topics at the side, the words in one column in alphabetical

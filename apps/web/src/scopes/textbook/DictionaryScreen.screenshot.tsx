@@ -221,6 +221,18 @@ it("keeps the Topics and the card below the top menu while the list scrolls", as
   expect(box('[aria-label="Карточка слова"]').top).toBeCloseTo(96, 0);
 });
 
+it.each([640, 767])(
+  "keeps the Topics below the top menu of two rows, %i px wide",
+  async (width) => {
+    await page.viewport(width, 800);
+    open(LONG);
+    await expect.element(heading("Все слова")).toBeVisible();
+    window.scrollTo(0, 1500);
+    await expect.poll(() => box('[aria-label="Темы"]').top).toBeCloseTo(128, 0);
+    expect(box("header").bottom).toBeLessThanOrEqual(box('[aria-label="Темы"]').top);
+  },
+);
+
 it("scrolls to the top of a new list only when that top is above the screen", async () => {
   const scroll = watchScroll();
   open(LONG);
