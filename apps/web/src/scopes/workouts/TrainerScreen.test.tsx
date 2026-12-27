@@ -1,10 +1,25 @@
-import { getTrainerGetStartQueryKey } from "@airepetitor/contract/react-query";
+import {
+  getTrainerGetStartQueryKey,
+  getTrainerListHomeworkQueryKey,
+} from "@airepetitor/contract/react-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Outlet, Route, Routes, matchRoutes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import type * as SerbianScript from "@/shared/serbian/script.tsx";
-import { TRAINER_START } from "../../screenshot/fixtures.ts";
+import type {
+  Homework,
+  HomeworkGapText,
+  HomeworkReading,
+  HomeworkWriting,
+} from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { HOMEWORK, HOMEWORK_LIST, TRAINER_START } from "../../screenshot/fixtures.ts";
+import { HomeworkGaps } from "./HomeworkGaps.tsx";
+import type { Draft } from "./homeworkPart.tsx";
+import { HomeworkRead } from "./HomeworkRead.tsx";
+import { HomeworkResult } from "./HomeworkResult.tsx";
+import { homeworkKey, HomeworkScreen } from "./HomeworkScreen.tsx";
+import { HomeworkWrite } from "./HomeworkWrite.tsx";
 import { ResultView, resultText } from "./ResultView.tsx";
 import { workoutsRoutes } from "./routes.tsx";
 import { SessionScreen } from "./SessionScreen.tsx";
@@ -21,6 +36,7 @@ vi.mock("@/shared/serbian/script.tsx", async (original) => ({
 const draw = (answer?: object, language = "es") => {
   const client = new QueryClient();
   if (answer) client.setQueryData(getTrainerGetStartQueryKey("p1"), answer);
+  client.setQueryData(getTrainerListHomeworkQueryKey("p1"), { status: 200, data: HOMEWORK_LIST });
   const profile = { id: "p1", language, name: "Язык", createdAt: "2026-03-01T08:00:00Z" };
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
@@ -50,20 +66,35 @@ describe("workoutsRoutes", () => {
 });
 
 describe("TrainerScreen", () => {
-  it("asks for the time and shows three cards with their steps and three notes", () => {
+  it("asks what to do and shows two times with their numbers, «Домашка» and three notes", () => {
     const out = text(draw({ status: 200, data: TRAINER_START }));
-    expect(out).toContain("Сколько у вас есть времени?");
+    expect(out).toContain("|Что делаем сегодня?|");
+    expect(out).toContain("|Короткая тренировка или домашка по уроку.|");
     // The number is the large one, «минут» stands beside it in a smaller text.
-    for (const minutes of [10, 30, 60]) expect(out).toContain(`|${minutes} |минут|`);
-    expect(out.match(/Вспомнить слова/g)).toHaveLength(3);
-    expect(out.match(/Посмотреть итог/g)).toHaveLength(3);
+    for (const minutes of [10, 30]) expect(out).toContain(`|${minutes} |минут|`);
+    expect(out).not.toContain("|60 |");
+    for (const line of ["около 15", "1–2", "около 45", "3–5"]) expect(out).toContain(`|${line}|`);
+    expect(out.match(/Разных слов — /g)).toHaveLength(2);
+    expect(out.match(/Правил — /g)).toHaveLength(2);
+    expect(out).toContain("|Новые слова, старые слова и правила.|");
+    expect(out).not.toContain("Вспомнить слова");
+    expect(out).toContain("|Домашка|");
     for (const note of [
       "Каждое слово идёт дальше",
       "Слов мало, это не страшно",
       "Можно остановиться",
     ])
       expect(out).toContain(`|${note}|`);
-    expect(out).not.toContain("Время честное");
+  });
+
+  it("lists the lessons of «Домашка», each with its state and its action", () => {
+    const out = text(draw({ status: 200, data: TRAINER_START }));
+    for (const row of [
+      /Дом и комнаты\|+Начата, ответы сохранены\|+Продолжить/,
+      /В кафе\|+Новая\|+Начать/,
+      /Поездка\|+Сделана 15 марта\|+Посмотреть/,
+    ])
+      expect(out).toMatch(row);
   });
 
   it("shows how many words the Learner recognises, builds from parts and writes", () => {
@@ -92,9 +123,11 @@ describe("TrainerScreen", () => {
     const out = text(draw({ status: 200, data: { ...TRAINER_START, ready: false } }));
     expect(out).toContain("Загрузите урок, и здесь появятся задания.");
     expect(out).toContain("Загрузить материал");
-    expect(out).not.toContain("Вспомнить слова");
+    expect(out).not.toContain("Разных слов");
     expect(out).not.toContain("Как закрепились");
     expect(out).toContain("Слов мало, это не страшно");
+    // «Домашка» stands also when the sessions have nothing to ask.
+    expect(out).toContain("|Дом и комнаты|");
   });
 
   it("says how to return a word when every word is known and there are no rule tasks", () => {
@@ -104,17 +137,17 @@ describe("TrainerScreen", () => {
       "|Все слова отмечены «Знаю». Чтобы тренировать слово, верните его в «Словаре».|",
     );
     expect(out).not.toContain("Загрузить материал");
-    expect(out).not.toContain("Вспомнить слова");
+    expect(out).not.toContain("Разных слов");
     // With rule tasks there is still a session to start.
     const rules = text(draw({ status: 200, data: { ...TRAINER_START, allKnown: true } }));
-    expect(rules).toContain("Вспомнить слова");
+    expect(rules).toContain("Разных слов");
     expect(rules).not.toContain("Все слова отмечены");
   });
 
   it("shows no levels to a Learner with rules and no words", () => {
     const levels = { recognise: 0, build: 0, write: 0 };
     const out = text(draw({ status: 200, data: { ...TRAINER_START, levels } }));
-    expect(out).toContain("Вспомнить слова");
+    expect(out).toContain("Разных слов");
     expect(out).not.toContain("Как закрепил");
   });
 
@@ -129,6 +162,153 @@ describe("TrainerScreen", () => {
     const out = text(draw(undefined, "ja"));
     expect(out).toContain("Тренажёр для этого языка скоро появится.");
     expect(out).not.toContain("минут");
+    expect(out).not.toContain("Домашка");
+  });
+});
+
+/** The homework screen of the lesson of the fixture, with what the server said about it. */
+const drawHomework = (homework?: Homework, made = true) => {
+  const client = new QueryClient();
+  if (homework)
+    client.setQueryData(homeworkKey("p1", "m3"), { status: 200, data: homework });
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <HomeworkScreen
+        profileId="p1"
+        language="es"
+        languageName="Испанский"
+        materialId="m3"
+        made={made}
+        onLeave={nothing}
+      />
+    </QueryClientProvider>,
+  );
+};
+
+const draft: Draft = { choices: [-1], questions: [""], gaps: ["", ""], text: "" };
+const part = {
+  draft,
+  language: "es",
+  script: same,
+  locked: false,
+  onChange: nothing,
+  action: null,
+};
+const { materialId, createdAt } = HOMEWORK;
+const failed: Homework = { materialId, createdAt, status: "failed", done: false };
+
+describe("HomeworkScreen", () => {
+  it("says what goes on while the homework is made", () => {
+    expect(drawHomework(undefined, false)).toContain("Готовим домашку");
+    expect(drawHomework({ ...failed, status: "making" })).toContain("Готовим домашку");
+    expect(drawHomework(undefined)).not.toContain("Готовим домашку");
+  });
+
+  it("shows the reason and «Повторить» after a failed try", () => {
+    const out = drawHomework({ ...failed, reason: "Не получилось.", retry: true });
+    expect(out).toContain("Не получилось.");
+    expect(out).toContain(">Повторить</button>");
+  });
+
+  it("offers no new try when the tries are used up", () => {
+    const out = drawHomework({ ...failed, reason: "Новых не будет.", retry: false });
+    expect(out).toContain(">К началу</button>");
+    expect(out).not.toContain("Повторить");
+  });
+
+  it("opens with the first part, its questions and no right answer", () => {
+    const out = text(drawHomework(HOMEWORK));
+    for (const name of ["Прочитать", "Заполнить", "Написать"]) expect(out).toContain(`|${name}|`);
+    expect(out).toContain("|Письмо от Kate|");
+    expect(out).toContain("|Проверить|");
+    expect(out).not.toContain("✓");
+    expect(out).not.toContain("Можно так");
+    expect(out).toContain("|×|");
+  });
+
+  it("shows a done homework with what comes back", () => {
+    const out = text(drawHomework({ ...HOMEWORK, done: true, returns: ["la cama"] }));
+    expect(out).toContain("|Домашка сделана|");
+    expect(out).toContain("То, что не вышло в пропусках: la cama.");
+  });
+});
+
+describe("a checked part of «Домашка»", () => {
+  it("marks the choices and shows the answers in own words", () => {
+    const read: HomeworkReading = {
+      ...HOMEWORK.read!,
+      choices: [{ ...HOMEWORK.read!.choices[0]!, chosen: 0, answer: 1 }],
+      questions: [
+        { question: "Uno?", text: "Se ha mudado.", right: true, corrected: true },
+        { question: "Dos?", right: false, sample: "Hay luz." },
+      ],
+      checked: true,
+    };
+    const out = text(
+      renderToStaticMarkup(<HomeworkRead read={read} inLanguage="по-испански" {...part} />),
+    );
+    expect(out).toContain("|✗ |big|");
+    expect(out).toContain("|✓ |small|");
+    expect(out).toContain("|Чуть точнее: |Se ha mudado.|");
+    expect(out).toContain("|Можно так: |Hay luz.|");
+    expect(out).toContain("|1 из 3|");
+  });
+
+  it("shows the right form of each gap and the reasons of those that are not right", () => {
+    const gaps: HomeworkGapText = {
+      ...HOMEWORK.gaps!,
+      gaps: [
+        { hint: "have / has", text: "have", right: true },
+        { hint: "there is / it is", text: "There is", right: false, reason: "Новое вводят так." },
+      ],
+      checked: true,
+    };
+    const out = text(renderToStaticMarkup(<HomeworkGaps gaps={gaps} {...part} />));
+    expect(out).toContain("|There is|");
+    expect(out).toContain("there is / it is| · не вышло|");
+    expect(out).toContain("|1 из 2|");
+    expect(out).toContain("|Новое вводят так.|");
+    expect(out).not.toContain("<input");
+  });
+
+  it("shows the own text in its right form with tips, and no list of mistakes", () => {
+    const write: HomeworkWriting = {
+      ...HOMEWORK.write!,
+      result: [
+        { text: "There ", changed: false },
+        { text: "is", changed: true },
+        { text: " a bed.", changed: false },
+      ],
+      tips: ["Пишите длиннее.", "Добавьте слова урока."],
+      editable: true,
+      checked: true,
+    };
+    const view = (onEdit?: () => void) =>
+      renderToStaticMarkup(
+        <HomeworkWrite
+          write={write}
+          inLanguage="по-испански"
+          editing={false}
+          onEdit={onEdit}
+          {...part}
+        />,
+      );
+    const out = view(nothing);
+    expect(out).toMatch(/text-changed"[^>]*>is</);
+    expect(text(out)).toContain("|Пишите длиннее.|");
+    expect(text(out)).toContain("|4 слова|");
+    expect(out).toContain("Изменить текст");
+    expect(out).not.toContain("→");
+    expect(view()).not.toContain("Изменить текст");
+  });
+
+  it("sums up the three parts", () => {
+    const out = text(
+      renderToStaticMarkup(
+        <HomeworkResult homework={HOMEWORK} script={same} onReview={nothing} onLeave={nothing} />,
+      ),
+    );
+    for (const stat of ["чтение", "пропуски", "в письме"]) expect(out).toContain(`|${stat}|`);
   });
 });
 

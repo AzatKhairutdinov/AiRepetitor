@@ -1,11 +1,14 @@
-import { getTrainerGetStartQueryKey } from "@airepetitor/contract/react-query";
+import {
+  getTrainerGetStartQueryKey,
+  getTrainerListHomeworkQueryKey,
+} from "@airepetitor/contract/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import type {
   LanguageCode,
   WordLevels,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { PROFILE, TRAINER_START } from "../../screenshot/fixtures.ts";
+import { HOMEWORK, HOMEWORK_LIST, PROFILE, TRAINER_START } from "../../screenshot/fixtures.ts";
 import { matchScreen, parkPointer, show } from "../../screenshot/harness.tsx";
 import { TrainerScreen } from "./TrainerScreen.tsx";
 
@@ -18,7 +21,10 @@ const open = ({
     at: `/profiles/${PROFILE.id}/trainer`,
     route: "/profiles/:profileId/trainer",
     inProfile: { profile: { ...PROFILE, language }, materials: [] },
-    seed: (put) => put(getTrainerGetStartQueryKey(PROFILE.id), { ...TRAINER_START, ready, levels }),
+    seed: (put) => {
+      put(getTrainerGetStartQueryKey(PROFILE.id), { ...TRAINER_START, ready, levels });
+      put(getTrainerListHomeworkQueryKey(PROFILE.id), HOMEWORK_LIST);
+    },
   });
 
 const CHOICE = {
@@ -204,6 +210,8 @@ function api({
   hint = HINT as object,
   heard = [{ text: "la manta roja", again: true }] as object[],
   voiceEnds = [] as (string | undefined)[],
+  homework = HOMEWORK as object,
+  checkedHomework = HOMEWORK as object,
 } = {}) {
   let heardCount = 0;
   const sent: { call: string; body: Record<string, unknown> }[] = [];
@@ -228,6 +236,10 @@ function api({
       failures[call]--;
       return reply(500, {});
     }
+    // The homework of the lesson «Дом и комнаты», its saved answers and its check.
+    if (call === "homework") return reply(200, HOMEWORK_LIST);
+    if (call === "m3" || call === "answers") return reply(200, homework);
+    if (call === "check") return reply(200, checkedHomework);
     if (call === "workouts") return reply(201, { id: "w1", minutes });
     if (call === "rules") return reply(200, preparation);
     if (call === "next") return reply(200, { voiceOff: voiceEnds[given], task: tasks[given++] });
@@ -274,7 +286,8 @@ async function timed(minutes: number, tasks: object[]) {
   vi.spyOn(performance, "now").mockImplementation(() => now);
   const sent = api({ minutes, tasks });
   open();
-  await button(new RegExp(`^${minutes} минут`)).click();
+  // A session of 60 minutes is only one that was open before, so no card starts it.
+  await button(new RegExp(`^${minutes === 30 ? 30 : 10} минут`)).click();
   await expect.element(page.getByText("Выберите перевод")).toBeVisible();
   return sent;
 }
@@ -439,7 +452,7 @@ describe("a session", () => {
     open();
     await start();
     await button("Закончить").click();
-    await expect.element(page.getByText("Сколько у вас есть времени?")).toBeVisible();
+    await expect.element(page.getByText("Что делаем сегодня?")).toBeVisible();
   });
 
   it("shows Serbian words in Cyrillic by the switch", async () => {
@@ -616,7 +629,7 @@ describe("a phone 360 px wide", () => {
       returns: [{ word, translation: "разрешение на пребывание", days: 14 }],
     });
     open();
-    await expect.element(button(/^60 минут/)).toBeVisible();
+    await expect.element(button(/^30 минут/)).toBeVisible();
     phoneFits();
 
     await start();
@@ -1090,6 +1103,66 @@ describe("«Уже знаю» in a session", () => {
   });
 });
 
+describe("«Домашка»", () => {
+  const read = HOMEWORK.read!;
+  const checked = {
+    ...HOMEWORK,
+    read: {
+      ...read,
+      choices: [{ ...read.choices[0]!, chosen: 1, answer: 1 }],
+      questions: [{ ...read.questions[0]!, text: "She has moved.", right: true }],
+      checked: true,
+    },
+  };
+
+  it("saves the answers, checks the part, goes on and leaves", async () => {
+    const sent = api({ checkedHomework: checked });
+    open();
+    await button("Продолжить: Дом и комнаты").click();
+    await expect.element(page.getByRole("heading", { name: "Письмо от Kate" })).toBeVisible();
+    await button("small").click();
+    await page.getByRole("textbox", { name: "Ответ на вопрос 2" }).fill("She has moved.");
+    await button("Проверить").click();
+    await expect.element(page.getByText("2 из 2")).toBeVisible();
+    // The answers reach the server before the check.
+    const calls = sent.filter((s) => s.call === "answers" || s.call === "check");
+    expect(calls.at(-1)).toEqual({ call: "check", body: { part: "read" } });
+    expect(Object.assign({}, ...calls.slice(0, -1).map((s) => s.body))).toEqual({
+      choices: [1],
+      questions: ["She has moved."],
+    });
+
+    await button("Дальше").click();
+    await expect.element(page.getByRole("heading", { name: "Ответ Anna" })).toBeVisible();
+    await page.getByRole("textbox", { name: "Пропуск 1: have / has" }).fill("have");
+    await button("Выйти, ответы сохранятся").click();
+    await expect.element(page.getByText("Что делаем сегодня?")).toBeVisible();
+    expect(sent.filter((s) => s.call === "answers").at(-1)!.body).toEqual({ gaps: ["have", ""] });
+  });
+
+  it("fits a phone 360 px wide with long words", async () => {
+    await page.viewport(360, 800);
+    const word = "Aufenthaltsgenehmigungsbehörde";
+    api({
+      homework: {
+        ...HOMEWORK,
+        title: word,
+        read: { ...read, choices: [{ question: word, options: [word, "a", "b"] }] },
+      },
+    });
+    open();
+    await button("Продолжить: Дом и комнаты").click();
+    await expect.element(button("Проверить")).toBeVisible();
+    phoneFits();
+    await button(/^Заполнить/).click();
+    await expect.element(page.getByRole("heading", { name: "Ответ Anna" })).toBeVisible();
+    phoneFits();
+    await button(/^Написать/).click();
+    await expect.element(page.getByRole("textbox", { name: "Ваше письмо" })).toBeVisible();
+    phoneFits();
+  });
+});
+
 describe("the break of a session", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -1145,20 +1218,20 @@ describe("the layout of the start screen", () => {
       Math.round(element.getBoundingClientRect().left),
     );
 
-  it("has the steps of the three cards at the same height", async () => {
+  it("has the numbers of the two cards at the same height", async () => {
     open();
-    await expect.element(button(/^60 минут/)).toBeVisible();
+    await expect.element(button(/^30 минут/)).toBeVisible();
     const tops = page
-      .getByText("Вспомнить слова")
+      .getByText("Разных слов")
       .elements()
       .map((element) => element.getBoundingClientRect().top);
-    expect(tops).toHaveLength(3);
+    expect(tops).toHaveLength(2);
     expect(new Set(tops).size).toBe(1);
   });
 
   it("puts each number of the words under the start of its part of the bar", async () => {
     open();
-    await expect.element(button(/^60 минут/)).toBeVisible();
+    await expect.element(button(/^30 минут/)).toBeVisible();
     await expect.poll(() => lefts("li")).toEqual(lefts("[aria-hidden] > div"));
     expect(new Set(lefts("li")).size).toBe(3);
   });
@@ -1169,7 +1242,7 @@ describe("the layout of the start screen", () => {
   ])("puts the numbers one under another %s", async (_, width, levels) => {
     await page.viewport(width, 800);
     open({ levels });
-    await expect.element(button(/^60 минут/)).toBeVisible();
+    await expect.element(button(/^30 минут/)).toBeVisible();
     await expect.poll(() => new Set(lefts("li")).size).toBe(1);
     expect(lefts("li")).toHaveLength(3);
   });
@@ -1189,14 +1262,14 @@ describe("pictures", () => {
 
   it("of the start screen", async () => {
     open();
-    await expect.element(button(/^60 минут/)).toBeVisible();
+    await expect.element(button(/^30 минут/)).toBeVisible();
     await matchScreen("trainer");
   });
 
   it("of the start screen on a phone", async () => {
     await page.viewport(360, 800);
     open();
-    await expect.element(button(/^60 минут/)).toBeVisible();
+    await expect.element(button(/^30 минут/)).toBeVisible();
     await matchScreen("trainer-phone", undefined, 360);
   });
 
