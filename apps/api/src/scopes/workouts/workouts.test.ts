@@ -828,7 +828,8 @@ describe("the words of a 60-minute session", () => {
     await setProgress(first.profileId, "sábana", {
       level: "recognise",
       mistakes: 1,
-      dueAt: inDays(1),
+      // Just before «edredón», due tomorrow: with one date for both, chance orders them.
+      dueAt: new Date(inDays(1).getTime() - 1),
     });
     return first;
   }
@@ -1289,15 +1290,17 @@ describe("«Потренировать правило»", () => {
 
   /**
    * A Learner with 400 words whose rules all have stored tasks. Two preparations of `minutes` write
-   * them: the first for the first `written` rules, the second for the others, which are due by then.
+   * them, as each writes only for the rules its session can ask about: the second for the rules
+   * that the first left, which are due by then.
    */
-  async function storedRules(minutes: 10 | 30, count: number, written: number) {
+  async function storedRules(minutes: 10 | 30, count: number) {
     manySentences();
     const words = manyWords(400);
     const learner = await ruleLearner({ words: false, rules: titled(...SEVEN.slice(0, count)) });
     await addWords(learner.profileId, words);
     await (await newSession(learner, minutes)).prepare();
-    for (const entryId of learner.ids.slice(written))
+    const written = new Set((await tasksOf(learner.ids)).map((t) => t.entryId));
+    for (const entryId of learner.ids.filter((id) => !written.has(id)))
       await db()
         .insert(ruleProgress)
         .values({ entryId, intervalStep: 1, dueAt: inDays(-1) });
@@ -1307,13 +1310,13 @@ describe("«Потренировать правило»", () => {
   }
 
   it.each([
-    ["2 rules of 4", 10, 10, 4, 2, 2],
-    ["5 rules of 7", 30, 30, 7, 5, 5],
-    ["all 4 rules, as an open one has no limit,", 60, 10, 4, 2, 4],
+    ["2 rules of 4", 10, 10, 4, 2],
+    ["5 rules of 7", 30, 30, 7, 5],
+    ["all 4 rules, as an open one has no limit,", 60, 10, 4, 4],
   ] as const)(
     "asks about %s in a session of %i minutes with words",
-    async (_, minutes, writtenBy, count, written, asked) => {
-      const made = await storedRules(writtenBy, count, written);
+    async (_, minutes, writtenBy, count, asked) => {
+      const made = await storedRules(writtenBy, count);
       // Some rule tasks have a wrong answer, so a rule comes back.
       const wrong = Array.from({ length: 30 }, (_, i) => 3 * i + 2);
       const given = await play(made, made.words, minutes, { wrong });
