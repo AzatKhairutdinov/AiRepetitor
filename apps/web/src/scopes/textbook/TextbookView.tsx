@@ -3,6 +3,8 @@ import { Link, useLocation } from "react-router";
 import type {
   Dictionary,
   DigestWord,
+  RuleCheckResult,
+  RuleTakeBack,
   RuleView,
   Textbook,
   TextbookEntry,
@@ -10,6 +12,7 @@ import type {
   TextbookTopic,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { glassClass } from "@/components/kit/glass.tsx";
+import { RuleCheck } from "@/components/kit/rule-check.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import {
   Collapsible,
@@ -39,6 +42,12 @@ function hintWords(dictionary?: Dictionary): DigestWord[] {
   );
 }
 
+/** What «Здесь ошибка» calls. Each rejects when no answer came. */
+export interface RuleChecks {
+  check: (entryId: string, note?: string) => Promise<RuleCheckResult>;
+  takeBack: (checkId: string) => Promise<RuleTakeBack>;
+}
+
 /** A link in the text: the blue of the design, not the browser's. */
 const linkClass = "text-primary";
 
@@ -54,7 +63,8 @@ const unseenClass = "sr-only print:not-sr-only";
 
 /**
  * The Textbook of a Profile on ivory sheets, beside the list of its Topics: every Section and Topic,
- * or the one Topic of `topicId`. «см. также» leads to the Entry it names.
+ * or the one Topic of `topicId`. «см. также» leads to the Entry it names. Each Entry has
+ * «Здесь ошибка».
  */
 export function TextbookView({
   textbook,
@@ -62,12 +72,14 @@ export function TextbookView({
   serbian,
   profileId,
   topicId,
+  checks,
 }: {
   textbook: Textbook;
   dictionary?: Dictionary;
   serbian: boolean;
   profileId: string;
   topicId?: string;
+  checks: RuleChecks;
 }) {
   const [script, setScript] = useSerbianScript();
   const words = useMemo(() => hintWords(dictionary), [dictionary]);
@@ -124,6 +136,7 @@ export function TextbookView({
                 sectionTitle={section.title}
                 level={1}
                 entryPath={entryPath}
+                checks={checks}
               >
                 {topicPageTop}
               </TopicSheet>
@@ -156,6 +169,7 @@ export function TextbookView({
                       sectionTitle={s.title}
                       level={3}
                       entryPath={entryPath}
+                      checks={checks}
                     >
                       {i === 0 && j === 0 && toggle}
                     </TopicSheet>
@@ -261,6 +275,7 @@ function TopicSheet({
   sectionTitle,
   level,
   entryPath,
+  checks,
   children,
 }: {
   topic: TextbookTopic;
@@ -268,6 +283,7 @@ function TopicSheet({
   /** The heading level of the title: 1 on the page of the Topic, 3 under a Section. */
   level: 1 | 3;
   entryPath: (id: string) => string;
+  checks: RuleChecks;
   /** What stands at the top of the sheet. */
   children?: React.ReactNode;
 }) {
@@ -290,7 +306,13 @@ function TopicSheet({
         {rulesLabel(topic.entries.length)}
       </Text>
       {topic.entries.map((entry) => (
-        <Entry key={entry.id} entry={entry} level={level + 1} entryPath={entryPath} />
+        <Entry
+          key={entry.id}
+          entry={entry}
+          level={level + 1}
+          entryPath={entryPath}
+          checks={checks}
+        />
       ))}
     </Sheet>
   );
@@ -366,17 +388,20 @@ function ViewSheet({
 
 /**
  * One Entry and its «см. также». A sheet with a view shows the view first. An old sheet keeps its
- * look: the rule, its table and examples, its Angles under their headings.
+ * look: the rule, its table and examples, its Angles under their headings. «Здесь ошибка» stands
+ * under both.
  */
 function Entry({
   entry,
   level,
   entryPath,
+  checks,
 }: {
   entry: TextbookEntry;
   /** The heading level of the title. */
   level: number;
   entryPath: (id: string) => string;
+  checks: RuleChecks;
 }) {
   return (
     <section
@@ -408,6 +433,12 @@ function Entry({
           ))}
         </>
       )}
+      <RuleCheck
+        checkId={entry.checkId}
+        check={(note) => checks.check(entry.id, note)}
+        takeBack={checks.takeBack}
+        show={(text) => <Target text={text} hints={false} />}
+      />
       {entry.seeAlso.length > 0 && (
         <Paragraph className="text-muted-foreground">
           См. также:{" "}

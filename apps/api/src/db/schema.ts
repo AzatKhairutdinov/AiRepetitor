@@ -468,6 +468,39 @@ export const textbookEdit = sqliteTable("textbook_edit", {
     .notNull(),
 });
 
+/** One check of a rule that the Learner asked for with «Здесь ошибка». The note is not kept. */
+export const ruleCheck = sqliteTable(
+  "rule_check",
+  {
+    id: text("id").primaryKey(),
+    profileId: text("profile_id")
+      .notNull()
+      .references(() => profile.id, { onDelete: "cascade" }),
+    /** The lesson the cost counts on: that of the rule, or the first one of a rule of «Учебник». */
+    materialId: text("material_id")
+      .notNull()
+      .references(() => material.id, { onDelete: "cascade" }),
+    /** The pressed rule: the id of an Entry, or the Material and the block of a lesson. */
+    ruleRef: text("rule_ref").notNull(),
+    /** running | fixed | right | failed. */
+    status: text("status").notNull(),
+    /** What the model told the Learner. */
+    answer: text("answer"),
+    /** JSON of the stored texts that a fix changed, as they were and as it wrote them. */
+    beforeJson: text("before_json"),
+    afterJson: text("after_json"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    /** When «Вернуть, как было» took the fix back. */
+    undoneAt: integer("undone_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    index("rule_check_profile_idx").on(table.profileId, table.createdAt),
+    index("rule_check_material_idx").on(table.materialId),
+  ],
+);
+
 // --- Dictionary of a Profile: Topic → word; the Materials each word came from ----------------------
 
 /** A Topic of the Dictionary. */

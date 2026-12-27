@@ -42,6 +42,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `Logo` (`kit/logo.tsx`): The sign of the product with its name, for the header and the screens before it.
 - `PageHeader` (`kit/page-header.tsx`): The top of a screen: a title, an optional description and the actions of the screen.
 - `Picture` (`kit/picture.tsx`): Words of a place or a direction, each with a small drawing and a caption, and a text of it all.
+- `RuleCheck`, `RuleCheckOutcome` (`kit/rule-check.tsx`): «Здесь ошибка» at a rule: a faint button, the field «Что не так?», the answer of the check and «Вернуть, как было».
 - `Scale` (`kit/scale.tsx`): A scale from the most to the least: each step has a form and a caption under a fading line.
 - `Section` (`kit/section.tsx`): A titled block of a screen, with an optional description under the title.
 - `StatusBadge` (`kit/status-badge.tsx`): A small label for the state of a thing: waiting, in progress, done or failed.

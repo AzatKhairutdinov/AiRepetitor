@@ -162,3 +162,19 @@ export const verbFormsMissing = (forms: string) => `нет форм: ${forms}`;
 
 /** Each cell where the two sources give different forms, with both; a person puts the right one. */
 export const verbSourcesDiffer = (cells: string) => `источники расходятся: ${cells}`;
+
+/** «Здесь ошибка»: the check gave no result, or its fix could not be written. */
+export const RULE_CHECK_FAILED = "Проверить не получилось. Правило осталось прежним.";
+
+/** «Здесь ошибка»: a check of the same rule still runs. */
+export const RULE_CHECK_RUNNING = "Это правило уже проверяется. Подождите немного.";
+
+/** «Здесь ошибка»: the Learner started all checks of the day. */
+export const RULE_CHECK_LIMIT = "Сегодня проверок больше нет. Попробуйте завтра.";
+
+/** «Вернуть, как было»: the rule changed after the fix, so the app keeps it. */
+export const RULE_CHANGED_SINCE = "Это правило уже изменилось, поэтому старый текст не вернуть.";
+
+/** «Вернуть, как было»: an edit of the lesson runs. */
+export const RULE_TAKE_BACK_FAILED =
+  "Не получилось вернуть старый текст. Правило осталось прежним.";

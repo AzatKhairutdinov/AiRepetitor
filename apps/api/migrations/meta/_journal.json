@@ -302,6 +302,13 @@
       "when": 1798357022088,
       "tag": "0042_shiny_la_nuit",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1798409887575,
+      "tag": "0043_keen_secret_warriors",
+      "breakpoints": true
     }
   ]
 }
