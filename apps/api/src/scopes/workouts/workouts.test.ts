@@ -1221,8 +1221,9 @@ describe("«Потренировать правило»", () => {
   it.each([
     [10, 2],
     [30, 5],
-    // The session holds $0.0192 for its 30 voice tasks, so less is left to write with.
-    [60, 3],
+    // The session holds $0.0192 for its 30 voice tasks, so less is left to write with: with the
+    // protocol of local variants in both prompts (ADR 0064), two rules.
+    [60, 2],
   ] as const)(
     "writes tasks for more rules in a session of %i minutes with no stored task: %i",
     async (minutes, count) => {
@@ -1372,7 +1373,8 @@ describe("«Потренировать правило»", () => {
     await addLesson(learner.profileId, -1, { words: ["manta"], rules: [learner.ids[2]!] });
     const s = await newSession(learner, 60);
     await s.prepare();
-    expect(rulesAsked()).toEqual(["Три", "Два", "Один"]);
+    // The session pays to write for two rules: the third one is left for a later session.
+    expect(rulesAsked()).toEqual(["Три", "Два"]);
     // The word steps take 33 minutes.
     const task = (await s.next(33 * 60))!;
     expect((await s.verdict(ruleAnswer(task, 33 * 60))).rule!.entryId).toBe(learner.ids[2]);

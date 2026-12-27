@@ -30,4 +30,5 @@ The main variant of Spanish is that of Spain. English, Serbian, French and Germa
 
 - Ready lessons are not redone.
 - The Playbook edition changes, so a stored exercise is written again at its next use.
-- Each call with the protocol has a longer prompt, so it costs a little more.
+- Every call pays for the protocol, so its text is short. The Trainer holds the money of a call in advance, by the length of its prompt. A long protocol would take the money held for the last voice check.
+- The money limit of a session does not change. A 60-minute session, which no longer starts, now pays to write tasks for 2 new rules at once, not 3.
