@@ -4,7 +4,7 @@ import type {
   DictionaryWord,
   LanguageCode,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { alphabetical, byLetter, headword, moveWord, searchWords } from "./dictionary.ts";
+import { alphabetical, headword, moveWord, searchWords } from "./dictionary.ts";
 
 /** A Dictionary of one Topic. */
 const dictionary = (...words: Partial<DictionaryWord>[]): Dictionary => ({
@@ -20,70 +20,57 @@ const dictionary = (...words: Partial<DictionaryWord>[]): Dictionary => ({
 
 const only = (...words: string[]) => dictionary(...words.map((word) => ({ word })));
 
-/** The letter headings of a Dictionary with the words under each. */
-const headings = (words: Dictionary, language: LanguageCode, cyrillic = false) =>
-  byLetter(alphabetical(words, language, cyrillic), language, cyrillic).map(
-    (g) => [g.letter, g.entries.map((e) => e.word)] as const,
-  );
+/** The words of a Dictionary in the order of the list. */
+const order = (words: Dictionary, language: LanguageCode, cyrillic = false) =>
+  alphabetical(words, language, cyrillic).map((e) => e.word);
 
 /** The words the search suggests. */
 const found = (words: Dictionary, query: string, language: LanguageCode = "es") =>
   searchWords(alphabetical(words, language, false), query, language).map((e) => e.word);
 
 describe("the order of the words", () => {
-  it("takes no account of the article: «la almohada» stands under A", () => {
+  it("takes no account of the article: «la almohada» stands before «la manta»", () => {
     const words = dictionary(
       { word: "zapato", article: "el", translation: "ботинок" },
       { word: "almohada", article: "la", translation: "подушка" },
       { word: "manta", article: "la", translation: "одеяло" },
     );
-    expect(headings(words, "es")).toEqual([
-      ["A", ["almohada"]],
-      ["M", ["manta"]],
-      ["Z", ["zapato"]],
-    ]);
+    expect(order(words, "es")).toEqual(["almohada", "manta", "zapato"]);
   });
 
   it("takes no account of a stress mark or of punctuation before the word", () => {
-    expect(headings(only("arroz", "árbol", "¿cuánto?", "casa"), "es")).toEqual([
-      ["A", ["árbol", "arroz"]],
-      ["C", ["casa", "¿cuánto?"]],
+    expect(order(only("casa", "arroz", "árbol", "¿cuánto?"), "es")).toEqual([
+      "árbol",
+      "arroz",
+      "casa",
+      "¿cuánto?",
     ]);
   });
 
   it("keeps ñ a letter of its own", () => {
-    expect(headings(only("oso", "ñu", "nube"), "es")).toEqual([
-      ["N", ["nube"]],
-      ["Ñ", ["ñu"]],
-      ["O", ["oso"]],
-    ]);
+    expect(order(only("oso", "ñu", "nube"), "es")).toEqual(["nube", "ñu", "oso"]);
   });
 
   it("keeps č and š, and lj, nj and dž, letters of their own in Serbian", () => {
     const words = only("šuma", "čaj", "sto", "cvet", "ljeto", "luk", "njiva", "nos", "džem", "dan");
-    expect(headings(words, "sr").map(([letter]) => letter)).toEqual([
-      "C",
-      "Č",
-      "D",
-      "Dž",
-      "L",
-      "Lj",
-      "N",
-      "Nj",
-      "S",
-      "Š",
+    expect(order(words, "sr")).toEqual([
+      "cvet",
+      "čaj",
+      "dan",
+      "džem",
+      "luk",
+      "ljeto",
+      "nos",
+      "njiva",
+      "sto",
+      "šuma",
     ]);
   });
 
   it("orders Serbian words by the Cyrillic form while they show in Cyrillic", () => {
     const words = only("cvet", "grad", "voda", "brat");
-    expect(headings(words, "sr").map(([letter]) => letter)).toEqual(["B", "C", "G", "V"]);
-    expect(headings(words, "sr", true)).toEqual([
-      ["Б", ["brat"]],
-      ["В", ["voda"]],
-      ["Г", ["grad"]],
-      ["Ц", ["cvet"]],
-    ]);
+    expect(order(words, "sr")).toEqual(["brat", "cvet", "grad", "voda"]);
+    expect(order(words, "sr", true)).toEqual(["brat", "voda", "grad", "cvet"]);
   });
 });
 

@@ -26,7 +26,7 @@ const buttonVariants = cva(
         // The same for what still waits for its place, e.g. «Разобрать».
         dashed:
           "border-dashed border-marker-line bg-transparent text-foreground hover:bg-primary/12",
-        // A quiet action inside a list, e.g. the Topic of a word of «Словарь».
+        // A quiet action inside a screen, e.g. «Уже знаю» of a word of «Тренажёр».
         plain: "bg-transparent text-primary hover:bg-primary/12",
         // The action on a dark bar, e.g. «Отменить» in a message at the bottom.
         inverse:
@@ -39,13 +39,10 @@ const buttonVariants = cva(
         sm: "h-8 px-3 [font:inherit]",
         lg: "h-11 px-6 [font:inherit]",
         icon: "size-10 [font:inherit]",
-        // A choice with a name of any length: a long one wraps instead of pushing the page wide. On a
-        // phone it keeps one line, for a row that scrolls.
-        tag: "h-auto min-h-10 max-w-full shrink px-4 py-2 whitespace-normal wrap-break-word [font:inherit] max-sm:max-w-none max-sm:shrink-0 max-sm:whitespace-nowrap",
         // A short action under a line of text: its own small text, and a long one wraps.
         inline:
           "h-auto min-h-9 max-w-full min-w-0 shrink px-2.5 py-1 text-right font-normal whitespace-normal wrap-break-word [font-family:inherit]",
-        // One choice of a list in a grid: its name from the left, a long one wraps.
+        // One choice of a list or of a grid: its name from the left, a long one wraps.
         option:
           "h-auto min-h-11 min-w-0 shrink justify-start rounded-2xl px-3.5 py-2 text-left whitespace-normal wrap-break-word [font:inherit]",
         // The action of a task or of its result.
