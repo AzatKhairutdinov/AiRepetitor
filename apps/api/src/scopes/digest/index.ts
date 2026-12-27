@@ -19,6 +19,7 @@ export {
   wordList,
 } from "./digest.ts";
 export {
+  type StoredDigest,
   type StoredView,
   lessonsWithMistakes,
   readDigest,

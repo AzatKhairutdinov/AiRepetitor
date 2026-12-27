@@ -42,6 +42,8 @@ const STEPS: Record<ModelStep, string> = {
   reviewVerbExamples: "проверка примеров спряжения",
   writeHomework: "создание домашки",
   checkHomework: "проверка домашки",
+  checkRule: "проверка одного правила",
+  checkNorm: "проверка Конспекта по норме",
   writeRuleTasks: "задания по правилам",
   reviewRuleTasks: "проверка заданий по правилам",
   writeSentences: "новые предложения для слов",

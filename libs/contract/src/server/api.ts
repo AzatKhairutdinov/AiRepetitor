@@ -30,6 +30,8 @@ import { profilesSetDictionaryWordKnownHandlers } from '../../../../apps/api/src
 import { profilesMoveDictionaryWordHandlers } from '../../../../apps/api/src/handlers/profilesMoveDictionaryWord';
 import { profileMaterialsListMaterialsHandlers } from '../../../../apps/api/src/handlers/profileMaterialsListMaterials';
 import { profileMaterialsCreateMaterialHandlers } from '../../../../apps/api/src/handlers/profileMaterialsCreateMaterial';
+import { profilesCheckRuleHandlers } from '../../../../apps/api/src/handlers/profilesCheckRule';
+import { profilesTakeBackRuleFixHandlers } from '../../../../apps/api/src/handlers/profilesTakeBackRuleFix';
 import { profilesGetTextbookHandlers } from '../../../../apps/api/src/handlers/profilesGetTextbook';
 import { trainerGetStartHandlers } from '../../../../apps/api/src/handlers/trainerGetStart';
 import { trainerListHomeworkHandlers } from '../../../../apps/api/src/handlers/trainerListHomework';
@@ -176,6 +178,19 @@ const app = new Hono()
  */
 
   .post('/profiles/:profileId/materials', ...profileMaterialsCreateMaterialHandlers)
+
+/**
+ * «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
+ * fixes both places when it is wrong.
+ */
+
+  .post('/profiles/:profileId/rule-checks', ...profilesCheckRuleHandlers)
+
+/**
+ * «Вернуть, как было»: takes the fix of a rule check back, while the rules still hold it.
+ */
+
+  .post('/profiles/:profileId/rule-checks/:checkId/take-back', ...profilesTakeBackRuleFixHandlers)
 
 /**
  * The Profile's Textbook: only Sections with content. Sources of its content are not shown.

@@ -21,6 +21,7 @@ AnswerRequest,
   MoveDictionaryWordRequest,
   NextTaskRequest,
   OpenHomeworkRequest,
+  RuleCheckRequest,
   SaveStandardsRequest,
   SetDictionaryWordKnownRequest,
   SignUploadRequest,
@@ -125,6 +126,18 @@ export type ProfileMaterialsCreateMaterialContext<E extends Env = any> = Context
  },json: CreateMaterialRequest, }, out: { param: {
  profileId: string,
  },json: CreateMaterialRequest, } }>
+export type ProfilesCheckRuleContext<E extends Env = any> = Context<E, '/profiles/:profileId/rule-checks', { in: { param: {
+ profileId: string,
+ },json: RuleCheckRequest, }, out: { param: {
+ profileId: string,
+ },json: RuleCheckRequest, } }>
+export type ProfilesTakeBackRuleFixContext<E extends Env = any> = Context<E, '/profiles/:profileId/rule-checks/:checkId/take-back', { in: { param: {
+ profileId: string,
+    checkId: string,
+ }, }, out: { param: {
+ profileId: string,
+    checkId: string,
+ }, } }>
 export type ProfilesGetTextbookContext<E extends Env = any> = Context<E, '/profiles/:profileId/textbook', { in: { param: {
  profileId: string,
  }, }, out: { param: {

@@ -28,7 +28,7 @@ export default defineConfig({
   },
   // The shapes of model answers that no operation carries: the API builds strict schemas from them.
   models: {
-    input: { target: input, filters: { mode: "include", schemas: ["DigestAnswer"] } },
+    input: { target: input, filters: { mode: "include", schemas: ["DigestAnswer", "NormCheckAnswer", "RuleCheckAnswer"] } },
     output: { schemas: { path: "./src/models/models.zod.ts", type: "zod", mode: "single" } },
   },
   client: {

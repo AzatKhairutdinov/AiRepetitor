@@ -45,6 +45,9 @@ import type {
   Preparation,
   Profile,
   ProfileList,
+  RuleCheckRequest,
+  RuleCheckResult,
+  RuleTakeBack,
   SaveStandardsRequest,
   SetDictionaryWordKnownRequest,
   SetDictionaryWordKnownResponse,
@@ -1254,6 +1257,123 @@ export const profileMaterialsCreateMaterial = async (profileId: string,
 
   const data: profileMaterialsCreateMaterialResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as profileMaterialsCreateMaterialResponse
+}
+
+
+
+export type profilesCheckRuleResponse200 = {
+  data: RuleCheckResult
+  status: 200
+}
+
+export type profilesCheckRuleResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type profilesCheckRuleResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesCheckRuleResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type profilesCheckRuleResponseSuccess = (profilesCheckRuleResponse200) & {
+  headers: Headers;
+};
+export type profilesCheckRuleResponseError = (profilesCheckRuleResponse400 | profilesCheckRuleResponse401 | profilesCheckRuleResponse404) & {
+  headers: Headers;
+};
+
+export type profilesCheckRuleResponse = (profilesCheckRuleResponseSuccess | profilesCheckRuleResponseError)
+
+export const getProfilesCheckRuleUrl = (profileId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/rule-checks`
+}
+
+/**
+ * «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
+ * fixes both places when it is wrong.
+ */
+export const profilesCheckRule = async (profileId: string,
+    ruleCheckRequest: RuleCheckRequest, options?: RequestInit): Promise<profilesCheckRuleResponse> => {
+
+  const res = await fetch(getProfilesCheckRuleUrl(profileId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', ruleCheckRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesCheckRuleResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesCheckRuleResponse
+}
+
+
+
+export type profilesTakeBackRuleFixResponse200 = {
+  data: RuleTakeBack
+  status: 200
+}
+
+export type profilesTakeBackRuleFixResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesTakeBackRuleFixResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type profilesTakeBackRuleFixResponseSuccess = (profilesTakeBackRuleFixResponse200) & {
+  headers: Headers;
+};
+export type profilesTakeBackRuleFixResponseError = (profilesTakeBackRuleFixResponse401 | profilesTakeBackRuleFixResponse404) & {
+  headers: Headers;
+};
+
+export type profilesTakeBackRuleFixResponse = (profilesTakeBackRuleFixResponseSuccess | profilesTakeBackRuleFixResponseError)
+
+export const getProfilesTakeBackRuleFixUrl = (profileId: string,
+    checkId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/rule-checks/${checkId}/take-back`
+}
+
+/**
+ * «Вернуть, как было»: takes the fix of a rule check back, while the rules still hold it.
+ */
+export const profilesTakeBackRuleFix = async (profileId: string,
+    checkId: string, options?: RequestInit): Promise<profilesTakeBackRuleFixResponse> => {
+
+  const res = await fetch(getProfilesTakeBackRuleFixUrl(profileId,checkId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesTakeBackRuleFixResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesTakeBackRuleFixResponse
 }
 
 

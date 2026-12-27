@@ -127,6 +127,25 @@ interface Profiles {
   @get
   getTextbook(@path profileId: string): Textbook | UnauthorizedError | NotFoundError;
 
+  /**
+   * «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
+   * fixes both places when it is wrong.
+   */
+  @route("/{profileId}/rule-checks")
+  @post
+  checkRule(
+    @path profileId: string,
+    @body body: RuleCheckRequest,
+  ): RuleCheckResult | BadRequestError | UnauthorizedError | NotFoundError;
+
+  /** «Вернуть, как было»: takes the fix of a rule check back, while the rules still hold it. */
+  @route("/{profileId}/rule-checks/{checkId}/take-back")
+  @post
+  takeBackRuleFix(
+    @path profileId: string,
+    @path checkId: string,
+  ): RuleTakeBack | UnauthorizedError | NotFoundError;
+
   /** The Profile's Dictionary, by Topics. Which Materials gave a word is not shown. */
   @route("/{profileId}/dictionary")
   @get
@@ -1533,6 +1552,114 @@ model DigestAnswer {
   noLanguage: boolean;
 }
 
+/** A word that the check of a new lesson changes, whole. */
+model NormCheckWord {
+  ...LessonWordAnswer;
+
+  /** The word as it was, when the word itself changed. */
+  was?: TargetText;
+}
+
+/**
+ * The answer of the check of a new lesson against the language norm (content/tutor/norm-check.md):
+ * only the changed parts. What it does not name stays as written.
+ */
+model NormCheckAnswer {
+  /** The changed blocks, each whole, with its `id`. */
+  blocks: DigestBlock[];
+
+  /** The changed branches of the map, each with its `blockId`. */
+  map: DigestMapItem[];
+
+  /** The changed words. */
+  words: NormCheckWord[];
+}
+
+// --- «Здесь ошибка» ------------------------------------------------------------
+
+/** A rule of «Конспект» or «Учебник» as the check of one rule reads and writes it. */
+model CheckedRule {
+  /** The number of the rule in the request of the check. */
+  id: string;
+
+  /** Paragraphs of the rule. */
+  rules: string[];
+
+  view?: RuleView;
+  table?: DigestTable;
+  examples: DigestExample[];
+
+  /** Of a rule of «Учебник». */
+  exceptions?: string[];
+
+  /** The notes of a rule of «Учебник» under «Почему?». */
+  angles?: TextbookAngle[];
+}
+
+/** The answer of the check of one rule (content/tutor/rule-check.md). */
+model RuleCheckAnswer {
+  /** The pressed rule or a rule that says the same is wrong. */
+  mistake: boolean;
+
+  /** Told to the Learner: one to three short sentences in Simple Russian. */
+  reply: string;
+
+  /** The changed rules, each whole; empty when nothing changes. */
+  rules: CheckedRule[];
+}
+
+/** The rule to check: `entryId` for «Учебник», or `materialId` and `blockId` for «Конспект». */
+model RuleCheckRequest {
+  entryId?: string;
+  materialId?: string;
+  blockId?: string;
+
+  /** «Что не так?»: a hint for this check only. The app does not store it. */
+  @maxLength(500)
+  note?: string;
+}
+
+/** `limit`: the Learner started all checks of the day. */
+union RuleCheckStatus {
+  "fixed",
+  "right",
+  "failed",
+  "limit",
+}
+
+/** A changed line of a fix, «Было» and «Стало». A new line has no `before`, a removed one no `after`. */
+model RuleChange {
+  before?: string;
+  after?: string;
+}
+
+model RuleCheckResult {
+  status: RuleCheckStatus;
+
+  /** What the app tells the Learner, in Russian. */
+  text: string;
+
+  /** Empty unless `status` is `fixed`. */
+  changes: RuleChange[];
+
+  /** Of a fix: the check that «Вернуть, как было» takes back. */
+  checkId?: string;
+}
+
+/** `changed`: the rule changed after the fix, so the app keeps it. */
+union RuleTakeBackStatus {
+  "restored",
+  "changed",
+  "failed",
+}
+
+model RuleTakeBack {
+  status: RuleTakeBackStatus;
+
+  /** Why the old text is not back, in Russian. */
+  text?: string;
+}
+
 // --- Textbook of a Profile -----------------------------------------------------
 // Sections (fixed by the Playbook) → Topics → Entries → Angles. The Learner sees only the current
 // content; which Materials it came from stays inside.
@@ -1579,6 +1706,9 @@ model TextbookEntry {
 
   seeAlso: TextbookEntryRef[];
   angles: TextbookAngle[];
+
+  /** The check whose fix of this Entry «Вернуть, как было» can still take back. */
+  checkId?: string;
 }
 
 model TextbookTopic {
@@ -2205,7 +2335,8 @@ op teamRedoMaterial(@path materialId: string):
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
  * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
  * judgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls
- * writeHomework and checkHomework. Every call is recorded under one of these.
+ * writeHomework and checkHomework. The check of one rule makes checkRule, and the check of a new
+ * lesson against the language norm makes checkNorm. Every call is recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -2251,6 +2382,8 @@ union ModelStep {
   "checkPicture",
   "writeHomework",
   "checkHomework",
+  "checkRule",
+  "checkNorm",
 }
 
 /** Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts. */

@@ -22,13 +22,14 @@ import {
   profile,
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
+import { waitsForTextbook } from "../../shared/textbookTurn.ts";
 import { FAILURE_REASON, RESTART_INTERRUPTED, WORDS_NOT_TAKEN } from "../../shared/reasons.ts";
 import { postMessages } from "../chat/index.ts";
 import { saveMaterialFlow } from "../observability/index.ts";
 import { jobProgress, reconcileSources, sourcesToRetry } from "../extraction/index.ts";
 import { redoFactsOf } from "../../shared/redo.ts";
 import { finishProcessing, finishRedo } from "./finish.ts";
-import { finishTextbookEdit, takeTextbookTurn, waitsForTextbook } from "./queue.ts";
+import { finishTextbookEdit, takeTextbookTurn } from "./queue.ts";
 import { failRedo } from "./redo.ts";
 import { endRun, runStatus, runStatusEnded, startFirstRun, startResumedRun } from "./runs.ts";
 import { throttledLook } from "./throttle.ts";
