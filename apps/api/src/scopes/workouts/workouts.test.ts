@@ -552,14 +552,15 @@ describe("«Тренажёр»", () => {
     expect(await next(640)).toEqual(task);
     expect((await verdict(answerTo(task, 650))).correct).toBe(true);
     expect(await next(650)).toBeUndefined();
-    expect(await result()).toEqual({
-      minutes: 10,
-      tasks: 1,
-      rightFirst: 1,
-      written: 0,
-      returns: wordsOf(task).map((word) => ({ word, translation: RIGHT.get(word), days: 1 })),
-      reread: [],
-    });
+    // The words of «Найди пары» come back in no order of their own.
+    const { returns, ...totals } = await result();
+    expect(totals).toEqual({ minutes: 10, tasks: 1, rightFirst: 1, written: 0, reread: [] });
+    expect(returns).toHaveLength(wordsOf(task).length);
+    expect(returns).toEqual(
+      expect.arrayContaining(
+        wordsOf(task).map((word) => ({ word, translation: RIGHT.get(word), days: 1 })),
+      ),
+    );
   });
 
   it("starts the next session with the words the last one did not reach", async () => {
@@ -802,9 +803,16 @@ describe("the words of a 60-minute session", () => {
 
   /** The words in the order «Напиши слово» asks for them, at this second of the session. */
   async function writingOrder(
+    profileId: string,
     { next, verdict }: Awaited<ReturnType<typeof newSession>>,
     seconds: number,
   ) {
+    // A word at writing is not in «Найди пары», which a session gives to reach its number of words.
+    for (const wordId of (await idsOf(profileId)).values())
+      await db()
+        .insert(wordProgress)
+        .values({ wordId, level: "write" })
+        .onConflictDoUpdate({ target: wordProgress.wordId, set: { level: "write" } });
     const words: string[] = [];
     for (let i = 0; i < SPANISH.length; i++) {
       const task = (await next(seconds))!;
@@ -821,7 +829,7 @@ describe("the words of a 60-minute session", () => {
     await addLesson(first.profileId, -1, { words: ["almohada"] });
     await addLesson(first.profileId, -2, { words: SPANISH.map((w) => w.word) });
     await addLesson(first.profileId, 0, {});
-    expect(await writingOrder(await newSession(first, 60), 2000)).toEqual([
+    expect(await writingOrder(first.profileId, await newSession(first, 60), 2000)).toEqual([
       "almohada",
       "sábana",
       "edredón",
@@ -835,8 +843,10 @@ describe("the words of a 60-minute session", () => {
   ] as const)("takes the words as before in %s", async (_, minutes, seconds, words) => {
     const first = await learner();
     await addLesson(first.profileId, -1, { words: [...words] });
-    // «edredón» is the one word that is not new and not due.
-    expect((await writingOrder(await newSession(first, minutes), seconds))[3]).toBe("edredón");
+    // «edredón» is the one word learned before and not due: one word in three is such a word, so it
+    // comes third, before the new words are all taken.
+    const later = await newSession(first, minutes);
+    expect((await writingOrder(first.profileId, later, seconds))[2]).toBe("edredón");
   });
 
   it("gives a word of the last lesson that the Learner writes in the first step", async () => {
@@ -2911,7 +2921,7 @@ describe("«Переведите вслух»", () => {
     // Voice stays off without the mark in later requests.
     const kinds = new Map<number, string>();
     let current = instead;
-    while (current.number < 12) {
+    for (let i = 0; i < 12 && current.number < 12; i++) {
       await s.verdict({ number: current.number, activeSeconds: 0, showAnswer: true });
       current = (await s.next(0))!;
       kinds.set(current.number, current.kind);
@@ -2924,7 +2934,7 @@ describe("«Переведите вслух»", () => {
   it("gives none from the start when the browser cannot record", async () => {
     const { call, s } = await speakLearner();
     let task = await nextWith(call, s, { noVoice: true });
-    while (task.number < 6) {
+    for (let i = 0; i < 6 && task.number < 6; i++) {
       await s.verdict({ number: task.number, activeSeconds: 0, showAnswer: true });
       task = (await s.next(0))!;
     }
@@ -3063,7 +3073,9 @@ describe("«Переведите вслух»", () => {
         } else await s.verdict({ number: task.number, activeSeconds: 0, showAnswer: true });
         return { task, voiceOff: answer.voiceOff };
       };
-      while (ended === undefined) ended = (await take()).voiceOff;
+      // A reply or a translation comes every third task, a translation at least every sixth.
+      const most = 6 * (voiceTasks + 1);
+      for (let i = 0; i < most && ended === undefined; i++) ended = (await take()).voiceOff;
       expect(ended).toBe(TRAINER_VOICE_SPENT);
       expect(said).toHaveLength(voiceTasks);
       expect(new Set(said)).toEqual(new Set(["reply", "speak"]));
@@ -3109,5 +3121,235 @@ describe("«Переведите вслух»", () => {
     const s = await newSession(learner);
     await s.prepare();
     expect(RULE_KINDS).toContain((await sixth(s)).kind);
+  });
+});
+
+// --- Many different words ------------------------------------------------------------------------
+
+/** A wrong answer to each task with one of these numbers. */
+interface Mistakes {
+  wrong?: readonly number[];
+}
+
+/** A task of a whole session: what it was about, and what the screen said after its answer. */
+interface Given {
+  kind: string;
+  /** The words of a word task, or the rule of a rule task. */
+  about: string[];
+  /** What a rule task is about: its cue, its words or its sentence. */
+  text?: string;
+  correct: boolean;
+  again?: boolean;
+}
+
+/** Words with no examples: «слово 7» is «palabra7». */
+const manyWords = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({ word: `palabra${i}`, translation: `слово ${i}` }));
+
+/** Ten tasks to fill in for the first rule, each with another sentence. */
+const manyForms = (title: string) =>
+  Array.from({ length: 16 }, (_, i) => ({
+    ...form(`${title} · ${i}`, "tengo"),
+    translation: `предложение ${i} про ${title === RULES[0]!.title ? "первое" : "второе"}`,
+  }));
+
+/**
+ * Plays a whole session, one task every 30 seconds, until it has no more. Each answer is right,
+ * except to the tasks of `wrong`.
+ */
+async function play(
+  learner: { call: Call; base: string },
+  words: ReturnType<typeof manyWords>,
+  minutes: WorkoutMinutes,
+  { wrong = [] }: Mistakes = {},
+) {
+  const s = await newSession(learner, minutes);
+  await s.prepare();
+  const translations = new Map(words.map((w) => [w.word, w.translation]));
+  const headwords = new Map(words.map((w) => [w.translation, w.word]));
+  const given: Given[] = [];
+  for (let seconds = 0; given.length < 300; seconds += 30) {
+    const task = await s.next(seconds);
+    if (!task) break;
+    const right = !wrong.includes(task.number);
+    const base = { number: task.number, activeSeconds: seconds };
+    let answer: AnswerRequest;
+    let about: string[] = [];
+    let text: string | undefined;
+    if (task.kind === "pairs") {
+      about = task.words;
+      const pairs = task.words.map((w) => translations.get(w)!);
+      answer = { ...base, pairs: right ? pairs : [...pairs.slice(1), pairs[0]!] };
+    } else if (task.kind === "choice" || task.kind === "trueFalse") {
+      about = [task.word];
+      const translation = translations.get(task.word)!;
+      answer =
+        task.kind === "trueFalse"
+          ? { ...base, isTrue: (task.translation === translation) === right }
+          : {
+              ...base,
+              choice: right ? translation : task.options.find((o) => o !== translation)!,
+            };
+    } else if (task.kind === "letters" || task.kind === "write") {
+      about = [headwords.get(task.translation)!];
+      answer = { ...base, text: right ? about[0]! : "x" };
+    } else if (task.kind === "speak") {
+      about = [headwords.get(task.text)!];
+      models.hears = right ? about[0]! : "nada";
+      answer = { ...base, checkHeard: true };
+    } else if (task.kind === "reply") {
+      // The fake Tutor asks «¿Dónde está palabra7?».
+      about = [/está (\S+)\?/.exec(task.question)![1]!];
+      models.right = () => right;
+      answer = { ...base, text: "Está en la cama." };
+    } else if (task.kind === "form") {
+      text = task.cue;
+      answer = { ...base, text: right ? "tengo" : "x" };
+    } else throw new Error(`No ${task.kind} task here`);
+    const verdict = await s.verdict(answer);
+    models.right = () => false;
+    expect(verdict.correct).toBe(right);
+    given.push({
+      kind: task.kind,
+      about: verdict.rule ? [verdict.rule.entryId] : about,
+      ...(text && { text }),
+      correct: verdict.correct,
+      ...(verdict.again !== undefined && { again: verdict.again }),
+    });
+  }
+  return given;
+}
+
+const wordsIn = (given: Given[]) => given.filter((t) => !t.text).flatMap((t) => t.about);
+const rulesIn = (given: Given[]) => given.filter((t) => t.text);
+
+describe("the different words of a session", () => {
+  beforeEach(() => {
+    resetModels();
+    models.write = (title) => ({ form: manyForms(title) });
+  });
+
+  /** A Learner with this many words, and with rules when the test gives some. */
+  async function learner(count: number, rules: typeof RULES = []) {
+    const words = manyWords(count);
+    const made = await ruleLearner({ words: false, rules });
+    await addWords(made.profileId, words);
+    return { ...made, words };
+  }
+
+  it.each([
+    [10, 15, 2],
+    [30, 45, 6],
+    [60, 90, 12],
+  ] as const)(
+    "asks about many different words in %i minutes, each once, a mistaken one twice",
+    async (minutes, target, limit) => {
+      const made = await learner(400, RULES);
+      // Every ninth task has a wrong answer, and so has its return.
+      const wrong = Array.from({ length: 30 }, (_, i) => 9 * i + 2);
+      const given = await play(made, made.words, minutes, { wrong });
+
+      const words = wordsIn(given);
+      expect(new Set(words).size).toBeGreaterThanOrEqual(target);
+      // A mistake in «Переведите вслух» brings no word back.
+      const mistaken = new Set(wordsIn(given.filter((t) => !t.correct && t.kind !== "speak")));
+      for (const word of new Set(words)) {
+        const times = words.filter((w) => w === word).length;
+        expect(times).toBe(mistaken.has(word) ? 2 : 1);
+      }
+
+      const rules = rulesIn(given);
+      expect(new Set(rules.map((t) => t.text)).size).toBe(rules.length);
+      for (const id of made.ids)
+        expect(rules.filter((t) => t.about[0] === id).length).toBeLessThanOrEqual(limit);
+      // The rules take turns.
+      const [one, two] = rules;
+      expect(one!.about).not.toEqual(two!.about);
+    },
+    120_000,
+  );
+
+  it("asks about as many words when the due ones at the front are at «пишет сам»", async () => {
+    const made = await learner(400, RULES);
+    for (const { word } of made.words.slice(0, 40))
+      await setProgress(made.profileId, word, { level: "write", dueAt: inDays(-1) });
+    const given = await play(made, made.words, 30);
+    expect(new Set(wordsIn(given)).size).toBeGreaterThanOrEqual(45);
+    expect(given.map((t) => t.kind)).toContain("pairs");
+  }, 120_000);
+
+  it("gives all 10 words before it gives one again", async () => {
+    const made = await learner(10);
+    const given = await play(made, made.words, 10);
+    const words = wordsIn(given);
+    expect(words.length).toBeGreaterThan(10);
+    expect(new Set(words.slice(0, 10)).size).toBe(10);
+  }, 120_000);
+
+  it("gives a mistaken word once more at the end, the latest mistake last, then no more", async () => {
+    const made = await learner(400);
+    // 10 minutes with no rules have 18 tasks of 30 seconds: the last two are mistakes.
+    const given = await play(made, made.words, 10, { wrong: [17, 18] });
+    expect(given).toHaveLength(20);
+    expect(given[18]!.about).toEqual(expect.arrayContaining([given[16]!.about[0]!]));
+    expect(given[19]!.about).toEqual(expect.arrayContaining([given[17]!.about[0]!]));
+    expect(given[19]!.kind).not.toBe(given[17]!.kind);
+    expect(given[16]!.again).toBe(true);
+  }, 120_000);
+
+  it("returns a word with a second mistake only tomorrow", async () => {
+    const made = await learner(400);
+    // The first task, and its return as the first task after the time is over.
+    const given = await play(made, made.words, 10, { wrong: [1, 19] });
+    expect(given).toHaveLength(19);
+    expect(given[0]!.again).toBe(true);
+    expect(given[18]!.again).toBe(false);
+  }, 120_000);
+
+  it("uses the one return of a word that comes again before the end", async () => {
+    // A word of letters alone, so that «Слово из букв» and «Напиши слово» can take turns.
+    const words = [{ word: "manta", translation: "одеяло" }];
+    const made = await ruleLearner({ words: false, rules: [] });
+    await addWords(made.profileId, words);
+    const given = await play(made, words, 10, { wrong: [1] });
+    // The one word fills the time; the end gives it no more.
+    expect(given).toHaveLength(18);
+    expect(given[1]!.about).toEqual(given[0]!.about);
+    expect(given[1]!.kind).not.toBe(given[0]!.kind);
+  }, 120_000);
+
+  it("gives words learned before as one word in three at least", async () => {
+    const made = await learner(400);
+    const learned = new Set(wordsIn(await play(made, made.words, 10)));
+    // Tomorrow's words are not due yet, and new words are many.
+    const given = await play(made, made.words, 10);
+    // Counted after each whole task: the screen shows the words of «Найди пары» in a random order.
+    for (let tasks = 1; tasks <= given.length; tasks++) {
+      const words = wordsIn(given.slice(0, tasks));
+      expect(words.filter((w) => learned.has(w)).length).toBeGreaterThanOrEqual(
+        Math.floor(words.length / 3),
+      );
+    }
+  }, 120_000);
+
+  it("gives a rule with no more sentences its turn to the words", async () => {
+    models.write = (title) => ({ form: manyForms(title).slice(0, 2) });
+    const made = await learner(400, RULES.slice(0, 1));
+    const given = await play(made, made.words, 60);
+    expect(rulesIn(given)).toHaveLength(2);
+    expect(new Set(wordsIn(given)).size).toBeGreaterThanOrEqual(90);
+  }, 120_000);
+
+  it("shows «завтра» alone for a rule that has no other sentence", async () => {
+    models.write = (title) => ({ form: manyForms(title).slice(0, 1) });
+    const made = await learner(4, RULES.slice(0, 1));
+    const s = await newSession(made);
+    await s.prepare();
+    // The rule step of 10 minutes starts after the word steps.
+    const task = (await s.next(400))!;
+    if (task.kind !== "form") throw new Error(`Got ${task.kind}`);
+    const verdict = await s.verdict({ number: task.number, activeSeconds: 400, text: "x" });
+    expect(verdict).toMatchObject({ correct: false, again: false });
+    expect((await s.next(401))!.kind).not.toBe("form");
   });
 });

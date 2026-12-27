@@ -205,6 +205,19 @@ export function passesCodeChecks(
   return errorPasses(body, language, view);
 }
 
+/**
+ * What a rule task is about: its sentence, by its Russian; «Разложи по группам», its set of words.
+ * Two tasks with one key ask about the same thing.
+ */
+export const sentenceKey = (body: RuleTaskBody, language: string) =>
+  body.kind === "sort"
+    ? body.groups
+        .flatMap((g) => g.words)
+        .map((word) => plain(word, language))
+        .sort()
+        .join()
+    : plain(body.translation, "ru");
+
 /** The task of a session from a stored one. */
 export function ruleTaskOf(
   { id, entryId, body }: RuleTask,
@@ -219,6 +232,7 @@ export function ruleTaskOf(
     taskId: id,
     hint: body.hint,
     explanation: body.explanation,
+    key: sentenceKey(body, language),
   };
   const built = { wordIds: [], levels: [] };
   if (body.kind === "form")
