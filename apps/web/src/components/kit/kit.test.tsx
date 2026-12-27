@@ -751,6 +751,20 @@ describe("Fork", () => {
     expect(out).toContain("grid-cols-1 sm:grid-cols-3");
     expect(out).toContain("hidden sm:block");
   });
+
+  it("puts three branches side by side by its own width in a column", () => {
+    const out = html(
+      <Fork question="?" fit="box" branches={[branch("а"), branch("б"), branch("в")]} />,
+    );
+    expect(out).toContain("@container");
+    expect(out).toContain("grid-cols-1 @md:grid-cols-3");
+    expect(out).toContain("hidden @md:block");
+  });
+
+  it("shows a branch with no example", () => {
+    const out = html(<Fork question="?" branches={[{ label: "а", form: "sam" }]} />);
+    expect(out).toMatch(/>sam<\/span><\/li>/);
+  });
 });
 
 describe("Formula", () => {
@@ -790,6 +804,12 @@ describe("Picture", () => {
     expect(out).toContain(">сюда<");
   });
 
+  it("shows a small drawing beside its words in the layout «row»", () => {
+    const row = html(<Picture layout="row" marks={[{ place: "on", form: "na", caption: "на" }]} />);
+    expect(row).toContain("flex items-center");
+    expect(row).toContain('class="h-10 w-12 shrink-0"');
+  });
+
   it("describes the drawings in words for a screen reader", () => {
     expect(out).toContain('<figcaption class="sr-only">');
     expect(out).toContain("encima de — на: точка на предмете; venir — сюда: стрелка к человеку");
@@ -803,5 +823,12 @@ describe("Scale", () => {
     const out = html(<Scale steps={[step("siempre"), step("a veces"), step("nunca")]} />);
     expect(out.indexOf("siempre")).toBeLessThan(out.indexOf("nunca"));
     expect(out).toMatch(/border-primary".*border-primary\/40".*border-primary\/12"/);
+  });
+
+  it("turns from left to right by its own width in a column", () => {
+    const out = html(<Scale fit="box" steps={[{ form: "uvek", caption: "" }]} />);
+    expect(out).toContain("@container");
+    expect(out).toContain("@md:flex-row");
+    expect(out).not.toContain("sm:");
   });
 });

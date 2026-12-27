@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { cdp, page } from "vitest/browser";
 import type { Digest } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { DIGEST } from "../../screenshot/fixtures.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
@@ -280,16 +280,45 @@ const KINDS: Digest = {
   words: [],
 };
 
-it("shows each kind of view, and a fork with its examples in its branches", async () => {
+const texts = (selector: string) =>
+  [...document.querySelectorAll(selector)].map((e) => e.textContent);
+
+it("shows each kind of view", async () => {
   lesson(KINDS);
   await expect.element(page.getByText("Что говорю?")).toBeVisible();
-  // Two examples stand in the branches; the third one is listed under the fork.
-  expect(marked()).toEqual(["sam", "Jesam", "si"]);
   await expect.element(page.getByText("sam bio")).toBeVisible();
   await expect.element(page.getByRole("figure")).toMatchTextContent("na — на: точка на предмете");
   await expect.element(page.getByText("никогда")).toBeVisible();
   await expect.element(page.getByText("Я здесь.")).toBeVisible();
-  expect(document.querySelectorAll("[data-slot=fork] li")).toHaveLength(2);
+});
+
+it("lists a fork's examples beside it, and keeps in a branch a sentence with no example", async () => {
+  const [fork, ...others] = KINDS.blocks;
+  const { question, branches } = fork!.view!.fork!;
+  lesson({
+    ...KINDS,
+    blocks: [
+      {
+        ...fork!,
+        view: {
+          kind: "fork",
+          fork: {
+            question,
+            branches: [...branches, { label: "отказ", form: "nisam", example: "Nisam." }],
+          },
+        },
+      },
+      ...others,
+    ],
+  });
+  await expect.element(page.getByText("Что говорю?")).toBeVisible();
+  expect(texts("[data-slot=fork] li")).toEqual(["рассказsam", "ответjesam", "отказnisamNisam."]);
+  expect(texts("#study-b1 ul:not([data-slot=fork] ul) li > span:first-child")).toEqual([
+    "Ja sam ovde.",
+    "Jesam.",
+    "Ti si tu.",
+  ]);
+  expect(marked()).toEqual(["sam", "Jesam", "si"]);
 });
 
 it("shows the study text of each view of a Serbian lesson in Cyrillic", async () => {
@@ -350,4 +379,211 @@ it("shows a retelling as short lines under headings, on a phone with no sideways
   await expect.element(page.getByText(RETELLING.about)).not.toBeInTheDocument();
   await expect.element(page.getByRole("button", { name: "Почему?" })).not.toBeInTheDocument();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+});
+
+const rect = (element: Element) => element.getBoundingClientRect();
+const heading = (name: string) => rect(page.getByRole("heading", { name }).element());
+const button = () => rect(page.getByRole("button", { name: "Почему?" }).element());
+/** The phrase of the first example in the right column of a topic. */
+const phrase = (blockId: string) =>
+  document.querySelector(`#study-${blockId} > div > div:last-child li > span`)!;
+/** The left column of a topic. */
+const leftColumn = (section: Element) => section.firstElementChild!.firstElementChild!;
+const noSidewaysScroll = () => {
+  const root = document.documentElement;
+  expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+};
+
+it("shows a topic in two columns at 1280 px, its first example level with its heading", async () => {
+  show(<DigestView digest={VIEWS} title="Past Simple" language="Английский" serbian={false} />, {
+    inShell: true,
+    seed: () => undefined,
+  });
+  await expect.element(page.getByText("Я там работал.")).toBeVisible();
+  const title = heading("Правильные глаголы");
+  const example = rect(phrase("b1"));
+  expect(example.left).toBeGreaterThan(title.right);
+  expect(example.top).toBeLessThan(title.bottom);
+  expect(example.bottom).toBeGreaterThan(title.top);
+  // The table stays under the heading, and «Почему?» under the examples.
+  expect(rect(document.querySelector("#study-b1 table")!).right).toBeLessThan(example.left);
+  expect(button().left).toBeCloseTo(rect(document.querySelector("#study-b1 ul")!).left, 0);
+  expect(button().top).toBeGreaterThan(example.bottom);
+});
+
+it("keeps a fork, a scale and a table inside their column", async () => {
+  lesson({
+    ...KINDS,
+    blocks: KINDS.blocks.map((b) => ({
+      ...b,
+      examples: [{ target: "Uvek sam tu.", translation: "Я всегда тут." }],
+    })),
+  });
+  await expect.element(page.getByText("Что говорю?")).toBeVisible();
+  for (const part of document.querySelectorAll("[data-slot=fork], [data-slot=scale], table")) {
+    const section = part.closest("section")!;
+    expect(part.scrollWidth).toBeLessThanOrEqual(part.clientWidth);
+    expect(rect(part).right).toBeLessThan(rect(phrase(section.id.slice("study-".length))).left);
+  }
+  noSidewaysScroll();
+});
+
+/** The number of lines that the text of an element takes. */
+const textLines = (element: Element) => {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+};
+
+// The sheet is 628 and 688 px wide here: too narrow for two columns, and just wide enough for them.
+it.each([820, 880])("keeps the words of a wide table whole, %i px wide", async (width) => {
+  await page.viewport(width, 800);
+  const columns = ["Местоимение", "Утверждение", "Отрицание", "Исключение"];
+  const view = { kind: "table" as const, table: { columns, rows: [columns.map(cell)] } };
+  show(
+    <DigestView
+      digest={{ ...VIEWS, blocks: [{ ...VIEWS.blocks[0]!, view }] }}
+      title="Past Simple"
+      language="Английский"
+      serbian={false}
+    />,
+    { inShell: true, seed: () => undefined },
+  );
+  await expect.element(page.getByText("Я там работал.")).toBeVisible();
+  for (const part of document.querySelectorAll("th, td")) expect(textLines(part)).toBe(1);
+  // The table is wider than half of the sheet, so the examples stand under it.
+  expect(rect(phrase("b1")).top).toBeGreaterThan(
+    rect(document.querySelector("#study-b1 table")!).bottom,
+  );
+  noSidewaysScroll();
+});
+
+it("shows the parts of a topic one under another on a phone, also in Serbian Cyrillic", async () => {
+  await page.viewport(360, 800);
+  lesson(VIEWS, true);
+  await page.getByRole("button", { name: "Ћирилица" }).click();
+  await expect.element(page.getByText("Я там работал.")).toBeVisible();
+  const tops = [
+    heading("Правильные глаголы"),
+    rect(document.querySelector("#study-b1 table")!),
+    rect(phrase("b1")),
+    button(),
+  ].map((r) => r.top);
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+  noSidewaysScroll();
+});
+
+it("writes each translation on its own line under its phrase, with no arrow", async () => {
+  lesson(VIEWS);
+  await expect.element(page.getByText("Я там работал.")).toBeVisible();
+  const translation = page.getByText("Я там работал.").element();
+  expect(rect(translation).top).toBeGreaterThanOrEqual(rect(phrase("b1")).bottom);
+  expect(document.querySelector("article")!.textContent).not.toContain("→");
+});
+
+it("gives the whole width to a rule with nothing for the right", async () => {
+  lesson(KINDS);
+  await expect.element(page.getByText("sam bio")).toBeVisible();
+  const section = document.querySelector("#study-b2")!;
+  expect(rect(leftColumn(section)).width).toBeCloseTo(rect(section).width, 0);
+});
+
+it("puts «Почему?» alone at the right of a rule with no examples", async () => {
+  lesson({ ...VIEWS, blocks: [{ ...VIEWS.blocks[0]!, examples: [] }] });
+  await expect.element(page.getByRole("button", { name: "Почему?" })).toBeVisible();
+  expect(button().left).toBeGreaterThan(heading("Правильные глаголы").right);
+  await page.getByRole("button", { name: "Почему?" }).click();
+  await expect.element(page.getByText(VIEWS.blocks[0]!.rules[0]!)).toBeVisible();
+  await page.getByRole("button", { name: "Почему?" }).click();
+  await expect.element(page.getByText(VIEWS.blocks[0]!.rules[0]!)).not.toBeInTheDocument();
+});
+
+it("shows the paragraphs and the table of an older lesson beside its examples", async () => {
+  lesson();
+  await expect.element(page.getByText("We walked to school.")).toBeVisible();
+  const example = rect(phrase("b1"));
+  expect(example.left).toBeGreaterThan(rect(document.querySelector("#study-b1 table")!).right);
+  expect(example.top).toBeLessThan(heading("Правильные глаголы").bottom);
+});
+
+/** The width of the line over a part of the page. */
+const line = (element: Element) => getComputedStyle(element).borderTopWidth;
+
+it("draws a thin line between the topics and before the words", async () => {
+  lesson();
+  await expect.element(page.getByRole("article", { name: "Конспект" })).toBeVisible();
+  expect(line(document.querySelector("#study-b1")!)).toBe("0px");
+  expect(line(document.querySelector("#study-b2")!)).toBe("1px");
+  expect(line(document.querySelector("section:has(dl)")!)).toBe("1px");
+});
+
+/** Where each element starts from the left, one value for each column. */
+const columns = (selector: string) =>
+  new Set([...document.querySelectorAll(selector)].map((e) => Math.round(rect(e).left))).size;
+
+const word = (word: string, topic?: string) => ({
+  word,
+  translation: "слово",
+  group: { verb: topic === undefined, topic },
+});
+
+/** Three groups of the same height, so each takes a column of a wide sheet. */
+const GROUPED: Digest = {
+  ...VIEWS,
+  words: [
+    word("comer"),
+    word("beber"),
+    word("la cama", "Спальня"),
+    word("la manta", "Спальня"),
+    word("el horno", "Кухня"),
+    word("la olla", "Кухня"),
+  ],
+};
+
+it("puts whole groups of words in three columns, and in one on a phone", async () => {
+  lesson(GROUPED);
+  await expect.element(page.getByText("la olla")).toBeVisible();
+  expect(columns("section:has(dl)")).toBe(3);
+  // A group that broke between two columns would have two boxes.
+  for (const group of document.querySelectorAll("section:has(dl)"))
+    expect(group.getClientRects()).toHaveLength(1);
+  await page.viewport(360, 800);
+  expect(columns("section:has(dl)")).toBe(1);
+  noSidewaysScroll();
+});
+
+it("puts the one list «Слова» in three columns", async () => {
+  lesson({
+    ...VIEWS,
+    words: ["comer", "beber", "vivir"].map((w) => ({ word: w, translation: "слово" })),
+  });
+  await expect.element(page.getByText("vivir")).toBeVisible();
+  expect(columns("dl > div")).toBe(3);
+});
+
+it("keeps the narrow width of a retelling, with no lines", async () => {
+  lesson(RETELLING);
+  await expect.element(page.getByText("Соседи шумят по вечерам")).toBeVisible();
+  // 48rem, the width that the lines of a retelling keep.
+  expect(heading("Квартира").width).toBeCloseTo(768, 0);
+  expect(line(document.querySelector("#study-b2")!)).toBe("0px");
+});
+
+it("prints each topic on one page, a rule with no examples on the full width", async () => {
+  // The width of the text of an A4 page: 210 mm less the two margins of 15 mm.
+  await page.viewport(680, 900);
+  lesson({
+    ...VIEWS,
+    blocks: [VIEWS.blocks[0]!, { ...VIEWS.blocks[0]!, id: "b2", examples: [] }],
+  });
+  await expect.element(page.getByText("Я там работал.")).toBeVisible();
+  await cdp().send("Emulation.setEmulatedMedia", { media: "print" });
+  try {
+    const [both, ruleOnly] = [...document.querySelectorAll("section[id^=study-]")];
+    expect(getComputedStyle(both!).breakInside).toBe("avoid");
+    expect(rect(phrase("b1")).left).toBeGreaterThan(rect(both!.querySelector("table")!).right);
+    expect(rect(leftColumn(ruleOnly!)).width).toBeCloseTo(rect(ruleOnly!).width, 0);
+  } finally {
+    await cdp().send("Emulation.setEmulatedMedia", { media: "" });
+  }
 });
