@@ -72,6 +72,9 @@ function Contents({ items }: { items: readonly { id: string; title: string }[] }
  * A topic in two columns: what to learn at the left, its examples at the right. The right part
  * stands under the left one on a narrow sheet, and also beside a table that needs the whole width.
  * With nothing at the right, the left part takes the whole width.
+ *
+ * The two widths and the gap make 42rem, the sheet width from which `RuleTable` keeps words whole.
+ * With less, a narrow column would squeeze a wide table.
  */
 function Columns({
   left,
@@ -86,9 +89,9 @@ function Columns({
   return (
     // The first lines of the two parts stand level: the first example beside the heading.
     <div className="flex flex-wrap items-baseline gap-x-8">
-      <div className="max-w-full flex-1 basis-76">{left}</div>
+      <div className="max-w-full flex-1 basis-82">{left}</div>
       {right && (
-        <div className={cn("max-w-full flex-1 basis-72", !printsRight && "print:hidden")}>
+        <div className={cn("max-w-full flex-1 basis-78", !printsRight && "print:hidden")}>
           {right}
         </div>
       )}

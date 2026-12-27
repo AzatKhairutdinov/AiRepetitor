@@ -428,6 +428,36 @@ it("keeps a fork, a scale and a table inside their column", async () => {
   noSidewaysScroll();
 });
 
+/** The number of lines that the text of an element takes. */
+const textLines = (element: Element) => {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+};
+
+// The sheet is 628 and 688 px wide here: too narrow for two columns, and just wide enough for them.
+it.each([820, 880])("keeps the words of a wide table whole, %i px wide", async (width) => {
+  await page.viewport(width, 800);
+  const columns = ["Местоимение", "Утверждение", "Отрицание", "Исключение"];
+  const view = { kind: "table" as const, table: { columns, rows: [columns.map(cell)] } };
+  show(
+    <DigestView
+      digest={{ ...VIEWS, blocks: [{ ...VIEWS.blocks[0]!, view }] }}
+      title="Past Simple"
+      language="Английский"
+      serbian={false}
+    />,
+    { inShell: true, seed: () => undefined },
+  );
+  await expect.element(page.getByText("Я там работал.")).toBeVisible();
+  for (const part of document.querySelectorAll("th, td")) expect(textLines(part)).toBe(1);
+  // The table is wider than half of the sheet, so the examples stand under it.
+  expect(rect(phrase("b1")).top).toBeGreaterThan(
+    rect(document.querySelector("#study-b1 table")!).bottom,
+  );
+  noSidewaysScroll();
+});
+
 it("shows the parts of a topic one under another on a phone, also in Serbian Cyrillic", async () => {
   await page.viewport(360, 800);
   lesson(VIEWS, true);
@@ -540,8 +570,8 @@ it("keeps the narrow width of a retelling, with no lines", async () => {
 });
 
 it("prints each topic on one page, a rule with no examples on the full width", async () => {
-  // The width of the text of an A4 page.
-  await page.viewport(700, 900);
+  // The width of the text of an A4 page: 210 mm less the two margins of 15 mm.
+  await page.viewport(680, 900);
   lesson({
     ...VIEWS,
     blocks: [VIEWS.blocks[0]!, { ...VIEWS.blocks[0]!, id: "b2", examples: [] }],

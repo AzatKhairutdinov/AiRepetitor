@@ -2,7 +2,7 @@
 
 A topic of «Конспект» was one narrow column: the rule, its examples, then «Почему?». The right half of the page was almost empty. On a wide sheet a topic now has two columns: the heading and the view of the rule on the left, the examples with «Почему?» under them on the right ([task](https://127.0.0.1:19173/tasks/7adecb7f-4fa4-4bce-9265-d1db8593f1df)). The Ученик reads a rule and its examples together, and the lesson is shorter. An older lesson has its paragraphs and table on the left. A retelling stays one narrow column, and «Учебник» does not change.
 
-**The sheet decides, not the window.** The two parts are flex items that wrap. They stand one under the other when the sheet is narrow, and also when a table is too wide for half of it. Then the table takes the whole width, and no word in it breaks.
+**The sheet decides, not the window.** The two parts are flex items that wrap. They stand one under the other when the sheet is narrow, and also when a table is too wide for half of it. Then the table takes the whole width, and no word in it breaks. Two columns start at a sheet width of 42rem, from which the cells of a table keep their words whole.
 
 **The examples of a fork are in the list.** [ADR 0031](0031-a-rule-view-beside-the-rule-text.md) put the example of a branch in its box. «Конспект» now lists every example on the right, on every width, and the fork does not show a listed sentence again. A sentence that is no example stays in its branch. The data and the Code Checks do not change, and «Учебник» still shows the example in the branch.
 
