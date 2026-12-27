@@ -1,7 +1,8 @@
 // Every model call of a Processing is recorded as a model_call row and added to the Material's
 // running total in the same batch, so the two never disagree. A call of a practice session is
 // recorded as a workout_model_call row, before it is made, so the session keeps its limit. The limit
-// holds money for voice apart, so that no recording is refused for money (ADR 0049).
+// holds money for voice apart, so that no recording is refused for money (ADR 0049). The checks of
+// one «Домашка» have a limit of their own, kept on its row (ADR 0061).
 import { and, asc, desc, eq, inArray, min, sql } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
@@ -12,6 +13,7 @@ import type {
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import {
   dictionaryWord,
+  homework,
   material,
   modelCall,
   processingVersion,
@@ -63,6 +65,8 @@ const STEP_ROLE: Readonly<Record<ModelStep, ModelRole>> = {
   describePictures: "tutor",
   drawPicture: "tutor",
   checkPicture: "methodologist",
+  writeHomework: "tutor",
+  checkHomework: "tutor",
 };
 
 export interface ModelCallRecord {
@@ -353,6 +357,58 @@ export async function settleAudioCall(env: Env, id: string, model: string, minut
     .update(workoutModelCall)
     .set({ audioMinutes: minutes, costMicroUsd: audioCostMicroUsd(model, minutes) })
     .where(eq(workoutModelCall.id, id));
+}
+
+/** All checks of one «Домашка» stay within $0.02 (request 4c9ccfc0). */
+const HOMEWORK_CHECKS_LIMIT_MICRO_USD = 20_000;
+
+/** What the limit of a homework's checks still pays for, in millionths of a dollar. */
+export async function homeworkCheckMoneyLeft(env: Env, materialId: string): Promise<number> {
+  const [row] = await drizzle(env.DB)
+    .select({ spent: homework.checkCostMicroUsd })
+    .from(homework)
+    .where(eq(homework.materialId, materialId));
+  return Math.max(0, HOMEWORK_CHECKS_LIMIT_MICRO_USD - (row?.spent ?? 0));
+}
+
+/**
+ * Takes the most a check of a homework can cost out of its limit, before the call. The answer gets
+ * as much room as the limit still pays for, up to `maxTokens`. Returns nothing when the limit pays
+ * for no answer, or when the model has no price. `settleHomeworkCheck` then writes what it cost.
+ */
+export async function reserveHomeworkCheck(
+  env: Env,
+  materialId: string,
+  call: SessionCall,
+): Promise<{ maxTokens: number; heldMicroUsd: number } | null> {
+  const maxTokens = answerRoom(call, await homeworkCheckMoneyLeft(env, materialId));
+  if (maxTokens === null) return null;
+  const heldMicroUsd = costMicroUsd(call.model, call.inputTokens, maxTokens);
+  // One statement checks and takes, so two checks at once cannot share the same money.
+  const taken = await drizzle(env.DB).run(sql`
+    update ${homework} set check_cost_micro_usd = check_cost_micro_usd + ${heldMicroUsd}
+    where material_id = ${materialId}
+      and check_cost_micro_usd + ${heldMicroUsd} <= ${HOMEWORK_CHECKS_LIMIT_MICRO_USD}`);
+  return taken.meta.changes ? { maxTokens, heldMicroUsd } : null;
+}
+
+/**
+ * Records a check of a homework under its lesson, and puts its real cost in place of what was taken
+ * for it. Without a call, the provider refused: nothing was paid, and the money is free again.
+ */
+export async function settleHomeworkCheck(
+  env: Env,
+  materialId: string,
+  heldMicroUsd: number,
+  call: ModelCallRecord | null,
+) {
+  const d = drizzle(env.DB);
+  const extra = (call?.costMicroUsd ?? 0) - heldMicroUsd;
+  const settle = d
+    .update(homework)
+    .set({ checkCostMicroUsd: sql`${homework.checkCostMicroUsd} + ${extra}` })
+    .where(eq(homework.materialId, materialId));
+  await d.batch([settle, ...(call ? costStatements(d, materialId, [call]) : [])]);
 }
 
 /** How many of the latest Materials the Team sees; their ids are bound parameters, and D1 takes 100. */

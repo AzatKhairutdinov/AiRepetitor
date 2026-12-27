@@ -9,15 +9,18 @@ import type { Context, Env } from 'hono';
 import type {
 AnswerRequest,
   AsrProviderSetting,
+  CheckHomeworkRequest,
   ClaimJobRequest,
   CompleteJobRequest,
   CreateMaterialRequest,
   CreateProfileRequest,
   HintRequest,
+  HomeworkAnswers,
   LanguageCode,
   MaterialsDeleteMaterialParams,
   MoveDictionaryWordRequest,
   NextTaskRequest,
+  OpenHomeworkRequest,
   SaveStandardsRequest,
   SetDictionaryWordKnownRequest,
   SignUploadRequest,
@@ -132,6 +135,32 @@ export type TrainerGetStartContext<E extends Env = any> = Context<E, '/profiles/
  }, }, out: { param: {
  profileId: string,
  }, } }>
+export type TrainerListHomeworkContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/homework', { in: { param: {
+ profileId: string,
+ }, }, out: { param: {
+ profileId: string,
+ }, } }>
+export type TrainerOpenHomeworkContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/homework/:materialId', { in: { param: {
+ profileId: string,
+    materialId: string,
+ },json: OpenHomeworkRequest, }, out: { param: {
+ profileId: string,
+    materialId: string,
+ },json: OpenHomeworkRequest, } }>
+export type TrainerSaveHomeworkAnswersContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/homework/:materialId/answers', { in: { param: {
+ profileId: string,
+    materialId: string,
+ },json: HomeworkAnswers, }, out: { param: {
+ profileId: string,
+    materialId: string,
+ },json: HomeworkAnswers, } }>
+export type TrainerCheckHomeworkPartContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/homework/:materialId/check', { in: { param: {
+ profileId: string,
+    materialId: string,
+ },json: CheckHomeworkRequest, }, out: { param: {
+ profileId: string,
+    materialId: string,
+ },json: CheckHomeworkRequest, } }>
 export type TrainerStartWorkoutContext<E extends Env = any> = Context<E, '/profiles/:profileId/trainer/workouts', { in: { param: {
  profileId: string,
  },json: StartWorkoutRequest, }, out: { param: {

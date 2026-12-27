@@ -1,6 +1,7 @@
 // The HTTP API of «Тренажёр» with a real D1: the test runs inside workerd (apps/api/vitest.config.ts).
-// The models that write and check the rule tasks, the new sentences and the questions, and that
-// judge written answers, replies and translations, are faked, as is the model that hears speech.
+// The models that write and check the rule tasks, the new sentences and the questions, that judge
+// written answers, replies and translations, and that write and check «Домашка», are faked, as is the
+// model that hears speech.
 import { env as workerEnv } from "cloudflare:workers";
 import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
@@ -11,6 +12,10 @@ import type {
   Dictionary,
   Heard,
   Hint,
+  Homework,
+  HomeworkAnswers,
+  HomeworkList,
+  HomeworkPartName,
   LanguageCode,
   NextTask,
   Preparation,
@@ -26,6 +31,7 @@ import {
   dictionaryTopic,
   dictionaryWord,
   dictionaryWordSource,
+  homework,
   material,
   picture,
   profile,
@@ -43,17 +49,26 @@ import {
 import app from "../../index.ts";
 import type { Env } from "../../shared/env.ts";
 import {
+  HOMEWORK_BROKEN,
+  HOMEWORK_CHECKS_SPENT,
+  HOMEWORK_NOT_CHECKED,
+  HOMEWORK_NO_ANSWER,
+  HOMEWORK_NO_MORE_TRIES,
+  HOMEWORK_PART_CHECKED,
+  HOMEWORK_STALLED,
   TRAINER_LONG_RECORDING,
   TRAINER_NO_JUDGEMENT,
   TRAINER_NO_RULE_TASKS,
   TRAINER_NOT_HEARD,
   TRAINER_NOT_HEARD_AGAIN,
+  TRAINER_NO_60_MINUTES,
   TRAINER_VOICE_FAILED,
   TRAINER_VOICE_SPENT,
   TRAINER_WRONG_MEANING,
 } from "../../shared/reasons.ts";
 import { sessionMoneyLeft } from "../economy/index.ts";
 import { UNSORTED_TOPIC } from "../textbook/index.ts";
+import { sameGapAnswer } from "./homeworkCheck.ts";
 import { sha256Hex, sourceHash } from "./rules.ts";
 
 const ORIGIN = "http://localhost";
@@ -73,6 +88,8 @@ beforeAll(() => {
     DEEPINFRA_API_KEY: "test",
     TUTOR_BASE_URL: MODELS,
     METHODOLOGIST_BASE_URL: MODELS,
+    OPENAI_API_KEY: "test",
+    LESSON_BASE_URL: MODELS,
   } as Env;
   globalThis.fetch = fakeFetch as typeof fetch;
 });
@@ -181,6 +198,7 @@ async function addLesson(
     await db().insert(dictionaryWordSource).values({ wordId, materialId });
   for (const entryId of rules)
     await db().insert(textbookEntrySource).values({ entryId, materialId });
+  return materialId;
 }
 
 /** A recording of «Переведите вслух», as the browser sends it. */
@@ -228,7 +246,18 @@ async function newSession(
   { call, base }: { call: Call; base: string },
   minutes: WorkoutMinutes = 10,
 ) {
-  const { id } = (await (await call(`${base}/workouts`, { minutes })).json()) as Workout;
+  const start = async () => {
+    // No session of 60 minutes starts now. One that was open before the change goes on.
+    if (minutes === 60) {
+      const id = crypto.randomUUID();
+      await db()
+        .insert(workout)
+        .values({ id, profileId: base.split("/")[2]!, minutes });
+      return { id };
+    }
+    return (await (await call(`${base}/workouts`, { minutes })).json()) as Workout;
+  };
+  const { id } = await start();
   const at = `${base}/workouts/${id}`;
   const prepare = async () => (await call(`${at}/rules`, {})).json<Preparation>();
   const next = async (activeSeconds: number) => {
@@ -360,20 +389,23 @@ describe("the check value of a rule", () => {
 });
 
 describe("«Тренажёр»", () => {
-  it("offers three times with their steps, and no session without words", async () => {
+  it("offers two times with their steps, words and rules, and no session without words", async () => {
     const call = await signUp();
     const profileId = await addProfile(call, "es");
     const base = `/profiles/${profileId}/trainer`;
 
     const empty = (await (await call(base)).json()) as TrainerStart;
     expect(empty.ready).toBe(false);
-    expect(empty.plans.map((p) => p.minutes)).toEqual([10, 30, 60]);
+    expect(empty.plans.map((p) => p.minutes)).toEqual([10, 30]);
     for (const p of empty.plans)
       expect(p.steps.reduce((sum, s) => sum + s.minutes, 0)).toBe(p.minutes);
     expect(empty.plans.map((p) => p.steps.map((s) => s.minutes))).toEqual([
       [1, 2, 2, 4, 1],
       [4, 6, 7, 11, 2],
-      [5, 12, 16, 22, 5],
+    ]);
+    expect(empty.plans.map((p) => [p.words, p.minRules, p.maxRules])).toEqual([
+      [15, 1, 2],
+      [45, 3, 5],
     ]);
 
     const refused = await call(`${base}/workouts`, { minutes: 10 });
@@ -796,7 +828,8 @@ describe("the words of a 60-minute session", () => {
     await setProgress(first.profileId, "sábana", {
       level: "recognise",
       mistakes: 1,
-      dueAt: inDays(1),
+      // Just before «edredón», due tomorrow: with one date for both, chance orders them.
+      dueAt: new Date(inDays(1).getTime() - 1),
     });
     return first;
   }
@@ -926,7 +959,7 @@ function ruleAnswer(task: WorkoutTask, activeSeconds: number, right = true): Ans
 }
 
 interface ModelRequest {
-  role: "tutor" | "methodologist" | "judge";
+  role: "tutor" | "methodologist" | "judge" | "writer" | "checker";
   system: string;
   user: string;
   maxTokens: number;
@@ -956,6 +989,10 @@ const models = {
   speechStatus: 200,
   /** The language of each recording the speech model got. */
   heard: [] as string[],
+  /** What the lesson model writes as «Домашка», or as its fix, by the request. */
+  homework: (_request: string): object => HOMEWORK,
+  /** What the Tutor says about a part of «Домашка». */
+  checked: (_request: string): object => ({}),
 };
 
 /** A question of «Ответьте собеседнику» about a word, with its article. */
@@ -1004,7 +1041,8 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   }
   if (!url.startsWith(MODELS)) return realFetch(input, init);
   const body = JSON.parse(String(init?.body)) as {
-    max_tokens: number;
+    max_tokens?: number;
+    max_completion_tokens?: number;
     messages: { content: string }[];
   };
   const [system, user] = body.messages.map((m) => m.content);
@@ -1012,19 +1050,28 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
     ? "methodologist"
     : /^# Репетитор: (проверка ответа|ответ собеседнику|перевод вслух)/.test(system!)
       ? "judge"
-      : "tutor";
-  models.calls.push({ role, system: system!, user: user!, maxTokens: body.max_tokens });
+      : system!.startsWith("# Репетитор: домашка")
+        ? "writer"
+        : system!.startsWith("# Репетитор: проверка домашки")
+          ? "checker"
+          : "tutor";
+  const maxTokens = body.max_tokens ?? body.max_completion_tokens!;
+  models.calls.push({ role, system: system!, user: user!, maxTokens });
   if (models.down) return new Response("unavailable", { status: 400 });
   const answer =
     role === "judge"
       ? { right: models.right(user!), mistake: models.mistake, ...models.slip }
       : role === "methodologist"
         ? reviewed(user!)
-        : user!.startsWith("Слово:")
-          ? { sentences: await models.sentences() }
-          : user!.startsWith("Вопросы собеседника.")
-            ? questions(user!)
-            : written(user!);
+        : role === "writer"
+          ? models.homework(user!)
+          : role === "checker"
+            ? models.checked(user!)
+            : user!.startsWith("Слово:")
+              ? { sentences: await models.sentences() }
+              : user!.startsWith("Вопросы собеседника.")
+                ? questions(user!)
+                : written(user!);
   return Response.json({
     choices: [{ message: { content: JSON.stringify(answer) } }],
     usage: { prompt_tokens: 1000, completion_tokens: 500 },
@@ -1081,6 +1128,8 @@ function resetModels() {
   models.seconds = 3;
   models.speechStatus = 200;
   models.heard = [];
+  models.homework = () => HOMEWORK;
+  models.checked = () => ({});
 }
 
 /** The calls to the judge of written answers. */
@@ -1169,7 +1218,7 @@ describe("«Потренировать правило»", () => {
   const SEVEN = ["Один", "Два", "Три", "Четыре", "Пять", "Шесть", "Семь"];
 
   it.each([
-    [10, 4],
+    [10, 2],
     [30, 5],
     // The session holds $0.0192 for its 30 voice tasks, so less is left to write with.
     [60, 3],
@@ -1189,20 +1238,31 @@ describe("«Потренировать правило»", () => {
     },
   );
 
-  it("adds the rules with the fewest stored tasks to the preparation", async () => {
-    tasksFor((title) => (title === "Один" ? 3 : 2));
+  it("writes tasks for the rules of the session only, though new rules have none", async () => {
+    tasksFor(() => 2);
     const learner = await ruleLearner({ rules: titled("Один", "Два") });
     await (await newSession(learner)).prepare();
-    // Two rules with 5 stored tasks, and three new rules.
+    // The two rules are due, so they are the rules of the next session of 10 minutes.
+    for (const entryId of learner.ids)
+      await db()
+        .insert(ruleProgress)
+        .values({ entryId, intervalStep: 1, dueAt: inDays(-1) });
     await addRules(learner.profileId, titled("Три", "Четыре", "Пять"));
     models.calls = [];
     await (await newSession(learner)).prepare();
-    expect(rulesAsked().sort()).toEqual(["Пять", "Три", "Четыре"]);
+    expect(rulesAsked().sort()).toEqual(["Два", "Один"]);
   });
 
   it("calls no model while the stored tasks are enough for the rule time", async () => {
-    tasksFor(() => 3);
-    const learner = await ruleLearner({ rules: titled(...SEVEN.slice(0, 4)) });
+    let writing = 0;
+    // Each writing has other sentences, so none takes the place of a stored one.
+    models.write = () => {
+      const i = writing++;
+      return { form: ["yo", "tú", "él"].map((who) => form(`tener · ${who} ${i}`, "tengo")) };
+    };
+    const learner = await ruleLearner({ rules: titled("Один", "Два") });
+    // 4 rule minutes need 12 tasks, and one writing stores 3 for each of the 2 rules.
+    await (await newSession(learner)).prepare();
     await (await newSession(learner)).prepare();
     expect(await tasksOf(learner.ids)).toHaveLength(12);
     models.calls = [];
@@ -1216,6 +1276,70 @@ describe("«Потренировать правило»", () => {
     await (await newSession(learner)).prepare();
     // 9 minutes of rules: one rule for each 3 minutes.
     expect(rulesAsked()).toHaveLength(3);
+  });
+
+  /** A Tutor that writes 16 sentences for each rule, all with the answer «tengo». */
+  const manySentences = () => {
+    models.write = (title) => ({
+      form: Array.from({ length: 16 }, (_, i) => ({
+        ...form(`${title} · ${i}`, "tengo"),
+        translation: `предложение ${i} про «${title}»`,
+      })),
+    });
+  };
+
+  /**
+   * A Learner with 400 words whose rules all have stored tasks. Two preparations of `minutes` write
+   * them, as each writes only for the rules its session can ask about: the second for the rules
+   * that the first left, which are due by then.
+   */
+  async function storedRules(minutes: 10 | 30, count: number) {
+    manySentences();
+    const words = manyWords(400);
+    const learner = await ruleLearner({ words: false, rules: titled(...SEVEN.slice(0, count)) });
+    await addWords(learner.profileId, words);
+    await (await newSession(learner, minutes)).prepare();
+    const written = new Set((await tasksOf(learner.ids)).map((t) => t.entryId));
+    for (const entryId of learner.ids.filter((id) => !written.has(id)))
+      await db()
+        .insert(ruleProgress)
+        .values({ entryId, intervalStep: 1, dueAt: inDays(-1) });
+    await (await newSession(learner, minutes)).prepare();
+    expect(new Set((await tasksOf(learner.ids)).map((t) => t.entryId)).size).toBe(count);
+    return { ...learner, words };
+  }
+
+  it.each([
+    ["2 rules of 4", 10, 10, 4, 2],
+    ["5 rules of 7", 30, 30, 7, 5],
+    ["all 4 rules, as an open one has no limit,", 60, 10, 4, 4],
+  ] as const)(
+    "asks about %s in a session of %i minutes with words",
+    async (_, minutes, writtenBy, count, asked) => {
+      const made = await storedRules(writtenBy, count);
+      // Some rule tasks have a wrong answer, so a rule comes back.
+      const wrong = Array.from({ length: 30 }, (_, i) => 3 * i + 2);
+      const given = await play(made, made.words, minutes, { wrong });
+      expect(new Set(rulesIn(given).map((t) => t.about[0])).size).toBe(asked);
+    },
+    120_000,
+  );
+
+  it("asks about every rule in a session with no words", async () => {
+    manySentences();
+    const learner = await ruleLearner({ words: false, rules: titled(...SEVEN.slice(0, 3)) });
+    const given = await play(learner, [], 10);
+    expect(new Set(rulesIn(given).map((t) => t.about[0])).size).toBe(3);
+  }, 120_000);
+
+  it("refuses to start a session of 60 minutes", async () => {
+    const learner = await ruleLearner();
+    const res = await learner.call(`${learner.base}/workouts`, { minutes: 60 });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ message: TRAINER_NO_60_MINUTES });
+    expect(
+      await db().select().from(workout).where(eq(workout.profileId, learner.profileId)),
+    ).toEqual([]);
   });
 
   /** A Learner with words and three rules. «Два» had an answer before and is due. */
@@ -3351,5 +3475,301 @@ describe("the different words of a session", () => {
     const verdict = await s.verdict({ number: task.number, activeSeconds: 400, text: "x" });
     expect(verdict).toMatchObject({ correct: false, again: false });
     expect((await s.next(401))!.kind).not.toBe("form");
+  });
+});
+
+// --- «Домашка» ------------------------------------------------------------------------------------
+
+/** The right answers of the 12 gaps. */
+const GAP_ANSWERS = ["está", "año", ...Array.from({ length: 10 }, () => "estoy")];
+
+/** What the fake lesson model writes. The second gap checks the first rule, the others a word. */
+const HOMEWORK = {
+  reading: {
+    title: "Письмо от Lucía",
+    text: `${Array.from({ length: 150 }, () => "casa").join(" ")}.`,
+    choices: ["¿Uno?", "¿Dos?", "¿Tres?", "¿Cuatro?"].map((question) => ({
+      question,
+      options: ["a", "b", "c"],
+      answer: 1,
+    })),
+    open: [
+      { question: "¿Qué hay en la cocina?", sample: "Hay mucha luz." },
+      { question: "¿Cómo es la casa?", sample: "Es grande." },
+    ],
+  },
+  gaps: {
+    title: "Ответ Marta",
+    text: GAP_ANSWERS.map((_, i) => `Yo {${i + 1}} aquí.`).join(" "),
+    gaps: GAP_ANSWERS.map((answer, i) => ({
+      hint: "estar",
+      answers: [answer],
+      word: i === 1 ? null : 1,
+      rule: i === 1 ? 1 : null,
+      reason: "Так говорит правило.",
+    })),
+  },
+  writing: { topic: "Ваша комната", points: ["Что в ней есть.", "Где это.", "Что изменить."] },
+};
+
+describe("a gap of «Заполнить»", () => {
+  it.each([
+    ["Esta", "está", "es", true],
+    ["ano", "año", "es", false],
+    ["uber", "über", "de", false],
+    ["Ecole", "école", "fr", true],
+    ["sesir", "šešir", "sr", false],
+    ["Шешир", "šešir", "sr", true],
+  ] as const)("takes «%s» for «%s»: %s, %s", (own, right, language, same) => {
+    expect(sameGapAnswer(own, right, language)).toBe(same);
+  });
+});
+
+describe("«Домашка»", () => {
+  beforeEach(resetModels);
+
+  /** A Learner with one lesson of one word and one rule, and the requests about its homework. */
+  async function lesson() {
+    const learner = await ruleLearner({ rules: [RULES[0]!] });
+    const { call, base, profileId, ids } = learner;
+    const materialId = await addLesson(profileId, -1, { words: ["manta"], rules: ids });
+    const at = `${base}/homework/${materialId}`;
+    const open = async (retry = false) => (await call(at, { retry })).json<Homework>();
+    const save = (answers: HomeworkAnswers) => call(`${at}/answers`, answers, "PUT");
+    const check = (part: HomeworkPartName) => call(`${at}/check`, { part });
+    const checked = async (part: HomeworkPartName) => (await check(part)).json<Homework>();
+    const list = async () => (await call(`${base}/homework`)).json<HomeworkList>();
+    const row = async () =>
+      (await db().select().from(homework).where(eq(homework.materialId, materialId)))[0];
+    return { ...learner, materialId, at, open, save, check, checked, list, row };
+  }
+
+  it("makes the homework at its first opening, once, with no right answer in it", async () => {
+    const made = await lesson();
+    await db()
+      .update(textbookEntry)
+      .set({ examples: JSON.stringify([{ target: "Tengo un secreto.", translation: "секрет" }]) })
+      .where(eq(textbookEntry.id, made.ids[0]!));
+    expect((await made.list()).items).toMatchObject([
+      { materialId: made.materialId, state: "new" },
+    ]);
+    expect(models.calls).toEqual([]);
+
+    const opened = await made.open();
+    expect(opened).toMatchObject({ status: "ready", done: false });
+    expect(opened.read!.choices).toHaveLength(4);
+    expect(opened.gaps!.pieces).toHaveLength(13);
+    expect(JSON.stringify(opened)).not.toMatch(/"answer"|"sample"|"reason"|"right"|año|estoy/);
+    expect(models.calls.map((c) => c.role)).toEqual(["writer"]);
+    const [request] = models.calls;
+    expect(request!.user).toContain("Глагол tener");
+    expect(request!.user).toContain("la manta — одеяло; плед");
+    // No example of «Конспект» leaves the app.
+    expect(request!.user).not.toContain("secreto");
+
+    expect((await made.open()).status).toBe("ready");
+    expect(models.calls).toHaveLength(1);
+    expect((await made.list()).items[0]!.state).toBe("started");
+  });
+
+  it("asks once for a fix of the part that fails the checks", async () => {
+    const made = await lesson();
+    models.homework = (request) =>
+      request.startsWith("Исправьте")
+        ? { reading: HOMEWORK.reading, gaps: null, writing: null }
+        : { ...HOMEWORK, reading: { ...HOMEWORK.reading, text: "Corto." } };
+    expect((await made.open()).status).toBe("ready");
+    expect(models.calls).toHaveLength(2);
+    expect(models.calls[1]!.user).toContain("Исправьте только эти части домашки: reading.");
+  });
+
+  it("shows no homework that still fails after its fix", async () => {
+    const made = await lesson();
+    models.homework = () => ({ ...HOMEWORK, writing: { topic: "", points: [] } });
+    expect(await made.open()).toMatchObject({
+      status: "failed",
+      reason: HOMEWORK_BROKEN,
+      retry: true,
+    });
+  });
+
+  it("pays for three tries at most, and starts one only for «Повторить»", async () => {
+    const made = await lesson();
+    models.down = true;
+    expect(await made.open()).toMatchObject({
+      status: "failed",
+      reason: HOMEWORK_NO_ANSWER,
+      retry: true,
+    });
+    await made.open();
+    expect(models.calls).toHaveLength(1);
+    await made.open(true);
+    expect(await made.open(true)).toMatchObject({
+      status: "failed",
+      reason: `${HOMEWORK_NO_ANSWER} ${HOMEWORK_NO_MORE_TRIES}`,
+      retry: false,
+    });
+    await made.open(true);
+    expect(models.calls).toHaveLength(3);
+  });
+
+  it("does not count a try that the provider did not bill", async () => {
+    const made = await lesson();
+    env.OPENAI_API_KEY = "";
+    try {
+      expect(await made.open()).toMatchObject({ status: "failed", retry: true });
+    } finally {
+      env.OPENAI_API_KEY = "test";
+    }
+    expect((await made.row())!.makeTries).toBe(0);
+  });
+
+  it("waits for a try that runs, and takes over one that did not end", async () => {
+    const made = await lesson();
+    await db()
+      .insert(homework)
+      .values({ materialId: made.materialId, makeTries: 1, makingSince: new Date() });
+    expect((await made.open(true)).status).toBe("making");
+    expect(models.calls).toEqual([]);
+    await db()
+      .update(homework)
+      .set({ makingSince: new Date(Date.now() - 4 * 60 * 1000) })
+      .where(eq(homework.materialId, made.materialId));
+    expect(await made.open()).toMatchObject({ status: "failed", reason: HOMEWORK_STALLED });
+    expect((await made.open(true)).status).toBe("ready");
+  });
+
+  it("checks the three parts, keeps no wrong wording and brings failed gaps back", async () => {
+    const made = await lesson();
+    await made.open();
+
+    await made.save({ choices: [1, 1, 1, 0], questions: ["Hay mucho luz", ""] });
+    models.checked = () => ({ answers: [{ right: true, corrected: "Hay mucha luz" }] });
+    const { read } = await made.checked("read");
+    expect(read!.choices.map((c) => [c.chosen, c.answer])).toEqual([
+      [1, 1],
+      [1, 1],
+      [1, 1],
+      [0, 1],
+    ]);
+    expect(read!.questions).toMatchObject([
+      { right: true, text: "Hay mucha luz", corrected: true },
+      { right: false, sample: "Es grande." },
+    ]);
+
+    await made.save({ gaps: ["Esta", "ano", "no", ...GAP_ANSWERS.slice(3)] });
+    models.calls = [];
+    models.checked = () => ({
+      gaps: [
+        { fits: false, form: null },
+        { fits: false, form: null },
+      ],
+    });
+    const second = await made.checked("gaps");
+    // Code takes the answer with no accent, so the model judges the other two only.
+    expect(models.calls[0]!.user).not.toContain("Пропуск 1.");
+    expect(second.gaps!.gaps.slice(0, 3)).toMatchObject([
+      { right: true, text: "está" },
+      { right: false, text: "año", reason: "Так говорит правило." },
+      { right: false, text: "estoy" },
+    ]);
+    expect(second.returns).toEqual(["la manta", "Глагол tener"]);
+    expect((await progressOf(made.profileId)).get("manta")).toMatchObject({
+      mistakes: 1,
+      dueAt: inDays(1),
+    });
+    expect(
+      await db().select().from(ruleProgress).where(eq(ruleProgress.entryId, made.ids[0]!)),
+    ).toMatchObject([{ intervalStep: 0, dueAt: inDays(1) }]);
+
+    await made.save({ text: "Yo tener una manta." });
+    models.checked = () => ({
+      corrected: "Yo tengo una manta.",
+      tips: ["Следите за формой глагола.", "Добавьте ещё одно предложение."],
+    });
+    const third = await made.checked("write");
+    expect(third.done).toBe(true);
+    expect(third.write).toMatchObject({ checked: true, editable: true });
+    expect(third.write!.tips).toHaveLength(2);
+    expect(third.write!.result!.filter((p) => p.changed).map((p) => p.text.trim())).toEqual([
+      "tengo",
+    ]);
+    const stored = (await made.row())!;
+    expect(stored.answers + stored.results).not.toMatch(/tener una|"ano"|mucho/);
+    expect((await made.list()).items[0]).toMatchObject({ state: "done" });
+
+    // A checked part takes no new answer and no new check.
+    expect((await made.save({ gaps: ["x"] })).status).toBe(409);
+    const again = await made.check("read");
+    expect(again.status).toBe(409);
+    expect(await again.json()).toEqual({ message: HOMEWORK_PART_CHECKED });
+
+    // «Изменить текст».
+    await made.save({ text: "Yo tengo dos mantas." });
+    models.checked = () => ({ corrected: "Yo tengo dos mantas.", tips: ["Раз.", "Два."] });
+    expect((await made.checked("write")).write!.result).toEqual([
+      { text: "Yo tengo dos mantas.", changed: false },
+    ]);
+  });
+
+  it("finishes with no model when the money for checks is used up", async () => {
+    const made = await lesson();
+    await made.open();
+    await db()
+      .update(homework)
+      .set({ checkCostMicroUsd: 20_000 })
+      .where(eq(homework.materialId, made.materialId));
+    await made.save({ questions: ["Hay luz", ""] });
+    expect((await made.checked("read")).read!.questions[0]).toEqual({
+      question: "¿Qué hay en la cocina?",
+      text: "Hay luz",
+      sample: "Hay mucha luz.",
+    });
+    await made.save({ gaps: ["esta", "ano"] });
+    expect((await made.checked("gaps")).gaps!.gaps.slice(0, 2)).toMatchObject([
+      { right: true },
+      { right: false },
+    ]);
+    await made.save({ text: "Yo tener una manta." });
+    const last = await made.checked("write");
+    expect(last.done).toBe(true);
+    expect(last.write).toMatchObject({
+      result: [{ text: "Yo tener una manta.", changed: false }],
+      reason: HOMEWORK_CHECKS_SPENT,
+      editable: false,
+    });
+    expect(models.calls.map((c) => c.role)).toEqual(["writer"]);
+  });
+
+  it("keeps the answers when the model gives no check", async () => {
+    const made = await lesson();
+    await made.open();
+    await made.save({ questions: ["Hay luz", ""] });
+    models.down = true;
+    const res = await made.check("read");
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ message: HOMEWORK_NOT_CHECKED });
+    const { read } = await made.open();
+    expect(read).toMatchObject({ checked: false });
+    expect(read!.questions[0]!.text).toBe("Hay luz");
+  });
+
+  it("goes with its lesson", async () => {
+    const made = await lesson();
+    await made.open();
+    const res = await made.call(`/materials/${made.materialId}`, undefined, "DELETE");
+    expect(res.status).toBe(204);
+    expect(await made.row()).toBeUndefined();
+    expect((await made.list()).items).toEqual([]);
+  });
+
+  it("is not there for a language with no sessions", async () => {
+    const call = await signUp();
+    const profileId = await addProfile(call, "pt");
+    await addWords(profileId, SPANISH);
+    const materialId = await addLesson(profileId, -1, { words: ["manta"] });
+    const base = `/profiles/${profileId}/trainer`;
+    expect(await (await call(`${base}/homework`)).json()).toEqual({ items: [] });
+    expect((await call(`${base}/homework/${materialId}`, { retry: false })).status).toBe(404);
   });
 });

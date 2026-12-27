@@ -182,10 +182,21 @@ model WorkoutStep {
   minutes: int32;
 }
 
-/** The steps of a session of one length, in order. */
+/** The plan of a session of one length. */
 model WorkoutPlan {
   minutes: WorkoutMinutes;
+
+  /** The steps, in order. */
   steps: WorkoutStep[];
+
+  /** The number of different words the session aims at. */
+  words: int32;
+
+  /** With `maxRules`: how many different rules a session with words asks about. */
+  minRules?: int32;
+
+  /** The most different rules of a session with words; absent with no limit. */
+  maxRules?: int32;
 }
 
 /** How many words of the Dictionary are at each level. */
@@ -670,6 +681,199 @@ model Preparation {
   reason?: string;
 }
 
+// --- Homework ----------------------------------------------------------------
+
+/** A part of «Домашка», in the order of the tabs. */
+union HomeworkPartName {
+  "read",
+  "gaps",
+  "write",
+}
+
+/** What the Learner did with the homework of a lesson. */
+union HomeworkState {
+  "new",
+  "started",
+  "done",
+}
+
+/** A lesson with words or rules: one row of the «Домашка» card. */
+model HomeworkLesson {
+  materialId: string;
+
+  /** Absent while the lesson has no name. */
+  title?: string;
+
+  createdAt: utcDateTime;
+  state: HomeworkState;
+
+  /** When the last part was checked; only for "done". */
+  doneAt?: utcDateTime;
+}
+
+model HomeworkList {
+  items: HomeworkLesson[];
+}
+
+/** A question of «Прочитать» with answers to choose from. */
+model HomeworkChoice {
+  // In the learned language.
+  question: TargetText;
+
+  // Three answers.
+  options: TargetText[];
+
+  /** The answer the Learner chose, from 0. */
+  chosen?: int32;
+
+  /** The right answer, from 0; only after the check. */
+  answer?: int32;
+}
+
+/** A question of «Прочитать» that the Learner answers in own words. */
+model HomeworkQuestion {
+  // In the learned language.
+  question: TargetText;
+
+  // The saved answer. After the check: the right form of a right answer; a wrong one is not kept.
+  text?: TargetText;
+
+  /** Whether the answer is right; only after a check that judged it. */
+  right?: boolean;
+
+  /** «Чуть точнее»: the answer is right and `text` is its right form, not what was written. */
+  corrected?: boolean;
+
+  // «Можно так»: a sample answer, after the check, for an answer that is not right.
+  sample?: TargetText;
+}
+
+/** «Прочитать»: a text and questions about it. */
+model HomeworkReading {
+  /** In Russian, «Письмо от Lucía». */
+  title: string;
+
+  // Paragraphs are lines.
+  text: TargetText;
+
+  choices: HomeworkChoice[];
+  questions: HomeworkQuestion[];
+  checked: boolean;
+}
+
+/** One gap of «Заполнить». */
+model HomeworkGap {
+  /** Under the gap: the verb in its first form, two words to choose from, or a Russian word. */
+  hint: string;
+
+  // The saved answer; after the check: the right form.
+  text?: TargetText;
+
+  /** Only after the check. */
+  right?: boolean;
+
+  /** Why the right form is right, in Russian; only for a gap that is not right. */
+  reason?: string;
+}
+
+/** «Заполнить»: a second text with gaps. */
+model HomeworkGapText {
+  /** In Russian, «Ответ Marta». */
+  title: string;
+
+  // The text before, between and after the gaps: one more piece than gaps.
+  pieces: TargetText[];
+
+  gaps: HomeworkGap[];
+  checked: boolean;
+}
+
+/** «Написать»: a text of the Learner's own. */
+model HomeworkWriting {
+  /** In Russian. */
+  topic: string;
+
+  /** 3 or 4 things to write about, in Russian with words of the lesson. */
+  points: string[];
+
+  // The saved text. After the check there is none, until the Learner changes the right form.
+  text?: TargetText;
+
+  /** The checked text in its right form, with the changed places marked. */
+  result?: CorrectionPart[];
+
+  /** «Чуть точнее»: 2 or 3 short tips in Russian. */
+  tips?: string[];
+
+  /** Why nothing checked the text; then `result` is the text as written. */
+  reason?: string;
+
+  /** «Изменить текст» can check the text again: the money for checks is not used up. */
+  editable?: boolean;
+
+  checked: boolean;
+}
+
+/** "making": the model writes the homework now. "failed": see `reason`. */
+union HomeworkStatus {
+  "making",
+  "ready",
+  "failed",
+}
+
+/** The homework of one lesson, as the screen shows it. */
+model Homework {
+  materialId: string;
+
+  /** Absent while the lesson has no name. */
+  title?: string;
+
+  createdAt: utcDateTime;
+  status: HomeworkStatus;
+
+  /** Why there is no homework, only for "failed". */
+  reason?: string;
+
+  /** «Повторить» can make another try; only for "failed". */
+  retry?: boolean;
+
+  /** With `gaps` and `write`, the three parts; only for "ready". */
+  read?: HomeworkReading;
+
+  gaps?: HomeworkGapText;
+  write?: HomeworkWriting;
+
+  /** All three parts are checked. */
+  done: boolean;
+
+  /** «Вернётся в «Тренажёр»»: the words and the rules of the gaps that were not right. */
+  returns?: string[];
+}
+
+model OpenHomeworkRequest {
+  /** «Повторить»: make one more try after a failed one. */
+  retry?: boolean;
+}
+
+/** What the Learner has written so far; a field that is absent stays as it is. */
+model HomeworkAnswers {
+  /** For each question with choices: the chosen answer from 0, or -1 for none. */
+  choices?: int32[];
+
+  // For each question in own words.
+  questions?: TargetText[];
+
+  // For each gap.
+  gaps?: TargetText[];
+
+  // The own text of «Написать».
+  text?: TargetText;
+}
+
+model CheckHomeworkRequest {
+  part: HomeworkPartName;
+}
+
 /** Each operation reads only a Profile of the signed-in Learner. */
 @route("/profiles/{profileId}/trainer")
 interface Trainer {
@@ -748,6 +952,41 @@ interface Trainer {
     @path profileId: string,
     @path workoutId: string,
   ): WorkoutResult | UnauthorizedError | NotFoundError;
+
+  /** The lessons with words or rules, the newest first: the «Домашка» card. */
+  @route("/homework")
+  @get
+  listHomework(@path profileId: string): HomeworkList | UnauthorizedError | NotFoundError;
+
+  /**
+   * Opens the homework of a lesson. The first call makes it with the model and keeps it. A later
+   * call gives the kept one, or "making" while another call makes it.
+   */
+  @route("/homework/{materialId}")
+  @post
+  openHomework(
+    @path profileId: string,
+    @path materialId: string,
+    @body body: OpenHomeworkRequest,
+  ): Homework | UnauthorizedError | NotFoundError;
+
+  /** Keeps what the Learner has written, so that it is there on another device. */
+  @route("/homework/{materialId}/answers")
+  @put
+  saveHomeworkAnswers(
+    @path profileId: string,
+    @path materialId: string,
+    @body body: HomeworkAnswers,
+  ): Homework | UnauthorizedError | NotFoundError | ConflictError;
+
+  /** «Проверить»: checks one part with the saved answers. */
+  @route("/homework/{materialId}/check")
+  @post
+  checkHomeworkPart(
+    @path profileId: string,
+    @path materialId: string,
+    @body body: CheckHomeworkRequest,
+  ): Homework | UnauthorizedError | NotFoundError | ConflictError;
 }
 
 // --- Materials ---------------------------------------------------------------
@@ -1965,8 +2204,8 @@ op teamRedoMaterial(@path materialId: string):
 /**
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
  * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
- * judgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of
- * these.
+ * judgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls
+ * writeHomework and checkHomework. Every call is recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -2010,6 +2249,8 @@ union ModelStep {
   "describePictures",
   "drawPicture",
   "checkPicture",
+  "writeHomework",
+  "checkHomework",
 }
 
 /** Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts. */

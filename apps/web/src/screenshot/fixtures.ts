@@ -3,6 +3,8 @@
 import type {
   Dictionary,
   Digest,
+  Homework,
+  HomeworkList,
   LanguageList,
   Material,
   MaterialCostList,
@@ -240,8 +242,15 @@ export const TEXTBOOK: Textbook = {
   ],
 };
 
-const plan = (minutes: WorkoutMinutes, each: number[]) => ({
+const plan = (
+  minutes: WorkoutMinutes,
+  [words, minRules, maxRules]: [number, number, number],
+  each: number[],
+) => ({
   minutes,
+  words,
+  minRules,
+  maxRules,
   steps: (
     ["recallWords", "buildPhrase", "writeFromMemory", "practiceRule", "showResult"] as const
   ).map((step, i) => ({ step, minutes: each[i]! })),
@@ -249,8 +258,50 @@ const plan = (minutes: WorkoutMinutes, each: number[]) => ({
 
 export const TRAINER_START: TrainerStart = {
   ready: true,
-  plans: [plan(10, [1, 2, 2, 4, 1]), plan(30, [4, 6, 7, 11, 2]), plan(60, [5, 12, 16, 22, 5])],
+  plans: [plan(10, [15, 1, 2], [1, 2, 2, 4, 1]), plan(30, [45, 3, 5], [4, 6, 7, 11, 2])],
   levels: { recognise: 20, build: 14, write: 11 },
+};
+
+/** The lessons of the «Домашка» card, one in each state. */
+export const HOMEWORK_LIST: HomeworkList = {
+  items: [
+    { materialId: "m3", title: "Дом и комнаты", createdAt: CREATED, state: "started" },
+    { materialId: "m2", title: "В кафе", createdAt: CREATED, state: "new" },
+    {
+      materialId: "m1",
+      title: "Поездка",
+      createdAt: CREATED,
+      state: "done",
+      doneAt: "2026-03-15T12:00:00Z",
+    },
+  ],
+};
+
+/** A homework that is made and not yet answered; its texts are cut short. */
+export const HOMEWORK: Homework = {
+  materialId: "m3",
+  title: "Дом и комнаты",
+  createdAt: CREATED,
+  status: "ready",
+  done: false,
+  read: {
+    title: "Письмо от Kate",
+    text: "Hi Anna,\nI have moved into a new flat. The kitchen is small, but it is very light.",
+    choices: [{ question: "What is the kitchen like?", options: ["big", "small", "dark"] }],
+    questions: [{ question: "What did Kate do?" }],
+    checked: false,
+  },
+  gaps: {
+    title: "Ответ Anna",
+    pieces: ["Hi Kate,\nI ", " moved too. ", " a chemist’s near my house."],
+    gaps: [{ hint: "have / has" }, { hint: "there is / it is" }],
+    checked: false,
+  },
+  write: {
+    topic: "Ваша комната",
+    points: ["Что в ней есть: a bed, a wardrobe.", "Где это стоит.", "Что вы хотите изменить."],
+    checked: false,
+  },
 };
 
 /** A group of the Topics a word can be moved to. */

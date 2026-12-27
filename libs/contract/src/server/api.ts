@@ -32,6 +32,10 @@ import { profileMaterialsListMaterialsHandlers } from '../../../../apps/api/src/
 import { profileMaterialsCreateMaterialHandlers } from '../../../../apps/api/src/handlers/profileMaterialsCreateMaterial';
 import { profilesGetTextbookHandlers } from '../../../../apps/api/src/handlers/profilesGetTextbook';
 import { trainerGetStartHandlers } from '../../../../apps/api/src/handlers/trainerGetStart';
+import { trainerListHomeworkHandlers } from '../../../../apps/api/src/handlers/trainerListHomework';
+import { trainerOpenHomeworkHandlers } from '../../../../apps/api/src/handlers/trainerOpenHomework';
+import { trainerSaveHomeworkAnswersHandlers } from '../../../../apps/api/src/handlers/trainerSaveHomeworkAnswers';
+import { trainerCheckHomeworkPartHandlers } from '../../../../apps/api/src/handlers/trainerCheckHomeworkPart';
 import { trainerStartWorkoutHandlers } from '../../../../apps/api/src/handlers/trainerStartWorkout';
 import { trainerGetResultHandlers } from '../../../../apps/api/src/handlers/trainerGetResult';
 import { trainerAnswerTaskHandlers } from '../../../../apps/api/src/handlers/trainerAnswerTask';
@@ -181,6 +185,31 @@ const app = new Hono()
 
 
   .get('/profiles/:profileId/trainer', ...trainerGetStartHandlers)
+
+/**
+ * The lessons with words or rules, the newest first: the «Домашка» card.
+ */
+
+  .get('/profiles/:profileId/trainer/homework', ...trainerListHomeworkHandlers)
+
+/**
+ * Opens the homework of a lesson. The first call makes it with the model and keeps it. A later
+ * call gives the kept one, or "making" while another call makes it.
+ */
+
+  .post('/profiles/:profileId/trainer/homework/:materialId', ...trainerOpenHomeworkHandlers)
+
+/**
+ * Keeps what the Learner has written, so that it is there on another device.
+ */
+
+  .put('/profiles/:profileId/trainer/homework/:materialId/answers', ...trainerSaveHomeworkAnswersHandlers)
+
+/**
+ * «Проверить»: checks one part with the saved answers.
+ */
+
+  .post('/profiles/:profileId/trainer/homework/:materialId/check', ...trainerCheckHomeworkPartHandlers)
 
 /**
  * Starts a session with words of the Dictionary and rules of the Textbook of the Profile.

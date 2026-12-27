@@ -77,6 +77,9 @@ export const standardsReason = {
 /** A session was asked for while the Profile has no words and no rules. */
 export const TRAINER_NO_MATERIAL = "Загрузите урок, и здесь появятся задания.";
 
+/** A screen that was open before «Домашка» asked for a session of 60 minutes. */
+export const TRAINER_NO_60_MINUTES = "Занятия на 60 минут больше нет. Выберите 10 или 30 минут.";
+
 /** A Learner with rules only, and no task of them could be prepared. */
 export const TRAINER_NO_RULE_TASKS =
   "Не получилось подготовить задания по правилам. Попробуйте ещё раз.";
@@ -107,6 +110,31 @@ export const TRAINER_NO_JUDGEMENT = "Проверка ответа сейчас 
 
 /** The line of a wrong translation said aloud, when the model wrote none. */
 export const TRAINER_WRONG_MEANING = "Смысл ответа не тот, что у русской фразы.";
+
+/** The model did not answer while it wrote «Домашка». */
+export const HOMEWORK_NO_ANSWER = "Модель не ответила, и домашка не составлена.";
+
+/** What the model wrote fails the checks of the shape, after its one fix too. */
+export const HOMEWORK_BROKEN = "Домашка получилась с ошибками, поэтому мы её не показываем.";
+
+/** A try to make «Домашка» ran longer than its claim: the app restarted or the model hung. */
+export const HOMEWORK_STALLED = "Составление домашки прервалось.";
+
+/** After the reason of the last try, when the app paid for three: no more tries start. */
+export const HOMEWORK_NO_MORE_TRIES = "Три попытки уже потрачены, новых не будет.";
+
+/** The model did not check a part; the answers stay. */
+export const HOMEWORK_NOT_CHECKED = "Проверка сейчас не работает. Ответы сохранены.";
+
+/** The money for the checks of one «Домашка» is used up: the own text stays as written. */
+export const HOMEWORK_CHECKS_SPENT =
+  "Проверки этой домашки закончились. Текст остаётся, как вы его написали.";
+
+/** «Написать» was checked with no text. */
+export const HOMEWORK_NO_TEXT = "Вы не написали текст, проверять нечего.";
+
+/** A part that has its result takes no new answers and no new check. */
+export const HOMEWORK_PART_CHECKED = "Эта часть уже проверена.";
 
 /** Why the window «Спряжение» does not open: no such verb of the Learner with a ready table. */
 export const VERB_FORMS_NOT_FOUND = "Формы этого слова не найдены";
