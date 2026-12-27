@@ -246,8 +246,8 @@ describe("a checked part of «Домашка»", () => {
     const out = text(
       renderToStaticMarkup(<HomeworkRead read={read} inLanguage="по-испански" {...part} />),
     );
-    expect(out).toContain("|✗ |big|");
-    expect(out).toContain("|✓ |small|");
+    expect(out).toContain("|✗ big|");
+    expect(out).toContain("|✓ small|");
     expect(out).toContain("|Чуть точнее: |Se ha mudado.|");
     expect(out).toContain("|Можно так: |Hay luz.|");
     expect(out).toContain("|1 из 3|");
@@ -264,7 +264,7 @@ describe("a checked part of «Домашка»", () => {
     };
     const out = text(renderToStaticMarkup(<HomeworkGaps gaps={gaps} {...part} />));
     expect(out).toContain("|There is|");
-    expect(out).toContain("there is / it is| · не вышло|");
+    expect(out).toContain("|there is / it is · не вышло|");
     expect(out).toContain("|1 из 2|");
     expect(out).toContain("|Новое вводят так.|");
     expect(out).not.toContain("<input");
