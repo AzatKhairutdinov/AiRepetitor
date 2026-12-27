@@ -113,36 +113,6 @@ export function markWord(dictionary: Dictionary, wordId: string, known: boolean)
   };
 }
 
-/** The letter a word stands under. */
-function letterOf(word: string, language: LanguageCode, cyrillic: boolean): string {
-  const text = fromFirstLetter(word);
-  // Serbian lj, nj and dž are one letter each.
-  const digraph = language === "sr" ? /^(lj|nj|dž)/i.exec(text)?.[0].toLowerCase() : undefined;
-  if (digraph) return `${digraph[0]!.toUpperCase()}${digraph.slice(1)}`;
-  const [first = ""] = text;
-  const [plain = ""] = first.normalize("NFD");
-  // «á» stands under A, but «ñ», «č» and «š» are letters of their own: the alphabet tells which.
-  const same = new Intl.Collator(alphabet(language, cyrillic), { sensitivity: "base" });
-  return (same.compare(first, plain) === 0 ? plain : first).toLocaleUpperCase(language);
-}
-
-/** The words of an ordered list under their letter headings, in the order of the list. */
-export function byLetter(
-  entries: Entry[],
-  language: LanguageCode,
-  cyrillic: boolean,
-): { letter: string; entries: Entry[] }[] {
-  const groups = new Map<string, Entry[]>();
-  for (const entry of entries) {
-    const shown = cyrillic ? latinToCyrillic(entry.word) : entry.word;
-    const letter = letterOf(shown, language, cyrillic);
-    const group = groups.get(letter);
-    if (group) group.push(entry);
-    else groups.set(letter, [entry]);
-  }
-  return [...groups].map(([letter, words]) => ({ letter, entries: words }));
-}
-
 const folded = (text: string) => text.normalize("NFC").toLowerCase().replaceAll("ё", "е");
 
 /** The text from the start of each of its words: «под шею» gives «под шею» and «шею». */

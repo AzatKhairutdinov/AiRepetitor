@@ -354,7 +354,14 @@
   }
 }
 
-/* The height left under the top menu: a list that stays beside the page scrolls in itself. */
+/*
+ * The height left under the top menu: a list that stays beside the page scrolls in itself. Below
+ * 48rem the menu has two rows.
+ */
 @utility max-h-below-menu {
-  max-height: calc(100svh - 7.5rem);
+  max-height: calc(100svh - 9.5rem);
+
+  @media (width >= 48rem) {
+    max-height: calc(100svh - 7.5rem);
+  }
 }

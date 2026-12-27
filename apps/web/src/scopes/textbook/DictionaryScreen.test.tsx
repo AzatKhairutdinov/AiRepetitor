@@ -17,7 +17,13 @@ vi.mock("@/shared/serbian/script.tsx", async (original) => ({
   ...(await original<typeof SerbianScript>()),
   useSerbianScript: () => [choice.script, () => undefined],
 }));
-beforeEach(() => void (choice.script = "latin"));
+// A static page has no window to measure, so each test says which layout it draws.
+const layout = vi.hoisted(() => ({ wide: false }));
+vi.mock("./useWideScreen.ts", () => ({ useWideScreen: () => layout.wide }));
+beforeEach(() => {
+  choice.script = "latin";
+  layout.wide = false;
+});
 
 const DICTIONARY = {
   choices: [],
@@ -67,17 +73,26 @@ const draw = (answer: object, language = "es", name = "Испанский") => {
 const headings = (out: string, level: number) =>
   [...out.matchAll(new RegExp(`<h${level}[^>]*>(.*?)</h${level}>`, "g"))].map((m) => m[1]);
 
-/** The buttons of the Topics: the text of each. */
-const tags = (out: string) =>
-  [...out.matchAll(/<button[^>]*aria-pressed[^>]*>(.*?)<\/button>/g)].map((m) =>
-    m[1]!.replaceAll("<!-- -->", ""),
-  );
+/** The text of a piece of markup, with one space between its parts. */
+const text = (markup: string) =>
+  markup
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
-/** The buttons under the words: the text of each. */
-const topicButtons = (out: string) =>
-  [...out.matchAll(/<button[^>]*aria-label="Тема слова[^>]*>(.*?)<\/button>/g)].map((m) =>
-    m[1]!.replaceAll("<!-- -->", ""),
-  );
+/** The buttons of the Topics: the name and the number of each. */
+const tags = (out: string) =>
+  [...out.matchAll(/<button[^>]*aria-pressed[^>]*>(.*?)<\/button>/g)].map((m) => text(m[1]!));
+
+/** The rows of the words. */
+const rows = (out: string) =>
+  [...out.matchAll(/<li id="word-[^"]*"[^>]*>(.*?)<\/li>/g)].map((m) => text(m[1]!));
+
+/** The names of the buttons of the word details. */
+const actions = (out: string) =>
+  [
+    ...out.matchAll(/aria-label="((?:Спряжение|Уже знаю|Вернуть в тренировки|Тема слова)[^"]*)"/g),
+  ].map((m) => m[1]);
 
 describe("textbookRoutes", () => {
   it("has the page of «Словарь»", () => {
@@ -92,13 +107,10 @@ describe("textbookRoutes", () => {
 });
 
 describe("DictionaryScreen", () => {
-  it("shows all words in one list under letter headings, with the Topics and their numbers", () => {
+  it("shows all words in one column with no letter headings", () => {
     const out = draw({ status: 200, data: DICTIONARY });
-    expect(headings(out, 2)).toEqual(["A", "M", "S"]);
-    expect(tags(out)).toEqual(["Все · 3", "Дом и быт · 2", "Чувства · 1"]);
-    const order = ["la almohada", "la manta", "soñar"].map((word) => out.indexOf(`>${word}<`));
-    expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(order[0]).toBeGreaterThan(0);
+    expect(headings(out, 2)).toEqual([]);
+    expect(rows(out)).toEqual(["la almohada подушка", "la manta одеяло", "soñar con мечтать о"]);
   });
 
   it("names the language above the heading «Все слова»", () => {
@@ -107,59 +119,56 @@ describe("DictionaryScreen", () => {
     expect(headings(out, 1)).toEqual(["Все слова"]);
   });
 
-  it("shows «Разобрать» right after «Все» while a word has no Topic, and no empty Topic", () => {
+  it("lists «Все слова», «Разобрать», then the Topics by name, with no empty Topic", () => {
     const unsorted = {
       id: "t0",
       title: "Разобрать",
       unsorted: true,
       words: [{ id: "w4", word: "tinte", article: "el", translation: "краска" }],
     };
-    const empty = { id: "t3", title: "Работа", words: [] };
-    const topics = [unsorted, ...DICTIONARY.topics, empty];
-    const out = draw({ status: 200, data: { choices: [], topics } });
-    expect(tags(out)).toEqual(["Все · 4", "Разобрать · 1", "Дом и быт · 2", "Чувства · 1"]);
-    // Under each word its Topic, or the question while it has none.
-    expect(topicButtons(out)).toEqual([
-      "Дом и быт ▾",
-      "Дом и быт ▾",
-      "Чувства ▾",
-      "Выбрать тему ▾",
-    ]);
-    expect(out).toContain('aria-label="Тема слова el tinte: не выбрана. Изменить"');
-  });
-
-  it("shows the preposition, the translation, the example and the Topic of a word", () => {
-    const out = draw({ status: 200, data: DICTIONARY });
-    expect(out).toContain(">soñar</span> con</span>");
-    for (const text of ["мечтать о", "Necesito otra manta."]) expect(out).toContain(`>${text}<`);
-    expect(topicButtons(out)).toContain("Чувства ▾");
-    expect(out).toContain('aria-label="Тема слова la manta: Дом и быт. Изменить"');
-  });
-
-  it("shows «Уже знаю», and on a known word the mark «Знаю» with «Вернуть в тренировки»", () => {
     const [home, feelings] = DICTIONARY.topics;
-    const words = home!.words.map((w) => (w.id === "w1" ? { ...w, known: true } : w));
-    const topics = [{ ...home!, words }, feelings!];
+    const empty = { id: "t3", title: "Работа", words: [] };
+    const topics = [unsorted, feelings!, empty, home!];
     const out = draw({ status: 200, data: { choices: [], topics } });
-    const names = [...out.matchAll(/aria-label="((?:Уже знаю|Вернуть в тренировки)[^"]*)"/g)];
-    expect(names.map((m) => m[1])).toEqual([
+    expect(tags(out)).toEqual(["Все слова 4", "Разобрать 1", "Дом и быт 2", "Чувства 1"]);
+    // The list of a phone.
+    expect(out).toContain(">Тема</label>");
+  });
+
+  it("shows no details on a narrow screen before a word is tapped", () => {
+    const out = draw({ status: 200, data: DICTIONARY });
+    expect(out.match(/<button data-slot="button"[^>]*aria-expanded="false"/g)).toHaveLength(3);
+    expect(out).not.toContain("aria-current");
+    expect(out).not.toContain("Карточка слова");
+    expect(out).not.toContain("Necesito otra manta.");
+    expect(actions(out)).toEqual([]);
+  });
+
+  it("shows the first word of the list in the card of a wide screen, and marks its row", () => {
+    layout.wide = true;
+    const out = draw({ status: 200, data: DICTIONARY });
+    expect(out).toContain('aria-label="Карточка слова"');
+    expect(headings(out, 2)).toEqual(["la almohada"]);
+    expect(out.match(/aria-current="true"/g)).toHaveLength(1);
+    expect(out).not.toContain('aria-expanded="true"');
+    expect(actions(out)).toEqual([
       "Уже знаю: la almohada",
-      "Вернуть в тренировки: la manta",
-      "Уже знаю: soñar",
+      "Тема слова la almohada: Дом и быт. Изменить",
     ]);
-    expect(out.match(/>Знаю</g)).toHaveLength(1);
-    // The known word keeps its place in the list and in the number of its Topic.
-    expect(tags(out)).toEqual(["Все · 3", "Дом и быт · 2", "Чувства · 1"]);
+    expect(out).toContain(">Тема: Дом и быт</button>");
   });
 
   /** The Dictionary of one Topic with these words. */
   const only = (
     ...words: {
       word: string;
+      preposition?: string;
+      example?: string;
       form?: string;
       regularForm?: boolean;
       principalParts?: { form: string; irregular?: boolean }[];
       hasForms?: boolean;
+      known?: boolean;
     }[]
   ) => ({
     status: 200,
@@ -174,48 +183,81 @@ describe("DictionaryScreen", () => {
       ],
     },
   });
-  /** The line with the form of a verb, as markup. */
+
+  it("shows the word, the translation and the example in the card", () => {
+    layout.wide = true;
+    const out = draw(only({ word: "soñar", preposition: "con", example: "Sueño con Perú." }));
+    expect(headings(out, 2).map((h) => h!.replaceAll("<!-- -->", ""))).toEqual(["soñar con"]);
+    expect(out).toContain(">глагол</p>");
+    expect(out).toContain(">Sueño con Perú.</p>");
+  });
+
+  it("offers «Выбрать тему» in place of «Тема» while the word has no Topic", () => {
+    layout.wide = true;
+    const words = [{ id: "w4", word: "tinte", article: "el", translation: "краска" }];
+    const topics = [{ id: "t0", title: "Разобрать", unsorted: true, words }];
+    const out = draw({ status: 200, data: { choices: [], topics } });
+    expect(out).toContain(">Выбрать тему</button>");
+    expect(actions(out)).toContain("Тема слова el tinte: не выбрана. Изменить");
+  });
+
+  it("marks a known word «Знаю» in its row, and offers «Вернуть в тренировки»", () => {
+    layout.wide = true;
+    const out = draw(only({ word: "hablar", known: true }, { word: "ir" }));
+    expect(rows(out)).toEqual(["hablar глагол Знаю", "ir глагол"]);
+    expect(actions(out)).toContain("Вернуть в тренировки: hablar");
+    expect(out).not.toContain(">Уже знаю</button>");
+  });
+
+  /** The line with the form of a verb in the card, as markup. */
   const forms = (out: string) =>
     [
       ...out.matchAll(/<p[^>]*>([^<]*(?:<!-- -->)?<span class="[^"]*text-changed[^"]*">.*?)<\/p>/g),
     ].map((m) => m[1]!.replaceAll("<!-- -->", "").replace(/ class="[^"]*"/, ""));
 
   it("shows the form of a verb in red, with «yo» in the normal colour", () => {
-    const out = draw(
-      only({ word: "conducir", form: "yo conduzco" }, { word: "ponerse", form: "me pongo" }),
-    );
-    expect(forms(out)).toEqual(["yo <span>conduzco</span>", "<span>me pongo</span>"]);
+    layout.wide = true;
+    const conducir = draw(only({ word: "conducir", form: "yo conduzco" }));
+    expect(forms(conducir)).toEqual(["yo <span>conduzco</span>"]);
+    const ponerse = draw(only({ word: "ponerse", form: "me pongo" }));
+    expect(forms(ponerse)).toEqual(["<span>me pongo</span>"]);
   });
 
   it("shows a form that follows the rule in the normal colour", () => {
+    layout.wide = true;
     const out = draw(only({ word: "levantarse", form: "me levanto", regularForm: true }));
     expect(out).toContain(">me levanto</p>");
     expect(out).not.toContain("text-changed");
   });
 
   it("keeps the «я» pronoun of French in the normal colour, and a past form is all red", () => {
-    const out = draw(only({ word: "avoir", form: "j’ai" }, { word: "go", form: "went" }), "fr");
-    expect(forms(out)).toEqual(["j’<span>ai</span>", "<span>went</span>"]);
+    layout.wide = true;
+    expect(forms(draw(only({ word: "avoir", form: "j’ai" }), "fr"))).toEqual(["j’<span>ai</span>"]);
+    expect(forms(draw(only({ word: "go", form: "went" }), "en"))).toEqual(["<span>went</span>"]);
   });
 
   it("shows the past forms of an English verb, red where they do not follow the rule", () => {
+    layout.wide = true;
     const principalParts = [{ form: "showed" }, { form: "shown", irregular: true }];
     const out = draw(only({ word: "show", principalParts, hasForms: true }), "en");
     expect(out).toContain('>showed</span>, <span class="font-bold text-changed">shown</span></p>');
   });
 
   it("shows «Спряжение» for a verb with a ready table only", () => {
-    const out = draw(only({ word: "conducir", hasForms: true }, { word: "hablar" }));
-    const names = [...out.matchAll(/aria-label="(Спряжение[^"]*)"/g)].map((m) => m[1]);
-    expect(names).toEqual(["Спряжение: conducir"]);
+    layout.wide = true;
+    const ready = draw(only({ word: "conducir", hasForms: true }));
+    expect(actions(ready)).toContain("Спряжение: conducir");
+    expect(draw(only({ word: "hablar" }))).not.toContain("Спряжение");
   });
 
   it("shows no form for a word without one", () => {
+    layout.wide = true;
     const out = draw(only({ word: "hablar" }));
     expect(out).not.toContain("text-changed");
   });
 
   it("shows a Serbian form in the script of the screen", () => {
+    layout.wide = true;
     const words = only({ word: "moći", form: "ja mogu" });
     expect(forms(draw(words, "sr", "Сербский"))).toEqual(["ja <span>mogu</span>"]);
     choice.script = "cyrillic";
@@ -229,10 +271,12 @@ describe("DictionaryScreen", () => {
   });
 
   it("says that words will come after the first material", () => {
+    layout.wide = true;
     const out = draw({ status: 200, data: { choices: [], topics: [] } });
     expect(headings(out, 1)).toEqual(["Все слова"]);
     expect(out).toContain("Здесь появятся слова после первого материала.");
     expect(out).not.toContain('role="combobox"');
+    expect(out).not.toContain("Карточка слова");
     expect(tags(out)).toEqual([]);
   });
 
@@ -253,11 +297,10 @@ describe("DictionaryScreen", () => {
         },
       ],
     };
-    expect(headings(draw({ status: 200, data: serbian }, "sr"), 2)).toEqual(["C", "V"]);
+    expect(rows(draw({ status: 200, data: serbian }, "sr"))).toEqual(["cvet слово", "voda слово"]);
     choice.script = "cyrillic";
     const out = draw({ status: 200, data: serbian }, "sr");
-    expect(headings(out, 2)).toEqual(["В", "Ц"]);
-    expect(out).toContain(">вода<");
+    expect(rows(out)).toEqual(["вода слово", "цвет слово"]);
     expect(out).toContain('aria-label="Азбука сербского"');
   });
 });
