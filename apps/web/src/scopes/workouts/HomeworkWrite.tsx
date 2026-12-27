@@ -41,9 +41,7 @@ export function HomeworkWrite({
       <Text as="h2" variant="heading">
         {script(write.topic)}
       </Text>
-      <Text variant="muted">
-        80–120 слов {inLanguage}. Пишите просто, как сказали бы вслух.
-      </Text>
+      <Text variant="muted">80–120 слов {inLanguage}. Пишите просто, как сказали бы вслух.</Text>
       <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
         {write.points.map((point) => (
           <li key={point}>{script(point)}</li>

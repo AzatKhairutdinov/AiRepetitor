@@ -169,8 +169,7 @@ describe("TrainerScreen", () => {
 /** The homework screen of the lesson of the fixture, with what the server said about it. */
 const drawHomework = (homework?: Homework, made = true) => {
   const client = new QueryClient();
-  if (homework)
-    client.setQueryData(homeworkKey("p1", "m3"), { status: 200, data: homework });
+  if (homework) client.setQueryData(homeworkKey("p1", "m3"), { status: 200, data: homework });
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <HomeworkScreen

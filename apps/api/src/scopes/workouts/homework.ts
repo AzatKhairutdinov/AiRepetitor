@@ -104,12 +104,7 @@ const readRow = async (d: DrizzleD1Database, materialId: string): Promise<Row | 
   (await d.select().from(homework).where(eq(homework.materialId, materialId)))[0];
 
 /** The homework of a lesson that was made, with the parsed columns. */
-async function madeHomework(
-  env: Env,
-  userId: string,
-  profileId: string,
-  materialId: string,
-) {
+async function madeHomework(env: Env, userId: string, profileId: string, materialId: string) {
   const lesson = await ownLesson(env, userId, profileId, materialId);
   if (!lesson) return null;
   const d = drizzle(env.DB);
@@ -353,9 +348,7 @@ export async function saveHomeworkAnswers(
   let next = sql`${homework.answers}`;
   if (reads)
     next = withJson(next, "$.read", {
-      choices: content.read.choices.map(
-        (_, i) => choices?.[i] ?? answers.read?.choices[i] ?? -1,
-      ),
+      choices: content.read.choices.map((_, i) => choices?.[i] ?? answers.read?.choices[i] ?? -1),
       questions: content.read.questions.map(
         (_, i) => questions?.[i] ?? answers.read?.questions[i] ?? "",
       ),
@@ -454,13 +447,7 @@ export async function checkHomeworkPart(
   const own = eq(homework.materialId, materialId);
   if (part === "read") {
     const written = answers.read?.questions ?? [];
-    const questions = await checkQuestions(
-      env,
-      materialId,
-      lesson.language,
-      content.read,
-      written,
-    );
+    const questions = await checkQuestions(env, materialId, lesson.language, content.read, written);
     if (questions === "failed") return "failed";
     const chosen = { choices: answers.read?.choices ?? [], questions: [] };
     await d

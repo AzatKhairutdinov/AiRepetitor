@@ -61,9 +61,7 @@ export function HomeworkRead({
       <Text as="h2" variant="heading">
         {read.title}
       </Text>
-      <Text variant="muted">
-        Прочитайте текст и ответьте на вопросы. Текст остаётся на экране.
-      </Text>
+      <Text variant="muted">Прочитайте текст и ответьте на вопросы. Текст остаётся на экране.</Text>
       <div
         lang={language}
         className="rounded-2xl bg-secondary px-5 py-4 text-lg wrap-break-word whitespace-pre-line"

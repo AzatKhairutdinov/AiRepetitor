@@ -243,7 +243,10 @@ export async function writeHomework(
   const user = [
     block("Правила урока", rules),
     block("Слова урока", wordList(input.words)),
-    block("Слова прошлых уроков", [input.earlier.slice(0, EARLIER_WORDS).join(", ")].filter(Boolean)),
+    block(
+      "Слова прошлых уроков",
+      [input.earlier.slice(0, EARLIER_WORDS).join(", ")].filter(Boolean),
+    ),
   ].join("\n\n");
   const model = lessonModel(env);
   let spent = 0;

@@ -749,10 +749,7 @@ async function wordTask(turn: Turn, step: Step, only?: string): Promise<BuiltTas
   const lesson = (await lessonOf(d, session))?.words;
   const words = await stepWords(turn, step, lesson);
   // A «Словарь» with fewer words than the time asks for has only those to reach.
-  const toReach = Math.min(
-    planOf(session.minutes).words,
-    words.filter((w) => !w.known).length,
-  );
+  const toReach = Math.min(planOf(session.minutes).words, words.filter((w) => !w.known).length);
   const built = buildTask({
     words: skipPictures ? words : await withPictures(d, session.profileId, words),
     asked: wordsAsked(asked),

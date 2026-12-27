@@ -134,9 +134,7 @@ function Trainer({ profile, openUpload }: { profile: Profile; openUpload: () => 
       homework={
         <HomeworkCard
           profileId={profile.id}
-          onOpen={({ materialId, state }) =>
-            setHomework({ materialId, made: state !== "new" })
-          }
+          onOpen={({ materialId, state }) => setHomework({ materialId, made: state !== "new" })}
         />
       }
       onPick={(minutes) => void begin(minutes)}
