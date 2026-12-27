@@ -1219,24 +1219,22 @@ describe("«Потренировать правило»", () => {
   const SEVEN = ["Один", "Два", "Три", "Четыре", "Пять", "Шесть", "Семь"];
 
   it.each([
-    [10, 2],
-    [30, 5],
-    // The session holds $0.0192 for its 30 voice tasks, so less is left to write with: with the
-    // protocol of local variants in both prompts (ADR 0064), two rules.
-    [60, 2],
+    [10, 2, true],
+    [30, 5, true],
+    // The session holds $0.0192 for its 30 voice tasks, so less is left to write with. With the
+    // protocol of local variants in the prompts (ADR 0064), it pays for two rules and no questions.
+    [60, 2, false],
   ] as const)(
     "writes tasks for more rules in a session of %i minutes with no stored task: %i",
-    async (minutes, count) => {
+    async (minutes, count, questions) => {
       tasksFor(() => 3);
       const learner = await ruleLearner({ rules: titled(...SEVEN) });
       await (await newSession(learner, minutes)).prepare();
       expect(new Set(rulesAsked()).size).toBe(count);
-      expect(models.calls.map((c) => c.role)).toEqual([
-        "tutor",
-        "methodologist",
-        "tutor",
-        "methodologist",
-      ]);
+      const writing = ["tutor", "methodologist"];
+      expect(models.calls.map((c) => c.role)).toEqual(
+        questions ? [...writing, ...writing] : writing,
+      );
     },
   );
 
