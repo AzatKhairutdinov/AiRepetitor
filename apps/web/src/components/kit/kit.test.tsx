@@ -855,14 +855,14 @@ describe("RuleCheck", () => {
     const out = html(
       <RuleCheckOutcome
         status="fixed"
-        text="О месте говорит estar."
-        changes={[{ before: "ser о месте", after: "estar о месте" }, { after: "Новая строка" }]}
+        text="О месте говорит estoy."
+        changes={[{ before: "soy о месте", after: "estoy о месте" }, { after: "Новая строка" }]}
       />,
     );
-    expect(out).toContain("О месте говорит estar.");
+    expect(out).toContain("О месте говорит estoy.");
     expect(out).toContain("Что изменилось");
-    expect(out).toContain("Было: ser о месте");
-    expect(out).toContain("Стало: estar о месте");
+    expect(out).toContain("Было: soy о месте");
+    expect(out).toContain("Стало: estoy о месте");
     expect(out).toContain("Стало: Новая строка");
     expect(out.split("Было:")).toHaveLength(2);
     expect(out).not.toContain("Повторить");

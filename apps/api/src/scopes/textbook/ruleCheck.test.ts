@@ -39,8 +39,8 @@ const env = {
   LESSON_BASE_URL: "https://models.test/v1",
 } as Env;
 
-const WRONG = "Глагол ser говорит о месте.";
-const RIGHT = "Глагол estar говорит о месте.";
+const WRONG = "Глагол soy говорит о месте.";
+const RIGHT = "Глагол estoy говорит о месте.";
 const EXAMPLE = { target: "Está en casa.", translation: "Он дома.", marked: ["Está"] };
 const TABLE = {
   columns: ["Кто", "Форма"],
@@ -59,13 +59,13 @@ const rulesOf = (request: string) =>
     .filter((line) => line.startsWith("{"))
     .map((line) => JSON.parse(line) as CheckedRule);
 
-/** An answer that writes estar in place of ser in every rule that says it. */
+/** An answer that writes estoy in place of soy in every rule that says it. */
 const fixesAll = (rules: CheckedRule[]): RuleCheckAnswer => ({
   mistake: true,
-  reply: "О месте говорит estar.",
+  reply: "О месте говорит estoy.",
   rules: rules
-    .filter((r) => JSON.stringify(r).includes(" ser "))
-    .map((r) => JSON.parse(JSON.stringify(r).replaceAll(" ser ", " estar ")) as CheckedRule),
+    .filter((r) => JSON.stringify(r).includes(" soy "))
+    .map((r) => JSON.parse(JSON.stringify(r).replaceAll(" soy ", " estoy ")) as CheckedRule),
 });
 
 const model = {
@@ -165,7 +165,7 @@ async function seed() {
     entryId: ids.entryId,
     materialId: ids.materialId,
     heading: "Где он",
-    text: "Здесь нужен ser для места.",
+    text: "Здесь нужен soy для места.",
   });
   return ids;
 }
@@ -216,18 +216,18 @@ describe("the check of one rule", () => {
     const before = await stored(ids);
 
     const result = await press(ids);
-    expect(result).toMatchObject({ status: "fixed", text: "О месте говорит estar." });
+    expect(result).toMatchObject({ status: "fixed", text: "О месте говорит estoy." });
     const { changes, checkId } = result as Exclude<typeof result, string>;
     expect(changes).toContainEqual({ before: WRONG, after: RIGHT });
     expect(changes).toContainEqual({
-      before: "Где он: Здесь нужен ser для места.",
-      after: "Где он: Здесь нужен estar для места.",
+      before: "Где он: Здесь нужен soy для места.",
+      after: "Где он: Здесь нужен estoy для места.",
     });
     const fixed = await stored(ids);
     expect(JSON.parse(fixed.entry.rule)).toEqual([RIGHT]);
     // The tenses are read from the fixed rule again.
     expect(fixed.entry.tenses).toBeNull();
-    expect(fixed.angle).toBe("Здесь нужен estar для места.");
+    expect(fixed.angle).toBe("Здесь нужен estoy для места.");
     expect(JSON.parse(fixed.digest)).toEqual(
       JSON.parse(before.digest.replace(WRONG, RIGHT)) as unknown,
     );
@@ -404,14 +404,12 @@ describe("the check of one rule", () => {
     const ids = await seed();
     // The check counts on the first lesson of the rule, and fixes a text of this one too.
     const second = `${ids.materialId}-2`;
-    await db()
-      .insert(material)
-      .values({
-        id: second,
-        profileId: ids.profileId,
-        status: "digestReady",
-        textbookStatus: "done",
-      });
+    await db().insert(material).values({
+      id: second,
+      profileId: ids.profileId,
+      status: "digestReady",
+      textbookStatus: "done",
+    });
     const { digest } = await stored(ids);
     await db().insert(materialDigest).values({ materialId: second, digest, playbookEdition: "1" });
     await db().insert(textbookEntrySource).values({ entryId: ids.entryId, materialId: second });
