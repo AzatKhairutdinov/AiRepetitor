@@ -196,19 +196,26 @@ const checksOf = ({ profileId }: Ids) =>
   db().select().from(ruleCheck).where(eq(ruleCheck.profileId, profileId));
 
 /** `count` checks of the Profile, as they were started at that time. */
-const started = (ids: Ids, count: number, createdAt: Date, status = "right", ruleRef = "other") =>
-  db()
-    .insert(ruleCheck)
-    .values(
-      Array.from({ length: count }, (_, i) => ({
+async function started(
+  ids: Ids,
+  count: number,
+  createdAt: Date,
+  status = "right",
+  ruleRef = "other",
+) {
+  // One row at a time: a D1 statement takes at most 100 parameters.
+  for (let i = 0; i < count; i++)
+    await db()
+      .insert(ruleCheck)
+      .values({
         id: `${ids.profileId}-${ruleRef}-${createdAt.getTime()}-${i}`,
         profileId: ids.profileId,
         materialId: ids.materialId,
         ruleRef,
         status,
         createdAt,
-      })),
-    );
+      });
+}
 
 describe("the check of one rule", () => {
   it("fixes the rule in «Учебник» and «Конспект» with its notes, and takes the fix back", async () => {
@@ -404,12 +411,16 @@ describe("the check of one rule", () => {
     const ids = await seed();
     // The check counts on the first lesson of the rule, and fixes a text of this one too.
     const second = `${ids.materialId}-2`;
-    await db().insert(material).values({
-      id: second,
-      profileId: ids.profileId,
-      status: "digestReady",
-      textbookStatus: "done",
-    });
+    await db()
+      .insert(material)
+      .values({
+        id: second,
+        profileId: ids.profileId,
+        status: "digestReady",
+        textbookStatus: "done",
+        // Later than the first lesson, so the cost counts on the first one.
+        createdAt: new Date(Date.now() + 1000),
+      });
     const { digest } = await stored(ids);
     await db().insert(materialDigest).values({ materialId: second, digest, playbookEdition: "1" });
     await db().insert(textbookEntrySource).values({ entryId: ids.entryId, materialId: second });

@@ -17,7 +17,7 @@ export type AngleText = Pick<
 >;
 
 /** A block of «Конспект», as its lesson stores it. */
-export interface BlockText {
+interface BlockText {
   materialId: string;
   block: StoredDigest["blocks"][number];
 }
