@@ -18,7 +18,7 @@ The 60-minute session was one long run of short tasks. The Learner now gets a ho
 
 **Considered options:**
 
-- To make the homework of each lesson ahead, when the lesson is read. Rejected: most homeworks would be paid for and never opened.
+- To make the homework of each lesson ahead, when the lesson is read. Rejected: the app would pay for homework that most Learners never open.
 - One request for each part. Rejected: the parts train the same words and rules, and three requests send the lesson three times.
 - A list of the mistakes of the own text. Rejected: the app does not keep mistakes of the Learner.
 
