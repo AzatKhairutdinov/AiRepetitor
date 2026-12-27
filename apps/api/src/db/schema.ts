@@ -709,6 +709,32 @@ export const ruleProgress = sqliteTable("rule_progress", {
 });
 
 /**
+ * «Домашка» of one lesson (ADR 0061): made once, at the first opening. It goes with its lesson or
+ * Profile.
+ */
+export const homework = sqliteTable("homework", {
+  materialId: text("material_id")
+    .primaryKey()
+    .references(() => material.id, { onDelete: "cascade" }),
+  /** JSON of the three parts with their right answers; null until a try gave a usable homework. */
+  content: text("content"),
+  /** JSON of what the Learner has written; a checked part holds only its right forms. */
+  answers: text("answers").default("{}").notNull(),
+  /** JSON of the checked parts; a part with no result is not checked yet. */
+  results: text("results").default("{}").notNull(),
+  /** The tries to make it that the app paid for. */
+  makeTries: integer("make_tries").default(0).notNull(),
+  /** When a try that runs now claimed the row; an old claim counts as a failed try. */
+  makingSince: integer("making_since", { mode: "timestamp_ms" }),
+  /** Russian reason of the last failed try. */
+  makeError: text("make_error"),
+  /** Millionths of a dollar of all checks; a check reserves its most before the call. */
+  checkCostMicroUsd: integer("check_cost_micro_usd").default(0).notNull(),
+  /** When all three parts were checked. */
+  doneAt: integer("done_at", { mode: "timestamp_ms" }),
+});
+
+/**
  * What the model wrote about one word, kept to use it again. Of kind «sentence»: a new sentence with
  * the word and its Russian, from which code makes tasks. Of kind «description», «question» and
  * «link»: what «Подсказка» shows, see scopes/workouts/wordHelp.ts. Of kind «picture»: the pictures of

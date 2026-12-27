@@ -15,13 +15,15 @@
 // right answer moves a word one level up: it is recognised, then built from parts, then written. A
 // session takes each word once, while it has a word not used yet, and gives «Найди пары» more often
 // when it would ask about too few words (tasks.ts). A rule comes a limited number of times, with
-// another sentence each time. A word or a rule with a mistake comes once more at the end of the
+// another sentence each time, and a session with words asks about a limited number of rules: 2 in
+// 10 minutes and 5 in 30 (ADR 0062). A word or a rule with a mistake comes once more at the end of the
 // session, or before it when nothing else is left; after a second mistake it waits for another
 // session. progress.ts says when it comes back. A word with no other task gets new sentences from
 // sentences.ts. A hint leads by the texts that wordHelp.ts wrote ahead; a task to
 // build, to write or to fill a gap with no word with the same root has no hint. A 60-minute session
-// takes the words and the rules of the last lesson first (lesson.ts). «Выберите картинку» shows the
-// pictures that pictures.ts stored.
+// takes the words and the rules of the last lesson first (lesson.ts). The app starts no new one since
+// «Домашка» (ADR 0061), and an open one goes on. «Выберите картинку» shows the pictures that
+// pictures.ts stored.
 import { cyrillicToLatin } from "@airepetitor/formats/serbian";
 import { and, desc, eq, getTableColumns, inArray, ne } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
@@ -119,17 +121,31 @@ const STEPS = [
   "showResult",
 ] as const;
 
-const plan = (minutes: WorkoutMinutes, each: number[]) => ({
+/** One length of a session: the words it aims at, and the rules it asks about at most. */
+const plan = (
+  minutes: WorkoutMinutes,
+  each: number[],
+  words: number,
+  rules?: { minRules: number; maxRules: number },
+) => ({
   minutes,
   steps: STEPS.map((step, i): WorkoutStep => ({ step, minutes: each[i]! })),
+  words,
+  ...rules,
 });
 
-/** The minutes of each step. «Посмотреть итог» is the result screen. */
-const PLANS: TrainerStart["plans"] = [
-  plan(10, [1, 2, 2, 4, 1]),
-  plan(30, [4, 6, 7, 11, 2]),
-  plan(60, [5, 12, 16, 22, 5]),
+/**
+ * The lengths the start screen offers, with the minutes of each step. «Посмотреть итог» is the
+ * result screen.
+ */
+const OFFERED: TrainerStart["plans"] = [
+  plan(10, [1, 2, 2, 4, 1], 15, { minRules: 1, maxRules: 2 }),
+  plan(30, [4, 6, 7, 11, 2], 45, { minRules: 3, maxRules: 5 }),
 ];
+/** A 60-minute session no longer starts; its plan stays for the open ones and the old results. */
+const PLANS: TrainerStart["plans"] = [...OFFERED, plan(60, [5, 12, 16, 22, 5], 90)];
+
+const planOf = (minutes: number) => PLANS.find((p) => p.minutes === minutes)!;
 
 const WORD_STEPS: readonly Step[] = ["recallWords", "buildPhrase", "writeFromMemory"];
 
@@ -142,7 +158,7 @@ const STEP_OF: Record<Level, Step> = {
 
 /** The minutes of the chosen session that these steps have. */
 function minutesOf(minutes: number, names: readonly string[]): number {
-  const { steps } = PLANS.find((p) => p.minutes === minutes)!;
+  const { steps } = planOf(minutes);
   return steps.filter((s) => names.includes(s.step)).reduce((sum, s) => sum + s.minutes, 0);
 }
 
@@ -151,8 +167,6 @@ const taskMinutes = (minutes: number) => minutesOf(minutes, [...WORD_STEPS, "pra
 
 const timeUp = (minutes: number, seconds: number) => seconds >= taskMinutes(minutes) * 60;
 
-/** A session asks about this many different words for each of its minutes: 15, 45 or 90. */
-const WORDS_PER_MINUTE = 1.5;
 /** The seconds a task takes, as the number of words counts it. */
 const TASK_SECONDS = 30;
 
@@ -201,6 +215,8 @@ type LastTask = BuiltTask & {
   keys?: string[];
   /** The rule tasks the session gave so far, one id for each time. */
   rules?: string[];
+  /** The rules of those tasks, each once. */
+  ruled?: string[];
   /** The `variant` of each word of the word tasks the session gave so far. */
   had?: string[];
   /**
@@ -336,7 +352,8 @@ async function inOrder<T extends { id: string; dueAt: Date | null; mistakes?: nu
     const missed = before && !reached.has(item.id) && due <= before.createdAt.getTime();
     if ((owed.has(item.id) && !repeated.has(item.id)) || (missed && answered.has(item.id)))
       return [0, 0];
-    if (!answered.has(item.id)) return [2, 0];
+    // A failed gap of «Домашка» gives a date with no answer in a session.
+    if (!answered.has(item.id) && !item.dueAt) return [2, 0];
     return [due <= now ? 1 : 3, due];
   };
   const hasLesson = items.some((item) => lesson?.has(item.id));
@@ -421,7 +438,7 @@ export async function getTrainerStart(
   for (const word of toAsk) levels[word.level]++;
   const ready = toAsk.length > 0 || (await textbookRules(d, profileId)).length > 0;
   const allKnown = words.length > 0 && toAsk.length === 0;
-  return { ready, plans: PLANS, levels, ...(allKnown && { allKnown }) };
+  return { ready, plans: OFFERED, levels, ...(allKnown && { allKnown }) };
 }
 
 /** A new session, or why there is none. */
@@ -430,8 +447,10 @@ export async function startWorkout(
   userId: string,
   profileId: string,
   minutes: WorkoutMinutes,
-): Promise<Workout | "notFound" | "empty"> {
+): Promise<Workout | "notFound" | "empty" | "closed"> {
   if (!(await findProfile(env, userId, profileId))) return "notFound";
+  // A screen that was open before «Домашка» can still ask for 60 minutes.
+  if (!OFFERED.some((p) => p.minutes === minutes)) return "closed";
   const d = drizzle(env.DB);
   if (!(await hasWordsToAsk(d, profileId)) && (await textbookRules(d, profileId)).length === 0)
     return "empty";
@@ -491,10 +510,12 @@ async function writeLackingRuleTasks(
     RULES_PER_SESSION.max,
     Math.max(RULES_PER_SESSION.min, Math.ceil(minutes / MINUTES_PER_RULE)),
   );
-  const stored = await storedRuleTasks(env, d, row.profileId, rules, row.language);
+  // With words, the session asks about a few rules only, so no more get tasks.
+  const asked = rules.slice(0, hasWords ? planOf(row.minutes).maxRules : undefined);
+  const stored = await storedRuleTasks(env, d, row.profileId, asked, row.language);
   const tasksOf = (rule: Rule) => stored.get(rule.id)?.length ?? 0;
-  const lacking = rules.slice(0, count).filter((r) => tasksOf(r) < ENOUGH_TASKS);
-  if (hasWords) lacking.push(...moreRules(rules, lacking, tasksOf, minutes));
+  const lacking = asked.slice(0, count).filter((r) => tasksOf(r) < ENOUGH_TASKS);
+  if (hasWords) lacking.push(...moreRules(asked, lacking, tasksOf, minutes));
   if (lacking.length === 0) return;
   try {
     await writeRuleTasks(env, row.id, row.language, lacking);
@@ -729,7 +750,7 @@ async function wordTask(turn: Turn, step: Step, only?: string): Promise<BuiltTas
   const words = await stepWords(turn, step, lesson);
   // A «Словарь» with fewer words than the time asks for has only those to reach.
   const toReach = Math.min(
-    session.minutes * WORDS_PER_MINUTE,
+    planOf(session.minutes).words,
     words.filter((w) => !w.known).length,
   );
   const built = buildTask({
@@ -895,7 +916,8 @@ async function checkable(env: Env, { id, language }: Session, tasks: readonly Ru
 }
 
 /**
- * A stored task for one of these rules, the first rule first. It takes another rule than the last
+ * A stored task for one of these rules, the first rule first. A session with words that asked about
+ * its number of rules takes only those. It takes another rule than the last
  * task had, then the rule asked about the fewest times, then the task given the fewest times. While
  * the session has words, no sentence comes twice and a rule comes at most `ruleTimes` times; a rule
  * with a mistake keeps one of them, and a sentence, for its return at the end, unless this is the
@@ -908,11 +930,15 @@ async function ruleTask(
   { again = false, returning = false } = {},
 ): Promise<BuiltTask | null> {
   const { env, d, session, asked, last, hasWords, spent } = turn;
-  const stored = await storedRuleTasks(env, d, session.profileId, rules, session.language);
+  const { maxRules } = planOf(session.minutes);
+  const ruled = last?.ruled ?? [];
+  const full = hasWords && maxRules !== undefined && ruled.length >= maxRules;
+  const open = full ? rules.filter((r) => ruled.includes(r.id)) : rules;
+  const stored = await storedRuleTasks(env, d, session.profileId, open, session.language);
   const all = await checkable(
     env,
     session,
-    rules.flatMap((r) => stored.get(r.id) ?? []),
+    open.flatMap((r) => stored.get(r.id) ?? []),
   );
   const times = tally(asked.map((a) => a.entryId));
   const given = tally(last?.rules ?? []);
@@ -1123,6 +1149,7 @@ export async function nextTask(
     return {};
   }
   const given = [...(last?.rules ?? []), ...(built.rule ? [built.rule.taskId] : [])];
+  const ruled = [...new Set([...(last?.ruled ?? []), ...(built.rule ? [built.rule.entryId] : [])])];
   const had = new Set([...(last?.had ?? []), ...(built.rule ? [] : variantsOf(built))]);
   const voiced = (last?.voiced ?? 0) + (offersRecording(built.task) ? 1 : 0);
   // The task after the second failure in a row says why voice is off, and the count starts again. A
@@ -1154,6 +1181,7 @@ export async function nextTask(
     ...(early.length > 0 && { repeat: true }),
     ...(repeated.length > 0 && { repeated }),
     ...(given.length > 0 && { rules: given }),
+    ...(ruled.length > 0 && { ruled }),
     ...(had.size > 0 && { had: [...had] }),
     ...(seen.length > 0 && { seen }),
     ...(keys.length > 0 && { keys }),

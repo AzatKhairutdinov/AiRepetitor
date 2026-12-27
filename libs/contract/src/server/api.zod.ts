@@ -604,8 +604,11 @@ export const TrainerGetStartResponse = zod.object({
   "steps": zod.array(zod.object({
   "step": zod.enum(['recallWords', 'buildPhrase', 'writeFromMemory', 'practiceRule', 'showResult']).describe('The steps of a session; they are always the same.'),
   "minutes": zod.int()
-}))
-}).describe('The steps of a session of one length, in order.')),
+})).describe('The steps, in order.'),
+  "words": zod.int().describe('The number of different words the session aims at.'),
+  "minRules": zod.int().optional().describe('With `maxRules`: how many different rules a session with words asks about.'),
+  "maxRules": zod.int().optional().describe('The most different rules of a session with words; absent with no limit.')
+}).describe('The plan of a session of one length.')),
   "levels": zod.object({
   "recognise": zod.int().describe('The Learner recognises the word. A word with no right answer yet is here.'),
   "build": zod.int().describe('The Learner builds the word from parts.'),
@@ -613,6 +616,213 @@ export const TrainerGetStartResponse = zod.object({
 }).describe('How many words of the Dictionary are at each level.').describe('Without the words marked «Знаю».'),
   "allKnown": zod.boolean().optional().describe('True when the Dictionary has words and each one is marked «Знаю».')
 })
+
+
+export const TrainerListHomeworkParams = zod.object({
+  "profileId": zod.string()
+})
+
+export const TrainerListHomeworkResponse = zod.object({
+  "items": zod.array(zod.object({
+  "materialId": zod.string(),
+  "title": zod.string().optional().describe('Absent while the lesson has no name.'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "state": zod.enum(['new', 'started', 'done']).describe('What the Learner did with the homework of a lesson.'),
+  "doneAt": zod.iso.datetime({"offset":true}).optional().describe('When the last part was checked; only for "done".')
+}).describe('A lesson with words or rules: one row of the «Домашка» card.'))
+})
+
+
+export const TrainerOpenHomeworkParams = zod.object({
+  "profileId": zod.string(),
+  "materialId": zod.string()
+})
+
+export const TrainerOpenHomeworkBody = zod.object({
+  "retry": zod.boolean().optional().describe('«Повторить»: make one more try after a failed one.')
+})
+
+export const TrainerOpenHomeworkResponse = zod.object({
+  "materialId": zod.string(),
+  "title": zod.string().optional().describe('Absent while the lesson has no name.'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "status": zod.enum(['making', 'ready', 'failed']).describe('"making": the model writes the homework now. "failed": see `reason`.'),
+  "reason": zod.string().optional().describe('Why there is no homework, only for "failed".'),
+  "retry": zod.boolean().optional().describe('«Повторить» can make another try; only for "failed".'),
+  "read": zod.object({
+  "title": zod.string().describe('In Russian, «Письмо от Lucía».'),
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "choices": zod.array(zod.object({
+  "question": zod.string().describe('TargetText: text in the target language'),
+  "options": zod.array(zod.string().describe('TargetText: text in the target language')),
+  "chosen": zod.int().optional().describe('The answer the Learner chose, from 0.'),
+  "answer": zod.int().optional().describe('The right answer, from 0; only after the check.')
+}).describe('A question of «Прочитать» with answers to choose from.')),
+  "questions": zod.array(zod.object({
+  "question": zod.string().describe('TargetText: text in the target language'),
+  "text": zod.string().optional().describe('TargetText: text in the target language'),
+  "right": zod.boolean().optional().describe('Whether the answer is right; only after a check that judged it.'),
+  "corrected": zod.boolean().optional().describe('«Чуть точнее»: the answer is right and `text` is its right form, not what was written.'),
+  "sample": zod.string().optional().describe('TargetText: text in the target language')
+}).describe('A question of «Прочитать» that the Learner answers in own words.')),
+  "checked": zod.boolean()
+}).describe('«Прочитать»: a text and questions about it.').optional().describe('With `gaps` and `write`, the three parts; only for "ready".'),
+  "gaps": zod.object({
+  "title": zod.string().describe('In Russian, «Ответ Marta».'),
+  "pieces": zod.array(zod.string().describe('TargetText: text in the target language')),
+  "gaps": zod.array(zod.object({
+  "hint": zod.string().describe('Under the gap: the verb in its first form, two words to choose from, or a Russian word.'),
+  "text": zod.string().optional().describe('TargetText: text in the target language'),
+  "right": zod.boolean().optional().describe('Only after the check.'),
+  "reason": zod.string().optional().describe('Why the right form is right, in Russian; only for a gap that is not right.')
+}).describe('One gap of «Заполнить».')),
+  "checked": zod.boolean()
+}).optional().describe('«Заполнить»: a second text with gaps.'),
+  "write": zod.object({
+  "topic": zod.string().describe('In Russian.'),
+  "points": zod.array(zod.string()).describe('3 or 4 things to write about, in Russian with words of the lesson.'),
+  "text": zod.string().optional().describe('TargetText: text in the target language'),
+  "result": zod.array(zod.object({
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "changed": zod.boolean().describe('A word that was changed or added, or that stands next to a word that was removed.')
+}).describe('A part of the right form of an answer.')).optional().describe('The checked text in its right form, with the changed places marked.'),
+  "tips": zod.array(zod.string()).optional().describe('«Чуть точнее»: 2 or 3 short tips in Russian.'),
+  "reason": zod.string().optional().describe('Why nothing checked the text; then `result` is the text as written.'),
+  "editable": zod.boolean().optional().describe('«Изменить текст» can check the text again: the money for checks is not used up.'),
+  "checked": zod.boolean()
+}).optional().describe('«Написать»: a text of the Learner\'s own.'),
+  "done": zod.boolean().describe('All three parts are checked.'),
+  "returns": zod.array(zod.string()).optional().describe('«Вернётся в «Тренажёр»»: the words and the rules of the gaps that were not right.')
+}).describe('The homework of one lesson, as the screen shows it.')
+
+
+export const TrainerSaveHomeworkAnswersParams = zod.object({
+  "profileId": zod.string(),
+  "materialId": zod.string()
+})
+
+export const TrainerSaveHomeworkAnswersBody = zod.object({
+  "choices": zod.array(zod.int()).optional().describe('For each question with choices: the chosen answer from 0, or -1 for none.'),
+  "questions": zod.array(zod.string().describe('TargetText: text in the target language')).optional(),
+  "gaps": zod.array(zod.string().describe('TargetText: text in the target language')).optional(),
+  "text": zod.string().optional().describe('TargetText: text in the target language')
+}).describe('What the Learner has written so far; a field that is absent stays as it is.')
+
+export const TrainerSaveHomeworkAnswersResponse = zod.object({
+  "materialId": zod.string(),
+  "title": zod.string().optional().describe('Absent while the lesson has no name.'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "status": zod.enum(['making', 'ready', 'failed']).describe('"making": the model writes the homework now. "failed": see `reason`.'),
+  "reason": zod.string().optional().describe('Why there is no homework, only for "failed".'),
+  "retry": zod.boolean().optional().describe('«Повторить» can make another try; only for "failed".'),
+  "read": zod.object({
+  "title": zod.string().describe('In Russian, «Письмо от Lucía».'),
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "choices": zod.array(zod.object({
+  "question": zod.string().describe('TargetText: text in the target language'),
+  "options": zod.array(zod.string().describe('TargetText: text in the target language')),
+  "chosen": zod.int().optional().describe('The answer the Learner chose, from 0.'),
+  "answer": zod.int().optional().describe('The right answer, from 0; only after the check.')
+}).describe('A question of «Прочитать» with answers to choose from.')),
+  "questions": zod.array(zod.object({
+  "question": zod.string().describe('TargetText: text in the target language'),
+  "text": zod.string().optional().describe('TargetText: text in the target language'),
+  "right": zod.boolean().optional().describe('Whether the answer is right; only after a check that judged it.'),
+  "corrected": zod.boolean().optional().describe('«Чуть точнее»: the answer is right and `text` is its right form, not what was written.'),
+  "sample": zod.string().optional().describe('TargetText: text in the target language')
+}).describe('A question of «Прочитать» that the Learner answers in own words.')),
+  "checked": zod.boolean()
+}).describe('«Прочитать»: a text and questions about it.').optional().describe('With `gaps` and `write`, the three parts; only for "ready".'),
+  "gaps": zod.object({
+  "title": zod.string().describe('In Russian, «Ответ Marta».'),
+  "pieces": zod.array(zod.string().describe('TargetText: text in the target language')),
+  "gaps": zod.array(zod.object({
+  "hint": zod.string().describe('Under the gap: the verb in its first form, two words to choose from, or a Russian word.'),
+  "text": zod.string().optional().describe('TargetText: text in the target language'),
+  "right": zod.boolean().optional().describe('Only after the check.'),
+  "reason": zod.string().optional().describe('Why the right form is right, in Russian; only for a gap that is not right.')
+}).describe('One gap of «Заполнить».')),
+  "checked": zod.boolean()
+}).optional().describe('«Заполнить»: a second text with gaps.'),
+  "write": zod.object({
+  "topic": zod.string().describe('In Russian.'),
+  "points": zod.array(zod.string()).describe('3 or 4 things to write about, in Russian with words of the lesson.'),
+  "text": zod.string().optional().describe('TargetText: text in the target language'),
+  "result": zod.array(zod.object({
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "changed": zod.boolean().describe('A word that was changed or added, or that stands next to a word that was removed.')
+}).describe('A part of the right form of an answer.')).optional().describe('The checked text in its right form, with the changed places marked.'),
+  "tips": zod.array(zod.string()).optional().describe('«Чуть точнее»: 2 or 3 short tips in Russian.'),
+  "reason": zod.string().optional().describe('Why nothing checked the text; then `result` is the text as written.'),
+  "editable": zod.boolean().optional().describe('«Изменить текст» can check the text again: the money for checks is not used up.'),
+  "checked": zod.boolean()
+}).optional().describe('«Написать»: a text of the Learner\'s own.'),
+  "done": zod.boolean().describe('All three parts are checked.'),
+  "returns": zod.array(zod.string()).optional().describe('«Вернётся в «Тренажёр»»: the words and the rules of the gaps that were not right.')
+}).describe('The homework of one lesson, as the screen shows it.')
+
+
+export const TrainerCheckHomeworkPartParams = zod.object({
+  "profileId": zod.string(),
+  "materialId": zod.string()
+})
+
+export const TrainerCheckHomeworkPartBody = zod.object({
+  "part": zod.enum(['read', 'gaps', 'write']).describe('A part of «Домашка», in the order of the tabs.')
+})
+
+export const TrainerCheckHomeworkPartResponse = zod.object({
+  "materialId": zod.string(),
+  "title": zod.string().optional().describe('Absent while the lesson has no name.'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "status": zod.enum(['making', 'ready', 'failed']).describe('"making": the model writes the homework now. "failed": see `reason`.'),
+  "reason": zod.string().optional().describe('Why there is no homework, only for "failed".'),
+  "retry": zod.boolean().optional().describe('«Повторить» can make another try; only for "failed".'),
+  "read": zod.object({
+  "title": zod.string().describe('In Russian, «Письмо от Lucía».'),
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "choices": zod.array(zod.object({
+  "question": zod.string().describe('TargetText: text in the target language'),
+  "options": zod.array(zod.string().describe('TargetText: text in the target language')),
+  "chosen": zod.int().optional().describe('The answer the Learner chose, from 0.'),
+  "answer": zod.int().optional().describe('The right answer, from 0; only after the check.')
+}).describe('A question of «Прочитать» with answers to choose from.')),
+  "questions": zod.array(zod.object({
+  "question": zod.string().describe('TargetText: text in the target language'),
+  "text": zod.string().optional().describe('TargetText: text in the target language'),
+  "right": zod.boolean().optional().describe('Whether the answer is right; only after a check that judged it.'),
+  "corrected": zod.boolean().optional().describe('«Чуть точнее»: the answer is right and `text` is its right form, not what was written.'),
+  "sample": zod.string().optional().describe('TargetText: text in the target language')
+}).describe('A question of «Прочитать» that the Learner answers in own words.')),
+  "checked": zod.boolean()
+}).describe('«Прочитать»: a text and questions about it.').optional().describe('With `gaps` and `write`, the three parts; only for "ready".'),
+  "gaps": zod.object({
+  "title": zod.string().describe('In Russian, «Ответ Marta».'),
+  "pieces": zod.array(zod.string().describe('TargetText: text in the target language')),
+  "gaps": zod.array(zod.object({
+  "hint": zod.string().describe('Under the gap: the verb in its first form, two words to choose from, or a Russian word.'),
+  "text": zod.string().optional().describe('TargetText: text in the target language'),
+  "right": zod.boolean().optional().describe('Only after the check.'),
+  "reason": zod.string().optional().describe('Why the right form is right, in Russian; only for a gap that is not right.')
+}).describe('One gap of «Заполнить».')),
+  "checked": zod.boolean()
+}).optional().describe('«Заполнить»: a second text with gaps.'),
+  "write": zod.object({
+  "topic": zod.string().describe('In Russian.'),
+  "points": zod.array(zod.string()).describe('3 or 4 things to write about, in Russian with words of the lesson.'),
+  "text": zod.string().optional().describe('TargetText: text in the target language'),
+  "result": zod.array(zod.object({
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "changed": zod.boolean().describe('A word that was changed or added, or that stands next to a word that was removed.')
+}).describe('A part of the right form of an answer.')).optional().describe('The checked text in its right form, with the changed places marked.'),
+  "tips": zod.array(zod.string()).optional().describe('«Чуть точнее»: 2 or 3 short tips in Russian.'),
+  "reason": zod.string().optional().describe('Why nothing checked the text; then `result` is the text as written.'),
+  "editable": zod.boolean().optional().describe('«Изменить текст» can check the text again: the money for checks is not used up.'),
+  "checked": zod.boolean()
+}).optional().describe('«Написать»: a text of the Learner\'s own.'),
+  "done": zod.boolean().describe('All three parts are checked.'),
+  "returns": zod.array(zod.string()).optional().describe('«Вернётся в «Тренажёр»»: the words and the rules of the gaps that were not right.')
+}).describe('The homework of one lesson, as the screen shows it.')
 
 
 export const TrainerStartWorkoutParams = zod.object({
@@ -922,7 +1132,7 @@ export const TeamListCostsResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "costMicroUsd": zod.int().describe('The Material\'s running total, in millionths of a dollar. Equals the sum of its steps for\nMaterials processed since calls are recorded one by one; older ones have the total only.'),
   "steps": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'partsOfSpeech', 'verbMeaning', 'ruleTenses', 'writeVerbExamples', 'reviewVerbExamples', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of\nthese.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
+  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'partsOfSpeech', 'verbMeaning', 'ruleTenses', 'writeVerbExamples', 'reviewVerbExamples', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture', 'writeHomework', 'checkHomework']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls\nwriteHomework and checkHomework. Every call is recorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "models": zod.array(zod.string()).describe('Models used in this step, as sent to the provider.'),
   "calls": zod.int(),
@@ -933,7 +1143,7 @@ export const TeamListCostsResponse = zod.object({
   "costMicroUsd": zod.int().describe('Millionths of a dollar.')
 }).describe('Model calls of one step of one Material, summed.')),
   "calls": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'partsOfSpeech', 'verbMeaning', 'ruleTenses', 'writeVerbExamples', 'reviewVerbExamples', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of\nthese.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
+  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'partsOfSpeech', 'verbMeaning', 'ruleTenses', 'writeVerbExamples', 'reviewVerbExamples', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture', 'writeHomework', 'checkHomework']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls\nwriteHomework and checkHomework. Every call is recorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "model": zod.string(),
   "inputTokens": zod.int(),

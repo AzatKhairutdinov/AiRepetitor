@@ -175,6 +175,22 @@ export interface ChangeTask {
   change: string;
 }
 
+/**
+ * A part of «Домашка», in the order of the tabs.
+ */
+export type HomeworkPartName = typeof HomeworkPartName[keyof typeof HomeworkPartName];
+
+
+export const HomeworkPartName = {
+  read: 'read',
+  gaps: 'gaps',
+  write: 'write',
+} as const;
+
+export interface CheckHomeworkRequest {
+  part: HomeworkPartName;
+}
+
 export type ChoiceTaskKind = typeof ChoiceTaskKind[keyof typeof ChoiceTaskKind];
 
 
@@ -955,6 +971,162 @@ export interface HintRequest {
   number: number;
 }
 
+/**
+ * "making": the model writes the homework now. "failed": see `reason`.
+ */
+export type HomeworkStatus = typeof HomeworkStatus[keyof typeof HomeworkStatus];
+
+
+export const HomeworkStatus = {
+  making: 'making',
+  ready: 'ready',
+  failed: 'failed',
+} as const;
+
+/**
+ * A question of «Прочитать» with answers to choose from.
+ */
+export interface HomeworkChoice {
+  question: TargetText;
+  options: TargetText[];
+  /** The answer the Learner chose, from 0. */
+  chosen?: number;
+  /** The right answer, from 0; only after the check. */
+  answer?: number;
+}
+
+/**
+ * A question of «Прочитать» that the Learner answers in own words.
+ */
+export interface HomeworkQuestion {
+  question: TargetText;
+  text?: TargetText;
+  /** Whether the answer is right; only after a check that judged it. */
+  right?: boolean;
+  /** «Чуть точнее»: the answer is right and `text` is its right form, not what was written. */
+  corrected?: boolean;
+  sample?: TargetText;
+}
+
+/**
+ * «Прочитать»: a text and questions about it.
+ */
+export interface HomeworkReading {
+  /** In Russian, «Письмо от Lucía». */
+  title: string;
+  text: TargetText;
+  choices: HomeworkChoice[];
+  questions: HomeworkQuestion[];
+  checked: boolean;
+}
+
+/**
+ * One gap of «Заполнить».
+ */
+export interface HomeworkGap {
+  /** Under the gap: the verb in its first form, two words to choose from, or a Russian word. */
+  hint: string;
+  text?: TargetText;
+  /** Only after the check. */
+  right?: boolean;
+  /** Why the right form is right, in Russian; only for a gap that is not right. */
+  reason?: string;
+}
+
+/**
+ * «Заполнить»: a second text with gaps.
+ */
+export interface HomeworkGapText {
+  /** In Russian, «Ответ Marta». */
+  title: string;
+  pieces: TargetText[];
+  gaps: HomeworkGap[];
+  checked: boolean;
+}
+
+/**
+ * «Написать»: a text of the Learner's own.
+ */
+export interface HomeworkWriting {
+  /** In Russian. */
+  topic: string;
+  /** 3 or 4 things to write about, in Russian with words of the lesson. */
+  points: string[];
+  text?: TargetText;
+  /** The checked text in its right form, with the changed places marked. */
+  result?: CorrectionPart[];
+  /** «Чуть точнее»: 2 or 3 short tips in Russian. */
+  tips?: string[];
+  /** Why nothing checked the text; then `result` is the text as written. */
+  reason?: string;
+  /** «Изменить текст» can check the text again: the money for checks is not used up. */
+  editable?: boolean;
+  checked: boolean;
+}
+
+/**
+ * The homework of one lesson, as the screen shows it.
+ */
+export interface Homework {
+  materialId: string;
+  /** Absent while the lesson has no name. */
+  title?: string;
+  createdAt: string;
+  status: HomeworkStatus;
+  /** Why there is no homework, only for "failed". */
+  reason?: string;
+  /** «Повторить» can make another try; only for "failed". */
+  retry?: boolean;
+  /** With `gaps` and `write`, the three parts; only for "ready". */
+  read?: HomeworkReading;
+  gaps?: HomeworkGapText;
+  write?: HomeworkWriting;
+  /** All three parts are checked. */
+  done: boolean;
+  /** «Вернётся в «Тренажёр»»: the words and the rules of the gaps that were not right. */
+  returns?: string[];
+}
+
+/**
+ * What the Learner has written so far; a field that is absent stays as it is.
+ */
+export interface HomeworkAnswers {
+  /** For each question with choices: the chosen answer from 0, or -1 for none. */
+  choices?: number[];
+  questions?: TargetText[];
+  gaps?: TargetText[];
+  text?: TargetText;
+}
+
+/**
+ * What the Learner did with the homework of a lesson.
+ */
+export type HomeworkState = typeof HomeworkState[keyof typeof HomeworkState];
+
+
+export const HomeworkState = {
+  new: 'new',
+  started: 'started',
+  done: 'done',
+} as const;
+
+/**
+ * A lesson with words or rules: one row of the «Домашка» card.
+ */
+export interface HomeworkLesson {
+  materialId: string;
+  /** Absent while the lesson has no name. */
+  title?: string;
+  createdAt: string;
+  state: HomeworkState;
+  /** When the last part was checked; only for "done". */
+  doneAt?: string;
+}
+
+export interface HomeworkList {
+  items: HomeworkLesson[];
+}
+
 export interface Language {
   code: LanguageCode;
   /** Russian name, also the name of a Profile for this language. */
@@ -989,8 +1161,8 @@ export interface LettersTask {
 /**
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
  * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
- * judgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of
- * these.
+ * judgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls
+ * writeHomework and checkHomework. Every call is recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -1037,6 +1209,8 @@ export const ModelStep = {
   describePictures: 'describePictures',
   drawPicture: 'drawPicture',
   checkPicture: 'checkPicture',
+  writeHomework: 'writeHomework',
+  checkHomework: 'checkHomework',
 } as const;
 
 /**
@@ -1414,6 +1588,11 @@ export interface OneWordTask {
   wordId?: string;
   /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
   noHint?: boolean;
+}
+
+export interface OpenHomeworkRequest {
+  /** «Повторить»: make one more try after a failed one. */
+  retry?: boolean;
 }
 
 /**
@@ -1818,11 +1997,18 @@ export interface WorkoutStep {
 }
 
 /**
- * The steps of a session of one length, in order.
+ * The plan of a session of one length.
  */
 export interface WorkoutPlan {
   minutes: WorkoutMinutes;
+  /** The steps, in order. */
   steps: WorkoutStep[];
+  /** The number of different words the session aims at. */
+  words: number;
+  /** With `maxRules`: how many different rules a session with words asks about. */
+  minRules?: number;
+  /** The most different rules of a session with words; absent with no limit. */
+  maxRules?: number;
 }
 
 /**

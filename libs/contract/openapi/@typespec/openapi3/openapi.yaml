@@ -722,6 +722,169 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotFoundError'
+  /profiles/{profileId}/trainer/homework:
+    get:
+      operationId: Trainer_listHomework
+      description: 'The lessons with words or rules, the newest first: the «Домашка» card.'
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HomeworkList'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+  /profiles/{profileId}/trainer/homework/{materialId}:
+    post:
+      operationId: Trainer_openHomework
+      description: |-
+        Opens the homework of a lesson. The first call makes it with the model and keeps it. A later
+        call gives the kept one, or "making" while another call makes it.
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: materialId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Homework'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenHomeworkRequest'
+  /profiles/{profileId}/trainer/homework/{materialId}/answers:
+    put:
+      operationId: Trainer_saveHomeworkAnswers
+      description: Keeps what the Learner has written, so that it is there on another device.
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: materialId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Homework'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HomeworkAnswers'
+  /profiles/{profileId}/trainer/homework/{materialId}/check:
+    post:
+      operationId: Trainer_checkHomeworkPart
+      description: '«Проверить»: checks one part with the saved answers.'
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: materialId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Homework'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckHomeworkRequest'
   /profiles/{profileId}/trainer/workouts:
     post:
       operationId: Trainer_startWorkout
@@ -1646,6 +1809,13 @@ components:
           type: string
           description: 'What to change, in Russian: «много фильмов».'
       description: '«Измени предложение»: the Learner writes a sentence again with one change, by a rule of the Textbook.'
+    CheckHomeworkRequest:
+      type: object
+      required:
+        - part
+      properties:
+        part:
+          $ref: '#/components/schemas/HomeworkPartName'
     ChoiceTask:
       type: object
       required:
@@ -2292,6 +2462,258 @@ components:
           type: integer
           format: int32
           description: The number of the task.
+    Homework:
+      type: object
+      required:
+        - materialId
+        - createdAt
+        - status
+        - done
+      properties:
+        materialId:
+          type: string
+        title:
+          type: string
+          description: Absent while the lesson has no name.
+        createdAt:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/HomeworkStatus'
+        reason:
+          type: string
+          description: Why there is no homework, only for "failed".
+        retry:
+          type: boolean
+          description: «Повторить» can make another try; only for "failed".
+        read:
+          allOf:
+            - $ref: '#/components/schemas/HomeworkReading'
+          description: With `gaps` and `write`, the three parts; only for "ready".
+        gaps:
+          $ref: '#/components/schemas/HomeworkGapText'
+        write:
+          $ref: '#/components/schemas/HomeworkWriting'
+        done:
+          type: boolean
+          description: All three parts are checked.
+        returns:
+          type: array
+          items:
+            type: string
+          description: '«Вернётся в «Тренажёр»»: the words and the rules of the gaps that were not right.'
+      description: The homework of one lesson, as the screen shows it.
+    HomeworkAnswers:
+      type: object
+      properties:
+        choices:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: 'For each question with choices: the chosen answer from 0, or -1 for none.'
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+        gaps:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+        text:
+          $ref: '#/components/schemas/TargetText'
+      description: What the Learner has written so far; a field that is absent stays as it is.
+    HomeworkChoice:
+      type: object
+      required:
+        - question
+        - options
+      properties:
+        question:
+          $ref: '#/components/schemas/TargetText'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+        chosen:
+          type: integer
+          format: int32
+          description: The answer the Learner chose, from 0.
+        answer:
+          type: integer
+          format: int32
+          description: The right answer, from 0; only after the check.
+      description: A question of «Прочитать» with answers to choose from.
+    HomeworkGap:
+      type: object
+      required:
+        - hint
+      properties:
+        hint:
+          type: string
+          description: 'Under the gap: the verb in its first form, two words to choose from, or a Russian word.'
+        text:
+          $ref: '#/components/schemas/TargetText'
+        right:
+          type: boolean
+          description: Only after the check.
+        reason:
+          type: string
+          description: Why the right form is right, in Russian; only for a gap that is not right.
+      description: One gap of «Заполнить».
+    HomeworkGapText:
+      type: object
+      required:
+        - title
+        - pieces
+        - gaps
+        - checked
+      properties:
+        title:
+          type: string
+          description: In Russian, «Ответ Marta».
+        pieces:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetText'
+        gaps:
+          type: array
+          items:
+            $ref: '#/components/schemas/HomeworkGap'
+        checked:
+          type: boolean
+      description: '«Заполнить»: a second text with gaps.'
+    HomeworkLesson:
+      type: object
+      required:
+        - materialId
+        - createdAt
+        - state
+      properties:
+        materialId:
+          type: string
+        title:
+          type: string
+          description: Absent while the lesson has no name.
+        createdAt:
+          type: string
+          format: date-time
+        state:
+          $ref: '#/components/schemas/HomeworkState'
+        doneAt:
+          type: string
+          format: date-time
+          description: When the last part was checked; only for "done".
+      description: 'A lesson with words or rules: one row of the «Домашка» card.'
+    HomeworkList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/HomeworkLesson'
+    HomeworkPartName:
+      type: string
+      enum:
+        - read
+        - gaps
+        - write
+      description: A part of «Домашка», in the order of the tabs.
+    HomeworkQuestion:
+      type: object
+      required:
+        - question
+      properties:
+        question:
+          $ref: '#/components/schemas/TargetText'
+        text:
+          $ref: '#/components/schemas/TargetText'
+        right:
+          type: boolean
+          description: Whether the answer is right; only after a check that judged it.
+        corrected:
+          type: boolean
+          description: '«Чуть точнее»: the answer is right and `text` is its right form, not what was written.'
+        sample:
+          $ref: '#/components/schemas/TargetText'
+      description: A question of «Прочитать» that the Learner answers in own words.
+    HomeworkReading:
+      type: object
+      required:
+        - title
+        - text
+        - choices
+        - questions
+        - checked
+      properties:
+        title:
+          type: string
+          description: In Russian, «Письмо от Lucía».
+        text:
+          $ref: '#/components/schemas/TargetText'
+        choices:
+          type: array
+          items:
+            $ref: '#/components/schemas/HomeworkChoice'
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/HomeworkQuestion'
+        checked:
+          type: boolean
+      description: '«Прочитать»: a text and questions about it.'
+    HomeworkState:
+      type: string
+      enum:
+        - new
+        - started
+        - done
+      description: What the Learner did with the homework of a lesson.
+    HomeworkStatus:
+      type: string
+      enum:
+        - making
+        - ready
+        - failed
+      description: '"making": the model writes the homework now. "failed": see `reason`.'
+    HomeworkWriting:
+      type: object
+      required:
+        - topic
+        - points
+        - checked
+      properties:
+        topic:
+          type: string
+          description: In Russian.
+        points:
+          type: array
+          items:
+            type: string
+          description: 3 or 4 things to write about, in Russian with words of the lesson.
+        text:
+          $ref: '#/components/schemas/TargetText'
+        result:
+          type: array
+          items:
+            $ref: '#/components/schemas/CorrectionPart'
+          description: The checked text in its right form, with the changed places marked.
+        tips:
+          type: array
+          items:
+            type: string
+          description: '«Чуть точнее»: 2 or 3 short tips in Russian.'
+        reason:
+          type: string
+          description: Why nothing checked the text; then `result` is the text as written.
+        editable:
+          type: boolean
+          description: '«Изменить текст» can check the text again: the money for checks is not used up.'
+        checked:
+          type: boolean
+      description: "«Написать»: a text of the Learner's own."
     JobOutcome:
       type: string
       enum:
@@ -2664,11 +3086,13 @@ components:
         - describePictures
         - drawPicture
         - checkPicture
+        - writeHomework
+        - checkHomework
       description: |-
         Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
         (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
-        judgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). Every call is recorded under one of
-        these.
+        judgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls
+        writeHomework and checkHomework. Every call is recorded under one of these.
         split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
         before #58 carry them, and the Team costs page still shows those.
     ModelUsage:
@@ -2792,6 +3216,12 @@ components:
           type: boolean
           description: 'The task has no «Подсказка»: the screen offers «Показать ответ» at once.'
       description: A task about one word of the Dictionary.
+    OpenHomeworkRequest:
+      type: object
+      properties:
+        retry:
+          type: boolean
+          description: '«Повторить»: make one more try after a failed one.'
     PairsTask:
       type: object
       required:
@@ -4251,6 +4681,7 @@ components:
       required:
         - minutes
         - steps
+        - words
       properties:
         minutes:
           $ref: '#/components/schemas/WorkoutMinutes'
@@ -4258,7 +4689,20 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WorkoutStep'
-      description: The steps of a session of one length, in order.
+          description: The steps, in order.
+        words:
+          type: integer
+          format: int32
+          description: The number of different words the session aims at.
+        minRules:
+          type: integer
+          format: int32
+          description: 'With `maxRules`: how many different rules a session with words asks about.'
+        maxRules:
+          type: integer
+          format: int32
+          description: The most different rules of a session with words; absent with no limit.
+      description: The plan of a session of one length.
     WorkoutResult:
       type: object
       required:

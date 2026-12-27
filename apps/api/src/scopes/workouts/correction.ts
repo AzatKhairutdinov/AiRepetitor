@@ -1,7 +1,7 @@
 // A right reply or translation can have a slip. The model writes the sentence in its right form
 // (judge.ts); code checks it and marks the words that it changed. A form that differs from the
-// answer only in what is no slip is none, and neither is one that rewrites the answer. No database
-// and no model here.
+// answer only in what is no slip is none, and neither is one that rewrites the answer. The own text
+// of «Домашка» is marked in the same way, whatever changed in it. No database and no model here.
 import { cyrillicToLatin, latinToCyrillic } from "@airepetitor/formats/serbian";
 import type {
   AnswerVerdict,
@@ -113,32 +113,18 @@ function pairs(own: readonly string[], right: readonly string[], language: strin
   return found;
 }
 
+type Words = ReturnType<typeof wordsOf>;
+
 /**
- * The right form in parts, with the changed and added words marked; a word next to words that were
- * only removed is marked too. Nothing when no word changed, or when the form keeps fewer than two
- * thirds of the words of the Learner or adds many: then it is another sentence.
+ * The places of the words of the right form that were changed or added, or that stand next to words
+ * that were only removed; how many words were kept and how many were added.
  */
-function correction(
-  corrected: string,
-  said: Said,
-  language: string,
-): AnswerVerdict["correction"] | undefined {
-  // Serbian is shown in the script that the Learner chose, and the screen starts from Latin.
-  const latin = language === "sr" ? cyrillicToLatin(corrected) : corrected;
-  const right = latin.normalize("NFC").replace(/\s+/g, " ").trim();
-  if (says(right, said, language)) return undefined;
-  const own = wordsOf(said.text.normalize("NFC"), said, language).map((w) => w.key);
-  const words = wordsOf(right, said, language);
-  /** More than two words and more than a third of the answer. */
-  const many = (added: number) => added > Math.max(2, own.length / 3);
-  if (own.length === 0 || many(words.length - own.length)) return undefined;
+function changes(own: readonly string[], words: Words, language: string) {
   const same = pairs(
     own,
     words.map((w) => w.key),
     language,
   );
-  if (same.length * 3 < own.length * 2) return undefined;
-
   const marked = new Set(same.filter(([i, j]) => own[i] !== words[j]!.key).map(([, j]) => j));
   let added = 0;
   // The gaps between the kept words, the ends of both texts included.
@@ -149,18 +135,66 @@ function correction(
     for (let n = j + 1; n < nextJ; n++) marked.add(n);
     if (gone > 0 && come === 0) marked.add(nextJ < words.length ? nextJ : j);
   });
-  if (many(added) || marked.size === 0) return undefined;
+  return { marked, added, kept: same.length };
+}
 
+/** The text in parts, with the words at the marked places as changed ones. */
+function inParts(text: string, words: Words, marked: ReadonlySet<number>) {
   const parts: NonNullable<AnswerVerdict["correction"]> = [];
   let end = 0;
   words.forEach((word, j) => {
     if (!marked.has(j)) return;
-    if (word.start > end) parts.push({ text: right.slice(end, word.start), changed: false });
-    parts.push({ text: right.slice(word.start, word.end), changed: true });
+    if (word.start > end) parts.push({ text: text.slice(end, word.start), changed: false });
+    parts.push({ text: text.slice(word.start, word.end), changed: true });
     end = word.end;
   });
-  if (end < right.length) parts.push({ text: right.slice(end), changed: false });
+  if (end < text.length) parts.push({ text: text.slice(end), changed: false });
   return parts;
+}
+
+/** Serbian is shown in the script that the Learner chose, and the screen starts from Latin. */
+const inLatin = (text: string, language: string) =>
+  (language === "sr" ? cyrillicToLatin(text) : text).normalize("NFC");
+
+/**
+ * The right form in parts, with the changed and added words marked; a word next to words that were
+ * only removed is marked too. Nothing when no word changed, or when the form keeps fewer than two
+ * thirds of the words of the Learner or adds many: then it is another sentence.
+ */
+function correction(
+  corrected: string,
+  said: Said,
+  language: string,
+): AnswerVerdict["correction"] | undefined {
+  const right = inLatin(corrected, language).replace(/\s+/g, " ").trim();
+  if (says(right, said, language)) return undefined;
+  const own = wordsOf(said.text.normalize("NFC"), said, language).map((w) => w.key);
+  const words = wordsOf(right, said, language);
+  /** More than two words and more than a third of the answer. */
+  const many = (added: number) => added > Math.max(2, own.length / 3);
+  if (own.length === 0 || many(words.length - own.length)) return undefined;
+  const { marked, added, kept } = changes(own, words, language);
+  if (kept * 3 < own.length * 2) return undefined;
+  if (many(added) || marked.size === 0) return undefined;
+  return inParts(right, words, marked);
+}
+
+/** More pairs of words than this take too long to compare in a request. */
+const MOST_PAIRS = 90_000;
+
+/**
+ * The right form of a text of the Learner's own, with its lines, with the changed places marked.
+ * A far longer text than «Домашка» asks for has no marks.
+ */
+export function markedText(corrected: string, text: string, language: string) {
+  const right = inLatin(corrected, language)
+    .replace(/[^\S\n]+/g, " ")
+    .trim();
+  const written = { text: text.normalize("NFC"), spoken: false };
+  const own = wordsOf(written.text, written, language).map((w) => w.key);
+  const words = wordsOf(right, written, language);
+  if (own.length * words.length > MOST_PAIRS) return [{ text: right, changed: false }];
+  return inParts(right, words, changes(own, words, language).marked);
 }
 
 /** The reason when it is one short line of plain Russian. */
