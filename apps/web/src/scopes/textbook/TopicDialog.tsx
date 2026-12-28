@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button.tsx";
+import { PickerList } from "@/components/kit/picker.tsx";
 import {
   Dialog,
   DialogContent,
@@ -6,7 +6,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog.tsx";
-import { Text } from "@/components/ui/text.tsx";
 import type {
   DictionaryChoice,
   DictionaryChoiceGroup,
@@ -35,6 +34,14 @@ export function TopicDialog({
   onChoose: (topic: DictionaryChoice) => void;
   onClose: () => void;
 }) {
+  const items = groups.toReversed().flatMap((group) =>
+    group.topics.map((topic) => ({
+      id: topic.key,
+      label: topic.title,
+      group: group.title,
+      current: !unsorted && topic.title === word.topic,
+    })),
+  );
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
@@ -53,33 +60,16 @@ export function TopicDialog({
               : `Сейчас в теме «${word.topic}». Куда перенести?`}
           </DialogDescription>
         </DialogHeader>
-        {groups.toReversed().map((group) => (
-          <section key={group.title}>
-            <Text as="h3" variant="muted" className="mb-2 font-semibold">
-              {group.title}
-            </Text>
-            <div className="grid grid-cols-2 gap-1.5">
-              {group.topics.map((topic) => {
-                const current = !unsorted && topic.title === word.topic;
-                return (
-                  <Button
-                    key={topic.key}
-                    type="button"
-                    size="option"
-                    variant={current ? "default" : "line"}
-                    aria-current={current || undefined}
-                    onClick={() => {
-                      onClose();
-                      if (!current) onChoose(topic);
-                    }}
-                  >
-                    {topic.title}
-                  </Button>
-                );
-              })}
-            </div>
-          </section>
-        ))}
+        <div className="-mx-4 min-w-0">
+          <PickerList
+            items={items}
+            onChoose={(key) => {
+              onClose();
+              const topic = groups.flatMap((g) => g.topics).find((t) => t.key === key);
+              if (topic && (unsorted || topic.title !== word.topic)) onChoose(topic);
+            }}
+          />
+        </div>
       </DialogContent>
     </Dialog>
   );

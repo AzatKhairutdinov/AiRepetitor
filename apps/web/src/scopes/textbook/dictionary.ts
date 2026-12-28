@@ -10,23 +10,6 @@ import type {
 /** A word of the Dictionary with the Topic it belongs to. */
 export type Entry = DictionaryWord & { topicId: string; topic: string };
 
-/** «Поиск по-испански или по-русски»: each learned language in this form. */
-export const IN_LANGUAGE: Record<LanguageCode, string> = {
-  en: "по-английски",
-  es: "по-испански",
-  fr: "по-французски",
-  de: "по-немецки",
-  it: "по-итальянски",
-  pt: "по-португальски",
-  zh: "по-китайски",
-  ja: "по-японски",
-  ko: "по-корейски",
-  tr: "по-турецки",
-  sr: "по-сербски",
-};
-
-const MAX_SUGGESTIONS = 8;
-
 /**
  * The alphabet to order and compare words by. Serbian in Latin takes the Croatian rules: the same
  * letters in the same order, with č, ć, dž, đ, lj, nj, š and ž apart. The rules of «sr» are those of
@@ -120,7 +103,7 @@ const fromEachWord = (text: string) =>
   [...text.matchAll(/(?<![\p{L}\p{N}])[\p{L}\p{N}]/gu)].map((m) => text.slice(m.index));
 
 /**
- * The first words the typed text is the start of: of a learned word without its article, or of a word
+ * The words the typed text is the start of: of a learned word without its article, or of a word
  * in the Russian translation. The case of letters and a stress make no difference; a letter the
  * alphabet keeps apart stays apart. Serbian words are found in Latin and in Cyrillic.
  */
@@ -132,12 +115,10 @@ export function searchWords(entries: Entry[], query: string, language: LanguageC
   const latin = new Intl.Collator(alphabet(language, false), { sensitivity: "base" });
   const cyrillic = new Intl.Collator(alphabet(language, true), { sensitivity: "base" });
   const russian = folded(typed);
-  return entries
-    .filter(
-      ({ word, translation }) =>
-        begins(word.normalize("NFC"), typed, latin) ||
-        (language === "sr" && begins(latinToCyrillic(word), latinToCyrillic(typed), cyrillic)) ||
-        fromEachWord(folded(translation)).some((rest) => rest.startsWith(russian)),
-    )
-    .slice(0, MAX_SUGGESTIONS);
+  return entries.filter(
+    ({ word, translation }) =>
+      begins(word.normalize("NFC"), typed, latin) ||
+      (language === "sr" && begins(latinToCyrillic(word), latinToCyrillic(typed), cyrillic)) ||
+      fromEachWord(folded(translation)).some((rest) => rest.startsWith(russian)),
+  );
 }

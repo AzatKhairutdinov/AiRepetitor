@@ -418,7 +418,8 @@ const mistakeAt = (blockId: string) =>
 const phrase = (blockId: string) =>
   document.querySelector(`#study-${blockId} > div > div:last-child li > span`)!;
 /** The left column of a topic. */
-const leftColumn = (section: Element) => section.firstElementChild!.firstElementChild!;
+const leftColumn = (section: Element) =>
+  section.querySelector(':scope > div > [data-slot="spread-lines"] + div')!;
 const noSidewaysScroll = () => {
   const root = document.documentElement;
   expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
@@ -586,7 +587,8 @@ it("draws a thin line over each topic and before the words", async () => {
   await expect.element(page.getByRole("article", { name: "Конспект" })).toBeVisible();
   for (const id of ["b1", "b2"]) {
     const section = document.querySelector(`#study-${id}`)!;
-    expect(line(leftColumn(section).firstElementChild!)).toBe("1px");
+    const lines = [...section.querySelectorAll('[data-slot="spread-lines"] > div > div')];
+    expect(lines.map(line)).toEqual(["1px", "1px"]);
   }
   expect(line(document.querySelector("section:has(dl) h2")!.parentElement!)).toBe("1px");
 });
