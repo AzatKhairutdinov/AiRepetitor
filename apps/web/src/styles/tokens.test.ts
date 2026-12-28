@@ -118,8 +118,10 @@ describe("light tokens", () => {
       ["--changed", "#b4462f"],
       ["--marker", "#ffcb14"],
       ["--action", "#ffd24a"],
+      ["--picture-shade", "#cfe0f4"],
     ];
     for (const [token, color] of look) expect(hex(light.get(token)!), token).toBe(color);
+    expect(hex(dark.get("--picture-shade")!)).toBe("#3a5b8a");
   });
 
   it("keep the meaning of the branch and status colours, in both schemes", () => {
