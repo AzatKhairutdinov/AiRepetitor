@@ -25,9 +25,11 @@ export function Form({ task, script, ...props }: KindProps<FormTask>) {
 export function Change({ task, script, ...props }: KindProps<ChangeTask>) {
   return (
     <Typed {...props} note="Всё предложение или только изменённое">
-      <div className="flex flex-col items-start gap-3">
+      <div className="flex flex-col gap-3">
         <Question>{script(task.sentence)}</Question>
-        <Badge variant="marker">{task.change}</Badge>
+        <Badge variant="marker" className="self-start">
+          {task.change}
+        </Badge>
       </div>
     </Typed>
   );

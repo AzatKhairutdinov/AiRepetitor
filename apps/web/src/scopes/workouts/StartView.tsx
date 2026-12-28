@@ -10,6 +10,7 @@ import type {
   WordLevels,
   WorkoutMinutes,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { Column } from "./column.tsx";
 import { Failure, type Problem } from "./Failure.tsx";
 
 /** What a time holds: «около 15 слов, 1–2 правила». */
@@ -75,7 +76,7 @@ export function StartView({
       <Spread>
         <SpreadRow
           left={
-            <div className="flex flex-col gap-6">
+            <Column className="gap-6">
               <Text as="h1" variant="sheetTitle">
                 Тренажёр
               </Text>
@@ -116,9 +117,9 @@ export function StartView({
               )}
               {/* A Learner with rules and no words has no levels to show. */}
               {ready && LEVELS.some((level) => levels[level] > 0) && <Levels levels={levels} />}
-            </div>
+            </Column>
           }
-          right={homework}
+          right={<Column>{homework}</Column>}
         />
       </Spread>
     </main>

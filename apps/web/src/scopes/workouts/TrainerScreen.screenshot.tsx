@@ -768,7 +768,7 @@ describe("«Выберите картинку»", () => {
     await button("Вариант 1").click();
     await expect.element(page.getByText("Правильно: la manta — одеяло")).toBeVisible();
     expect(answers(sent)).toMatchObject([{ number: 1, choice: "a" }]);
-    expect(button("Вариант 2").element().className).toContain("bg-primary");
+    expect(button("Вариант 2").element().className).toContain("bg-marker");
   });
 
   it("swaps a task whose picture does not load, and asks for no more", async () => {

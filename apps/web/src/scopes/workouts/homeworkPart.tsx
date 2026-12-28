@@ -8,6 +8,7 @@ import type {
   HomeworkAnswers,
   HomeworkReading,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { Column } from "./column.tsx";
 
 /** The answers as the screen holds them; a choice that is not made is -1. */
 export type Draft = Required<HomeworkAnswers>;
@@ -33,8 +34,8 @@ export interface PartProps {
 export function Sheets({ left, right }: { left: React.ReactNode; right: React.ReactNode }) {
   return (
     <SpreadRow
-      left={<div className="flex flex-col gap-4">{left}</div>}
-      right={<div className="flex flex-col gap-4">{right}</div>}
+      left={<Column className="gap-4">{left}</Column>}
+      right={<Column className="gap-4">{right}</Column>}
     />
   );
 }

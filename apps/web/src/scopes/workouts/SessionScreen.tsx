@@ -30,6 +30,7 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { useKnownMark } from "../textbook/index.ts";
 import { breakDue, useSessionClock } from "./clock.ts";
+import { Column } from "./column.tsx";
 import { FAILED, Failure, NO_LINK, type Problem } from "./Failure.tsx";
 import { ResultScreen } from "./ResultView.tsx";
 import { type Answer, noticeClass, Notes } from "./task.tsx";
@@ -347,7 +348,7 @@ export function SessionScreen({
           {rest === "open" ? (
             <SpreadRow
               left={
-                <div className="flex flex-col gap-6">
+                <Column className="gap-6">
                   {head}
                   <Text as="h2" variant="title">
                     Перерыв
@@ -355,9 +356,9 @@ export function SessionScreen({
                   <Text variant="muted">
                     Половина занятия позади. Пока идёт перерыв, время не считается.
                   </Text>
-                </div>
+                </Column>
               }
-              right={<div className="flex flex-col gap-4">{foot}</div>}
+              right={<Column className="gap-4">{foot}</Column>}
             />
           ) : (
             <TaskView

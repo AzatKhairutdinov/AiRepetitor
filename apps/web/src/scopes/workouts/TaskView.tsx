@@ -18,6 +18,7 @@ import type {
   WorkoutTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Gap, Letters, Reply, Sentence, Write } from "./BuildTasks.tsx";
+import { Column } from "./column.tsx";
 import { type Pairing, type Side, tapPair } from "./pairs.ts";
 import { addsWord, Change, Corrected, FindError, Form, Sort } from "./RuleTasks.tsx";
 import { Speak } from "./SpeakTask.tsx";
@@ -203,13 +204,13 @@ export function TaskView({
   const sheets: Sheets = (question, answers) => (
     <SpreadRow
       left={
-        <div className="flex flex-col gap-6">
+        <Column className="gap-6">
           {head}
           {question}
-        </div>
+        </Column>
       }
       right={
-        <div className="flex flex-col gap-4">
+        <Column className="gap-4">
           <div className="flex flex-wrap items-center justify-between gap-x-4">
             <Text as="h1" variant="title">
               {INSTRUCTIONS[task.kind]}
@@ -223,7 +224,7 @@ export function TaskView({
           ) &&
             !given.sent && <Actions hint={given.hint} help={given.help} />}
           {foot}
-        </div>
+        </Column>
       }
     />
   );

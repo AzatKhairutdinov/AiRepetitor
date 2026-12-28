@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { counted } from "@/shared/labels.ts";
 import type { WorkoutResult } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { Column } from "./column.tsx";
 import { Failure } from "./Failure.tsx";
 import { noticeClass, whenBack } from "./task.tsx";
 
@@ -76,7 +77,7 @@ export function ResultView({
     <Spread>
       <SpreadRow
         left={
-          <div className="flex flex-col gap-4">
+          <Column className="gap-4">
             <Text as="h1" variant="sheetTitle">
               Готово
             </Text>
@@ -100,14 +101,16 @@ export function ResultView({
                 Закончить
               </Button>
             </div>
-          </div>
+          </Column>
         }
         right={
           result.returns.length > 0 && (
-            <Returns
-              words={result.returns.map((w) => ({ ...w, word: script(w.word) }))}
-              reread={result.reread}
-            />
+            <Column>
+              <Returns
+                words={result.returns.map((w) => ({ ...w, word: script(w.word) }))}
+                reread={result.reread}
+              />
+            </Column>
           )
         }
       />
