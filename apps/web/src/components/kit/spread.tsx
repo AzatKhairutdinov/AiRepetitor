@@ -133,25 +133,36 @@ function SpreadTitle({
   // The band draws itself once, when the name comes into view (`stroke-title` in tokens.css). It is
   // whole until it is marked here, so a browser with no observer shows it. At the first look any part
   // in the window counts, so no name on screen waits. Later nearly the whole band must be there, so
-  // the drawing is seen.
+  // the drawing is seen. A name that a jump only passes waits too (`useTopicScroll` marks the page).
   const ref = useRef<HTMLDivElement>(null);
   const [stroke, setStroke] = useState<"waiting" | "drawn">();
   const drawn = stroke === "drawn";
 
   useLayoutEffect(() => {
     if (drawn || !("IntersectionObserver" in window)) return;
+    const title = ref.current!;
     setStroke("waiting");
     let first = true;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => (first ? e.isIntersecting : e.intersectionRatio >= 0.9)))
-          setStroke("drawn");
+        const passing = "jump" in document.documentElement.dataset;
+        const seen = entries.some((e) => (first ? e.isIntersecting : e.intersectionRatio >= 0.9));
+        if (seen && !passing) setStroke("drawn");
         first = false;
       },
       { threshold: [0, 0.9] },
     );
-    observer.observe(ref.current!);
-    return () => observer.disconnect();
+    // The observer says nothing when a jump ends, so a new observation asks where the name is.
+    const look = () => {
+      observer.unobserve(title);
+      observer.observe(title);
+    };
+    observer.observe(title);
+    window.addEventListener("jumpend", look);
+    return () => {
+      window.removeEventListener("jumpend", look);
+      observer.disconnect();
+    };
   }, [drawn]);
 
   return (

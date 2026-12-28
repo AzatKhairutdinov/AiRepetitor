@@ -3,7 +3,9 @@ import { expect, it } from "vitest";
 import { cdp, page } from "vitest/browser";
 import { show } from "./harness.tsx";
 import { Spread, SpreadRow, SpreadTitle } from "@/components/kit/spread.tsx";
+import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
+import { useTopicScroll } from "@/shared/topicScroll.ts";
 
 /** An empty box at the end of a first line: its bottom is the baseline of that line. */
 const baseline = <span data-baseline="" className="inline-block size-0" />;
@@ -127,6 +129,58 @@ it("draws the band of a topic name when the name comes into view", async () => {
     await expect.poll(() => stroke(second!)).toBe("drawn");
     expect(band(second!).maskSize).toBe("100% 100%");
   } finally {
+    await motion("reduce");
+  }
+});
+
+function JumpButton() {
+  const { scrollTo } = useTopicScroll([]);
+  return <Button onClick={() => scrollTo("far-topic")}>К дальней теме</Button>;
+}
+
+/** Three names of topics, each a window apart, and a jump to the last one. */
+const threeNames = (
+  <Spread>
+    <JumpButton />
+    <SpreadTitle>
+      <h2 className="m-0">Первая тема</h2>
+    </SpreadTitle>
+    <div className="h-screen" />
+    <SpreadTitle>
+      <h2 className="m-0">Вторая тема</h2>
+    </SpreadTitle>
+    <div className="h-screen" />
+    <SpreadTitle id="far-topic">
+      <h2 className="m-0">Третья тема</h2>
+    </SpreadTitle>
+    <div className="h-screen" />
+  </Spread>
+);
+
+it("leaves the band of a topic name that a jump passes for a later scroll", async () => {
+  await page.viewport(1280, 800);
+  await motion("no-preference");
+  let passed = false;
+  const watcher = new IntersectionObserver(
+    (entries) => {
+      passed ||= entries.some((e) => e.intersectionRatio >= 0.9);
+    },
+    { threshold: 0.9 },
+  );
+  try {
+    show(threeNames, { seed: () => undefined });
+    const [first, middle, far] = titles();
+    await expect.poll(() => stroke(first!)).toBe("drawn");
+    watcher.observe(middle!);
+    await page.getByRole("button", { name: "К дальней теме" }).click();
+    await expect.poll(() => stroke(far!)).toBe("drawn");
+    // The jump did show the middle name on its way.
+    expect(passed).toBe(true);
+    expect(stroke(middle!)).toBe("waiting");
+    middle!.scrollIntoView();
+    await expect.poll(() => stroke(middle!)).toBe("drawn");
+  } finally {
+    watcher.disconnect();
     await motion("reduce");
   }
 });
