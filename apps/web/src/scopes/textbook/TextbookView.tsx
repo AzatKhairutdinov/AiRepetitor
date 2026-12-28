@@ -221,9 +221,9 @@ function Contrast({
               data-slot="contrast-form"
               className="row-span-3 grid grid-rows-subgrid wrap-anywhere print:break-inside-avoid"
             >
-              {/* The 8 px are over the first line only: a form of one line stands level with a form
-                  of two lines on the other sheet. */}
-              <p className="m-0 box-border min-h-12 pt-2 text-3xl leading-8 font-extrabold text-primary print:min-h-0 print:pt-0 print:leading-12">
+              {/* `self-start`: a form of one line keeps its place beside a form of two lines. Stretched
+                  to the shared row, it would centre its text and move down. */}
+              <p className="m-0 box-border min-h-12 content-center self-start py-1 text-3xl leading-8 font-extrabold text-primary print:min-h-0 print:py-0 print:leading-12">
                 <Target text={branch.form} />
               </p>
               <p className="m-0">

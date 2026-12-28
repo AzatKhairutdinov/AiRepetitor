@@ -37,7 +37,7 @@ const headingClass = "m-0 text-2xl leading-12 text-sheet-heading print:mt-0";
  * two are 72 px, so the words stay on the squares of the sheet.
  */
 const wordsHeadingClass =
-  "m-0 box-border min-h-12 pt-2 text-2xl leading-8 text-sheet-heading print:mt-0 print:min-h-0 print:pt-0 print:leading-12";
+  "m-0 box-border min-h-12 content-center py-1 text-2xl leading-8 text-sheet-heading print:mt-0 print:min-h-0 print:py-0 print:leading-12";
 
 /** The thin line over the words. */
 const lineClass = "border-0 border-t border-border pt-4";
