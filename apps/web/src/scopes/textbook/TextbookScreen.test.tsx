@@ -5,15 +5,16 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Outlet, Route, Routes, matchRoutes } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type * as SerbianScript from "@/shared/serbian/script.tsx";
 import { textbookRoutes } from "./routes.tsx";
 import { TextbookScreen } from "./TextbookScreen.tsx";
 
 // The choice of Serbian script lives in the browser, so a static page has none to read.
+const chosen = vi.hoisted(() => ({ script: "latin" }));
 vi.mock("@/shared/serbian/script.tsx", async (original) => ({
   ...(await original<typeof SerbianScript>()),
-  useSerbianScript: () => ["latin", () => undefined],
+  useSerbianScript: () => [chosen.script, () => undefined],
 }));
 
 const PROFILE = { id: "p1", language: "en", name: "Английский", createdAt: "2026-03-01T08:00:00Z" };
@@ -229,9 +230,10 @@ describe("a new sheet of «Учебник»", () => {
     exceptions: ["todavía — ещё"],
     angles: [{ heading: "Через календарь", text: "Объяснение урока." }],
   };
-  const drawSheet = (of: object) =>
+  const drawSheet = (of: object, language = "en") =>
     sheets(
       draw("/profiles/p1/textbook/t1", undefined, {
+        language,
         textbook: {
           sections: [
             {
@@ -322,12 +324,34 @@ describe("a new sheet of «Учебник»", () => {
     expect(out).not.toContain("contrast-form");
   });
 
-  it("shows no drawing", () => {
-    const view = {
-      kind: "picture" as const,
-      picture: [{ place: "on", form: "encima", caption: "сверху" }],
-    };
-    const out = drawSheet({ ...entry("e1", "Где стоит предмет"), view });
-    expect(out).not.toContain("encima");
+  const PICTURE = [
+    { place: "on", form: "na", caption: "на" },
+    { place: "below", form: "ispod", caption: "под" },
+  ];
+  const places = {
+    ...entry("e1", "Где стоит предмет"),
+    view: { kind: "picture" as const, picture: PICTURE },
+  };
+
+  it("shows the forms of a picture with their captions, and no drawing", () => {
+    const out = drawSheet(places);
+    expect(out).not.toContain('data-slot="picture"');
+    const words = out.split('data-slot="picture-word"').slice(1);
+    expect(words).toHaveLength(2);
+    for (const [i, { form, caption }] of PICTURE.entries()) {
+      expect(words[i]).toContain(`>${form}</span>`);
+      expect(words[i]).toContain(`>${caption}</span>`);
+    }
+  });
+
+  it("writes the forms of a picture in the chosen Serbian script", () => {
+    chosen.script = "cyrillic";
+    onTestFinished(() => {
+      chosen.script = "latin";
+    });
+    const out = drawSheet(places, "sr");
+    expect(out).toContain(">на</span>");
+    expect(out).toContain(">испод</span>");
+    expect(out).not.toContain("ispod");
   });
 });

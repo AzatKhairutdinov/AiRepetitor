@@ -5,6 +5,7 @@ import type {
   DigestExample,
   DigestWord,
   RuleFork,
+  RuleView,
   Textbook,
   TextbookEntry,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
@@ -248,12 +249,34 @@ function Contrast({
   );
 }
 
+/** The words of a picture as a list: each form and its caption. */
+function PictureWords({ marks }: { marks: NonNullable<RuleView["picture"]> }) {
+  return (
+    <ul className="m-0 my-2 list-none p-0">
+      {marks.map((mark, i) => (
+        <li
+          key={i}
+          data-slot="picture-word"
+          className="grid min-h-12 grid-cols-2 items-center gap-x-4 wrap-anywhere print:min-h-0 print:break-inside-avoid"
+        >
+          <span className="font-semibold text-primary">
+            <Target text={mark.form} />
+          </span>
+          <span className="text-muted-foreground">
+            <Target text={mark.caption} hints={false} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * One Entry on the two sheets. On the left one stands what explains it: its view, or the text of an
  * old Entry, which stays in sight. On the right one stand its examples, its exceptions, «Почему?»,
  * «Здесь ошибка» and «См. также». A fork of two forms stands across both sheets, between the title
  * and the rest. The examples that the rows of a `simple` table or the branches of a fork show are
- * not listed again, and no drawing shows.
+ * not listed again. A picture shows its words only: no drawing shows.
  */
 function Entry({
   entry,
@@ -298,6 +321,7 @@ function Entry({
         beside={listed}
         drawing={false}
       />
+      {view.picture && <PictureWords marks={view.picture} />}
       {table && <RuleTable table={table} view="table" inColumn className="bg-sheet" />}
     </div>
   ) : (
