@@ -822,6 +822,24 @@ export const picture = sqliteTable(
   (table) => [uniqueIndex("picture_meaning_idx").on(table.meaning)],
 );
 
+/**
+ * The one redraw of a picture drawn before the pen style, see scopes/workouts/pictures.ts. The
+ * migration that made the table wrote its only rows: one for each picture that had a file.
+ */
+export const pictureRedraw = sqliteTable("picture_redraw", {
+  pictureId: text("picture_id")
+    .primaryKey()
+    .references(() => picture.id, { onDelete: "cascade" }),
+  /** The new drawing that waits for its check. */
+  fileKey: text("file_key"),
+  /** How many new drawings were made. */
+  drawings: integer("drawings").default(0).notNull(),
+  /** Millionths of a dollar spent on the new drawings and their checks. */
+  spentMicroUsd: integer("spent_micro_usd").default(0).notNull(),
+  /** Nothing more is paid for: a new drawing passed, or none is left. */
+  done: integer("done", { mode: "boolean" }).default(false).notNull(),
+});
+
 /** A written task about one rule, kept to use it again. */
 export const ruleTask = sqliteTable(
   "rule_task",
