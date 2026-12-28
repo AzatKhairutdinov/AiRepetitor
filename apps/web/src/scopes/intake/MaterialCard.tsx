@@ -27,6 +27,7 @@ import { Picker } from "@/components/kit/picker.tsx";
 import { Spread, SpreadFull, SpreadRow } from "@/components/kit/spread.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
+import { lessonNames } from "@/shared/lessonName.ts";
 import { lessonNumber } from "@/shared/lessonNumber.ts";
 import { FINAL_STATUSES, POLL_MS } from "@/shared/processing.ts";
 import { useProfile } from "@/shared/profile.ts";
@@ -64,13 +65,12 @@ interface ActionError {
   text: string;
 }
 
-/** The heading «Урок N» of a lesson. It opens the list of the lessons, the newest first. */
-function LessonHeading({ material }: { material: Material }) {
+/** The heading of a lesson. It opens the list of the lessons, the newest first. */
+function LessonHeading({ material, label }: { material: Material; label: string }) {
   const { profile, materials } = useProfile();
-  const number = lessonNumber(materials, material.id);
   const items = materials.map((m) => ({
     id: m.id,
-    label: `Урок ${lessonNumber(materials, m.id)}. ${materialTitle(m)}`,
+    label: lessonNames(lessonNumber(materials, m.id), materialTitle(m)).list,
     hint:
       m.status === "digestReady" && m.blockCount
         ? topicsLabel(m.blockCount)
@@ -81,8 +81,7 @@ function LessonHeading({ material }: { material: Material }) {
   return (
     <Text as="h1" variant="title">
       <Picker size="title" items={items} className="print:text-xl print:leading-normal">
-        {/* A lesson just uploaded is not in the list until it is read again. */}
-        {number === undefined ? "Урок" : `Урок ${number}`}
+        {label}
       </Picker>
     </Text>
   );
@@ -92,7 +91,7 @@ function LessonHeading({ material }: { material: Material }) {
 export function MaterialCard() {
   const { materialId = "" } = useParams();
   const [actionError, setActionError] = useState<ActionError | null>(null);
-  const { reload, profile, openUpload } = useProfile();
+  const { reload, profile, materials, openUpload } = useProfile();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -229,7 +228,8 @@ export function MaterialCard() {
       </main>
     );
 
-  const title = materialTitle(material);
+  // A lesson just uploaded has no number: it is not in the list until the list is read again.
+  const names = lessonNames(lessonNumber(materials, material.id), materialTitle(material));
   // Above the lesson: what did not go into «Учебник» or «Словарь».
   const editError =
     material.textbookStatus === "failed"
@@ -262,7 +262,7 @@ export function MaterialCard() {
   const errorAt = (at: ActionError["at"]) => (actionError?.at === at ? actionError.text : null);
   const topError = errorAt("top");
 
-  const heading = <LessonHeading material={material} />;
+  const heading = <LessonHeading material={material} label={names.heading} />;
   const upload = (
     <Button type="button" onClick={openUpload}>
       Загрузить материал
@@ -327,7 +327,7 @@ export function MaterialCard() {
           key={material.id}
           digest={digest}
           heading={heading}
-          title={title}
+          title={names.line}
           aside={upload}
           notices={notices}
           serbian={profile.language === "sr"}
@@ -339,7 +339,7 @@ export function MaterialCard() {
       ) : (
         // Until there is a lesson, the top of the page says what happens with the Material.
         <Spread key={material.id} className="wrap-break-word print:hidden">
-          <LessonHead heading={heading} title={title} aside={upload} />
+          <LessonHead heading={heading} title={names.line} aside={upload} />
           {notices && <SpreadFull className="flex flex-col gap-3 pt-4">{notices}</SpreadFull>}
           <SpreadRow
             className="pt-6"

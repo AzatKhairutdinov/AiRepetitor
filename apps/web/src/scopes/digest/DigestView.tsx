@@ -64,8 +64,8 @@ export function LessonHead({
   aside,
 }: {
   heading: React.ReactNode;
-  /** The Material's name: the topic of the lesson. */
-  title: string;
+  /** The topic of the lesson; none when the heading says it all. */
+  title?: string;
   aside?: React.ReactNode;
 }) {
   return (
@@ -73,9 +73,11 @@ export function LessonHead({
       left={
         <>
           {heading}
-          <Text variant="lead" className="mt-2 wrap-break-word print:text-sm">
-            {title}
-          </Text>
+          {title && (
+            <Text variant="lead" className="mt-2 wrap-break-word print:text-sm">
+              {title}
+            </Text>
+          )}
         </>
       }
       right={aside && <div className="flex flex-wrap items-center justify-end gap-3">{aside}</div>}
@@ -251,8 +253,8 @@ export function DigestView({
   digest: Digest;
   /** The heading of the page, «Урок N». */
   heading: React.ReactNode;
-  /** The Material's name: the topic of the lesson. */
-  title: string;
+  /** The topic of the lesson; none when the heading says it all. */
+  title?: string;
   /** What the page offers beside its heading; paper leaves it out. */
   aside?: React.ReactNode;
   /** What the person must know before the lesson; paper leaves it out. */
