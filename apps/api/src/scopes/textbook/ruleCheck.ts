@@ -51,8 +51,10 @@ import {
   type EntryText,
   type FixTexts,
   entryText,
+  openBlockFixes,
   textbookHolds,
 } from "./ruleFix.ts";
+import { listed } from "./readyTables.ts";
 import { buildView, viewStatements } from "./textbook.ts";
 
 /** Checks that a Learner may start between two midnights UTC, over all Profiles. */
@@ -623,4 +625,47 @@ export async function takeBackRuleFix(
   return written === "held"
     ? { status: "failed", text: RULE_TAKE_BACK_FAILED }
     : { status: "changed", text: RULE_CHANGED_SINCE };
+}
+
+/**
+ * Block id → the check whose fix of this rule of «Конспект» «Вернуть, как было» can still take back.
+ * The caller has checked that the Material is the Learner's.
+ */
+export async function openDigestFixes(
+  env: Env,
+  materialId: string,
+): Promise<Record<string, string>> {
+  const d = drizzle(env.DB);
+  const fixes = await d
+    .select({
+      id: ruleCheck.id,
+      ruleRef: ruleCheck.ruleRef,
+      afterJson: ruleCheck.afterJson,
+      createdAt: ruleCheck.createdAt,
+    })
+    .from(ruleCheck)
+    .innerJoin(material, eq(material.profileId, ruleCheck.profileId))
+    .where(
+      and(eq(material.id, materialId), eq(ruleCheck.status, "fixed"), isNull(ruleCheck.undoneAt)),
+    )
+    .orderBy(asc(ruleCheck.createdAt));
+  if (!fixes.length) return {};
+  const texts = fixes.map((fix) => JSON.parse(fix.afterJson!) as FixTexts);
+  const entryIds = texts.flatMap((t) => t.entries.map((e) => e.id));
+  const angleIds = texts.flatMap((t) => t.angles.map((a) => a.entryId));
+  const [digests, entries, angles] = await d.batch([
+    d.select().from(materialDigest).where(eq(materialDigest.materialId, materialId)),
+    d
+      .select()
+      .from(textbookEntry)
+      .where(inArray(textbookEntry.id, listed(entryIds))),
+    d
+      .select()
+      .from(textbookAngle)
+      .where(inArray(textbookAngle.entryId, listed(angleIds))),
+  ]);
+  const lesson = digests[0];
+  if (!lesson) return {};
+  const { blocks } = JSON.parse(lesson.digest) as StoredDigest;
+  return openBlockFixes(fixes, materialId, blocks, lesson.createdAt, { entries, angles });
 }

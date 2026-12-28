@@ -175,7 +175,8 @@ export const MaterialsGetDigestResponse = zod.object({
   "topic": zod.string().optional().describe('The heading of the topic of a word that is not a verb, in Russian.')
 }).optional().describe('The group of a word of a new lesson: the verbs stand first, another word under its topic.')
 })).describe('«Слова».'),
-  "keyPhrases": zod.array(zod.string()).optional().describe('A few short main phrases, copied word for word from `about` and the block rules. The lesson page\nputs a yellow marker behind each one.')
+  "keyPhrases": zod.array(zod.string()).optional().describe('A few short main phrases, copied word for word from `about` and the block rules. The lesson page\nputs a yellow marker behind each one.'),
+  "openFixes": zod.record(zod.string(), zod.string()).optional().describe('Block id → the check of «Здесь ошибка» whose fix of this rule «Вернуть, как было» can take back.\nOnly the read of a lesson has it.')
 }).describe('The Digest of one Material, by the Template «Карта материала».')
 
 

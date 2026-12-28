@@ -1497,6 +1497,12 @@ model Digest {
    * puts a yellow marker behind each one.
    */
   keyPhrases?: string[];
+
+  /**
+   * Block id → the check of «Здесь ошибка» whose fix of this rule «Вернуть, как было» can take back.
+   * Only the read of a lesson has it.
+   */
+  openFixes?: Record<string>;
 }
 
 /** The part of speech of a word of «Словарь». The app stores it: a Spanish verb gets its forms. */
@@ -1540,7 +1546,7 @@ model LessonWordAnswer {
  * (ADR 0059).
  */
 model DigestAnswer {
-  ...OmitProperties<Digest, "words">;
+  ...OmitProperties<Digest, "words" | "openFixes">;
 
   /** The new words of the lesson, the most important first. */
   lessonWords: LessonWordAnswer[];

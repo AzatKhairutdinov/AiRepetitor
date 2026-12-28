@@ -28,6 +28,7 @@ import {
   RULE_CHECK_RUNNING,
   RULE_TAKE_BACK_FAILED,
 } from "../../shared/reasons.ts";
+import { getDigest } from "../intake/index.ts";
 import { deleteMaterial } from "../lifecycle/index.ts";
 import { checkRule, takeBackRuleFix } from "./ruleCheck.ts";
 import { getTextbook } from "./textbook.ts";
@@ -192,6 +193,13 @@ async function openCheck({ userId, profileId }: Ids) {
   return textbook!.sections[0]!.topics[0]!.entries[0]!.checkId;
 }
 
+/** The fixes that the read of the lesson names, by the block of «Конспект». */
+const lessonFixes = async ({ userId, materialId }: Ids) =>
+  (await getDigest(env, userId, materialId))!.openFixes;
+
+const pressLesson = (ids: Ids) =>
+  checkRule(env, ids.userId, ids.profileId, { materialId: ids.materialId, blockId: "b1" });
+
 const checksOf = ({ profileId }: Ids) =>
   db().select().from(ruleCheck).where(eq(ruleCheck.profileId, profileId));
 
@@ -258,13 +266,55 @@ describe("the check of one rule", () => {
 
   it("fixes the Entry too when the rule of «Конспект» is pressed", async () => {
     const ids = await seed();
-    const result = await checkRule(env, ids.userId, ids.profileId, {
-      materialId: ids.materialId,
-      blockId: "b1",
-    });
+    const result = await pressLesson(ids);
     expect(result).toMatchObject({ status: "fixed" });
     expect(model.requests[0]).toContain("## Правила тех же уроков из «Учебника»");
     expect(JSON.parse((await stored(ids)).entry.rule)).toEqual([RIGHT]);
+  });
+
+  it.each([
+    ["«Конспект»", pressLesson],
+    ["«Учебник»", press],
+  ])("names a fix of %s in the lesson until it is taken back", async (_place, start) => {
+    const ids = await seed();
+    expect(await lessonFixes(ids)).toBeUndefined();
+
+    const { checkId } = (await start(ids)) as { checkId: string };
+    expect(await lessonFixes(ids)).toEqual({ b1: checkId });
+
+    await takeBackRuleFix(env, ids.userId, ids.profileId, checkId);
+    expect(await lessonFixes(ids)).toBeUndefined();
+  });
+
+  it("names a fix at the pressed rule of «Конспект» that changed «Учебник» only", async () => {
+    const ids = await seed();
+    const { digest } = await stored(ids);
+    await db()
+      .update(materialDigest)
+      .set({ digest: digest.replace(WRONG, RIGHT) })
+      .where(eq(materialDigest.materialId, ids.materialId));
+
+    const { checkId } = (await pressLesson(ids)) as { checkId: string };
+    expect(await lessonFixes(ids)).toEqual({ b1: checkId });
+
+    // A redo writes the lesson anew.
+    await db()
+      .update(materialDigest)
+      .set({ createdAt: new Date(Date.now() + 1000) })
+      .where(eq(materialDigest.materialId, ids.materialId));
+    expect(await lessonFixes(ids)).toBeUndefined();
+  });
+
+  it("names no fix in the lesson after the rule changed again", async () => {
+    const ids = await seed();
+    await pressLesson(ids);
+    const { digest } = await stored(ids);
+    await db()
+      .update(materialDigest)
+      .set({ digest: digest.replace(RIGHT, "Новое правило.") })
+      .where(eq(materialDigest.materialId, ids.materialId));
+
+    expect(await lessonFixes(ids)).toBeUndefined();
   });
 
   it("explains why a right rule is right, and does not store the note", async () => {

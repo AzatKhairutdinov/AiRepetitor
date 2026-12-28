@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Digest, DigestBlock } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
 import { glassClass } from "@/components/kit/glass.tsx";
+import { RuleCheck } from "@/components/kit/rule-check.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import {
   Collapsible,
@@ -11,6 +12,7 @@ import {
 } from "@/components/ui/collapsible.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
+import type { RuleChecks } from "@/shared/ruleChecks.ts";
 import {
   Examples,
   Lines,
@@ -131,24 +133,36 @@ function Why({
 /**
  * A topic of a lesson with rule views: its heading and view, then its examples with the marker on
  * their point and its explanation behind «Почему?». The examples of a `simple` table are its rows.
+ * `check` stands under «Почему?», or under the view when nothing is at the right.
  */
-function Rule({ block, heading }: { block: DigestBlock; heading: React.ReactNode }) {
+function Rule({
+  block,
+  heading,
+  check,
+}: {
+  block: DigestBlock;
+  heading: React.ReactNode;
+  check: React.ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const { view, rules } = block;
   const examples = view?.kind === "simple" && view.table ? [] : block.examples;
+  const aside = examples.length > 0 || rules.length > 0;
   return (
     <Columns
       left={
         <>
           {heading}
           {view && <RuleViewParts view={view} examples={block.examples} beside={examples} />}
+          {!aside && check}
         </>
       }
       right={
-        (examples.length > 0 || rules.length > 0) && (
+        aside && (
           <>
             <Examples examples={examples} point stacked />
             <Why rules={rules} open={open} onOpenChange={setOpen} />
+            {check}
           </>
         )
       }
@@ -181,6 +195,8 @@ function RetoldTopic({ block, heading }: { block: DigestBlock; heading: React.Re
  *
  * On a wide sheet each topic has two columns and the words have three, with a thin line between the
  * topics (ADR 0063). A retelling is one narrow column.
+ *
+ * Each rule has «Здесь ошибка», a retelling has none.
  */
 export function DigestView({
   digest,
@@ -188,6 +204,7 @@ export function DigestView({
   language,
   serbian,
   actions,
+  checks,
 }: {
   digest: Digest;
   /** The Material's name, the title of the page. */
@@ -197,6 +214,7 @@ export function DigestView({
   serbian: boolean;
   /** Buttons at the end of the page; paper leaves them out. */
   actions?: React.ReactNode;
+  checks: RuleChecks;
 }) {
   const [script, setScript] = useSerbianScript();
   const marked = markLesson(digest);
@@ -242,6 +260,14 @@ export function DigestView({
                   {block.title}
                 </StudyHeading>
               );
+              const check = (
+                <RuleCheck
+                  checkId={digest.openFixes?.[block.id]}
+                  check={(note) => checks.check(block.id, note)}
+                  takeBack={checks.takeBack}
+                  show={(text) => <Target text={text} hints={false} />}
+                />
+              );
               return (
                 <section
                   key={block.id}
@@ -251,7 +277,7 @@ export function DigestView({
                   {retelling ? (
                     <RetoldTopic block={block} heading={heading} />
                   ) : views ? (
-                    <Rule block={block} heading={heading} />
+                    <Rule block={block} heading={heading} check={check} />
                   ) : (
                     <Columns
                       left={
@@ -266,10 +292,16 @@ export function DigestView({
                           {block.table && (
                             <RuleTable table={block.table} inColumn className="bg-sheet" />
                           )}
+                          {block.examples.length === 0 && check}
                         </>
                       }
                       right={
-                        block.examples.length > 0 && <Examples examples={block.examples} stacked />
+                        block.examples.length > 0 && (
+                          <>
+                            <Examples examples={block.examples} stacked />
+                            {check}
+                          </>
+                        )
                       }
                     />
                   )}

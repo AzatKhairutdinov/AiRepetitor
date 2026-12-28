@@ -3,8 +3,6 @@ import { Link, useLocation } from "react-router";
 import type {
   Dictionary,
   DigestWord,
-  RuleCheckResult,
-  RuleTakeBack,
   RuleView,
   Textbook,
   TextbookEntry,
@@ -22,6 +20,7 @@ import {
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
 import { rulesLabel } from "@/shared/labels.ts";
+import type { RuleChecks } from "@/shared/ruleChecks.ts";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
 import {
   Examples,
@@ -40,12 +39,6 @@ function hintWords(dictionary?: Dictionary): DigestWord[] {
   return (dictionary?.topics ?? []).flatMap((t) =>
     t.words.map((w) => ({ word: w.word, translation: w.translation })),
   );
-}
-
-/** What «Здесь ошибка» calls. Each rejects when no answer came. */
-export interface RuleChecks {
-  check: (entryId: string, note?: string) => Promise<RuleCheckResult>;
-  takeBack: (checkId: string) => Promise<RuleTakeBack>;
 }
 
 /** A link in the text: the blue of the design, not the browser's. */

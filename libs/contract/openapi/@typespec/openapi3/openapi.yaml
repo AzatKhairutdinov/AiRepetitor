@@ -2259,6 +2259,13 @@ components:
           description: |-
             A few short main phrases, copied word for word from `about` and the block rules. The lesson page
             puts a yellow marker behind each one.
+        openFixes:
+          type: object
+          additionalProperties:
+            type: string
+          description: |-
+            Block id → the check of «Здесь ошибка» whose fix of this rule «Вернуть, как было» can take back.
+            Only the read of a lesson has it.
       description: The Digest of one Material, by the Template «Карта материала».
     DigestAnswer:
       type: object

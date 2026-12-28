@@ -3,12 +3,26 @@ import { cdp, page } from "vitest/browser";
 import type { Digest } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { DIGEST } from "../../screenshot/fixtures.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
+import type { RuleChecks } from "../../shared/ruleChecks.ts";
 import { DigestView } from "./DigestView.tsx";
 
+/** «Здесь ошибка» that no test of this file presses: the card of a lesson tests the answers. */
+const CHECKS: RuleChecks = {
+  check: () => Promise.reject(new Error("not pressed")),
+  takeBack: () => Promise.reject(new Error("not pressed")),
+};
+
 const lesson = (digest: Digest = DIGEST, serbian = false) =>
-  show(<DigestView digest={digest} title="Past Simple" language="Английский" serbian={serbian} />, {
-    seed: () => undefined,
-  });
+  show(
+    <DigestView
+      digest={digest}
+      title="Past Simple"
+      language="Английский"
+      serbian={serbian}
+      checks={CHECKS}
+    />,
+    { seed: () => undefined },
+  );
 
 /** The texts behind the yellow marker, in page order. */
 const marked = () => [...document.querySelectorAll("mark.bg-marker")].map((m) => m.textContent);
@@ -378,12 +392,21 @@ it("shows a retelling as short lines under headings, on a phone with no sideways
   ]);
   await expect.element(page.getByText(RETELLING.about)).not.toBeInTheDocument();
   await expect.element(page.getByRole("button", { name: "Почему?" })).not.toBeInTheDocument();
+  await expect.element(mistake()).not.toBeInTheDocument();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
 });
 
 const rect = (element: Element) => element.getBoundingClientRect();
 const heading = (name: string) => rect(page.getByRole("heading", { name }).element());
 const button = () => rect(page.getByRole("button", { name: "Почему?" }).element());
+const mistake = () => page.getByRole("button", { name: "Здесь ошибка" });
+/** «Здесь ошибка» of a topic. */
+const mistakeAt = (blockId: string) =>
+  rect(
+    mistake()
+      .elements()
+      .find((e) => e.closest(`#study-${blockId}`))!,
+  );
 /** The phrase of the first example in the right column of a topic. */
 const phrase = (blockId: string) =>
   document.querySelector(`#study-${blockId} > div > div:last-child li > span`)!;
@@ -395,10 +418,16 @@ const noSidewaysScroll = () => {
 };
 
 it("shows a topic in two columns at 1280 px, its first example level with its heading", async () => {
-  show(<DigestView digest={VIEWS} title="Past Simple" language="Английский" serbian={false} />, {
-    inShell: true,
-    seed: () => undefined,
-  });
+  show(
+    <DigestView
+      digest={VIEWS}
+      title="Past Simple"
+      language="Английский"
+      serbian={false}
+      checks={CHECKS}
+    />,
+    { inShell: true, seed: () => undefined },
+  );
   await expect.element(page.getByText("Я там работал.")).toBeVisible();
   const title = heading("Правильные глаголы");
   const example = rect(phrase("b1"));
@@ -446,6 +475,7 @@ it.each([820, 880])("keeps the words of a wide table whole, %i px wide", async (
       title="Past Simple"
       language="Английский"
       serbian={false}
+      checks={CHECKS}
     />,
     { inShell: true, seed: () => undefined },
   );
@@ -468,6 +498,7 @@ it("shows the parts of a topic one under another on a phone, also in Serbian Cyr
     rect(document.querySelector("#study-b1 table")!),
     rect(phrase("b1")),
     button(),
+    mistakeAt("b1"),
   ].map((r) => r.top);
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
   noSidewaysScroll();
@@ -496,6 +527,40 @@ it("puts «Почему?» alone at the right of a rule with no examples", async
   await expect.element(page.getByText(VIEWS.blocks[0]!.rules[0]!)).toBeVisible();
   await page.getByRole("button", { name: "Почему?" }).click();
   await expect.element(page.getByText(VIEWS.blocks[0]!.rules[0]!)).not.toBeInTheDocument();
+});
+
+it("puts «Здесь ошибка» under «Почему?», and under the scheme with nothing at the right", async () => {
+  lesson(VIEWS);
+  await expect.element(page.getByText("Я там работал.")).toBeVisible();
+  expect(mistake().elements()).toHaveLength(2);
+  const table = (blockId: string) => rect(document.querySelector(`#study-${blockId} table`)!);
+  expect(mistakeAt("b1").top).toBeGreaterThanOrEqual(button().bottom);
+  expect(mistakeAt("b1").left).toBeGreaterThan(table("b1").right);
+  expect(mistakeAt("b2").top).toBeGreaterThanOrEqual(table("b2").bottom);
+  expect(
+    document.querySelector("#study-b2 > div")!.childElementCount,
+    "the columns of a rule with nothing at the right",
+  ).toBe(1);
+});
+
+it("puts «Здесь ошибка» at each rule of an older lesson, also with no scheme", async () => {
+  const [first, second] = DIGEST.blocks;
+  lesson({ ...DIGEST, blocks: [first!, { ...second!, examples: [] }] });
+  await expect.element(page.getByText("We walked to school.")).toBeVisible();
+  expect(mistake().elements()).toHaveLength(2);
+  expect(mistakeAt("b1").top).toBeGreaterThan(rect(phrase("b1")).bottom);
+  expect(mistakeAt("b1").left).toBeGreaterThan(
+    rect(document.querySelector("#study-b1 table")!).right,
+  );
+  const paragraph = rect(document.querySelector("#study-b2 p")!);
+  expect(mistakeAt("b2").top).toBeGreaterThanOrEqual(paragraph.bottom);
+});
+
+it("offers «Вернуть, как было» at a rule with a fix that the lesson names", async () => {
+  lesson({ ...VIEWS, openFixes: { b2: "c1" } });
+  const back = page.getByRole("button", { name: "Вернуть, как было" });
+  await expect.element(back).toBeVisible();
+  expect(back.element().closest("section")!.id).toBe("study-b2");
 });
 
 it("shows the paragraphs and the table of an older lesson beside its examples", async () => {
@@ -577,8 +642,11 @@ it("prints each topic on one page, a rule with no examples on the full width", a
     blocks: [VIEWS.blocks[0]!, { ...VIEWS.blocks[0]!, id: "b2", examples: [] }],
   });
   await expect.element(page.getByText("Я там работал.")).toBeVisible();
+  const mistakes = mistake().elements();
+  expect(mistakes).toHaveLength(2);
   await cdp().send("Emulation.setEmulatedMedia", { media: "print" });
   try {
+    for (const part of mistakes) expect(part.checkVisibility()).toBe(false);
     const [both, ruleOnly] = [...document.querySelectorAll("section[id^=study-]")];
     expect(getComputedStyle(both!).breakInside).toBe("avoid");
     expect(rect(phrase("b1")).left).toBeGreaterThan(rect(both!.querySelector("table")!).right);

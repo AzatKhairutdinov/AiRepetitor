@@ -39,6 +39,7 @@ import { objectStoreFor, s3Settings, type Storage, type UploadCall } from "../..
 import { postMessages } from "../chat/index.ts";
 import { readDigest } from "../digest/index.ts";
 import { runIsAlive, startQueuedMaterials, startResumedRun } from "../orchestration/index.ts";
+import { openDigestFixes } from "../textbook/index.ts";
 
 /** A write link outlives a slow 1 GB upload. */
 const WRITE_LINK_TTL_SECONDS = 6 * 60 * 60;
@@ -194,7 +195,10 @@ export async function getDigest(
 ): Promise<Digest | null> {
   const d = db(env);
   if (!(await ownedMaterial(d, userId, materialId))) return null;
-  return storedDigest(env, materialId);
+  const digest = await storedDigest(env, materialId);
+  if (!digest) return null;
+  const openFixes = await openDigestFixes(env, materialId);
+  return Object.keys(openFixes).length ? { ...digest, openFixes } : digest;
 }
 
 /** The saved Digest of a Material, or null before Processing saved one. */
