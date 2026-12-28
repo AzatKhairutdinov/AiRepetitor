@@ -327,7 +327,8 @@
     @apply sheet-grid;
     box-sizing: border-box;
     min-height: 85svh;
-    padding: 23px 20px 48px 36px;
+    /* 294 px of text on a phone 360 px wide: three equal columns come out in whole pixels. */
+    padding: 23px 18px 48px 36px;
     color: var(--card-foreground);
 
     @media (width >= 56.25rem) {

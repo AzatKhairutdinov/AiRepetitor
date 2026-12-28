@@ -270,7 +270,8 @@ const twoLessons = () =>
 
 /** Scrolls down, then chooses a lesson under the heading «Урок N». */
 const chooseFromBelow = async ({ title }: Material) => {
-  window.scrollTo(0, 300);
+  // Not far: the list opens under the heading, so the heading stays in the window.
+  window.scrollTo(0, 40);
   expect(window.scrollY).toBeGreaterThan(0);
   // From the keyboard and with no scroll, so that the page stays down until the choice.
   const heading = page.getByRole("button", { name: /^Урок \d/ }).element() as HTMLElement;

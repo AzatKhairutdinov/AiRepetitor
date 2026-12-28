@@ -19,7 +19,8 @@ function OpenLesson() {
   const { materials } = useProfile();
   return (
     <>
-      <Text className="h-160">Урок открыт: {materialId}</Text>
+      <Text className="h-160">Урок открыт</Text>
+      <Text>Открыт материал {materialId}</Text>
       <Text>Тем: {materials.map((m) => m.blockCount ?? "–").join(", ")}</Text>
     </>
   );
@@ -57,7 +58,7 @@ it("opens the lesson last opened on this device, also by the tab «Конспе�
   home(`/profiles/${PROFILE.id}/textbook`);
   await expect.element(page.getByText("Открыт весь раздел")).toBeVisible();
   await tab("Конспекты").click();
-  await expect.element(page.getByText("Урок открыт: m2")).toBeVisible();
+  await expect.element(page.getByText("Открыт материал m2")).toBeVisible();
   await expect.element(tab("Конспекты")).toHaveAttribute("aria-current", "page");
 });
 

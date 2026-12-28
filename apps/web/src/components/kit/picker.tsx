@@ -200,4 +200,3 @@ function Picker({
 }
 
 export { Picker, PickerList, filterItems };
-export type { PickerItem };
