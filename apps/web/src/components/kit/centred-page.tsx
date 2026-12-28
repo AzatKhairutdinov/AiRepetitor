@@ -34,10 +34,10 @@ function CentredPage({
         className={cn(
           "flex w-full max-w-sm flex-col gap-6",
           // Under the menu the sheet of the frame is there already.
-          !underMenu && "sheet-grid box-content rounded-panel px-9 py-12",
+          !underMenu && "sheet-grid box-content rounded-panel px-8 py-12",
         )}
       >
-        <div className="flex flex-col items-center gap-1 text-center">
+        <div className="flex flex-col items-center gap-2 text-center">
           {!underMenu && <Logo />}
           <Text variant="muted">{PRODUCT_LINE}</Text>
         </div>

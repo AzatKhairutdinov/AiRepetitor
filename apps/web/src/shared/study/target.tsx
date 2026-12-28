@@ -128,7 +128,7 @@ function WordHint({ word, children }: { word: DigestWord; children: React.ReactN
         ref={hintRef}
         id={hintId}
         role="tooltip"
-        className="absolute top-[calc(100%+6px)] left-0 z-10 hidden w-max max-w-[min(260px,70vw)] rounded-lg bg-foreground px-[0.65rem] py-2 text-sm leading-[1.4] font-normal whitespace-normal text-background group-hover/word:block group-data-[open]/word:block print:hidden!"
+        className="absolute top-[calc(100%+8px)] left-0 z-10 hidden w-max max-w-[min(260px,70vw)] rounded-lg bg-foreground px-3 py-2 text-sm leading-[1.4] font-normal whitespace-normal text-background group-hover/word:block group-data-[open]/word:block print:hidden!"
       >
         <b>{script(word.word)}</b> — {word.translation}
         {word.note && <span className="mt-1 block opacity-80">{word.note}</span>}

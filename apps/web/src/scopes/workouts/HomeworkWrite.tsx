@@ -64,12 +64,12 @@ export function HomeworkWrite({
           <Text variant="muted">
             80–120 слов {inLanguage}. Пишите просто, как сказали бы вслух.
           </Text>
-          <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
+          <ul className="m-0 flex list-disc flex-col gap-1 pl-4">
             {write.points.map((point) => (
               <li key={point}>{script(point)}</li>
             ))}
           </ul>
-          {fixList && <div className="flex flex-col gap-3 max-spread:hidden">{fixList}</div>}
+          {fixList && <div className="flex flex-col gap-2 max-spread:hidden">{fixList}</div>}
         </>
       }
       right={
@@ -116,7 +116,7 @@ export function HomeworkWrite({
                 </Banner>
               )}
               {!write.tips && !write.reason && !changed && <Text>Все правила на месте.</Text>}
-              {fixList && <div className="flex flex-col gap-3 spread:hidden">{fixList}</div>}
+              {fixList && <div className="flex flex-col gap-2 spread:hidden">{fixList}</div>}
             </>
           )}
           <Text variant="muted">{wordsLabel(own)}</Text>

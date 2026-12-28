@@ -196,7 +196,7 @@ function Pen({ children }: { children: ReactNode }) {
       {/* On a narrow window the end of the page scrolls above the pen. */}
       <div aria-hidden="true" className="h-24 spread:hidden print:hidden" />
       {/* In the right margin of the sheet; on a narrow window it peeks from the corner. */}
-      <div className="fixed right-2.5 -bottom-6.5 z-30 flex flex-col items-center gap-1.5 spread:right-[max(25px,calc(50vw-623px))] spread:bottom-6.5 spread:gap-3.5 print:hidden">
+      <div className="fixed right-2.5 -bottom-6.5 z-30 flex flex-col items-center gap-2 spread:right-[max(25px,calc(50vw-623px))] spread:bottom-6.5 spread:gap-4 print:hidden">
         {drawn && (
           <button
             type="button"

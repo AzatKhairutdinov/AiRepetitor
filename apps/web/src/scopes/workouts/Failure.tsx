@@ -16,7 +16,7 @@ export interface Problem {
 
 export function Failure({ reason, action, run }: Problem) {
   return (
-    <div className="flex flex-col items-start gap-3">
+    <div className="flex flex-col items-start gap-2">
       <Banner tone="error">{reason}</Banner>
       <Button type="button" onClick={run}>
         {action}

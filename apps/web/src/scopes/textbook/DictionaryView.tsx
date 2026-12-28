@@ -35,9 +35,8 @@ const ALL = "all";
 
 // The two sheets of the page. On a computer the notebook is as tall as the window under the menu, and
 // each sheet scrolls in itself. `SpreadRow` has no half that scrolls, so the halves are written here.
-const bookClass =
-  "flex flex-col spread:h-svh spread:max-h-below-menu spread:min-h-150 spread:flex-row";
-const halfClass = "relative box-border min-w-0 pr-5 pl-9 spread:min-h-0 spread:basis-1/2";
+const bookClass = "flex flex-col spread:h-open-sheet spread:flex-row";
+const halfClass = "relative box-border min-w-0 pr-4 pl-10 spread:min-h-0 spread:basis-1/2";
 const leftHalfClass = "spread:flex spread:flex-col spread:pr-12 spread:pl-18";
 const rightHalfClass = "spread:overflow-y-auto spread:pr-18 spread:pl-12";
 
@@ -209,7 +208,7 @@ export function DictionaryView({
             <Text variant="muted">{languageName}</Text>
             {serbian && <ScriptToggle script={script} onChange={setScript} />}
             {!first ? (
-              <EmptyState title="Здесь появятся слова после первого материала." />
+              <EmptyState className="mt-6" title="Здесь появятся слова после первого материала." />
             ) : (
               <>
                 <div className="mt-6 border-b-2 border-foreground">
@@ -222,16 +221,17 @@ export function DictionaryView({
                     onChange={(event) => search(event.target.value)}
                   />
                 </div>
-                <div className="mt-3">
+                <div className="mt-4">
                   <Picker items={tags} onChoose={(id) => changeTopic(id === ALL ? undefined : id)}>
                     <span className="sr-only">Тема: </span>
                     {topic?.title ?? "Все слова"}
                   </Picker>
                 </div>
+                {/* The box is wider than the column of words, so it clips no highlight and no focus. */}
                 <ul
                   ref={list}
                   aria-label="Слова"
-                  className="m-0 mt-3 list-none p-1 spread:min-h-0 spread:flex-1 spread:overflow-y-auto"
+                  className="-mx-4 my-0 mt-2 list-none px-4 py-0 spread:min-h-0 spread:flex-1 spread:overflow-y-auto"
                 >
                   {listed.map((w) => {
                     const open = w.id === current?.id;
@@ -267,7 +267,7 @@ export function DictionaryView({
                 ref={card}
                 tabIndex={-1}
                 aria-label="Карточка слова"
-                className="rounded-panel p-1 wrap-break-word focus-visible:outline-2 focus-visible:outline-ring"
+                className="-mx-2 rounded-panel p-2 wrap-break-word focus-visible:outline-2 focus-visible:outline-ring"
                 onKeyDown={(event) => {
                   if (event.key === "Escape")
                     document.getElementById(rowId(current.id))?.querySelector("button")?.focus();
@@ -352,10 +352,13 @@ function Row({
   children: ReactNode;
 }) {
   return (
-    <li id={rowId(word.id)} className="border-b border-border py-0.5">
+    // The words and the lines start on the line of the title; only the highlight of a row reaches
+    // a little past it.
+    <li id={rowId(word.id)} className="flex flex-col border-b border-border py-1">
       <Button
         type="button"
         size="row"
+        className="-mx-2.25 w-auto px-2"
         variant={open ? "marker" : "ghost"}
         aria-current={(wide && open) || undefined}
         aria-expanded={wide ? undefined : open}
@@ -377,7 +380,7 @@ function Row({
         </span>
         <span className="w-5 shrink-0">{word.known && <Tick label="Знаю" />}</span>
       </Button>
-      {children && <div className="px-4 pt-3 pb-4 wrap-break-word">{children}</div>}
+      {children && <div className="py-4 wrap-break-word">{children}</div>}
     </li>
   );
 }

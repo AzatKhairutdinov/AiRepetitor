@@ -61,7 +61,7 @@ export function Paragraph({ className, ...props }: React.ComponentProps<typeof T
 
 /** The cell of a rule table: a plain line under it. */
 const CELL =
-  "border-0 border-b border-border px-[0.6rem] py-[0.3rem] [overflow-wrap:anywhere] print:px-[0.4em] print:py-[0.05em]";
+  "border-0 border-b border-border px-2 py-1 first:pl-0 [overflow-wrap:anywhere] print:px-[0.4em] print:py-[0.05em] print:first:pl-[0.4em]";
 
 /** The blue words of the studied language on the marker: paler than elsewhere in the dark theme. */
 const BLUE_ON_MARKER = "text-brand-on-marker";
@@ -151,7 +151,8 @@ export function RuleTable({
 }
 
 /** The list of examples or short lines of a block. */
-const LIST = "my-2 pl-5 print:my-[0.2em]";
+// A dot of the list stands on the line of the text around it.
+const LIST = "my-2 pl-4 print:my-[0.2em] print:pl-5";
 
 /** The phrase of an example; `point` puts the marker on its point. */
 function Phrase({ example, point }: { example: DigestExample; point: boolean }) {
@@ -186,7 +187,7 @@ function Example({
         <Phrase example={example} point={point} />
       </span>
       {!stacked && (
-        <span className="mx-[0.4rem] text-muted-foreground" aria-hidden="true">
+        <span className="mx-2 text-muted-foreground print:mx-[0.4rem]" aria-hidden="true">
           →
         </span>
       )}

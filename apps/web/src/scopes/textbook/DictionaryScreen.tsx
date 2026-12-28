@@ -12,7 +12,7 @@ export function DictionaryScreen() {
 
   if ((isError && !res) || (res && res.status !== 200))
     return (
-      <main className="flex w-full min-w-0 flex-col items-start gap-3">
+      <main className="flex w-full min-w-0 flex-col items-start gap-2">
         <Banner tone="error">Не удалось открыть Словарь.</Banner>
         <Button type="button" onClick={() => void refetch()}>
           Повторить

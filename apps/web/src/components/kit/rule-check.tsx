@@ -51,7 +51,7 @@ function RuleCheckOutcome({
           <Text variant="small" className="font-semibold">
             Что изменилось
           </Text>
-          <ul className="my-1 pl-5">
+          <ul className="my-1 pl-4">
             {changes.map(({ before, after }, i) => (
               <li key={i} className="mb-2">
                 {before && <Text className="text-muted-foreground">Было: {show(before)}</Text>}

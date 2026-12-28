@@ -45,7 +45,7 @@ export function HomeworkCard({
   const lessons = res?.status === 200 ? res.data.items : undefined;
   const [all, setAll] = useState(false);
   return (
-    <section className="flex min-w-0 flex-col gap-3">
+    <section className="flex min-w-0 flex-col gap-2">
       <Text as="h2" variant="title">
         Домашка по уроку
       </Text>
@@ -81,7 +81,6 @@ export function HomeworkCard({
                     type="button"
                     variant="link"
                     size="inline"
-                    className="min-h-11"
                     aria-label={`${ACTIONS[lesson.state]}: ${name}`}
                     onClick={() => onOpen(lesson)}
                   >

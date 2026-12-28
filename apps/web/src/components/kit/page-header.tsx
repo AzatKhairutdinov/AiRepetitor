@@ -14,8 +14,11 @@ function PageHeader({
   title: React.ReactNode;
   description?: React.ReactNode;
   actions?: React.ReactNode;
-  /** `large` for a screen whose title asks the reader something. */
-  size?: "default" | "large";
+  /**
+   * `large` for a screen whose title asks the reader something; `sheet` for the large title that the
+   * screens of the Learner share, e.g. «Мои данные».
+   */
+  size?: "default" | "large" | "sheet";
 }) {
   const large = size === "large";
   return (
@@ -24,8 +27,8 @@ function PageHeader({
       className={cn("flex flex-wrap items-start justify-between gap-4", className)}
       {...props}
     >
-      <div className={cn("flex flex-col", large ? "gap-2" : "gap-1")}>
-        <Text as="h1" variant={large ? "hero" : "title"}>
+      <div className="flex flex-col gap-2">
+        <Text as="h1" variant={large ? "hero" : size === "sheet" ? "sheetTitle" : "title"}>
           {title}
         </Text>
         {description && <Text variant={large ? "lead" : "muted"}>{description}</Text>}

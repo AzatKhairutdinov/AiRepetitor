@@ -45,7 +45,7 @@ export type KindProps<T extends WorkoutTask = WorkoutTask> = TaskProps<T> & { sh
 export const quietClass = "-ml-6.25 self-start";
 
 /** The box of a hint and of a verdict, so that their headings have one size. */
-export const noticeClass = "px-5 py-4 text-lg wrap-break-word";
+export const noticeClass = "text-lg wrap-break-word";
 
 /** Whether the check found the answer right. Nothing before the check, and when nothing could check. */
 export const judged = (verdict?: AnswerVerdict) =>
@@ -87,7 +87,7 @@ export function Actions({
   return (
     <>
       {hint}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         {help}
         {children && <div className="ml-auto">{children}</div>}
       </div>
@@ -184,8 +184,15 @@ export function Option({
       </Button>
     );
   return (
-    // The marker lies behind the right answer: the `row` look takes it from `aria-current`.
-    <Button {...props} variant="row" size="row" aria-current={right || undefined}>
+    // The marker lies behind the right answer: the `row` look takes it from `aria-current`. The text
+    // starts on the line of the column; only the highlight reaches a little past it.
+    <Button
+      {...props}
+      variant="row"
+      size="row"
+      className="-mx-2.25 w-auto px-2"
+      aria-current={right || undefined}
+    >
       {/* A long word without a space breaks only in a box that may shrink. */}
       <span
         className={cn(

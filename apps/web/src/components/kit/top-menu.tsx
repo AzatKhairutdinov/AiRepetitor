@@ -23,7 +23,7 @@ import { Logo } from "./logo.tsx";
 const tabItemClass = "order-4 flex flex-1 md:order-2 md:flex-none";
 
 const listClass =
-  "mt-2 box-border max-h-[calc(100svh-11rem)] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto p-2.5";
+  "mt-2 box-border max-h-[calc(100svh-11rem)] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto p-2";
 const rowsClass = "m-0 flex list-none flex-col gap-1 p-0";
 // A row of one line that takes the width of its list.
 const fullRowClass = "box-border w-full";
@@ -190,8 +190,8 @@ function TopMenu({
       defaultValue={defaultList}
     >
       <NavigationMenuList className="w-full flex-wrap items-end gap-x-1 gap-y-0">
-        <li className="order-1 flex h-12 items-center md:mr-7">
-          <Link to="/" className="flex rounded-md px-1 no-underline">
+        <li className="order-1 flex h-12 items-center md:mr-8">
+          <Link to="/" className="flex min-h-11 items-center rounded-md px-1 no-underline">
             <Logo tone="cover" />
           </Link>
         </li>
@@ -207,7 +207,7 @@ function TopMenu({
           <li className={tabItemClass}>
             <span
               aria-disabled="true"
-              className="inline-flex h-12 min-w-0 flex-1 flex-col items-center justify-center rounded-t-lg bg-cover-tab px-1.5 text-sm leading-5 font-normal text-on-cover md:flex-row md:gap-1.5 md:px-3 md:text-base lg:px-6"
+              className="inline-flex h-12 min-w-0 flex-1 flex-col items-center justify-center rounded-t-lg bg-cover-tab px-1 text-sm leading-5 font-normal text-on-cover md:flex-row md:gap-2 md:px-3 md:text-base lg:px-6"
             >
               Тренажёр
               <Badge variant="secondary">скоро</Badge>

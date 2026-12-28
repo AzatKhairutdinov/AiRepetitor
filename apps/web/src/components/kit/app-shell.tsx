@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils.ts";
 
 // The menu and the screen line up on one width. On paper both lose their frame.
 const widthClass =
-  "mx-auto box-border w-full max-w-324 px-1.5 spread:px-6 print:max-w-none print:p-0";
+  "mx-auto box-border w-full max-w-324 px-2 spread:px-6 print:max-w-none print:p-0";
 
 function AppShell({
   menu,
@@ -18,9 +18,9 @@ function AppShell({
   return (
     <div data-slot="app-shell" className={cn("flex min-h-svh flex-col", className)} {...props}>
       <header className="sticky top-0 z-40 bg-cover text-on-cover print:hidden">
-        <div className={cn(widthClass, "pt-2.5 md:pt-4.5")}>{menu}</div>
+        <div className={cn(widthClass, "pt-2 md:pt-4")}>{menu}</div>
       </header>
-      <div className={cn(widthClass, "flex flex-1 flex-col pb-1.5 spread:pb-6")}>
+      <div className={cn(widthClass, "flex flex-1 flex-col pb-2 spread:pb-6")}>
         {/* A screen with no spread of its own stands on one sheet. */}
         <div data-slot="page" className="sheet-page flex-1">
           {children}

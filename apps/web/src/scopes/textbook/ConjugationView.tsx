@@ -193,7 +193,7 @@ function Forms({
     <>
       {forms.row && (
         <SpreadFull className="mt-6">
-          <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-5">
+          <ul className="-mx-2 my-0 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-5">
             {forms.row.map((form) => (
               // The paper of a form covers the fold of the sheets.
               <li key={form.note} className="min-w-0 rounded-md bg-card p-2 wrap-break-word">
@@ -243,7 +243,7 @@ function Forms({
           render={table("h3")}
         />
       )}
-      <SpreadFull className="mt-8 flex flex-col items-start gap-1">
+      <SpreadFull className="mt-8 flex flex-col items-start gap-2">
         {forms.credits.map((credit) => (
           <Text key={credit} variant="caption" className="relative bg-card wrap-break-word">
             {credit}

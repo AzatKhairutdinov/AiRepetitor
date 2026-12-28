@@ -32,6 +32,9 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   );
 }
 
+// The first cell of a row starts on the line of the texts over the table. Paper keeps its padding.
+const cellClass = "px-3 py-2 first:pl-0 print:first:pl-3";
+
 /** `row` is the name of a row at its start, quiet beside the cells, e.g. a person of a tense. */
 function TableHead({
   className,
@@ -42,7 +45,8 @@ function TableHead({
     <th
       data-slot="table-head"
       className={cn(
-        "border-b border-border px-3 py-2 text-left",
+        cellClass,
+        "border-b border-border text-left",
         variant === "row" ? "w-2/5 align-top font-normal text-muted-foreground" : "font-semibold",
         className,
       )}
@@ -52,7 +56,9 @@ function TableHead({
 }
 
 function TableCell({ className, ...props }: React.ComponentProps<"td">) {
-  return <td data-slot="table-cell" className={cn("px-3 py-2 align-top", className)} {...props} />;
+  return (
+    <td data-slot="table-cell" className={cn(cellClass, "align-top", className)} {...props} />
+  );
 }
 
 function TableCaption({ className, ...props }: React.ComponentProps<"caption">) {

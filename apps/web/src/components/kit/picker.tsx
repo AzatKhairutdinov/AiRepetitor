@@ -107,7 +107,7 @@ function PickerList({
         {grouped(found).map((group, i) => (
           <Fragment key={i}>
             {group.title && !query && (
-              <Text variant="muted" className="px-4 pt-3.5 pb-1 font-semibold">
+              <Text variant="muted" className="px-4 pt-4 pb-2 font-semibold">
                 {group.title}
               </Text>
             )}
@@ -121,7 +121,7 @@ function PickerList({
           </Fragment>
         ))}
         {found.length === 0 && (
-          <Text variant="muted" className="px-4 py-3">
+          <Text variant="muted" className="px-4 py-4">
             Ничего не найдено
           </Text>
         )}

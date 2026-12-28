@@ -68,7 +68,7 @@ function DialogContent({
         {children}
         <DialogPrimitive.Close
           aria-label={closeLabel}
-          className="absolute top-3 right-3 inline-flex size-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+          className="absolute top-2 right-2 inline-flex size-11 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
         >
           <svg
             aria-hidden="true"
@@ -87,9 +87,14 @@ function DialogContent({
   );
 }
 
+// The room at the right keeps the title clear of the close button.
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div data-slot="dialog-header" className={cn("flex flex-col gap-2", className)} {...props} />
+    <div
+      data-slot="dialog-header"
+      className={cn("flex flex-col gap-2 pr-8", className)}
+      {...props}
+    />
   );
 }
 

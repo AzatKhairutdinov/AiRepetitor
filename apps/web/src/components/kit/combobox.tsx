@@ -25,7 +25,7 @@ const listClass = cn(
   glassClass,
   "mx-0 mt-2 mb-0 box-border w-full list-none rounded-panel p-2 text-foreground",
 );
-const rowClass = "flex items-baseline justify-between gap-4 rounded-xl px-3 py-2";
+const rowClass = "flex items-baseline justify-between gap-4 rounded-sm px-3 py-2";
 
 function Combobox({
   label,
@@ -78,7 +78,7 @@ function Combobox({
 
   return (
     <div className={className}>
-      <Label htmlFor={id} className="mb-1.5 block">
+      <Label htmlFor={id} className="mb-2 block">
         {label}
       </Label>
       <div className="relative">
@@ -95,7 +95,7 @@ function Combobox({
           autoCapitalize="none"
           spellCheck={false}
           placeholder={placeholder}
-          className={cn(glassClass, "h-13 appearance-none rounded-full px-5 text-base")}
+          className={cn(glassClass, "h-13 appearance-none rounded-lg px-4 text-base")}
           value={value}
           onChange={(event) => {
             onValueChange(event.target.value);
@@ -116,7 +116,7 @@ function Combobox({
                   id={`${id}-${i}`}
                   role="option"
                   aria-selected={i === active}
-                  className={cn("cursor-pointer rounded-xl", i === active && "bg-accent")}
+                  className={cn("cursor-pointer rounded-sm", i === active && "bg-accent")}
                   onMouseMove={() => setMarked(i)}
                   // The focus stays in the field, so the list is still there for the click.
                   onMouseDown={(event) => event.preventDefault()}

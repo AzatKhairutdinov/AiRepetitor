@@ -250,6 +250,26 @@ it.each([1280, 900])(
   },
 );
 
+it.each([1280, 360])(
+  "starts the words and the row lines on the line of the title, in a window %i px wide",
+  async (width) => {
+    await page.viewport(width, 800);
+    open();
+    await expect.element(row("la manta")).toBeVisible();
+    const title = heading("Словарь").element().getBoundingClientRect().left;
+    const button = row("la manta").element();
+    const text = document.createRange();
+    text.selectNodeContents(button);
+    expect(text.getBoundingClientRect().left).toBeCloseTo(title, 0);
+    expect(button.parentElement!.getBoundingClientRect().left).toBeCloseTo(title, 0);
+    // The highlight reaches a little left, and the box that scrolls clips none of the outline.
+    const highlight = button.getBoundingClientRect().left;
+    expect(highlight).toBeLessThan(title);
+    const outline = 4;
+    expect(highlight - outline).toBeGreaterThanOrEqual(box('[aria-label="Слова"]').left);
+  },
+);
+
 it("starts the list of another Topic at its top", async () => {
   open(LONG);
   await expect.element(wordCard()).toBeVisible();

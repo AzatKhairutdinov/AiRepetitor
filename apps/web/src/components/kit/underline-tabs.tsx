@@ -19,7 +19,7 @@ function UnderlineTabs({
       role="group"
       aria-label={label}
       data-slot="underline-tabs"
-      className="flex flex-wrap gap-x-4 gap-y-1 spread:gap-x-7"
+      className="flex flex-wrap gap-x-6 gap-y-2 spread:gap-x-8"
     >
       {tabs.map((tab) => (
         <Button

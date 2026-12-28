@@ -52,42 +52,42 @@ const buttonVariants = cva(
       // Tailwind has no base reset here, so a button takes the font of the page by `[font:inherit]`.
       // It also wins over a text size and a weight, so a size with its own takes only the family.
       size: {
-        default: "h-10 px-4 py-2 [font:inherit]",
-        sm: "h-8 px-3 [font:inherit]",
+        default: "h-11 px-4 py-2 [font:inherit]",
+        sm: "h-11 px-3 [font:inherit]",
         lg: "h-11 px-6 [font:inherit]",
-        icon: "size-10 [font:inherit]",
+        icon: "size-11 [font:inherit]",
         // A button of the top menu.
         bar: "h-11 px-2 text-sm [font-family:inherit] md:text-base",
-        row: "h-auto min-h-11 w-full min-w-0 shrink items-baseline gap-4 px-4 py-2 text-left text-base font-normal whitespace-normal wrap-break-word [font-family:inherit]",
+        row: "h-auto min-h-11 w-full min-w-0 shrink items-baseline gap-4 rounded-sm px-4 py-2 text-left text-base font-normal whitespace-normal wrap-break-word [font-family:inherit]",
         picker:
-          "h-auto min-h-12 max-w-full min-w-0 shrink gap-2.5 px-0 pb-2 text-left text-xl leading-7 font-bold whitespace-normal wrap-break-word [font-family:inherit]",
+          "h-auto min-h-12 max-w-full min-w-0 shrink gap-2 px-0 pb-2 text-left text-xl leading-7 font-bold whitespace-normal wrap-break-word [font-family:inherit]",
         title:
           "h-auto min-h-12 max-w-full min-w-0 shrink gap-3 px-0 pb-2 text-left text-4xl leading-12 font-extrabold whitespace-normal wrap-break-word [font-family:inherit] spread:text-5xl",
-        underline: "h-auto min-h-12 px-1 pb-2 text-base [font-family:inherit] spread:text-lg",
+        underline: "h-auto min-h-12 px-0 pb-2 text-base [font-family:inherit] spread:text-lg",
         circled:
           "h-auto min-h-11 max-w-full min-w-0 shrink px-3 py-2 text-lg font-medium whitespace-normal wrap-break-word [font-family:inherit]",
         // A short action under a line of text: its own small text, and a long one wraps.
         inline:
-          "h-auto min-h-9 max-w-full min-w-0 shrink px-2.5 py-1 text-right font-normal whitespace-normal wrap-break-word [font-family:inherit]",
+          "h-auto min-h-11 max-w-full min-w-0 shrink px-3 py-1 text-right font-normal whitespace-normal wrap-break-word [font-family:inherit]",
         // One choice of a list or of a grid: its name from the left, a long one wraps.
         option:
-          "h-auto min-h-11 min-w-0 shrink justify-start rounded-2xl px-3.5 py-2 text-left whitespace-normal wrap-break-word [font:inherit]",
+          "h-auto min-h-11 min-w-0 shrink justify-start rounded-2xl px-3 py-2 text-left whitespace-normal wrap-break-word [font:inherit]",
         // The action of a task or of its result.
         xl: "h-13 px-8 text-lg font-semibold [font-family:inherit]",
         // One of the answers of a task: a long one wraps.
         choice:
-          "h-auto min-h-11 max-w-full min-w-0 shrink px-5 py-2 text-base font-semibold whitespace-normal wrap-break-word [font-family:inherit]",
+          "h-auto min-h-11 max-w-full min-w-0 shrink px-4 py-2 text-base font-semibold whitespace-normal wrap-break-word [font-family:inherit]",
         // One of the pictures of a task: the colour of the button stands around it.
-        picture: "h-auto w-full min-w-0 shrink rounded-2xl p-1.5",
+        picture: "h-auto w-full min-w-0 shrink rounded-2xl p-2",
         // A group of «Разложи по группам»: its name on top, then its words as lines.
         panel:
-          "h-auto min-h-24 min-w-0 shrink flex-col items-stretch justify-start gap-1 rounded-2xl px-3 py-3 text-left text-base font-normal whitespace-normal wrap-break-word [font-family:inherit] md:px-4",
+          "h-auto min-h-24 min-w-0 shrink flex-col items-stretch justify-start gap-1 rounded-2xl p-2 text-left text-base font-normal whitespace-normal wrap-break-word [font-family:inherit] md:p-4",
         // One letter of a word that the Learner builds.
         letter:
           "h-auto min-h-12 min-w-11 rounded-xl px-2 py-2 text-xl font-bold [font-family:inherit]",
         // A large choice with a number, a title, a text and a list, e.g. a time of «Тренажёр». They stay
         // together at the top, also when a neighbour in the row is taller.
-        card: "grid h-full w-full min-w-0 shrink grid-cols-1 content-start items-start justify-stretch gap-3 rounded-panel px-6 pt-8 pb-6 text-left whitespace-normal wrap-break-word [font:inherit] md:px-8",
+        card: "grid h-full w-full min-w-0 shrink grid-cols-1 content-start items-start justify-stretch gap-2 rounded-panel px-6 pt-8 pb-6 text-left whitespace-normal wrap-break-word [font:inherit] md:px-8",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

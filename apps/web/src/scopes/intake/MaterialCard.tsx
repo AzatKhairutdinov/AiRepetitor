@@ -273,7 +273,7 @@ export function MaterialCard() {
     (material.status === "digestReady" && editError) || material.redoState || topError ? (
       <>
         {material.status === "digestReady" && editError && (
-          <div className="flex flex-col items-start gap-3">
+          <div className="flex flex-col items-start gap-2">
             <Banner tone="error">{editError}</Banner>
             <Button type="button" onClick={retryMaterialNow}>
               Повторить
@@ -284,7 +284,7 @@ export function MaterialCard() {
           <Banner>Делаю урок заново. Пока виден прежний Конспект.</Banner>
         )}
         {material.redoState === "failed" && (
-          <div className="flex flex-col items-start gap-3">
+          <div className="flex flex-col items-start gap-2">
             <Banner tone="error">{material.redoErrorReason}</Banner>
             {team && (
               <Button type="button" disabled={redoMaterial.isPending} onClick={() => redo("top")}>
@@ -344,11 +344,11 @@ export function MaterialCard() {
           // Until there is a lesson, the top of the page says what happens with the Material.
           <Spread className="wrap-break-word print:hidden">
             <LessonHead heading={heading} title={names.line} aside={upload} />
-            {notices && <SpreadFull className="flex flex-col gap-3 pt-4">{notices}</SpreadFull>}
+            {notices && <SpreadFull className="flex flex-col gap-2 pt-4">{notices}</SpreadFull>}
             <SpreadRow
               className="pt-6"
               left={
-                <div className="flex flex-col items-start gap-3">
+                <div className="flex flex-col items-start gap-2">
                   {material.status === "noLanguage" ? (
                     <>
                       <Text>

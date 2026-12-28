@@ -20,9 +20,10 @@ const textVariants = cva("m-0", {
       hero: "text-3xl font-bold tracking-tight text-foreground md:text-5xl",
       // What the Learner answers to.
       question: "text-3xl leading-tight font-bold tracking-tight text-foreground",
-      // The title of a sheet that is a whole screen, smaller on a phone.
+      // The title of a sheet that is a whole screen, smaller on a phone: the look of the button
+      // size `title`. Paper keeps a smaller one.
       sheetTitle:
-        "text-3xl leading-10 font-bold tracking-tight text-foreground md:text-4xl md:leading-12",
+        "text-4xl leading-12 font-extrabold text-foreground spread:text-5xl print:text-3xl print:leading-10 print:font-bold print:tracking-tight",
       // The lines under a large title.
       lead: "text-xl text-muted-foreground",
     },
