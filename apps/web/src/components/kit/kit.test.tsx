@@ -76,6 +76,12 @@ describe("PageHeader", () => {
       expect(out).toContain(name);
     expect(html(<PageHeader title="Материалы" />)).not.toContain("font-extrabold");
   });
+
+  it("prints a title of the Learner in the size it had on paper", () => {
+    const out = html(<PageHeader size="sheet" title="Мои данные" />);
+    for (const name of ["print:text-2xl", "print:leading-8"]) expect(out).toContain(name);
+    for (const name of ["print:text-3xl", "print:leading-10"]) expect(out).not.toContain(name);
+  });
 });
 
 describe("Section", () => {

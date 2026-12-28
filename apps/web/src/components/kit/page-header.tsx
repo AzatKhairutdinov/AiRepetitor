@@ -28,7 +28,12 @@ function PageHeader({
       {...props}
     >
       <div className="flex flex-col gap-2">
-        <Text as="h1" variant={large ? "hero" : size === "sheet" ? "sheetTitle" : "title"}>
+        <Text
+          as="h1"
+          variant={large ? "hero" : size === "sheet" ? "sheetTitle" : "title"}
+          // Paper keeps the size of `default`.
+          className={size === "sheet" ? "print:text-2xl print:leading-8" : undefined}
+        >
           {title}
         </Text>
         {description && <Text variant={large ? "lead" : "muted"}>{description}</Text>}
