@@ -13,12 +13,16 @@ function Progress({
     <ProgressPrimitive.Root
       data-slot="progress"
       value={value}
-      className={cn("relative h-2 w-full overflow-hidden rounded-full bg-muted", className)}
+      // A strip drawn by hand, filled with the yellow of the main button.
+      className={cn(
+        "relative h-3 w-full overflow-hidden bg-grid [clip-path:polygon(0_10%,50%_0,100%_12%,99.6%_90%,50%_100%,0.4%_92%)]",
+        className,
+      )}
       {...props}
     >
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
-        className="h-full w-full bg-primary transition-transform"
+        className="h-full w-full bg-action transition-transform"
         style={{ transform: `translateX(-${100 - (value ?? 0)}%)` }}
       />
     </ProgressPrimitive.Root>

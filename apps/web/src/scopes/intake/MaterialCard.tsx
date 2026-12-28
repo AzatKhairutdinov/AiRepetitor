@@ -22,11 +22,12 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
-import { glassClass } from "@/components/kit/glass.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
+import { Picker } from "@/components/kit/picker.tsx";
+import { Spread, SpreadFull, SpreadRow } from "@/components/kit/spread.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
-import { cn } from "@/lib/utils.ts";
+import { lessonNumber } from "@/shared/lessonNumber.ts";
 import { FINAL_STATUSES, POLL_MS } from "@/shared/processing.ts";
 import { useProfile } from "@/shared/profile.ts";
 import { useRuleChecks } from "@/shared/ruleChecks.ts";
@@ -36,8 +37,9 @@ import {
   TEXTBOOK_STATUS,
   languageDative,
   materialTitle,
+  topicsLabel,
 } from "@/shared/labels.ts";
-import { DigestView } from "../digest/index.ts";
+import { DigestView, LessonHead } from "../digest/index.ts";
 import { AboutMaterial } from "./AboutMaterial.tsx";
 import { dropFromLessons } from "./lessonList.ts";
 import { UPLOAD_INTERRUPTED } from "./reasons.ts";
@@ -62,11 +64,35 @@ interface ActionError {
   text: string;
 }
 
-/** The lesson of a Material: its Digest on the full width, «О материале» under it. */
+/** The heading «Урок N» of a lesson. It opens the list of the lessons, the newest first. */
+function LessonHeading({ material }: { material: Material }) {
+  const { profile, materials } = useProfile();
+  const number = lessonNumber(materials, material.id);
+  const items = materials.map((m) => ({
+    id: m.id,
+    label: `Урок ${lessonNumber(materials, m.id)}. ${materialTitle(m)}`,
+    hint:
+      m.status === "digestReady" && m.blockCount
+        ? topicsLabel(m.blockCount)
+        : MATERIAL_STATUS[m.status],
+    current: m.id === material.id,
+    to: `/profiles/${profile.id}/materials/${m.id}`,
+  }));
+  return (
+    <Text as="h1" variant="title">
+      <Picker size="title" items={items} className="print:text-xl print:leading-normal">
+        {/* A lesson just uploaded is not in the list until it is read again. */}
+        {number === undefined ? "Урок" : `Урок ${number}`}
+      </Picker>
+    </Text>
+  );
+}
+
+/** The lesson of a Material: its Digest on the open notebook, «О материале» under it. */
 export function MaterialCard() {
   const { materialId = "" } = useParams();
   const [actionError, setActionError] = useState<ActionError | null>(null);
-  const { reload, profile } = useProfile();
+  const { reload, profile, openUpload } = useProfile();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -236,122 +262,141 @@ export function MaterialCard() {
   const errorAt = (at: ActionError["at"]) => (actionError?.at === at ? actionError.text : null);
   const topError = errorAt("top");
 
-  // On paper the page prints its Digest only: the rest hides.
-  return (
-    <main className="flex w-full min-w-0 flex-col gap-4 print:block">
-      {material.status === "digestReady" && editError && (
-        <div className="flex flex-col items-start gap-3 print:hidden">
-          <Banner tone="error">{editError}</Banner>
-          <Button type="button" onClick={retryMaterialNow}>
-            Повторить
-          </Button>
-        </div>
-      )}
-      {material.redoState === "running" && (
-        <Banner className="print:hidden">Делаю урок заново. Пока виден прежний Конспект.</Banner>
-      )}
-      {material.redoState === "failed" && (
-        <div className="flex flex-col items-start gap-3 print:hidden">
-          <Banner tone="error">{material.redoErrorReason}</Banner>
-          {team && (
-            <Button type="button" disabled={redoMaterial.isPending} onClick={() => redo("top")}>
-              Повторить
-            </Button>
-          )}
-        </div>
-      )}
-      {topError && <Banner tone="error">{topError}</Banner>}
-      {digest ? (
-        <DigestView
-          // A lesson of its own for each Material: nothing chosen in one carries over. Its key differs
-          // from that of «О материале»: two siblings with one key leave old lessons on the page.
-          key={`digest-${material.id}`}
-          digest={digest}
-          title={title}
-          language={profile.name}
-          serbian={profile.language === "sr"}
-          actions={lessonLinks}
-          checks={ruleChecks}
-        />
-      ) : (
-        // Until there is a lesson, the top of the page says what happens with the Material.
-        <div
-          className={cn(
-            glassClass,
-            "box-border flex flex-col items-start gap-3 rounded-panel p-6 wrap-break-word print:hidden",
-          )}
-        >
-          <Text variant="muted">Конспект · {profile.name}</Text>
-          <Text as="h1" variant="title">
-            {title}
-          </Text>
-          {material.status === "noLanguage" ? (
-            <>
-              <Text>
-                Не нашли здесь ничего по {languageDative(profile.name)}. Конспекта нет, в «Словарь»
-                и «Учебник» ничего не добавили.
-              </Text>
-              <Button
-                type="button"
-                disabled={analyzeAnyway.isPending}
-                onClick={() =>
-                  void retry("top", () => analyzeAnyway.mutateAsync({ materialId: material.id }))
-                }
-              >
-                Всё равно разобрать
-              </Button>
-            </>
-          ) : (
-            material.status !== "digestReady" && (
-              <Text>Статус: {MATERIAL_STATUS[material.status]}</Text>
-            )
-          )}
-          {material.errorReason && <Banner tone="error">{material.errorReason}</Banner>}
-          {material.status === "failed" && !interrupted && (
+  const heading = <LessonHeading material={material} />;
+  const upload = (
+    <Button type="button" onClick={openUpload}>
+      Загрузить материал
+    </Button>
+  );
+  const notices =
+    (material.status === "digestReady" && editError) || material.redoState || topError ? (
+      <>
+        {material.status === "digestReady" && editError && (
+          <div className="flex flex-col items-start gap-3">
+            <Banner tone="error">{editError}</Banner>
             <Button type="button" onClick={retryMaterialNow}>
               Повторить
             </Button>
-          )}
-          {noDigest && (
-            <>
-              <Text>У этого материала нет конспекта: его обработали раньше, по старой схеме.</Text>
-              {textbookLink}
-            </>
-          )}
-          {digestQuery.isLoading && <Loading />}
-          {digestQuery.isError && (
-            <>
-              <Banner tone="error">Не удалось загрузить конспект</Banner>
-              <Button type="button" onClick={() => void digestQuery.refetch()}>
+          </div>
+        )}
+        {material.redoState === "running" && (
+          <Banner>Делаю урок заново. Пока виден прежний Конспект.</Banner>
+        )}
+        {material.redoState === "failed" && (
+          <div className="flex flex-col items-start gap-3">
+            <Banner tone="error">{material.redoErrorReason}</Banner>
+            {team && (
+              <Button type="button" disabled={redoMaterial.isPending} onClick={() => redo("top")}>
                 Повторить
               </Button>
-            </>
-          )}
-        </div>
+            )}
+          </div>
+        )}
+        {topError && <Banner tone="error">{topError}</Banner>}
+      </>
+    ) : null;
+  const about = (
+    <AboutMaterial
+      material={material}
+      messages={messages}
+      error={errorAt("about")}
+      interrupted={interrupted}
+      deleting={deleteMaterial.isPending}
+      onRetrySource={(sourceId) => void retry("about", () => retrySource.mutateAsync({ sourceId }))}
+      onDelete={() => void remove(material)}
+      redo={
+        canRedo
+          ? {
+              blocked: material.redoBlockedReason,
+              pending: redoMaterial.isPending,
+              onStart: () => {
+                if (window.confirm(REDO_QUESTION)) redo("about");
+              },
+            }
+          : undefined
+      }
+    />
+  );
+
+  // On paper the page prints its Digest only: the rest hides.
+  return (
+    <main className="w-full min-w-0">
+      {digest ? (
+        <DigestView
+          // A lesson of its own for each Material: nothing chosen in one carries over.
+          key={material.id}
+          digest={digest}
+          heading={heading}
+          title={title}
+          aside={upload}
+          notices={notices}
+          serbian={profile.language === "sr"}
+          actions={lessonLinks}
+          checks={ruleChecks}
+        >
+          {about}
+        </DigestView>
+      ) : (
+        // Until there is a lesson, the top of the page says what happens with the Material.
+        <Spread key={material.id} className="wrap-break-word print:hidden">
+          <LessonHead heading={heading} title={title} aside={upload} />
+          {notices && <SpreadFull className="flex flex-col gap-3 pt-4">{notices}</SpreadFull>}
+          <SpreadRow
+            className="pt-6"
+            left={
+              <div className="flex flex-col items-start gap-3">
+                {material.status === "noLanguage" ? (
+                  <>
+                    <Text>
+                      Не нашли здесь ничего по {languageDative(profile.name)}. Конспекта нет, в
+                      «Словарь» и «Учебник» ничего не добавили.
+                    </Text>
+                    <Button
+                      type="button"
+                      disabled={analyzeAnyway.isPending}
+                      onClick={() =>
+                        void retry("top", () =>
+                          analyzeAnyway.mutateAsync({ materialId: material.id }),
+                        )
+                      }
+                    >
+                      Всё равно разобрать
+                    </Button>
+                  </>
+                ) : (
+                  material.status !== "digestReady" && (
+                    <Text>Статус: {MATERIAL_STATUS[material.status]}</Text>
+                  )
+                )}
+                {material.errorReason && <Banner tone="error">{material.errorReason}</Banner>}
+                {material.status === "failed" && !interrupted && (
+                  <Button type="button" onClick={retryMaterialNow}>
+                    Повторить
+                  </Button>
+                )}
+                {noDigest && (
+                  <>
+                    <Text>
+                      У этого материала нет конспекта: его обработали раньше, по старой схеме.
+                    </Text>
+                    {textbookLink}
+                  </>
+                )}
+                {digestQuery.isLoading && <Loading />}
+                {digestQuery.isError && (
+                  <>
+                    <Banner tone="error">Не удалось загрузить конспект</Banner>
+                    <Button type="button" onClick={() => void digestQuery.refetch()}>
+                      Повторить
+                    </Button>
+                  </>
+                )}
+              </div>
+            }
+          />
+          <SpreadFull className="pt-6">{about}</SpreadFull>
+        </Spread>
       )}
-      <AboutMaterial
-        key={`about-${material.id}`}
-        material={material}
-        messages={messages}
-        error={errorAt("about")}
-        interrupted={interrupted}
-        deleting={deleteMaterial.isPending}
-        onRetrySource={(sourceId) =>
-          void retry("about", () => retrySource.mutateAsync({ sourceId }))
-        }
-        onDelete={() => void remove(material)}
-        redo={
-          canRedo
-            ? {
-                blocked: material.redoBlockedReason,
-                pending: redoMaterial.isPending,
-                onStart: () => {
-                  if (window.confirm(REDO_QUESTION)) redo("about");
-                },
-              }
-            : undefined
-        }
-      />
     </main>
   );
 }

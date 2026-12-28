@@ -28,11 +28,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
 
 function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   return (
-    <tr
-      data-slot="table-row"
-      className={cn("border-b border-border hover:bg-muted/50", className)}
-      {...props}
-    />
+    <tr data-slot="table-row" className={cn("border-b border-border", className)} {...props} />
   );
 }
 
@@ -47,9 +43,7 @@ function TableHead({
       data-slot="table-head"
       className={cn(
         "border-b border-border px-3 py-2 text-left",
-        variant === "row"
-          ? "w-2/5 align-top font-normal text-muted-foreground"
-          : "bg-muted font-semibold",
+        variant === "row" ? "w-2/5 align-top font-normal text-muted-foreground" : "font-semibold",
         className,
       )}
       {...props}

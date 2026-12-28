@@ -8,6 +8,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type {
   Material,
+  MaterialSummary,
   RuleCheckResult,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import {
@@ -27,12 +28,12 @@ const FAILED: Material = {
   errorReason: "Не получилось написать конспект. Нажмите «Повторить».",
 };
 
-/** The card of a Material; a ready one has its Digest. */
-const card = (material = MATERIAL) =>
+/** The card of a Material; a ready one has its Digest. `lessons` are those of the language. */
+const card = (material = MATERIAL, lessons: MaterialSummary[] = MATERIAL_LIST.items) =>
   show(<MaterialCard />, {
     at: `/profiles/${PROFILE.id}/materials/${MATERIAL_ID}`,
     route: "/profiles/:profileId/materials/:materialId",
-    inProfile: { profile: PROFILE, materials: [] },
+    inProfile: { profile: PROFILE, materials: lessons },
     // The Chat's key ends with the Material's status, then the state of its redo.
     seed: (put) => {
       put(getMaterialsGetMaterialQueryKey(MATERIAL_ID), material);
@@ -43,19 +44,49 @@ const card = (material = MATERIAL) =>
     },
   });
 
-it("shows the lesson with its «Содержание» and «О материале» under it", async () => {
+it("shows the lesson with its topic list and «О материале» under it", async () => {
   card();
   await matchScreen("material-card");
 });
 
-it("goes to the part chosen in «Содержание» and highlights it", async () => {
+it("goes to the topic chosen in the topic list, which then names it", async () => {
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
   onTestFinished(() => void scroll.mockRestore());
   card();
-  const item = page.getByRole("link", { name: "Неправильные глаголы" });
-  await item.click();
-  await expect.element(item).toHaveAttribute("aria-current", "location");
+  await page.getByRole("button", { name: "Тема: Правильные глаголы" }).click();
+  await page.getByRole("button", { name: "Неправильные глаголы", exact: true }).click();
+  await expect
+    .element(page.getByRole("button", { name: "Тема: Неправильные глаголы" }))
+    .toBeVisible();
   expect(scroll.mock.contexts).toContain(document.getElementById("study-b2"));
+});
+
+/** 13 lessons of the language, the newest first; the newest one is the lesson of the card. */
+const MANY_LESSONS: MaterialSummary[] = Array.from({ length: 13 }, (_, i) => ({
+  ...MATERIAL_LIST.items[0]!,
+  id: i === 0 ? MATERIAL_ID : `older-${i}`,
+  title: `Тема ${13 - i}`,
+}));
+
+it("lists more than 12 lessons with a search box, and closes by Esc or a click outside", async () => {
+  card(MATERIAL, MANY_LESSONS);
+  const heading = page.getByRole("button", { name: "Урок 13" });
+  const rows = page.getByRole("link", { name: /^Урок \d+\./ });
+  await heading.click();
+  await expect.poll(() => rows.elements().length).toBe(13);
+  await expect.element(rows.first()).toHaveAttribute("aria-current", "true");
+
+  await page.getByRole("searchbox", { name: "Найти в списке" }).fill("тема 7");
+  await expect.poll(() => rows.elements().length).toBe(1);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(rows.first()).not.toBeInTheDocument();
+  await expect.element(heading).toHaveFocus();
+
+  await heading.click();
+  await expect.element(rows.first()).toBeVisible();
+  // A button at the right sheet, away from the list.
+  await page.getByRole("button", { name: "Загрузить материал" }).click();
+  await expect.element(rows.first()).not.toBeInTheDocument();
 });
 
 it("keeps «О материале» closed under a ready lesson until the Learner opens it", async () => {
@@ -150,14 +181,14 @@ it("shows why «Всё равно разобрать» was refused", async () =>
   await expect.element(page.getByText(message)).toBeVisible();
 });
 
-it("shows «Содержание» above the lesson on a phone 360 px wide, with no sideways scroll", async () => {
+it("shows the topic list above the first topic on a phone 360 px wide, with no sideways scroll", async () => {
   await page.viewport(360, 800);
   card();
-  const contents = page.getByRole("navigation", { name: "Содержание" });
-  await expect.element(contents).toBeVisible();
-  const lesson = page.getByRole("article", { name: "Конспект" }).element();
-  expect(contents.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
-    lesson.getBoundingClientRect().top,
+  const list = page.getByRole("button", { name: "Тема: Правильные глаголы" });
+  await expect.element(list).toBeVisible();
+  const topic = document.querySelector("#study-b1")!;
+  expect(list.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    topic.getBoundingClientRect().top,
   );
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
   await matchScreen("material-card-phone", undefined, 360);
@@ -214,20 +245,21 @@ it.each([
 
 const SECOND: Material = { ...MATERIAL, id: "m3", title: "Present Perfect" };
 
-/** The card of the first of two ready lessons, both in the list of «Конспекты». */
+/** Two ready lessons of the language, the newest first. */
+const TWO_LESSONS: MaterialSummary[] = [SECOND, MATERIAL].map(({ id, title }) => ({
+  ...MATERIAL_LIST.items[0]!,
+  id,
+  title,
+}));
+
+/** The card of the older of the two lessons. */
 const twoLessons = () =>
   show(<MaterialCard />, {
     at: `/profiles/${PROFILE.id}/materials/${MATERIAL_ID}`,
     route: "/profiles/:profileId/materials/:materialId",
-    inProfile: { profile: PROFILE, materials: [] },
+    inProfile: { profile: PROFILE, materials: TWO_LESSONS },
     seed: (put) => {
-      put(getProfileMaterialsListMaterialsQueryKey(PROFILE.id), {
-        items: [MATERIAL, SECOND].map(({ id, title }) => ({
-          ...MATERIAL_LIST.items[0]!,
-          id,
-          title,
-        })),
-      });
+      put(getProfileMaterialsListMaterialsQueryKey(PROFILE.id), { items: TWO_LESSONS });
       for (const m of [MATERIAL, SECOND]) {
         put(getMaterialsGetMaterialQueryKey(m.id), m);
         put([...getMaterialsListMessagesQueryKey(m.id), m.status], MESSAGES);
@@ -236,12 +268,14 @@ const twoLessons = () =>
     },
   });
 
-/** Scrolls down, then chooses a lesson in «Конспекты». The menu stays on the screen meanwhile. */
+/** Scrolls down, then chooses a lesson under the heading «Урок N». */
 const chooseFromBelow = async ({ title }: Material) => {
-  window.scrollTo(0, 300);
+  // Not far: the list opens under the heading, so the heading stays in the window.
+  window.scrollTo(0, 40);
   expect(window.scrollY).toBeGreaterThan(0);
-  // From the keyboard, so that no hover of the pointer closes the list that a click opens.
-  (page.getByRole("button", { name: "Конспекты" }).element() as HTMLElement).focus();
+  // From the keyboard and with no scroll, so that the page stays down until the choice.
+  const heading = page.getByRole("button", { name: /^Урок \d/ }).element() as HTMLElement;
+  heading.focus({ preventScroll: true });
   await userEvent.keyboard("{Enter}");
   await page.getByRole("link", { name: new RegExp(title!) }).click();
 };
@@ -249,7 +283,7 @@ const chooseFromBelow = async ({ title }: Material) => {
 /** Exactly one lesson is on the page, the one of the Material, and the page is at its start. */
 const expectOnly = async ({ title }: Material) => {
   const lesson = page.getByRole("article", { name: "Конспект" });
-  await expect.element(lesson.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+  await expect.element(lesson.getByText(title!, { exact: true })).toBeVisible();
   expect(lesson.elements()).toHaveLength(1);
   expect(page.getByRole("button", { name: "О материале" }).elements()).toHaveLength(1);
   await expect.poll(() => window.scrollY).toBe(0);

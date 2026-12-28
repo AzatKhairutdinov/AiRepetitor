@@ -20,31 +20,33 @@ const chevron = (
 );
 
 const itemClass =
-  "inline-flex h-9 items-center justify-center gap-1 rounded-full px-3 text-sm font-medium text-foreground no-underline transition-colors [font:inherit] hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-
-// A larger item of a bar on glass. The selected one is see-through blue; its blue text needs the stronger glass behind it.
-const barClass =
-  "h-10 gap-1.5 px-2.5 text-sm font-semibold hover:bg-glass-strong lg:px-4.5 lg:text-base data-[active]:bg-primary/12 data-[active]:text-primary";
+  "inline-flex min-h-11 items-center justify-center gap-1 rounded-md px-3 text-sm font-medium text-foreground no-underline transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /** Where the list opens: under the left or the right edge of its item. */
 const contentVariants = cva(
-  "absolute top-full z-50 mt-1.5 w-max min-w-44 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md",
+  "absolute top-full z-50 mt-1.5 w-max min-w-44 rounded-sm border-2 border-primary bg-popover p-1 text-popover-foreground",
   { variants: { align: { start: "left-0", end: "right-0" } }, defaultVariants: { align: "start" } },
 );
 
-const linkVariants = cva(cn(itemClass, "justify-start data-[active]:bg-accent"), {
+const linkVariants = cva(itemClass, {
   variants: {
     variant: {
-      default: "",
-      bar: barClass,
-      // Two lines of a list: a name and a note under it.
-      row: "box-border h-auto w-full flex-col items-start gap-0.5 rounded-xl px-3 py-2 hover:bg-glass-strong data-[active]:bg-primary/12",
-      // One line of a list: a name, and a short note at the right edge.
-      split:
-        "box-border h-auto w-full items-baseline justify-between gap-4 rounded-xl px-3 py-2 hover:bg-glass-strong data-[active]:bg-primary/12",
-      // The one action of a list, as a filled button.
-      action:
-        "box-border h-11 w-full cursor-pointer justify-center border-0 bg-primary px-4 font-semibold text-primary-foreground hover:bg-primary/90",
+      // A row of a list: the marker lies under the current one.
+      default: "justify-start [font:inherit] data-[active]:font-bold data-[active]:stroke-marker",
+      // A tab on the cover of the notebook: the current one is paper.
+      tab: "h-12 min-w-0 flex-1 flex-col gap-0 rounded-none rounded-t-lg bg-cover-tab px-1.5 text-center leading-5 text-on-cover underline-offset-4 [font-family:inherit] hover:bg-cover-tab hover:underline focus-visible:outline-action data-[active]:bg-card data-[active]:font-bold data-[active]:text-foreground data-[active]:focus-visible:outline-ring md:flex-none md:px-3 md:text-base lg:px-6",
+    },
+  },
+  defaultVariants: { variant: "default" },
+});
+
+const triggerVariants = cva(cn(itemClass, "cursor-pointer border-0 bg-transparent"), {
+  variants: {
+    variant: {
+      default: "[font:inherit]",
+      // On the dark cover of the notebook.
+      cover:
+        "gap-1.5 px-2 text-on-cover underline-offset-4 [font-family:inherit] hover:bg-cover-tab focus-visible:outline-action data-[active]:underline md:text-base",
     },
   },
   defaultVariants: { variant: "default" },
@@ -98,16 +100,12 @@ function NavigationMenuTrigger({
   children,
   onClick,
   ...props
-}: React.ComponentProps<typeof NavigationMenuPrimitive.Trigger> & { variant?: "default" | "bar" }) {
+}: React.ComponentProps<typeof NavigationMenuPrimitive.Trigger> &
+  VariantProps<typeof triggerVariants>) {
   return (
     <NavigationMenuPrimitive.Trigger
       data-slot="navigation-menu-trigger"
-      className={cn(
-        itemClass,
-        "cursor-pointer border-0 bg-transparent",
-        variant === "bar" && barClass,
-        className,
-      )}
+      className={cn(triggerVariants({ variant }), className)}
       onClick={(event) => {
         onClick?.(event);
         // A mouse opens the list by hover before it can click: that click must not close it again.

@@ -1,5 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { type RouteObject, useRoutes } from "react-router";
+import { CentredPage } from "@/components/kit/centred-page.tsx";
+import { Loading } from "@/components/kit/loading.tsx";
 
 interface AppProps {
   /** The route table the entry file builds from the scopes. */
@@ -17,7 +19,13 @@ export function App({ routes, useSession, signIn }: AppProps) {
   const [answered, setAnswered] = useState(!isPending);
   if (!isPending && !answered) setAnswered(true);
 
-  if (isPending && !answered) return <main>Загрузка…</main>;
+  // On a sheet: plain text on the dark cover would not be readable.
+  if (isPending && !answered)
+    return (
+      <CentredPage>
+        <Loading />
+      </CentredPage>
+    );
   if (!session) return signIn;
   return screen;
 }

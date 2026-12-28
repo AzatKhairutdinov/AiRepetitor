@@ -116,7 +116,7 @@ function Combobox({
                   id={`${id}-${i}`}
                   role="option"
                   aria-selected={i === active}
-                  className={cn("cursor-pointer rounded-xl", i === active && "bg-glass-strong")}
+                  className={cn("cursor-pointer rounded-xl", i === active && "bg-accent")}
                   onMouseMove={() => setMarked(i)}
                   // The focus stays in the field, so the list is still there for the click.
                   onMouseDown={(event) => event.preventDefault()}

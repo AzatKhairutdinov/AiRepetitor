@@ -7,7 +7,7 @@ import { ShellRoute } from "./app/ShellRoute.tsx";
 import { accountRoutes, SignIn, useSession, useSignOut } from "./scopes/auth/index.ts";
 import { economyRoutes } from "./scopes/economy/index.ts";
 import { extractionRoutes, extractionTeamRoutes } from "./scopes/extraction/index.ts";
-import { intakeRoutes, UploadDialog } from "./scopes/intake/index.ts";
+import { intakeRoutes } from "./scopes/intake/index.ts";
 import { observabilityRoutes, preloadTeamMap } from "./scopes/observability/index.ts";
 import { playbookRoutes } from "./scopes/playbook/index.ts";
 import { languageRoutes, profileRoute, profileStartRoutes } from "./scopes/profiles/index.ts";
@@ -31,9 +31,7 @@ function useAccount() {
 const routes: RouteObject[] = [
   ...profileStartRoutes,
   {
-    element: (
-      <ShellRoute preloads={teamPreloads} useAccount={useAccount} uploadDialog={UploadDialog} />
-    ),
+    element: <ShellRoute preloads={teamPreloads} useAccount={useAccount} />,
     children: [
       ...languageRoutes,
       ...accountRoutes,

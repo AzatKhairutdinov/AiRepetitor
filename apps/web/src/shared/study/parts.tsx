@@ -59,15 +59,15 @@ export function Paragraph({ className, ...props }: React.ComponentProps<typeof T
   return <Text className={cn("my-4 print:my-[0.2em]", className)} {...props} />;
 }
 
-/** The cell of a rule table: a thin frame on every side. */
+/** The cell of a rule table: a plain line under it. */
 const CELL =
-  "border border-border px-[0.6rem] py-[0.3rem] [overflow-wrap:anywhere] print:px-[0.4em] print:py-[0.05em]";
+  "border-0 border-b border-border px-[0.6rem] py-[0.3rem] [overflow-wrap:anywhere] print:px-[0.4em] print:py-[0.05em]";
 
 /** The yellow marker behind the letters. */
 export function Mark({ className, ...props }: React.ComponentProps<"mark">) {
   return (
     <mark
-      className={cn("box-decoration-clone rounded-sm bg-marker text-foreground", className)}
+      className={cn("box-decoration-clone rounded-sm bg-marker text-inherit", className)}
       {...props}
     />
   );
@@ -135,7 +135,8 @@ export function RuleTable({
         {table.rows.map((row, r) => (
           <TableRow key={r}>
             {row.map((cell, c) => (
-              <TableCell key={c} className={cn(cellClass, "align-middle")}>
+              // A cell holds forms of the studied language: they are blue.
+              <TableCell key={c} className={cn(cellClass, "align-middle text-primary")}>
                 <Segments cell={cell} point={view === "simple"} />
               </TableCell>
             ))}
@@ -178,7 +179,7 @@ function Example({
 }) {
   return (
     <li className="mb-1 print:m-0 print:break-inside-avoid">
-      <span className="font-semibold">
+      <span className="font-semibold text-primary">
         <Phrase example={example} point={point} />
       </span>
       {!stacked && (
@@ -222,7 +223,9 @@ function BranchExample({
   if (!example) return <Target text={target} />;
   return (
     <>
-      <Phrase example={example} point />
+      <span className="text-primary">
+        <Phrase example={example} point />
+      </span>
       <span className="block text-sm text-muted-foreground">{example.translation}</span>
     </>
   );
@@ -232,16 +235,18 @@ function BranchExample({
  * The view of a rule: each part that it has. A table and its formulas stand in one frame.
  * `examples` are those of the rule, which a fork shows in its branches. «Конспект» gives `beside`:
  * the examples that it lists beside the view. Then a fork does not show them again, a picture is
- * small, and each part keeps to the width of its column.
+ * small, and each part keeps to the width of its column. With `drawing={false}` no drawing shows.
  */
 export function RuleViewParts({
   view,
   examples,
   beside,
+  drawing = true,
 }: {
   view: RuleView;
   examples: readonly DigestExample[];
   beside?: readonly DigestExample[];
+  drawing?: boolean;
 }) {
   const script = useScript();
   const { kind, table, formulas, fork, picture, scale } = view;
@@ -272,7 +277,7 @@ export function RuleViewParts({
         />
       )}
       {/* The drawing and its description take plain text, so a picture has no word hints. */}
-      {picture && (
+      {drawing && picture && (
         <Picture
           layout={inColumn ? "row" : "stack"}
           marks={picture.map((m) => ({
@@ -317,6 +322,8 @@ const WORDS_CLASSES = {
   fill: "grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-6 print:gap-x-[1.5em]",
   one: "grid-cols-1",
   three: "grid-cols-1 gap-x-8 @md/sheet:grid-cols-2 @2xl/sheet:grid-cols-3",
+  // In one half of an open notebook.
+  half: "grid-cols-1 gap-x-6 @5xl/sheet:grid-cols-2",
 };
 
 /**
@@ -338,7 +345,7 @@ export function Words({
         <div key={i}>
           <dt
             className={cn(
-              "inline font-semibold",
+              "inline font-semibold text-primary",
               !grouped && "after:font-normal after:content-['_—_']",
             )}
           >

@@ -57,7 +57,7 @@ function Fork({
         className={cn("m-0 grid list-none gap-2 p-0", pair ? "grid-cols-2" : FIT_CLASSES[fit].list)}
       >
         {branches.map((branch, i) => (
-          <li key={i} className="rounded-lg border border-border bg-card p-2 wrap-anywhere">
+          <li key={i} className="p-2 wrap-anywhere">
             <span className="block text-sm text-muted-foreground">{branch.label}</span>
             <span className="block font-bold text-primary">{branch.form}</span>
             {branch.example && <span className="mt-1 block">{branch.example}</span>}

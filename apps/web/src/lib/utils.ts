@@ -3,7 +3,7 @@ import { extendTailwindMerge } from "tailwind-merge";
 
 // The names of tokens.css that tailwind-merge cannot guess: it would take "shadow-glass" for a colour.
 const twMerge = extendTailwindMerge({
-  extend: { theme: { radius: ["panel"], shadow: ["glass"], blur: ["glass"] } },
+  extend: { theme: { radius: ["panel"], shadow: ["glass"] } },
 });
 
 /** Joins class names and lets the last Tailwind utility win over an earlier one. */
