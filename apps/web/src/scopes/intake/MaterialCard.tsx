@@ -6,6 +6,7 @@ import {
   type TeamRedoMaterialMutationResult,
   getMaterialsGetDigestQueryKey,
   getMaterialsListMessagesQueryKey,
+  getProfilesGetTextbookQueryKey,
   useMaterialsAnalyzeAnyway,
   useMaterialsDeleteMaterial,
   useMaterialsGetDigest,
@@ -28,6 +29,7 @@ import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
 import { FINAL_STATUSES, POLL_MS } from "@/shared/processing.ts";
 import { useProfile } from "@/shared/profile.ts";
+import { useRuleChecks } from "@/shared/ruleChecks.ts";
 import type { Material } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import {
   MATERIAL_STATUS,
@@ -99,6 +101,16 @@ export function MaterialCard() {
   const digest = digestQuery.data?.status === 200 ? digestQuery.data.data : null;
   // Materials processed before one Digest per Material have none.
   const noDigest = digestQuery.data !== undefined && digestQuery.data.status !== 200;
+  // A fix goes into «Учебник» too, which the menu keeps.
+  const ruleChecks = useRuleChecks(
+    profile.id,
+    (blockId) => ({ materialId, blockId }),
+    () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: getMaterialsGetDigestQueryKey(materialId) }),
+        queryClient.invalidateQueries({ queryKey: getProfilesGetTextbookQueryKey(profile.id) }),
+      ]),
+  );
 
   const retryMaterial = useMaterialsRetryMaterial();
   const retrySource = useRetrySource();
@@ -259,6 +271,7 @@ export function MaterialCard() {
           language={profile.name}
           serbian={profile.language === "sr"}
           actions={lessonLinks}
+          checks={ruleChecks}
         />
       ) : (
         // Until there is a lesson, the top of the page says what happens with the Material.

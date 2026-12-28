@@ -59,6 +59,33 @@ export function textbookHolds(rows: TextbookRows, texts: FixTexts): boolean {
 }
 
 /**
+ * Block id → the newest check whose fix of this rule of «Конспект» can still be taken back: that of
+ * a fix that changed the block, or that was made from it. `checks` are those fixes, the oldest
+ * first; `blocks` are those that the lesson of `materialId` stores.
+ */
+export function openBlockFixes(
+  checks: readonly { id: string; ruleRef: string; afterJson: string | null }[],
+  materialId: string,
+  blocks: StoredDigest["blocks"],
+  rows: TextbookRows,
+): Record<string, string> {
+  const open: Record<string, string> = {};
+  for (const check of checks) {
+    const after = JSON.parse(check.afterJson!) as FixTexts;
+    const own = after.blocks.filter((b) => b.materialId === materialId).map((b) => b.block);
+    const held = own.every(
+      (block) => JSON.stringify(blocks.find((b) => b.id === block.id)) === JSON.stringify(block),
+    );
+    if (!held || !textbookHolds(rows, after)) continue;
+    // The ref of a rule of «Учебник» is an Entry id, with no lesson in it.
+    const [lesson, pressed] = check.ruleRef.split("/");
+    for (const block of own) open[block.id] = check.id;
+    if (lesson === materialId && pressed) open[pressed] = check.id;
+  }
+  return open;
+}
+
+/**
  * Entry id → the newest check whose fix of this Entry can still be taken back: that of a fix that
  * changed the Entry, or that was made from it. `checks` are those fixes, the oldest first.
  */

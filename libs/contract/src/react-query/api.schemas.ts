@@ -761,6 +761,12 @@ export interface DictionaryWordForms {
 }
 
 /**
+ * Block id → the check of «Здесь ошибка» whose fix of this rule «Вернуть, как было» can take back.
+ * Only the read of a lesson has it.
+ */
+export type DigestOpenFixes = {[key: string]: string};
+
+/**
  * One branch of the map: a short name and the block it leads to.
  */
 export interface DigestMapItem {
@@ -816,6 +822,11 @@ export interface Digest {
      * puts a yellow marker behind each one.
      */
   keyPhrases?: string[];
+  /**
+     * Block id → the check of «Здесь ошибка» whose fix of this rule «Вернуть, как было» can take back.
+     * Only the read of a lesson has it.
+     */
+  openFixes?: DigestOpenFixes;
 }
 
 /**
