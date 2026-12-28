@@ -1,7 +1,7 @@
 // «Домашка» of one lesson: it opens the homework, saves what the Learner writes, checks a part and
 // shows the part that the Learner picks. The parts are in HomeworkRead.tsx, HomeworkGaps.tsx and
-// HomeworkWrite.tsx, the end is in HomeworkResult.tsx. The first opening of a lesson makes its
-// homework, so it takes a while.
+// HomeworkWrite.tsx, the end is in HomeworkResult.tsx. Each stands on the two sheets of the
+// notebook. The first opening of a lesson makes its homework, so it takes a while.
 import {
   trainerOpenHomework,
   useTrainerCheckHomeworkPart,
@@ -13,8 +13,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type * as React from "react";
 import { useEffect, useRef, useState } from "react";
 import { Loading } from "@/components/kit/loading.tsx";
+import { Spread } from "@/components/kit/spread.tsx";
+import { UnderlineTabs } from "@/components/kit/underline-tabs.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { Card } from "@/components/ui/card.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
 import type {
@@ -25,7 +26,7 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { FAILED, Failure, NO_LINK, type Problem } from "./Failure.tsx";
 import { HomeworkGaps } from "./HomeworkGaps.tsx";
-import type { Draft, PartProps } from "./homeworkPart.tsx";
+import { type Draft, type PartProps, Sheets } from "./homeworkPart.tsx";
 import { HomeworkRead } from "./HomeworkRead.tsx";
 import { HomeworkResult } from "./HomeworkResult.tsx";
 import { HomeworkWrite } from "./HomeworkWrite.tsx";
@@ -46,34 +47,34 @@ const PART_NAMES: Record<HomeworkPartName, string> = {
 export const homeworkKey = (profileId: string, materialId: string) =>
   ["trainerHomework", profileId, materialId] as const;
 
-/** The card of the homework with «×», which leaves it. */
-function Frame({
-  nav,
-  onLeave,
-  children,
-}: {
-  nav?: React.ReactNode;
-  onLeave: () => void;
-  children: React.ReactNode;
-}) {
+/** The open notebook that «Домашка» stands on. */
+function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <main aria-label="Тренажёр" className="mx-auto flex w-full max-w-3xl min-w-0 flex-col pt-3">
-      <Card className="gap-4 px-5 pt-6 pb-7 shadow-glass md:px-8">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">{nav}</div>
-          <Button
-            type="button"
-            variant="secondary"
-            size="icon"
-            aria-label="Выйти, ответы сохранятся"
-            onClick={onLeave}
-          >
-            ×
-          </Button>
-        </div>
-        {children}
-      </Card>
+    <main aria-label="Тренажёр" className="flex w-full min-w-0 flex-col">
+      <Spread>{children}</Spread>
     </main>
+  );
+}
+
+/** «Домашка» and the lesson it is of. */
+function Title({ lesson }: { lesson: string }) {
+  return (
+    <div>
+      <Text as="h1" variant="sheetTitle">
+        Домашка
+      </Text>
+      <Text variant="lead" className="wrap-break-word">
+        {lesson}
+      </Text>
+    </div>
+  );
+}
+
+function Exit({ onLeave }: { onLeave: () => void }) {
+  return (
+    <Button type="button" variant="faint" size="lg" className="self-start" onClick={onLeave}>
+      Выйти, ответы сохранятся
+    </Button>
   );
 }
 
@@ -81,7 +82,7 @@ function Frame({
 function Making() {
   return (
     <div role="status" className="flex flex-col gap-2">
-      <Text as="h1" variant="heading">
+      <Text as="h2" variant="heading">
         Готовим домашку
       </Text>
       <Text>Пишем текст для чтения, пропуски и тему для письма. Это займёт пару минут.</Text>
@@ -161,6 +162,7 @@ const draftOf = ({ read, gaps, write }: Homework): Draft => ({
 /** A homework that is made: its three parts and its end. */
 function Parts({
   homework,
+  lesson,
   profileId,
   language,
   inLanguage,
@@ -168,6 +170,8 @@ function Parts({
   onLeave,
 }: {
   homework: Homework;
+  /** «Урок 3. В кафе». */
+  lesson: string;
   profileId: string;
   language: Profile["language"];
   inLanguage: string;
@@ -232,7 +236,7 @@ function Parts({
     }
   };
 
-  // With answers that could not be saved, a second «×» leaves without them.
+  // With answers that could not be saved, a second «Выйти» leaves without them.
   const leave = async () => {
     if (saver.failed || (await saver.flush())) onLeave();
   };
@@ -250,21 +254,50 @@ function Parts({
     return rest.find((p) => !homework[p]!.checked) ?? PARTS[i + 1] ?? "result";
   };
 
+  const failure: Problem | undefined = saver.failed
+    ? { reason: saver.failed, action: "Повторить", run: () => void saver.flush() }
+    : problem;
+  const toggle = language === "sr" && <ScriptToggle script={chosenScript} onChange={setScript} />;
+  const head = (
+    <>
+      <Title lesson={lesson} />
+      <UnderlineTabs
+        label="Части домашки"
+        tabs={PARTS.map((name) => ({
+          id: name,
+          name: PART_NAMES[name],
+          done: homework[name]!.checked,
+        }))}
+        value={part}
+        onChange={(name) => show(name as HomeworkPartName)}
+      />
+      {toggle}
+    </>
+  );
+  const foot = (
+    <>
+      {failure && <Failure {...failure} />}
+      <Exit onLeave={() => void leave()} />
+    </>
+  );
+
   const props = (name: HomeworkPartName, checked: boolean): PartProps => ({
     draft,
     language,
     script,
     locked: checking === name,
     onChange: change,
+    head,
+    foot,
     action: checked ? (
-      <Button type="button" size="xl" className="ml-auto" onClick={() => show(after(name))}>
+      <Button type="button" size="xl" className="self-end" onClick={() => show(after(name))}>
         Дальше
       </Button>
     ) : (
       <Button
         type="button"
         size="xl"
-        className="ml-auto"
+        className="self-end"
         disabled={checking !== undefined}
         onClick={() => void checkPart(name)}
       >
@@ -273,32 +306,8 @@ function Parts({
     ),
   });
 
-  const failure: Problem | undefined = saver.failed
-    ? { reason: saver.failed, action: "Повторить", run: () => void saver.flush() }
-    : problem;
-
   return (
-    <Frame
-      onLeave={() => void leave()}
-      nav={
-        <nav aria-label="Части домашки" className="flex flex-wrap gap-2">
-          {PARTS.map((name) => (
-            <Button
-              key={name}
-              type="button"
-              size="sm"
-              variant={part === name ? "default" : "secondary"}
-              aria-current={part === name ? "step" : undefined}
-              onClick={() => show(name)}
-            >
-              {PART_NAMES[name]}
-              {homework[name]!.checked && " ✓"}
-            </Button>
-          ))}
-        </nav>
-      }
-    >
-      {language === "sr" && <ScriptToggle script={chosenScript} onChange={setScript} />}
+    <Frame>
       {part === "read" && (
         <HomeworkRead read={read} inLanguage={inLanguage} {...props("read", read.checked)} />
       )}
@@ -323,12 +332,14 @@ function Parts({
       {part === "result" && (
         <HomeworkResult
           homework={homework}
+          lesson={lesson}
           script={script}
+          head={toggle}
+          foot={failure && <Failure {...failure} />}
           onReview={() => show("read")}
           onLeave={onLeave}
         />
       )}
-      {failure && <Failure {...failure} />}
     </Frame>
   );
 }
@@ -338,6 +349,7 @@ export function HomeworkScreen({
   language,
   languageName,
   materialId,
+  lesson,
   made,
   onLeave,
 }: {
@@ -346,6 +358,8 @@ export function HomeworkScreen({
   /** The name of the language, «Испанский». */
   languageName: string;
   materialId: string;
+  /** «Урок 3. В кафе». */
+  lesson: string;
   /** The homework was made before, so it opens at once. */
   made: boolean;
   onLeave: () => void;
@@ -387,6 +401,7 @@ export function HomeworkScreen({
     return (
       <Parts
         homework={homework}
+        lesson={lesson}
         profileId={profileId}
         language={language}
         // «по-испански», «по-сербски».
@@ -412,14 +427,22 @@ export function HomeworkScreen({
               : { reason: homework.reason!, action: "К началу", run: onLeave }
             : undefined));
   return (
-    <Frame onLeave={onLeave}>
-      {failure ? (
-        <Failure {...failure} />
-      ) : remake.isPending || homework?.status === "making" || !made ? (
-        <Making />
-      ) : (
-        <Loading />
-      )}
+    <Frame>
+      <Sheets
+        left={
+          <>
+            <Title lesson={lesson} />
+            {failure ? (
+              <Failure {...failure} />
+            ) : remake.isPending || homework?.status === "making" || !made ? (
+              <Making />
+            ) : (
+              <Loading />
+            )}
+          </>
+        }
+        right={<Exit onLeave={onLeave} />}
+      />
     </Frame>
   );
 }

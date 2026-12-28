@@ -1,22 +1,29 @@
-// The end of «Домашка»: the result of each part, and what comes back in «Тренажёр».
-import { Banner } from "@/components/kit/banner.tsx";
+// The end of «Домашка»: the result of each part on the left sheet, what comes back in «Тренажёр» on
+// the right one.
+import type * as React from "react";
 import { Button } from "@/components/ui/button.tsx";
-import { Card } from "@/components/ui/card.tsx";
 import { Text } from "@/components/ui/text.tsx";
-import { materialTitle } from "@/shared/labels.ts";
 import type { Homework } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { readScore } from "./homeworkPart.tsx";
+import { readScore, Sheets } from "./homeworkPart.tsx";
 import { wordsLabel } from "./HomeworkWrite.tsx";
-import { noticeClass } from "./task.tsx";
 
 export function HomeworkResult({
   homework,
+  lesson,
   script,
+  head,
+  foot,
   onReview,
   onLeave,
 }: {
   homework: Homework;
+  /** «Урок 3. В кафе». */
+  lesson: string;
   script: (text: string) => string;
+  /** The choice of the script of Serbian. */
+  head: React.ReactNode;
+  /** A failure. */
+  foot: React.ReactNode;
   /** «Посмотреть ответы». */
   onReview: () => void;
   onLeave: () => void;
@@ -24,43 +31,57 @@ export function HomeworkResult({
   const { read, gaps, write, returns = [] } = homework;
   const right = gaps!.gaps.filter((g) => g.right).length;
   const stats = [
-    { value: readScore(read!), label: "чтение" },
-    { value: `${right} из ${gaps!.gaps.length}`, label: "пропуски" },
-    { value: wordsLabel(write!.result?.map((p) => p.text).join("") ?? ""), label: "в письме" },
+    { label: "Прочитать", value: readScore(read!) },
+    { label: "Заполнить", value: `${right} из ${gaps!.gaps.length}` },
+    { label: "Написать", value: wordsLabel(write!.result?.map((p) => p.text).join("") ?? "") },
   ];
   return (
-    <>
-      <Text as="h1" variant="title">
-        Домашка сделана
-      </Text>
-      <Text variant="muted">{materialTitle(homework)}</Text>
-      <div className="grid gap-3 sm:grid-cols-3">
-        {stats.map(({ value, label }) => (
-          <Card key={label} className="items-center gap-1">
-            <Text as="span" variant="heading">
-              {value}
+    <Sheets
+      left={
+        <>
+          <div>
+            <Text as="h1" variant="sheetTitle">
+              Домашка сделана
             </Text>
-            <Text as="span" variant="muted">
-              {label}
+            <Text variant="lead" className="wrap-break-word">
+              {lesson}
             </Text>
-          </Card>
-        ))}
-      </div>
-      <Banner tone="hint" className={noticeClass} title="Вернётся в «Тренажёр»">
-        {returns.length > 0
-          ? `То, что не вышло в пропусках: ${returns.map(script).join(", ")}.`
-          : right === gaps!.gaps.length
-            ? "Ничего, всё вышло с первого раза."
-            : "Ничего не вернётся."}
-      </Banner>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button type="button" variant="link" onClick={onReview}>
-          Посмотреть ответы
-        </Button>
-        <Button type="button" size="xl" onClick={onLeave}>
-          Готово
-        </Button>
-      </div>
-    </>
+          </div>
+          {head}
+          <ul className="m-0 flex list-none flex-col p-0">
+            {stats.map(({ label, value }) => (
+              <li
+                key={label}
+                className="flex min-h-12 items-center justify-between gap-4 border-t border-border"
+              >
+                <Text as="span">{label}</Text>
+                <b>{value}</b>
+              </li>
+            ))}
+          </ul>
+          <Button type="button" size="xl" className="self-start" onClick={onLeave}>
+            Готово
+          </Button>
+          {foot}
+        </>
+      }
+      right={
+        <>
+          <Text as="h2" variant="title">
+            Вернётся в «Тренажёр»
+          </Text>
+          <Text>
+            {returns.length > 0
+              ? `То, что не вышло в пропусках: ${returns.map(script).join(", ")}.`
+              : right === gaps!.gaps.length
+                ? "Ничего, всё вышло с первого раза."
+                : "Ничего не вернётся."}
+          </Text>
+          <Button type="button" variant="link" size="lg" className="self-start" onClick={onReview}>
+            Посмотреть ответы
+          </Button>
+        </>
+      }
+    />
   );
 }

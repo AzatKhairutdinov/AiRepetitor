@@ -4,6 +4,7 @@
 // about rules are in RuleTasks.tsx. Voice.tsx records for the two tasks that the Learner can say.
 import { useState } from "react";
 import { Banner } from "@/components/kit/banner.tsx";
+import { SpreadRow } from "@/components/kit/spread.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
@@ -23,10 +24,13 @@ import { Speak } from "./SpeakTask.tsx";
 import {
   Actions,
   type Answer,
+  type KindProps,
+  Marked,
   noticeClass,
   Notes,
   Option,
-  Stage,
+  Question,
+  type Sheets,
   type TaskProps,
   whenBack,
 } from "./task.tsx";
@@ -49,43 +53,33 @@ const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
   speak: "Переведите вслух",
 };
 
-function Choice({ task, sent, verdict, script, onAnswer }: TaskProps<ChoiceTask>) {
+function Choice({ task, sent, verdict, script, onAnswer, sheets }: KindProps<ChoiceTask>) {
   const right = verdict?.rightAnswers[0]?.translation;
-  return (
-    <Stage>
-      <Text variant="question" className="text-center wrap-break-word">
-        {script(task.word)}
-      </Text>
-      {/* Two answers in a row, in the middle. */}
-      <div className="flex flex-col gap-3">
-        {[0, 2].map((from) => (
-          <div key={from} className="flex flex-wrap justify-center gap-3">
-            {task.options.slice(from, from + 2).map((option) => (
-              <Option
-                key={option}
-                label={option}
-                chosen={option === sent?.choice}
-                right={option === right}
-                locked={sent !== undefined}
-                verdict={verdict}
-                onPick={() => onAnswer({ choice: option })}
-              />
-            ))}
-          </div>
-        ))}
-      </div>
-    </Stage>
+  return sheets(
+    <Question foreign>{script(task.word)}</Question>,
+    <div className="flex flex-col gap-1">
+      {task.options.map((option) => (
+        <Option
+          key={option}
+          label={option}
+          chosen={option === sent?.choice}
+          right={option === right}
+          locked={sent !== undefined}
+          verdict={verdict}
+          onPick={() => onAnswer({ choice: option })}
+        />
+      ))}
+    </div>,
   );
 }
 
-function Picture({ task, sent, verdict, script, onAnswer, onBroken }: TaskProps<PictureTask>) {
-  return (
-    <Stage>
-      <Text variant="question" className="text-center wrap-break-word">
-        {script(task.word)}
-      </Text>
+function Picture(props: KindProps<PictureTask>) {
+  const { task, sent, verdict, script, onAnswer, onBroken, sheets } = props;
+  return sheets(
+    <Question foreign>{script(task.word)}</Question>,
+    <>
       {/* Two pictures in a row. */}
-      <div className="mx-auto grid w-full max-w-sm grid-cols-2 gap-3">
+      <div className="grid w-full max-w-sm grid-cols-2 gap-3">
         {task.pictures.map(({ id, url }, i) => (
           <Option
             key={id}
@@ -109,33 +103,31 @@ function Picture({ task, sent, verdict, script, onAnswer, onBroken }: TaskProps<
           />
         ))}
       </div>
-    </Stage>
+    </>,
   );
 }
 
-function TrueFalse({ task, sent, verdict, script, onAnswer }: TaskProps<TrueFalseTask>) {
-  return (
-    <Stage>
-      <Text variant="question" className="text-center wrap-break-word">
-        {script(task.word)} = {task.translation}
-      </Text>
-      <div className="flex flex-wrap justify-center gap-3">
-        {[true, false].map((isTrue) => (
-          <Option
-            key={String(isTrue)}
-            label={isTrue ? "Верно" : "Неверно"}
-            chosen={sent?.isTrue === isTrue}
-            locked={sent !== undefined}
-            verdict={verdict}
-            onPick={() => onAnswer({ isTrue })}
-          />
-        ))}
-      </div>
-    </Stage>
+function TrueFalse({ task, sent, verdict, script, onAnswer, sheets }: KindProps<TrueFalseTask>) {
+  return sheets(
+    <Question>
+      {script(task.word)} = {task.translation}
+    </Question>,
+    <div className="flex flex-col gap-1">
+      {[true, false].map((isTrue) => (
+        <Option
+          key={String(isTrue)}
+          label={isTrue ? "Верно" : "Неверно"}
+          chosen={sent?.isTrue === isTrue}
+          locked={sent !== undefined}
+          verdict={verdict}
+          onPick={() => onAnswer({ isTrue })}
+        />
+      ))}
+    </div>,
   );
 }
 
-function Pairs({ task, sent, verdict, script, onAnswer }: TaskProps<PairsTask>) {
+function Pairs({ task, sent, verdict, script, onAnswer, sheets }: KindProps<PairsTask>) {
   const [{ pairs, picked }, setPairing] = useState<Pairing>({ pairs: {} });
 
   const tap = (side: Side, index: number) => {
@@ -156,58 +148,88 @@ function Pairs({ task, sent, verdict, script, onAnswer }: TaskProps<PairsTask>) 
         : task.words.findIndex((_, i) => pairs[i] === index);
     const paired = word !== undefined && word >= 0;
     const chosen = paired || (picked?.side === side && picked.index === index);
-    const right = paired && sent?.pairs?.[word] === verdict?.rightAnswers[word]?.translation;
+    // A shown answer checks no pair.
+    const right =
+      paired && sent?.pairs && verdict
+        ? sent.pairs[word] === verdict.rightAnswers[word]?.translation
+        : undefined;
     return (
       <Button
         type="button"
         size="choice"
-        // A shown answer checks no pair.
-        variant={
-          !chosen ? "secondary" : sent?.pairs && verdict && !right ? "destructive" : "default"
-        }
+        variant={right ? "marker" : right === false || !chosen ? "secondary" : "default"}
         aria-pressed={chosen}
         aria-disabled={sent !== undefined}
         onClick={() => tap(side, index)}
       >
-        <span className="min-w-0">{text}</span>
+        <span className="min-w-0">
+          {right === false ? <Marked right={false}>{text}</Marked> : text}
+        </span>
         {/* The same number on a word and on a translation shows the pair. */}
         {paired && <Badge variant="secondary">{word + 1}</Badge>}
       </Button>
     );
   };
 
-  return (
-    <Stage>
-      <div className="flex flex-col gap-3">
-        {task.words.map((word, i) => (
-          <div key={word} className="flex justify-center gap-3">
-            {option("word", i, script(word))}
-            {option("translation", i, task.translations[i]!)}
-          </div>
-        ))}
-      </div>
-    </Stage>
+  return sheets(
+    null,
+    <div className="flex flex-col gap-3">
+      {task.words.map((word, i) => (
+        <div key={word} className="flex gap-3">
+          {option("word", i, script(word))}
+          {option("translation", i, task.translations[i]!)}
+        </div>
+      ))}
+    </div>,
   );
 }
 
 export function TaskView({
   mark,
   speaking,
-  ...props
+  head,
+  foot,
+  ...given
 }: TaskProps & {
   /** «Уже знаю» of a task about one word, or its mark «Знаю». */
   mark?: React.ReactNode;
   speaking: Speaking;
+  /** What stands over the question, on the left sheet. */
+  head?: React.ReactNode;
+  /** What stands under the answers, on the right sheet. */
+  foot?: React.ReactNode;
 }) {
-  const { task } = props;
+  const { task } = given;
+  const sheets: Sheets = (question, answers) => (
+    <SpreadRow
+      left={
+        <div className="flex flex-col gap-6">
+          {head}
+          {question}
+        </div>
+      }
+      right={
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-4">
+            <Text as="h1" variant="title">
+              {INSTRUCTIONS[task.kind]}
+            </Text>
+            {mark}
+          </div>
+          {answers}
+          {/* The other tasks put these rows beside their «Проверить». */}
+          {["choice", "trueFalse", "pairs", "picture", "gap", "sort", "error"].includes(
+            task.kind,
+          ) &&
+            !given.sent && <Actions hint={given.hint} help={given.help} />}
+          {foot}
+        </div>
+      }
+    />
+  );
+  const props = { ...given, sheets };
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-x-4">
-        <Text as="h1" variant="muted" className="font-normal">
-          {INSTRUCTIONS[task.kind]}
-        </Text>
-        {mark}
-      </div>
       {task.kind === "choice" && <Choice {...props} task={task} />}
       {task.kind === "trueFalse" && <TrueFalse {...props} task={task} />}
       {task.kind === "pairs" && <Pairs {...props} task={task} />}
@@ -222,9 +244,6 @@ export function TaskView({
       {task.kind === "change" && <Change {...props} task={task} />}
       {task.kind === "reply" && <Reply {...props} task={task} speaking={speaking} />}
       {task.kind === "speak" && <Speak {...props} task={task} speaking={speaking} />}
-      {/* The other tasks put these rows beside their «Проверить». */}
-      {["choice", "trueFalse", "pairs", "picture", "gap", "sort", "error"].includes(task.kind) &&
-        !props.sent && <Actions hint={props.hint} help={props.help} />}
     </>
   );
 }

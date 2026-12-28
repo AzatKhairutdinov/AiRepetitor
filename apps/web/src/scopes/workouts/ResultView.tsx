@@ -2,9 +2,9 @@
 import { useTrainerGetResult } from "@airepetitor/contract/react-query";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
+import { Spread, SpreadRow } from "@/components/kit/spread.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { Card } from "@/components/ui/card.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { counted } from "@/shared/labels.ts";
 import type { WorkoutResult } from "../../../../../libs/contract/src/client/api.schemas.ts";
@@ -30,7 +30,7 @@ export const resultText = ({ tasks, minutes, rightFirst }: WorkoutResult) =>
  */
 function Returns({ words, reread }: { words: WorkoutResult["returns"]; reread: string[] }) {
   return (
-    <Card className="min-w-0 gap-3 p-6 shadow-glass md:p-11 lg:col-span-6">
+    <section className="flex min-w-0 flex-col gap-3">
       <Text as="h2" variant="heading">
         Что вернётся
       </Text>
@@ -40,11 +40,11 @@ function Returns({ words, reread }: { words: WorkoutResult["returns"]; reread: s
             key={`${word}:${translation}`}
             className="flex items-center gap-3 border-t border-border py-3"
           >
-            <div className="flex min-w-0 flex-1 flex-col md:flex-row md:items-center md:gap-3">
-              <b className="min-w-0 wrap-break-word md:flex-1">{word}</b>
-              <span className="min-w-0 wrap-break-word md:flex-1">{translation}</span>
+            <div className="flex min-w-0 flex-1 flex-col xl:flex-row xl:items-center xl:gap-3">
+              <b className="min-w-0 wrap-break-word xl:flex-1">{word}</b>
+              <span className="min-w-0 wrap-break-word xl:flex-1">{translation}</span>
             </div>
-            <span className="flex shrink-0 justify-end md:w-28">
+            <span className="flex shrink-0 justify-end xl:w-28">
               <Badge variant={days <= 1 ? "warn" : "secondary"}>{whenBack(days)}</Badge>
             </span>
           </li>
@@ -57,7 +57,7 @@ function Returns({ words, reread }: { words: WorkoutResult["returns"]; reread: s
           ))}
         </Banner>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -73,39 +73,45 @@ export function ResultView({
 }) {
   const tomorrow = result.returns.filter((w) => !w.rule && w.days <= 1).length;
   return (
-    <div className="grid gap-6 lg:grid-cols-11">
-      <Card className="min-w-0 p-6 shadow-glass md:p-11 lg:col-span-5">
-        <Text as="h1" variant="hero">
-          Готово
-        </Text>
-        <Text variant="lead">{resultText(result)}</Text>
-        {result.written > 0 && (
-          <Text variant="lead" className="text-foreground">
-            <b>{counted(result.written, "слово", "слова", "слов")}</b> вы теперь пишете сами.
-          </Text>
-        )}
-        {tomorrow > 0 && (
-          <Text variant="lead" className="text-foreground">
-            <b>{counted(tomorrow, "слово", "слова", "слов")}</b>{" "}
-            {tomorrow % 10 === 1 && tomorrow % 100 !== 11 ? "вернётся" : "вернутся"} завтра.
-          </Text>
-        )}
-        <div className="flex flex-wrap gap-3 pt-6">
-          <Button type="button" size="xl" onClick={onAgain}>
-            Ещё 10 минут
-          </Button>
-          <Button type="button" variant="tint" size="xl" onClick={onLeave}>
-            Закончить
-          </Button>
-        </div>
-      </Card>
-      {result.returns.length > 0 && (
-        <Returns
-          words={result.returns.map((w) => ({ ...w, word: script(w.word) }))}
-          reread={result.reread}
-        />
-      )}
-    </div>
+    <Spread>
+      <SpreadRow
+        left={
+          <div className="flex flex-col gap-4">
+            <Text as="h1" variant="sheetTitle">
+              Готово
+            </Text>
+            <Text variant="lead">{resultText(result)}</Text>
+            {result.written > 0 && (
+              <Text variant="lead" className="text-foreground">
+                <b>{counted(result.written, "слово", "слова", "слов")}</b> вы теперь пишете сами.
+              </Text>
+            )}
+            {tomorrow > 0 && (
+              <Text variant="lead" className="text-foreground">
+                <b>{counted(tomorrow, "слово", "слова", "слов")}</b>{" "}
+                {tomorrow % 10 === 1 && tomorrow % 100 !== 11 ? "вернётся" : "вернутся"} завтра.
+              </Text>
+            )}
+            <div className="flex flex-wrap gap-3 pt-6">
+              <Button type="button" size="xl" onClick={onAgain}>
+                Ещё 10 минут
+              </Button>
+              <Button type="button" variant="tint" size="xl" onClick={onLeave}>
+                Закончить
+              </Button>
+            </div>
+          </div>
+        }
+        right={
+          result.returns.length > 0 && (
+            <Returns
+              words={result.returns.map((w) => ({ ...w, word: script(w.word) }))}
+              reread={result.reread}
+            />
+          )
+        }
+      />
+    </Spread>
   );
 }
 

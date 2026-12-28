@@ -1,11 +1,8 @@
-// The start screen of «Тренажёр»: the question, the two times with how much each holds, «Домашка»,
-// three notes and how well the words stuck.
+// The start screen of «Тренажёр»: two sheets of the notebook. On the left are the two times with how
+// much each holds and how well the words stuck, on the right «Домашка по уроку».
 import { EmptyState } from "@/components/kit/empty-state.tsx";
-import { Glass } from "@/components/kit/glass.tsx";
-import { PageHeader } from "@/components/kit/page-header.tsx";
+import { Spread, SpreadRow } from "@/components/kit/spread.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { Card } from "@/components/ui/card.tsx";
-import { ShareBar } from "@/components/ui/share-bar.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { counted } from "@/shared/labels.ts";
 import type {
@@ -15,36 +12,19 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Failure, type Problem } from "./Failure.tsx";
 
-/** The times a session can start with; one of 60 minutes is only finished. */
-const CARDS: Partial<Record<WorkoutMinutes, { title: string; about: string }>> = {
-  10: { title: "Коротко, но до конца", about: "Слова и несколько правил." },
-  30: { title: "Обычное занятие", about: "Новые слова, старые слова и правила." },
-};
-
-const NOTES = [
-  {
-    title: "Каждое слово идёт дальше",
-    text: "Слово, которое вы уже пишете сами, не возвращается к выбору перевода, пока вы его не забудете.",
-  },
-  {
-    title: "Слов мало, это не страшно",
-    text: "Приложение повторит их в разных заданиях, чтобы занятие заняло всё время, которое вы выбрали.",
-  },
-  {
-    title: "Можно остановиться",
-    text: "Закончили раньше, результат сохранится. В следующий раз начнём с того, что не успели.",
-  },
-];
+/** What a time holds: «около 15 слов, 1–2 правила». */
+function planLabel({ words, minRules, maxRules }: TrainerStart["plans"][number]) {
+  // «Около» takes the genitive: «около 21 слова», «около 22 слов».
+  const about = `около ${counted(words, "слова", "слов", "слов")}`;
+  if (!maxRules) return about;
+  const rules = counted(maxRules, "правило", "правила", "правил");
+  return `${about}, ${minRules === maxRules ? rules : `${minRules}–${rules}`}`;
+}
 
 const LEVEL_NAMES: Record<keyof WordLevels, string> = {
   recognise: "узнаёте",
-  build: "собираете по частям",
+  build: "собираете из букв",
   write: "пишете сами",
-};
-const levelClasses: Record<keyof WordLevels, string> = {
-  recognise: "bg-primary/30",
-  build: "bg-primary/60",
-  write: "bg-primary",
 };
 /** The levels from the first to the last. */
 const LEVELS = ["recognise", "build", "write"] as const;
@@ -54,24 +34,22 @@ function Levels({ levels }: { levels: WordLevels }) {
   const total = LEVELS.reduce((sum, level) => sum + levels[level], 0);
   const words = counted(total, "слово", "слова", "слов");
   return (
-    <Glass className="flex min-w-0 flex-col gap-4 px-6 py-6 md:px-8">
-      {/* «Ваше 21 слово», but «ваши 2 слова» and «ваши 45 слов». */}
-      <Text as="h2" variant="heading">
-        {words.endsWith("слово") ? "Как закрепилось ваше" : "Как закрепились ваши"} {words}
+    <section className="flex flex-col gap-2">
+      {/* «Закрепилось 21 слово», but «закрепились 2 слова» and «закрепились 45 слов». */}
+      <Text as="h2" variant="title">
+        {words.endsWith("слово") ? "Как закрепилось" : "Как закрепились"} {words}
       </Text>
-      <ShareBar
-        parts={LEVELS.map((level) => ({
-          key: level,
-          share: levels[level],
-          className: levelClasses[level],
-          label: (
-            <Text as="span">
-              <b>{levels[level]}</b> {LEVEL_NAMES[level]}
+      <ul className="m-0 flex list-none flex-col p-0">
+        {LEVELS.map((level) => (
+          <li key={level} className="flex min-h-12 items-center gap-4">
+            <Text as="span" variant="subheading" className="w-9 shrink-0 text-primary">
+              {levels[level]}
             </Text>
-          ),
-        }))}
-      />
-    </Glass>
+            <Text as="span">{LEVEL_NAMES[level]}</Text>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -85,7 +63,7 @@ export function StartView({
   onPick,
   onUpload,
 }: TrainerStart & {
-  /** The «Домашка» card. It stands also when the sessions have nothing to ask. */
+  /** «Домашка по уроку». It stands also when the sessions have nothing to ask. */
   homework: React.ReactNode;
   /** Why the chosen session did not start. */
   problem?: Problem;
@@ -93,79 +71,56 @@ export function StartView({
   onUpload: () => void;
 }) {
   return (
-    <main aria-label="Тренажёр" className="flex w-full min-w-0 flex-col gap-6 pt-5">
-      <PageHeader
-        size="large"
-        title="Что делаем сегодня?"
-        description="Короткая тренировка или домашка по уроку."
-      />
-      {problem && <Failure {...problem} />}
-      {ready ? (
-        <ul className="m-0 grid list-none gap-6 p-0 lg:grid-cols-3">
-          {plans.map(({ minutes, words, minRules, maxRules }) => (
-            <li key={minutes} className="grid min-w-0">
-              <Button
-                type="button"
-                variant="outline"
-                size="card"
-                className="shadow-glass"
-                onClick={() => onPick(minutes)}
-              >
-                <Text as="span" variant="display" className="text-primary">
-                  {minutes}{" "}
-                  <Text as="span" variant="title" className="text-primary">
-                    минут
-                  </Text>
-                </Text>
-                <Text as="span" variant="heading">
-                  {CARDS[minutes]?.title}
-                </Text>
-                {/* Room for two lines, so the numbers of the two times stay level. */}
-                <Text as="span" className="text-muted-foreground lg:min-h-12">
-                  {CARDS[minutes]?.about}
-                </Text>
-                <span className="flex w-full flex-col">
-                  <Text as="span" className="border-t border-border py-2">
-                    Разных слов — <b>около {words}</b>
-                  </Text>
-                  <Text as="span" className="border-t border-border py-2">
-                    Правил — <b>{`${minRules}–${maxRules}`}</b>
-                  </Text>
-                </span>
-              </Button>
-            </li>
-          ))}
-          <li className="grid min-w-0">{homework}</li>
-        </ul>
-      ) : (
-        <>
-          {allKnown ? (
-            <EmptyState title="Все слова отмечены «Знаю». Чтобы тренировать слово, верните его в «Словаре»." />
-          ) : (
-            <EmptyState
-              title="Загрузите урок, и здесь появятся задания."
-              action={
-                <Button type="button" onClick={onUpload}>
-                  Загрузить материал
-                </Button>
-              }
-            />
-          )}
-          {homework}
-        </>
-      )}
-      <div className="grid gap-6 lg:grid-cols-3">
-        {NOTES.map((note) => (
-          <Card key={note.title} className="min-w-0 gap-2 px-7 py-6 shadow-glass">
-            <Text as="h2" variant="heading">
-              {note.title}
-            </Text>
-            <Text>{note.text}</Text>
-          </Card>
-        ))}
-      </div>
-      {/* A Learner with rules and no words has no levels to show. */}
-      {ready && LEVELS.some((level) => levels[level] > 0) && <Levels levels={levels} />}
+    <main aria-label="Тренажёр" className="flex w-full min-w-0 flex-col">
+      <Spread>
+        <SpreadRow
+          left={
+            <div className="flex flex-col gap-6">
+              <Text as="h1" variant="sheetTitle">
+                Тренажёр
+              </Text>
+              {problem && <Failure {...problem} />}
+              {ready ? (
+                <ul className="m-0 flex list-none flex-col p-0">
+                  {plans.map((plan) => (
+                    <li
+                      key={plan.minutes}
+                      className="flex items-center justify-between gap-4 border-t border-border py-4"
+                    >
+                      <div className="min-w-0">
+                        <Text variant="question">{`${plan.minutes} минут`}</Text>
+                        <Text className="text-muted-foreground">{planLabel(plan)}</Text>
+                      </div>
+                      <Button
+                        type="button"
+                        size="lg"
+                        aria-label={`Начать: ${plan.minutes} минут`}
+                        onClick={() => onPick(plan.minutes)}
+                      >
+                        Начать
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : allKnown ? (
+                <EmptyState title="Все слова отмечены «Знаю». Чтобы тренировать слово, верните его в «Словаре»." />
+              ) : (
+                <EmptyState
+                  title="Загрузите урок, и здесь появятся задания."
+                  action={
+                    <Button type="button" onClick={onUpload}>
+                      Загрузить материал
+                    </Button>
+                  }
+                />
+              )}
+              {/* A Learner with rules and no words has no levels to show. */}
+              {ready && LEVELS.some((level) => levels[level] > 0) && <Levels levels={levels} />}
+            </div>
+          }
+          right={homework}
+        />
+      </Spread>
     </main>
   );
 }

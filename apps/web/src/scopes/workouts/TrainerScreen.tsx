@@ -16,14 +16,23 @@ import type {
   Workout,
   WorkoutMinutes,
   WorkoutTask,
+  MaterialSummary,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { FAILED, Failure, NO_LINK, type Problem } from "./Failure.tsx";
-import { HomeworkCard } from "./HomeworkCard.tsx";
+import { HomeworkCard, lessonName } from "./HomeworkCard.tsx";
 import { HomeworkScreen } from "./HomeworkScreen.tsx";
 import { SEND_AGAIN, SessionScreen } from "./SessionScreen.tsx";
 import { StartView } from "./StartView.tsx";
 
-function Trainer({ profile, openUpload }: { profile: Profile; openUpload: () => void }) {
+function Trainer({
+  profile,
+  materials,
+  openUpload,
+}: {
+  profile: Profile;
+  materials: readonly MaterialSummary[];
+  openUpload: () => void;
+}) {
   const supported = hasTrainer(profile.language);
   const {
     data: res,
@@ -37,7 +46,7 @@ function Trainer({ profile, openUpload }: { profile: Profile; openUpload: () => 
   const [problem, setProblem] = useState<Problem>();
   const [starting, setStarting] = useState(false);
   // The lesson whose «Домашка» is open.
-  const [homework, setHomework] = useState<{ materialId: string; made: boolean }>();
+  const [homework, setHomework] = useState<{ materialId: string; lesson: string; made: boolean }>();
 
   const leave = () => {
     setSession(undefined);
@@ -134,7 +143,14 @@ function Trainer({ profile, openUpload }: { profile: Profile; openUpload: () => 
       homework={
         <HomeworkCard
           profileId={profile.id}
-          onOpen={({ materialId, state }) => setHomework({ materialId, made: state !== "new" })}
+          materials={materials}
+          onOpen={(lesson) =>
+            setHomework({
+              materialId: lesson.materialId,
+              lesson: lessonName(materials, lesson),
+              made: lesson.state !== "new",
+            })
+          }
         />
       }
       onPick={(minutes) => void begin(minutes)}
@@ -144,7 +160,9 @@ function Trainer({ profile, openUpload }: { profile: Profile; openUpload: () => 
 }
 
 export function TrainerScreen() {
-  const { profile, openUpload } = useProfile();
+  const { profile, materials, openUpload } = useProfile();
   // Each language has its own session.
-  return <Trainer key={profile.id} profile={profile} openUpload={openUpload} />;
+  return (
+    <Trainer key={profile.id} profile={profile} materials={materials} openUpload={openUpload} />
+  );
 }

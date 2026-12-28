@@ -255,7 +255,7 @@ function api({
 }
 
 const button = (name: RegExp | string) => page.getByRole("button", { name });
-const start = () => button(/^10 минут/).click();
+const start = () => button("Начать: 10 минут").click();
 /**
  * A session with the first of these tasks on the screen. A test opens the task it is about and does
  * not walk to it: a long walk runs out of the time of its test on a busy computer.
@@ -287,7 +287,7 @@ async function timed(minutes: number, tasks: object[]) {
   const sent = api({ minutes, tasks });
   open();
   // A session of 60 minutes is only one that was open before, so no card starts it.
-  await button(new RegExp(`^${minutes === 30 ? 30 : 10} минут`)).click();
+  await button(`Начать: ${minutes === 30 ? 30 : 10} минут`).click();
   await expect.element(page.getByText("Выберите перевод")).toBeVisible();
   return sent;
 }
@@ -452,7 +452,7 @@ describe("a session", () => {
     open();
     await start();
     await button("Закончить").click();
-    await expect.element(page.getByText("Что делаем сегодня?")).toBeVisible();
+    await expect.element(page.getByRole("heading", { name: "Тренажёр" })).toBeVisible();
   });
 
   it("shows Serbian words in Cyrillic by the switch", async () => {
@@ -629,7 +629,7 @@ describe("a phone 360 px wide", () => {
       returns: [{ word, translation: "разрешение на пребывание", days: 14 }],
     });
     open();
-    await expect.element(button(/^30 минут/)).toBeVisible();
+    await expect.element(button("Начать: 30 минут")).toBeVisible();
     phoneFits();
 
     await start();
@@ -787,7 +787,7 @@ describe("«Выберите картинку»", () => {
     await session({ tasks: [BROKEN, { ...CHOICE, number: 2 }] });
     await expect.element(page.getByText("Выберите перевод")).toBeVisible();
     await button("Закончить").click();
-    await expect.element(button(/^10 минут/)).toBeVisible();
+    await expect.element(button("Начать: 10 минут")).toBeVisible();
   });
 });
 
@@ -1136,7 +1136,7 @@ describe("«Домашка»", () => {
     await expect.element(page.getByRole("heading", { name: "Ответ Anna" })).toBeVisible();
     await page.getByRole("textbox", { name: "Пропуск 1: have / has" }).fill("have");
     await button("Выйти, ответы сохранятся").click();
-    await expect.element(page.getByText("Что делаем сегодня?")).toBeVisible();
+    await expect.element(page.getByRole("heading", { name: "Тренажёр" })).toBeVisible();
     expect(sent.filter((s) => s.call === "answers").at(-1)!.body).toEqual({ gaps: ["have", ""] });
   });
 
@@ -1211,58 +1211,22 @@ describe("the break of a session", () => {
   });
 });
 
-describe("the layout of the start screen", () => {
-  /** Where the elements of the bar of the words start, from the left. */
-  const lefts = (selector: string) =>
-    [...document.querySelectorAll(`[data-slot="share-bar"] ${selector}`)].map((element) =>
-      Math.round(element.getBoundingClientRect().left),
-    );
-
-  it("has the numbers of the two cards at the same height", async () => {
-    open();
-    await expect.element(button(/^30 минут/)).toBeVisible();
-    const tops = page
-      .getByText(/^Разных слов/)
-      .elements()
-      .map((element) => element.getBoundingClientRect().top);
-    expect(tops).toHaveLength(2);
-    expect(new Set(tops).size).toBe(1);
-  });
+describe("the two sheets of the start screen", () => {
+  const box = (name: string) =>
+    page.getByRole("heading", { name }).element().getBoundingClientRect();
 
   it.each([
-    ["on a computer", 1280],
-    ["on a phone", 360],
-  ])("has no card over another %s, with three lessons in «Домашка»", async (_, width) => {
+    ["side by side on a computer", 1280, true],
+    ["one under another in a window narrower than 900 px", 880, false],
+    ["one under another on a phone", 360, false],
+  ])("are %s", async (_, width, beside) => {
     await page.viewport(width, 800);
     open();
     await expect.element(button("Посмотреть: Поездка")).toBeVisible();
-    const boxes = [
-      ...[/^10 минут/, /^30 минут/].map((name) => button(name).element()),
-      ...document.querySelectorAll('main [data-slot="card"]'),
-    ].map((element) => element.getBoundingClientRect());
-    // The two times, «Домашка» and the three notes.
-    expect(boxes).toHaveLength(6);
-    const overlap = (a: DOMRect, b: DOMRect) =>
-      a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-    expect(boxes.filter((a, i) => boxes.slice(i + 1).some((b) => overlap(a, b)))).toEqual([]);
-  });
-
-  it("puts each number of the words under the start of its part of the bar", async () => {
-    open();
-    await expect.element(button(/^30 минут/)).toBeVisible();
-    await expect.poll(() => lefts("li")).toEqual(lefts("[aria-hidden] > div"));
-    expect(new Set(lefts("li")).size).toBe(3);
-  });
-
-  it.each([
-    ["on a phone", 360, TRAINER_START.levels],
-    ["when a part is too narrow for its words", 1280, { recognise: 40, build: 3, write: 2 }],
-  ])("puts the numbers one under another %s", async (_, width, levels) => {
-    await page.viewport(width, 800);
-    open({ levels });
-    await expect.element(button(/^30 минут/)).toBeVisible();
-    await expect.poll(() => new Set(lefts("li")).size).toBe(1);
-    expect(lefts("li")).toHaveLength(3);
+    const [left, right] = [box("Тренажёр"), box("Домашка по уроку")];
+    expect(right.left > left.right).toBe(beside);
+    expect(right.top > left.bottom).toBe(!beside);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
   });
 });
 
@@ -1280,14 +1244,14 @@ describe("pictures", () => {
 
   it("of the start screen", async () => {
     open();
-    await expect.element(button(/^30 минут/)).toBeVisible();
+    await expect.element(button("Начать: 30 минут")).toBeVisible();
     await matchScreen("trainer");
   });
 
   it("of the start screen on a phone", async () => {
     await page.viewport(360, 800);
     open();
-    await expect.element(button(/^30 минут/)).toBeVisible();
+    await expect.element(button("Начать: 30 минут")).toBeVisible();
     await matchScreen("trainer-phone", undefined, 360);
   });
 
