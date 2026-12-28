@@ -3,6 +3,7 @@
 // a hint.
 import type * as React from "react";
 import { useState } from "react";
+import { CircledButton } from "@/components/kit/circled.tsx";
 import { Struck } from "@/components/kit/drawn.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
@@ -174,14 +175,14 @@ export function Option({
   } as const;
   if (picture)
     return (
-      <Button
+      <CircledButton
         {...props}
-        size="picture"
-        variant={right ? "marker" : chosen && !wrong ? "default" : "secondary"}
+        picture
+        mark={right ? "right" : wrong ? "wrong" : "none"}
         aria-label={label}
       >
-        {wrong ? <Struck className="block w-full">{picture}</Struck> : picture}
-      </Button>
+        {picture}
+      </CircledButton>
     );
   return (
     // The marker lies behind the right answer: the `row` look takes it from `aria-current`. The text
