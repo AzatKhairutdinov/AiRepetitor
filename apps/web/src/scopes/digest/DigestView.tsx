@@ -73,7 +73,7 @@ export function LessonHead({
       left={
         <>
           {heading}
-          <Text variant="lead" className="mt-2 wrap-break-word print:text-[11pt]">
+          <Text variant="lead" className="mt-2 wrap-break-word print:text-sm">
             {title}
           </Text>
         </>

@@ -80,7 +80,7 @@ function LessonHeading({ material }: { material: Material }) {
   }));
   return (
     <Text as="h1" variant="title">
-      <Picker size="title" items={items} className="print:text-[15pt]">
+      <Picker size="title" items={items} className="print:text-xl print:leading-normal">
         {/* A lesson just uploaded is not in the list until it is read again. */}
         {number === undefined ? "Урок" : `Урок ${number}`}
       </Picker>

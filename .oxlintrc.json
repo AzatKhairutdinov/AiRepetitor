@@ -10,7 +10,6 @@
           "error",
           {
             "allowArbitrary": {
-              "scopes/digest/DigestView.tsx": ["print:mb-[0.4em]", "print:text-[15pt]"],
               "scopes/extraction/SourceTextView.tsx": [
                 "bg-[color:Mark]",
                 "max-w-[48rem]",
