@@ -718,10 +718,10 @@ describe("a phone 360 px wide, with long words to build and write", () => {
  */
 const DRAWING = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">' +
-    '<rect width="512" height="512" fill="#fff"/>' +
-    '<rect x="128" y="128" width="256" height="256" fill="none" stroke="#1f2f6b" stroke-width="16"/>' +
-    '<rect x="264" y="136" width="112" height="240" fill="#cfe0f4"/>' +
-    '<rect x="118" y="128" width="2" height="256" fill="#cfe0f4"/>' +
+    '<rect width="512" height="512" fill="white"/>' +
+    '<rect x="128" y="128" width="256" height="256" fill="none" stroke="navy" stroke-width="16"/>' +
+    '<rect x="264" y="136" width="112" height="240" fill="lightblue"/>' +
+    '<rect x="118" y="128" width="2" height="256" fill="lightblue"/>' +
     "</svg>",
 )}`;
 const PICTURE = {
