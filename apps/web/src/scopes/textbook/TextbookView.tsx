@@ -221,7 +221,9 @@ function Contrast({
               data-slot="contrast-form"
               className="row-span-3 grid grid-rows-subgrid wrap-anywhere print:break-inside-avoid"
             >
-              <p className="m-0 text-3xl leading-12 font-extrabold text-primary">
+              {/* `self-start`: a form of one line keeps its place beside a form of two lines. Stretched
+                  to the shared row, it would centre its text and move down. */}
+              <p className="m-0 box-border min-h-12 content-center self-start py-1 text-3xl leading-8 font-extrabold text-primary print:min-h-0 print:py-0 print:leading-12">
                 <Target text={branch.form} />
               </p>
               <p className="m-0">
@@ -295,10 +297,11 @@ function Entry({
   ]);
   const listed = examples.filter((e) => !shown.has(e.target));
 
+  // One line is 48 px high and two are 72 px, so what follows stays on the squares of the sheet.
   const title = (
     <Text
       as="h4"
-      className="m-0 text-lg leading-12 font-bold wrap-anywhere text-sheet-heading print:break-after-avoid print:text-sm print:leading-normal"
+      className="m-0 py-3 text-lg leading-6 font-bold wrap-anywhere text-sheet-heading print:break-after-avoid print:py-0 print:text-sm print:leading-normal"
     >
       {entry.title}
     </Text>

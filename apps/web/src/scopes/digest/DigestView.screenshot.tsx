@@ -647,6 +647,16 @@ it("puts whole groups of words on both sheets, and in one column on a phone", as
   noSidewaysScroll();
 });
 
+it("keeps the two lines of a long word list heading together on a phone", async () => {
+  await page.viewport(360, 800);
+  const topic = "Чувства и отношения между людьми";
+  lesson({ ...VIEWS, words: [word("la envidia", topic)] });
+  const title = page.getByRole("heading", { name: topic });
+  await expect.element(title).toBeVisible();
+  expect(getComputedStyle(title.element()).lineHeight).toBe("32px");
+  expect(rect(title.element()).height).toBe(72);
+});
+
 it("puts the one list «Слова» in three columns", async () => {
   lesson({
     ...VIEWS,

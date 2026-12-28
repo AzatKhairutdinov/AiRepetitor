@@ -32,6 +32,13 @@ import { Marked, markLesson } from "./marker.tsx";
 /** A heading on the sheet; it sits on the lines of the grid. */
 const headingClass = "m-0 text-2xl leading-12 text-sheet-heading print:mt-0";
 
+/**
+ * The heading of a word list. Its lines are closer than those of the grid: one line is 48 px high and
+ * two are 72 px, so the words stay on the squares of the sheet.
+ */
+const wordsHeadingClass =
+  "m-0 box-border min-h-12 content-center py-1 text-2xl leading-8 text-sheet-heading print:mt-0 print:min-h-0 print:py-0 print:leading-12";
+
 /** The thin line over the words. */
 const lineClass = "border-0 border-t border-border pt-4";
 
@@ -179,7 +186,7 @@ function LessonWords({ words, retelling }: { words: Digest["words"]; retelling: 
         >
           {groups.map((group) => (
             <section key={group.title} className="break-inside-avoid pb-4">
-              <StudyHeading as="h2" className={headingClass}>
+              <StudyHeading as="h2" className={wordsHeadingClass}>
                 {group.title}
               </StudyHeading>
               <Words words={group.words} grouped columns={retelling ? "fill" : "one"} />
@@ -189,7 +196,7 @@ function LessonWords({ words, retelling }: { words: Digest["words"]; retelling: 
       </SpreadFull>
     );
   const heading = (
-    <StudyHeading as="h2" className={headingClass}>
+    <StudyHeading as="h2" className={wordsHeadingClass}>
       Слова
     </StudyHeading>
   );
