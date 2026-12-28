@@ -1,4 +1,5 @@
 /** The open notebook: two squared sheets with red margins and a fold; one sheet where the window is narrow. */
+import { useLayoutEffect, useRef, useState } from "react";
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
 
@@ -133,11 +134,11 @@ function SpreadTitle({
   // whole until it is marked here, so a browser with no observer shows it. At the first look any part
   // in the window counts, so no name on screen waits. Later nearly the whole band must be there, so
   // the drawing is seen.
-  const ref = React.useRef<HTMLDivElement>(null);
-  const [stroke, setStroke] = React.useState<"waiting" | "drawn">();
+  const ref = useRef<HTMLDivElement>(null);
+  const [stroke, setStroke] = useState<"waiting" | "drawn">();
   const drawn = stroke === "drawn";
 
-  React.useLayoutEffect(() => {
+  useLayoutEffect(() => {
     if (drawn || !("IntersectionObserver" in window)) return;
     setStroke("waiting");
     let first = true;
