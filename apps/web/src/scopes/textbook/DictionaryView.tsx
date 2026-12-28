@@ -176,7 +176,7 @@ export function DictionaryView({
 
   return (
     // On a phone the sheet is as wide as the top menu.
-    <main aria-label="Словарь" className={cn(sheetClass, "min-w-0 max-md:-mx-3")}>
+    <main aria-label="Словарь" className={cn(sheetClass, "min-w-0")}>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
           <Text variant="muted">Словарь · {languageName}</Text>

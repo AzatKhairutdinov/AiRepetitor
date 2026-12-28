@@ -3,10 +3,9 @@ import { Fragment } from "react";
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
 
-const CHIP_CLASS = "rounded-lg border px-2 py-1 font-semibold wrap-anywhere";
-/** The part that the rule is about, and what the parts make. */
-const MAIN_CHIP_CLASS = "border-primary bg-primary text-primary-foreground";
-const PLAIN_CHIP_CLASS = "border-border bg-card";
+// Plain words on the line: the part that the rule is about, and what the parts make, are blue.
+const CHIP_CLASS = "text-xl leading-12 font-semibold wrap-anywhere";
+const MAIN_CHIP_CLASS = "text-primary";
 
 function Formula({
   parts,
@@ -20,9 +19,7 @@ function Formula({
       {parts.map((part, i) => (
         <Fragment key={i}>
           {i > 0 && <span className="text-muted-foreground">+</span>}
-          <span className={cn(CHIP_CLASS, part.main ? MAIN_CHIP_CLASS : PLAIN_CHIP_CLASS)}>
-            {part.text}
-          </span>
+          <span className={cn(CHIP_CLASS, part.main && MAIN_CHIP_CLASS)}>{part.text}</span>
         </Fragment>
       ))}
       {result && (

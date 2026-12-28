@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { cdp, page } from "vitest/browser";
+import { Text } from "@/components/ui/text.tsx";
 import type { Digest } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { DIGEST } from "../../screenshot/fixtures.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
@@ -12,12 +13,18 @@ const CHECKS: RuleChecks = {
   takeBack: () => Promise.reject(new Error("not pressed")),
 };
 
+const HEADING = (
+  <Text as="h1" variant="title">
+    Урок 1
+  </Text>
+);
+
 const lesson = (digest: Digest = DIGEST, serbian = false) =>
   show(
     <DigestView
       digest={digest}
+      heading={HEADING}
       title="Past Simple"
-      language="Английский"
       serbian={serbian}
       checks={CHECKS}
     />,
@@ -421,8 +428,8 @@ it("shows a topic in two columns at 1280 px, its first example level with its he
   show(
     <DigestView
       digest={VIEWS}
+      heading={HEADING}
       title="Past Simple"
-      language="Английский"
       serbian={false}
       checks={CHECKS}
     />,
@@ -464,16 +471,16 @@ const textLines = (element: Element) => {
   return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
 };
 
-// The sheet is 628 and 688 px wide here: too narrow for two columns, and just wide enough for them.
-it.each([820, 880])("keeps the words of a wide table whole, %i px wide", async (width) => {
+// One sheet at 820 px, and the notebook just open at 920 and 1000 px.
+it.each([820, 920, 1000])("keeps the words of a wide table whole, %i px wide", async (width) => {
   await page.viewport(width, 800);
   const columns = ["Местоимение", "Утверждение", "Отрицание", "Исключение"];
   const view = { kind: "table" as const, table: { columns, rows: [columns.map(cell)] } };
   show(
     <DigestView
       digest={{ ...VIEWS, blocks: [{ ...VIEWS.blocks[0]!, view }] }}
+      heading={HEADING}
       title="Past Simple"
-      language="Английский"
       serbian={false}
       checks={CHECKS}
     />,
@@ -512,11 +519,11 @@ it("writes each translation on its own line under its phrase, with no arrow", as
   expect(document.querySelector("article")!.textContent).not.toContain("→");
 });
 
-it("gives the whole width to a rule with nothing for the right", async () => {
+it("keeps a rule with nothing for the right on the left sheet", async () => {
   lesson(KINDS);
   await expect.element(page.getByText("sam bio")).toBeVisible();
   const section = document.querySelector("#study-b2")!;
-  expect(rect(leftColumn(section)).width).toBeCloseTo(rect(section).width, 0);
+  expect(rect(leftColumn(section)).width).toBeCloseTo(rect(section).width / 2, 0);
 });
 
 it("puts «Почему?» alone at the right of a rule with no examples", async () => {
@@ -538,9 +545,9 @@ it("puts «Здесь ошибка» under «Почему?», and under the sche
   expect(mistakeAt("b1").left).toBeGreaterThan(table("b1").right);
   expect(mistakeAt("b2").top).toBeGreaterThanOrEqual(table("b2").bottom);
   expect(
-    document.querySelector("#study-b2 > div")!.childElementCount,
-    "the columns of a rule with nothing at the right",
-  ).toBe(1);
+    document.querySelector("#study-b2 > div > div:last-child")!.textContent,
+    "the right sheet of a rule with nothing for it",
+  ).toBe("");
 });
 
 it("puts «Здесь ошибка» at each rule of an older lesson, also with no scheme", async () => {
@@ -574,12 +581,30 @@ it("shows the paragraphs and the table of an older lesson beside its examples", 
 /** The width of the line over a part of the page. */
 const line = (element: Element) => getComputedStyle(element).borderTopWidth;
 
-it("draws a thin line between the topics and before the words", async () => {
+it("draws a thin line over each topic and before the words", async () => {
   lesson();
   await expect.element(page.getByRole("article", { name: "Конспект" })).toBeVisible();
-  expect(line(document.querySelector("#study-b1")!)).toBe("0px");
-  expect(line(document.querySelector("#study-b2")!)).toBe("1px");
-  expect(line(document.querySelector("section:has(dl)")!)).toBe("1px");
+  for (const id of ["b1", "b2"]) {
+    const section = document.querySelector(`#study-${id}`)!;
+    expect(line(leftColumn(section).firstElementChild!)).toBe("1px");
+  }
+  expect(line(document.querySelector("section:has(dl) h2")!.parentElement!)).toBe("1px");
+});
+
+it("names the topic on screen in the list on top, and scrolls to the chosen one", async () => {
+  await page.viewport(1280, 400);
+  lesson();
+  await page.getByRole("button", { name: "Тема: Правильные глаголы" }).click();
+  await page.getByRole("button", { name: "Неправильные глаголы", exact: true }).click();
+  const chosen = page.getByRole("button", { name: "Тема: Неправильные глаголы" });
+  await expect.element(chosen).toBeVisible();
+  await expect.poll(() => window.scrollY).toBeGreaterThan(0);
+  // The person moves the page back: the list follows.
+  window.dispatchEvent(new WheelEvent("wheel"));
+  window.scrollTo({ top: 0, behavior: "instant" });
+  await expect
+    .element(page.getByRole("button", { name: "Тема: Правильные глаголы" }))
+    .toBeVisible();
 });
 
 /** Where each element starts from the left, one value for each column. */
@@ -592,7 +617,7 @@ const word = (word: string, topic?: string) => ({
   group: { verb: topic === undefined, topic },
 });
 
-/** Three groups of the same height, so each takes a column of a wide sheet. */
+/** Three groups of the same height, so they fill both sheets. */
 const GROUPED: Digest = {
   ...VIEWS,
   words: [
@@ -605,10 +630,10 @@ const GROUPED: Digest = {
   ],
 };
 
-it("puts whole groups of words in three columns, and in one on a phone", async () => {
+it("puts whole groups of words on both sheets, and in one column on a phone", async () => {
   lesson(GROUPED);
   await expect.element(page.getByText("la olla")).toBeVisible();
-  expect(columns("section:has(dl)")).toBe(3);
+  expect(columns("section:has(dl)")).toBe(2);
   // A group that broke between two columns would have two boxes.
   for (const group of document.querySelectorAll("section:has(dl)"))
     expect(group.getClientRects()).toHaveLength(1);
@@ -629,8 +654,8 @@ it("puts the one list «Слова» in three columns", async () => {
 it("keeps the narrow width of a retelling, with no lines", async () => {
   lesson(RETELLING);
   await expect.element(page.getByText("Соседи шумят по вечерам")).toBeVisible();
-  // 48rem, the width that the lines of a retelling keep.
-  expect(heading("Квартира").width).toBeCloseTo(768, 0);
+  // 48rem less the two margins of the sheets: the width that the lines of a retelling keep.
+  expect(heading("Квартира").width).toBeCloseTo(624, 0);
   expect(line(document.querySelector("#study-b2")!)).toBe("0px");
 });
 

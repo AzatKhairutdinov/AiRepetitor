@@ -11,12 +11,19 @@ import { TextbookScreen } from "./TextbookScreen.tsx";
 
 const whole = `/profiles/${PROFILE.id}/textbook`;
 
-const MENU = "header > div";
 const LIST = 'nav[aria-label="Темы учебника"]';
 const SHEET = "article section.bg-ivory";
 
 /** Where a part of the page is. */
 const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+
+/** The room for the screen on the paper of the page, between its margins. */
+const paper = () => {
+  const sheet = document.querySelector('[data-slot="page"]')!;
+  const { paddingLeft, paddingRight } = getComputedStyle(sheet);
+  const { left, right } = sheet.getBoundingClientRect();
+  return { left: left + parseFloat(paddingLeft), right: right - parseFloat(paddingRight) };
+};
 
 const wayBack = () => page.getByRole("link", { name: "← Весь учебник" });
 
@@ -34,9 +41,9 @@ const open = (at: string, route: string) =>
 it("shows the Textbook of the Profile with every Section", async () => {
   open(whole, "/profiles/:profileId/textbook");
   await expect.element(page.getByRole("heading", { name: "Прошедшее время" })).toBeVisible();
-  // The first sheet is level with the list and reaches the right edge of the menu.
+  // The first sheet is level with the list and reaches the right margin of the page.
   expect(box(SHEET).top).toBeCloseTo(box(LIST).top, 0);
-  expect(box(SHEET).right).toBeCloseTo(box(MENU).right, 0);
+  expect(box(SHEET).right).toBeCloseTo(paper().right, 0);
   await matchScreen("textbook-screen");
 });
 
@@ -53,8 +60,8 @@ it("shows the Textbook on a phone 360 px wide, with no sideways scroll", async (
   await expect.element(page.getByRole("heading", { name: "Прошедшее время" })).toBeVisible();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
   for (const part of [LIST, SHEET]) {
-    expect(box(part).left).toBeCloseTo(box(MENU).left, 0);
-    expect(box(part).right).toBeCloseTo(box(MENU).right, 0);
+    expect(box(part).left).toBeCloseTo(paper().left, 0);
+    expect(box(part).right).toBeCloseTo(paper().right, 0);
   }
   await matchScreen("textbook-phone", undefined, 360);
 });

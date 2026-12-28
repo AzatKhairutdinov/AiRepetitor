@@ -115,8 +115,7 @@ export function TextbookView({
 
   return (
     <TargetLanguageProvider words={words} cyrillic={serbian && script === "cyrillic"}>
-      {/* On a phone the list and the sheets are as wide as the top menu. */}
-      <div className="flex flex-col gap-4 max-md:-mx-3 lg:flex-row lg:items-start lg:gap-6 print:mx-0 print:block">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6 print:block">
         {hasTopics && <Topics sections={textbook.sections} whole={whole} currentId={topicId} />}
         <StudyArticle
           aria-label="Учебник"
@@ -235,7 +234,7 @@ function TopicItem({
   children: React.ReactNode;
 }) {
   return (
-    <li className={cn("rounded-2xl", chosen && "bg-glass-strong")}>
+    <li className={cn("rounded-2xl", chosen && "bg-muted")}>
       <Link
         to={to}
         aria-current={chosen ? "page" : undefined}

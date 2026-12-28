@@ -56,11 +56,6 @@ function hex(color: string): string {
   return `#${srgb(color).map(channel).join("")}`;
 }
 
-/** `top` with its alpha, or with `alpha`, laid over the opaque channels `under`. */
-function over(top: string, under: number[], alpha = parse(top).alpha): number[] {
-  return srgb(top).map((c, i) => c * alpha + under[i] * (1 - alpha));
-}
-
 /** The relative luminance (WCAG) of sRGB channels. */
 function luminance(channels: number[]): number {
   const [r, g, b] = channels.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
@@ -77,6 +72,16 @@ function contrast(a: string | number[], b: string | number[]): number {
 
 const groups = [1, 2, 3, 4, 5, 6, 7].map((n) => `--group-${n}`);
 
+/** The text on the cover, on the yellow stroke and on the marker: pairs of both schemes. */
+const coverAndMarker: [string, string][] = [
+  ["--on-cover", "--cover"],
+  ["--on-cover", "--cover-tab"],
+  ["--on-action", "--action"],
+  ["--on-action", "--action-hover"],
+  ["--ink", "--marker"],
+  ["--brand", "--marker"],
+];
+
 /** The hue (degrees) of an `oklch(L C H)` colour. */
 const hueOf = (color: string) => Number(/^oklch\([\d.]+ [\d.]+ ([\d.]+)\)$/.exec(color)![1]);
 
@@ -84,23 +89,20 @@ const hueOf = (color: string) => Number(/^oklch\([\d.]+ [\d.]+ ([\d.]+)\)$/.exec
 const hueGap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
 
 describe("light tokens", () => {
-  it("take the colours of the «Светлое стекло» look", () => {
+  it("take the colours of the notebook look", () => {
     const look: [string, string][] = [
-      ["--surface", "#e9eff6"],
-      ["--spot-1", "#b9d2ee"],
-      ["--spot-2", "#f7e3b4"],
-      ["--spot-3", "#c9daf0"],
-      ["--sheet", "#fdfdfb"],
-      ["--sheet-heading", "#23456b"],
+      ["--surface", "#fdfdfb"],
+      ["--cover", "#17375f"],
+      ["--cover-tab", "#2c5688"],
       ["--grid", "#dfe8f0"],
       ["--margin-line", "#e7a0a0"],
-      ["--ivory", "#fbf8f1"],
-      ["--ivory-line", "#eae3d3"],
+      ["--line", "#b9c9da"],
       ["--brand", "#1f4e8c"],
       ["--ink", "#1b2733"],
-      ["--mute", "#566472"],
+      ["--mute", "#53616f"],
       ["--changed", "#b4462f"],
-      ["--marker", "#ffefa3"],
+      ["--marker", "#ffe993"],
+      ["--action", "#ffd24a"],
     ];
     for (const [token, color] of look) expect(hex(light.get(token)!), token).toBe(color);
   });
@@ -159,10 +161,7 @@ describe("dark tokens", () => {
   for (const owner of ["tutor", "methodologist", "worker", "code", "system", "learner"]) {
     pairs.push(["--ink", `--owner-${owner}`]);
   }
-  for (const surface of ["--sheet", "--ivory"]) {
-    for (const text of ["--ink", "--sheet-heading", "--changed"]) pairs.push([text, surface]);
-  }
-  pairs.push(["--ink", "--marker"]);
+  pairs.push(...coverAndMarker);
   pairs.push(["--surface", "--ink"], ["--on-changed", "--changed"], ["--on-brand", "--brand"]);
 
   it.each(pairs)("%s on %s reads with a contrast of 4.5 or more", (text, surface) => {
@@ -170,76 +169,35 @@ describe("dark tokens", () => {
   });
 });
 
-// Each scheme with the worst that can lie under its glass: black for the light one, white for the dark.
-const schemes: [string, Map<string, string>, number[]][] = [
-  ["light", light, [0, 0, 0]],
-  ["dark", dark, [1, 1, 1]],
-];
+describe("the paper", () => {
+  const paper: [string, string][] = [...coverAndMarker];
+  for (const text of ["--ink", "--mute", "--brand", "--changed"])
+    paper.push([text, "--card-surface"], [text, "--soft"]);
 
-/** The body of the block that opens with `head` and holds one `:root` rule. */
-const rootIn = (head: string) => {
-  const start = code.indexOf(`${head} {\n  :root {`);
-  expect(start, head).toBeGreaterThanOrEqual(0);
-  return code.slice(start, code.indexOf("}", start));
-};
-
-describe("glass", () => {
-  it("is white at 58 % in the light scheme", () => {
-    expect(light.get("--glass")).toBe("oklch(1 0 0 / 58%)");
+  it.each(paper)("%s on %s reads with a contrast of 4.5 or more in light", (text, surface) => {
+    expect(contrast(light.get(text)!, light.get(surface)!)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(schemes)(
-    "keeps the text readable in the %s scheme, whatever is under it",
-    (_, t, far) => {
-      expect(contrast(t.get("--ink")!, over(t.get("--glass")!, far))).toBeGreaterThanOrEqual(4.5);
-    },
-  );
-
-  it.each(schemes)("takes blue text on the strong layer in the %s scheme", (_, t, far) => {
-    const strong = over(t.get("--glass-strong")!, over(t.get("--glass")!, far));
-    expect(contrast(t.get("--brand")!, strong)).toBeGreaterThanOrEqual(4.5);
-    const seen = (1 - parse(t.get("--glass")!).alpha) * (1 - parse(t.get("--glass-strong")!).alpha);
-    expect(1 - seen).toBeGreaterThanOrEqual(0.85);
+  it("has no glass: no blur, no see-through colour and no shadow", () => {
+    expect(code).not.toMatch(/backdrop|--glass|blur\(/);
+    for (const color of [...light.values(), ...dark.values()]) expect(color).not.toContain("/");
+    expect(code).toContain("--shadow-glass: 0 0 #0000;");
   });
 
-  it("gives grey text the main text colour", () => {
-    expect(code).toMatch(/@utility glass-text \{\s*--muted-foreground: var\(--foreground\);/);
-  });
-
-  it.each([
-    "@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))",
-    "@media (prefers-reduced-transparency: reduce)",
-  ])("turns solid under %s", (head) => {
-    expect(rootIn(head)).toContain("--glass: var(--card-surface);");
-    expect(rootIn(head)).toContain("--glass-strong: var(--card-surface);");
-  });
-
-  it("is not drawn on paper", () => {
-    for (const token of ["--glass", "--glass-strong", "--glass-line", "--glass-shade"]) {
-      expect(rootIn("@media print")).toContain(`${token}: transparent;`);
-    }
-  });
-});
-
-describe("the page background", () => {
-  it("is a fixed layer on screen only, drawn with no filter", () => {
+  it("lies on the dark cover, with no margin from the browser", () => {
     expect(code).toMatch(
-      /@media screen \{\s*body \{[^}]*\}\s*body::before \{[^}]*position: fixed;/,
+      /@media screen \{\s*body \{\s*margin: 0;\s*background-color: var\(--cover\);/,
     );
-    expect(code).not.toMatch(/background-attachment|(?<![-\w])filter:/);
   });
 
-  it("has no margin from the browser, so the glass header reaches its edges", () => {
-    expect(code).toMatch(/@media screen \{\s*body \{\s*margin: 0;/);
+  it("prints with no squares and no margin lines", () => {
+    expect(code).toMatch(/@media print \{\s*background: none;/);
   });
 
-  it.each(schemes)("leaves grey text readable in the middle of each spot, %s scheme", (_, t) => {
-    const spots = [...code.matchAll(/var\((--spot-\d)\) (\d+)%, transparent/g)];
-    expect(spots).toHaveLength(3);
-    for (const [, spot, share] of spots) {
-      const mix = over(t.get(spot)!, srgb(t.get("--surface")!), Number(share) / 100);
-      expect(contrast(t.get("--mute")!, mix), spot).toBeGreaterThanOrEqual(4.5);
-    }
+  it("stands still for a device that asks for reduced motion", () => {
+    expect(code).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{[^}]*animation: none !important;\s*transition: none !important;/,
+    );
   });
 });
 

@@ -1,10 +1,9 @@
-import { getProfilesGetTextbookQueryKey } from "@airepetitor/contract/react-query";
 import { Link, useLocation, useNavigate } from "react-router";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
-import { PROFILE, TEXTBOOK } from "../screenshot/fixtures.ts";
+import { PROFILE } from "../screenshot/fixtures.ts";
 import { show } from "../screenshot/harness.tsx";
 
 // How a page opens under the shell. The tests take no picture: they read the place of the page.
@@ -20,6 +19,7 @@ function StandIn() {
       <Text>Адрес: {pathname}</Text>
       <div>
         <Link to={`${home}/dictionary`}>Слова урока в словаре</Link>
+        <Link to={`${home}/textbook/t1`}>Открыть правило</Link>
         <Button type="button" onClick={() => void navigate(-1)}>
           Вернуться
         </Button>
@@ -28,17 +28,7 @@ function StandIn() {
   );
 }
 
-const open = () =>
-  show(<StandIn />, {
-    inShell: true,
-    at: home,
-    seed: (put) => {
-      const [grammar] = TEXTBOOK.sections;
-      put(getProfilesGetTextbookQueryKey(PROFILE.id), {
-        sections: [{ ...grammar, topics: grammar!.topics.slice(0, 1) }],
-      });
-    },
-  });
+const open = () => show(<StandIn />, { inShell: true, at: home, seed: () => undefined });
 
 /** Opens a list of the menu from the keyboard, so that no hover of the pointer closes it. */
 const openList = async (name: string) => {
@@ -67,14 +57,8 @@ const follow = (name: string) => page.getByRole("link", { name, exact: true }).c
 it("opens each new page from its start", async () => {
   open();
   await expectAt(home);
-  await move(`${home}/textbook`, async () => {
-    await openList("Учебник");
-    await follow("Весь учебник");
-  });
-  await move(`${home}/textbook/t1`, async () => {
-    await openList("Учебник");
-    await page.getByRole("link", { name: /Прошедшее время/ }).click();
-  });
+  await move(`${home}/textbook`, () => follow("Учебник"));
+  await move(`${home}/textbook/t1`, () => follow("Открыть правило"));
   await move(`${home}/dictionary`, () => follow("Словарь"));
   await move("/account", async () => {
     await openList("Мой профиль");

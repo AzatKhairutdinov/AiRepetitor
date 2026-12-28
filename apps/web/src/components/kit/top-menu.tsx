@@ -1,15 +1,10 @@
-/** The one menu of the app: the logo, «Конспекты», «Учебник», «Словарь», «Тренажёр» and «Мой профиль». */
-import { type ComponentProps, Fragment, type ReactNode, useRef } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
-import { MATERIAL_STATUS, materialTitle, rulesLabel, topicsLabel } from "@/shared/labels.ts";
+/** The one menu of the app: «Bluepen», the tabs of the four pages, the theme switch and «Мой профиль». */
+import type { ComponentProps, ReactNode } from "react";
+import { Link, useLocation } from "react-router";
 import { cn } from "@/lib/utils.ts";
 import { useTheme } from "@/shared/theme.ts";
 import { hasTrainer } from "@/shared/trainer.ts";
-import type {
-  MaterialSummary,
-  Profile,
-  TextbookSection,
-} from "../../../../../libs/contract/src/client/api.schemas.ts";
+import type { Profile } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Badge } from "../ui/badge.tsx";
 import { Button } from "../ui/button.tsx";
 import {
@@ -22,114 +17,16 @@ import {
 } from "../ui/navigation-menu.tsx";
 import { Separator } from "../ui/separator.tsx";
 import { Text } from "../ui/text.tsx";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip.tsx";
-import { glassClass } from "./glass.tsx";
 import { Logo } from "./logo.tsx";
 
-// The stronger glass behind the selected item.
-const selectedItemClass = "rounded-full bg-glass-strong";
+// On a phone the tabs take a second row, under «Bluepen»; they share its width.
+const tabItemClass = "order-4 flex flex-1 md:order-2 md:flex-none";
 
-// On a phone the items take a second row, under the logo and the profile mark.
-const sectionItemClass = "order-4 flex md:order-2";
-
-const listClass = cn(
-  glassClass,
-  "mt-2 box-border max-h-[calc(100svh-11rem)] max-w-[calc(100vw-2rem)] w-72 overflow-y-auto rounded-panel p-2.5",
-);
+const listClass =
+  "mt-2 box-border max-h-[calc(100svh-11rem)] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto p-2.5";
 const rowsClass = "m-0 flex list-none flex-col gap-1 p-0";
 // A row of one line that takes the width of its list.
 const fullRowClass = "box-border w-full";
-
-/** The list of «Конспекты»: «Загрузить материал», then every lesson of the language. */
-function LessonList({
-  profileId,
-  lessons,
-  currentId,
-  onUpload,
-}: {
-  profileId: string;
-  /** The newest first, as the API lists them. */
-  lessons: MaterialSummary[];
-  currentId?: string;
-  onUpload: () => void;
-}) {
-  return (
-    <>
-      <NavigationMenuLink asChild variant="action">
-        <button type="button" onClick={onUpload}>
-          Загрузить материал
-        </button>
-      </NavigationMenuLink>
-      {lessons.length > 0 && (
-        <ul className={cn(rowsClass, "mt-2")}>
-          {lessons.map((m) => (
-            <li key={m.id}>
-              <NavigationMenuLink asChild variant="row" active={m.id === currentId}>
-                <Link to={`/profiles/${profileId}/materials/${m.id}`}>
-                  <Text as="span" className="font-semibold">
-                    {materialTitle(m)}
-                  </Text>
-                  <Text as="span" variant="muted">
-                    {m.status === "digestReady" && m.blockCount !== undefined
-                      ? topicsLabel(m.blockCount)
-                      : MATERIAL_STATUS[m.status]}
-                  </Text>
-                </Link>
-              </NavigationMenuLink>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
-/** The list of «Учебник»: «Весь учебник», then the Topics by Section with their number of rules. */
-function TextbookList({
-  profileId,
-  sections,
-  pathname,
-}: {
-  profileId: string;
-  sections: TextbookSection[];
-  /** The address on the screen: its row gets the mark. */
-  pathname: string;
-}) {
-  const whole = `/profiles/${profileId}/textbook`;
-  return (
-    <>
-      <NavigationMenuLink asChild active={pathname === whole} className={fullRowClass}>
-        <Link to={whole}>Весь учебник</Link>
-      </NavigationMenuLink>
-      {sections.map((section) => (
-        <Fragment key={section.key}>
-          <Separator className="my-2" />
-          <Text variant="muted" className="px-3 py-1">
-            {section.title}
-          </Text>
-          <ul className={rowsClass}>
-            {section.topics.map((topic) => (
-              <li key={topic.id}>
-                <NavigationMenuLink
-                  asChild
-                  variant="split"
-                  active={pathname === `${whole}/${topic.id}`}
-                >
-                  <Link to={`${whole}/${topic.id}`}>
-                    <span className="min-w-0 wrap-break-word">{topic.title}</span>
-                    <Text as="span" variant="muted" className="shrink-0">
-                      {rulesLabel(topic.entries.length)}
-                    </Text>
-                  </Link>
-                </NavigationMenuLink>
-              </li>
-            ))}
-          </ul>
-        </Fragment>
-      ))}
-    </>
-  );
-}
 
 const TEAM_LINKS = [
   { to: "/team/flows", name: "Схемы процессов" },
@@ -231,38 +128,13 @@ function AccountList({
   );
 }
 
-/** The round button that switches the theme. Its icon shows where a press leads: a sun or a moon. */
+/** The switch of the theme. Its words name the theme that a press brings. */
 function ThemeButton() {
   const [theme, switchTheme] = useTheme();
-  const dark = theme === "dark";
-  const label = dark ? "Включить светлую тему" : "Включить тёмную тему";
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button type="button" variant="ghost" size="icon" aria-label={label} onClick={switchTheme}>
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            className="size-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            {dark ? (
-              <>
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4" />
-              </>
-            ) : (
-              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-            )}
-          </svg>
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <Button type="button" variant="cover" size="bar" onClick={switchTheme}>
+      {theme === "dark" ? "Светлая тема" : "Тёмная тема"}
+    </Button>
   );
 }
 
@@ -272,22 +144,12 @@ type TopMenuProps = Omit<ComponentProps<typeof AccountList>, "currentId" | "onMy
    * «Словарь», and «Тренажёр» is off.
    */
   profileId?: string;
-  lessons: MaterialSummary[];
-  /** The Sections of the Textbook of the language. */
-  textbook: TextbookSection[];
-  onUpload: () => void;
-  /** The pointer or the focus is on «Учебник»: its list can change after a lesson. */
-  onTextbookIntent?: () => void;
   /** The list that is open from the start. */
-  defaultList?: "lessons" | "textbook" | "account";
+  defaultList?: "account";
 };
 
 function TopMenu({
   profileId,
-  lessons,
-  textbook,
-  onUpload,
-  onTextbookIntent,
   defaultList,
   firstName,
   email,
@@ -297,9 +159,6 @@ function TopMenu({
   ...account
 }: TopMenuProps) {
   const { pathname } = useLocation();
-  const navigate = useNavigate();
-  // Not every browser gives a click its pointer type, so «Учебник» keeps the one of the press.
-  const mousePressed = useRef(false);
   const home = `/profiles/${profileId}`;
   const inTextbook = pathname === `${home}/textbook` || pathname.startsWith(`${home}/textbook/`);
   const inDictionary = pathname === `${home}/dictionary`;
@@ -314,82 +173,41 @@ function TopMenu({
   const inAccount = onMyData || pathname === "/languages" || pathname.startsWith("/team/");
   // By code points, so a first sign outside the basic plane is not cut in half.
   const [initial] = accountName(firstName, email) ?? "";
+  // Each tab opens its page at once. «Конспекты» leads to the last lesson of this device.
+  const tabs =
+    profileId === undefined
+      ? []
+      : [
+          { to: home, name: "Конспекты", active: inLessons },
+          { to: `${home}/textbook`, name: "Учебник", active: inTextbook },
+          { to: `${home}/dictionary`, name: "Словарь", active: inDictionary },
+        ];
+  if (trainer) tabs.push({ to: `${home}/trainer`, name: "Тренажёр", active: inTrainer });
   return (
     <NavigationMenu
       aria-label="Меню"
       className="block w-full max-w-none"
       defaultValue={defaultList}
     >
-      <NavigationMenuList className="w-full flex-wrap gap-y-1">
-        <li className="order-1 flex md:mr-4">
-          <Link to="/" className="flex rounded-full px-1 no-underline">
-            <Logo />
+      <NavigationMenuList className="w-full flex-wrap items-end gap-x-1 gap-y-0">
+        <li className="order-1 flex h-12 items-center md:mr-7">
+          <Link to="/" className="flex rounded-md px-1 no-underline">
+            <Logo tone="cover" />
           </Link>
         </li>
-        {profileId !== undefined && (
-          <>
-            <NavigationMenuItem
-              value="lessons"
-              className={cn(sectionItemClass, inLessons && selectedItemClass)}
-            >
-              <NavigationMenuTrigger variant="bar" data-active={inLessons ? "" : undefined}>
-                Конспекты
-              </NavigationMenuTrigger>
-              <NavigationMenuContent className={listClass}>
-                <LessonList
-                  profileId={profileId}
-                  lessons={lessons}
-                  currentId={lessons.find((m) => pathname === `${home}/materials/${m.id}`)?.id}
-                  onUpload={onUpload}
-                />
-              </NavigationMenuContent>
-            </NavigationMenuItem>
-            {/* On a phone the item is in the middle of its row: its list lies under the menu. */}
-            <NavigationMenuItem
-              value="textbook"
-              className={cn(sectionItemClass, "max-md:static", inTextbook && selectedItemClass)}
-            >
-              <NavigationMenuTrigger
-                variant="bar"
-                data-active={inTextbook ? "" : undefined}
-                onPointerDown={(event) => {
-                  mousePressed.current = event.pointerType === "mouse";
-                }}
-                onClick={(event) => {
-                  // A mouse opens the list by hover, so its click opens the whole textbook.
-                  // A tap and a key open the list; the click of a key has no `detail`.
-                  if (!mousePressed.current || event.detail === 0) return;
-                  event.preventDefault();
-                  void navigate(`${home}/textbook`);
-                }}
-                onPointerEnter={() => onTextbookIntent?.()}
-                onFocus={() => onTextbookIntent?.()}
-              >
-                Учебник
-              </NavigationMenuTrigger>
-              <NavigationMenuContent className={listClass}>
-                <TextbookList profileId={profileId} sections={textbook} pathname={pathname} />
-              </NavigationMenuContent>
-            </NavigationMenuItem>
-            <NavigationMenuItem className={cn(sectionItemClass, inDictionary && selectedItemClass)}>
-              <NavigationMenuLink asChild variant="bar" active={inDictionary}>
-                <Link to={`${home}/dictionary`}>Словарь</Link>
-              </NavigationMenuLink>
-            </NavigationMenuItem>
-          </>
-        )}
-        {trainer ? (
-          <NavigationMenuItem className={cn(sectionItemClass, inTrainer && selectedItemClass)}>
-            <NavigationMenuLink asChild variant="bar" active={inTrainer}>
-              <Link to={`${home}/trainer`}>Тренажёр</Link>
+        {tabs.map(({ to, name, active }) => (
+          <NavigationMenuItem key={name} className={tabItemClass}>
+            <NavigationMenuLink asChild variant="tab" active={active}>
+              <Link to={to}>{name}</Link>
             </NavigationMenuLink>
           </NavigationMenuItem>
-        ) : (
+        ))}
+        {!trainer && (
           // Its weight and the tag say that it is off, not a faint colour, so it stays readable.
-          <li className={sectionItemClass}>
+          <li className={tabItemClass}>
             <span
               aria-disabled="true"
-              className="inline-flex h-10 items-center gap-1.5 px-2.5 text-sm font-normal text-foreground lg:px-4.5 lg:text-base"
+              className="inline-flex h-12 min-w-0 flex-1 flex-col items-center justify-center rounded-t-lg bg-cover-tab px-1.5 text-sm leading-5 font-normal text-on-cover md:flex-row md:gap-1.5 md:px-3 md:text-base lg:px-6"
             >
               Тренажёр
               <Badge variant="secondary">скоро</Badge>
@@ -398,22 +216,19 @@ function TopMenu({
         )}
         <li aria-hidden="true" className="order-3 basis-full md:hidden" />
         {/* Just left of «Мой профиль», at the right edge; on a phone in the first row. */}
-        <li className="order-2 ml-auto flex md:order-3">
+        <li className="order-2 ml-auto flex h-12 items-center md:order-3">
           <ThemeButton />
         </li>
-        <NavigationMenuItem
-          value="account"
-          className={cn("order-2 flex md:order-3", inAccount && selectedItemClass)}
-        >
+        <NavigationMenuItem value="account" className="order-2 flex h-12 items-center md:order-3">
           <NavigationMenuTrigger
-            variant="bar"
+            variant="cover"
             data-active={inAccount ? "" : undefined}
             onPointerEnter={() => team && onTeamIntent?.("/team")}
             onFocus={() => team && onTeamIntent?.("/team")}
           >
             <span
               aria-hidden="true"
-              className="inline-flex size-8.5 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground"
+              className="inline-flex size-8.5 items-center justify-center rounded-full bg-card text-sm font-bold text-primary"
             >
               {initial?.toUpperCase()}
             </span>
@@ -437,4 +252,4 @@ function TopMenu({
   );
 }
 
-export { AccountList, LessonList, TopMenu };
+export { AccountList, TopMenu };

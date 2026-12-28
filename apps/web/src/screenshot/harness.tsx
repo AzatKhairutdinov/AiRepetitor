@@ -42,7 +42,6 @@ interface Screen {
 const answer = (data: unknown) => ({ data, status: 200 as const, headers: new Headers() });
 
 const useAnna = () => ({ email: "anna@example.com" });
-const NoUpload = () => null;
 
 let root: Root | undefined;
 let host: HTMLElement | undefined;
@@ -136,9 +135,7 @@ export function show(
         <MemoryRouter initialEntries={[at]}>
           <Routes>
             {inShell ? (
-              <Route element={<ShellRoute useAccount={useAccount} uploadDialog={NoUpload} />}>
-                {inScreen}
-              </Route>
+              <Route element={<ShellRoute useAccount={useAccount} />}>{inScreen}</Route>
             ) : (
               inScreen
             )}

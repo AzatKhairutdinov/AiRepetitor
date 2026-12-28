@@ -1,13 +1,9 @@
-/** A see-through surface that blurs what is behind it; it turns solid where the device asks for that. */
+/** A box of plain paper with a thin line round it, for a part that the screens once drew as glass. */
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
 
-/**
- * The look of glass, for a part that draws its own box, such as a list of the menu. Keep glass surfaces
- * small, so that scroll stays smooth on a phone. Blue text on glass needs `bg-glass-strong` behind it.
- */
-const glassClass =
-  "glass-text border border-glass-line bg-glass shadow-glass backdrop-blur-glass backdrop-saturate-170";
+/** The look of the box, for a part that draws its own, such as a panel beside a text. */
+const glassClass = "border border-border bg-card text-card-foreground shadow-glass";
 
 function Glass({ className, ...props }: React.ComponentProps<"div">) {
   return (

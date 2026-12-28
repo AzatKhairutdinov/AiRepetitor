@@ -1,11 +1,11 @@
 /*
- * The one place for colours, in oklch. The look is «Светлое стекло»: a light blue-grey page with soft
- * coloured spots, see-through glass panels and opaque sheets, with the blue of the logo as --brand.
- * The branch, status and owner colours keep their hue and meaning. Dark values keep each hue and change
- * the brightness. Text keeps a contrast of 4.5 or more (WCAG AA); tokens.test.ts checks the dark
- * scheme, the spots and the glass. Dark applies when the page root has the mark data-theme="dark",
- * on screen: paper stays light. The mark follows the choice of the Learner, or the device while
- * there is none (index.html, shared/theme.ts).
+ * The one place for colours, in oklch. The look is a school notebook (ADR 0065): a dark blue cover
+ * holds squared paper with red margins. The words of the studied language are blue (--brand), the
+ * marker and the main button are yellow. No surface is see-through and none casts a shadow. The
+ * branch, status and owner colours keep their hue and meaning. Dark values keep each hue and change
+ * the brightness. Text keeps a contrast of 4.5 or more (WCAG AA); tokens.test.ts checks it. Dark
+ * applies when the page root has the mark data-theme="dark", on screen: paper stays light. The mark
+ * follows the choice of the Learner, or the device while there is none (index.html, shared/theme.ts).
  *
  * Tailwind here has no base reset (preflight), so importing it changes no screen. Only the theme
  * and the utilities load.
@@ -28,35 +28,31 @@
 }
 
 :root {
-  --surface: oklch(0.95 0.011 252.1);
-  --card-surface: oklch(1 0 0);
+  --surface: oklch(0.993 0.003 106.4);
+  --card-surface: oklch(0.993 0.003 106.4);
   --ink: oklch(0.267 0.028 248.9);
-  --mute: oklch(0.497 0.028 248.4);
-  --line: oklch(0.9 0.015 250);
-  --soft: oklch(0.938 0.015 252);
+  --mute: oklch(0.486 0.028 248.4);
+  --line: oklch(0.829 0.03 249.8);
+  --soft: oklch(0.952 0.01 247.9);
   --brand: oklch(0.426 0.115 256.6);
-  --on-brand: oklch(0.985 0.001 106.423);
+  --on-brand: oklch(1 0 0);
   --changed: oklch(0.539 0.148 33.5);
   --on-changed: oklch(1 0 0);
   --focus: oklch(0.426 0.115 256.6);
-  --spot-1: oklch(0.854 0.048 251.3);
-  --spot-2: oklch(0.921 0.065 87.7);
-  --spot-3: oklch(0.882 0.036 254.9);
-  /* The glass is white you can see through. --glass-strong goes on top of it behind blue text. */
-  --glass: oklch(1 0 0 / 58%);
-  --glass-strong: oklch(1 0 0 / 65%);
-  --glass-line: oklch(1 0 0 / 85%);
-  --glass-shade: oklch(0.297 0.071 257.2 / 16%);
-  /* The sheets are opaque: the lesson sheet with its grid and margin line, and the ivory one. */
-  --sheet: oklch(0.993 0.003 106.4);
-  --sheet-heading: oklch(0.384 0.076 252.7);
+  /* The cover of the notebook, its tabs and the text on them. */
+  --cover: oklch(0.335 0.08 255.3);
+  --cover-tab: oklch(0.448 0.095 254.1);
+  --on-cover: oklch(1 0 0);
+  /* The yellow stroke of the main button, and the text on it. */
+  --action: oklch(0.8797 0.1554 90.059);
+  --action-hover: oklch(0.852 0.169 86.2);
+  --on-action: oklch(0.267 0.028 248.9);
+  /* The squares and the red margin of the paper. */
   --grid: oklch(0.927 0.015 244.7);
   --margin-line: oklch(0.774 0.085 19.2);
-  --ivory: oklch(0.98 0.01 87.5);
-  --ivory-line: oklch(0.917 0.023 87.2);
   /* The paper under a picture: it is drawn in ink on white, so the card is white in both themes. */
   --picture-card: oklch(1 0 0);
-  --marker: oklch(0.948 0.097 97.7);
+  --marker: oklch(0.933 0.109 95.5);
   /* The dashed line round what still waits for its place. */
   --marker-line: oklch(0.746 0.153 84);
   --group-1: oklch(0.52 0.172 255);
@@ -74,35 +70,29 @@
   --owner-learner: oklch(0.96 0.08 99);
 }
 
-/* `:where` adds no weight, so the solid glass rules below still win over these values. */
 @media screen {
   :root:where([data-theme="dark"]) {
-    --surface: oklch(0.2 0.04 258);
-    --card-surface: oklch(0.255 0.04 258);
-    --ink: oklch(0.95 0.01 250);
-    --mute: oklch(0.76 0.03 250);
-    --line: oklch(1 0 0 / 15%);
-    --soft: oklch(0.31 0.045 258);
-    --brand: oklch(0.76 0.1 256);
-    --on-brand: oklch(0.2 0.04 258);
-    --changed: oklch(0.75 0.14 43);
-    --on-changed: oklch(0.2 0.04 258);
-    --focus: oklch(0.76 0.1 256);
-    --spot-1: oklch(0.42 0.1 256);
-    --spot-2: oklch(0.36 0.05 85);
-    --spot-3: oklch(0.38 0.09 265);
-    --glass: oklch(0.23 0.04 258 / 72%);
-    --glass-strong: oklch(0.23 0.04 258 / 55%);
-    --glass-line: oklch(1 0 0 / 14%);
-    --glass-shade: oklch(0 0 0 / 45%);
-    --sheet: oklch(0.25 0.03 255);
-    --sheet-heading: oklch(0.82 0.06 253);
-    --grid: oklch(0.33 0.03 250);
-    --margin-line: oklch(0.5 0.08 19);
-    --ivory: oklch(0.26 0.015 87);
-    --ivory-line: oklch(0.36 0.02 87);
+    --surface: oklch(0.289 0.055 259.3);
+    --card-surface: oklch(0.289 0.055 259.3);
+    --ink: oklch(0.95 0.01 252.8);
+    --mute: oklch(0.776 0.029 251.5);
+    --line: oklch(0.481 0.059 253.3);
+    --soft: oklch(0.32 0.056 259);
+    --brand: oklch(0.805 0.083 256.5);
+    --on-brand: oklch(0.289 0.055 259.3);
+    --changed: oklch(0.789 0.124 33.9);
+    --on-changed: oklch(0.289 0.055 259.3);
+    --focus: oklch(0.805 0.083 256.5);
+    --cover: oklch(0.144 0.024 260.2);
+    --cover-tab: oklch(0.222 0.043 260.2);
+    --on-cover: oklch(0.95 0.01 252.8);
+    --action: oklch(0.8797 0.1554 90.059);
+    --action-hover: oklch(0.852 0.169 86.2);
+    --on-action: oklch(0.267 0.028 248.9);
+    --grid: oklch(0.335 0.057 258.6);
+    --margin-line: oklch(0.488 0.087 14.8);
     --picture-card: oklch(1 0 0);
-    --marker: oklch(0.42 0.08 97);
+    --marker: oklch(0.415 0.082 98.1);
     --marker-line: oklch(0.72 0.14 84);
     --group-1: oklch(0.72 0.14 255);
     --group-2: oklch(0.75 0.15 45);
@@ -121,9 +111,9 @@
 }
 
 /*
- * The page uses Onest, form controls too. On screen it lies on a fixed layer of soft spots, which
- * stays in place while the page scrolls. The browser's page margin goes, so the glass header
- * reaches the edges. In the dark scheme the browser's own controls and links turn dark too.
+ * The page uses Onest, form controls too. On screen the body is the cover of the notebook; the
+ * screens stand on its paper. The browser's page margin goes, so the header reaches the edges. In
+ * the dark scheme the browser's own controls and links turn dark too.
  */
 @layer base {
   body {
@@ -140,31 +130,8 @@
   @media screen {
     body {
       margin: 0;
-      background-color: var(--background);
+      background-color: var(--cover);
       color: var(--foreground);
-    }
-
-    body::before {
-      content: "";
-      position: fixed;
-      inset: 0;
-      z-index: -1;
-      background:
-        radial-gradient(
-          circle at 15% 20%,
-          color-mix(in srgb, var(--spot-1) 50%, transparent),
-          transparent 36rem
-        ),
-        radial-gradient(
-          circle at 85% 5%,
-          color-mix(in srgb, var(--spot-2) 85%, transparent),
-          transparent 30rem
-        ),
-        radial-gradient(
-          circle at 85% 90%,
-          color-mix(in srgb, var(--spot-3) 70%, transparent),
-          transparent 40rem
-        );
     }
 
     :root:where([data-theme="dark"]) {
@@ -174,43 +141,20 @@
 
   /*
    * The top menu stays over the page, so a jump to a block or to a focused control stops below it.
-   * The room is the height of the menu: up to three rows on a phone, one row from 48rem.
    */
   :root:has([data-slot="app-shell"]) {
-    scroll-padding-top: 10.5rem;
-
-    @media (width >= 48rem) {
-      scroll-padding-top: 6rem;
-    }
+    scroll-padding-top: calc(var(--cover-height) + 0.75rem);
   }
 }
 
-/*
- * The glass turns solid where the browser cannot blur or the device asks for less transparency,
- * and paper gets none. Every glass surface follows, since it takes its colours from these tokens.
- */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root {
-    --glass: var(--card-surface);
-    --glass-strong: var(--card-surface);
-    --glass-line: var(--line);
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  :root {
-    --glass: var(--card-surface);
-    --glass-strong: var(--card-surface);
-    --glass-line: var(--line);
-  }
-}
-
-@media print {
-  :root {
-    --glass: transparent;
-    --glass-strong: transparent;
-    --glass-line: transparent;
-    --glass-shade: transparent;
+/* A device that asks for reduced motion gets none. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -222,7 +166,7 @@
 
 /* The shadcn names, built from the tokens above. They follow the scheme through `var()`. */
 :root {
-  --radius: 0.75rem;
+  --radius: 0.5rem;
   --background: var(--surface);
   --foreground: var(--ink);
   --card: var(--card-surface);
@@ -249,13 +193,34 @@
   --chart-5: var(--group-5);
   /* The system map draws its own text in Onest too. */
   --likec4-app-font: var(--font-sans);
+  /* The height of the top menu: two rows on a phone, one row from 48rem. */
+  --cover-height: calc(6rem + 10px);
+}
+
+@media (width >= 48rem) {
+  :root {
+    --cover-height: calc(3rem + 18px);
+  }
 }
 
 /* No Tailwind palette: only our colours exist as utilities. */
 @theme {
   --color-*: initial;
   --font-sans: "Onest Variable", ui-sans-serif, system-ui, sans-serif;
-  --blur-glass: 22px;
+  /* From this width the notebook lies open with two sheets; below it shows one. */
+  --breakpoint-spread: 56.25rem;
+  /* A hand-drawn line appears from its start. */
+  --animate-draw: draw 0.3s ease-out;
+
+  @keyframes draw {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+
+    to {
+      clip-path: inset(0);
+    }
+  }
 }
 
 @theme inline {
@@ -284,19 +249,19 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
   --color-changed: var(--changed);
-  --color-spot-1: var(--spot-1);
-  --color-spot-2: var(--spot-2);
-  --color-spot-3: var(--spot-3);
-  --color-glass: var(--glass);
-  --color-glass-strong: var(--glass-strong);
-  --color-glass-line: var(--glass-line);
-  --color-glass-shade: var(--glass-shade);
-  --color-sheet: var(--sheet);
-  --color-sheet-heading: var(--sheet-heading);
+  --color-cover: var(--cover);
+  --color-cover-tab: var(--cover-tab);
+  --color-on-cover: var(--on-cover);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-on-action: var(--on-action);
   --color-grid: var(--grid);
   --color-margin-line: var(--margin-line);
-  --color-ivory: var(--ivory);
-  --color-ivory-line: var(--ivory-line);
+  /* The names of the sheets draw plain paper. */
+  --color-sheet: var(--card);
+  --color-sheet-heading: var(--foreground);
+  --color-ivory: var(--card);
+  --color-ivory-line: var(--border);
   --color-picture-card: var(--picture-card);
   --color-marker: var(--marker);
   --color-marker-line: var(--marker-line);
@@ -318,26 +283,19 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
   /* Sheets and panels. */
-  --radius-panel: 1.5rem;
-  --shadow-glass: 0 10px 34px var(--glass-shade), inset 0 1px 0 var(--glass-line);
+  --radius-panel: 0.5rem;
+  /* Paper casts no shadow. */
+  --shadow-glass: 0 0 #0000;
 }
 
-/* Grey text on glass takes the main text colour: grey cannot keep the contrast there. */
-@utility glass-text {
-  --muted-foreground: var(--foreground);
-}
-
-/* The lesson sheet: squared paper with a red margin line. Paper gets the text only. */
+/*
+ * Squared paper with the red margin lines: one at the left on a phone, one at each side of the open
+ * notebook. Printed paper gets the text only.
+ */
 @utility sheet-grid {
-  --sheet-margin: 24px;
-  background-color: var(--sheet);
+  background-color: var(--card);
   background-image:
-    linear-gradient(
-      90deg,
-      transparent var(--sheet-margin),
-      var(--margin-line) var(--sheet-margin) calc(var(--sheet-margin) + 2px),
-      transparent calc(var(--sheet-margin) + 2px)
-    ),
+    linear-gradient(90deg, transparent 23px, var(--margin-line) 23px 25px, transparent 25px),
     linear-gradient(var(--grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid) 1px, transparent 1px);
   background-size:
@@ -345,13 +303,95 @@
     24px 24px,
     24px 24px;
 
-  @media (width >= 48rem) {
-    --sheet-margin: 72px;
+  @media (width >= 56.25rem) {
+    background-image:
+      linear-gradient(90deg, transparent 47px, var(--margin-line) 47px 49px, transparent 49px),
+      linear-gradient(270deg, transparent 47px, var(--margin-line) 47px 49px, transparent 49px),
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size:
+      100% 100%,
+      100% 100%,
+      24px 24px,
+      24px 24px;
   }
 
   @media print {
     background: none;
   }
+}
+
+/* A screen with no spread of its own stands on one sheet. */
+@utility sheet-page {
+  &:not(:has([data-slot="spread"])) {
+    @apply sheet-grid;
+    box-sizing: border-box;
+    min-height: 85svh;
+    padding: 23px 20px 48px 36px;
+    color: var(--card-foreground);
+
+    @media (width >= 56.25rem) {
+      border-radius: var(--radius-panel);
+      padding: 47px 72px 48px;
+    }
+
+    @media print {
+      min-height: 0;
+      padding: 0;
+    }
+  }
+}
+
+/* The yellow stroke of the main button, drawn by hand. */
+@utility stroke-action {
+  position: relative;
+  isolation: isolate;
+  background-color: transparent;
+  color: var(--on-action);
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-color: var(--action);
+    clip-path: polygon(
+      1.5% 12%,
+      30% 5%,
+      62% 9%,
+      99% 2%,
+      97.5% 38%,
+      100% 90%,
+      66% 95%,
+      34% 91%,
+      0 98%,
+      2% 55%
+    );
+  }
+
+  &:hover::before {
+    background-color: var(--action-hover);
+  }
+}
+
+/* A stroke of the marker behind the chosen row. */
+@utility stroke-marker {
+  position: relative;
+  isolation: isolate;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 5px 8px;
+    z-index: -1;
+    background-color: var(--marker);
+    clip-path: polygon(0 12%, 50% 3%, 100% 9%, 99% 90%, 48% 96%, 1% 91%);
+  }
+}
+
+/* A part that stays under the top menu while the page scrolls. */
+@utility top-cover {
+  top: var(--cover-height);
 }
 
 /*

@@ -6,22 +6,25 @@ import { cn } from "@/lib/utils.ts";
 import { glassClass } from "../kit/glass.tsx";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-transparent text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md border border-transparent text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        // The main action of a screen: a yellow stroke. A button that holds a choice, with
+        // `aria-pressed`, stays blue.
+        default:
+          "bg-primary text-primary-foreground hover:bg-primary/90 [&:not([aria-pressed])]:stroke-action",
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         outline: "border-input bg-card text-foreground hover:bg-accent",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost: "bg-transparent text-foreground hover:bg-accent",
         // On a link too, e.g. «Открыть правило»: no underline, and the height of a button.
         tint: "box-border bg-primary/12 font-semibold text-primary no-underline hover:bg-primary/20",
-        glass: cn(glassClass, "text-foreground hover:bg-glass-strong"),
+        glass: cn(glassClass, "text-foreground hover:bg-accent"),
         link: "bg-transparent text-primary underline underline-offset-4 hover:no-underline",
         // Help on request, e.g. «Показать подсказку».
         marker: "bg-marker text-foreground hover:bg-marker/80",
-        // A choice on an ivory sheet, with its line only, e.g. a Topic of «Словарь».
+        // A choice on a sheet, with its line only, e.g. a Topic of «Словарь».
         line: "border-ivory-line bg-transparent text-foreground hover:bg-primary/12",
         // The same for what still waits for its place, e.g. «Разобрать».
         dashed:
@@ -33,6 +36,18 @@ const buttonVariants = cva(
         // The action on a dark bar, e.g. «Отменить» in a message at the bottom.
         inverse:
           "bg-transparent font-semibold text-background underline underline-offset-4 hover:bg-background/15",
+        // Words on the dark cover of the notebook, e.g. «Тёмная тема».
+        cover:
+          "bg-transparent text-on-cover underline underline-offset-4 hover:bg-cover-tab focus-visible:outline-action",
+        // A row of a drop list: the marker lies under the current one.
+        row: "box-border justify-between bg-transparent text-foreground no-underline hover:bg-accent aria-[current]:font-bold aria-[current]:stroke-marker",
+        // A heading or a word that opens a drop list.
+        picker: "relative justify-start bg-transparent text-foreground hover:text-primary",
+        // A tab inside a page: a wave lies under the pressed one.
+        underline:
+          "relative bg-transparent text-foreground hover:text-primary aria-pressed:font-bold",
+        // An answer that gets a drawn circle.
+        circled: "relative bg-transparent text-foreground",
       },
       // Tailwind has no base reset here, so a button takes the font of the page by `[font:inherit]`.
       // It also wins over a text size and a weight, so a size with its own takes only the family.
@@ -41,6 +56,16 @@ const buttonVariants = cva(
         sm: "h-8 px-3 [font:inherit]",
         lg: "h-11 px-6 [font:inherit]",
         icon: "size-10 [font:inherit]",
+        // A button of the top menu.
+        bar: "h-11 px-2 text-sm [font-family:inherit] md:text-base",
+        row: "h-auto min-h-11 w-full min-w-0 shrink items-baseline gap-4 px-4 py-2 text-left text-base font-normal whitespace-normal wrap-break-word [font-family:inherit]",
+        picker:
+          "h-auto min-h-12 max-w-full min-w-0 shrink gap-2.5 px-0 pb-2 text-left text-xl leading-7 font-bold whitespace-normal wrap-break-word [font-family:inherit]",
+        title:
+          "h-auto min-h-12 max-w-full min-w-0 shrink gap-3 px-0 pb-2 text-left text-4xl leading-12 font-extrabold whitespace-normal wrap-break-word [font-family:inherit] spread:text-5xl",
+        underline: "h-auto min-h-12 px-1 pb-2 text-base [font-family:inherit] spread:text-lg",
+        circled:
+          "h-auto min-h-11 max-w-full min-w-0 shrink px-3 py-2 text-lg font-medium whitespace-normal wrap-break-word [font-family:inherit]",
         // A short action under a line of text: its own small text, and a long one wraps.
         inline:
           "h-auto min-h-9 max-w-full min-w-0 shrink px-2.5 py-1 text-right font-normal whitespace-normal wrap-break-word [font-family:inherit]",
