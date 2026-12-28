@@ -2,7 +2,7 @@
 // «Собери предложение» and «Напиши слово»; and «Ответьте собеседнику», where the Learner writes or
 // says a reply. «Впиши форму» and «Измени предложение» of RuleTasks.tsx use the same field.
 import { useState } from "react";
-import { Struck } from "@/components/kit/drawn.tsx";
+import { PenRows, PenStrike, PenWrite, Struck } from "@/components/kit/drawn.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Text } from "@/components/ui/text.tsx";
@@ -49,6 +49,8 @@ function Blocks({
   const locked = sent !== undefined;
   const size = letters ? "letter" : "choice";
   const right = judged(verdict);
+  // The pen corrects the answer that the Learner checked, not the one that was shown.
+  const fix = right === false && sent?.text !== undefined;
   // A letter has the look of its cell; a chosen word stays blue until it is under the marker.
   const look = letters ? "ghost" : right ? "marker" : right === false ? "secondary" : "default";
 
@@ -66,7 +68,9 @@ function Blocks({
         <span className="min-w-0">{script(blocks[index]!)}</span>
       </Button>
     );
-    const marked = right === false ? <Struck className="inline-flex">{button}</Struck> : button;
+    // The pen draws one line over all of them; a shown answer crosses out each one.
+    const marked =
+      right === false && !fix ? <Struck className="inline-flex">{button}</Struck> : button;
     return letters ? (
       <span key={index} className={cn(cellClass, right && "bg-marker")}>
         {marked}
@@ -81,12 +85,21 @@ function Blocks({
   return sheets(
     <Question>{translation}</Question>,
     <>
+      {fix && (
+        <Text variant="question" className="wrap-break-word">
+          <PenWrite>{script(verdict!.rightAnswers[0]!.word)}</PenWrite>
+        </Text>
+      )}
       <div
         role="group"
         aria-label="Ваш ответ"
         className={cn("flex min-h-12 flex-wrap", !letters && "gap-2")}
       >
-        {chosen.map(block)}
+        {fix ? (
+          <PenRows className={letters ? undefined : "gap-2"}>{chosen.map(block)}</PenRows>
+        ) : (
+          chosen.map(block)
+        )}
         {letters &&
           blocks
             .slice(chosen.length)
@@ -163,10 +176,30 @@ export function Gap({ task, sent, verdict, script, onAnswer, sheets }: KindProps
           right={option === verdict?.rightAnswers[0]?.word}
           locked={sent !== undefined}
           verdict={verdict}
+          rewrite={verdict?.rightAnswers[0] && script(verdict.rightAnswers[0].word)}
           onPick={() => onAnswer({ choice: option })}
         />
       ))}
     </div>,
+  );
+}
+
+/**
+ * A wrong typed answer under the red pen, with the whole right one in blue over it. The pen crosses
+ * out `wrong` when the check named these words, else the whole answer.
+ */
+function PenAnswer({ text, wrong, right }: { text: string; wrong?: string; right: string }) {
+  const crossed = wrong ?? text;
+  const at = text.indexOf(crossed);
+  return (
+    <Text variant="question" className="text-center wrap-break-word">
+      <PenWrite>{right}</PenWrite>
+      <span className="block">
+        {text.slice(0, at)}
+        <PenStrike>{crossed}</PenStrike>
+        {text.slice(at + crossed.length)}
+      </span>
+    </Text>
   );
 }
 
@@ -184,6 +217,7 @@ export function Typed({
   hint,
   help,
   speaking,
+  penScript,
 }: Pick<KindProps, "sent" | "verdict" | "onAnswer" | "hint" | "help" | "sheets"> & {
   /** The question. */
   children: React.ReactNode;
@@ -191,6 +225,11 @@ export function Typed({
   note?: string;
   /** The voice of a task that the Learner can also say. */
   speaking?: Speaking;
+  /**
+   * Given, the red pen corrects a wrong typed answer: it writes the right one, shown by this in the
+   * chosen script.
+   */
+  penScript?: (text: string) => string;
 }) {
   const [text, setText] = useState("");
   const locked = sent !== undefined;
@@ -234,9 +273,17 @@ export function Typed({
       {!said &&
         (right !== undefined && sent?.text !== undefined ? (
           <div role="group" aria-label="Ваш ответ">
-            <Text variant="question" className="text-center wrap-break-word">
-              <Marked right={right}>{sent.text}</Marked>
-            </Text>
+            {!right && penScript ? (
+              <PenAnswer
+                text={sent.text}
+                wrong={verdict!.wrongWords}
+                right={penScript(verdict!.rightAnswers[0]!.word)}
+              />
+            ) : (
+              <Text variant="question" className="text-center wrap-break-word">
+                <Marked right={right}>{sent.text}</Marked>
+              </Text>
+            )}
           </div>
         ) : (
           <div className="flex flex-col gap-2">
@@ -291,7 +338,7 @@ export function Reply({
 
 export function Write({ task, ...props }: KindProps<WriteTask>) {
   return (
-    <Typed {...props}>
+    <Typed {...props} penScript={props.script}>
       <Question>{task.translation}</Question>
     </Typed>
   );

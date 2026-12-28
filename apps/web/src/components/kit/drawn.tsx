@@ -106,6 +106,64 @@ function Struck({ className, children, ...props }: React.ComponentProps<"del">) 
   );
 }
 
+/** A mistake that the red pen crosses out from the left, with one line on each row of its text. */
+function PenStrike({ children }: { children: string }) {
+  return (
+    <del
+      data-slot="pen-strike"
+      data-text={children}
+      className="pen-strike inline-block max-w-full min-w-0 text-destructive no-underline"
+    >
+      {children}
+    </del>
+  );
+}
+
+// The line of one tile, which also crosses the space to the tile beside it.
+const penTileClass =
+  "*:invisible *:relative *:after:visible *:after:absolute *:after:-inset-x-1 *:after:top-1/2 *:after:h-0.5 *:after:bg-destructive";
+
+/**
+ * Tiles that the red pen crosses out as one answer: a line on each of their rows. An unseen copy of
+ * the tiles holds the line, so `className` gives the layout of both.
+ */
+function PenRows({ className, children }: { className?: string; children: React.ReactNode }) {
+  const rowsClass = cn("flex flex-wrap", className);
+  return (
+    <del data-slot="pen-rows" className={cn("relative w-full min-w-0 no-underline", rowsClass)}>
+      {children}
+      <span
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-0 animate-strike",
+          penTileClass,
+          rowsClass,
+        )}
+      >
+        {children}
+      </span>
+    </del>
+  );
+}
+
+/**
+ * The right answer that the pen writes in blue after its line. A screen reader skips it, as the
+ * verdict says the same answer.
+ */
+function PenWrite({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="pen-write"
+      aria-hidden="true"
+      className={cn(
+        "inline-block max-w-full min-w-0 animate-rewrite wrap-break-word text-primary",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 /** The small red number of a correction, at the letter it is about. */
 function FixNumber({ className, ...props }: React.ComponentProps<"sup">) {
   return (
@@ -117,4 +175,4 @@ function FixNumber({ className, ...props }: React.ComponentProps<"sup">) {
   );
 }
 
-export { FixNumber, Struck, Tick, TickBox, Wave };
+export { FixNumber, PenRows, PenStrike, PenWrite, Struck, Tick, TickBox, Wave };

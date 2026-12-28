@@ -167,6 +167,24 @@ function written(
   return other ? means(other.translation, other.word) : { text: "Проверьте буквы." };
 }
 
+/**
+ * The words of a wrong answer that alone are wrong, as the Learner typed them: in «Напишите слово»,
+ * one word in the place of the article, before the right word. Undefined when anything else is wrong.
+ */
+export function wrongWords(
+  { task, wordIds }: BuiltTask,
+  { text = "", showAnswer }: AnswerRequest,
+  words: readonly Word[],
+  language: string,
+): string | undefined {
+  if (task.kind !== "write" || showAnswer) return undefined;
+  const word = words.find((w) => w.id === wordIds[0]);
+  if (!word?.article) return undefined;
+  if (!plain(text, language).endsWith(` ${plain(word.bare, language)}`)) return undefined;
+  const typed = text.split(/\s+/).filter((part) => tokens(part).length > 0);
+  return typed.length === tokens(word.bare).length + 1 ? typed[0] : undefined;
+}
+
 /** The words that had to change and that a part of a sentence does not have. */
 function leftOut(
   { task, accept = [] }: BuiltTask,

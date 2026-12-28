@@ -12,6 +12,7 @@ import type {
   HomeworkGapText,
   HomeworkReading,
   HomeworkWriting,
+  WorkoutTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { HOMEWORK, HOMEWORK_LIST, TRAINER_START } from "../../screenshot/fixtures.ts";
 import { HomeworkGaps, textSheets } from "./HomeworkGaps.tsx";
@@ -422,11 +423,18 @@ const speaking = {
 };
 
 describe("TaskView", () => {
-  /** The whole button with this text or name. */
+  /** What the red pen writes in blue. */
+  const penned = /<span data-slot="pen-write"[^>]*>([^<]*)<\/span>/g;
+  const written = (out: string) => [...out.matchAll(penned)].map((match) => match[1]);
+  /** The whole button with this text or name; what the pen writes in it is not its text. */
   const button = (out: string, label: string) =>
     out
       .match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*<\/button>/g)!
-      .find((b) => b.includes(`aria-label="${label}"`) || text(b).split("|").includes(label))!;
+      .find(
+        (b) =>
+          b.includes(`aria-label="${label}"`) ||
+          text(b.replace(penned, "")).split("|").includes(label),
+      )!;
   /** The marks of a right answer and of a wrong one. */
   const marked = 'aria-current="true"';
   const struck = "<del";
@@ -448,6 +456,7 @@ describe("TaskView", () => {
       verdict: { correct: false, rightAnswers: [{ word: "la manta", translation: "одеяло" }] },
     });
     expect(button(out, "простыня")).toContain(struck);
+    expect(written(button(out, "простыня"))).toEqual(["одеяло"]);
     expect(button(out, "одеяло")).toContain(marked);
     expect(button(out, "одеяло")).not.toContain(struck);
   });
@@ -520,6 +529,7 @@ describe("TaskView", () => {
     expect(text(out)).toContain("JA ____ VODU.");
     expect(text(out)).toContain("Я пью воду.");
     expect(button(out, "JEDEM")).toContain(struck);
+    expect(written(button(out, "JEDEM"))).toEqual(["PIJEM"]);
     expect(button(out, "PIJEM")).toContain(marked);
   });
 
@@ -543,6 +553,89 @@ describe("TaskView", () => {
     expect(right).not.toContain("<input");
     const wrong = view({ task: write, sent, verdict: { ...verdict, correct: false } });
     expect(wrong).toMatch(/<del[^>]*>la almohada</);
+  });
+
+  /** A verdict of a wrong answer whose right one is `word`. */
+  const wrongly = (word: string, translation = "") => ({
+    correct: false,
+    rightAnswers: [{ word, translation }],
+  });
+  const write = { kind: "write" as const, number: 1, translation: "подушка" };
+
+  it.each<[string, WorkoutTask, Answer, string, string]>([
+    ["Выберите перевод", choice, { choice: "простыня" }, "la manta", "одеяло"],
+    [
+      "Вставьте слово",
+      { kind: "gap", number: 1, before: "", after: "", options: ["je", "pije"], translation: "" },
+      { choice: "je" },
+      "pije",
+      "pije",
+    ],
+    [
+      "Соберите слово из букв",
+      { kind: "letters", number: 1, translation: "кот", letters: ["t", "a", "g"] },
+      { text: "tag" },
+      "gat",
+      "gat",
+    ],
+    [
+      "Соберите предложение",
+      { kind: "sentence", number: 1, translation: "Я пью.", blocks: ["pijem", "Ja"] },
+      { text: "pijem Ja" },
+      "Ja pijem.",
+      "Ja pijem.",
+    ],
+    ["Напишите слово", write, { text: "la almoada" }, "la almohada", "la almohada"],
+    [
+      "Впишите форму",
+      { kind: "form", number: 1, cue: "tener · yo" },
+      { text: "tienes" },
+      "tengo",
+      "tengo",
+    ],
+    [
+      "Измените предложение",
+      { kind: "change", number: 1, sentence: "Tengo un gato.", change: "tú" },
+      { text: "Tenes un gato." },
+      "Tienes un gato.",
+      "Tienes un gato.",
+    ],
+  ])("corrects a wrong answer of «%s» with the pen", (_, task, sent, word, right) => {
+    const out = view({ task, sent, verdict: wrongly(word, "одеяло") });
+    expect(out).toContain(struck);
+    expect(written(out)).toEqual([right]);
+  });
+
+  it("crosses out only the article that the check named, else the whole typed answer", () => {
+    const sent = { text: "el almohada" };
+    const verdict = wrongly("la almohada");
+    const article = view({ task: write, sent, verdict: { ...verdict, wrongWords: "el" } });
+    expect(article).toMatch(/<del[^>]*>el<\/del> almohada/);
+    expect(written(article)).toEqual(["la almohada"]);
+    expect(view({ task: write, sent, verdict })).toMatch(/<del[^>]*>el almohada<\/del>/);
+  });
+
+  it("keeps the pen down for any other answer", () => {
+    const verdict = wrongly("la almohada", "подушка");
+    const picture = { word: "la manta", translation: "одеяло", picture: "b" };
+    for (const props of [
+      { task: write, sent: { text: "la almohada" }, verdict: { ...verdict, correct: true } },
+      { task: write, sent: { showAnswer: true }, verdict },
+      { task: write, sent: { text: "x" }, verdict: { ...verdict, reason: "Нет ответа модели." } },
+      { task: pictures, sent: { choice: "a" }, verdict: { ...verdict, rightAnswers: [picture] } },
+      {
+        task: { kind: "trueFalse", number: 1, word: "la manta", translation: "одеяло" },
+        sent: { isTrue: false },
+        verdict,
+      },
+      {
+        task: { kind: "reply", number: 1, question: "¿Dónde está?" },
+        sent: { text: "x" },
+        verdict: { ...verdict, sample: "Aquí." },
+      },
+      { task: { kind: "speak", number: 1, text: "Плед." }, sent: { text: "x" }, verdict },
+    ] as Parameters<typeof view>[0][])
+      expect(view(props)).not.toContain('data-slot="pen-');
   });
 
   it("asks to build a sentence from blocks of words", () => {
