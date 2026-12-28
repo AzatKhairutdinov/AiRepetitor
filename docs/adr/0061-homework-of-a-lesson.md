@@ -1,5 +1,7 @@
 # «Домашка»: one homework for each lesson
 
+> Since [0066](0066-a-homework-keeps-what-the-check-changed.md) a check keeps what was wrong inside the homework, so «Nothing wrong is kept» no longer holds. The own text gets fixes with reasons in place of tips. The rest of this record still holds.
+
 The 60-minute session was one long run of short tasks. The Learner now gets a homework of about half an hour in its place: «Прочитать», «Заполнить» and «Написать» on one lesson ([task](https://127.0.0.1:19173/tasks/5cef1def-103a-4789-8de6-6a2585160914)). The start screen offers 10 minutes, 30 minutes and «Домашка». An open 60-minute session can be finished, and its result stays.
 
 **Making.** The lesson model writes the three parts in one request, at the first opening. It gets the rules of the lesson, its words with translations and words of earlier lessons, and nothing about the Learner. Code checks the shape of each part, and the model fixes once the parts that fail. The homework is kept on one row (`homework`), and a later opening calls no model.
