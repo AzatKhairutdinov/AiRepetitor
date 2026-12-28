@@ -166,9 +166,9 @@ export function expectFullSheets() {
     sheet.checkVisibility(),
   );
   expect(sheets.length, "the screen shows no sheet").toBeGreaterThan(0);
-  const page = width(document.querySelector('[data-slot="page"]')!);
+  const pageWidth = width(document.querySelector('[data-slot="page"]')!);
   for (const sheet of sheets)
-    expect(width(sheet), "a sheet is not as wide as the page").toBeCloseTo(page);
+    expect(width(sheet), "a sheet is not as wide as the page").toBeCloseTo(pageWidth);
 }
 
 /**
