@@ -90,21 +90,22 @@ const draw = (
   );
 };
 
-/** The text of the page without the list of Topics beside it. */
+/** The page itself, without the loading states around it. */
 const sheets = (out: string) => out.slice(out.indexOf("<article"));
 
-/** The ivory sheets of the page, each from its start to the start of the next. */
-const ivory = (out: string) => out.split(/<section class="(?=[^"]*bg-ivory )/).slice(1);
+/** The Topics of the notebook, each from its start to the start of the next, with its classes. */
+const topics = (out: string) =>
+  [...out.matchAll(/<section id="topic-([^"]*)" class="([^"]*)">/g)].map((found, i, all) => ({
+    id: found[1]!,
+    classes: found[2]!.split(" "),
+    text: out.slice(found.index, all[i + 1]?.index),
+  }));
 
-/** The links of the list of Topics, in order, and which one is chosen. */
-const listed = (out: string) =>
-  [...out.slice(0, out.indexOf("<article")).matchAll(/<a ([^>]*)>([^<]*)<\/a>/g)].map(
-    ([, attributes, text]) => ({ text, chosen: attributes!.includes('aria-current="page"') }),
+/** The classes of each heading of a level. */
+const headings = (out: string, level: number) =>
+  [...out.matchAll(new RegExp(`<h${level} [^>]*class="([^"]*)"`, "g"))].map(([, classes]) =>
+    classes!.split(" "),
   );
-
-/** The classes of the line that holds «← Весь учебник». */
-const wayBack = (sheet = "") =>
-  sheet.match(/<p [^>]*class="([^"]*)"[^>]*><a [^>]*>← Весь учебник<\/a>/)?.[1]?.split(" ");
 
 describe("textbookRoutes", () => {
   it("has a page for the whole textbook and a page for one Topic", () => {
@@ -114,81 +115,63 @@ describe("textbookRoutes", () => {
 });
 
 describe("TextbookScreen", () => {
-  it("shows every Section and Topic of «Учебник» beside the list «Темы учебника»", () => {
+  it("shows every Section and Topic of «Учебник» in one notebook", () => {
     const out = draw("/profiles/p1/textbook");
-    expect(out).toContain('aria-label="Темы учебника"');
-    expect(out).toContain('href="/profiles/p1/textbook/t2"');
+    expect(out).toContain('data-slot="spread"');
     expect(sheets(out)).toMatch(/<h1[^>]*>Учебник<\/h1>/);
     for (const title of ["Грамматика", "Речевые функции"])
       expect(sheets(out)).toMatch(new RegExp(`<h2[^>]*>${title}</h2>`));
     for (const title of ["Прошедшее время", "Артикли", "Путешествия"])
       expect(sheets(out)).toMatch(new RegExp(`<h3[^>]*>${title}</h3>`));
-    expect(out).not.toContain("← Весь учебник");
+    expect(topics(out).map((t) => t.id)).toEqual(["t1", "t2", "t3"]);
+    expect(out).toContain("1 правило");
     // «см. также» stays on the page.
     expect(out).toContain('href="/profiles/p1/textbook#study-e2"');
   });
 
-  it("starts the list with «Весь учебник», chosen on the whole textbook", () => {
+  it("keeps the topic list on top, closed, with the name of the first Topic at the start", () => {
     const out = draw("/profiles/p1/textbook");
-    expect(listed(out)[0]).toEqual({ text: "Весь учебник", chosen: true });
-    expect(listed(out).filter((l) => l.chosen)).toHaveLength(1);
-    // The name of the list is for a screen reader only; the Sections stay in sight.
-    expect(out).not.toContain(">Темы учебника<");
-    for (const title of ["Грамматика", "Речевые функции"])
-      expect(out.slice(0, out.indexOf("<article"))).toContain(`>${title}</p>`);
+    const bar = out.slice(out.indexOf('data-slot="spread-bar"'), out.indexOf("<section"));
+    expect(bar).toContain("sticky top-cover");
+    expect(bar).toMatch(/<button[^>]*aria-expanded="false"/);
+    expect(bar).toContain("Тема: </span>Прошедшее время");
   });
 
-  it("chooses the Topic in the list on its page, not «Весь учебник»", () => {
-    const out = draw("/profiles/p1/textbook/t1");
-    expect(listed(out)[0]).toEqual({ text: "Весь учебник", chosen: false });
-    expect(listed(out).filter((l) => l.chosen)).toEqual([
-      { text: "Прошедшее время", chosen: true },
+  it("keeps the headings of the Sections for a screen reader and paper only", () => {
+    const found = headings(draw("/profiles/p1/textbook"), 2);
+    expect(found).toHaveLength(2);
+    for (const classes of found)
+      expect(classes).toEqual(expect.arrayContaining(["sr-only", "print:not-sr-only"]));
+  });
+
+  it("names no Section over a Topic of the whole notebook", () => {
+    expect(draw("/profiles/p1/textbook")).not.toContain("Учебник · ");
+  });
+
+  it("opens the whole notebook at the link of a Topic, and prints that Topic only", () => {
+    const out = draw("/profiles/p1/textbook/t2");
+    expect(topics(out).map((t) => [t.id, t.classes.includes("print:hidden")])).toEqual([
+      ["t1", true],
+      ["t2", false],
+      ["t3", true],
     ]);
+    // Paper names the Section of the Topic, and no other heading of the page.
+    expect(out.match(/Учебник · /g)).toHaveLength(1);
+    expect(topics(out)[1]!.text).toMatch(
+      /<div data-slot="spread-full" class="[^"]*hidden[^"]*print:block"><p [^>]*>Учебник · Грамматика</,
+    );
+    for (const classes of headings(out, 2)) expect(classes).toContain("print:hidden");
+    expect(out).toMatch(/<div data-slot="spread-row" class="[^"]*print:hidden[^"]*">.{0,400}<h1/);
   });
 
-  it("keeps the headings of «Учебник» and its Sections for a screen reader and paper only", () => {
-    const out = sheets(draw("/profiles/p1/textbook"));
-    const headings = [...out.matchAll(/<h[12] [^>]*class="([^"]*)"/g)];
-    expect(headings).toHaveLength(3);
-    for (const [, classes] of headings) {
-      expect(classes).toContain("sr-only");
-      expect(classes).toContain("print:not-sr-only");
-    }
-  });
-
-  it("names the Section on each sheet, not on paper of the whole textbook", () => {
-    const found = ivory(draw("/profiles/p1/textbook"));
-    const names = ["Грамматика", "Грамматика", "Речевые функции"];
-    expect(found).toHaveLength(names.length);
-    for (const [i, sheet] of found.entries()) {
-      const line = new RegExp(`<p [^>]*class="([^"]*)"[^>]*>Учебник · ${names[i]}</p><h3`);
-      expect(sheet.match(line)?.[1]).toContain("print:hidden");
-    }
-  });
-
-  it("prints the line with the Section on the page of a Topic", () => {
-    const [sheet] = ivory(draw("/profiles/p1/textbook/t1"));
-    const line = sheet!.match(/<p [^>]*class="([^"]*)"[^>]*>Учебник · Грамматика<\/p><h1/);
-    expect(line?.[1]).toBeDefined();
-    expect(line?.[1]).not.toContain("print:hidden");
-  });
-
-  it("shows one Topic with «← Весь учебник» on its page", () => {
+  it("leads «см. также» at the link of a Topic to the address of the Topic of the rule", () => {
     const out = draw("/profiles/p1/textbook/t1");
-    expect(out).toMatch(/<a[^>]*href="\/profiles\/p1\/textbook"[^>]*>← Весь учебник<\/a>/);
-    expect(sheets(out)).toMatch(/<h1[^>]*>Прошедшее время<\/h1>/);
-    expect(sheets(out)).toContain("1 правило");
-    expect(sheets(out)).not.toContain("В дороге");
-    expect(sheets(out)).not.toContain("Правило «Артикль the».");
-    // «см. также» to another Topic leads to its page, at the rule.
     expect(out).toContain('href="/profiles/p1/textbook/t2#study-e2"');
   });
 
-  it("draws «← Весь учебник» and «См. также» in the link colour of the design", () => {
-    const out = sheets(draw("/profiles/p1/textbook/t1"));
-    const links = [...out.matchAll(/<a ([^>]*)>(← Весь учебник|Артикль the)<\/a>/g)];
-    expect(links.map((m) => m[2])).toEqual(["← Весь учебник", "Артикль the"]);
-    for (const [, attributes] of links) expect(attributes).toContain('class="text-primary"');
+  it("draws «См. также» in the link colour of the design", () => {
+    const out = draw("/profiles/p1/textbook");
+    expect(out).toMatch(/<a class="text-primary" href="[^"]*"[^>]*>Артикль the<\/a>/);
   });
 
   it("gives a hint from «Словарь» on a word in the text", () => {
@@ -202,38 +185,31 @@ describe("TextbookScreen", () => {
     expect(out).not.toContain('role="tooltip"');
   });
 
-  it("has «← Весь учебник» on the sheet of a Topic, only where the list is hidden", () => {
-    const [sheet] = ivory(draw("/profiles/p1/textbook/t1"));
-    expect(wayBack(sheet)).toEqual(expect.arrayContaining(["lg:hidden", "print:hidden"]));
+  it("says that there is no such Topic, over the whole notebook", () => {
+    const out = draw("/profiles/p1/textbook/gone");
+    expect(out).toContain("Такой темы в учебнике нет. Выберите тему в списке.");
+    expect(topics(out).map((t) => t.id)).toEqual(["t1", "t2", "t3"]);
+    for (const topic of topics(out)) expect(topic.classes).not.toContain("print:hidden");
   });
 
-  it("says on a sheet that there is no such Topic, with «← Весь учебник»", () => {
-    const [sheet] = ivory(draw("/profiles/p1/textbook/gone"));
-    expect(sheet).toContain("Такой темы в учебнике нет.");
-    expect(wayBack(sheet)).toEqual(expect.arrayContaining(["lg:hidden", "print:hidden"]));
-  });
-
-  it("shows an empty textbook on one sheet, with no list", () => {
-    const out = draw("/profiles/p1/textbook", undefined, { textbook: { sections: [] } });
-    expect(out).not.toContain("<nav");
-    expect(ivory(out)).toHaveLength(1);
-    expect(ivory(out)[0]).toContain("Здесь появится всё, что вы прошли");
-  });
-
-  it("has «← Весь учебник» on every width at a Topic address of an empty textbook", () => {
-    const out = draw("/profiles/p1/textbook/t1", undefined, { textbook: { sections: [] } });
-    expect(wayBack(ivory(out)[0])).toContain("print:hidden");
-    expect(wayBack(ivory(out)[0])).not.toContain("lg:hidden");
-  });
+  it.each(["/profiles/p1/textbook", "/profiles/p1/textbook/t1"])(
+    "shows an empty textbook with no topic list at %s",
+    (at) => {
+      const out = draw(at, undefined, { textbook: { sections: [] } });
+      expect(out).toContain("Здесь появится всё, что вы прошли");
+      expect(out).not.toContain('data-slot="spread-bar"');
+      expect(out).not.toContain("Такой темы");
+    },
+  );
 
   it.each([
     ["the whole textbook", "/profiles/p1/textbook", TEXTBOOK],
-    ["a Topic page", "/profiles/p1/textbook/t1", TEXTBOOK],
+    ["the link of a Topic", "/profiles/p1/textbook/t1", TEXTBOOK],
     ["an empty textbook", "/profiles/p1/textbook", { sections: [] }],
-  ])("has the Serbian script switch on the first sheet of %s", (_, at, textbook) => {
+  ])("has the Serbian script switch at the top of %s", (_, at, textbook) => {
     const out = draw(at, undefined, { textbook, language: "sr" });
     expect(out.match(/Ћирилица/g)).toHaveLength(1);
-    expect(ivory(out)[0]).toContain("Ћирилица");
+    expect(out.indexOf("Ћирилица")).toBeLessThan(out.search(/data-slot="spread-(full|bar)"/));
   });
 });
 
@@ -305,5 +281,53 @@ describe("a new sheet of «Учебник»", () => {
   it("offers «Вернуть, как было» at a rule that was fixed", () => {
     expect(drawSheet(sheet)).not.toContain("Вернуть, как было");
     expect(drawSheet({ ...sheet, checkId: "c1" })).toContain(">Вернуть, как было<");
+  });
+
+  const fork = (...forms: [string, string, string][]) => ({
+    ...entry("e1", "Hay или está"),
+    view: {
+      kind: "fork" as const,
+      fork: {
+        question: "Предмет уже известен?",
+        branches: forms.map(([form, label, example]) => ({ form, label, example })),
+      },
+    },
+    examples: [
+      ...forms.map(([, , target]) => ({ target, translation: `Перевод: ${target}` })),
+      { target: "Aquí hay un parque.", translation: "Здесь есть парк." },
+    ],
+  });
+  const HAY: [string, string, string] = ["hay", "Предмет новый.", "Hay un árbol."];
+  const ESTA: [string, string, string] = ["está", "Предмет известен.", "El árbol está aquí."];
+
+  it("puts the two forms that it compares on the two sheets, each with its example", () => {
+    const out = drawSheet(fork(HAY, ESTA));
+    const forms = out.split('data-slot="contrast-form"').slice(1);
+    expect(forms).toHaveLength(2);
+    for (const [i, [form, label, example]] of [HAY, ESTA].entries()) {
+      const places = [form, label, `Перевод: ${example}`].map((x) => forms[i]!.indexOf(x));
+      expect(places).not.toContain(-1);
+      expect(places).toEqual([...places].sort((a, b) => a - b));
+    }
+    expect(out).not.toContain('data-slot="fork"');
+    expect(out.indexOf("Предмет уже известен?")).toBeLessThan(out.indexOf("contrast-form"));
+    // An example that no branch shows is listed once, and that of a branch is not listed again.
+    expect(out.match(/Здесь есть парк\./g)).toHaveLength(1);
+    expect(out.match(/Перевод: Hay un árbol\./g)).toHaveLength(1);
+  });
+
+  it("keeps a choice between three forms on one sheet", () => {
+    const out = drawSheet(fork(HAY, ESTA, ["es", "Что это.", "Es un árbol."]));
+    expect(out).toContain('data-slot="fork"');
+    expect(out).not.toContain("contrast-form");
+  });
+
+  it("shows no drawing", () => {
+    const view = {
+      kind: "picture" as const,
+      picture: [{ place: "on", form: "encima", caption: "сверху" }],
+    };
+    const out = drawSheet({ ...entry("e1", "Где стоит предмет"), view });
+    expect(out).not.toContain("encima");
   });
 });
