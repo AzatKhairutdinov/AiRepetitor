@@ -571,8 +571,12 @@ describe("a phone 360 px wide, with rule tasks", () => {
     phoneFits();
     await block("der").click();
     // The groups stand side by side with one size, also when one holds a long word.
+    // A tenth of a pixel hides how the browser rounds three equal columns.
     const boxes = ["der", "die", "das"].map((g) => block(g).element().getBoundingClientRect());
-    expect(new Set(boxes.map((box) => `${box.top} ${box.height} ${box.width}`)).size).toBe(1);
+    const sizes = boxes.map((box) =>
+      [box.top, box.height, box.width].map((n) => n.toFixed(1)).join(" "),
+    );
+    expect(new Set(sizes).size).toBe(1);
     phoneFits();
     await block("die").click();
     // «Открыть правило» and «Дальше» stand under the verdict.
