@@ -10,7 +10,7 @@ import type {
   VerbPersonForm,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { DICTIONARY, PROFILE } from "../../screenshot/fixtures.ts";
-import { matchScreen, parkPointer, show } from "../../screenshot/harness.tsx";
+import { expectFullSheets, matchScreen, parkPointer, show } from "../../screenshot/harness.tsx";
 import { DictionaryScreen } from "./DictionaryScreen.tsx";
 
 /**
@@ -178,6 +178,7 @@ it("shows the words in one column on the left sheet and the card of the first wo
   const rows = [...list().element().querySelectorAll(":scope > li")];
   expect(new Set(rows.map((li) => li.getBoundingClientRect().left)).size).toBe(1);
   expect(list().element().querySelector("h2, h3")).toBeNull();
+  expectFullSheets();
   await matchScreen("dictionary");
 });
 
@@ -309,7 +310,24 @@ it("says that words will come after the first material", async () => {
   await expect
     .element(page.getByText("Здесь появятся слова после первого материала."))
     .toBeVisible();
+  expectFullSheets();
   await matchScreen("dictionary-empty");
+});
+
+it("keeps the sheets as wide as the page with two short words, whichever is chosen", async () => {
+  const words = [
+    { id: "s1", word: "mar", translation: "море" },
+    { id: "s2", word: "sol", translation: "солнце" },
+  ];
+  open({ ...DICTIONARY, topics: [{ id: "st", title: "Город", words }] });
+  await expect.element(cardTitle("mar")).toBeVisible();
+  expectFullSheets();
+  await row("sol").click();
+  await expect.element(cardTitle("sol")).toBeVisible();
+  expectFullSheets();
+  // With no message at the bottom, the page ends where the sheets end.
+  const pageRow = document.querySelector('[data-slot="page"] > div')!;
+  expect(pageRow.getBoundingClientRect().bottom).toBeCloseTo(box('[data-slot="spread"]').bottom);
 });
 
 it("moves the focus to the card by Enter on a row, and back by Escape", async () => {
@@ -750,6 +768,7 @@ it("opens «Спряжение» of a verb with its forms, the irregular ones ma
   await expect.element(legend()).toBeVisible();
   await expect.element(page.getByText(CREDIT)).toBeInTheDocument();
   await expect.element(page.getByRole("link", { name: "Все источники и лицензии" })).toBeVisible();
+  expectFullSheets();
   await matchScreen("dictionary-verb", view());
 });
 
