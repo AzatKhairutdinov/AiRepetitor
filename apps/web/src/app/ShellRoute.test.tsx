@@ -1,5 +1,4 @@
 import {
-  getProfilesGetTextbookQueryKey,
   getProfilesListProfilesQueryKey,
   getTeamListFlowsQueryKey,
 } from "@airepetitor/contract/react-query";
@@ -18,40 +17,29 @@ const draw = (at: string, profiles: (typeof PROFILE)[]) => {
     data: { items: profiles },
   });
   client.setQueryData(getTeamListFlowsQueryKey(), { status: 403, data: {} });
-  const out = renderToStaticMarkup(
+  return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[at]}>
         <Routes>
-          <Route
-            element={
-              <ShellRoute
-                useAccount={() => ({ email: "anna@example.com" })}
-                uploadDialog={() => null}
-              />
-            }
-          >
+          <Route element={<ShellRoute useAccount={() => ({ email: "anna@example.com" })} />}>
             <Route path="*" element={<b>экран</b>} />
           </Route>
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  return { out, client };
 };
 
 describe("ShellRoute", () => {
   it("shows no menu at the first choice of a language", () => {
-    expect(draw("/languages", []).out).toBe("<b>экран</b>");
+    expect(draw("/languages", [])).toBe("<b>экран</b>");
   });
 
   it("shows the menu of the last used language where the address names none", () => {
     for (const at of ["/languages", "/team/flows"]) {
-      const { out, client } = draw(at, [PROFILE]);
-      expect(out).toMatch(/<button[^>]*>Учебник/);
+      const out = draw(at, [PROFILE]);
+      expect(out).toMatch(/<a[^>]*href="\/profiles\/p1\/textbook"[^>]*>Учебник<\/a>/);
       expect(out).toContain("<b>экран</b>");
-      // The list of «Учебник» reads the textbook of the same language.
-      const queryKey = getProfilesGetTextbookQueryKey("p1");
-      expect(client.getQueryCache().find({ queryKey })).toBeDefined();
     }
   });
 });

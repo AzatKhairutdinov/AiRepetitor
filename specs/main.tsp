@@ -793,6 +793,9 @@ model HomeworkGap {
 
   /** Why the right form is right, in Russian; only for a gap that is not right. */
   reason?: string;
+
+  // What the Learner wrote, after the check; only for a gap that is not right and was not empty.
+  wrong?: TargetText;
 }
 
 /** «Заполнить»: a second text with gaps. */
@@ -807,6 +810,20 @@ model HomeworkGapText {
   checked: boolean;
 }
 
+/** A part of the checked own text. A fixed place also has its number, the old words and why. */
+model LetterPart {
+  ...CorrectionPart;
+
+  /** The number of the fix, from 1, as «Что исправлено» lists it. */
+  number?: int32;
+
+  // What the Learner wrote at this place; `text` is its right form.
+  was?: TargetText;
+
+  /** Why, as one short sentence in Russian; absent when there is no usable one. */
+  reason?: string;
+}
+
 /** «Написать»: a text of the Learner's own. */
 model HomeworkWriting {
   /** In Russian. */
@@ -819,12 +836,12 @@ model HomeworkWriting {
   text?: TargetText;
 
   /** The checked text in its right form, with the changed places marked. */
-  result?: CorrectionPart[];
+  result?: LetterPart[];
 
-  /** «Чуть точнее»: 2 or 3 short tips in Russian. */
+  /** 2 or 3 short tips in Russian; only in a text checked before each fix had its reason. */
   tips?: string[];
 
-  /** Why nothing checked the text; then `result` is the text as written. */
+  /** Why the text has no marked fixes, e.g. nothing checked it; shown above «Изменить текст». */
   reason?: string;
 
   /** «Изменить текст» can check the text again: the money for checks is not used up. */

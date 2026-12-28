@@ -5,7 +5,7 @@ import { Banner } from "@/components/kit/banner.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { useVoiceRecorder } from "@/shared/voice/useVoiceRecorder.ts";
-import { noticeClass } from "./task.tsx";
+import { Marked, noticeClass } from "./task.tsx";
 
 /** A recording stops by itself after this time. */
 const LONGEST_SECONDS = 30;
@@ -54,11 +54,20 @@ export interface Speaking {
 }
 
 /** What the app heard, as it was heard: Serbian stays in Latin script. */
-export function Heard({ text }: { text: string }) {
+export function Heard({
+  text,
+  right,
+}: {
+  text: string;
+  /** What the check found, once it did. */
+  right?: boolean;
+}) {
   return (
     <div className="flex flex-col gap-1 text-center">
       <Text variant="muted">Приложение услышало</Text>
-      <Text className="text-lg wrap-break-word">{text}</Text>
+      <Text className="text-lg wrap-break-word">
+        {right === undefined ? text : <Marked right={right}>{text}</Marked>}
+      </Text>
     </div>
   );
 }

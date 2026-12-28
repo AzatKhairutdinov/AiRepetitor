@@ -2,8 +2,9 @@ import { wordGroups } from "@airepetitor/formats/words";
 import { useState } from "react";
 import type { Digest, DigestBlock } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
-import { glassClass } from "@/components/kit/glass.tsx";
+import { Picker } from "@/components/kit/picker.tsx";
 import { RuleCheck } from "@/components/kit/rule-check.tsx";
+import { Spread, SpreadBar, SpreadFull, SpreadRow } from "@/components/kit/spread.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import {
   Collapsible,
@@ -12,6 +13,7 @@ import {
 } from "@/components/ui/collapsible.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
+import { useTopicScroll } from "@/shared/topicScroll.ts";
 import type { RuleChecks } from "@/shared/ruleChecks.ts";
 import {
   Examples,
@@ -28,76 +30,57 @@ import { Target, TargetLanguageProvider } from "@/shared/study/target.tsx";
 import { Marked, markLesson } from "./marker.tsx";
 
 /** A heading on the sheet; it sits on the lines of the grid. */
-const headingClass = "mt-6 mb-0 text-2xl leading-12 text-sheet-heading";
+const headingClass = "m-0 text-2xl leading-12 text-sheet-heading print:mt-0";
 
-/** «Содержание»: glass beside the sheet, above it on a narrow screen. The chosen part is a capsule. */
-function Contents({ items }: { items: readonly { id: string; title: string }[] }) {
-  const [chosen, setChosen] = useState<string | null>(null);
+/** The thin line over the words. */
+const lineClass = "border-0 border-t border-border pt-4";
+
+/** The topics of the lesson, on a strip that stays over the sheets. It names the topic on screen. */
+function Topics({ blocks }: { blocks: readonly DigestBlock[] }) {
+  const ids = blocks.map((b) => blockDomId(b.id));
+  const { onScreen, scrollTo } = useTopicScroll(ids);
+  const items = blocks.map((b) => ({
+    id: blockDomId(b.id),
+    label: b.title,
+    current: blockDomId(b.id) === onScreen,
+  }));
   return (
-    <nav
-      aria-label="Содержание"
-      className={cn(
-        glassClass,
-        "box-border rounded-panel p-3 lg:sticky lg:top-24 lg:max-h-below-menu lg:w-60 lg:shrink-0 lg:overflow-y-auto print:hidden",
-      )}
-    >
-      <Text variant="subheading" className="mb-2 px-3">
-        Содержание
-      </Text>
-      <ul className="m-0 flex list-none flex-col gap-1 p-0">
-        {items.map((item) => (
-          // Blue text on glass needs the strong layer behind it.
-          <li key={item.id} className={cn("rounded-2xl", chosen === item.id && "bg-glass-strong")}>
-            <a
-              className={cn(
-                "block rounded-2xl px-3 py-2 text-sm leading-5 text-foreground no-underline hover:bg-primary/12 focus-visible:outline-2 focus-visible:outline-ring",
-                chosen === item.id && "bg-primary/12 font-semibold text-primary",
-              )}
-              href={`#${item.id}`}
-              aria-current={chosen === item.id ? "location" : undefined}
-              onClick={(e) => {
-                e.preventDefault();
-                setChosen(item.id);
-                document.getElementById(item.id)?.scrollIntoView({ behavior: "smooth" });
-              }}
-            >
-              {item.title}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <SpreadBar className="mt-4">
+      <Picker items={items} onChoose={scrollTo}>
+        <span className="sr-only">Тема: </span>
+        {items.find((item) => item.current)?.label}
+      </Picker>
+    </SpreadBar>
   );
 }
 
 /**
- * A topic in two columns: what to learn at the left, its examples at the right. The right part
- * stands under the left one on a narrow sheet, and also beside a table that needs the whole width.
- * With nothing at the right, the left part takes the whole width.
- *
- * The two widths and the gap make 42rem, the sheet width from which `RuleTable` keeps words whole.
- * With less, a narrow column would squeeze a wide table.
+ * The top of a lesson: its heading and its topic at the left, what the page offers at the right.
+ * Paper leaves out the right part.
  */
-function Columns({
-  left,
-  right,
-  printsRight = true,
+export function LessonHead({
+  heading,
+  title,
+  aside,
 }: {
-  left: React.ReactNode;
-  right?: React.ReactNode;
-  /** `false` when paper shows nothing of the right part, so the left one takes its width. */
-  printsRight?: boolean;
+  heading: React.ReactNode;
+  /** The Material's name: the topic of the lesson. */
+  title: string;
+  aside?: React.ReactNode;
 }) {
   return (
-    // The first lines of the two parts stand level: the first example beside the heading.
-    <div className="flex flex-wrap items-baseline gap-x-8">
-      <div className="max-w-full flex-1 basis-82">{left}</div>
-      {right && (
-        <div className={cn("max-w-full flex-1 basis-78", !printsRight && "print:hidden")}>
-          {right}
-        </div>
-      )}
-    </div>
+    <SpreadRow
+      left={
+        <>
+          {heading}
+          <Text variant="lead" className="mt-2 wrap-break-word print:text-sm">
+            {title}
+          </Text>
+        </>
+      }
+      right={aside && <div className="flex flex-wrap items-center justify-end gap-3">{aside}</div>}
+      printsRight={false}
+    />
   );
 }
 
@@ -131,9 +114,10 @@ function Why({
 }
 
 /**
- * A topic of a lesson with rule views: its heading and view, then its examples with the marker on
- * their point and its explanation behind «Почему?». The examples of a `simple` table are its rows.
- * `check` stands under «Почему?», or under the view when nothing is at the right.
+ * A topic of a lesson with rule views: its heading and view at the left, then at the right its
+ * examples with the marker on their point and its explanation behind «Почему?». The examples of a
+ * `simple` table are its rows. `check` stands under «Почему?», or under the view when nothing is at
+ * the right.
  */
 function Rule({
   block,
@@ -149,7 +133,8 @@ function Rule({
   const examples = view?.kind === "simple" && view.table ? [] : block.examples;
   const aside = examples.length > 0 || rules.length > 0;
   return (
-    <Columns
+    <SpreadRow
+      ruled
       left={
         <>
           {heading}
@@ -175,7 +160,7 @@ function Rule({
 function RetoldTopic({ block, heading }: { block: DigestBlock; heading: React.ReactNode }) {
   const { view } = block;
   return (
-    <>
+    <SpreadFull className="max-w-3xl print:max-w-none">
       {heading}
       <div className="print:break-inside-avoid">
         {view && <RuleViewParts view={view} examples={block.examples} />}
@@ -183,79 +168,142 @@ function RetoldTopic({ block, heading }: { block: DigestBlock; heading: React.Re
         <Lines lines={view?.lines ?? []} />
       </div>
       <Why rules={block.rules} />
-    </>
+    </SpreadFull>
   );
 }
 
 /**
- * The Digest of a Material as a squared notebook page with its «Содержание». A lesson with rule
- * views shows no Russian paragraph «О чём материал». In an older lesson a yellow marker shows the
- * main phrases. Words show their translation: the verbs first and the others by topic, or one list
- * «Слова» in a lesson with no groups. `serbian` adds the Latin/Cyrillic switch.
+ * The words of the lesson under the topics: the verbs first and the others by topic, or one list
+ * «Слова» in a lesson with no groups. On the open notebook they take both sheets.
+ */
+function LessonWords({ words, retelling }: { words: Digest["words"]; retelling: boolean }) {
+  if (words.length === 0) return null;
+  const groups = wordGroups(words);
+  const column = cn("mt-6", retelling && "max-w-3xl print:max-w-none");
+  if (groups.length > 0)
+    return (
+      <SpreadFull className={column}>
+        {/* Columns of whole groups: a group does not break between two of them. */}
+        <div
+          className={cn(!retelling && lineClass, !retelling && "spread:columns-2 spread:gap-24")}
+        >
+          {groups.map((group) => (
+            <section key={group.title} className="break-inside-avoid pb-4">
+              <StudyHeading as="h2" className={headingClass}>
+                {group.title}
+              </StudyHeading>
+              <Words words={group.words} grouped columns={retelling ? "fill" : "one"} />
+            </section>
+          ))}
+        </div>
+      </SpreadFull>
+    );
+  const heading = (
+    <StudyHeading as="h2" className={headingClass}>
+      Слова
+    </StudyHeading>
+  );
+  if (retelling)
+    return (
+      <section>
+        <SpreadFull className={column}>
+          {heading}
+          <Words words={words} columns="fill" />
+        </SpreadFull>
+      </section>
+    );
+  const half = Math.ceil(words.length / 2);
+  return (
+    <section>
+      <SpreadFull className={column}>
+        <div className={lineClass}>{heading}</div>
+      </SpreadFull>
+      <SpreadRow
+        className="gap-y-0"
+        left={<Words words={words.slice(0, half)} columns="half" />}
+        right={words.length > half && <Words words={words.slice(half)} columns="half" />}
+      />
+    </section>
+  );
+}
+
+/**
+ * The Digest of a Material on the open notebook, with the list of its topics on top. A lesson with
+ * rule views shows no Russian paragraph «О чём материал». In an older lesson a yellow marker shows
+ * the main phrases. `serbian` adds the Latin/Cyrillic switch.
  *
- * On a wide sheet each topic has two columns and the words have three, with a thin line between the
- * topics (ADR 0063). A retelling is one narrow column.
+ * On a wide window the rules stand on the left sheet and their examples on the right one, with a
+ * thin line over each topic (ADR 0065). A retelling is one narrow column.
  *
  * Each rule has «Здесь ошибка», a retelling has none.
  */
 export function DigestView({
   digest,
+  heading,
   title,
-  language,
+  aside,
+  notices,
   serbian,
   actions,
   checks,
+  children,
 }: {
   digest: Digest;
-  /** The Material's name, the title of the page. */
+  /** The heading of the page, «Урок N». */
+  heading: React.ReactNode;
+  /** The Material's name: the topic of the lesson. */
   title: string;
-  /** The name of the Profile's language, in the line above the title. */
-  language: string;
+  /** What the page offers beside its heading; paper leaves it out. */
+  aside?: React.ReactNode;
+  /** What the person must know before the lesson; paper leaves it out. */
+  notices?: React.ReactNode;
   serbian: boolean;
-  /** Buttons at the end of the page; paper leaves them out. */
+  /** Buttons at the end of the lesson; paper leaves them out. */
   actions?: React.ReactNode;
   checks: RuleChecks;
+  /** What stands under the lesson, on the same sheets; paper leaves it out. */
+  children?: React.ReactNode;
 }) {
   const [script, setScript] = useSerbianScript();
   const marked = markLesson(digest);
   const views = digest.blocks.some((b) => b.view);
   const retelling = digest.blocks.some((b) => b.view?.kind === "lines");
-  // The thin line over each topic after the first and over the words.
-  const lineClass = retelling ? undefined : "mt-4 border-t border-border";
-  const groups = wordGroups(digest.words);
-  const contents = digest.blocks.map((b) => ({ id: blockDomId(b.id), title: b.title }));
 
   return (
     <TargetLanguageProvider words={digest.words} cyrillic={serbian && script === "cyrillic"}>
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6 print:block">
-        <Contents items={contents} />
-        <StudyArticle
-          aria-label="Конспект"
-          className="sheet-grid box-border min-w-0 max-w-none rounded-panel py-6 pr-4 pl-10 leading-6 wrap-break-word shadow-glass md:py-12 md:pr-12 md:pl-24 lg:flex-1 print:rounded-none print:p-0 print:shadow-none"
-        >
-          {/* The columns follow the width of the sheet. A retelling keeps its lines short. */}
-          <div className={retelling ? "max-w-3xl print:max-w-none" : "@container/sheet"}>
-            {serbian && (
-              <div className="print:hidden">
-                <ScriptToggle script={script} onChange={setScript} />
-              </div>
+      <Spread fold={!retelling}>
+        <StudyArticle aria-label="Конспект" className="max-w-none leading-6 wrap-break-word">
+          {/* Tables and words follow the width of the sheets. */}
+          <div className="@container/sheet">
+            <LessonHead
+              heading={heading}
+              title={title}
+              aside={
+                (serbian || aside) && (
+                  <>
+                    {serbian && <ScriptToggle script={script} onChange={setScript} />}
+                    {aside}
+                  </>
+                )
+              }
+            />
+            {notices && (
+              <SpreadFull className="flex flex-col gap-3 pt-4 print:hidden">{notices}</SpreadFull>
             )}
-            <Text variant="muted">Конспект · {language}</Text>
-            <Text
-              as="h1"
-              variant="title"
-              className="mb-6 text-3xl leading-12 md:text-4xl md:leading-12 print:mb-[0.4em] print:text-[15pt]"
-            >
-              {title}
-            </Text>
             {!views && digest.about && (
-              <Paragraph className="my-0 mb-6">
-                <Marked pieces={marked.about} />
-              </Paragraph>
+              <SpreadRow
+                className="pt-6"
+                left={
+                  <Paragraph className="my-0">
+                    <Marked pieces={marked.about} />
+                  </Paragraph>
+                }
+              />
             )}
+            {digest.blocks.length > 0 && <Topics blocks={digest.blocks} />}
 
             {digest.blocks.map((block, b) => {
-              const heading = (
+              const topic = (
                 <StudyHeading as="h2" className={headingClass}>
                   {block.title}
                 </StudyHeading>
@@ -272,17 +320,18 @@ export function DigestView({
                 <section
                   key={block.id}
                   id={blockDomId(block.id)}
-                  className={cn(!retelling && "print:break-inside-avoid", b > 0 && lineClass)}
+                  className={cn("mt-4 scroll-mt-16", !retelling && "print:break-inside-avoid")}
                 >
                   {retelling ? (
-                    <RetoldTopic block={block} heading={heading} />
+                    <RetoldTopic block={block} heading={topic} />
                   ) : views ? (
-                    <Rule block={block} heading={heading} check={check} />
+                    <Rule block={block} heading={topic} check={check} />
                   ) : (
-                    <Columns
+                    <SpreadRow
+                      ruled
                       left={
                         <>
-                          {heading}
+                          {topic}
                           {marked.rules[b]!.map((pieces, r) => (
                             <Paragraph key={r} className="my-0 mb-6">
                               <Marked pieces={pieces} />
@@ -303,48 +352,22 @@ export function DigestView({
                           </>
                         )
                       }
+                      printsRight={block.examples.length > 0}
                     />
                   )}
                 </section>
               );
             })}
 
-            {groups.length > 0 && (
-              // Columns of whole groups: a group does not break between two of them.
-              <div
-                className={cn(
-                  lineClass,
-                  !retelling && "gap-x-8 @md/sheet:columns-2 @2xl/sheet:columns-3",
-                )}
-              >
-                {groups.map((group) => (
-                  <section key={group.title} className={cn(!retelling && "break-inside-avoid")}>
-                    <StudyHeading
-                      as="h2"
-                      // Padding, not margin: a margin is lost at the top of the next column.
-                      className={cn(headingClass, !retelling && "mt-0 pt-6 print:mt-0 print:pt-3")}
-                    >
-                      {group.title}
-                    </StudyHeading>
-                    <Words words={group.words} grouped columns={retelling ? "fill" : "one"} />
-                  </section>
-                ))}
-              </div>
-            )}
+            <LessonWords words={digest.words} retelling={retelling} />
 
-            {groups.length === 0 && digest.words.length > 0 && (
-              <section className={cn(lineClass)}>
-                <StudyHeading as="h2" className={headingClass}>
-                  Слова
-                </StudyHeading>
-                <Words words={digest.words} columns={retelling ? "fill" : "three"} />
-              </section>
+            {actions && (
+              <SpreadFull className="flex flex-wrap gap-3 pt-6 print:hidden">{actions}</SpreadFull>
             )}
-
-            {actions && <div className="mt-6 flex flex-wrap gap-3 print:hidden">{actions}</div>}
           </div>
         </StudyArticle>
-      </div>
+        {children && <SpreadFull className="pt-6 print:hidden">{children}</SpreadFull>}
+      </Spread>
     </TargetLanguageProvider>
   );
 }

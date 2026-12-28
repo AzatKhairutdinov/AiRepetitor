@@ -1,8 +1,12 @@
-// What every task of a session shares: its answer, its props, the room of its question, the button
-// of one of its answers, the row of its actions and the lines of a hint.
+// What every task of a session shares: its answer, its props, its question on the left sheet, the
+// button of one of its answers, the marks of a checked one, the row of its actions and the lines of
+// a hint.
 import type * as React from "react";
 import { useState } from "react";
+import { Struck } from "@/components/kit/drawn.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { Text } from "@/components/ui/text.tsx";
+import { cn } from "@/lib/utils.ts";
 import { counted } from "@/shared/labels.ts";
 import type {
   AnswerRequest,
@@ -29,12 +33,47 @@ export interface TaskProps<T extends WorkoutTask = WorkoutTask> {
   onBroken?: () => void;
 }
 
+/** A task on the two sheets: what it asks on the left one, its answers on the right one. */
+export type Sheets = (question: React.ReactNode, answers: React.ReactNode) => React.ReactElement;
+
+export type KindProps<T extends WorkoutTask = WorkoutTask> = TaskProps<T> & { sheets: Sheets };
+
+/**
+ * A large button with no border, under the text of a sheet: its text starts where that text does, and
+ * its padding, the room of the tap, stands to the left of it.
+ */
+export const quietClass = "-ml-6.25 self-start";
+
 /** The box of a hint and of a verdict, so that their headings have one size. */
 export const noticeClass = "px-5 py-4 text-lg wrap-break-word";
 
-/** The look of what the Learner chose, before and after the check. */
-export const chosenClass = (verdict?: AnswerVerdict) =>
-  verdict && !verdict.correct ? "destructive" : "default";
+/** Whether the check found the answer right. Nothing before the check, and when nothing could check. */
+export const judged = (verdict?: AnswerVerdict) =>
+  verdict && !verdict.reason ? verdict.correct : undefined;
+
+/** An answer after its check: under the yellow marker, or struck through in red. */
+export function Marked({ right, children }: { right: boolean; children: React.ReactNode }) {
+  return right ? (
+    <mark className="box-decoration-clone rounded-sm bg-marker px-1 text-inherit">{children}</mark>
+  ) : (
+    <Struck className="text-destructive">{children}</Struck>
+  );
+}
+
+/** What the Learner answers to, in the large letters of the left sheet; a foreign one in blue. */
+export function Question({
+  foreign = false,
+  children,
+}: {
+  foreign?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <Text variant="question" className={cn("wrap-break-word", foreign && "text-primary")}>
+      {children}
+    </Text>
+  );
+}
 
 /**
  * What stands under a task until it has an answer: the open hint, then the row with the help on the
@@ -102,17 +141,12 @@ const WHEN: Record<number, string> = {
 export const whenBack = (days: number) =>
   WHEN[days] ?? `через ${counted(days, "день", "дня", "дней")}`;
 
-/** The room of a question with its answers, in the middle of the card. The action stands under it. */
-export function Stage({ children }: { children: React.ReactNode }) {
-  return <div className="flex min-h-48 flex-col justify-center gap-5 py-2">{children}</div>;
-}
-
 /** One of the answers of a task. A tap gives the answer at once. */
 export function Option({
   label,
   picture,
   chosen,
-  right,
+  right: rightAnswer,
   locked,
   verdict,
   onPick,
@@ -128,20 +162,36 @@ export function Option({
   verdict: AnswerVerdict | undefined;
   onPick: () => void;
 }) {
+  const right = rightAnswer || (chosen && judged(verdict) === true);
+  const wrong = chosen && judged(verdict) === false;
+  const props = {
+    type: "button",
+    "aria-pressed": chosen,
+    "aria-disabled": locked,
+    onClick: () => {
+      if (!locked) onPick();
+    },
+  } as const;
+  if (picture)
+    return (
+      <Button
+        {...props}
+        size="picture"
+        variant={right ? "marker" : chosen && !wrong ? "default" : "secondary"}
+        aria-label={label}
+      >
+        {wrong ? <Struck className="block w-full">{picture}</Struck> : picture}
+      </Button>
+    );
   return (
-    <Button
-      type="button"
-      size={picture ? "picture" : "choice"}
-      variant={right ? "default" : chosen ? chosenClass(verdict) : "secondary"}
-      aria-label={picture ? label : undefined}
-      aria-pressed={chosen}
-      aria-disabled={locked}
-      onClick={() => {
-        if (!locked) onPick();
-      }}
-    >
+    // The marker lies behind the right answer: the `row` look takes it from `aria-current`.
+    <Button {...props} variant="row" size="row" aria-current={right || undefined}>
       {/* A long word without a space breaks only in a box that may shrink. */}
-      {picture ?? <span className="min-w-0">{label}</span>}
+      <span className={cn("min-w-0 text-lg", chosen && "font-bold text-primary")}>
+        {wrong ? <Marked right={false}>{label}</Marked> : label}
+      </span>
+      {right && <span className="sr-only">, верный ответ</span>}
+      {wrong && <span className="sr-only">, неверно</span>}
     </Button>
   );
 }

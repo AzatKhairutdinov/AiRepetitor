@@ -11,7 +11,7 @@ specification {
   color group-4 #822cc4 // --group-4
   color group-6 #8a5f18 // --group-6
   color group-7 #00717a // --group-7
-  color mute #566472 // --mute
+  color mute #53616f // --mute
 
   element product {
     notation 'Продукт'

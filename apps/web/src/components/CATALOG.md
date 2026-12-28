@@ -16,6 +16,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `Input` (`ui/input.tsx`): A one-line text input.
 - `Label` (`ui/label.tsx`): A text label that names a form control.
 - `NavigationMenu`, `NavigationMenuContent`, `NavigationMenuItem`, `NavigationMenuLink`, `NavigationMenuList`, `NavigationMenuTrigger` (`ui/navigation-menu.tsx`): A row of menu items; an item is a link or opens a small list of links under it.
+- `Popover`, `PopoverContent`, `PopoverTrigger` (`ui/popover.tsx`): A small window that opens under its button and closes on Escape or a click outside.
 - `Progress` (`ui/progress.tsx`): A progress bar for a value from 0 to 100.
 - `Select`, `SelectContent`, `SelectGroup`, `SelectItem`, `SelectLabel`, `SelectSeparator`, `SelectTrigger`, `SelectValue` (`ui/select.tsx`): A drop-down list that lets the reader pick one option.
 - `Separator` (`ui/separator.tsx`): A thin line that splits content, horizontal or vertical.
@@ -27,24 +28,30 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 
 ## Own parts (`components/kit`)
 
-- `AppShell` (`kit/app-shell.tsx`): The frame of the screens with a language: the top menu, which stays on scroll, then the screen.
+- `AppShell` (`kit/app-shell.tsx`): The cover of the notebook round the screens: the top menu, which stays on scroll, then the paper.
 - `Banner` (`kit/banner.tsx`): A notice above or inside a screen, with an optional title, in an info, error, right, wrong or hint look.
-- `CentredPage` (`kit/centred-page.tsx`): A screen in the middle of the page: the logo and the product line above a card with the content.
+- `CentredPage` (`kit/centred-page.tsx`): A screen on one sheet in the middle of the page: the logo, the product line and a card with the content.
+- `CircledButton` (`kit/circled.tsx`): An answer that a hand draws a circle round: pale under the pointer, blue when chosen, red when wrong.
 - `Combobox`, `comboboxKey` (`kit/combobox.tsx`): A search field that suggests rows while the reader types; a key, a click or a tap chooses one.
 - `DataTable` (`kit/data-table.tsx`): A table of rows from a list of columns; with no rows it shows an empty state instead.
 - `DetailPage` (`kit/detail-page.tsx`): The template of a detail screen: a header with the state of the thing, the sections and an optional side column.
+- `FixNumber`, `Struck`, `Tick`, `TickBox`, `Wave` (`kit/drawn.tsx`): The hand-drawn marks of the notebook: the wave under a word, the tick, the box and the red corrections.
 - `EmptyState` (`kit/empty-state.tsx`): A message for a list or a page with nothing in it, with an optional action that fills it.
 - `Fork` (`kit/fork.tsx`): A choice between forms: a question, then for each answer a branch with a form and an example.
 - `Formula` (`kit/formula.tsx`): How to build a phrase: its parts joined by «+», then «→» and what they make.
-- `Glass`, `glassClass` (`kit/glass.tsx`): A see-through surface that blurs what is behind it; it turns solid where the device asks for that.
+- `Glass`, `glassClass` (`kit/glass.tsx`): A box of plain paper with a thin line round it, for a part that the screens once drew as glass.
+- `LetterCells` (`kit/letter-cells.tsx`): A word written into one-letter cells, one field over them all.
 - `ListPage` (`kit/list-page.tsx`): The template of a list screen: a header, then an optional toolbar, then the list.
 - `Loading` (`kit/loading.tsx`): The wait message of a screen that loads: the text "Загрузка…".
 - `Logo` (`kit/logo.tsx`): The sign of the product with its name, for the header and the screens before it.
 - `PageHeader` (`kit/page-header.tsx`): The top of a screen: a title, an optional description and the actions of the screen.
+- `Picker`, `PickerList`, `filterItems` (`kit/picker.tsx`): A drop list under a heading or a word, e.g. the lessons or the topics of a lesson: full names, a hint and a search.
 - `Picture` (`kit/picture.tsx`): Words of a place or a direction, each with a small drawing and a caption, and a text of it all.
 - `RuleCheck`, `RuleCheckOutcome` (`kit/rule-check.tsx`): «Здесь ошибка» at a rule: a faint button, the field «Что не так?», the answer of the check and «Вернуть, как было».
 - `Scale` (`kit/scale.tsx`): A scale from the most to the least: each step has a form and a caption under a fading line.
 - `Section` (`kit/section.tsx`): A titled block of a screen, with an optional description under the title.
+- `Spread`, `SpreadBar`, `SpreadFull`, `SpreadRow` (`kit/spread.tsx`): The open notebook: two squared sheets with red margins and a fold; one sheet where the window is narrow.
 - `StatusBadge` (`kit/status-badge.tsx`): A small label for the state of a thing: waiting, in progress, done or failed.
 - `Toast` (`kit/toast.tsx`): A short message fixed at the bottom of the screen with one action, e.g. to take a change back.
-- `AccountList`, `LessonList`, `TopMenu` (`kit/top-menu.tsx`): The one menu of the app: the logo, «Конспекты», «Учебник», «Словарь», «Тренажёр» and «Мой профиль».
+- `AccountList`, `TopMenu` (`kit/top-menu.tsx`): The one menu of the app: «Bluepen», the tabs of the four pages, the theme switch and «Мой профиль».
+- `UnderlineTabs` (`kit/underline-tabs.tsx`): Tabs inside a page, e.g. the tasks of a homework: a hand-drawn blue line under the current one.

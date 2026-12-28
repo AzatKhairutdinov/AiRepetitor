@@ -54,6 +54,7 @@ import {
   HOMEWORK_NOT_CHECKED,
   HOMEWORK_NO_ANSWER,
   HOMEWORK_NO_MORE_TRIES,
+  HOMEWORK_OTHER_LANGUAGE,
   HOMEWORK_PART_CHECKED,
   HOMEWORK_STALLED,
   TRAINER_LONG_RECORDING,
@@ -3643,7 +3644,7 @@ describe("«Домашка»", () => {
     expect((await made.open(true)).status).toBe("ready");
   });
 
-  it("checks the three parts, keeps no wrong wording and brings failed gaps back", async () => {
+  it("checks the three parts, keeps the wrong gap answers and brings failed gaps back", async () => {
     const made = await lesson();
     await made.open();
 
@@ -3675,9 +3676,10 @@ describe("«Домашка»", () => {
     expect(models.calls[0]!.user).not.toContain("Пропуск 1.");
     expect(second.gaps!.gaps.slice(0, 3)).toMatchObject([
       { right: true, text: "está" },
-      { right: false, text: "año", reason: "Так говорит правило." },
-      { right: false, text: "estoy" },
+      { right: false, text: "año", wrong: "ano", reason: "Так говорит правило." },
+      { right: false, text: "estoy", wrong: "no" },
     ]);
+    expect(second.gaps!.gaps[0]).not.toHaveProperty("wrong");
     expect(second.returns).toEqual(["la manta", "Глагол tener"]);
     expect((await progressOf(made.profileId)).get("manta")).toMatchObject({
       mistakes: 1,
@@ -3689,18 +3691,22 @@ describe("«Домашка»", () => {
 
     await made.save({ text: "Yo tener una manta." });
     models.checked = () => ({
+      otherLanguage: false,
       corrected: "Yo tengo una manta.",
-      tips: ["Следите за формой глагола.", "Добавьте ещё одно предложение."],
+      fixes: [{ was: "tener", now: "tengo", reason: "Вы говорите о себе." }],
     });
     const third = await made.checked("write");
     expect(third.done).toBe(true);
     expect(third.write).toMatchObject({ checked: true, editable: true });
-    expect(third.write!.tips).toHaveLength(2);
-    expect(third.write!.result!.filter((p) => p.changed).map((p) => p.text.trim())).toEqual([
-      "tengo",
+    expect(third.write).not.toHaveProperty("tips");
+    expect(third.write!.result).toEqual([
+      { text: "Yo ", changed: false },
+      { text: "tengo", changed: true, number: 1, was: "tener", reason: "Вы говорите о себе." },
+      { text: " una manta.", changed: false },
     ]);
     const stored = (await made.row())!;
-    expect(stored.answers + stored.results).not.toMatch(/tener una|"ano"|mucho/);
+    // An own answer of «Прочитать» is not kept in its wrong wording.
+    expect(stored.answers + stored.results).not.toMatch(/mucho/);
     expect((await made.list()).items[0]).toMatchObject({ state: "done" });
 
     // A checked part takes no new answer and no new check.
@@ -3711,10 +3717,42 @@ describe("«Домашка»", () => {
 
     // «Изменить текст».
     await made.save({ text: "Yo tengo dos mantas." });
-    models.checked = () => ({ corrected: "Yo tengo dos mantas.", tips: ["Раз.", "Два."] });
+    models.checked = () => ({ otherLanguage: false, corrected: "Yo tengo dos mantas.", fixes: [] });
     expect((await made.checked("write")).write!.result).toEqual([
       { text: "Yo tengo dos mantas.", changed: false },
     ]);
+
+    await made.save({ text: "У меня два одеяла." });
+    models.checked = () => ({ otherLanguage: true, corrected: "", fixes: [] });
+    expect((await made.checked("write")).write).toMatchObject({
+      result: [{ text: "У меня два одеяла.", changed: false }],
+      reason: HOMEWORK_OTHER_LANGUAGE,
+    });
+  });
+
+  it("reads a homework that was checked before the wrong wording was kept", async () => {
+    const made = await lesson();
+    await made.open();
+    const parts = [
+      { text: "Yo ", changed: false },
+      { text: "tengo", changed: true },
+    ];
+    const tips = ["Следите за формой глагола.", "Добавьте ещё одно предложение."];
+    const gaps = GAP_ANSWERS.map((form) => ({ right: false, form }));
+    await db()
+      .update(homework)
+      .set({
+        results: JSON.stringify({ gaps: { gaps, returns: [] }, write: { parts, tips } }),
+      })
+      .where(eq(homework.materialId, made.materialId));
+    const opened = await made.open();
+    expect(opened.gaps!.gaps[0]).toEqual({
+      hint: "estar",
+      text: "está",
+      right: false,
+      reason: "Так говорит правило.",
+    });
+    expect(opened.write).toMatchObject({ result: parts, tips });
   });
 
   it("finishes with no model when the money for checks is used up", async () => {
@@ -3731,10 +3769,10 @@ describe("«Домашка»", () => {
       sample: "Hay mucha luz.",
     });
     await made.save({ gaps: ["esta", "ano"] });
-    expect((await made.checked("gaps")).gaps!.gaps.slice(0, 2)).toMatchObject([
-      { right: true },
-      { right: false },
-    ]);
+    const gaps = (await made.checked("gaps")).gaps!.gaps;
+    expect(gaps.slice(0, 2)).toMatchObject([{ right: true }, { right: false, wrong: "ano" }]);
+    // A gap that was left empty has no answer to show.
+    expect(gaps[2]).not.toHaveProperty("wrong");
     await made.save({ text: "Yo tener una manta." });
     const last = await made.checked("write");
     expect(last.done).toBe(true);

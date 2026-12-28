@@ -1,1 +1,1 @@
-export { DigestView } from "./DigestView.tsx";
+export { DigestView, LessonHead } from "./DigestView.tsx";

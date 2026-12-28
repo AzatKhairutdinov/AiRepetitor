@@ -8,15 +8,24 @@ interface Part {
   /** How much of the bar the part takes, against the sum of all shares. */
   share: number;
   label: React.ReactNode;
-  /** The colour of the part. */
-  className: string;
+  /** The colour of the part; the tone `one` draws every part alike. */
+  className?: string;
 }
 
 /**
  * On a phone, and when a part is too narrow for its label, the labels stand one under another, so no
  * word is cut.
  */
-function ShareBar({ parts, className }: { parts: Part[]; className?: string }) {
+function ShareBar({
+  parts,
+  tone = "parts",
+  className,
+}: {
+  parts: Part[];
+  /** `one`: every part in the same colour, with a gap between two. */
+  tone?: "parts" | "one";
+  className?: string;
+}) {
   const list = useRef<HTMLUListElement>(null);
   const [narrow, setNarrow] = useState(false);
   const columns = { gridTemplateColumns: parts.map((p) => `minmax(0, ${p.share}fr)`).join(" ") };
@@ -37,9 +46,13 @@ function ShareBar({ parts, className }: { parts: Part[]; className?: string }) {
 
   return (
     <div data-slot="share-bar" className={cn("flex flex-col gap-3", className)}>
-      <div aria-hidden="true" className="grid h-4.5 overflow-hidden rounded-full" style={columns}>
+      <div
+        aria-hidden="true"
+        className={cn("grid h-4.5 overflow-hidden rounded-sm", tone === "one" && "gap-0.5")}
+        style={columns}
+      >
         {parts.map((p) => (
-          <div key={p.key} className={p.className} />
+          <div key={p.key} className={tone === "one" ? "bg-primary" : p.className} />
         ))}
       </div>
       <ul

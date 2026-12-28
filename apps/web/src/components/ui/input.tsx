@@ -9,6 +9,10 @@ const inputVariants = cva(
     variants: {
       variant: {
         default: "h-10 rounded-md border-input px-3 py-2 text-sm [font:inherit]",
+        // A field as a line to write on, e.g. the search of a drop list.
+        line: "h-12 rounded-none border-0 border-b-2 border-transparent bg-transparent px-0 text-base [font:inherit] focus-visible:border-action focus-visible:outline-0",
+        // The one field over the cells of a word: the cells show what it holds.
+        cells: "absolute inset-0 h-full border-0 p-0 opacity-0",
         // The written answer of a task: a narrow field in the middle.
         answer:
           "max-w-xs self-center rounded-2xl border-2 border-primary/30 px-5 py-3 text-center text-xl font-semibold [font-family:inherit]",

@@ -1,5 +1,7 @@
 # The app saves and shows no mistakes
 
+> Since [0066](0066-a-homework-keeps-what-the-check-changed.md) a homework keeps the wrong answers of its gaps and the fixes of its own text, inside itself. The app still keeps no list of mistakes. The rest of this record still holds.
+
 The owner does not want the app to save or show mistakes (decision of 2026-12-26, [task](https://127.0.0.1:19173/tasks/4dd40c24-bea2-417f-82ed-8620e9c3d31b)). «Конспект» had a section «Частые ошибки» and a rule view «Было → надо». «Учебник» had the same view.
 
 **New texts.** The contract has no list of mistakes, no view `correction` and no `falseMistakes` ([0045](0045-gpt-6-sol-changes-the-textbook.md)). A mistake in the files, the recording or the homework is written nowhere: the model uses the right form only. The checks of pairs ([0041](0041-code-checks-formulas-pairs-and-heard-examples.md)) are gone.

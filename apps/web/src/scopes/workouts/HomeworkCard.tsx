@@ -1,13 +1,23 @@
-// The «Домашка» card of the start screen: the lessons with words or rules, the newest first. A tap
-// on a lesson opens its homework; nothing starts by itself.
+// «Домашка по уроку» on the start screen: the lessons with words or rules, the newest first, each
+// with a box that has a tick when its homework is done. A tap on the action of a lesson opens its
+// homework; nothing starts by itself.
 import { useTrainerListHomework } from "@airepetitor/contract/react-query";
+import { useState } from "react";
+import { TickBox } from "@/components/kit/drawn.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { Card } from "@/components/ui/card.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { materialTitle } from "@/shared/labels.ts";
-import type { HomeworkLesson } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { lessonNumber } from "@/shared/lessonNumber.ts";
+import type {
+  HomeworkLesson,
+  MaterialSummary,
+} from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Failure } from "./Failure.tsx";
+import { quietClass } from "./task.tsx";
+
+/** How many lessons the list shows before «Показать все уроки». */
+const SHOWN = 7;
 
 const ACTIONS: Record<HomeworkLesson["state"], string> = {
   new: "Начать",
@@ -15,29 +25,30 @@ const ACTIONS: Record<HomeworkLesson["state"], string> = {
   done: "Посмотреть",
 };
 
-const stateLabel = ({ state, doneAt }: HomeworkLesson) =>
-  state === "new"
-    ? "Новая"
-    : state === "started"
-      ? "Начата, ответы сохранены"
-      : `Сделана ${new Date(doneAt!).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}`;
+/** «Урок 3. В кафе», with the number that «Конспект» gives the lesson. */
+export function lessonName(materials: readonly MaterialSummary[], lesson: HomeworkLesson) {
+  const number = lessonNumber(materials, lesson.materialId);
+  const title = materialTitle(lesson);
+  return number ? `Урок ${number}. ${title}` : title;
+}
 
 export function HomeworkCard({
   profileId,
+  materials,
   onOpen,
 }: {
   profileId: string;
+  /** All lessons of the language, the newest first. */
+  materials: readonly MaterialSummary[];
   onOpen: (lesson: HomeworkLesson) => void;
 }) {
   const { data: res, isError, refetch } = useTrainerListHomework(profileId);
   const lessons = res?.status === 200 ? res.data.items : undefined;
+  const [all, setAll] = useState(false);
   return (
-    <Card className="min-w-0 gap-3 px-6 pt-8 pb-6 shadow-glass md:px-8">
-      <Text as="h2" variant="hero" className="text-primary">
-        Домашка
-      </Text>
-      <Text as="h3" variant="heading">
-        Полчаса спокойной работы
+    <section className="flex min-w-0 flex-col gap-3">
+      <Text as="h2" variant="title">
+        Домашка по уроку
       </Text>
       <Text className="text-muted-foreground">
         Прочитать, заполнить и написать своё. Без таймера, можно прерваться.
@@ -53,29 +64,48 @@ export function HomeworkCard({
       ) : lessons.length === 0 ? (
         <Text variant="muted">Загрузите урок, и здесь появится домашка по нему.</Text>
       ) : (
-        <ul className="m-0 flex max-h-72 list-none flex-col overflow-y-auto p-0">
-          {lessons.map((lesson) => (
-            <li
-              key={lesson.materialId}
-              className="flex items-center justify-between gap-3 border-t border-border py-2"
+        <>
+          <ul className="m-0 flex list-none flex-col p-0">
+            {(all ? lessons : lessons.slice(0, SHOWN)).map((lesson) => {
+              const name = lessonName(materials, lesson);
+              const done = lesson.state === "done";
+              return (
+                <li
+                  key={lesson.materialId}
+                  className="flex min-h-12 items-center gap-3 border-t border-border py-1"
+                >
+                  <TickBox checked={done} label={done ? "Сделана" : "Не сделана"} />
+                  <Text as="span" className="min-w-0 flex-1 wrap-break-word">
+                    {name}
+                  </Text>
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="inline"
+                    className="min-h-11"
+                    aria-label={`${ACTIONS[lesson.state]}: ${name}`}
+                    onClick={() => onOpen(lesson)}
+                  >
+                    {ACTIONS[lesson.state]}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+          {lessons.length > SHOWN && (
+            <Button
+              type="button"
+              variant="faint"
+              size="lg"
+              className={quietClass}
+              aria-expanded={all}
+              onClick={() => setAll(!all)}
             >
-              <div className="min-w-0">
-                <Text className="font-semibold wrap-break-word">{materialTitle(lesson)}</Text>
-                <Text variant="muted">{stateLabel(lesson)}</Text>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="tint"
-                aria-label={`${ACTIONS[lesson.state]}: ${materialTitle(lesson)}`}
-                onClick={() => onOpen(lesson)}
-              >
-                {ACTIONS[lesson.state]}
-              </Button>
-            </li>
-          ))}
-        </ul>
+              {all ? "Свернуть" : "Показать все уроки"}
+            </Button>
+          )}
+        </>
       )}
-    </Card>
+    </section>
   );
 }

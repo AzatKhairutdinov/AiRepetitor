@@ -1,0 +1,137 @@
+/** The open notebook: two squared sheets with red margins and a fold; one sheet where the window is narrow. */
+import type * as React from "react";
+import { cn } from "@/lib/utils.ts";
+
+function Spread({
+  fold = true,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** `false` for a text that runs in one column across the notebook. */
+  fold?: boolean;
+}) {
+  return (
+    <div
+      data-slot="spread"
+      className={cn(
+        // A sheet with little on it keeps the size of a sheet: 744 px on a computer.
+        "sheet-grid relative box-border min-h-sheet min-w-0 pt-6 pb-12 text-card-foreground spread:min-h-186 spread:rounded-panel spread:pt-12 print:min-h-0 print:rounded-none print:p-0",
+        className,
+      )}
+      {...props}
+    >
+      {fold && (
+        <div
+          data-slot="spread-fold"
+          aria-hidden="true"
+          className="absolute inset-y-0 left-1/2 hidden w-0.5 -translate-x-1/2 bg-cover/30 spread:block print:hidden"
+        />
+      )}
+      {children}
+    </div>
+  );
+}
+
+// A half keeps to its side of the red margins and of the fold. A table too wide for its half takes
+// the whole width, and the other half then stands under it.
+const halfClass = "relative box-border grow basis-full pr-5 pl-9 print:p-0";
+const leftHalfClass = "spread:basis-1/2 spread:pr-12 spread:pl-18 print:basis-[calc(50%-1rem)]";
+const rightHalfClass = "spread:basis-1/2 spread:pr-18 spread:pl-12 print:basis-[calc(50%-1rem)]";
+
+/**
+ * The thin lines of a ruled row. They stand apart from its halves, at its top: the halves align by
+ * their first lines of text, so one of them can start lower than the other. A narrow window has the
+ * line over the left half only.
+ */
+function SpreadLines({ printsRight }: { printsRight: boolean }) {
+  const lineClass = "border-0 border-t border-border";
+  return (
+    <div
+      data-slot="spread-lines"
+      aria-hidden="true"
+      className="absolute inset-x-0 top-0 flex print:gap-x-8"
+    >
+      <div className={cn(halfClass, leftHalfClass)}>
+        <div className={lineClass} />
+      </div>
+      <div
+        className={cn(
+          halfClass,
+          rightHalfClass,
+          "max-spread:hidden",
+          !printsRight && "print:hidden",
+        )}
+      >
+        <div className={lineClass} />
+      </div>
+    </div>
+  );
+}
+
+/** One part of the page on both sheets: on a narrow window the right half stands under the left one. */
+function SpreadRow({
+  left,
+  right,
+  ruled = false,
+  printsRight = true,
+  className,
+  ...props
+}: React.ComponentProps<"div"> & {
+  left: React.ReactNode;
+  right?: React.ReactNode;
+  /** A thin line over each half, e.g. over each topic of a lesson. */
+  ruled?: boolean;
+  /** `false` when paper shows nothing of the right half, so the left one takes the width. */
+  printsRight?: boolean;
+}) {
+  // The room of the line and under it.
+  const roomClass = "pt-6.25";
+  return (
+    // The first lines of the two halves stand level.
+    <div
+      data-slot="spread-row"
+      className={cn(
+        "flex flex-wrap items-baseline gap-y-4 print:gap-x-8",
+        ruled && "relative",
+        className,
+      )}
+      {...props}
+    >
+      {ruled && <SpreadLines printsRight={printsRight} />}
+      <div className={cn(halfClass, leftHalfClass)}>
+        <div className={ruled ? roomClass : undefined}>{left}</div>
+      </div>
+      <div className={cn(halfClass, rightHalfClass, !printsRight && "print:hidden")}>
+        <div className={ruled ? cn(roomClass, "max-spread:pt-0") : undefined}>{right}</div>
+      </div>
+    </div>
+  );
+}
+
+/** A part of the page across both sheets. */
+function SpreadFull({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="spread-full"
+      className={cn("relative box-border pr-5 pl-9 spread:px-18 print:p-0", className)}
+      {...props}
+    />
+  );
+}
+
+/** A strip of paper that stays under the top menu while the sheets scroll, e.g. with the topic on screen. */
+function SpreadBar({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="spread-bar"
+      className={cn(
+        "sticky top-cover z-20 box-border ml-6.25 bg-card py-1.5 pr-5 pl-2.75 spread:mx-12.25 spread:pl-5.75 print:hidden",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export { Spread, SpreadBar, SpreadFull, SpreadRow };

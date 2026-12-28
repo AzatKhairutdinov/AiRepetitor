@@ -170,8 +170,8 @@ async function view(env: Env, lesson: Lesson, row: Row | undefined): Promise<Hom
         const result = results.gaps?.gaps[i];
         const own = answers.gaps?.[i];
         if (!result) return { hint, ...(own && { text: own }) };
-        const { right, form } = result;
-        return { hint, text: form, right, ...(!right && { reason }) };
+        const { right, form, wrong } = result;
+        return { hint, text: form, right, ...(wrong && { wrong }), ...(!right && { reason }) };
       }),
       checked: Boolean(results.gaps),
     },
@@ -181,7 +181,7 @@ async function view(env: Env, lesson: Lesson, row: Row | undefined): Promise<Hom
       ...(answers.write !== undefined && { text: answers.write }),
       ...(checked && {
         result: checked.parts,
-        ...(checked.tips.length > 0 && { tips: checked.tips }),
+        ...(checked.tips?.length && { tips: checked.tips }),
         ...(checked.reason && { reason: checked.reason }),
         editable,
       }),
@@ -364,7 +364,7 @@ export async function saveHomeworkAnswers(
   await d
     .update(homework)
     .set({ answers: next })
-    // A check that ran meanwhile keeps no wording of the Learner, so none comes back.
+    // A check that ran meanwhile has taken the answers, so none comes back.
     .where(
       and(
         eq(homework.materialId, materialId),

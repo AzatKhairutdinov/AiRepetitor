@@ -11,13 +11,12 @@ import {
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
+import { Spread, SpreadRow } from "@/components/kit/spread.tsx";
 import { Toast } from "@/components/kit/toast.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { Card } from "@/components/ui/card.tsx";
 import { Progress } from "@/components/ui/progress.tsx";
 import { Text } from "@/components/ui/text.tsx";
-import { cn } from "@/lib/utils.ts";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
 import { blockDomId } from "@/shared/study/parts.tsx";
 import { latinToCyrillic } from "@airepetitor/formats/serbian";
@@ -31,9 +30,10 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { useKnownMark } from "../textbook/index.ts";
 import { breakDue, useSessionClock } from "./clock.ts";
+import { Column } from "./column.tsx";
 import { FAILED, Failure, NO_LINK, type Problem } from "./Failure.tsx";
 import { ResultScreen } from "./ResultView.tsx";
-import { type Answer, noticeClass, Notes } from "./task.tsx";
+import { type Answer, noticeClass, Notes, quietClass } from "./task.tsx";
 import { TaskView, Verdict } from "./TaskView.tsx";
 import type { Speaking } from "./Voice.tsx";
 
@@ -277,146 +277,152 @@ export function SessionScreen({
   const close = () => (answered.current ? setEnded(true) : onLeave());
   const passed = Math.min(workout.minutes, Math.floor(clock.seconds / 60));
 
+  // The left sheet: the time of the session, then what the task asks.
+  const head = (
+    <>
+      <div className="flex items-center gap-4">
+        <Progress
+          aria-label="Время занятия"
+          className="min-w-0 flex-1"
+          value={Math.min(100, (clock.seconds / (workout.minutes * 60)) * 100)}
+        />
+        <Text as="span" variant="muted" className="shrink-0">
+          {passed} из {workout.minutes} мин
+        </Text>
+      </div>
+      {rest !== "open" && language === "sr" && (
+        <ScriptToggle script={chosenScript} onChange={setScript} />
+      )}
+      {rest !== "open" && voiceEnd && (
+        <Banner tone="hint" className={noticeClass}>
+          {voiceEnd}
+        </Banner>
+      )}
+    </>
+  );
+
+  // The end of the right sheet: the judgement of the answer, the way on and the way out.
+  const foot = (
+    <>
+      {verdict && rest !== "open" && (
+        <Verdict verdict={verdict} script={script} task={task} sent={sent} known={isKnown} />
+      )}
+      {problem && <Failure {...problem} />}
+      {/* A translation to say has no other way on without voice; a typed answer is waited for. */}
+      {(verdict || (task.kind === "speak" && said?.off && !said.typing)) && !problem && (
+        <div className="flex flex-wrap items-center gap-3">
+          {verdict?.rule && !verdict.correct && rest !== "open" && (
+            <Button asChild variant="tint" size="xl">
+              {/* A new tab, so the session stays as it is. */}
+              <Link
+                to={`/profiles/${profileId}/textbook/${verdict.rule.topicId}#${blockDomId(verdict.rule.entryId)}`}
+                target="_blank"
+              >
+                Открыть правило
+              </Link>
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="xl"
+            className="ml-auto"
+            disabled={nextTask.isPending}
+            onClick={goOn}
+          >
+            {rest === "open" ? "Продолжить" : "Дальше"}
+          </Button>
+        </div>
+      )}
+      <Button type="button" variant="faint" size="lg" className={quietClass} onClick={close}>
+        Закончить
+      </Button>
+    </>
+  );
+
   return (
-    <main
-      aria-label="Тренажёр"
-      // The result takes the whole width, a task stands in the middle.
-      className={cn("flex w-full min-w-0 flex-col pt-3", !ended && "mx-auto max-w-2xl")}
-    >
+    <main aria-label="Тренажёр" className="flex w-full min-w-0 flex-col">
       {ended ? (
         <ResultScreen {...ids} script={script} onAgain={onAgain} onLeave={onLeave} />
       ) : (
-        <Card className="gap-4 px-5 pt-6 pb-7 shadow-glass md:px-8">
-          <div className="flex items-center gap-4">
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon"
-              aria-label="Закончить"
-              onClick={close}
-            >
-              ×
-            </Button>
-            <Progress
-              aria-label="Время занятия"
-              className="h-2.5 min-w-0 flex-1"
-              value={Math.min(100, (clock.seconds / (workout.minutes * 60)) * 100)}
-            />
-            <Text as="span" variant="muted" className="shrink-0">
-              {passed} из {workout.minutes} мин
-            </Text>
-          </div>
+        <Spread>
           {rest === "open" ? (
-            <div className="flex flex-col items-center gap-3 py-6 text-center">
-              <Text as="h2" variant="title">
-                Перерыв
-              </Text>
-              <Text variant="muted">
-                Половина занятия позади. Пока идёт перерыв, время не считается.
-              </Text>
-            </div>
+            <SpreadRow
+              left={
+                <Column className="gap-6">
+                  {head}
+                  <Text as="h2" variant="title">
+                    Перерыв
+                  </Text>
+                  <Text variant="muted">
+                    Половина занятия позади. Пока идёт перерыв, время не считается.
+                  </Text>
+                </Column>
+              }
+              right={<Column className="gap-4">{foot}</Column>}
+            />
           ) : (
-            <>
-              {language === "sr" && <ScriptToggle script={chosenScript} onChange={setScript} />}
-              {voiceEnd && (
-                <Banner tone="hint" className={noticeClass}>
-                  {voiceEnd}
-                </Banner>
-              )}
-              <TaskView
-                key={task.number}
-                task={task}
-                sent={sent}
-                verdict={verdict}
-                script={script}
-                onAnswer={(given) => void answer(given)}
-                onBroken={onBroken}
-                speaking={speaking}
-                mark={
-                  wordId &&
-                  (isKnown ? (
-                    <Badge variant="secondary">Знаю</Badge>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="plain"
-                      size="inline"
-                      // The answer is on its way.
-                      disabled={sent !== undefined && !verdict}
-                      onClick={() => markKnown(wordId)}
-                    >
-                      Уже знаю
-                    </Button>
-                  ))
-                }
-                hint={
-                  lines && (
-                    <Banner tone="hint" className={noticeClass} title="Подсказка">
-                      <Notes lines={lines} script={script} />
-                    </Banner>
-                  )
-                }
-                help={
-                  lines || ("noHint" in task && task.noHint) ? (
-                    <Button
-                      type="button"
-                      variant="tint"
-                      size="xl"
-                      onClick={() => void answer({ showAnswer: true })}
-                    >
-                      Показать ответ
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="marker"
-                      size="xl"
-                      disabled={getHint.isPending}
-                      onClick={() => void showHint()}
-                    >
-                      Показать подсказку
-                    </Button>
-                  )
-                }
-              />
-              {verdict && (
-                <Verdict
-                  verdict={verdict}
-                  script={script}
-                  task={task}
-                  sent={sent}
-                  known={isKnown}
-                />
-              )}
-            </>
-          )}
-          {problem && <Failure {...problem} />}
-          {/* A translation to say has no other way on without voice; a typed answer is waited for. */}
-          {(verdict || (task.kind === "speak" && said?.off && !said.typing)) && !problem && (
-            <div className="flex flex-wrap items-center gap-3">
-              {verdict?.rule && !verdict.correct && rest !== "open" && (
-                <Button asChild variant="tint" size="xl">
-                  {/* A new tab, so the session stays as it is. */}
-                  <Link
-                    to={`/profiles/${profileId}/textbook/${verdict.rule.topicId}#${blockDomId(verdict.rule.entryId)}`}
-                    target="_blank"
+            <TaskView
+              key={task.number}
+              head={head}
+              foot={foot}
+              task={task}
+              sent={sent}
+              verdict={verdict}
+              script={script}
+              onAnswer={(given) => void answer(given)}
+              onBroken={onBroken}
+              speaking={speaking}
+              mark={
+                wordId &&
+                (isKnown ? (
+                  <Badge variant="secondary">Знаю</Badge>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="plain"
+                    size="inline"
+                    // Under the heading on a phone, its text starts where the heading does.
+                    className="-ml-2.75"
+                    // The answer is on its way.
+                    disabled={sent !== undefined && !verdict}
+                    onClick={() => markKnown(wordId)}
                   >
-                    Открыть правило
-                  </Link>
-                </Button>
-              )}
-              <Button
-                type="button"
-                size="xl"
-                className={rest === "open" ? "mx-auto" : "ml-auto"}
-                disabled={nextTask.isPending}
-                onClick={goOn}
-              >
-                {rest === "open" ? "Продолжить" : "Дальше"}
-              </Button>
-            </div>
+                    Уже знаю
+                  </Button>
+                ))
+              }
+              hint={
+                lines && (
+                  <Banner tone="hint" className={noticeClass} title="Подсказка">
+                    <Notes lines={lines} script={script} />
+                  </Banner>
+                )
+              }
+              help={
+                lines || ("noHint" in task && task.noHint) ? (
+                  <Button
+                    type="button"
+                    variant="tint"
+                    size="xl"
+                    onClick={() => void answer({ showAnswer: true })}
+                  >
+                    Показать ответ
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="marker"
+                    size="xl"
+                    disabled={getHint.isPending}
+                    onClick={() => void showHint()}
+                  >
+                    Показать подсказку
+                  </Button>
+                )
+              }
+            />
           )}
-        </Card>
+        </Spread>
       )}
       {/* Also over the result, so the last mark can be taken back. */}
       <Toast {...known.notice} />

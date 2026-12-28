@@ -1,4 +1,4 @@
-/** A screen in the middle of the page: the logo and the product line above a card with the content. */
+/** A screen on one sheet in the middle of the page: the logo, the product line and a card with the content. */
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
 import { Card, CardContent, CardHeader } from "../ui/card.tsx";
@@ -30,7 +30,13 @@ function CentredPage({
       )}
       {...props}
     >
-      <div className="flex w-full max-w-sm flex-col gap-6">
+      <div
+        className={cn(
+          "flex w-full max-w-sm flex-col gap-6",
+          // Under the menu the sheet of the frame is there already.
+          !underMenu && "sheet-grid box-content rounded-panel px-9 py-12",
+        )}
+      >
         <div className="flex flex-col items-center gap-1 text-center">
           {!underMenu && <Logo />}
           <Text variant="muted">{PRODUCT_LINE}</Text>

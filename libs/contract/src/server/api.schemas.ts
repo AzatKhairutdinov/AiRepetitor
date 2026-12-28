@@ -1067,6 +1067,7 @@ export interface HomeworkGap {
   right?: boolean;
   /** Why the right form is right, in Russian; only for a gap that is not right. */
   reason?: string;
+  wrong?: TargetText;
 }
 
 /**
@@ -1081,6 +1082,20 @@ export interface HomeworkGapText {
 }
 
 /**
+ * A part of the checked own text. A fixed place also has its number, the old words and why.
+ */
+export interface LetterPart {
+  text: TargetText;
+  /** A word that was changed or added, or that stands next to a word that was removed. */
+  changed: boolean;
+  /** The number of the fix, from 1, as «Что исправлено» lists it. */
+  number?: number;
+  was?: TargetText;
+  /** Why, as one short sentence in Russian; absent when there is no usable one. */
+  reason?: string;
+}
+
+/**
  * «Написать»: a text of the Learner's own.
  */
 export interface HomeworkWriting {
@@ -1090,10 +1105,10 @@ export interface HomeworkWriting {
   points: string[];
   text?: TargetText;
   /** The checked text in its right form, with the changed places marked. */
-  result?: CorrectionPart[];
-  /** «Чуть точнее»: 2 or 3 short tips in Russian. */
+  result?: LetterPart[];
+  /** 2 or 3 short tips in Russian; only in a text checked before each fix had its reason. */
   tips?: string[];
-  /** Why nothing checked the text; then `result` is the text as written. */
+  /** Why the text has no marked fixes, e.g. nothing checked it; shown above «Изменить текст». */
   reason?: string;
   /** «Изменить текст» can check the text again: the money for checks is not used up. */
   editable?: boolean;

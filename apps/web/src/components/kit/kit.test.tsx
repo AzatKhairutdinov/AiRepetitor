@@ -1,24 +1,28 @@
 import { type ReactElement, type ReactNode, isValidElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type * as ReactRouter from "react-router";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { PRODUCT_NAME } from "@/lib/product.ts";
 import { Button } from "../ui/button.tsx";
+import { ShareBar } from "../ui/share-bar.tsx";
 import { AppShell } from "./app-shell.tsx";
 import { Banner } from "./banner.tsx";
 import { CentredPage } from "./centred-page.tsx";
+import { CircledButton } from "./circled.tsx";
 import { Combobox, comboboxKey } from "./combobox.tsx";
 import { DataTable } from "./data-table.tsx";
 import { DetailPage } from "./detail-page.tsx";
+import { FixNumber, Struck, Tick, TickBox } from "./drawn.tsx";
 import { EmptyState } from "./empty-state.tsx";
 import { Fork } from "./fork.tsx";
 import { Formula } from "./formula.tsx";
 import { Glass, glassClass } from "./glass.tsx";
+import { LetterCells } from "./letter-cells.tsx";
 import { ListPage } from "./list-page.tsx";
 import { Loading } from "./loading.tsx";
 import { Logo } from "./logo.tsx";
 import { PageHeader } from "./page-header.tsx";
+import { Picker, PickerList, filterItems } from "./picker.tsx";
 import { Picture } from "./picture.tsx";
 import { RuleCheck, RuleCheckOutcome } from "./rule-check.tsx";
 import { Scale } from "./scale.tsx";
@@ -28,18 +32,13 @@ import {
   NavigationMenuTrigger,
 } from "../ui/navigation-menu.tsx";
 import { Section } from "./section.tsx";
+import { Spread, SpreadBar, SpreadRow } from "./spread.tsx";
 import { StatusBadge } from "./status-badge.tsx";
 import { Toast } from "./toast.tsx";
-import { AccountList, LessonList, TopMenu } from "./top-menu.tsx";
+import { AccountList, TopMenu } from "./top-menu.tsx";
+import { UnderlineTabs } from "./underline-tabs.tsx";
 
 const html = renderToStaticMarkup;
-
-// A static page cannot move to another address, so the tests read what the menu asks for.
-const navigate = vi.hoisted(() => vi.fn());
-vi.mock("react-router", async (original) => ({
-  ...(await original<typeof ReactRouter>()),
-  useNavigate: () => navigate,
-}));
 
 describe("Loading", () => {
   it("shows the text «Загрузка…»", () => {
@@ -212,20 +211,21 @@ describe("Logo", () => {
     expect(signs[0]?.[1]).not.toBe(signs[1]?.[1]);
     expect(out.lastIndexOf("<img")).toBeLessThan(out.indexOf(PRODUCT_NAME));
   });
+
+  it("writes the name in the colour of the cover on the cover", () => {
+    expect(html(<Logo tone="cover" />)).toContain("text-on-cover");
+    expect(html(<Logo />)).not.toContain("text-on-cover");
+  });
 });
 
 describe("Glass", () => {
-  it("draws a see-through surface with a blur and round corners around its content", () => {
+  it("draws a box of plain paper with a line round it, and no glass", () => {
     const out = html(<Glass>тело</Glass>);
-    for (const name of ["bg-glass", "border-glass-line", "shadow-glass", "backdrop-blur-glass"]) {
+    for (const name of ["bg-card", "border-border", "rounded-panel"]) {
       expect(out, name).toContain(name);
     }
-    expect(out).toContain("rounded-panel");
     expect(out).toContain("тело");
-  });
-
-  it("gives its grey text the main text colour", () => {
-    expect(glassClass.split(" ")).toContain("glass-text");
+    expect(glassClass).not.toMatch(/blur|glass-line|bg-glass/);
   });
 });
 
@@ -239,6 +239,7 @@ describe("CentredPage", () => {
     expect(out).toMatch(/<h1[^>]*>Вход<\/h1>/);
     expect(out).toContain("форма");
     expect(out.indexOf(PRODUCT_NAME)).toBeLessThan(out.indexOf('data-slot="card"'));
+    expect(out).toContain("sheet-grid");
   });
 
   it("shows a loading or an error answer in the card with no title", () => {
@@ -255,6 +256,7 @@ describe("CentredPage", () => {
     const out = html(<CentredPage underMenu>языки</CentredPage>);
     expect(out).not.toContain('data-slot="logo"');
     expect(out).not.toContain("min-h-svh");
+    expect(out).not.toContain("sheet-grid");
     expect(out).toContain("Загружайте свои материалы по языку");
   });
 });
@@ -274,13 +276,13 @@ describe("AppShell", () => {
     expect(tag).toContain("print:hidden");
   });
 
-  it("lays glass behind the menu, so that a list of the menu can blur the page too", () => {
-    // The glass closes before the row opens: nothing of the header sits inside the blurred box.
-    expect(header).toMatch(/<div data-slot="glass" class="[^"]*absolute[^"]*"[^>]*><\/div><div/);
+  it("shows the cover behind the menu, and a screen on one sheet of paper", () => {
+    expect(header.match(/<header[^>]*>/)![0]).toContain("bg-cover");
+    expect(out).toMatch(/<div data-slot="page" class="sheet-page[^"]*">экран<\/div>/);
   });
 
   it("gives the menu and the content one maximum width", () => {
-    expect(out.match(/max-w-360/g)).toHaveLength(2);
+    expect(out.match(/max-w-324/g)).toHaveLength(2);
   });
 });
 
@@ -297,40 +299,6 @@ const elements = (node: ReactNode, found: ReactElement<Record<string, unknown>>[
 const PROFILES = [
   { id: "p1", language: "en" as const, name: "Английский", createdAt: "2026-03-01T08:00:00Z" },
   { id: "p2", language: "es" as const, name: "Испанский", createdAt: "2026-03-02T08:00:00Z" },
-];
-
-const lesson = (id: string, title: string) => ({
-  id,
-  profileId: "p1",
-  title,
-  status: "digestReady" as const,
-  createdAt: "2026-03-14T09:30:00Z",
-});
-const LESSONS = [
-  { ...lesson("m3", "Артикли"), status: "processing" as const },
-  { ...lesson("m2", "Past Simple"), blockCount: 3 },
-  { ...lesson("m1", "Времена"), status: "failed" as const },
-];
-
-const topic = (id: string, title: string, rules: number) => ({
-  id,
-  title,
-  entries: Array.from({ length: rules }, (_, i) => ({
-    id: `${id}-${i}`,
-    title: "Правило",
-    rule: [],
-    examples: [],
-    seeAlso: [],
-    angles: [],
-  })),
-});
-const SECTIONS = [
-  {
-    key: "grammar" as const,
-    title: "Грамматика",
-    topics: [topic("t1", "Артикли", 1), topic("t2", "Прошедшее время", 2)],
-  },
-  { key: "functions" as const, title: "Речевые функции", topics: [topic("t3", "Путешествия", 5)] },
 ];
 
 // The keys and the taps of a live field are tested in a browser, in DictionaryScreen.screenshot.tsx.
@@ -392,10 +360,7 @@ describe("TopMenu", () => {
   const menu = (props: Partial<Parameters<typeof TopMenu>[0]> = {}) => ({
     profileId: "p1",
     profiles: PROFILES,
-    lessons: LESSONS,
-    textbook: [],
     email: "anna@example.com",
-    onUpload: () => undefined,
     ...props,
   });
   const draw = (props: Partial<Parameters<typeof TopMenu>[0]> = {}, at = "/profiles/p1") =>
@@ -409,20 +374,23 @@ describe("TopMenu", () => {
   const link = (out: string, href: string) =>
     out.match(new RegExp(`<a[^>]*href="${href}"[^>]*>`))![0];
 
-  it("shows the logo to the first page, «Конспекты», «Учебник», «Словарь», «Тренажёр» and the profile mark", () => {
-    const out = draw();
+  it("shows the logo to the first page, a tab for each of the four pages and the profile mark", () => {
+    // On a page of none of the four, so no tab is marked.
+    const out = draw({}, "/account");
     expect(out).toMatch(/<a[^>]*href="\/"[^>]*><span data-slot="logo"/);
-    expect(out).toMatch(/<button[^>]*>Конспекты/);
-    expect(out).toMatch(/<button[^>]*>Учебник/);
-    expect(link(out, "/profiles/p1/dictionary")).not.toContain("aria-current");
-    expect(out).toContain(">Словарь</a>");
-    expect(out).toContain(">Тренажёр</a>");
-    expect(link(out, "/profiles/p1/trainer")).not.toContain("aria-current");
+    for (const [name, href] of [
+      ["Конспекты", "/profiles/p1"],
+      ["Учебник", "/profiles/p1/textbook"],
+      ["Словарь", "/profiles/p1/dictionary"],
+      ["Тренажёр", "/profiles/p1/trainer"],
+    ]) {
+      expect(out).toContain(`>${name}</a>`);
+      expect(link(out, href!)).not.toContain("aria-current");
+    }
     expect(out).not.toContain("скоро");
     expect(out).toMatch(/<span aria-hidden="true"[^>]*rounded-full[^>]*>A<\/span>/);
     expect(out).toContain("Мой профиль");
     // No list is open from the start.
-    expect(out).not.toContain("Загрузить материал");
     expect(out).not.toContain("Выйти");
   });
 
@@ -436,12 +404,12 @@ describe("TopMenu", () => {
 
   it("marks «Конспекты» on a lesson and «Учебник» on the textbook and on a topic", () => {
     const onLesson = draw({}, "/profiles/p1/materials/m2");
-    expect(trigger(onLesson, "Конспекты")).toContain('data-active=""');
-    expect(trigger(onLesson, "Учебник")).not.toContain("data-active");
+    expect(link(onLesson, "/profiles/p1")).toContain('aria-current="page"');
+    expect(link(onLesson, "/profiles/p1/textbook")).not.toContain("aria-current");
     for (const at of ["/profiles/p1/textbook", "/profiles/p1/textbook/t1"]) {
       const onTextbook = draw({}, at);
-      expect(trigger(onTextbook, "Конспекты")).not.toContain("data-active");
-      expect(trigger(onTextbook, "Учебник")).toContain('data-active=""');
+      expect(link(onTextbook, "/profiles/p1")).not.toContain("aria-current");
+      expect(link(onTextbook, "/profiles/p1/textbook")).toContain('aria-current="page"');
     }
   });
 
@@ -462,86 +430,22 @@ describe("TopMenu", () => {
   it("marks «Тренажёр», and no other item, on its page", () => {
     const out = draw({}, "/profiles/p1/trainer");
     expect(link(out, "/profiles/p1/trainer")).toContain('aria-current="page"');
-    expect(trigger(out, "Конспекты")).not.toContain("data-active");
+    expect(link(out, "/profiles/p1")).not.toContain("aria-current");
     expect(link(out, "/profiles/p1/dictionary")).not.toContain("aria-current");
   });
 
   it("marks «Словарь», and no other item, on the dictionary page", () => {
     const out = draw({}, "/profiles/p1/dictionary");
     expect(link(out, "/profiles/p1/dictionary")).toContain('aria-current="page"');
-    expect(trigger(out, "Конспекты")).not.toContain("data-active");
-    expect(trigger(out, "Учебник")).not.toContain("data-active");
-  });
-
-  it("opens «Учебник» with «Весь учебник», then the topics by section with their rules", () => {
-    const out = draw({ defaultList: "textbook", textbook: SECTIONS }, "/profiles/p1/textbook/t2");
-    const order = [
-      "Весь учебник",
-      "Грамматика",
-      "Артикли",
-      "1 правило",
-      "Прошедшее время",
-      "2 правила",
-      "Речевые функции",
-      "Путешествия",
-      "5 правил",
-    ].map((t) => out.indexOf(t));
-    expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(order[0]).toBeGreaterThan(0);
-    expect(link(out, "/profiles/p1/textbook/t2")).toContain('aria-current="page"');
-    expect(link(out, "/profiles/p1/textbook/t1")).not.toContain("aria-current");
+    expect(link(out, "/profiles/p1")).not.toContain("aria-current");
     expect(link(out, "/profiles/p1/textbook")).not.toContain("aria-current");
-  });
-
-  it("has «Весь учебник» in «Учебник» before the first material too", () => {
-    const out = draw({ defaultList: "textbook" }, "/profiles/p1/textbook");
-    expect(link(out, "/profiles/p1/textbook")).toContain('aria-current="page"');
-  });
-
-  it("opens «Конспекты» with «Загрузить материал», then every lesson", () => {
-    const out = draw({ defaultList: "lessons" }, "/profiles/p1/materials/m2");
-    const order = ["Загрузить материал", "Артикли", "Past Simple", "Времена"].map((t) =>
-      out.indexOf(t),
-    );
-    expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(order[0]).toBeGreaterThan(0);
-    expect(link(out, "/profiles/p1/materials/m2")).toContain('aria-current="page"');
-  });
-
-  /** The texts of each lesson's row in the list of «Конспекты». */
-  const lessonRows = (out: string) =>
-    [...out.matchAll(/<a[^>]*href="[^"]*materials[^"]*"[^>]*>(.*?)<\/a>/g)].map((m) =>
-      m[1]!
-        .replace(/<[^>]*>/g, "|")
-        .split("|")
-        .filter(Boolean),
-    );
-
-  it("shows a ready lesson's number of topics, else its status, and no number of mistakes", () => {
-    const out = draw({ defaultList: "lessons" });
-    expect(lessonRows(out)).toEqual([
-      ["Артикли", "идёт обработка"],
-      ["Past Simple", "3 темы"],
-      ["Времена", "ошибка"],
-    ]);
-  });
-
-  it("shows one label while a sent lesson is not ready, and «загружается» before that", () => {
-    const statuses = ["uploading", "uploaded", "queued", "processing"] as const;
-    const lessons = statuses.map((status) => ({ ...lesson(status, status), status }));
-    expect(lessonRows(draw({ defaultList: "lessons", lessons }))).toEqual([
-      ["uploading", "загружается"],
-      ["uploaded", "идёт обработка"],
-      ["queued", "идёт обработка"],
-      ["processing", "идёт обработка"],
-    ]);
   });
 
   it("opens «Мой профиль» with the email, the languages and «Выйти»", () => {
     const out = draw({ defaultList: "account", signOut: <b>Выйти</b> });
     expect(out).toContain("anna@example.com");
     expect(out).toContain(">Язык<");
-    expect(link(out, "/profiles/p1")).toContain('aria-current="page"');
+    expect(link(out.slice(out.indexOf(">Язык<")), "/profiles/p1")).toContain('aria-current="page"');
     expect(out).toContain('>Английский<span aria-hidden="true">✓</span></a>');
     expect(link(out, "/profiles/p2")).not.toContain("aria-current");
     expect(out).toMatch(/<a[^>]*href="\/profiles\/p2"[^>]*>Испанский<\/a>/);
@@ -578,11 +482,6 @@ describe("TopMenu", () => {
       expect(out).toContain(`href="/team/${to}"`);
   });
 
-  it("draws each list as a glass panel", () => {
-    for (const defaultList of ["lessons", "textbook", "account"] as const)
-      expect(draw({ defaultList })).toMatch(/<div[^>]*class="[^"]*bg-glass [^"]*rounded-panel/);
-  });
-
   // TopMenu reads the address, so the test calls it inside a component that stands in a router.
   const called = (props: Partial<Parameters<typeof TopMenu>[0]>) => {
     let tree: ReactElement<Record<string, unknown>>[] = [];
@@ -598,28 +497,23 @@ describe("TopMenu", () => {
     return tree;
   };
 
-  it("has three lists, «Конспекты», «Учебник» and «Мой профиль»", () => {
+  it("has one list, that of «Мой профиль»", () => {
     const tree = called({});
-    expect(tree.filter((e) => e.type === NavigationMenuTrigger)).toHaveLength(3);
-    expect(tree.filter((e) => e.type === NavigationMenuContent)).toHaveLength(3);
+    expect(tree.filter((e) => e.type === NavigationMenuTrigger)).toHaveLength(1);
+    expect(tree.filter((e) => e.type === NavigationMenuContent)).toHaveLength(1);
   });
 
-  it("has the theme button just left of «Мой профиль», with a moon in the light theme", () => {
+  it("has the theme switch just left of «Мой профиль», with the words «Тёмная тема»", () => {
     for (const props of [{}, { profileId: undefined, profiles: [] }]) {
       const out = draw(props);
-      const [button] = out.match(
-        /<button[^>]*aria-label="Включить тёмную тему"[^>]*>.*?<\/button>/,
-      )!;
-      expect(button).toContain("rounded-full");
-      expect(button).toContain("<path");
-      expect(button).not.toContain("<circle");
+      const [button] = out.match(/<button[^>]*>Тёмная тема<\/button>/)!;
       const after = out.slice(out.indexOf(button) + button.length);
       expect(after).toContain("Мой профиль");
       expect(after).not.toContain(">Тренажёр");
     }
   });
 
-  it("switches the theme on a press, and then shows a sun or a moon that leads back", () => {
+  it("switches the theme on a press, and then names the theme that leads back", () => {
     const dataset: { theme?: string } = {};
     vi.stubGlobal("document", { documentElement: { dataset } });
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
@@ -635,63 +529,19 @@ describe("TopMenu", () => {
       }
       html(<Probe />);
       return tree.find((e) => e.type === Button)!.props as {
-        "aria-label": string;
         onClick: () => void;
         children: ReactNode;
       };
     };
-    const sun = () => elements(button().children).some((e) => e.type === "circle");
 
-    expect(button()["aria-label"]).toBe("Включить тёмную тему");
+    expect(button().children).toBe("Тёмная тема");
     button().onClick();
     expect(dataset.theme).toBe("dark");
-    expect(button()["aria-label"]).toBe("Включить светлую тему");
-    expect(sun()).toBe(true);
+    expect(button().children).toBe("Светлая тема");
     button().onClick();
     expect(dataset.theme).toBe("light");
-    expect(button()["aria-label"]).toBe("Включить тёмную тему");
-    expect(sun()).toBe(false);
+    expect(button().children).toBe("Тёмная тема");
     vi.unstubAllGlobals();
-  });
-
-  // Only «Учебник» does something on a click.
-  const textbookTrigger = (props: Partial<Parameters<typeof TopMenu>[0]> = {}) =>
-    called(props).find((e) => e.type === NavigationMenuTrigger && "onClick" in e.props)!.props as {
-      onPointerDown: (event: { pointerType: string }) => void;
-      onClick: (event: { detail: number; preventDefault: () => void }) => void;
-      onPointerEnter: () => void;
-      onFocus: () => void;
-    };
-
-  it("opens the whole textbook on a mouse click on «Учебник», the list on a tap or a key", () => {
-    /** A press by the pointer, if any, then the click. */
-    const click = (pointerType: string | undefined, detail: number) => {
-      const { onPointerDown, onClick } = textbookTrigger();
-      const preventDefault = vi.fn();
-      if (pointerType !== undefined) onPointerDown({ pointerType });
-      onClick({ detail, preventDefault });
-      return preventDefault;
-    };
-    navigate.mockClear();
-    for (const [pointerType, detail] of [
-      ["touch", 1],
-      ["pen", 1],
-      [undefined, 0],
-      ["mouse", 0],
-    ] as const)
-      expect(click(pointerType, detail)).not.toHaveBeenCalled();
-    expect(navigate).not.toHaveBeenCalled();
-    // The list stays closed: the click does not reach the part that opens it.
-    expect(click("mouse", 1)).toHaveBeenCalledOnce();
-    expect(navigate.mock.calls).toEqual([["/profiles/p1/textbook"]]);
-  });
-
-  it("reports the pointer and the focus on «Учебник», so its list can be read again", () => {
-    const onTextbookIntent = vi.fn();
-    const { onPointerEnter, onFocus } = textbookTrigger({ onTextbookIntent });
-    onPointerEnter();
-    onFocus();
-    expect(onTextbookIntent).toHaveBeenCalledTimes(2);
   });
 
   it("reports the pointer and the focus on «Мой профиль» of a Team account, to load early", () => {
@@ -706,17 +556,6 @@ describe("TopMenu", () => {
     const other = vi.fn();
     account(false, other).onFocus();
     expect(other).not.toHaveBeenCalled();
-  });
-});
-
-describe("LessonList", () => {
-  it("opens the upload window from «Загрузить материал»", () => {
-    const onUpload = vi.fn();
-    const button = elements(LessonList({ profileId: "p1", lessons: [], onUpload })).find(
-      (e) => e.type === "button",
-    )!;
-    (button.props["onClick"] as () => void)();
-    expect(onUpload).toHaveBeenCalledOnce();
   });
 });
 
@@ -878,5 +717,215 @@ describe("RuleCheck", () => {
       expect(out).toContain("Ответ.");
       expect(out).not.toContain("Повторить");
     }
+  });
+});
+
+describe("PickerList", () => {
+  const rows = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: String(i), label: `Тема ${i}` }));
+  const draw = (items: Parameters<typeof PickerList>[0]["items"]) =>
+    html(
+      <MemoryRouter>
+        <PickerList items={items} />
+      </MemoryRouter>,
+    );
+
+  it("has a search box above more than 12 rows only, and scrolls the rows", () => {
+    expect(draw(rows(12))).not.toContain("<input");
+    const out = draw(rows(13));
+    expect(out).toContain('aria-label="Найти в списке"');
+    expect(out).toMatch(/data-slot="picker-rows" class="[^"]*overflow-y-auto/);
+  });
+
+  it("shows each row with its full name and hint, and marks the current one", () => {
+    const out = draw([
+      { id: "a", label: "Урок 2. Die Sehenswürdigkeiten", hint: "2 темы", to: "/a", current: true },
+      { id: "b", label: "Урок 1. Глаголы" },
+    ]);
+    const link = out.match(/<a[^>]*>/)![0];
+    expect(link).toContain('href="/a"');
+    expect(link).toContain('aria-current="true"');
+    expect(out).toContain("Урок 2. Die Sehenswürdigkeiten");
+    expect(out).toContain("2 темы");
+    expect(out.match(/<button[^>]*>/)![0]).not.toContain("aria-current");
+  });
+
+  it("draws the hint of the current row in the ink, and the other hints muted", () => {
+    const out = draw([
+      { id: "a", label: "Урок 2", hint: "2 темы", current: true },
+      { id: "b", label: "Урок 1", hint: "3 темы" },
+    ]);
+    // tokens.test.ts checks the ink on the marker; the muted colour has no contrast of 4.5 there.
+    expect(out).toMatch(/class="[^"]*text-foreground[^"]*">2 темы</);
+    expect(out).toMatch(/class="[^"]*text-muted-foreground[^"]*">3 темы</);
+  });
+
+  it("puts the name of a group over its rows", () => {
+    const out = draw([
+      { id: "a", label: "Быть", group: "Грамматика" },
+      { id: "b", label: "Иметь", group: "Грамматика" },
+      { id: "c", label: "В кафе", group: "Речевые функции" },
+    ]);
+    expect(out.match(/>Грамматика</g)).toHaveLength(1);
+    expect(out.indexOf("Иметь")).toBeLessThan(out.indexOf("Речевые функции"));
+  });
+
+  it("finds a row by its name or hint, with no regard to case and accents", () => {
+    const items = [
+      { id: "1", label: "Über uns" },
+      { id: "2", label: "Прошедшее время", hint: "3 темы" },
+      { id: "3", label: "Ђаци у школи" },
+    ];
+    expect(filterItems(items, "uber")).toEqual([items[0]]);
+    expect(filterItems(items, "ПРОШЕД")).toEqual([items[1]]);
+    expect(filterItems(items, "3 тем")).toEqual([items[1]]);
+    expect(filterItems(items, "ђаци")).toEqual([items[2]]);
+    expect(filterItems(items, "  ")).toBe(items);
+    expect(filterItems(items, "нет такой")).toEqual([]);
+  });
+});
+
+// Opening, Esc and a click outside are tested in a browser, in MaterialCard.screenshot.tsx.
+describe("Picker", () => {
+  it("is a button with its words and a wave under them, closed at the start", () => {
+    const out = html(<Picker items={[{ id: "a", label: "Строка" }]}>Урок 3</Picker>);
+    expect(out).toContain('aria-expanded="false"');
+    expect(out).toContain("Урок 3");
+    expect(out).toContain('data-slot="wave"');
+    expect(out).not.toContain("Строка");
+  });
+});
+
+describe("Spread", () => {
+  it("draws two squared sheets with a fold, or one column with none", () => {
+    const out = html(<Spread>тело</Spread>);
+    expect(out).toContain("sheet-grid");
+    expect(out).toContain('data-slot="spread-fold"');
+    expect(html(<Spread fold={false}>тело</Spread>)).not.toContain("spread-fold");
+  });
+
+  // The height itself is tested in a browser, in spread.screenshot.tsx.
+  it("keeps the least height of a sheet on a screen, not on paper", () => {
+    const out = html(<Spread>тело</Spread>);
+    for (const name of ["min-h-sheet", "spread:min-h-186", "print:min-h-0"])
+      expect(out).toContain(name);
+  });
+
+  it("puts two halves side by side where the window is wide, and leaves one off paper", () => {
+    const out = html(<SpreadRow left="правило" right="пример" printsRight={false} />);
+    expect(out.match(/spread:basis-1\/2/g)).toHaveLength(2);
+    expect(out.indexOf("правило")).toBeLessThan(out.indexOf("пример"));
+    expect(out).toContain("print:hidden");
+    expect(out).not.toContain("border-t ");
+  });
+
+  // Where the two lines stand is tested in a browser, in spread.screenshot.tsx.
+  it("draws a line over each half of a ruled row, apart from the halves", () => {
+    const out = html(<SpreadRow ruled left="правило" right="пример" />);
+    const lines = out.slice(out.indexOf('data-slot="spread-lines"'), out.indexOf("правило"));
+    expect(lines).toContain('aria-hidden="true"');
+    expect(lines.match(/border-t /g)).toHaveLength(2);
+    expect(out.match(/border-t /g)).toHaveLength(2);
+  });
+
+  it("keeps its bar under the top menu, off paper", () => {
+    expect(html(<SpreadBar />)).toMatch(/class="[^"]*sticky top-cover[^"]*print:hidden/);
+  });
+});
+
+describe("the drawn marks", () => {
+  it("draws a tick, with a name only when it says something", () => {
+    expect(html(<Tick label="Выучено" />)).toContain('role="img" aria-label="Выучено"');
+    expect(html(<Tick />)).toContain('aria-hidden="true"');
+  });
+
+  it("draws an empty box, and a tick in a checked one", () => {
+    const empty = html(<TickBox checked={false} />);
+    const full = html(<TickBox checked />);
+    expect(empty).toContain('data-checked="false"');
+    expect(empty.match(/<path/g)).toHaveLength(1);
+    expect(full.match(/<path/g)).toHaveLength(2);
+  });
+
+  it("strikes a wrong answer and numbers a correction", () => {
+    expect(html(<Struck>havo</Struck>)).toMatch(/<del[^>]*>havo<svg/);
+    expect(html(<FixNumber>1</FixNumber>)).toMatch(/<sup[^>]*text-destructive[^>]*>1<\/sup>/);
+  });
+});
+
+describe("CircledButton", () => {
+  it("is a button that says whether it is chosen, with a circle round it", () => {
+    const out = html(<CircledButton aria-pressed>sam</CircledButton>);
+    expect(out).toContain('aria-pressed="true"');
+    expect(out).toContain('data-mark="none"');
+    expect(out).toContain(">sam</span><svg");
+    expect(out).not.toContain("line-through");
+  });
+
+  it("strikes a wrong answer through, in red", () => {
+    const out = html(<CircledButton mark="wrong">si</CircledButton>);
+    expect(out).toContain("line-through");
+    expect(out).toContain("text-destructive");
+  });
+});
+
+describe("LetterCells", () => {
+  const out = html(
+    <LetterCells
+      length={5}
+      value="cas"
+      wrong={[1]}
+      label="Слово, 5 букв"
+      onChange={() => undefined}
+    />,
+  );
+
+  it("shows a cell for each letter of the word, with one field over them all", () => {
+    expect(out.match(/<span aria-hidden="true"/g)).toHaveLength(5);
+    expect(out.match(/<input/g)).toHaveLength(1);
+    expect(out).toContain('aria-label="Слово, 5 букв"');
+    expect(out).toContain('maxLength="5"');
+  });
+
+  it("marks a wrong letter", () => {
+    expect(out.match(/data-wrong="true"[^>]*>a<\/span>/g)).toHaveLength(1);
+  });
+});
+
+describe("UnderlineTabs", () => {
+  it("presses the current tab, draws a line under it and ticks a done one", () => {
+    const out = html(
+      <UnderlineTabs
+        label="Задания"
+        tabs={[
+          { id: "a", name: "Прочитать", done: true },
+          { id: "b", name: "Послушать" },
+        ]}
+        value="b"
+        onChange={() => undefined}
+      />,
+    );
+    expect(out).toContain('role="group" aria-label="Задания"');
+    const [first, second] = out.match(/<button.*?<\/button>/g)!;
+    expect(first).toContain('aria-pressed="false"');
+    expect(first).toContain('aria-label="Сделано"');
+    expect(first).not.toContain('data-slot="wave"');
+    expect(second).toContain('aria-pressed="true"');
+    expect(second).toContain('data-slot="wave"');
+  });
+});
+
+describe("ShareBar", () => {
+  const parts = [
+    { key: "a", share: 1, label: "а", className: "bg-chart-1" },
+    { key: "b", share: 2, label: "б", className: "bg-chart-2" },
+  ];
+
+  it("draws each part in its own colour, or all in one with gaps", () => {
+    expect(html(<ShareBar parts={parts} />)).toContain("bg-chart-2");
+    const one = html(<ShareBar tone="one" parts={parts} />);
+    expect(one).not.toContain("bg-chart");
+    expect(one.match(/class="bg-primary"/g)).toHaveLength(2);
+    expect(one).toContain("gap-0.5");
   });
 });

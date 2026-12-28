@@ -10,31 +10,33 @@ import type {
   FormTask,
   SortTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { Meaning, Typed } from "./BuildTasks.tsx";
-import { noticeClass, Stage, type TaskProps } from "./task.tsx";
+import { Typed } from "./BuildTasks.tsx";
+import { judged, type KindProps, Marked, noticeClass, Question } from "./task.tsx";
 
-export function Form({ task, script, ...props }: TaskProps<FormTask>) {
+export function Form({ task, script, ...props }: KindProps<FormTask>) {
   return (
     <Typed {...props}>
-      <Meaning text={script(task.cue)} />
+      <Question>{script(task.cue)}</Question>
     </Typed>
   );
 }
 
 /** The sentence, what to change in it, and a field for the new sentence. */
-export function Change({ task, script, ...props }: TaskProps<ChangeTask>) {
+export function Change({ task, script, ...props }: KindProps<ChangeTask>) {
   return (
     <Typed {...props} note="Всё предложение или только изменённое">
-      <Meaning text={script(task.sentence)} />
-      <div className="flex justify-center">
-        <Badge variant="marker">{task.change}</Badge>
+      <div className="flex flex-col gap-3">
+        <Question>{script(task.sentence)}</Question>
+        <Badge variant="marker" className="self-start">
+          {task.change}
+        </Badge>
       </div>
     </Typed>
   );
 }
 
 /** One word at a time goes into a group by a tap on the group. The last word sends the answer. */
-export function Sort({ task, sent, verdict, script, onAnswer }: TaskProps<SortTask>) {
+export function Sort({ task, sent, verdict, script, onAnswer, sheets }: KindProps<SortTask>) {
   const id = useId();
   // The group of each placed word. The words are placed in their order.
   const [given, setGiven] = useState<string[]>([]);
@@ -48,15 +50,25 @@ export function Sort({ task, sent, verdict, script, onAnswer }: TaskProps<SortTa
     if (next.length === task.words.length) onAnswer({ groups: next });
   };
 
-  return (
-    <Stage>
-      {current !== undefined && !locked && (
-        <div className="flex justify-center">
-          <Badge variant="marker">{script(current)}</Badge>
-        </div>
-      )}
+  /** A placed word, marked once the check knows its group. */
+  const placed = (word: string, i: number) => {
+    const right =
+      judged(verdict) === undefined || !sent?.groups
+        ? undefined
+        : given[i] === verdict!.rightAnswers[i]?.translation;
+    return right === undefined ? script(word) : <Marked right={right}>{script(word)}</Marked>;
+  };
+
+  return sheets(
+    current !== undefined && !locked && (
+      // A long word breaks, so it keeps to its sheet on a phone.
+      <Badge variant="marker" className="wrap-anywhere">
+        {script(current)}
+      </Badge>
+    ),
+    <>
       {/* The groups stand side by side, all as high as the fullest one. */}
-      <div className="flex items-stretch justify-center gap-3">
+      <div className="flex items-stretch gap-3">
         {task.groups.map((group, g) => (
           <Button
             key={group}
@@ -73,24 +85,13 @@ export function Sort({ task, sent, verdict, script, onAnswer }: TaskProps<SortTa
             <span className="font-bold">{script(group)}</span>
             <span id={`${id}-${g}`} className="flex flex-col">
               {task.words.map((word, i) =>
-                given[i] !== group ? null : (
-                  <span
-                    key={word}
-                    className={
-                      verdict && sent?.groups && group !== verdict.rightAnswers[i]?.translation
-                        ? "text-destructive"
-                        : undefined
-                    }
-                  >
-                    {script(word)}
-                  </span>
-                ),
+                given[i] !== group ? null : <span key={word}>{placed(word, i)}</span>,
               )}
             </span>
           </Button>
         ))}
       </div>
-    </Stage>
+    </>,
   );
 }
 
@@ -157,27 +158,37 @@ export function Corrected({
 }
 
 /** A tap on the wrong word of a sentence gives the answer at once. */
-export function FindError({ task, sent, verdict, script, onAnswer }: TaskProps<FindErrorTask>) {
-  return (
-    <Stage>
-      <div className="flex flex-wrap justify-center gap-2">
-        {task.words.map((word, i) => (
-          <Button
-            // A sentence can have a word twice, and its words never change their order.
-            key={`${i}-${word}`}
-            type="button"
-            size="choice"
-            // The word the Learner calls wrong.
-            variant={sent?.wrongWord === i ? "destructive" : "secondary"}
-            aria-pressed={sent?.wrongWord === i}
-            aria-disabled={sent !== undefined}
-            onClick={() => {
-              if (!sent) onAnswer({ wrongWord: i });
-            }}
-          >
-            <span className="min-w-0">{script(word)}</span>
-          </Button>
-        ))}
+export function FindError(props: KindProps<FindErrorTask>) {
+  const { task, sent, verdict, script, onAnswer, sheets } = props;
+  return sheets(
+    null,
+    <>
+      <div className="flex flex-wrap gap-2">
+        {task.words.map((word, i) => {
+          const chosen = sent?.wrongWord === i;
+          // The word the Learner calls wrong: under the marker once the check agrees.
+          const right = chosen ? judged(verdict) : undefined;
+          return (
+            <Button
+              // A sentence can have a word twice, and its words never change their order.
+              key={`${i}-${word}`}
+              type="button"
+              size="choice"
+              variant={
+                right ? "marker" : chosen && right === undefined ? "destructive" : "secondary"
+              }
+              aria-pressed={chosen}
+              aria-disabled={sent !== undefined}
+              onClick={() => {
+                if (!sent) onAnswer({ wrongWord: i });
+              }}
+            >
+              <span className="min-w-0">
+                {right === false ? <Marked right={false}>{script(word)}</Marked> : script(word)}
+              </span>
+            </Button>
+          );
+        })}
       </div>
       {/* The verdict shows the right sentence after a wrong answer, and after each answer to a
           sentence with a missing word. */}
@@ -191,6 +202,6 @@ export function FindError({ task, sent, verdict, script, onAnswer }: TaskProps<F
           {verdict.rightAnswers[0]!.translation}
         </Banner>
       )}
-    </Stage>
+    </>,
   );
 }

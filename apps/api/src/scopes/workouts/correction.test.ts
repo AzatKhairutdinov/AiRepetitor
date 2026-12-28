@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PLAYBOOK_CHECKS } from "../../playbook.generated.ts";
-import { reviewRight } from "./correction.ts";
+import { markedText, reviewRight } from "./correction.ts";
 
 /** The right form with its marked words in brackets, or nothing. */
 function marked(answer: string, corrected: string, language = "es", spoken = false) {
@@ -108,5 +108,139 @@ describe("reviewRight", () => {
     expect(note("Данный род неверный.")).toBeUndefined();
     // No reason without a right form.
     expect(note("Слово «casa» женского рода.", "Tengo un casa.")).toBeUndefined();
+  });
+});
+
+describe("markedText", () => {
+  /** The fixes of a text, each as its number, the words of the Learner and the right ones. */
+  const fixes = (text: string, corrected: string, language = "es") =>
+    markedText(corrected, text, language)
+      .parts.filter((p) => p.changed)
+      .map((p) => [p.number, p.was, p.text]);
+
+  it.each([
+    ["a changed word", "Yo tener gato.", "Yo tengo gato.", [[1, "tener", "tengo"]]],
+    ["an added word", "Me gusta tinte.", "Me gusta el tinte.", [[1, "tinte", "el tinte"]]],
+    ["a removed word", "Voy a a casa.", "Voy a casa.", [[1, "a casa", "casa"]]],
+    [
+      "a removed last word",
+      "Tengo un perro perro.",
+      "Tengo un perro.",
+      [[1, "perro perro", "perro"]],
+    ],
+    [
+      "two changed words",
+      "Yo tener un casa.",
+      "Yo tengo una casa.",
+      [
+        [1, "tener", "tengo"],
+        [2, "un", "una"],
+      ],
+    ],
+    ["two words in one", "Voy a el parque.", "Voy al parque.", [[1, "a el", "al"]]],
+    ["a word added on each side", "Casa.", "La casa roja.", [[1, "Casa", "La casa roja"]]],
+  ])("gives %s as a fix with both forms", (_, text, corrected, expected) => {
+    expect(fixes(text, corrected)).toEqual(expected);
+  });
+
+  it.each([
+    ["a capital", "Er hat eine lampe.", "Er hat eine Lampe.", [[1, "lampe", "Lampe"]]],
+    ["a comma", "Ich weiß dass er kommt.", "Ich weiß, dass er kommt.", [[1, "weiß", "weiß,"]]],
+    ["a full stop", "Ich komme heute", "Ich komme heute.", [[1, "heute", "heute."]]],
+    ["an opening mark", "Dónde está?", "¿Dónde está?", [[1, "Dónde", "¿Dónde"]]],
+  ])("gives %s alone as a fix", (_, text, corrected, expected) => {
+    expect(fixes(text, corrected)).toEqual(expected);
+  });
+
+  const order = "В немецком сказуемое стоит на втором месте: «hat er».";
+  const moved = { was: "Gestern er hat", now: "Gestern hat er", reason: order };
+
+  it("gives a moved word as one place, with the reason once", () => {
+    const text = "Gestern er hat eine Lampe gekauft.";
+    const corrected = "Gestern hat er eine Lampe gekauft.";
+    expect(markedText(corrected, text, "de", [moved], PLAYBOOK_CHECKS).parts).toEqual([
+      { text: "Gestern ", changed: false },
+      { text: "hat er", changed: true, number: 1, was: "er hat", reason: order },
+      { text: " eine Lampe gekauft.", changed: false },
+    ]);
+  });
+
+  it("gives a word that moved over several words as one place", () => {
+    const said = [{ was: "er hat heute keine Zeit", now: "er heute keine Zeit hat", reason: "" }];
+    const corrected = "Weil er heute keine Zeit hat.";
+    const { parts } = markedText(corrected, "Weil er hat heute keine Zeit.", "de", said);
+    expect(parts.filter((p) => p.changed)).toEqual([
+      { text: "heute keine Zeit hat", changed: true, number: 1, was: "hat heute keine Zeit" },
+    ]);
+  });
+
+  it("keeps a place with its own fix apart from a longer fix that quotes it too", () => {
+    const capital = "Существительные пишут с большой буквы.";
+    const said = [
+      { was: "Gestern er hat eine lampe", now: "Gestern hat er eine Lampe", reason: order },
+      { was: "lampe", now: "Lampe", reason: capital },
+    ];
+    const text = "Gestern er hat eine lampe gekauft.";
+    const corrected = "Gestern hat er eine Lampe gekauft.";
+    const { parts } = markedText(corrected, text, "de", said, PLAYBOOK_CHECKS);
+    expect(parts.filter((p) => p.changed).map((p) => [p.was, p.text, p.reason])).toEqual([
+      ["er hat", "hat er", order],
+      ["lampe", "Lampe", capital],
+    ]);
+  });
+
+  it("keeps a short fix of another word off the place of an added word", () => {
+    const article = "Перед этим словом нужен артикль.";
+    const gender = "Слово «piso» мужского рода.";
+    const said = [
+      { was: "gusta tinte", now: "gusta el tinte", reason: article },
+      { was: "la", now: "el", reason: gender },
+    ];
+    const corrected = "Me gusta el tinte. Vivo en el piso.";
+    const text = "Me gusta tinte. Vivo en la piso.";
+    const { parts } = markedText(corrected, text, "es", said, PLAYBOOK_CHECKS);
+    expect(parts.filter((p) => p.changed).map((p) => [p.was, p.text, p.reason])).toEqual([
+      ["tinte", "el tinte", article],
+      ["la", "el", gender],
+    ]);
+  });
+
+  it("keeps the lines and puts each reason on the place that it quotes", () => {
+    const said = [
+      { was: "gusta tinte", now: "gusta el tinte", reason: "Перед этим словом нужен артикль." },
+      { was: "tener", now: "tengo", reason: "Вы говорите о себе." },
+    ];
+    const corrected = "Yo tengo gato.\nMe gusta el tinte.";
+    const text = "Yo tener gato.\nMe gusta tinte.";
+    expect(markedText(corrected, text, "es", said, PLAYBOOK_CHECKS).parts).toEqual([
+      { text: "Yo ", changed: false },
+      { text: "tengo", changed: true, number: 1, was: "tener", reason: "Вы говорите о себе." },
+      { text: " gato.\nMe gusta ", changed: false },
+      {
+        text: "el tinte",
+        changed: true,
+        number: 2,
+        was: "tinte",
+        reason: "Перед этим словом нужен артикль.",
+      },
+      { text: ".", changed: false },
+    ]);
+  });
+
+  it("shows a fix without a reason that is not one short line of Russian", () => {
+    const said = [{ was: "tener", now: "tengo", reason: "First person." }];
+    const { parts } = markedText("Tengo gato.", "Tener gato.", "es", said, PLAYBOOK_CHECKS);
+    expect(parts[0]).toEqual({ text: "Tengo", changed: true, number: 1, was: "Tener" });
+  });
+
+  it("compares a Serbian text in Cyrillic in Latin letters", () => {
+    expect(fixes("Ја имам мачка.", "Ја имам мачку.", "sr")).toEqual([[1, "mačka", "mačku"]]);
+  });
+
+  it("finds nothing to fix when only the form of marks and spaces differs", () => {
+    const corrected = "Er sagt „Ja“ – und geht.";
+    expect(markedText(corrected, 'Er  sagt "Ja" - und geht.', "de").parts).toEqual([
+      { text: corrected, changed: false },
+    ]);
   });
 });
