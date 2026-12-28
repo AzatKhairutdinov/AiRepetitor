@@ -16,7 +16,8 @@ const badgeVariants = cva(
         // Something that needs the person soon, without the weight of `destructive`.
         warn: "bg-destructive/10 text-destructive",
         // A number in a circle, e.g. that of a pair of «Найди пары».
-        counter: "box-border h-6 min-w-6 rounded-full bg-secondary px-1 py-0 text-secondary-foreground",
+        counter:
+          "box-border h-6 min-w-6 rounded-full bg-secondary px-1 py-0 text-secondary-foreground",
         // The thing the Learner places now, e.g. the word of «Разложи по группам».
         marker:
           "rounded-lg bg-marker px-4 py-1 text-lg whitespace-normal wrap-break-word text-foreground",

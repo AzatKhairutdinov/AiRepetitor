@@ -26,12 +26,7 @@ function DetailPage({
 }) {
   return (
     <main data-slot="detail-page" className={cn("flex flex-col gap-4", className)} {...props}>
-      <PageHeader
-        title={title}
-        size={titleSize}
-        description={description}
-        actions={actions}
-      />
+      <PageHeader title={title} size={titleSize} description={description} actions={actions} />
       {status && <div className="flex flex-wrap items-center gap-2">{status}</div>}
       <div className={cn("grid gap-6", aside && "md:grid-cols-[minmax(0,1fr)_20rem]")}>
         <div className="flex flex-col gap-6">{children}</div>

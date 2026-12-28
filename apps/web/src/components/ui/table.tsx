@@ -56,9 +56,7 @@ function TableHead({
 }
 
 function TableCell({ className, ...props }: React.ComponentProps<"td">) {
-  return (
-    <td data-slot="table-cell" className={cn(cellClass, "align-top", className)} {...props} />
-  );
+  return <td data-slot="table-cell" className={cn(cellClass, "align-top", className)} {...props} />;
 }
 
 function TableCaption({ className, ...props }: React.ComponentProps<"caption">) {
