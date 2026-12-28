@@ -38,6 +38,12 @@ export type Sheets = (question: React.ReactNode, answers: React.ReactNode) => Re
 
 export type KindProps<T extends WorkoutTask = WorkoutTask> = TaskProps<T> & { sheets: Sheets };
 
+/**
+ * A large button with no border, under the text of a sheet: its text starts where that text does, and
+ * its padding, the room of the tap, stands to the left of it.
+ */
+export const quietClass = "-ml-6.25 self-start";
+
 /** The box of a hint and of a verdict, so that their headings have one size. */
 export const noticeClass = "px-5 py-4 text-lg wrap-break-word";
 

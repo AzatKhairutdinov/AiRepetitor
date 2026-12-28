@@ -1123,7 +1123,7 @@ describe("«Домашка»", () => {
     await button("small").click();
     await page.getByRole("textbox", { name: "Ответ на вопрос 2" }).fill("She has moved.");
     await button("Проверить").click();
-    await expect.element(page.getByText("2 из 2")).toBeVisible();
+    await expect.element(page.getByText("Верно 2 из 2")).toBeVisible();
     // The answers reach the server before the check.
     const calls = sent.filter((s) => s.call === "answers" || s.call === "check");
     expect(calls.at(-1)).toEqual({ call: "check", body: { part: "read" } });
@@ -1555,5 +1555,107 @@ describe("pictures", () => {
     await page.viewport(360, 800);
     await openBreak();
     await matchScreen("trainer-break-phone", undefined, 360);
+  });
+
+  /** «Домашка» with «Прочитать» and «Заполнить» checked, one gap of it wrong. */
+  const filled = {
+    ...HOMEWORK,
+    read: {
+      ...HOMEWORK.read!,
+      choices: [{ ...HOMEWORK.read!.choices[0]!, chosen: 1, answer: 1 }],
+      questions: [{ ...HOMEWORK.read!.questions[0]!, text: "She has moved.", right: true }],
+      checked: true,
+    },
+    gaps: {
+      ...HOMEWORK.gaps!,
+      gaps: [
+        { hint: "have / has", text: "have", right: true },
+        {
+          hint: "there is / it is",
+          text: "There is",
+          right: false,
+          wrong: "It is",
+          reason: "«There is» говорит, что где-то что-то есть.",
+        },
+      ],
+      checked: true,
+    },
+  };
+  /** «Написать» checked with two fixes; «Заполнить» is not checked yet. */
+  const written = {
+    ...filled,
+    gaps: HOMEWORK.gaps!,
+    write: {
+      ...HOMEWORK.write!,
+      result: [
+        { text: "My room is small. ", changed: false },
+        {
+          text: "There is",
+          changed: true,
+          number: 1,
+          was: "It is",
+          reason: "«There is» говорит, что где-то что-то есть.",
+        },
+        { text: " a bed and a wardrobe. The bed ", changed: false },
+        {
+          text: "is",
+          changed: true,
+          number: 2,
+          was: "are",
+          reason: "Кровать одна, поэтому «is».",
+        },
+        { text: " near the window. I want a new lamp.", changed: false },
+      ],
+      editable: true,
+      checked: true,
+    },
+  };
+  const done = {
+    ...filled,
+    write: { ...written.write, editable: false },
+    done: true,
+    returns: ["there is"],
+  };
+
+  describe.each([
+    ["on a computer", 1280, ""],
+    ["on a phone", 360, "-phone"],
+  ])("of «Домашка» %s", (_, width, suffix) => {
+    const openHomework = async (homework: object) => {
+      await page.viewport(width, 800);
+      api({ homework });
+      open();
+      await button("Продолжить: Дом и комнаты").click();
+    };
+    const shot = async (name: string) => {
+      await parkPointer();
+      await matchScreen(`homework-${name}${suffix}`, undefined, width);
+    };
+
+    it("shows «Прочитать» before the check", async () => {
+      await openHomework(HOMEWORK);
+      await button("small").click();
+      await shot("read");
+    });
+
+    it("shows «Заполнить» after the check", async () => {
+      await openHomework(filled);
+      await button(/^Заполнить/).click();
+      await expect.element(page.getByText("Верно 1 из 2")).toBeVisible();
+      await shot("gaps-checked");
+    });
+
+    it("shows «Написать» after the check", async () => {
+      await openHomework(written);
+      await button(/^Написать/).click();
+      await expect.element(button("Изменить текст")).toBeVisible();
+      await shot("write-checked");
+    });
+
+    it("shows the result", async () => {
+      await openHomework(done);
+      await expect.element(page.getByRole("heading", { name: "Домашка сделана" })).toBeVisible();
+      await shot("result");
+    });
   });
 });

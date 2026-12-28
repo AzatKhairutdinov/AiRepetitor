@@ -6,6 +6,7 @@ import { Text } from "@/components/ui/text.tsx";
 import type { Homework } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { readScore, Sheets } from "./homeworkPart.tsx";
 import { wordsLabel } from "./HomeworkWrite.tsx";
+import { quietClass } from "./task.tsx";
 
 export function HomeworkResult({
   homework,
@@ -77,7 +78,7 @@ export function HomeworkResult({
                 ? "Ничего, всё вышло с первого раза."
                 : "Ничего не вернётся."}
           </Text>
-          <Button type="button" variant="link" size="lg" className="self-start" onClick={onReview}>
+          <Button type="button" variant="link" size="lg" className={quietClass} onClick={onReview}>
             Посмотреть ответы
           </Button>
         </>

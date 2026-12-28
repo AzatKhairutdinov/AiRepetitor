@@ -60,7 +60,12 @@ export function Sort({ task, sent, verdict, script, onAnswer, sheets }: KindProp
   };
 
   return sheets(
-    current !== undefined && !locked && <Badge variant="marker">{script(current)}</Badge>,
+    current !== undefined && !locked && (
+      // A long word breaks, so it keeps to its sheet on a phone.
+      <Badge variant="marker" className="wrap-anywhere">
+        {script(current)}
+      </Badge>
+    ),
     <>
       {/* The groups stand side by side, all as high as the fullest one. */}
       <div className="flex items-stretch gap-3">

@@ -14,6 +14,7 @@ import type {
   MaterialSummary,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Failure } from "./Failure.tsx";
+import { quietClass } from "./task.tsx";
 
 /** How many lessons the list shows before «Показать все уроки». */
 const SHOWN = 7;
@@ -96,7 +97,7 @@ export function HomeworkCard({
               type="button"
               variant="faint"
               size="lg"
-              className="self-start"
+              className={quietClass}
               aria-expanded={all}
               onClick={() => setAll(!all)}
             >

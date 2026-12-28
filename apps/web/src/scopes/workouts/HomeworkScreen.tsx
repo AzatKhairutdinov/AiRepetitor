@@ -30,6 +30,7 @@ import { type Draft, type PartProps, Sheets } from "./homeworkPart.tsx";
 import { HomeworkRead } from "./HomeworkRead.tsx";
 import { HomeworkResult } from "./HomeworkResult.tsx";
 import { HomeworkWrite } from "./HomeworkWrite.tsx";
+import { quietClass } from "./task.tsx";
 import { SEND_AGAIN } from "./SessionScreen.tsx";
 
 /** How often the screen asks again while another request makes the homework. */
@@ -72,7 +73,7 @@ function Title({ lesson }: { lesson: string }) {
 
 function Exit({ onLeave }: { onLeave: () => void }) {
   return (
-    <Button type="button" variant="faint" size="lg" className="self-start" onClick={onLeave}>
+    <Button type="button" variant="faint" size="lg" className={quietClass} onClick={onLeave}>
       Выйти, ответы сохранятся
     </Button>
   );

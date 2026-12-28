@@ -79,7 +79,7 @@ export function HomeworkRead({
             {read.choices.map(({ question, options, chosen, answer }, i) => (
               <li key={question} className="flex flex-col gap-2">
                 <Text lang={language} className="font-semibold">
-                  {i + 1}. {script(question)}
+                  <span className="mr-1">{i + 1}.</span> {script(question)}
                 </Text>
                 {/* Room for the circles that are drawn round the answers. */}
                 <div lang={language} className="flex flex-wrap gap-x-7 gap-y-1 px-3.5">
@@ -115,7 +115,7 @@ export function HomeworkRead({
               return (
                 <li key={question.question} className="flex flex-col gap-2">
                   <Text lang={language} className="font-semibold">
-                    {number}. {script(question.question)}
+                    <span className="mr-1">{number}.</span> {script(question.question)}
                   </Text>
                   {checked ? (
                     <Judged question={question} script={script} />

@@ -33,7 +33,7 @@ import { breakDue, useSessionClock } from "./clock.ts";
 import { Column } from "./column.tsx";
 import { FAILED, Failure, NO_LINK, type Problem } from "./Failure.tsx";
 import { ResultScreen } from "./ResultView.tsx";
-import { type Answer, noticeClass, Notes } from "./task.tsx";
+import { type Answer, noticeClass, Notes, quietClass } from "./task.tsx";
 import { TaskView, Verdict } from "./TaskView.tsx";
 import type { Speaking } from "./Voice.tsx";
 
@@ -333,7 +333,7 @@ export function SessionScreen({
           </Button>
         </div>
       )}
-      <Button type="button" variant="faint" size="lg" className="self-start" onClick={close}>
+      <Button type="button" variant="faint" size="lg" className={quietClass} onClick={close}>
         Закончить
       </Button>
     </>
@@ -381,6 +381,8 @@ export function SessionScreen({
                     type="button"
                     variant="plain"
                     size="inline"
+                    // Under the heading on a phone, its text starts where the heading does.
+                    className="-ml-2.75"
                     // The answer is on its way.
                     disabled={sent !== undefined && !verdict}
                     onClick={() => markKnown(wordId)}

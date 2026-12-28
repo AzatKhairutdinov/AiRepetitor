@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils.ts";
 import { counted } from "@/shared/labels.ts";
 import type { HomeworkWriting } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Fixes, type PartProps, Sheets } from "./homeworkPart.tsx";
-import { noticeClass } from "./task.tsx";
+import { noticeClass, quietClass } from "./task.tsx";
 
 /** «96 слов». */
 export const wordsLabel = (text: string) =>
@@ -82,7 +82,8 @@ export function HomeworkWrite({
               lang={language}
               aria-label="Ваше письмо"
               rows={12}
-              className="text-lg"
+              // Its width then holds its padding, so it keeps to its sheet.
+              className="box-border text-lg"
               disabled={locked}
               value={draft.text}
               onChange={(e) => onChange({ text: e.target.value })}
@@ -120,7 +121,7 @@ export function HomeworkWrite({
           )}
           <Text variant="muted">{wordsLabel(own)}</Text>
           {!editing && onEdit && (
-            <Button type="button" variant="link" size="lg" className="self-start" onClick={onEdit}>
+            <Button type="button" variant="link" size="lg" className={quietClass} onClick={onEdit}>
               Изменить текст
             </Button>
           )}
