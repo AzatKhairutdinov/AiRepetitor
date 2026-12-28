@@ -85,6 +85,12 @@ describe("app-entrypoint.sh", () => {
     expect(vars).not.toContain("GARAGE_RPC_SECRET");
   });
 
+  it("passes NORM_CHECK, which turns on the check of lessons against the language norm", () => {
+    const folders = setup();
+    expect(run({ ...secrets, NORM_CHECK: "tutor" }, folders).status).toBe(0);
+    expect(readFileSync(join(folders.api, ".dev.vars"), "utf8")).toContain("NORM_CHECK=tutor\n");
+  });
+
   it("starts as before when the S3 settings are empty", () => {
     const folders = setup();
     const result = run({ ...secrets, S3_ENDPOINT: "", S3_ACCESS_KEY_ID: "" }, folders);

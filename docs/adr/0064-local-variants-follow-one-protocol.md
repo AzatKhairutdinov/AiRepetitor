@@ -20,6 +20,8 @@ The main variant of Spanish is that of Spain. English, Serbian, French and Germa
 - The norm check (`content/tutor/norm-check.md`) reads a new «Конспект» and its words before the Ученик sees them. It returns only the changed parts.
 - The rule check (`content/tutor/rule-check.md`) runs on «Здесь ошибка». It reads one rule and the rules of the same lessons in the other place. It fixes all that say the same, and it tells the Ученик what was wrong or why the rule is right. So a fix can change «Конспект» with no redo of the lesson.
 
+**The norm check is off at first.** `NORM_CHECK` is empty, or `tutor` or `lesson` picks the model. Code takes a changed part only when it adds no violation of the Code Checks. The length limit of a lesson does not count here: an added person or label must not be lost for it. A check that fails saves the lesson as written. `mise run eval:norm-price` reads the newest daily copy of production and prints the price that each model adds to a lesson. It also prints which models fix both examples of the request. The product owner then sets the cheapest of those in `prod.env`.
+
 **Considered options:**
 
 - A copy of the protocol in each instruction. Rejected: the copies would drift apart.

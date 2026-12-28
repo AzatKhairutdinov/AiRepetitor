@@ -48,6 +48,14 @@ export { swapDigestStatements } from "./redo.ts";
 export { hasOldLessons, markOldLessons } from "./oldLessons.ts";
 export { judgeFiles, judgeOptions, judgeTexts } from "./relevance.ts";
 export {
+  NORM_CHECK_MODELS,
+  checkNorm,
+  normCheckModel,
+  normRequest,
+  readNormAnswer,
+  withNormFixes,
+} from "./norm.ts";
+export {
   type ShapedFollowUp,
   TUTOR_MAX_TOKENS,
   askStructured,

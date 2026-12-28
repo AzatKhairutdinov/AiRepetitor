@@ -91,6 +91,7 @@ type Role =
   | "relevance"
   | "digest"
   | "digestFix"
+  | "normCheck"
   | "textbookEdit"
   | "textbookFix"
   | "chat"
@@ -111,6 +112,7 @@ type Role =
 const ROLE_BY_HEADING: Record<string, Role> = {
   "# Репетитор: проверка файла": "relevance",
   "# Репетитор: Конспект": "digest",
+  "# Репетитор: проверка Конспекта по норме языка": "normCheck",
   "# Репетитор: правка Учебника": "textbookEdit",
   "# Репетитор: Реплика в Чате": "chat",
   "# Репетитор: главные фразы": "keyPhrases",
@@ -280,6 +282,7 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
   relevance: verdict("fits"),
   digest: () => digest(),
   digestFix: () => digest(),
+  normCheck: () => JSON.stringify({ map: [], blocks: [], words: [] }),
   textbookEdit: () => EMPTY_EDIT,
   textbookFix: () => EMPTY_EDIT,
   // Echo the event, so a test sees which Message it was.
@@ -1885,6 +1888,67 @@ describe("Обработка", () => {
     const sol = models.calls.filter((r) => r !== "chat").length;
     expect(sol).toBe(3);
     expect(row!.cost).toBe(237 + (models.calls.length - sol) * 500 + sol * 7000);
+    // NORM_CHECK is not set, so nothing compares the lesson with the norm.
+    expect(models.calls).not.toContain("normCheck");
+  });
+
+  describe("with the check against the language norm on", () => {
+    beforeEach(() => {
+      env.NORM_CHECK = "tutor";
+    });
+    afterEach(() => {
+      delete env.NORM_CHECK;
+    });
+
+    /** A lesson of one file, and its saved «Конспект». */
+    async function newLesson() {
+      const learner = await reusedLearner();
+      const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+      await work();
+      expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+      const saved = (await learner.json(`/materials/${materialId}/digest`)) as Digest;
+      return { materialId, saved };
+    }
+
+    it("saves the lesson with the changed part, and records the price as its own step", async () => {
+      const [block] = (JSON.parse(digest()) as Digest).blocks;
+      const table = block!.view!.table!;
+      const added = [
+        { segments: [{ text: "tú", changed: false }] },
+        {
+          segments: [
+            { text: "habl", changed: false },
+            { text: "aste", changed: true },
+          ],
+        },
+      ];
+      const rows = [...table.rows, added];
+      const changed = { ...block!, view: { ...block!.view!, table: { ...table, rows } } };
+      models.queued.normCheck = [JSON.stringify({ map: [], blocks: [changed], words: [] })];
+
+      const { materialId, saved } = await newLesson();
+
+      expect(saved.blocks[0]!.view!.table!.rows).toEqual(rows);
+      expect(models.requests.find((r) => r.role === "normCheck")!.user).toContain("habl");
+      const { results } = await plainDb
+        .prepare("SELECT step, cost_micro_usd AS cost FROM model_call WHERE material_id = ?")
+        .bind(materialId)
+        .all<{ step: string; cost: number }>();
+      expect(results.filter((c) => c.step === "checkNorm")).toEqual([
+        { step: "checkNorm", cost: 500 },
+      ]);
+    });
+
+    it("shows the lesson as written when the check fails", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      models.queued.normCheck = ["DOWN"];
+
+      const { saved } = await newLesson();
+
+      expect(models.calls).toContain("normCheck");
+      expect(saved.blocks).toEqual((JSON.parse(digest()) as Digest).blocks);
+      vi.restoreAllMocks();
+    });
   });
 
   const writerCalls = () =>

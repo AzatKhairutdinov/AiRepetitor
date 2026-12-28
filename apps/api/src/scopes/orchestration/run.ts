@@ -50,7 +50,9 @@ import {
 import { flowRunId } from "../../shared/instanceId.ts";
 import {
   checkDraft,
+  checkNorm,
   fixDraft,
+  normCheckModel,
   saveDigest,
   writeDraft,
   writeRetelling,
@@ -272,7 +274,7 @@ export async function runProcessing(
     return runFlow({
       machine: materialDigest,
       prefix: `${key}-digest-`,
-      input: { forced },
+      input: { forced, normCheck: normCheckModel(env) !== undefined },
       actions: {
         writeDraft: {
           step: async () => writeDraft(env, materialId, await knownWords(env, materialId)),
@@ -281,6 +283,7 @@ export async function runProcessing(
         fixByChecks: {
           step: async (c) => fixDraft(env, materialId, draft(c), await knownWords(env, materialId)),
         },
+        checkNorm: { step: (c) => checkNorm(env, materialId, draft(c)) },
         writeRetelling: { step: () => writeRetelling(env, materialId) },
         saveDigest: {
           step: async (c) => {

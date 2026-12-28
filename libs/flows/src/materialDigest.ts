@@ -1,4 +1,4 @@
-import { assign, setup } from "xstate";
+import { and, assign, setup } from "xstate";
 import type { Digest, DigestAnswer } from "../../contract/src/server/api.schemas.ts";
 import type { StateMeta } from "./meta.ts";
 
@@ -7,9 +7,10 @@ import type { StateMeta } from "./meta.ts";
  * stops when the Material holds nothing about the language. Version 6 keeps the draft with the
  * fewest Code Check violations of its fixes. Version 7 has no review of the Methodologist: the
  * answer of the writer says when the Material holds nothing about the language. Version 8 has a
- * draft with no mistakes (ADR 0046).
+ * draft with no mistakes (ADR 0046). Version 10 can check the draft against the language norm
+ * before it is saved (ADR 0064).
  */
-export const MATERIAL_DIGEST_VERSION = 9;
+export const MATERIAL_DIGEST_VERSION = 10;
 
 /** Code-check fixes of a draft; then the one with the fewest violations is saved. */
 export const MAX_CODE_FIXES = 2;
@@ -20,6 +21,8 @@ export type DigestDraft = Omit<DigestAnswer, "noLanguage"> & Pick<Digest, "words
 export interface MaterialDigestInput {
   /** The Learner pressed «Всё равно разобрать»: the Material gets a Digest in any case. */
   forced: boolean;
+  /** The check against the language norm is on. */
+  normCheck: boolean;
 }
 
 /** The draft with the fewest Code Check violations so far. */
@@ -37,6 +40,7 @@ export interface MaterialDigestContext {
   /** The one to save when the fixes end with violations left; a tie goes to the later draft. */
   fewest: FewestDraft | null;
   forced: boolean;
+  normCheck: boolean;
   /** The Digest only retells the Source texts: there is nothing to learn in them. */
   retelling: boolean;
 }
@@ -52,10 +56,10 @@ export type MaterialDigestEvent =
   | { type: "MODEL_FAILED" };
 
 /**
- * «Конспект» of one Material: draft → Code Checks → (fix by checks)* → saved. One answer of the
- * writer holds the Digest and the lesson words (ADR 0044). The Learner sees the result, except when
- * the Material holds nothing about the language: then there is no Digest, or after «Всё равно
- * разобрать» a retelling.
+ * «Конспект» of one Material: draft → Code Checks → (fix by checks)* → (check by the norm) → saved.
+ * One answer of the writer holds the Digest and the lesson words (ADR 0044). The Learner sees the
+ * result, except when the Material holds nothing about the language: then there is no Digest, or
+ * after «Всё равно разобрать» a retelling, which the norm check skips.
  */
 export const materialDigest = setup({
   types: {} as {
@@ -70,6 +74,8 @@ export const materialDigest = setup({
     runCodeChecks: () => {},
     /** Workflow: the Tutor fixes the Code Check violations. */
     fixByChecks: () => {},
+    /** Workflow: compare the draft with the language norm; only the changed parts come back. */
+    checkNorm: () => {},
     /** Workflow: the Tutor only retells the Source texts, with no rule of the language. */
     writeRetelling: () => {},
     /** Workflow: store the draft as the Material's Digest, replacing an earlier one. */
@@ -91,6 +97,7 @@ export const materialDigest = setup({
   guards: {
     checksPassed: ({ event }) => event.type === "CHECKED" && event.violations.length === 0,
     codeFixesLeft: ({ context }) => context.codeFixes < MAX_CODE_FIXES,
+    normCheckOn: ({ context }) => context.normCheck,
     noLanguage: ({ event }) => event.type === "DRAFTED" && event.noLanguage === true,
     noLanguageByForce: ({ context, event }) =>
       event.type === "DRAFTED" && event.noLanguage === true && context.forced,
@@ -104,6 +111,7 @@ export const materialDigest = setup({
     codeFixes: 0,
     fewest: null,
     forced: input.forced,
+    normCheck: input.normCheck,
     retelling: false,
   }),
   states: {
@@ -130,6 +138,12 @@ export const materialDigest = setup({
       on: {
         CHECKED: [
           {
+            guard: and(["checksPassed", "normCheckOn"]),
+            target: "normCheck",
+            actions: "keepViolations",
+            description: "нарушений нет, проверка по норме включена",
+          },
+          {
             guard: "checksPassed",
             target: "saving",
             actions: "keepViolations",
@@ -140,6 +154,12 @@ export const materialDigest = setup({
             target: "fixingByChecks",
             actions: ["keepViolations", "keepFewest"],
             description: "есть нарушения, правка кодом не кончилась",
+          },
+          {
+            guard: "normCheckOn",
+            target: "normCheck",
+            actions: ["keepViolations", "keepFewest", "takeFewest"],
+            description: "правки кончились, нарушения остались, проверка по норме включена",
           },
           {
             target: "saving",
@@ -155,6 +175,14 @@ export const materialDigest = setup({
       on: {
         DRAFTED: { target: "codeChecks", actions: "keepDraft" },
         MODEL_FAILED: "failed",
+      },
+    },
+    normCheck: {
+      meta: { owner: "tutor", title: "Проверка по норме языка" } satisfies StateMeta,
+      entry: "checkNorm",
+      on: {
+        DRAFTED: { target: "saving", actions: "keepDraft" },
+        MODEL_FAILED: { target: "saving", description: "проверка не удалась: урок как написан" },
       },
     },
     retelling: {

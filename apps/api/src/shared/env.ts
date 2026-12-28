@@ -33,6 +33,11 @@ export interface Env {
   /** Methodologist model: OpenAI-compatible base URL and model id. */
   METHODOLOGIST_BASE_URL?: string;
   METHODOLOGIST_MODEL?: string;
+  /**
+   * The check of a new lesson against the language norm (ADR 0064): empty means off; `tutor` or
+   * `lesson` picks the model that checks.
+   */
+  NORM_CHECK?: string;
   /** Shared secret of the extraction worker. */
   WORKER_TOKEN: string;
   BETTER_AUTH_SECRET: string;
