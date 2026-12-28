@@ -1,6 +1,6 @@
 // The layout of the notebook needs a real browser, so this test runs with the screenshot tests.
 import { expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { cdp, page } from "vitest/browser";
 import { show } from "./harness.tsx";
 import { Spread, SpreadRow, SpreadTitle } from "@/components/kit/spread.tsx";
 import { Text } from "@/components/ui/text.tsx";
@@ -88,6 +88,55 @@ it("keeps the name of a topic to the one column of a text with no fold", () => {
   expect(band).toEqual(["54px", "54px"]);
   // `max-w-3xl` less the two margins of the sheets.
   expect(name.width).toBeCloseTo(624, 0);
+});
+
+/** Two names of topics, the second one below the window. */
+const twoNames = (
+  <Spread>
+    <SpreadTitle>
+      <h2 className="m-0">Первая тема</h2>
+    </SpreadTitle>
+    <div className="h-screen" />
+    <SpreadTitle>
+      <h2 className="m-0">Вторая тема</h2>
+    </SpreadTitle>
+  </Spread>
+);
+
+const titles = () => [...document.querySelectorAll('[data-slot="spread-title"]')];
+const stroke = (part: Element) => part.getAttribute("data-stroke");
+const band = (part: Element) => getComputedStyle(part, "::before");
+
+/** The run asks for reduced motion (vitest.config.ts). */
+const motion = (value: "reduce" | "no-preference") =>
+  cdp().send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value }],
+  });
+
+it("draws the band of a topic name when the name comes into view", async () => {
+  await page.viewport(1280, 800);
+  await motion("no-preference");
+  try {
+    expect(matchMedia("(prefers-reduced-motion: no-preference)").matches).toBe(true);
+    show(twoNames, { seed: () => undefined });
+    const [first, second] = titles();
+    await expect.poll(() => stroke(first!)).toBe("drawn");
+    expect(stroke(second!)).toBe("waiting");
+    expect(band(second!).maskSize).toBe("0px 100%");
+    second!.scrollIntoView();
+    await expect.poll(() => stroke(second!)).toBe("drawn");
+    expect(band(second!).maskSize).toBe("100% 100%");
+  } finally {
+    await motion("reduce");
+  }
+});
+
+it("shows the whole band of a waiting topic name with reduced motion", async () => {
+  await page.viewport(1280, 800);
+  show(twoNames, { seed: () => undefined });
+  const second = titles()[1]!;
+  expect(stroke(second)).toBe("waiting");
+  expect(band(second).maskImage).toBe("none");
 });
 
 // The window under the menu is 800 less 64 px of the menu and 24 px under the sheet.

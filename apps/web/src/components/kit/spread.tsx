@@ -125,14 +125,40 @@ function SpreadTitle({
   fold = true,
   className,
   ...props
-}: React.ComponentProps<"div"> & {
+}: React.ComponentPropsWithoutRef<"div"> & {
   /** `false` under a `Spread` with no fold: the name keeps to the one column of its text. */
   fold?: boolean;
 }) {
+  // The band draws itself once, when the name comes into view (`stroke-title` in tokens.css). It is
+  // whole until it is marked here, so a browser with no observer shows it. At the first look any part
+  // in the window counts, so no name on screen waits. Later nearly the whole band must be there, so
+  // the drawing is seen.
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [stroke, setStroke] = React.useState<"waiting" | "drawn">();
+  const drawn = stroke === "drawn";
+
+  React.useLayoutEffect(() => {
+    if (drawn || !("IntersectionObserver" in window)) return;
+    setStroke("waiting");
+    let first = true;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => (first ? e.isIntersecting : e.intersectionRatio >= 0.9)))
+          setStroke("drawn");
+        first = false;
+      },
+      { threshold: [0, 0.9] },
+    );
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
+  }, [drawn]);
+
   return (
     <div
+      ref={ref}
       data-slot="spread-title"
       data-fold={fold}
+      data-stroke={stroke}
       className={cn(
         "stroke-title mt-8 mb-4 box-border py-2 pr-4 pl-10 spread:px-18 print:m-0 print:break-after-avoid print:p-0",
         className,

@@ -436,6 +436,9 @@
  * The marker band of a topic name, drawn by hand (ADR 0067): across the notebook, from 54 px of each
  * side, and on a narrow window across its one sheet. The name keeps to the left sheet, clear of the
  * fold. On screen these sizes of the name win over its own classes; paper keeps those.
+ *
+ * SpreadTitle marks the band `waiting`, then `drawn`: a mask widens over it from the left, so its
+ * edge stays as it is. With no mark, on paper and with less motion the band is whole.
  */
 @utility stroke-title {
   position: relative;
@@ -487,6 +490,24 @@
 
     &[data-fold="false"] > :is(h2, h3) {
       max-width: calc(48rem - 144px);
+    }
+  }
+
+  /* A transition, not an animation: a drawn band does not draw again after printing. */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    &[data-stroke]::before {
+      mask-image: linear-gradient(black, black);
+      mask-position: left;
+      mask-repeat: no-repeat;
+    }
+
+    &[data-stroke="waiting"]::before {
+      mask-size: 0 100%;
+    }
+
+    &[data-stroke="drawn"]::before {
+      mask-size: 100% 100%;
+      transition: mask-size 0.5s cubic-bezier(0.65, 0, 0.35, 1);
     }
   }
 
