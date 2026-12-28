@@ -466,20 +466,30 @@ describe("TaskView", () => {
     const out = view({ task: pictures });
     expect(text(out)).toContain("|Выберите картинку|");
     expect(text(out)).toContain("|la manta|");
-    for (const i of [1, 2, 3, 4]) expect(button(out, `Вариант ${i}`)).toContain("<img");
-    expect(out.match(/<img[^>]*alt=""/g)).toHaveLength(4);
+    for (const i of [1, 2, 3, 4]) {
+      expect(button(out, `Вариант ${i}`)).toContain('data-mark="none"');
+      // The drawing is painted, so no file stands on the screen as it is.
+      expect(button(out, `Вариант ${i}`)).not.toContain("<img");
+    }
     expect(out).not.toContain('aria-pressed="true"');
   });
 
-  it("marks a wrong picture and the right one", () => {
+  it("circles a wrong picture and the right one", () => {
     const right = { word: "la manta", translation: "одеяло", picture: "b" };
     const out = view({
       task: pictures,
       sent: { choice: "a" },
       verdict: { correct: false, rightAnswers: [right] },
     });
-    expect(button(out, "Вариант 1")).toContain(struck);
-    expect(button(out, "Вариант 2")).toContain("bg-marker");
+    for (const [i, mark] of [
+      [1, "wrong"],
+      [2, "right"],
+      [3, "none"],
+    ] as const)
+      expect(button(out, `Вариант ${i}`)).toContain(`data-mark="${mark}"`);
+    // No red line and no yellow square.
+    expect(out).not.toContain(struck);
+    expect(out).not.toContain("bg-marker");
   });
 
   it("asks to build a word from its letters", () => {

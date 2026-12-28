@@ -19,6 +19,7 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Gap, Letters, Reply, Sentence, Write } from "./BuildTasks.tsx";
 import { Column } from "./column.tsx";
+import { DrawnPicture } from "./DrawnPicture.tsx";
 import { type Pairing, type Side, tapPair } from "./pairs.ts";
 import { addsWord, Change, Corrected, FindError, Form, Sort } from "./RuleTasks.tsx";
 import { Speak } from "./SpeakTask.tsx";
@@ -86,16 +87,7 @@ function Picture(props: KindProps<PictureTask>) {
             key={id}
             // The name says nothing about what the picture shows.
             label={`Вариант ${i + 1}`}
-            picture={
-              <span className="block w-full rounded-xl bg-picture-card p-2">
-                <img
-                  src={url}
-                  alt=""
-                  className="block aspect-square w-full object-contain"
-                  onError={onBroken}
-                />
-              </span>
-            }
+            picture={<DrawnPicture url={url} onBroken={onBroken} />}
             chosen={sent?.choice === id}
             right={verdict?.rightAnswers[0]?.picture === id}
             locked={sent !== undefined}
