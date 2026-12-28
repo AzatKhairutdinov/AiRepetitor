@@ -1,4 +1,4 @@
-// The job that makes the pictures of word meanings, with a real D1 and R2: the test runs inside
+// The jobs that make the pictures of word meanings and draw the old ones again, with a real D1 and R2: the test runs inside
 // workerd (apps/api/vitest.config.ts). The models and the picture service are faked.
 import { env as workerEnv } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
@@ -11,17 +11,20 @@ import {
   material,
   modelCall,
   picture,
+  pictureRedraw,
   profile,
   user,
   wordTask,
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
-import { drawWordPictures, hasPicturesToDraw } from "./pictures.ts";
+import { drawWordPictures, hasPicturesToDraw, redrawWordPictures } from "./pictures.ts";
 
 const MODELS = "https://models.test/v1";
 const DEEPINFRA = "https://api.deepinfra.com/v1";
 const STYLE =
-  "Simple hand-drawn sketch in blue ballpoint pen ink, clean confident lines, light hatching, plain white background, single centered subject. No text, no letters.";
+  "Simple hand-drawn doodle drawn with a very thick dark navy blue felt-tip marker, the same extra bold line everywhere, for the big shapes and for the details. Rounded line ends, slightly uneven like a real hand, natural proportions, only a few details. Any person has solid navy blue hair, a simple face and clothes. The subject is large and fills the square, with no scenery beyond what is named. Flat pale blue shade on the right side of the objects. Two colors only: navy blue lines and pale blue shade, everything else pure white. No hatching, no thin lines, no gradients, no texture, no frame, no text, no letters.";
+const prompt = (sentence: string, thing: string) =>
+  `${sentence}.\nDraw this the largest and clearest: ${thing}.\n${STYLE}`;
 
 const bindings = workerEnv as unknown as Pick<Env, "DB" | "FILES">;
 const db = () => drizzle(bindings.DB);
@@ -116,11 +119,12 @@ afterAll(() => {
   globalThis.fetch = realFetch;
 });
 
-/** Runs the job as the Workflow does, each step once. */
-const run = () =>
-  drawWordPictures(env, {
-    do: ((_name: string, a: unknown, b?: () => unknown) => (b ?? (a as () => unknown))()) as never,
-  });
+/** Runs a step as the Workflow does, once. */
+const step = {
+  do: ((_name: string, a: unknown, b?: () => unknown) => (b ?? (a as () => unknown))()) as never,
+};
+const run = () => drawWordPictures(env, step);
+const redraw = () => redrawWordPictures(env, step);
 
 /** A Profile with one word of «Словарь» from one Material. */
 async function learner(word: string, translation: string, language = "es") {
@@ -183,9 +187,9 @@ describe("the pictures of word meanings", () => {
     expect((await linkOf(es.wordId))!.pictures).toEqual([only!.id]);
     expect((await linkOf(sr.wordId))!.pictures).toEqual([only!.id]);
     expect((await files()).map((f) => f.key)).toEqual([only!.fileKey]);
-    // The service gets the description and the style text only.
+    // The service gets the description, the thing to draw largest and the style text only.
     expect(models.drawings).toEqual([
-      { prompt: `${CAT.sentence} ${STYLE}`, mode: "cost", megapixels: 0.25, aspect_ratio: "1:1" },
+      { prompt: prompt(CAT.sentence, "cat"), mode: "cost", megapixels: 0.25, aspect_ratio: "1:1" },
     ]);
     expect(models.checks).toHaveLength(1);
     expect(models.checks[0]!.image).toMatch(/^data:image\/jpeg;base64,/);
@@ -356,5 +360,197 @@ describe("the pictures of word meanings", () => {
     expect(models.naming).toHaveLength(2);
     expect(models.drawings).toHaveLength(1);
     expect(await pictures()).toHaveLength(1);
+  });
+});
+
+/** A picture as it was before the pen style, of no word unless a word is linked to its meaning. */
+async function oldPicture(
+  { meaning, sentence }: { meaning: string; sentence: string },
+  values: Partial<typeof picture.$inferInsert> = {},
+) {
+  const id = crypto.randomUUID();
+  const fileKey = `pictures/${id}.jpg`;
+  await bindings.FILES.put(fileKey, `${sentence} In ballpoint pen.`);
+  await db()
+    .insert(picture)
+    .values({
+      id,
+      meaning,
+      sentence,
+      similar: "[]",
+      translations: "[]",
+      fileKey,
+      state: "passed",
+      drawings: 1,
+      ...values,
+    });
+  return { id, fileKey };
+}
+
+/** What the release does to the pictures of before: the last statement of the redraw's migration. */
+async function release() {
+  const { TEST_MIGRATIONS } = workerEnv as unknown as {
+    TEST_MIGRATIONS: { name: string; queries: string[] }[];
+  };
+  const migration = TEST_MIGRATIONS.find((m) => m.name === "0044_picture_redraw.sql")!;
+  await bindings.DB.prepare(migration.queries.at(-1)!).run();
+}
+
+const rowOf = async (id: string) => {
+  const [row] = await db().select().from(pictureRedraw).where(eq(pictureRedraw.pictureId, id));
+  return row;
+};
+const fileOf = async (id: string) => {
+  const [row] = await db().select().from(picture).where(eq(picture.id, id));
+  return row!.fileKey;
+};
+const fileKeys = async () => (await files()).map((f) => f.key).sort();
+
+describe("the one redraw of the old pictures", () => {
+  it("draws each picture with a file again, once, and keeps the old file", async () => {
+    const gato = await learner("gato", "кот");
+    await run();
+    const cat = (await pictures())[0]!;
+    const bench = await oldPicture({ ...BENCH, sentence: `${BENCH.sentence}.` });
+    await oldPicture(BANK, { state: "refused", fileKey: null });
+    await release();
+    expect(await db().select().from(pictureRedraw)).toHaveLength(2);
+    const before = await fileKeys();
+    models.drawings = [];
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(await hasPicturesToDraw(env)).toBe(true);
+    await redraw();
+    await redraw();
+
+    expect(models.drawings.map((d) => d.prompt).sort()).toEqual([
+      prompt(BENCH.sentence, "bench"),
+      prompt(CAT.sentence, "cat"),
+    ]);
+    const now = [await fileOf(cat.id), await fileOf(bench.id)];
+    expect(now).not.toContain(cat.fileKey);
+    expect(now).not.toContain(bench.fileKey);
+    expect(await fileKeys()).toEqual([...before, ...now].sort());
+    for (const { id } of [cat, bench])
+      expect(await rowOf(id)).toMatchObject({
+        fileKey: null,
+        drawings: 1,
+        spentMicroUsd: 1087,
+        done: true,
+      });
+    expect(await hasPicturesToDraw(env)).toBe(false);
+    // A word pays for the cat; no word uses the bench, so a log line says each of its calls.
+    expect((await costs(gato.materialId)).map((c) => c.step).sort()).toEqual([
+      "checkPicture",
+      "checkPicture",
+      "describePictures",
+      "drawPicture",
+      "drawPicture",
+    ]);
+    expect(log.mock.calls.map(([, id]) => id)).toEqual([bench.id, bench.id]);
+    log.mockRestore();
+  });
+
+  it("keeps the old picture when three new drawings fail, and deletes their files", async () => {
+    models.sees = () => ({ shown: false, letters: false });
+    const cat = await oldPicture(CAT);
+    await release();
+    await redraw();
+    await redraw();
+
+    expect(models.drawings).toHaveLength(3);
+    expect(await fileOf(cat.id)).toBe(cat.fileKey);
+    expect(await fileKeys()).toEqual([cat.fileKey]);
+    expect(await rowOf(cat.id)).toMatchObject({ fileKey: null, drawings: 3, done: true });
+  });
+
+  // A drawing is 1000 and the highest price of its check is 285.
+  it.each([
+    ["$0.005 on one picture", 3_715, 0, 1],
+    ["$0.005 on one picture", 3_716, 0, 0],
+    ["$1.20 on all pictures", 0, 1_198_715, 1],
+    ["$1.20 on all pictures", 0, 1_198_716, 0],
+  ])("spends at most %s: %i and %i spent", async (_limit, own, others, drawings) => {
+    const cat = await oldPicture(CAT);
+    const bench = await oldPicture(BENCH);
+    await release();
+    const spend = (id: string, spentMicroUsd: number, done: boolean) =>
+      db()
+        .update(pictureRedraw)
+        .set({ spentMicroUsd, done })
+        .where(eq(pictureRedraw.pictureId, id));
+    await spend(cat.id, own, false);
+    await spend(bench.id, others, true);
+    await redraw();
+
+    expect(models.drawings).toHaveLength(drawings);
+    expect(await rowOf(cat.id)).toMatchObject({ done: true });
+    expect((await fileOf(cat.id)) === cat.fileKey).toBe(drawings === 0);
+  });
+
+  it("checks a drawing that waits after a restart, and pays for no other", async () => {
+    models.check = lost;
+    const cat = await oldPicture(CAT);
+    await release();
+    await redraw();
+    expect(await fileOf(cat.id)).toBe(cat.fileKey);
+    expect(await rowOf(cat.id)).toMatchObject({ drawings: 1, spentMicroUsd: 1285, done: false });
+    const { fileKey } = (await rowOf(cat.id))!;
+
+    models.check = () => undefined;
+    await redraw();
+    expect(models.drawings).toHaveLength(1);
+    expect(await fileOf(cat.id)).toBe(fileKey);
+    expect(await rowOf(cat.id)).toMatchObject({ drawings: 1, spentMicroUsd: 1372, done: true });
+  });
+
+  it("gives back what a refused drawing took, and stops after three tries", async () => {
+    models.draw = () => new Response("busy", { status: 503 });
+    const cat = await oldPicture(CAT);
+    await release();
+    for (let i = 0; i < 4; i++) await redraw();
+
+    expect(models.drawings).toHaveLength(3);
+    expect(await rowOf(cat.id)).toMatchObject({ drawings: 0, spentMicroUsd: 0, done: false });
+    expect(await hasPicturesToDraw(env)).toBe(false);
+  });
+
+  it("checks an old file that waits before its redraw, also with no word", async () => {
+    const cat = await oldPicture(CAT, { state: "waiting" });
+    await release();
+    await redraw();
+    expect(models.drawings).toEqual([]);
+
+    expect(await hasPicturesToDraw(env)).toBe(true);
+    await run();
+    expect((await pictures())[0]).toMatchObject({ state: "passed", fileKey: cat.fileKey });
+    await redraw();
+    expect(models.drawings).toHaveLength(1);
+    expect(await fileOf(cat.id)).not.toBe(cat.fileKey);
+  });
+
+  it("draws no picture again that got its drawing after the release", async () => {
+    // Its old file fails the first check, so the normal job draws it in the pen style.
+    await learner("gato", "кот");
+    models.draw = () => new Response("busy", { status: 503 });
+    await run();
+    models.draw = () => undefined;
+    const { id } = (await pictures())[0]!;
+    await bindings.FILES.put("pictures/old.jpg", `${CAT.sentence} In ballpoint pen.`);
+    await db().update(picture).set({ fileKey: "pictures/old.jpg" }).where(eq(picture.id, id));
+    await release();
+    models.drawings = [];
+    let checks = 0;
+    models.sees = () => ({ shown: checks++ > 0, letters: false });
+    await run();
+    expect(await rowOf(id)).toMatchObject({ done: true });
+
+    // A word named after the release gets its first drawing and no other.
+    models.meanings = async () => [BENCH];
+    await learner("banco", "скамейка");
+    await run();
+    await redraw();
+    expect(drawnMeanings()).toEqual([CAT.meaning, BENCH.meaning]);
+    expect(await db().select().from(pictureRedraw)).toHaveLength(1);
   });
 });
