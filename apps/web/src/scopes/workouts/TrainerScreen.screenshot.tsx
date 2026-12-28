@@ -9,7 +9,7 @@ import type {
   WordLevels,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { HOMEWORK, HOMEWORK_LIST, PROFILE, TRAINER_START } from "../../screenshot/fixtures.ts";
-import { matchScreen, parkPointer, show } from "../../screenshot/harness.tsx";
+import { expectFullSheets, matchScreen, parkPointer, show } from "../../screenshot/harness.tsx";
 import { TrainerScreen } from "./TrainerScreen.tsx";
 
 const open = ({
@@ -1124,6 +1124,7 @@ describe("«Домашка»", () => {
     open();
     await button("Продолжить: Дом и комнаты").click();
     await expect.element(page.getByRole("heading", { name: "Письмо от Kate" })).toBeVisible();
+    expectFullSheets();
     await button("small").click();
     await page.getByRole("textbox", { name: "Ответ на вопрос 2" }).fill("She has moved.");
     await button("Проверить").click();
@@ -1249,6 +1250,7 @@ describe("pictures", () => {
   it("of the start screen", async () => {
     open();
     await expect.element(button("Начать: 30 минут")).toBeVisible();
+    expectFullSheets();
     await matchScreen("trainer");
   });
 
@@ -1272,6 +1274,7 @@ describe("pictures", () => {
     await button(/^простыня/).click();
     await expect.element(button("Дальше")).toBeVisible();
     await parkPointer();
+    expectFullSheets();
     await matchScreen("trainer-wrong");
   });
 
@@ -1454,6 +1457,7 @@ describe("pictures", () => {
     await button(/^простыня/).click();
     await button("Дальше").click();
     await expect.element(page.getByRole("heading", { name: "Готово" })).toBeVisible();
+    expectFullSheets();
     await matchScreen("trainer-result");
   });
 
