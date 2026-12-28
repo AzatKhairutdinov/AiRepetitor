@@ -327,9 +327,19 @@
     @apply sheet-grid;
     box-sizing: border-box;
     min-height: 85svh;
-    /* 294 px of text on a phone 360 px wide: three equal columns come out in whole pixels. */
     padding: 23px 18px 48px 36px;
     color: var(--card-foreground);
+
+    /*
+     * A phone has no width to spare: a card that holds a whole screen, e.g. a session of
+     * «Тренажёр», takes most of the margins of the sheet, so no word breaks in two. It is 312 px
+     * wide on a phone 360 px wide, and three equal columns in it come out in whole pixels.
+     */
+    & main > [data-slot="card"] {
+      @media screen and (width < 56.25rem) {
+        margin-inline: -6px -12px;
+      }
+    }
 
     @media (width >= 56.25rem) {
       border-radius: var(--radius-panel);

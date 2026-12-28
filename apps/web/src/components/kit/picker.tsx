@@ -55,7 +55,8 @@ function Row({ item, onChoose }: { item: PickerItem; onChoose?: (id: string) => 
     <>
       <span className="min-w-0 wrap-break-word">{item.label}</span>
       {item.hint && (
-        <Text as="span" variant="muted" className="shrink-0">
+        // The muted colour is too pale on the marker of the current row in the dark theme.
+        <Text as="span" variant={item.current ? "small" : "muted"} className="shrink-0">
           {item.hint}
         </Text>
       )}

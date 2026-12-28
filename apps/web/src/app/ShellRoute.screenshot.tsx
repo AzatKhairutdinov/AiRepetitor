@@ -2,6 +2,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Button } from "@/components/ui/button.tsx";
+import { Card } from "@/components/ui/card.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { PROFILE } from "../screenshot/fixtures.ts";
 import { show } from "../screenshot/harness.tsx";
@@ -53,6 +54,19 @@ const move = async (to: string, go: () => Promise<void>) => {
 };
 
 const follow = (name: string) => page.getByRole("link", { name, exact: true }).click();
+
+it("gives a card on the sheet of a phone 360 px wide the room its words need", async () => {
+  await page.viewport(360, 800);
+  show(
+    <main className="flex flex-col">
+      <Card>Карточка</Card>
+    </main>,
+    { inShell: true, at: home, seed: () => undefined },
+  );
+  const card = page.getByText("Карточка", { exact: true });
+  await expect.poll(() => card.element().getBoundingClientRect().width).toBe(312);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+});
 
 it("opens each new page from its start", async () => {
   open();

@@ -750,6 +750,16 @@ describe("PickerList", () => {
     expect(out.match(/<button[^>]*>/)![0]).not.toContain("aria-current");
   });
 
+  it("draws the hint of the current row in the ink, and the other hints muted", () => {
+    const out = draw([
+      { id: "a", label: "Урок 2", hint: "2 темы", current: true },
+      { id: "b", label: "Урок 1", hint: "3 темы" },
+    ]);
+    // tokens.test.ts checks the ink on the marker; the muted colour has no contrast of 4.5 there.
+    expect(out).toMatch(/class="[^"]*text-foreground[^"]*">2 темы</);
+    expect(out).toMatch(/class="[^"]*text-muted-foreground[^"]*">3 темы</);
+  });
+
   it("puts the name of a group over its rows", () => {
     const out = draw([
       { id: "a", label: "Быть", group: "Грамматика" },
