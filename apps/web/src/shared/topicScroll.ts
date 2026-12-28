@@ -20,6 +20,37 @@ export function topicOnScreen(
   );
 }
 
+/** A jump has arrived when the page stands still for this long, in ms. */
+const STILL = 150;
+
+/**
+ * Marks the page while a smooth jump moves it, so the names that it passes do not count as seen
+ * (`SpreadTitle`). At the end it sends `jumpend`.
+ */
+function markJump() {
+  const page = document.documentElement;
+  let wait = 0;
+  const end = () => {
+    window.removeEventListener("scroll", move);
+    delete page.dataset.jump;
+    window.dispatchEvent(new Event("jumpend"));
+  };
+  const move = () => {
+    clearTimeout(wait);
+    wait = window.setTimeout(end, STILL);
+  };
+  page.dataset.jump = "";
+  window.addEventListener("scroll", move, { passive: true });
+  move();
+}
+
+/** A scroll to a part of the page: smooth, unless the device asks for less motion. */
+export function jumpTo(id: string) {
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!still) markJump();
+  document.getElementById(id)?.scrollIntoView({ behavior: still ? "auto" : "smooth" });
+}
+
 export function useTopicScroll(ids: readonly string[]) {
   const [onScreen, setOnScreen] = useState<string>();
   // A chosen topic stays named until the person moves the page: the scroll to it passes others,
@@ -56,8 +87,7 @@ export function useTopicScroll(ids: readonly string[]) {
   const scrollTo = useCallback((id: string) => {
     chosen.current = true;
     setOnScreen(id);
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById(id)?.scrollIntoView({ behavior: still ? "auto" : "smooth" });
+    jumpTo(id);
   }, []);
 
   // Until the first look at the page, and after a topic went away, the first one.

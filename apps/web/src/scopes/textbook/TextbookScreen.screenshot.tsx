@@ -3,7 +3,7 @@ import {
   getProfilesGetTextbookQueryKey,
 } from "@airepetitor/contract/react-query";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { page } from "vitest/browser";
+import { cdp, page } from "vitest/browser";
 import type {
   Textbook,
   TextbookEntry,
@@ -196,4 +196,21 @@ it("leads a «см. также» link to its rule, not to the start of the page"
     .poll(() => toRule.mock.contexts)
     .toContain(document.getElementById(blockDomId("e2")));
   expect(toStart).not.toHaveBeenCalled();
+});
+
+it("marks the page as jumping while a «см. также» link moves it", async () => {
+  const motion = (value: "reduce" | "no-preference") =>
+    cdp().send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value }],
+    });
+  await motion("no-preference");
+  onTestFinished(async () => {
+    await motion("reduce");
+  });
+  // The end of the jump, so the names of topics that it passes waited for it (`jumpTo`).
+  const arrived = vi.fn();
+  window.addEventListener("jumpend", arrived, { once: true });
+  open(whole, WHOLE_ROUTE);
+  await page.getByRole("link", { name: "Неправильные глаголы" }).click();
+  await expect.poll(() => arrived).toHaveBeenCalled();
 });

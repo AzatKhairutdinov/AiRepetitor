@@ -1,4 +1,5 @@
 /** The open notebook: two squared sheets with red margins and a fold; one sheet where the window is narrow. */
+import { useLayoutEffect, useRef, useState } from "react";
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
 
@@ -120,19 +121,73 @@ function SpreadFull({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/**
+ * How much of the top of the window the top menu and the `SpreadBar` stuck under it hide, in px.
+ * A page with names of topics has such a bar.
+ */
+function coveredHeight(): number {
+  const bar = document.querySelector<HTMLElement>('[data-slot="spread-bar"]');
+  return bar ? parseFloat(getComputedStyle(bar).top) + bar.offsetHeight : 0;
+}
+
 /** The name of a topic on a yellow marker band: across both sheets, or one where the window is narrow. */
 function SpreadTitle({
   fold = true,
   className,
   ...props
-}: React.ComponentProps<"div"> & {
+}: React.ComponentPropsWithoutRef<"div"> & {
   /** `false` under a `Spread` with no fold: the name keeps to the one column of its text. */
   fold?: boolean;
 }) {
+  // The band draws itself once, when the name comes into view (`stroke-title` in tokens.css). It is
+  // whole until it is marked here, so a browser with no observer shows it. At the first look any part
+  // in the window counts, so no name on screen waits. Later nearly the whole band must be there, so
+  // the drawing is seen. The top menu and the bar hide a name, so the window starts under them. A
+  // name that a jump only passes waits too (`jumpTo` marks the page).
+  const ref = useRef<HTMLDivElement>(null);
+  const [stroke, setStroke] = useState<"waiting" | "drawn">();
+  const drawn = stroke === "drawn";
+
+  useLayoutEffect(() => {
+    if (drawn || !("IntersectionObserver" in window)) return;
+    const title = ref.current!;
+    setStroke("waiting");
+    let first = true;
+    let observer: IntersectionObserver | undefined;
+    const read = (entries: IntersectionObserverEntry[]) => {
+      const passing = "jump" in document.documentElement.dataset;
+      const seen = entries.some((e) => (first ? e.isIntersecting : e.intersectionRatio >= 0.9));
+      if (seen && !passing) setStroke("drawn");
+      first = false;
+    };
+    // The observer says nothing when a jump ends, and it keeps the height of the cover that it
+    // started with. So a new one looks after a jump and after a change of the window.
+    const look = () => {
+      observer?.disconnect();
+      // With the page named as the root, the margin counts in a frame too, as in the tests.
+      observer = new IntersectionObserver(read, {
+        root: document,
+        rootMargin: `-${coveredHeight()}px 0px 0px`,
+        threshold: [0, 0.9],
+      });
+      observer.observe(title);
+    };
+    look();
+    window.addEventListener("jumpend", look);
+    window.addEventListener("resize", look);
+    return () => {
+      window.removeEventListener("jumpend", look);
+      window.removeEventListener("resize", look);
+      observer?.disconnect();
+    };
+  }, [drawn]);
+
   return (
     <div
+      ref={ref}
       data-slot="spread-title"
       data-fold={fold}
+      data-stroke={stroke}
       className={cn(
         "stroke-title mt-8 mb-4 box-border py-2 pr-4 pl-10 spread:px-18 print:m-0 print:break-after-avoid print:p-0",
         className,

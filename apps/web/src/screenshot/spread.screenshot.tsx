@@ -1,9 +1,11 @@
 // The layout of the notebook needs a real browser, so this test runs with the screenshot tests.
 import { expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { cdp, page } from "vitest/browser";
 import { show } from "./harness.tsx";
-import { Spread, SpreadRow, SpreadTitle } from "@/components/kit/spread.tsx";
+import { Spread, SpreadBar, SpreadRow, SpreadTitle } from "@/components/kit/spread.tsx";
+import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
+import { useTopicScroll } from "@/shared/topicScroll.ts";
 
 /** An empty box at the end of a first line: its bottom is the baseline of that line. */
 const baseline = <span data-baseline="" className="inline-block size-0" />;
@@ -88,6 +90,158 @@ it("keeps the name of a topic to the one column of a text with no fold", () => {
   expect(band).toEqual(["54px", "54px"]);
   // `max-w-3xl` less the two margins of the sheets.
   expect(name.width).toBeCloseTo(624, 0);
+});
+
+/** Two names of topics, the second one below the window. */
+const twoNames = (
+  <Spread>
+    <SpreadTitle>
+      <h2 className="m-0">Первая тема</h2>
+    </SpreadTitle>
+    <div className="h-screen" />
+    <SpreadTitle>
+      <h2 className="m-0">Вторая тема</h2>
+    </SpreadTitle>
+  </Spread>
+);
+
+const titles = () => [...document.querySelectorAll('[data-slot="spread-title"]')];
+const stroke = (part: Element) => part.getAttribute("data-stroke");
+const band = (part: Element) => getComputedStyle(part, "::before");
+
+/** The run asks for reduced motion (vitest.config.ts). */
+const motion = (value: "reduce" | "no-preference") =>
+  cdp().send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value }],
+  });
+
+it("draws the band of a topic name when the name comes into view", async () => {
+  await page.viewport(1280, 800);
+  await motion("no-preference");
+  try {
+    expect(matchMedia("(prefers-reduced-motion: no-preference)").matches).toBe(true);
+    show(twoNames, { seed: () => undefined });
+    const [first, second] = titles();
+    await expect.poll(() => stroke(first!)).toBe("drawn");
+    expect(stroke(second!)).toBe("waiting");
+    expect(band(second!).maskSize).toBe("0px 100%");
+    second!.scrollIntoView();
+    await expect.poll(() => stroke(second!)).toBe("drawn");
+    expect(band(second!).maskSize).toBe("100% 100%");
+  } finally {
+    await motion("reduce");
+  }
+});
+
+function JumpButton() {
+  const { scrollTo } = useTopicScroll([]);
+  return <Button onClick={() => scrollTo("far-topic")}>К дальней теме</Button>;
+}
+
+/** Three names of topics, each a window apart, and a jump to the last one. */
+const threeNames = (
+  <Spread>
+    <JumpButton />
+    <SpreadTitle>
+      <h2 className="m-0">Первая тема</h2>
+    </SpreadTitle>
+    <div className="h-screen" />
+    <SpreadTitle>
+      <h2 className="m-0">Вторая тема</h2>
+    </SpreadTitle>
+    <div className="h-screen" />
+    <SpreadTitle id="far-topic">
+      <h2 className="m-0">Третья тема</h2>
+    </SpreadTitle>
+    <div className="h-screen" />
+  </Spread>
+);
+
+it("leaves the band of a topic name that a jump passes for a later scroll", async () => {
+  await page.viewport(1280, 800);
+  await motion("no-preference");
+  let passed = false;
+  const watcher = new IntersectionObserver(
+    (entries) => {
+      passed ||= entries.some((e) => e.intersectionRatio >= 0.9);
+    },
+    { threshold: 0.9 },
+  );
+  try {
+    show(threeNames, { seed: () => undefined });
+    const [first, middle, far] = titles();
+    await expect.poll(() => stroke(first!)).toBe("drawn");
+    watcher.observe(middle!);
+    await page.getByRole("button", { name: "К дальней теме" }).click();
+    await expect.poll(() => stroke(far!)).toBe("drawn");
+    // The jump did show the middle name on its way.
+    expect(passed).toBe(true);
+    expect(stroke(middle!)).toBe("waiting");
+    middle!.scrollIntoView();
+    await expect.poll(() => stroke(middle!)).toBe("drawn");
+  } finally {
+    watcher.disconnect();
+    await motion("reduce");
+  }
+});
+
+/** A name of a topic a window below the strip that stays on top. */
+const nameUnderBar = (
+  <Spread>
+    <SpreadBar>
+      <div className="h-16" />
+    </SpreadBar>
+    <div className="h-screen" />
+    <SpreadTitle>
+      <h2 className="m-0">Дальняя тема</h2>
+    </SpreadTitle>
+    <div className="h-screen" />
+  </Spread>
+);
+
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+it("keeps the band of a topic name waiting while the strip on top covers it", async () => {
+  await page.viewport(1280, 800);
+  await motion("no-preference");
+  let inWindow = false;
+  const watcher = new IntersectionObserver(
+    (entries) => {
+      inWindow ||= entries.some((e) => e.intersectionRatio >= 0.9);
+    },
+    { threshold: 0.9 },
+  );
+  try {
+    show(nameUnderBar, { seed: () => undefined });
+    const name = titles()[0]!;
+    await expect.poll(() => stroke(name)).toBe("waiting");
+    const top = name.getBoundingClientRect().top + window.scrollY;
+    // The name is in the window, all of it behind the strip, 64 px from the top.
+    window.scrollTo(0, top - 64);
+    const bar = document.querySelector('[data-slot="spread-bar"]')!.getBoundingClientRect();
+    expect(bar.top).toBeCloseTo(64, 0);
+    expect(name.getBoundingClientRect().bottom).toBeLessThan(bar.bottom);
+    watcher.observe(name);
+    await expect.poll(() => inWindow).toBe(true);
+    await frame();
+    await frame();
+    expect(stroke(name)).toBe("waiting");
+    // A scroll up brings it out from under the strip.
+    window.scrollTo(0, top - 300);
+    await expect.poll(() => stroke(name)).toBe("drawn");
+  } finally {
+    watcher.disconnect();
+    window.scrollTo(0, 0);
+    await motion("reduce");
+  }
+});
+
+it("shows the whole band of a waiting topic name with reduced motion", async () => {
+  await page.viewport(1280, 800);
+  show(twoNames, { seed: () => undefined });
+  const second = titles()[1]!;
+  expect(stroke(second)).toBe("waiting");
+  expect(band(second).maskImage).toBe("none");
 });
 
 // The window under the menu is 800 less 64 px of the menu and 24 px under the sheet.

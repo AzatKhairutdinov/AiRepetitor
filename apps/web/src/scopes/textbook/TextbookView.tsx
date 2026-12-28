@@ -33,7 +33,7 @@ import {
   blockDomId,
 } from "@/shared/study/parts.tsx";
 import { Target, TargetLanguageProvider } from "@/shared/study/target.tsx";
-import { useTopicScroll } from "@/shared/topicScroll.ts";
+import { jumpTo, useTopicScroll } from "@/shared/topicScroll.ts";
 
 /** Words with hints: those of «Словарь». A word that is not there gets no hint. */
 function hintWords(dictionary?: Dictionary): DigestWord[] {
@@ -86,12 +86,8 @@ export function TextbookView({
   // A link to a rule shows that rule, a link to a Topic its start. The shell puts another page at
   // its start.
   useEffect(() => {
-    if (hash) {
-      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      document
-        .getElementById(hash.slice(1))
-        ?.scrollIntoView({ behavior: still ? "auto" : "smooth" });
-    } else if (linkedDomId) scrollTo(linkedDomId);
+    if (hash) jumpTo(hash.slice(1));
+    else if (linkedDomId) scrollTo(linkedDomId);
   }, [hash, key, linkedDomId, scrollTo]);
 
   const whole = `/profiles/${profileId}/textbook`;
