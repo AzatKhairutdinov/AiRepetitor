@@ -52,7 +52,7 @@ export function TopicDialog({
           opener.focus({ preventScroll: true });
         }}
       >
-        <DialogHeader className="pr-8">
+        <DialogHeader>
           <DialogTitle className="leading-snug wrap-break-word">{title}</DialogTitle>
           <DialogDescription>
             {unsorted

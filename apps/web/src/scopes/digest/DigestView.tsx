@@ -80,7 +80,7 @@ export function LessonHead({
           )}
         </>
       }
-      right={aside && <div className="flex flex-wrap items-center justify-end gap-3">{aside}</div>}
+      right={aside && <div className="flex flex-wrap items-center justify-end gap-2">{aside}</div>}
       printsRight={false}
     />
   );
@@ -279,7 +279,7 @@ export function DigestView({
               }
             />
             {notices && (
-              <SpreadFull className="flex flex-col gap-3 pt-4 print:hidden">{notices}</SpreadFull>
+              <SpreadFull className="flex flex-col gap-2 pt-4 print:hidden">{notices}</SpreadFull>
             )}
             {!views && digest.about && (
               <SpreadRow
@@ -351,7 +351,7 @@ export function DigestView({
             <LessonWords words={digest.words} retelling={retelling} />
 
             {actions && (
-              <SpreadFull className="flex flex-wrap gap-3 pt-6 print:hidden">{actions}</SpreadFull>
+              <SpreadFull className="flex flex-wrap gap-2 pt-6 print:hidden">{actions}</SpreadFull>
             )}
           </div>
         </StudyArticle>

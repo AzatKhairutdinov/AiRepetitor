@@ -75,14 +75,14 @@ export function HomeworkRead({
       right={
         <>
           {!checked && <Text variant="muted">Обведите правильный ответ.</Text>}
-          <ol className="m-0 flex list-none flex-col gap-5 p-0">
+          <ol className="m-0 flex list-none flex-col gap-6 p-0">
             {read.choices.map(({ question, options, chosen, answer }, i) => (
               <li key={question} className="flex flex-col gap-2">
                 <Text lang={language} className="font-semibold">
                   <span className="mr-1">{i + 1}.</span> {script(question)}
                 </Text>
                 {/* Room for the circles that are drawn round the answers. */}
-                <div lang={language} className="flex flex-wrap gap-x-7 gap-y-1 px-3.5">
+                <div lang={language} className="flex flex-wrap gap-x-8 gap-y-1 px-3.5">
                   {options.map((option, n) => {
                     const mine = (checked ? chosen : draft.choices[i]) === n;
                     const right = checked && answer === n;

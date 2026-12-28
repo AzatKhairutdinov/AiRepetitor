@@ -21,7 +21,7 @@ function Toast({
       {message && (
         <>
           <div aria-hidden="true" className="h-24" />
-          <div className="fixed inset-x-3 bottom-6 z-40 mx-auto box-border flex w-fit max-w-xl items-center gap-2 rounded-3xl bg-foreground py-1.5 pr-2 pl-5 text-background shadow-glass">
+          <div className="fixed inset-x-2 bottom-6 z-40 mx-auto box-border flex w-fit max-w-xl items-center gap-2 rounded-3xl bg-foreground py-2 pr-2 pl-4 text-background shadow-glass">
             <span className="min-w-0 wrap-break-word">{message}</span>
             {action && (
               <Button type="button" variant="inverse" size="choice" onClick={onAction}>

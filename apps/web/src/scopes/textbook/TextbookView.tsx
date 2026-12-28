@@ -118,7 +118,7 @@ export function TextbookView({
             <SpreadRow
               className={cn(linked && "print:hidden")}
               left={
-                <Text as="h1" variant="hero" className="print:text-base">
+                <Text as="h1" variant="sheetTitle" className="print:text-base print:leading-6">
                   Учебник
                 </Text>
               }
@@ -323,7 +323,7 @@ function Entry({
       {table && <RuleTable table={table} inColumn className="bg-sheet" />}
       {angles.map((a, i) => (
         <div key={i}>
-          <Text as="h5" className="mt-3 mb-1 text-base font-bold">
+          <Text as="h5" className="mt-4 mb-1 text-base font-bold print:mt-3">
             {a.heading}
           </Text>
           <Text className="mb-2">{a.text}</Text>
@@ -336,7 +336,7 @@ function Entry({
       <Examples examples={listed} point={view !== undefined} stacked />
       {exceptions.length > 0 && (
         <>
-          <Text as="h5" className="mt-3 mb-0 text-base font-bold">
+          <Text as="h5" className="mt-4 mb-0 text-base font-bold print:mt-3">
             Исключения
           </Text>
           <Lines lines={exceptions} />
@@ -357,7 +357,7 @@ function Entry({
             ))}
             {angles.map((a, i) => (
               <div key={i}>
-                <Text as="h5" className="mt-3 mb-1 text-base font-bold">
+                <Text as="h5" className="mt-4 mb-1 text-base font-bold print:mt-3">
                   {a.heading}
                 </Text>
                 <Text className="mb-2">

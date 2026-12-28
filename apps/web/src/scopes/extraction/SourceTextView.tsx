@@ -58,7 +58,7 @@ export function SourceTextView() {
   return (
     <main className="max-w-[48rem] flex-1">
       {serbian && <ScriptToggle script={script} onChange={setScript} />}
-      <Text as="h2" variant="title" className="my-5">
+      <Text as="h2" variant="title" className="my-6">
         {text.fileName}
       </Text>
       <Markdown

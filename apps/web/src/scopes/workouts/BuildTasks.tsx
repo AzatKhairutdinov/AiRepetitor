@@ -154,7 +154,7 @@ export function Gap({ task, sent, verdict, script, onAnswer, sheets }: KindProps
         {task.translation}
       </Text>
     </div>,
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-2">
       {task.options.map((option) => (
         <Option
           key={option}

@@ -14,8 +14,8 @@ function Section({
   description?: React.ReactNode;
 }) {
   return (
-    <section data-slot="section" className={cn("flex flex-col gap-3", className)} {...props}>
-      <div className="flex flex-col gap-1">
+    <section data-slot="section" className={cn("flex flex-col gap-4", className)} {...props}>
+      <div className="flex flex-col gap-2">
         <Text as="h2" variant="heading">
           {title}
         </Text>

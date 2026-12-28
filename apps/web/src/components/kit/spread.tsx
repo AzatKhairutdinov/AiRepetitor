@@ -15,8 +15,8 @@ function Spread({
     <div
       data-slot="spread"
       className={cn(
-        // A sheet with little on it keeps the size of a sheet: 744 px on a computer.
-        "sheet-grid relative box-border min-h-sheet min-w-0 pt-6 pb-12 text-card-foreground spread:min-h-186 spread:rounded-panel spread:pt-12 print:min-h-0 print:rounded-none print:p-0",
+        // A sheet with little on it keeps the size of a sheet: on a computer, the window under the menu.
+        "sheet-grid relative box-border min-h-sheet min-w-0 rounded-panel pt-6 pb-12 text-card-foreground spread:min-h-open-sheet spread:pt-12 print:min-h-0 print:rounded-none print:p-0",
         className,
       )}
       {...props}
@@ -35,7 +35,7 @@ function Spread({
 
 // A half keeps to its side of the red margins and of the fold. A table too wide for its half takes
 // the whole width, and the other half then stands under it.
-const halfClass = "relative box-border grow basis-full pr-5 pl-9 print:p-0";
+const halfClass = "relative box-border grow basis-full pr-4 pl-10 print:p-0";
 const leftHalfClass = "spread:basis-1/2 spread:pr-12 spread:pl-18 print:basis-[calc(50%-1rem)]";
 const rightHalfClass = "spread:basis-1/2 spread:pr-18 spread:pl-12 print:basis-[calc(50%-1rem)]";
 
@@ -114,7 +114,7 @@ function SpreadFull({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="spread-full"
-      className={cn("relative box-border pr-5 pl-9 spread:px-18 print:p-0", className)}
+      className={cn("relative box-border pr-4 pl-10 spread:px-18 print:p-0", className)}
       {...props}
     />
   );
@@ -134,7 +134,7 @@ function SpreadTitle({
       data-slot="spread-title"
       data-fold={fold}
       className={cn(
-        "stroke-title mt-9 mb-4 box-border py-2.25 pr-5 pl-9 spread:px-18 print:m-0 print:break-after-avoid print:p-0",
+        "stroke-title mt-8 mb-4 box-border py-2 pr-4 pl-10 spread:px-18 print:m-0 print:break-after-avoid print:p-0",
         className,
       )}
       {...props}
@@ -148,7 +148,7 @@ function SpreadBar({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="spread-bar"
       className={cn(
-        "sticky top-cover z-20 box-border ml-6.25 bg-card py-1.5 pr-5 pl-2.75 spread:mx-12.25 spread:pl-5.75 print:hidden",
+        "sticky top-cover z-20 box-border ml-6.25 bg-card py-2 pr-4 pl-3.75 spread:mx-12.25 spread:pl-5.75 print:hidden",
         className,
       )}
       {...props}

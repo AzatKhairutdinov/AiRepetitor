@@ -24,7 +24,7 @@ const itemClass =
 
 /** Where the list opens: under the left or the right edge of its item. */
 const contentVariants = cva(
-  "absolute top-full z-50 mt-1.5 w-max min-w-44 rounded-sm border-2 border-primary bg-popover p-1 text-popover-foreground",
+  "absolute top-full z-50 mt-2 w-max min-w-44 rounded-lg border-2 border-primary bg-popover p-2 text-popover-foreground",
   { variants: { align: { start: "left-0", end: "right-0" } }, defaultVariants: { align: "start" } },
 );
 
@@ -32,9 +32,10 @@ const linkVariants = cva(itemClass, {
   variants: {
     variant: {
       // A row of a list: the marker lies under the current one.
-      default: "justify-start [font:inherit] data-[active]:font-bold data-[active]:stroke-marker",
+      default:
+        "justify-start rounded-sm [font:inherit] data-[active]:font-bold data-[active]:stroke-marker",
       // A tab on the cover of the notebook: the current one is paper.
-      tab: "h-12 min-w-0 flex-1 flex-col gap-0 rounded-none rounded-t-lg bg-cover-tab px-1.5 text-center leading-5 text-on-cover underline-offset-4 [font-family:inherit] hover:bg-cover-tab hover:underline focus-visible:outline-action data-[active]:bg-card data-[active]:font-bold data-[active]:text-foreground data-[active]:focus-visible:outline-ring md:flex-none md:px-3 md:text-base lg:px-6",
+      tab: "h-12 min-w-0 flex-1 flex-col gap-0 rounded-none rounded-t-lg bg-cover-tab px-1 text-center leading-5 text-on-cover underline-offset-4 [font-family:inherit] hover:bg-cover-tab hover:underline focus-visible:outline-action data-[active]:bg-card data-[active]:font-bold data-[active]:text-foreground data-[active]:focus-visible:outline-ring md:flex-none md:px-3 md:text-base lg:px-6",
     },
   },
   defaultVariants: { variant: "default" },
@@ -46,7 +47,7 @@ const triggerVariants = cva(cn(itemClass, "cursor-pointer border-0 bg-transparen
       default: "[font:inherit]",
       // On the dark cover of the notebook.
       cover:
-        "gap-1.5 px-2 text-on-cover underline-offset-4 [font-family:inherit] hover:bg-cover-tab focus-visible:outline-action data-[active]:underline md:text-base",
+        "gap-2 px-2 text-on-cover underline-offset-4 [font-family:inherit] hover:bg-cover-tab focus-visible:outline-action data-[active]:underline md:text-base",
     },
   },
   defaultVariants: { variant: "default" },

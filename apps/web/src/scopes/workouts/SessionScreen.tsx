@@ -310,7 +310,7 @@ export function SessionScreen({
       {problem && <Failure {...problem} />}
       {/* A translation to say has no other way on without voice; a typed answer is waited for. */}
       {(verdict || (task.kind === "speak" && said?.off && !said.typing)) && !problem && (
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           {verdict?.rule && !verdict.correct && rest !== "open" && (
             <Button asChild variant="tint" size="xl">
               {/* A new tab, so the session stays as it is. */}
@@ -382,7 +382,7 @@ export function SessionScreen({
                     variant="plain"
                     size="inline"
                     // Under the heading on a phone, its text starts where the heading does.
-                    className="-ml-2.75"
+                    className="-ml-3.25"
                     // The answer is on its way.
                     disabled={sent !== undefined && !verdict}
                     onClick={() => markKnown(wordId)}

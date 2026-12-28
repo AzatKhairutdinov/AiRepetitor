@@ -57,7 +57,7 @@ export function Fixes({
   fixes: readonly Fix[];
 } & Pick<PartProps, "language" | "script">) {
   return (
-    <ol className="m-0 flex list-none flex-col gap-3 p-0">
+    <ol className="m-0 flex list-none flex-col gap-2 p-0">
       {fixes.map(({ number, was, now, reason }) => (
         <li key={number} className="flex gap-3">
           <Text as="span" className="w-5 shrink-0 font-bold text-destructive">

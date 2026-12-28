@@ -169,7 +169,7 @@ export function UploadWindow(props: Props) {
               )}
             </div>
           )}
-          <ul className="m-0 flex list-none flex-col gap-3 p-0">
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {picked.map((p) => (
               <li key={p.id} className="flex flex-col gap-1">
                 <div className={rowClass}>

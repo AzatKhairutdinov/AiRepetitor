@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { show } from "./harness.tsx";
 import { Spread, SpreadRow, SpreadTitle } from "@/components/kit/spread.tsx";
+import { Text } from "@/components/ui/text.tsx";
 
 /** An empty box at the end of a first line: its bottom is the baseline of that line. */
 const baseline = <span data-baseline="" className="inline-block size-0" />;
@@ -66,9 +67,9 @@ it("lays the band of a topic name across both sheets, a long name wrapping on th
   expect(part.width).toBeCloseTo(spread.width, 0);
   expect(band).toEqual(["54px", "54px"]);
   expect(name.right).toBeLessThan(spread.left + spread.width / 2);
-  // At least two lines of 40 px, and the band grows with them: 9 px over and under.
+  // At least two lines of 40 px, and the band grows with them: 8 px over and under.
   expect(name.height).toBeGreaterThanOrEqual(80);
-  expect(part.height - name.height).toBeCloseTo(18, 0);
+  expect(part.height - name.height).toBeCloseTo(16, 0);
 });
 
 it("lays the band of a topic name across the one sheet of a phone", async () => {
@@ -76,8 +77,8 @@ it("lays the band of a topic name across the one sheet of a phone", async () => 
   show(titled(true), { seed: () => undefined });
   const { part, name, band } = measure();
   expect(band).toEqual(["28px", "8px"]);
-  expect(name.left).toBeCloseTo(part.left + 36, 0);
-  expect(name.right).toBeCloseTo(part.right - 20, 0);
+  expect(name.left).toBeCloseTo(part.left + 40, 0);
+  expect(name.right).toBeCloseTo(part.right - 16, 0);
   expect(getComputedStyle(document.querySelector("h2")!).lineHeight).toBe("32px");
 });
 
@@ -89,11 +90,40 @@ it("keeps the name of a topic to the one column of a text with no fold", () => {
   expect(name.width).toBeCloseTo(624, 0);
 });
 
+// The window under the menu is 800 less 64 px of the menu and 24 px under the sheet.
 it.each([
-  ["744 px on a computer", 1280, 744],
-  ["85% of the window on a phone", 360, 680],
-])("is never shorter than %s", async (_, width, height) => {
+  ["the window under the menu on a computer", 1280, 800, 712],
+  ["600 px in a low window on a computer", 1280, 500, 600],
+  ["85% of the window on a phone", 360, 800, 680],
+])("makes a short page as high as %s", async (_, width, windowHeight, height) => {
+  await page.viewport(width, windowHeight);
+  // A page with two sheets, and a page with no spread of its own.
+  show(
+    <>
+      <Spread>Коротко</Spread>
+      <div className="sheet-page">Коротко</div>
+    </>,
+    { seed: () => undefined },
+  );
+  const [spread] = boxes('[data-slot="spread"]');
+  const [sheet] = boxes(".sheet-page");
+  expect(spread!.height).toBeCloseTo(height, 0);
+  expect(sheet!.height).toBeCloseTo(height, 0);
+});
+
+it.each([
+  [1280, "48px"],
+  [900, "48px"],
+  [899, "36px"],
+  [360, "36px"],
+])("shows the large title of a sheet in a window %i px wide at %s", async (width, size) => {
   await page.viewport(width, 800);
-  show(<Spread>Коротко</Spread>, { seed: () => undefined });
-  expect(boxes('[data-slot="spread"]')[0]!.height).toBeCloseTo(height, 0);
+  show(
+    <Text as="h1" variant="sheetTitle">
+      Словарь
+    </Text>,
+    { seed: () => undefined },
+  );
+  const title = getComputedStyle(document.querySelector("h1")!);
+  expect([title.fontSize, title.fontWeight]).toEqual([size, "800"]);
 });

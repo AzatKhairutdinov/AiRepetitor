@@ -14,7 +14,7 @@ function PopoverTrigger(props: React.ComponentProps<typeof PopoverPrimitive.Trig
 function PopoverContent({
   className,
   align = "start",
-  sideOffset = 6,
+  sideOffset = 8,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
   return (
@@ -23,9 +23,9 @@ function PopoverContent({
         data-slot="popover-content"
         align={align}
         sideOffset={sideOffset}
-        collisionPadding={12}
+        collisionPadding={8}
         className={cn(
-          "z-50 box-border w-72 max-w-[calc(100vw-1.5rem)] rounded-sm border-2 border-foreground bg-popover text-popover-foreground outline-hidden print:hidden",
+          "z-50 box-border w-72 max-w-[calc(100vw-1rem)] rounded-lg border-2 border-foreground bg-popover text-popover-foreground outline-hidden print:hidden",
           className,
         )}
         {...props}

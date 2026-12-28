@@ -14,8 +14,8 @@ export function VerbCredits() {
   const { data: res, isError, refetch } = useGetVerbCredits(profile.language);
   const failed = (isError && !res) || (res !== undefined && res.status !== 200);
   return (
-    <main className="flex w-full min-w-0 flex-col items-start gap-3">
-      <Text as="h1" variant="title">
+    <main className="flex w-full min-w-0 flex-col items-start gap-2">
+      <Text as="h1" variant="sheetTitle" className="print:text-2xl print:leading-8">
         Источники форм глаголов
       </Text>
       {failed ? (

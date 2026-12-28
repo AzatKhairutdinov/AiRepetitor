@@ -32,13 +32,7 @@
                 "print:text-[10.5pt]",
                 "print:text-[12pt]"
               ],
-              "study/target.tsx": [
-                "border-b-[1.5px]",
-                "leading-[1.4]",
-                "max-w-[min(260px,70vw)]",
-                "px-[0.65rem]",
-                "top-[calc(100%+6px)]"
-              ]
+              "study/target.tsx": ["border-b-[1.5px]", "leading-[1.4]", "max-w-[min(260px,70vw)]"]
             }
           }
         ],

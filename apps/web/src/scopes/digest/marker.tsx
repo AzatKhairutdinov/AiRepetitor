@@ -29,7 +29,7 @@ export function markLesson(digest: Digest): { about: Piece[]; rules: Piece[][][]
 export function Marked({ pieces }: { pieces: readonly Piece[] }) {
   return pieces.map((piece, i) =>
     piece.marked ? (
-      <Mark key={i} className="px-0.5">
+      <Mark key={i} className="px-1 print:px-0.5">
         {piece.text}
       </Mark>
     ) : (

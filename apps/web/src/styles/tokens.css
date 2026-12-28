@@ -202,12 +202,17 @@
   /* The system map draws its own text in Onest too. */
   --likec4-app-font: var(--font-sans);
   /* The height of the top menu: two rows on a phone, one row from 48rem. */
-  --cover-height: calc(6rem + 10px);
+  --cover-height: calc(6rem + 8px);
+  /*
+   * The least height of a sheet of the open notebook: the window under the menu, less the space
+   * under the sheet, and 600 px at least.
+   */
+  --sheet-height: max(37.5rem, 100svh - var(--cover-height) - 1.5rem);
 }
 
 @media (width >= 48rem) {
   :root {
-    --cover-height: calc(3rem + 18px);
+    --cover-height: calc(3rem + 16px);
   }
 }
 
@@ -298,12 +303,17 @@
   --color-owner-code: var(--owner-code);
   --color-owner-system: var(--owner-system);
   --color-owner-learner: var(--owner-learner);
+  /* Two corners only: 8 px for a part, and 4 px (`rounded-sm`) for a small thing inside one. */
   --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
+  --radius-3xl: var(--radius);
   /* Sheets and panels. */
-  --radius-panel: 0.5rem;
+  --radius-panel: var(--radius);
+  /* The least height of a sheet of the open notebook: `h-open-sheet` and `min-h-open-sheet`. */
+  --height-open-sheet: var(--sheet-height);
   /* Paper casts no shadow. */
   --shadow-glass: 0 0 #0000;
 }
@@ -347,7 +357,8 @@
     @apply sheet-grid;
     box-sizing: border-box;
     min-height: 85svh;
-    padding: 23px 18px 48px 36px;
+    border-radius: var(--radius-panel);
+    padding: 23px 16px 48px 40px;
     color: var(--card-foreground);
 
     /*
@@ -357,17 +368,18 @@
      */
     & main > [data-slot="card"] {
       @media screen and (width < 56.25rem) {
-        margin-inline: -6px -12px;
+        margin-inline: -8px -16px;
       }
     }
 
     @media (width >= 56.25rem) {
-      border-radius: var(--radius-panel);
+      min-height: var(--sheet-height);
       padding: 47px 72px 48px;
     }
 
     @media print {
       min-height: 0;
+      border-radius: 0;
       padding: 0;
     }
   }
@@ -507,16 +519,4 @@
 /* A part that stays under the top menu while the page scrolls. */
 @utility top-cover {
   top: var(--cover-height);
-}
-
-/*
- * The height left under the top menu: a list that stays beside the page scrolls in itself. Below
- * 48rem the menu has two rows.
- */
-@utility max-h-below-menu {
-  max-height: calc(100svh - 9.5rem);
-
-  @media (width >= 48rem) {
-    max-height: calc(100svh - 7.5rem);
-  }
 }

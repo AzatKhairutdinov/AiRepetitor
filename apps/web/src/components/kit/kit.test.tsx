@@ -69,6 +69,19 @@ describe("PageHeader", () => {
     expect(large).toContain("md:text-5xl");
     expect(large).toContain("text-xl");
   });
+
+  it("gives a title of the Learner the look of a sheet", () => {
+    const out = html(<PageHeader size="sheet" title="Мои данные" />);
+    for (const name of ["font-extrabold", "text-4xl", "spread:text-5xl"])
+      expect(out).toContain(name);
+    expect(html(<PageHeader title="Материалы" />)).not.toContain("font-extrabold");
+  });
+
+  it("prints a title of the Learner in the size it had on paper", () => {
+    const out = html(<PageHeader size="sheet" title="Мои данные" />);
+    for (const name of ["print:text-2xl", "print:leading-8"]) expect(out).toContain(name);
+    for (const name of ["print:text-3xl", "print:leading-10"]) expect(out).not.toContain(name);
+  });
 });
 
 describe("Section", () => {
@@ -197,6 +210,16 @@ describe("DetailPage", () => {
 
   it("has no side column when it has none", () => {
     expect(html(<DetailPage title="Материал">тело</DetailPage>)).not.toContain("<aside");
+  });
+
+  it("gives its title the size it is asked for", () => {
+    const out = html(
+      <DetailPage title="Мои данные" titleSize="sheet">
+        тело
+      </DetailPage>,
+    );
+    expect(out).toContain("spread:text-5xl");
+    expect(html(<DetailPage title="Материал">тело</DetailPage>)).not.toContain("spread:text-5xl");
   });
 });
 
@@ -808,7 +831,7 @@ describe("Spread", () => {
   // The height itself is tested in a browser, in spread.screenshot.tsx.
   it("keeps the least height of a sheet on a screen, not on paper", () => {
     const out = html(<Spread>тело</Spread>);
-    for (const name of ["min-h-sheet", "spread:min-h-186", "print:min-h-0"])
+    for (const name of ["min-h-sheet", "spread:min-h-open-sheet", "print:min-h-0"])
       expect(out).toContain(name);
   });
 

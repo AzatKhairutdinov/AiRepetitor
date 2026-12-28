@@ -58,7 +58,7 @@ function Choice({ task, sent, verdict, script, onAnswer, sheets }: KindProps<Cho
   const right = verdict?.rightAnswers[0]?.translation;
   return sheets(
     <Question foreign>{script(task.word)}</Question>,
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-2">
       {task.options.map((option) => (
         <Option
           key={option}
@@ -80,7 +80,7 @@ function Picture(props: KindProps<PictureTask>) {
     <Question foreign>{script(task.word)}</Question>,
     <>
       {/* Two pictures in a row. */}
-      <div className="grid w-full max-w-sm grid-cols-2 gap-3">
+      <div className="grid w-full max-w-sm grid-cols-2 gap-2">
         {task.pictures.map(({ id, url }, i) => (
           <Option
             key={id}
@@ -113,7 +113,7 @@ function TrueFalse({ task, sent, verdict, script, onAnswer, sheets }: KindProps<
     <Question>
       {script(task.word)} = {task.translation}
     </Question>,
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-2">
       {[true, false].map((isTrue) => (
         <Option
           key={String(isTrue)}
@@ -167,16 +167,16 @@ function Pairs({ task, sent, verdict, script, onAnswer, sheets }: KindProps<Pair
           {right === false ? <Marked right={false}>{text}</Marked> : text}
         </span>
         {/* The same number on a word and on a translation shows the pair. */}
-        {paired && <Badge variant="secondary">{word + 1}</Badge>}
+        {paired && <Badge variant="counter">{word + 1}</Badge>}
       </Button>
     );
   };
 
   return sheets(
     null,
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       {task.words.map((word, i) => (
-        <div key={word} className="flex gap-3">
+        <div key={word} className="flex gap-2">
           {option("word", i, script(word))}
           {option("translation", i, task.translations[i]!)}
         </div>

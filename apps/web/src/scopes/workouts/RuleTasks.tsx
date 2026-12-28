@@ -25,7 +25,7 @@ export function Form({ task, script, ...props }: KindProps<FormTask>) {
 export function Change({ task, script, ...props }: KindProps<ChangeTask>) {
   return (
     <Typed {...props} note="Всё предложение или только изменённое">
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2">
         <Question>{script(task.sentence)}</Question>
         <Badge variant="marker" className="self-start">
           {task.change}
@@ -68,7 +68,7 @@ export function Sort({ task, sent, verdict, script, onAnswer, sheets }: KindProp
     ),
     <>
       {/* The groups stand side by side, all as high as the fullest one. */}
-      <div className="flex items-stretch gap-3">
+      <div className="flex items-stretch gap-2">
         {task.groups.map((group, g) => (
           <Button
             key={group}

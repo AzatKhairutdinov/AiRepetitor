@@ -168,7 +168,7 @@ export function MyDataPage({
   change = (body) => authClient.changePassword(body),
 }: MyDataPageProps) {
   return (
-    <DetailPage title="Мои данные" className="mx-auto w-full max-w-xl">
+    <DetailPage title="Мои данные" titleSize="sheet" className="mx-auto w-full max-w-xl">
       <Glass className="p-4 md:p-6">
         <AccountForm account={account} update={update} />
       </Glass>

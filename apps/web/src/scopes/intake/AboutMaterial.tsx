@@ -61,7 +61,7 @@ export function AboutMaterial({
           О материале
         </Button>
       </CollapsibleTrigger>
-      <CollapsibleContent className="flex flex-col items-start gap-4 px-4 pt-3 pb-4 wrap-break-word">
+      <CollapsibleContent className="flex flex-col items-start gap-4 px-4 pt-2 pb-4 wrap-break-word">
         {/* Until the lesson is ready, the status is at the top of the page. */}
         {ready && (
           <div className="flex flex-col gap-1">
@@ -73,7 +73,7 @@ export function AboutMaterial({
           {messages.length === 0 ? (
             <Text>Репетитор ещё ничего не написал.</Text>
           ) : (
-            <ol className="m-0 flex list-none flex-col gap-3 p-0">
+            <ol className="m-0 flex list-none flex-col gap-4 p-0">
               {messages.map((m) => (
                 <li key={m.id}>
                   <strong>{m.author === "tutor" ? "Репетитор" : "Вы"}</strong>{" "}
@@ -88,7 +88,7 @@ export function AboutMaterial({
           <Text as="h2" variant="subheading" className="mb-2">
             Исходники
           </Text>
-          <ul className="m-0 pl-5">
+          <ul className="m-0 pl-4">
             {material.sources.map((s) => (
               <li key={s.id} className="mb-2">
                 {s.fileName} — {SOURCE_STATUS[s.status]}

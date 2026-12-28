@@ -31,7 +31,7 @@ export const resultText = ({ tasks, minutes, rightFirst }: WorkoutResult) =>
  */
 function Returns({ words, reread }: { words: WorkoutResult["returns"]; reread: string[] }) {
   return (
-    <section className="flex min-w-0 flex-col gap-3">
+    <section className="flex min-w-0 flex-col gap-2">
       <Text as="h2" variant="heading">
         Что вернётся
       </Text>
@@ -93,7 +93,7 @@ export function ResultView({
                 {tomorrow % 10 === 1 && tomorrow % 100 !== 11 ? "вернётся" : "вернутся"} завтра.
               </Text>
             )}
-            <div className="flex flex-wrap gap-3 pt-6">
+            <div className="flex flex-wrap gap-2 pt-6">
               <Button type="button" size="xl" onClick={onAgain}>
                 Ещё 10 минут
               </Button>
