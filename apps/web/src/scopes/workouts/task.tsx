@@ -187,7 +187,13 @@ export function Option({
     // The marker lies behind the right answer: the `row` look takes it from `aria-current`.
     <Button {...props} variant="row" size="row" aria-current={right || undefined}>
       {/* A long word without a space breaks only in a box that may shrink. */}
-      <span className={cn("min-w-0 text-lg", chosen && "font-bold text-primary")}>
+      <span
+        className={cn(
+          "min-w-0 text-lg",
+          chosen && "font-bold",
+          chosen && (right ? "text-brand-on-marker" : "text-primary"),
+        )}
+      >
         {wrong ? <Marked right={false}>{label}</Marked> : label}
       </span>
       {right && <span className="sr-only">, верный ответ</span>}

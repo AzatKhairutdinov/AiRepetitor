@@ -4,7 +4,7 @@ import type { Digest, DigestBlock } from "../../../../../libs/contract/src/clien
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
 import { Picker } from "@/components/kit/picker.tsx";
 import { RuleCheck } from "@/components/kit/rule-check.tsx";
-import { Spread, SpreadBar, SpreadFull, SpreadRow } from "@/components/kit/spread.tsx";
+import { Spread, SpreadBar, SpreadFull, SpreadRow, SpreadTitle } from "@/components/kit/spread.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import {
   Collapsible,
@@ -114,30 +114,19 @@ function Why({
 }
 
 /**
- * A topic of a lesson with rule views: its heading and view at the left, then at the right its
- * examples with the marker on their point and its explanation behind «Почему?». The examples of a
- * `simple` table are its rows. `check` stands under «Почему?», or under the view when nothing is at
- * the right.
+ * A topic of a lesson with rule views: its view at the left, then at the right its examples with the
+ * marker on their point and its explanation behind «Почему?». The examples of a `simple` table are
+ * its rows. `check` stands under «Почему?», or under the view when nothing is at the right.
  */
-function Rule({
-  block,
-  heading,
-  check,
-}: {
-  block: DigestBlock;
-  heading: React.ReactNode;
-  check: React.ReactNode;
-}) {
+function Rule({ block, check }: { block: DigestBlock; check: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const { view, rules } = block;
   const examples = view?.kind === "simple" && view.table ? [] : block.examples;
   const aside = examples.length > 0 || rules.length > 0;
   return (
     <SpreadRow
-      ruled
       left={
         <>
-          {heading}
           {view && <RuleViewParts view={view} examples={block.examples} beside={examples} />}
           {!aside && check}
         </>
@@ -156,12 +145,11 @@ function Rule({
   );
 }
 
-/** A topic of a retelling: its short lines under the heading, in one column. */
-function RetoldTopic({ block, heading }: { block: DigestBlock; heading: React.ReactNode }) {
+/** A topic of a retelling: its short lines, in one column. */
+function RetoldTopic({ block }: { block: DigestBlock }) {
   const { view } = block;
   return (
     <SpreadFull className="max-w-3xl print:max-w-none">
-      {heading}
       <div className="print:break-inside-avoid">
         {view && <RuleViewParts view={view} examples={block.examples} />}
         <Examples examples={block.examples} point />
@@ -232,8 +220,9 @@ function LessonWords({ words, retelling }: { words: Digest["words"]; retelling: 
  * rule views shows no Russian paragraph «О чём материал». In an older lesson a yellow marker shows
  * the main phrases. `serbian` adds the Latin/Cyrillic switch.
  *
- * On a wide window the rules stand on the left sheet and their examples on the right one, with a
- * thin line over each topic (ADR 0065). A retelling is one narrow column.
+ * On a wide window the rules stand on the left sheet and their examples on the right one (ADR 0065),
+ * under the name of their topic on a marker band across both (ADR 0067). A retelling is one narrow
+ * column.
  *
  * Each rule has «Здесь ошибка», a retelling has none.
  */
@@ -303,11 +292,6 @@ export function DigestView({
             {digest.blocks.length > 0 && <Topics blocks={digest.blocks} />}
 
             {digest.blocks.map((block, b) => {
-              const topic = (
-                <StudyHeading as="h2" className={headingClass}>
-                  {block.title}
-                </StudyHeading>
-              );
               const check = (
                 <RuleCheck
                   checkId={digest.openFixes?.[block.id]}
@@ -322,16 +306,19 @@ export function DigestView({
                   id={blockDomId(block.id)}
                   className={cn("mt-4 scroll-mt-16", !retelling && "print:break-inside-avoid")}
                 >
+                  <SpreadTitle fold={!retelling}>
+                    <StudyHeading as="h2" className={headingClass}>
+                      {block.title}
+                    </StudyHeading>
+                  </SpreadTitle>
                   {retelling ? (
-                    <RetoldTopic block={block} heading={topic} />
+                    <RetoldTopic block={block} />
                   ) : views ? (
-                    <Rule block={block} heading={topic} check={check} />
+                    <Rule block={block} check={check} />
                   ) : (
                     <SpreadRow
-                      ruled
                       left={
                         <>
-                          {topic}
                           {marked.rules[b]!.map((pieces, r) => (
                             <Paragraph key={r} className="my-0 mb-6">
                               <Marked pieces={pieces} />

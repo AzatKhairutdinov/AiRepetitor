@@ -72,15 +72,30 @@ function contrast(a: string | number[], b: string | number[]): number {
 
 const groups = [1, 2, 3, 4, 5, 6, 7].map((n) => `--group-${n}`);
 
-/** The text on the cover, on the yellow stroke and on the marker: pairs of both schemes. */
-const coverAndMarker: [string, string][] = [
+/** The text on the cover and on the solid yellow: pairs of both schemes. */
+const coverAndAction: [string, string][] = [
   ["--on-cover", "--cover"],
   ["--on-cover", "--cover-tab"],
   ["--on-action", "--action"],
-  ["--on-action", "--action-hover"],
-  ["--ink", "--marker"],
-  ["--brand", "--marker"],
 ];
+
+/** The yellow strokes, the only see-through colours: the paper and its squares show through them. */
+const strokes = ["--marker", "--action-stroke", "--action-hover"];
+
+/** The text on each yellow stroke. */
+const onStrokes: [string, string][] = [
+  ["--ink", "--marker"],
+  ["--brand-on-marker", "--marker"],
+  ["--on-action", "--action-stroke"],
+  ["--on-action", "--action-hover"],
+];
+
+/** The channels that a see-through colour draws over an opaque ground. */
+function over(color: string, ground: string): number[] {
+  const { alpha } = parse(color);
+  const below = srgb(ground);
+  return srgb(color).map((c, i) => alpha * c + (1 - alpha) * below[i]!);
+}
 
 /** The hue (degrees) of an `oklch(L C H)` colour. */
 const hueOf = (color: string) => Number(/^oklch\([\d.]+ [\d.]+ ([\d.]+)\)$/.exec(color)![1]);
@@ -101,7 +116,7 @@ describe("light tokens", () => {
       ["--ink", "#1b2733"],
       ["--mute", "#53616f"],
       ["--changed", "#b4462f"],
-      ["--marker", "#ffe993"],
+      ["--marker", "#ffcb14"],
       ["--action", "#ffd24a"],
     ];
     for (const [token, color] of look) expect(hex(light.get(token)!), token).toBe(color);
@@ -161,7 +176,7 @@ describe("dark tokens", () => {
   for (const owner of ["tutor", "methodologist", "worker", "code", "system", "learner"]) {
     pairs.push(["--ink", `--owner-${owner}`]);
   }
-  pairs.push(...coverAndMarker);
+  pairs.push(...coverAndAction);
   pairs.push(["--surface", "--ink"], ["--on-changed", "--changed"], ["--on-brand", "--brand"]);
 
   it.each(pairs)("%s on %s reads with a contrast of 4.5 or more", (text, surface) => {
@@ -170,7 +185,7 @@ describe("dark tokens", () => {
 });
 
 describe("the paper", () => {
-  const paper: [string, string][] = [...coverAndMarker];
+  const paper: [string, string][] = [...coverAndAction];
   for (const text of ["--ink", "--mute", "--brand", "--changed"])
     paper.push([text, "--card-surface"], [text, "--soft"]);
 
@@ -178,9 +193,10 @@ describe("the paper", () => {
     expect(contrast(light.get(text)!, light.get(surface)!)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("has no glass: no blur, no see-through colour and no shadow", () => {
+  it("has no glass: no blur, no shadow, and only the yellow strokes are see-through", () => {
     expect(code).not.toMatch(/backdrop|--glass|blur\(/);
-    for (const color of [...light.values(), ...dark.values()]) expect(color).not.toContain("/");
+    for (const [token, color] of [...light, ...dark])
+      expect(color.includes("/"), token).toBe(strokes.includes(token));
     expect(code).toContain("--shadow-glass: 0 0 #0000;");
   });
 
@@ -198,6 +214,19 @@ describe("the paper", () => {
     expect(code).toMatch(
       /@media \(prefers-reduced-motion: reduce\) \{[^}]*animation: none !important;\s*transition: none !important;/,
     );
+  });
+});
+
+describe.each([
+  ["light", light],
+  ["dark", dark],
+])("the yellow strokes in %s", (_, scheme) => {
+  // A stroke lies over plain paper or over a line of its squares.
+  it.each(onStrokes)("%s on %s reads with a contrast of 4.5 or more", (text, stroke) => {
+    for (const ground of ["--card-surface", "--grid"]) {
+      const mixed = over(scheme.get(stroke)!, scheme.get(ground)!);
+      expect(contrast(scheme.get(text)!, mixed), `over ${ground}`).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
 

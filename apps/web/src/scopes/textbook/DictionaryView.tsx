@@ -366,7 +366,8 @@ function Row({
         }}
       >
         <span className="grid min-w-0 flex-1 grid-cols-2 items-baseline gap-x-4">
-          <span className="min-w-0 text-primary">
+          {/* The open row lies under the marker. */}
+          <span className={cn("min-w-0", open ? "text-brand-on-marker" : "text-primary")}>
             <span className="font-semibold">{show(headword(word))}</span>
             {word.preposition && ` ${show(word.preposition)}`}
           </span>

@@ -63,6 +63,9 @@ export function Paragraph({ className, ...props }: React.ComponentProps<typeof T
 const CELL =
   "border-0 border-b border-border px-[0.6rem] py-[0.3rem] [overflow-wrap:anywhere] print:px-[0.4em] print:py-[0.05em]";
 
+/** The blue words of the studied language on the marker: paler than elsewhere in the dark theme. */
+const BLUE_ON_MARKER = "text-brand-on-marker";
+
 /** The yellow marker behind the letters. */
 export function Mark({ className, ...props }: React.ComponentProps<"mark">) {
   return (
@@ -80,7 +83,7 @@ export function Mark({ className, ...props }: React.ComponentProps<"mark">) {
 function Segments({ cell, point = false }: { cell: Cell; point?: boolean }) {
   return cell.segments.map((s, i) =>
     s.changed && point ? (
-      <Mark key={i}>
+      <Mark key={i} className={BLUE_ON_MARKER}>
         <Target text={s.text} />
       </Mark>
     ) : s.changed ? (
@@ -155,7 +158,7 @@ function Phrase({ example, point }: { example: DigestExample; point: boolean }) 
   if (!point) return <Target text={example.target} />;
   return pointPieces(example.target, example.marked ?? []).map((piece, i) =>
     piece.marked ? (
-      <Mark key={i}>
+      <Mark key={i} className={BLUE_ON_MARKER}>
         <Target text={piece.text} />
       </Mark>
     ) : (

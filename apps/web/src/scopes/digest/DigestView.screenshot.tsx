@@ -419,13 +419,13 @@ const phrase = (blockId: string) =>
   document.querySelector(`#study-${blockId} > div > div:last-child li > span`)!;
 /** The left column of a topic. */
 const leftColumn = (section: Element) =>
-  section.querySelector(':scope > div > [data-slot="spread-lines"] + div')!;
+  section.querySelector(':scope > [data-slot="spread-row"] > div')!;
 const noSidewaysScroll = () => {
   const root = document.documentElement;
   expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
 };
 
-it("shows a topic in two columns at 1280 px, its first example level with its heading", async () => {
+it("shows a topic in two columns at 1280 px, its first example level with its table", async () => {
   show(
     <DigestView
       digest={VIEWS}
@@ -438,12 +438,16 @@ it("shows a topic in two columns at 1280 px, its first example level with its he
   );
   await expect.element(page.getByText("Я там работал.")).toBeVisible();
   const title = heading("Правильные глаголы");
+  const table = rect(document.querySelector("#study-b1 table")!);
   const example = rect(phrase("b1"));
+  // The name stays on the left sheet, and both columns stand under it.
   expect(example.left).toBeGreaterThan(title.right);
-  expect(example.top).toBeLessThan(title.bottom);
-  expect(example.bottom).toBeGreaterThan(title.top);
-  // The table stays under the heading, and «Почему?» under the examples.
-  expect(rect(document.querySelector("#study-b1 table")!).right).toBeLessThan(example.left);
+  expect(table.top).toBeGreaterThan(title.bottom);
+  expect(example.top).toBeGreaterThan(title.bottom);
+  expect(example.top).toBeLessThan(table.bottom);
+  expect(example.bottom).toBeGreaterThan(table.top);
+  // The table stays left of the examples, and «Почему?» under them.
+  expect(table.right).toBeLessThan(example.left);
   expect(button().left).toBeCloseTo(rect(document.querySelector("#study-b1 ul")!).left, 0);
   expect(button().top).toBeGreaterThan(example.bottom);
 });
@@ -576,20 +580,19 @@ it("shows the paragraphs and the table of an older lesson beside its examples", 
   await expect.element(page.getByText("We walked to school.")).toBeVisible();
   const example = rect(phrase("b1"));
   expect(example.left).toBeGreaterThan(rect(document.querySelector("#study-b1 table")!).right);
-  expect(example.top).toBeLessThan(heading("Правильные глаголы").bottom);
+  expect(example.top).toBeGreaterThan(heading("Правильные глаголы").bottom);
+  expect(example.top).toBeLessThan(rect(document.querySelector("#study-b1 p")!).bottom);
 });
 
 /** The width of the line over a part of the page. */
 const line = (element: Element) => getComputedStyle(element).borderTopWidth;
 
-it("draws a thin line over each topic and before the words", async () => {
+it("draws a thin line before the words, and none over a topic", async () => {
   lesson();
   await expect.element(page.getByRole("article", { name: "Конспект" })).toBeVisible();
-  for (const id of ["b1", "b2"]) {
-    const section = document.querySelector(`#study-${id}`)!;
-    const lines = [...section.querySelectorAll('[data-slot="spread-lines"] > div > div')];
-    expect(lines.map(line)).toEqual(["1px", "1px"]);
-  }
+  expect(document.querySelectorAll('section[id^=study-] [data-slot="spread-lines"]')).toHaveLength(
+    0,
+  );
   expect(line(document.querySelector("section:has(dl) h2")!.parentElement!)).toBe("1px");
 });
 
