@@ -1,7 +1,7 @@
-import { type ReactElement, type ReactNode, isValidElement } from "react";
+import { type ReactElement, type ReactNode, isValidElement, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { PRODUCT_NAME } from "@/lib/product.ts";
 import { Button } from "../ui/button.tsx";
 import { ShareBar } from "../ui/share-bar.tsx";
@@ -22,6 +22,7 @@ import { ListPage } from "./list-page.tsx";
 import { Loading } from "./loading.tsx";
 import { Logo } from "./logo.tsx";
 import { PageHeader } from "./page-header.tsx";
+import { Pen, inkPath, putsPenBack } from "./pen.tsx";
 import { Picker, PickerList, filterItems } from "./picker.tsx";
 import { Picture } from "./picture.tsx";
 import { RuleCheck, RuleCheckOutcome } from "./rule-check.tsx";
@@ -940,5 +941,209 @@ describe("ShareBar", () => {
     expect(one).not.toContain("bg-chart");
     expect(one.match(/class="bg-primary"/g)).toHaveLength(2);
     expect(one).toContain("gap-0.5");
+  });
+});
+
+/** A line on the fake page: the part of an SVG path that the pen uses. */
+interface FakeLine {
+  d: string;
+  setAttribute: (name: string, value: string) => void;
+  remove: () => void;
+  classList: { add: (...names: string[]) => void };
+}
+
+// Tests in Node have no page: this one takes the lines of the pen and starts at (100, 40).
+const fakeSheet = () => {
+  const children: FakeLine[] = [];
+  const line = (): FakeLine => ({
+    d: "",
+    setAttribute(_name, value) {
+      this.d = value;
+    },
+    remove() {
+      children.splice(children.indexOf(this), 1);
+    },
+    classList: { add: vi.fn() },
+  });
+  return {
+    children,
+    ownerDocument: { createElementNS: line },
+    append: (child: FakeLine) => children.push(child),
+    getBoundingClientRect: () => ({ left: 100, top: 40 }),
+    setPointerCapture: vi.fn(),
+  };
+};
+
+/** The parts of the pen as they are now, and a pointer on them. */
+const penParts = (
+  tree: ReactElement<Record<string, unknown>>[],
+  sheet: ReturnType<typeof fakeSheet>,
+) => {
+  const named = (...names: string[]) =>
+    tree.find((part) => names.includes(part.props["aria-label"] as string))?.props;
+  const pen = named("Взять ручку", "Положить ручку")!;
+  const ink = tree.find((part) => part.props["data-slot"] === "ink")!.props;
+  const press = (part: Record<string, unknown>) => (part.onClick as () => void)();
+  const pointer = (handler: string, x: number, y: number, button = 0) =>
+    (ink[handler] as (event: object) => void)({
+      button,
+      pointerId: 1,
+      clientX: x,
+      clientY: y,
+      currentTarget: sheet,
+      nativeEvent: { clientX: x, clientY: y },
+    });
+  (ink.ref as { current: unknown }).current = sheet;
+  return {
+    pen,
+    shadow: elements(pen.children as ReactNode)[0]!.props.shadow,
+    eraser: named("Стереть рисунок"),
+    ink,
+    press,
+    pointer,
+  };
+};
+
+// The pen holds state, so a probe renders it, acts on the elements it returns and renders it again.
+const probePen = (
+  sheet: ReturnType<typeof fakeSheet>,
+  ...steps: ((parts: ReturnType<typeof penParts>) => void)[]
+) => {
+  let done = 0;
+  function Probe() {
+    const [step, setStep] = useState(0);
+    const tree = elements(Pen({ children: "урок" }));
+    if (step < steps.length) {
+      steps[step]!(penParts(tree, sheet));
+      done += 1;
+      setStep(step + 1);
+    }
+    return null;
+  }
+  html(<Probe />);
+  expect(done).toBe(steps.length);
+};
+
+// A drag and the Esc key on a real page are not tested here: the steps call the handlers.
+describe("Pen", () => {
+  it("lies by the page with no eraser, and leaves the page to its links", () => {
+    const out = html(<Pen>урок</Pen>);
+    expect(out).toContain("урок");
+    expect(out).toContain('aria-label="Взять ручку" aria-pressed="false"');
+    expect(out).not.toContain("Стереть рисунок");
+    expect(out.match(/<svg[^>]*data-slot="ink"[^>]*>/)![0]).toContain("pointer-events-none");
+  });
+
+  it("is taken, draws, and is put back by a press on its shadow while the drawing stays", () => {
+    const sheet = fakeSheet();
+    probePen(
+      sheet,
+      ({ pen, shadow, press }) => {
+        expect(shadow).toBe(false);
+        press(pen);
+      },
+      ({ pen, shadow, ink, pointer }) => {
+        expect(pen["aria-label"]).toBe("Положить ручку");
+        expect(pen["aria-pressed"]).toBe(true);
+        expect(shadow).toBe(true);
+        expect(ink.className).toContain("cursor-pen");
+        expect(ink.className).not.toContain("pointer-events-none");
+        pointer("onPointerDown", 110, 60);
+        pointer("onPointerMove", 130, 60);
+        pointer("onPointerUp", 130, 60);
+        // The pointer is up: its moves draw no more.
+        pointer("onPointerMove", 150, 90);
+      },
+      ({ pen, press }) => {
+        expect(sheet.children.map((line) => line.d)).toEqual(["M10.0 20.0L30.0 20.0"]);
+        press(pen);
+      },
+      ({ pen, shadow, eraser, ink, pointer }) => {
+        expect(pen["aria-label"]).toBe("Взять ручку");
+        expect(shadow).toBe(false);
+        expect(ink.className).toContain("pointer-events-none");
+        expect(eraser).toBeDefined();
+        pointer("onPointerDown", 110, 60);
+        expect(sheet.children).toHaveLength(1);
+      },
+    );
+  });
+
+  it("draws nothing before it is taken, and nothing by the right button", () => {
+    const sheet = fakeSheet();
+    probePen(
+      sheet,
+      ({ pen, press, pointer }) => {
+        pointer("onPointerDown", 110, 60);
+        press(pen);
+      },
+      ({ pointer }) => pointer("onPointerDown", 110, 60, 2),
+      ({ eraser }) => {
+        expect(sheet.children).toHaveLength(0);
+        expect(eraser).toBeUndefined();
+      },
+    );
+  });
+
+  it("takes back the line that the browser takes away to scroll", () => {
+    const sheet = fakeSheet();
+    probePen(
+      sheet,
+      ({ pen, press }) => press(pen),
+      ({ pointer }) => pointer("onPointerDown", 110, 60),
+      ({ eraser, pointer }) => {
+        expect(eraser).toBeDefined();
+        pointer("onPointerCancel", 110, 60);
+      },
+      ({ eraser }) => {
+        expect(sheet.children).toHaveLength(0);
+        expect(eraser).toBeUndefined();
+      },
+    );
+  });
+
+  it("erases all the lines by one press on the eraser, and moves the focus to the pen", () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const sheet = fakeSheet();
+    const focus = vi.fn();
+    probePen(
+      sheet,
+      ({ pen, press }) => press(pen),
+      ({ pointer }) => {
+        pointer("onPointerDown", 110, 60);
+        pointer("onPointerUp", 110, 60);
+        pointer("onPointerDown", 120, 70);
+        pointer("onPointerUp", 120, 70);
+      },
+      ({ pen, eraser, press }) => {
+        expect(sheet.children).toHaveLength(2);
+        (pen.ref as { current: unknown }).current = { focus };
+        press(eraser!);
+      },
+      ({ eraser }) => expect(eraser).toBeUndefined(),
+    );
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    // The lines fade first.
+    expect(sheet.children).toHaveLength(2);
+    vi.advanceTimersByTime(260);
+    expect(sheet.children).toHaveLength(0);
+  });
+
+  it("goes back by Esc, unless the Esc has closed a window or a list", () => {
+    expect(putsPenBack({ key: "Escape", defaultPrevented: false })).toBe(true);
+    expect(putsPenBack({ key: "Escape", defaultPrevented: true })).toBe(false);
+    expect(putsPenBack({ key: "Enter", defaultPrevented: false })).toBe(false);
+  });
+
+  it("draws one point as a dot and rounds a line between its points", () => {
+    expect(inkPath([[1, 2]])).toBe("M1.0 2.0l.1 0");
+    expect(
+      inkPath([
+        [0, 0],
+        [10, 0],
+        [10, 10],
+      ]),
+    ).toBe("M0.0 0.0Q10.0 0.0 10.0 5.0L10.0 10.0");
   });
 });

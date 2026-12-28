@@ -3,9 +3,11 @@ import {
   getProfilesGetTextbookQueryKey,
 } from "@airepetitor/contract/react-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Outlet, Route, Routes, matchRoutes } from "react-router";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { Pen } from "@/components/kit/pen.tsx";
 import type * as SerbianScript from "@/shared/serbian/script.tsx";
 import { textbookRoutes } from "./routes.tsx";
 import { TextbookScreen } from "./TextbookScreen.tsx";
@@ -70,20 +72,27 @@ const DICTIONARY = {
 const draw = (
   at: string,
   dictionary?: typeof DICTIONARY,
-  { textbook = TEXTBOOK as object, language = "en" } = {},
+  {
+    textbook = TEXTBOOK as object,
+    language = "en",
+    profileId = "p1",
+    /** The answer to the read of the textbook; `null` while it has none. */
+    answer = { status: 200, data: textbook } as object | null,
+    screen = <TextbookScreen />,
+  } = {},
 ) => {
   const client = new QueryClient();
-  client.setQueryData(getProfilesGetTextbookQueryKey("p1"), { status: 200, data: textbook });
+  if (answer) client.setQueryData(getProfilesGetTextbookQueryKey(profileId), answer);
   if (dictionary)
     client.setQueryData(getProfilesGetDictionaryQueryKey("p1"), { status: 200, data: dictionary });
-  const context = { profile: { ...PROFILE, language }, materials: [] };
+  const context = { profile: { ...PROFILE, id: profileId, language }, materials: [] };
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[at]}>
         <Routes>
           <Route path="/profiles/:profileId" element={<Outlet context={context} />}>
-            <Route path="textbook" element={<TextbookScreen />} />
-            <Route path="textbook/:topicId" element={<TextbookScreen />} />
+            <Route path="textbook" element={screen} />
+            <Route path="textbook/:topicId" element={screen} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -377,5 +386,39 @@ describe("a new sheet of «Учебник»", () => {
     expect(out).toContain(">на</span>");
     expect(out).toContain(">испод</span>");
     expect(out).not.toContain("ispod");
+  });
+});
+
+/** The key of the pen of the screen: its drawing lasts as long as the key stays. */
+const penKey = (at: string, profileId = "p1") => {
+  let key: string | null = null;
+  function Probe() {
+    const pen = TextbookScreen().props.children as ReactElement;
+    if (pen.type === Pen) key = pen.key;
+    return null;
+  }
+  draw(at, undefined, { profileId, screen: <Probe /> });
+  return key;
+};
+
+describe("the pen of «Учебник»", () => {
+  const PEN = 'aria-label="Взять ручку"';
+
+  it("lies on the notebook, also on one with no Topics", () => {
+    expect(draw("/profiles/p1/textbook")).toContain(PEN);
+    expect(draw("/profiles/p1/textbook/t2")).toContain(PEN);
+    expect(draw("/profiles/p1/textbook", undefined, { textbook: { sections: [] } })).toContain(PEN);
+  });
+
+  it("is not there while the screen loads, or when the notebook did not open", () => {
+    expect(draw("/profiles/p1/textbook", undefined, { answer: null })).not.toContain(PEN);
+    const failed = { status: 404, data: { message: "нет" } };
+    expect(draw("/profiles/p1/textbook", undefined, { answer: failed })).not.toContain(PEN);
+  });
+
+  it("keeps the drawing over a link to a Topic, and drops it for another Profile", () => {
+    expect(penKey("/profiles/p1/textbook")).toBe("p1");
+    expect(penKey("/profiles/p1/textbook/t2")).toBe("p1");
+    expect(penKey("/profiles/p2/textbook", "p2")).toBe("p2");
   });
 });
