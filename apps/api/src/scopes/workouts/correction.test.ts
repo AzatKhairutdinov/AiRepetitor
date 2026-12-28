@@ -189,6 +189,22 @@ describe("markedText", () => {
     ]);
   });
 
+  it("keeps a short fix of another word off the place of an added word", () => {
+    const article = "Перед этим словом нужен артикль.";
+    const gender = "Слово «piso» мужского рода.";
+    const said = [
+      { was: "gusta tinte", now: "gusta el tinte", reason: article },
+      { was: "la", now: "el", reason: gender },
+    ];
+    const corrected = "Me gusta el tinte. Vivo en el piso.";
+    const text = "Me gusta tinte. Vivo en la piso.";
+    const { parts } = markedText(corrected, text, "es", said, PLAYBOOK_CHECKS);
+    expect(parts.filter((p) => p.changed).map((p) => [p.was, p.text, p.reason])).toEqual([
+      ["tinte", "el tinte", article],
+      ["la", "el", gender],
+    ]);
+  });
+
   it("keeps the lines and puts each reason on the place that it quotes", () => {
     const said = [
       { was: "gusta tinte", now: "gusta el tinte", reason: "Перед этим словом нужен артикль." },

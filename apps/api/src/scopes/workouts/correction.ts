@@ -309,11 +309,13 @@ const quoted = (quote: readonly string[], keys: readonly string[], [from, to]: R
   quote.length > 0 &&
   keys.some((_, at) => at < to && at + quote.length > from && standsAt(quote, keys, at));
 
-/** Whether the words of `quote` stand in `keys` around all the words of the range. */
+/**
+ * Whether the words of `quote` stand in `keys` around all the words of the range. A range with no
+ * word, where a word was added or removed, needs them around its place or right beside it.
+ */
 const holds = (quote: readonly string[], keys: readonly string[], [from, to]: Range) =>
   quote.length > 0 &&
-  (from === to ||
-    keys.some((_, at) => at <= from && at + quote.length >= to && standsAt(quote, keys, at)));
+  keys.some((_, at) => at <= from && at + quote.length >= to && standsAt(quote, keys, at));
 
 /** The place without the words at its ends that stayed as written; each text keeps `least` words. */
 function trimmed({ own: [a, b], right: [c, d] }: Place, same: Same, least: number): Place {
