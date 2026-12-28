@@ -187,7 +187,7 @@ function Example({
         <Phrase example={example} point={point} />
       </span>
       {!stacked && (
-        <span className="mx-2 text-muted-foreground print:mx-[0.4rem]" aria-hidden="true">
+        <span className="mx-[0.4rem] text-muted-foreground not-print:mx-2" aria-hidden="true">
           →
         </span>
       )}
