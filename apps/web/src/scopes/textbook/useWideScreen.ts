@@ -2,8 +2,8 @@
 // the row, so classes alone cannot place them.
 import { useSyncExternalStore } from "react";
 
-/** The breakpoint `lg` of Tailwind, 1024 px: from it the card stands beside the words. */
-const WIDE = "(min-width: 64rem)";
+/** The breakpoint `spread`, 900 px: from it the notebook has two sheets and the card its own. */
+const WIDE = "(min-width: 56.25rem)";
 
 const subscribe = (change: () => void) => {
   const media = matchMedia(WIDE);

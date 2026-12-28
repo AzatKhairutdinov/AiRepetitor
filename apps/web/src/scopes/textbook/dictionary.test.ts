@@ -24,7 +24,7 @@ const only = (...words: string[]) => dictionary(...words.map((word) => ({ word }
 const order = (words: Dictionary, language: LanguageCode, cyrillic = false) =>
   alphabetical(words, language, cyrillic).map((e) => e.word);
 
-/** The words the search suggests. */
+/** The words the search finds. */
 const found = (words: Dictionary, query: string, language: LanguageCode = "es") =>
   searchWords(alphabetical(words, language, false), query, language).map((e) => e.word);
 
@@ -104,10 +104,10 @@ describe("the search", () => {
     expect(found(words, "Ñ")).toEqual(["ñu"]);
   });
 
-  it("suggests nothing for no letters and at most 8 words", () => {
+  it("finds nothing for no letters, and every word that starts with them", () => {
     expect(found(words, "  ")).toEqual([]);
     const many = only(..."abcdefghij".split("").map((end) => `casa${end}`));
-    expect(found(many, "c")).toHaveLength(8);
+    expect(found(many, "c")).toHaveLength(10);
   });
 
   it("finds the same Serbian words in Latin and in Cyrillic", () => {

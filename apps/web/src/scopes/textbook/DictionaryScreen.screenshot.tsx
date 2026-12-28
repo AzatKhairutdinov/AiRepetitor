@@ -14,13 +14,13 @@ import { matchScreen, parkPointer, show } from "../../screenshot/harness.tsx";
 import { DictionaryScreen } from "./DictionaryScreen.tsx";
 
 /**
- * Draws the screen. The function it gives back puts a new answer of the Dictionary on it. `window` is
- * the answer of the window «Спряжение» of the word «v1».
+ * Draws the screen. The function it gives back puts a new answer of the Dictionary on it. `forms` is
+ * the answer of «Спряжение» of the word «v1».
  */
 const open = (
   dictionary: Dictionary = DICTIONARY,
   language: "es" | "sr" | "en" | "fr" = "es",
-  window?: DictionaryWordForms,
+  forms?: DictionaryWordForms,
 ) => {
   let answer: (next: Dictionary) => void = () => undefined;
   const name = { es: "Испанский", sr: "Сербский", en: "Английский", fr: "Французский" }[language];
@@ -31,7 +31,7 @@ const open = (
     seed: (put) => {
       answer = (next) => put(getProfilesGetDictionaryQueryKey(PROFILE.id), next);
       answer(dictionary);
-      if (window) put(getProfilesGetDictionaryWordFormsQueryKey(PROFILE.id, "v1"), window);
+      if (forms) put(getProfilesGetDictionaryWordFormsQueryKey(PROFILE.id, "v1"), forms);
     },
   });
   return answer;
@@ -39,8 +39,7 @@ const open = (
 
 const heading = (name: string) => page.getByRole("heading", { level: 1, name });
 const button = (name: string) => page.getByRole("button", { name });
-const search = () => page.getByRole("combobox", { name: /Поиск/ });
-const options = () => [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent);
+const search = () => page.getByRole("searchbox", { name: "Найти слово" });
 const list = () => page.getByRole("list", { name: "Слова" });
 /** The button of the row of a word; the buttons of its details start with other words. */
 const row = (word: string) => list().getByRole("button", { name: new RegExp(`^${word}`) });
@@ -55,16 +54,34 @@ const openRows = () => document.querySelectorAll('[aria-label="Слова"] > li
 const wordCard = () => page.getByRole("region", { name: "Карточка слова" });
 const cardTitle = (name: string) =>
   wordCard().getByRole("heading", { level: 2, name, exact: true });
-const topicTag = (title: string, count: number) =>
-  page
-    .getByRole("group", { name: "Темы" })
-    .getByRole("button", { name: new RegExp(`^${title}\\s*${count}$`) });
+/** The button that opens the list of Topics. */
+const topicList = () => page.getByRole("button", { name: /^Тема:/ });
+const chosenTopic = (title: string) =>
+  page.getByRole("button", { name: new RegExp(`^Тема:\\s*${title}$`) });
 const shown = (selector: string) => !!document.querySelector(selector)?.checkVisibility();
 const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
 const topicButton = (word: string, topic: string) =>
   button(`Тема слова ${word}: ${topic}. Изменить`);
 const dialog = () => page.getByRole("dialog");
 const choice = (topic: string) => dialog().getByRole("button", { name: topic, exact: true });
+/** Opens the list of Topics and chooses the one with this name and number of words. */
+const chooseTopic = async (title: string, count: number) => {
+  await topicList().click();
+  await dialog()
+    .getByRole("button", { name: new RegExp(`^${title}\\s*${count}$`) })
+    .click();
+  await expect.element(dialog()).not.toBeInTheDocument();
+};
+/** The rows of the list of Topics, each with its number of words. Opens the list and closes it. */
+const topicRows = async () => {
+  await topicList().click();
+  await expect.element(dialog()).toBeVisible();
+  const rows = [...document.querySelectorAll('[data-slot="picker-rows"] button')];
+  const texts = rows.map((b) => b.textContent);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog()).not.toBeInTheDocument();
+  return texts;
+};
 const watchScroll = () => {
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
   onTestFinished(() => void scroll.mockRestore());
@@ -129,7 +146,7 @@ it("marks a word «Знаю», and removes the mark by «Отменить» or �
   await row("la manta").click();
   await button("Уже знаю: la manta").click();
   await expect.element(page.getByText("Слово «manta» отмечено «Знаю»")).toBeVisible();
-  await expect.element(row("la manta")).toMatchTextContent("Знаю");
+  await expect.element(row("la manta").getByRole("img", { name: "Знаю" })).toBeVisible();
   await button("Отменить").click();
   await button("Уже знаю: la manta").click();
   await button("Вернуть в тренировки: la manta").click();
@@ -152,18 +169,10 @@ it("says that a mark was not saved, and saves it by «Повторить»", asy
   await expect.element(button("Вернуть в тренировки: la manta")).toBeVisible();
 });
 
-it("shows the Topics, the words in one column and the card of the first word side by side", async () => {
+it("shows the words in one column on the left sheet and the card of the first word on the right", async () => {
   open();
-  await expect.element(heading("Все слова")).toBeVisible();
+  await expect.element(heading("Словарь")).toBeVisible();
   await expect.element(cardTitle("la almohada")).toBeVisible();
-  const tags = [...document.querySelectorAll('[aria-label="Темы"] button')];
-  expect(tags.map((tag) => tag.textContent)).toEqual([
-    "Все слова9",
-    "Разобрать1",
-    "Дом и быт4",
-    "Еда3",
-    "Чувства и отношения между людьми1",
-  ]);
   expect(inList()).toHaveLength(9);
   expect(current()).toContain("la almohada");
   const rows = [...list().element().querySelectorAll(":scope > li")];
@@ -172,22 +181,27 @@ it("shows the Topics, the words in one column and the card of the first word sid
   await matchScreen("dictionary");
 });
 
-it.each([1024, 1023, 640, 639])(
-  "puts the Topics and the card where a window %i px wide has room for them",
+it("shows the number of words of each Topic in the list of Topics", async () => {
+  open();
+  expect(await topicRows()).toEqual([
+    "Все слова9",
+    "Разобрать1",
+    "Дом и быт4",
+    "Еда3",
+    "Чувства и отношения между людьми1",
+  ]);
+});
+
+it.each([900, 899, 360])(
+  "puts the card beside the words only where a window %i px wide has two sheets",
   async (width) => {
     await page.viewport(width, 800);
     open();
-    await expect.element(heading("Все слова")).toBeVisible();
-    expect(shown('[aria-label="Темы"]')).toBe(width >= 640);
-    expect(shown('[data-slot="select-trigger"]')).toBe(width < 640);
-    expect(shown('[aria-label="Карточка слова"]')).toBe(width >= 1024);
+    await expect.element(heading("Словарь")).toBeVisible();
+    expect(shown('[aria-label="Карточка слова"]')).toBe(width >= 900);
     expect(openRows()).toBe(0);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
-    if (width >= 640)
-      expect(box('[aria-label="Темы"]').right).toBeLessThanOrEqual(
-        box('[aria-label="Слова"]').left,
-      );
-    if (width >= 1024)
+    if (width >= 900)
       expect(box('[aria-label="Слова"]').right).toBeLessThanOrEqual(
         box('[aria-label="Карточка слова"]').left,
       );
@@ -197,110 +211,81 @@ it.each([1024, 1023, 640, 639])(
 it("shows only the words of the chosen Topic, with the first one in the card", async () => {
   open();
   await row("la manta").click();
-  await topicTag("Еда", 3).click();
-  await expect.element(topicTag("Еда", 3)).toHaveAttribute("aria-pressed", "true");
-  await expect.element(heading("Еда")).toBeVisible();
+  await chooseTopic("Еда", 3);
+  await expect.element(chosenTopic("Еда")).toBeVisible();
   await expect.element(cardTitle("el arroz")).toBeVisible();
   expect(inList()).toEqual(["el arrozрис", "la manzanaяблоко", "el ñoquiньокки"]);
 });
 
 it("shows all words when the chosen Topic becomes empty", async () => {
   const answer = open();
-  await topicTag("Еда", 3).click();
-  await expect.element(heading("Еда")).toBeVisible();
+  await chooseTopic("Еда", 3);
+  await expect.element(chosenTopic("Еда")).toBeVisible();
   answer({ ...DICTIONARY, topics: DICTIONARY.topics.filter((t) => t.title !== "Еда") });
-  await expect.element(heading("Все слова")).toBeVisible();
-  await expect.element(topicTag("Все слова", 6)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(chosenTopic("Все слова")).toBeVisible();
+  expect(inList()).toHaveLength(6);
 });
 
-it("keeps the Topics and the card below the top menu while the list scrolls", async () => {
-  open(LONG);
-  await expect.element(wordCard()).toBeVisible();
-  window.scrollTo(0, 1500);
-  await expect.poll(() => box('[aria-label="Темы"]').top).toBeCloseTo(96, 0);
-  expect(box('[aria-label="Карточка слова"]').top).toBeCloseTo(96, 0);
-});
-
-it.each([640, 767])(
-  "keeps the Topics below the top menu of two rows, %i px wide",
+it.each([1280, 900])(
+  "scrolls the words inside the left sheet of a window %i px wide",
   async (width) => {
     await page.viewport(width, 800);
     open(LONG);
-    await expect.element(heading("Все слова")).toBeVisible();
-    window.scrollTo(0, 1500);
-    await expect.poll(() => box('[aria-label="Темы"]').top).toBeCloseTo(128, 0);
-    expect(box("header").bottom).toBeLessThanOrEqual(box('[aria-label="Темы"]').top);
+    await expect.element(wordCard()).toBeVisible();
+    const words = list().element();
+    expect(words.scrollHeight).toBeGreaterThan(words.clientHeight);
+    expect(words.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+    const top = box('[aria-label="Карточка слова"]').top;
+    words.scrollTop = 1000;
+    expect(words.scrollTop).toBe(1000);
+    expect(box('[aria-label="Карточка слова"]').top).toBe(top);
+    expect(window.scrollY).toBe(0);
   },
 );
 
-it("scrolls to the top of a new list only when that top is above the screen", async () => {
-  const scroll = watchScroll();
+it("starts the list of another Topic at its top", async () => {
   open(LONG);
-  await topicTag("Город", 60).click();
-  expect(scroll).not.toHaveBeenCalled();
-  window.scrollTo(0, 1500);
-  await topicTag("Дом и быт", 60).click();
-  await expect.element(heading("Дом и быт")).toBeInTheDocument();
-  expect(box('[aria-label="Слова"]').top).toBeGreaterThanOrEqual(0);
-  expect(scroll.mock.contexts).toEqual([list().element()]);
+  await expect.element(wordCard()).toBeVisible();
+  list().element().scrollTop = 1000;
+  await chooseTopic("Дом и быт", 60);
+  expect(list().element().scrollTop).toBe(0);
 });
 
-it("suggests words with their translations from the first letter", async () => {
+it("shows only the words that match the typed text", async () => {
   open();
   await search().fill("m");
-  await expect.element(page.getByRole("listbox")).toBeVisible();
-  expect(options()).toEqual(["la mantaодеяло; плед", "la manzanaяблоко"]);
+  await expect.poll(inList).toEqual(["la mantaодеяло; плед", "la manzanaяблоко"]);
+  await expect.element(cardTitle("la manta")).toBeVisible();
   await matchScreen("dictionary-search");
 });
 
-it("chooses the word of the search by the keys, among all words, and scrolls to it", async () => {
-  const scroll = watchScroll();
+it("looks among all words, and keeps the chosen word when the search is cleared", async () => {
   open();
-  await topicTag("Дом и быт", 4).click();
+  await chooseTopic("Дом и быт", 4);
   await search().fill("m");
-  await userEvent.keyboard("{ArrowDown}{Enter}");
-  await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+  await expect.element(chosenTopic("Все слова")).toBeVisible();
+  await row("la manzana").click();
   await expect.element(cardTitle("la manzana")).toBeVisible();
+  await search().fill("");
+  await expect.poll(inList).toHaveLength(9);
   expect(current()).toContain("la manzana");
-  expect(scroll.mock.contexts).toContain(row("la manzana").element().closest("li"));
-  await expect.element(search()).toHaveValue("manzana");
-  await expect.element(topicTag("Все слова", 9)).toHaveAttribute("aria-pressed", "true");
-  await expect.element(heading("Все слова")).toBeVisible();
 });
 
-it("chooses a word by a click or a tap, and lets the keyboard of a phone go", async () => {
-  open();
-  await search().fill("прост");
-  await page.getByRole("option", { name: /la sábana/ }).click();
-  await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
-  await expect.element(cardTitle("la sábana")).toBeVisible();
-  expect(current()).toContain("la sábana");
-  expect(document.activeElement).not.toBe(search().element());
-});
-
-it("opens the word of the search under its row on a phone", async () => {
+it("opens a found word under its row on a phone, and lets the keyboard go", async () => {
   await page.viewport(360, 800);
-  const scroll = watchScroll();
   open();
   await search().fill("прост");
-  await page.getByRole("option", { name: /la sábana/ }).click();
+  await row("la sábana").click();
   await expect.element(row("la sábana")).toHaveAttribute("aria-expanded", "true");
   await expect.element(button("Уже знаю: la sábana")).toBeVisible();
-  expect(scroll.mock.contexts).toContain(row("la sábana").element().closest("li"));
-});
-
-it("closes the suggestions by Escape", async () => {
-  open();
-  await search().fill("m");
-  await userEvent.keyboard("{Escape}");
-  await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
-  expect(current()).toContain("la almohada");
+  expect(document.activeElement).not.toBe(search().element());
 });
 
 it("says that there is no such word", async () => {
   open();
   await search().fill("xyz");
-  await expect.element(page.getByText("Такого слова пока нет в словаре")).toBeVisible();
+  await expect.element(page.getByText("Такого слова нет. Проверьте буквы.")).toBeVisible();
+  expect(inList()).toEqual([]);
 });
 
 it("changes the list and the card with the script of Serbian, and finds a word in Latin", async () => {
@@ -316,7 +301,7 @@ it("changes the list and the card with the script of Serbian, and finds a word i
   await expect.element(cardTitle("вода")).toBeVisible();
   expect(inList()).toEqual(["водаслово", "цветслово", "чајслово"]);
   await search().fill("vo");
-  await expect.element(page.getByRole("option", { name: /вода/ })).toBeVisible();
+  await expect.poll(inList).toEqual(["водаслово"]);
 });
 
 it("says that words will come after the first material", async () => {
@@ -344,7 +329,7 @@ it("opens a word under its row by a tap and closes it by the next one, with no s
   await page.viewport(768, 800);
   const scroll = watchScroll();
   open();
-  await expect.element(heading("Все слова")).toBeVisible();
+  await expect.element(heading("Словарь")).toBeVisible();
   expect(openRows()).toBe(0);
   await row("la manta").click();
   await expect.element(row("la manta")).toHaveAttribute("aria-expanded", "true");
@@ -354,8 +339,8 @@ it("opens a word under its row by a tap and closes it by the next one, with no s
   await expect.element(row("la manta")).toHaveAttribute("aria-expanded", "false");
   expect(openRows()).toBe(0);
   await row("la manta").click();
-  await topicTag("Дом и быт", 4).click();
-  await expect.element(heading("Дом и быт")).toBeVisible();
+  await chooseTopic("Дом и быт", 4);
+  await expect.element(chosenTopic("Дом и быт")).toBeVisible();
   expect(openRows()).toBe(0);
   expect(scroll).not.toHaveBeenCalled();
   await row("la manta").click();
@@ -365,11 +350,11 @@ it("opens a word under its row by a tap and closes it by the next one, with no s
   await matchScreen("dictionary-tablet", undefined, 768);
 });
 
-it("shows «Словарь» on a phone 360 px wide, with the Topics in a list «Тема»", async () => {
+it("shows «Словарь» on a phone 360 px wide, on one sheet", async () => {
   await page.viewport(360, 800);
   open();
-  await expect.element(heading("Все слова")).toBeVisible();
-  await expect.element(page.getByRole("combobox", { name: "Тема" })).toBeVisible();
+  await expect.element(heading("Словарь")).toBeVisible();
+  await expect.element(chosenTopic("Все слова")).toBeVisible();
   expect(openRows()).toBe(0);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
   await matchScreen("dictionary-phone", undefined, 360);
@@ -378,9 +363,8 @@ it("shows «Словарь» on a phone 360 px wide, with the Topics in a list �
 it("wraps long words and names of Topics on a phone", async () => {
   await page.viewport(360, 800);
   open(LONG_NAMES);
-  await page.getByRole("combobox", { name: "Тема" }).click();
-  await page.getByRole("option", { name: /Достопримечательности/ }).click();
-  await expect.element(heading(LONG_NAMES.topics[0]!.title)).toBeVisible();
+  await chooseTopic(LONG_NAMES.topics[0]!.title, 1);
+  await expect.element(chosenTopic(LONG_NAMES.topics[0]!.title)).toBeVisible();
   await row("el electroencefalografista").click();
   await expect.element(button("Вернуть в тренировки: el electroencefalografista")).toBeVisible();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
@@ -396,11 +380,12 @@ it("opens the window of all Topics of a word, those of life first, with its own 
     .element(dialog())
     .toHaveAccessibleDescription("Сейчас в теме «Дом и быт». Куда перенести?");
   const sheet = dialog().element();
-  expect([...sheet.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
+  const groups = sheet.querySelectorAll('[data-slot="picker-rows"] > p');
+  expect([...groups].map((title) => title.textContent)).toEqual([
     "По темам жизни",
     "Общие, для любого разговора",
   ]);
-  expect(sheet.querySelectorAll("section button")).toHaveLength(23);
+  expect(sheet.querySelectorAll('[data-slot="picker-rows"] button')).toHaveLength(23);
   expect(sheet.querySelector("button[aria-current]")?.textContent).toBe("Дом и быт");
   await matchScreen("dictionary-topics", dialog());
 });
@@ -442,16 +427,16 @@ it("moves a word at once, says so, keeps it in the card and takes it back on «�
 
   await expect.element(page.getByText("«tinte» теперь в теме «Здоровье и уход»")).toBeVisible();
   await expect.element(topicButton("el tinte", "Здоровье и уход")).toBeVisible();
-  await expect.element(topicTag("Здоровье и уход", 1)).toBeVisible();
+  expect(await topicRows()).toContain("Здоровье и уход1");
   await expect.element(cardTitle("el tinte")).toBeVisible();
   expect(sent).toEqual([{ topic: "health" }]);
 
   await button("Отменить").click();
   await expect.element(topicButton("el tinte", "не выбрана")).toBeVisible();
-  await expect.element(topicTag("Разобрать", 1)).toBeVisible();
   await expect.element(button("Отменить")).not.toBeInTheDocument();
   await expect.element(cardTitle("el tinte")).toBeVisible();
   await expect.poll(() => sent).toEqual([{ topic: "health" }, { topicId: "dt0" }]);
+  expect(await topicRows()).toContain("Разобрать1");
 });
 
 it("shows the moved word in the card and the message at the bottom", async () => {
@@ -469,7 +454,7 @@ it("shows the moved word in the card and the message at the bottom", async () =>
 it("shows the next word when a move takes the card word out, and that word on «Отменить»", async () => {
   open();
   moves();
-  await topicTag("Дом и быт", 4).click();
+  await chooseTopic("Дом и быт", 4);
   await row("la manta").click();
   await topicButton("la manta", "Дом и быт").click();
   await choice("Здоровье и уход").click();
@@ -484,7 +469,7 @@ it("shows the next word when a move takes the card word out, and that word on «
 it("shows the word before when a move takes the last word of the list out", async () => {
   open();
   moves();
-  await topicTag("Дом и быт", 4).click();
+  await chooseTopic("Дом и быт", 4);
   await row("la sábana").click();
   await topicButton("la sábana", "Дом и быт").click();
   await choice("Здоровье и уход").click();
@@ -494,10 +479,10 @@ it("shows the word before when a move takes the last word of the list out", asyn
 it("shows all words when a move empties the Topic, and the word again on «Отменить»", async () => {
   open();
   moves();
-  await topicTag("Разобрать", 1).click();
+  await chooseTopic("Разобрать", 1);
   await topicButton("el tinte", "не выбрана").click();
   await choice("Здоровье и уход").click();
-  await expect.element(heading("Все слова")).toBeVisible();
+  await expect.element(chosenTopic("Все слова")).toBeVisible();
   await expect.element(cardTitle("la almohada")).toBeVisible();
   await button("Отменить").click();
   await expect.element(cardTitle("el tinte")).toBeVisible();
@@ -522,7 +507,7 @@ it("offers to take a move back for 7 seconds", async () => {
 it("keeps the card when a move is not saved, and tries again on «Повторить»", async () => {
   open();
   const sent = moves(404);
-  await topicTag("Дом и быт", 4).click();
+  await chooseTopic("Дом и быт", 4);
   await row("la manta").click();
   await topicButton("la manta", "Дом и быт").click();
   await choice("Здоровье и уход").click();
@@ -547,7 +532,7 @@ it("opens no other word on a narrow screen after a move, and the moved one on «
   const scroll = watchScroll();
   open();
   moves();
-  await topicTag("Дом и быт", 4).click();
+  await chooseTopic("Дом и быт", 4);
   await row("la manta").click();
   await topicButton("la manta", "Дом и быт").click();
   await choice("Здоровье и уход").click();
@@ -743,26 +728,29 @@ const GO: DictionaryWordForms = {
 };
 
 const conjugation = () => button("Спряжение: conducir");
+/** The page «Спряжение», which takes the place of the words. */
+const view = () => page.getByRole("main", { name: /^Спряжение:/ });
+const back = () => button("Вернуться в словарь");
 const legend = () => page.getByText("Красным отмечено то, что не по правилу.");
 const passedButton = () => button("Пройденные");
 const allButton = () => button("Все времена");
 const title = (name: string) => page.getByRole("heading", { name, exact: true });
 
-it("opens the window «Спряжение» of a verb with its forms, the irregular ones marked", async () => {
+it("opens «Спряжение» of a verb with its forms, the irregular ones marked", async () => {
   open(VERBS, "es", CONDUCIR);
   await row("hablar").click();
   await expect.element(cardTitle("hablar")).toBeVisible();
   await expect.element(button("Спряжение: hablar")).not.toBeInTheDocument();
   await row("conducir").click();
   await conjugation().click();
-  await expect.element(dialog()).toHaveAccessibleName("conducir");
-  await expect.element(dialog()).toHaveAccessibleDescription("водить");
-  await expect
-    .element(dialog())
-    .toMatchTextContent("Gerundio: conduciendo · Participio: conducido");
+  await expect.element(view()).toHaveAccessibleName("Спряжение: conducir");
+  await expect.element(heading("conducir")).toBeVisible();
+  await expect.element(view()).toMatchTextContent("водить");
+  await expect.element(view()).toMatchTextContent("Gerundio: conduciendo · Participio: conducido");
   await expect.element(legend()).toBeVisible();
   await expect.element(page.getByText(CREDIT)).toBeInTheDocument();
-  await matchScreen("dictionary-verb", dialog());
+  await expect.element(page.getByRole("link", { name: "Все источники и лицензии" })).toBeVisible();
+  await matchScreen("dictionary-verb", view());
 });
 
 it("opens on «Пройденные» with the tenses of «Учебник» only, and shows every tense by «Все времена»", async () => {
@@ -776,7 +764,7 @@ it("opens on «Пройденные» with the tenses of «Учебник» only
   await expect.element(title("Настоящее и прошедшее")).not.toBeInTheDocument();
   // «Pretérito imperfecto» has no checked example: its card has none.
   await expect.element(page.getByText("Я вожу медленно.")).toBeVisible();
-  const marked = [...dialog().element().querySelectorAll("mark")];
+  const marked = [...view().element().querySelectorAll("mark")];
   expect(marked.map((mark) => mark.textContent)).toEqual(["conduzco"]);
   expect(marked[0]!.parentElement!.textContent).toBe("Yo conduzco despacio.Я вожу медленно.");
   await allButton().click();
@@ -785,7 +773,7 @@ it("opens on «Пройденные» with the tenses of «Учебник» only
   await expect.element(title("Желание и просьба")).toBeInTheDocument();
   await expect.element(title("Pretérito indefinido")).toBeVisible();
   await expect.element(title("Imperativo")).toBeInTheDocument();
-  await matchScreen("dictionary-verb-all", dialog());
+  await matchScreen("dictionary-verb-all", view());
 });
 
 it("opens on «Все времена» with no passed tense, and says so on «Пройденные»", async () => {
@@ -797,7 +785,7 @@ it("opens on «Все времена» with no passed tense, and says so on «П
   await expect.element(passedButton()).toHaveAttribute("aria-pressed", "true");
   await expect.element(page.getByText("В «Учебнике» пока нет времён.")).toBeVisible();
   await expect.element(title("Presente")).not.toBeInTheDocument();
-  await matchScreen("dictionary-verb-none-passed", dialog());
+  await matchScreen("dictionary-verb-none-passed", view());
 });
 
 it("shows the line about red only while a red form is on the screen", async () => {
@@ -806,7 +794,7 @@ it("shows the line about red only while a red form is on the screen", async () =
   const tenses = [group!.tenses[1]!, group!.tenses[2]!];
   open(VERBS, "es", { ...CONDUCIR, groups: [{ ...group!, tenses }] });
   await conjugation().click();
-  await expect.element(dialog()).toMatchTextContent("conducíamos");
+  await expect.element(view()).toMatchTextContent("conducíamos");
   await expect.element(legend()).not.toBeInTheDocument();
   await allButton().click();
   await expect.element(legend()).toBeVisible();
@@ -819,7 +807,7 @@ it("shows the forms of the head of a French verb above its tables, the irregular
   ];
   open(VERBS, "fr", { ...CONDUCIR, gerund: undefined, participle: undefined, head, groups: [] });
   await conjugation().click();
-  await expect.element(dialog()).toMatchTextContent("Participes: parlant · parlé");
+  await expect.element(view()).toMatchTextContent("Participes: parlant · parlé");
   await expect.element(legend()).toBeVisible();
 });
 
@@ -869,29 +857,74 @@ it("shows a French verb with its head and its tables by person", async () => {
     credits: [CREDIT],
   });
   await button("Спряжение: se lever").click();
-  await expect.element(dialog()).toMatchTextContent("Participes: se levant · levé");
+  await expect.element(view()).toMatchTextContent("Participes: se levant · levé");
   await allButton().click();
   await expect.element(title("Subjonctif présent")).toBeInTheDocument();
-  await matchScreen("dictionary-verb-french", dialog());
+  await matchScreen("dictionary-verb-french", view());
 });
+
+it.each([1280, 900])(
+  "stands the tenses in level pairs on two sheets, %i px wide",
+  async (width) => {
+    await page.viewport(width, 800);
+    open(VERBS, "es", CONDUCIR);
+    await conjugation().click();
+    await allButton().click();
+    const at = (name: string) => title(name).element().getBoundingClientRect();
+    // «Presente» has an example and its neighbour none: the next pair still starts level.
+    for (const [left, right] of [
+      ["Presente", "Pretérito indefinido"],
+      ["Pretérito imperfecto", "Pretérito perfecto"],
+    ] as const) {
+      expect(at(right).top).toBeCloseTo(at(left).top, 0);
+      expect(at(right).left).toBeGreaterThanOrEqual(at(left).right);
+    }
+  },
+);
+
+it.each([1280, 360])(
+  "returns to the same word at the same place from «Спряжение», %i px wide",
+  async (width) => {
+    await page.viewport(width, 800);
+    // The last word of a long list.
+    const verb = { id: "v1", word: "zurcir", translation: "штопать", hasForms: true };
+    const topics = [...LONG.topics, { id: "zt", title: "Шитьё", words: [verb] }];
+    open({ ...LONG, topics }, "es", { ...CONDUCIR, verb: "zurcir" });
+    await row("zurcir").click();
+    const opener = button("Спряжение: zurcir");
+    await expect.element(opener).toBeVisible();
+    opener.element().scrollIntoView({ block: "center" });
+    const place = () => [window.scrollY, list().element().scrollTop];
+    const before = place();
+    expect(Math.max(...before)).toBeGreaterThan(0);
+    await opener.click();
+    await expect.element(view()).toHaveAccessibleName("Спряжение: zurcir");
+    await back().click();
+    await expect.element(view()).not.toBeInTheDocument();
+    await expect.element(opener).toHaveFocus();
+    expect(place()).toEqual(before);
+    if (width >= 900) expect(current()).toContain("zurcir");
+    else await expect.element(row("zurcir")).toHaveAttribute("aria-expanded", "true");
+  },
+);
 
 it("shows an English verb with one row of forms and an example on each card, with no table", async () => {
   open(ENGLISH_VERBS, "en", GO);
   await button("Спряжение: go").click();
-  await expect.element(dialog()).toHaveAccessibleName("go");
-  await expect.element(dialog()).toMatchTextContent("после have");
+  await expect.element(view()).toHaveAccessibleName("Спряжение: go");
+  await expect.element(view()).toMatchTextContent("после have");
   await expect.element(legend()).toBeVisible();
   await expect.element(title("Present Continuous")).toBeVisible();
   await expect.element(title("Present Perfect")).not.toBeInTheDocument();
   await allButton().click();
   await expect.element(title("Past Continuous")).toBeInTheDocument();
-  const sheet = dialog().element();
+  const sheet = view().element();
   expect(sheet.querySelector("table")).toBeNull();
   const red = [...sheet.querySelectorAll("li .text-changed")].map((form) => form.textContent);
   expect(red).toEqual(["went", "gone"]);
   const marked = [...sheet.querySelectorAll("mark")].map((mark) => mark.textContent);
   expect(marked).toEqual(["go", "went", "going", "gone", "go", "going"]);
-  await matchScreen("dictionary-verb-english", dialog());
+  await matchScreen("dictionary-verb-english", view());
 });
 
 it("leaves out the card of a tense that has no example yet", async () => {
@@ -909,51 +942,53 @@ it.each([1280, 360])(
     await page.viewport(width, 800);
     open(ENGLISH_VERBS, "en", GO);
     // On a phone the button stands under the open row.
-    if (width < 1024) await row("go").click();
+    if (width < 900) await row("go").click();
     await button("Спряжение: go").click();
     await expect.element(title("Present Simple")).toBeVisible();
-    const forms = dialog().element().querySelector("ul")!;
-    const boxes = [...forms.querySelectorAll('[data-slot="card"]')];
+    const forms = view().element().querySelector("ul")!;
+    const boxes = [...forms.children];
     const lowest = Math.max(...boxes.map((box) => box.getBoundingClientRect().bottom));
-    // The usual gap of the window, «gap-5».
-    expect(forms.nextElementSibling!.getBoundingClientRect().top - lowest).toBeCloseTo(20);
-    const body = forms.closest('[data-slot="dialog-body"]')!;
-    expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth);
+    // The gap between the parts of the sheets, «mt-6».
+    const cards = forms.parentElement!.nextElementSibling!;
+    expect(cards.getBoundingClientRect().top - lowest).toBeCloseTo(24);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
   },
 );
 
-it("takes the whole screen of a phone for the window «Спряжение»", async () => {
+it("shows «Спряжение» on one sheet of a phone", async () => {
   await page.viewport(360, 800);
   open(VERBS, "es", CONDUCIR);
   await row("conducir").click();
   await conjugation().click();
-  await expect.element(dialog()).toBeVisible();
-  const box = dialog().element().getBoundingClientRect();
-  expect([box.left, box.top, box.width, box.height]).toEqual([0, 0, 360, window.innerHeight]);
+  await expect.element(title("Presente")).toBeVisible();
+  const at = (name: string) => title(name).element().getBoundingClientRect();
+  expect(at("Pretérito imperfecto").top).toBeGreaterThan(at("Presente").bottom);
+  expect(back().element().getBoundingClientRect().bottom).toBeLessThanOrEqual(at("conducir").top);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
-  await matchScreen("dictionary-verb-phone", dialog(), 360);
+  await matchScreen("dictionary-verb-phone", view(), 360);
 });
 
-it("closes the window «Спряжение» by the cross, Escape and a tap outside", async () => {
+it("closes «Спряжение» by «Вернуться в словарь» and by Escape", async () => {
   open(VERBS, "es", CONDUCIR);
-  const closers = [
-    () => dialog().getByRole("button", { name: "Закрыть" }).click(),
-    () => userEvent.keyboard("{Escape}"),
-    () =>
-      userEvent.click(document.querySelector('[data-slot="dialog-overlay"]')!, {
-        position: { x: 5, y: 5 },
-      }),
-  ];
-  for (const close of closers) {
+  for (const close of [() => back().click(), () => userEvent.keyboard("{Escape}")]) {
     await conjugation().click();
-    await expect.element(dialog()).toBeVisible();
+    await expect.element(view()).toHaveFocus();
     await close();
-    await expect.element(dialog()).not.toBeInTheDocument();
+    await expect.element(view()).not.toBeInTheDocument();
     await expect.element(conjugation()).toHaveFocus();
   }
 });
 
-it("says why the window could not load, and loads it by «Повторить»", async () => {
+it("closes «Спряжение» by «Словарь» in the top menu", async () => {
+  open(VERBS, "es", CONDUCIR);
+  await conjugation().click();
+  await expect.element(view()).toBeVisible();
+  await page.getByRole("link", { name: "Словарь", exact: true }).click();
+  await expect.element(view()).not.toBeInTheDocument();
+  await expect.element(cardTitle("conducir")).toBeVisible();
+});
+
+it("says why «Спряжение» could not load, and loads it by «Повторить»", async () => {
   open(VERBS);
   const answers = [
     Response.json({ message: "Формы этого слова не найдены" }, { status: 404 }),
@@ -963,7 +998,7 @@ it("says why the window could not load, and loads it by «Повторить»",
   await conjugation().click();
   await expect.element(page.getByText("Формы этого слова не найдены")).toBeVisible();
   await button("Повторить").click();
-  await expect.element(dialog()).toMatchTextContent("conduzco");
+  await expect.element(view()).toMatchTextContent("conduzco");
   await expect.element(button("Повторить")).not.toBeInTheDocument();
 });
 
@@ -1017,22 +1052,22 @@ const RADITI: DictionaryWordForms = {
   credits: [CREDIT],
 };
 
-it("shows the window of a Serbian verb in Latin or Cyrillic, as the Learner chose", async () => {
+it("shows «Спряжение» of a Serbian verb in Latin or Cyrillic, as the Learner chose", async () => {
   open(SERBIAN_VERBS, "sr", RADITI);
   await button("Ћирилица").click();
   await button("Спряжение: радити").click();
-  await expect.element(dialog()).toHaveAccessibleName("радити");
-  await expect.element(dialog()).toMatchTextContent("Пара: радити / урадити");
-  await expect.element(dialog()).toMatchTextContent("радио/радила сам");
+  await expect.element(view()).toHaveAccessibleName("Спряжение: радити");
+  await expect.element(view()).toMatchTextContent("Пара: радити / урадити");
+  await expect.element(view()).toMatchTextContent("радио/радила сам");
   await expect.element(title("Перфекат")).toBeVisible();
-  expect(dialog().element().querySelector("mark")?.textContent).toBe("радила");
-  await matchScreen("dictionary-verb-serbian-cyrillic", dialog());
-  await dialog().getByRole("button", { name: "Закрыть" }).click();
+  expect(view().element().querySelector("mark")?.textContent).toBe("радила");
+  await matchScreen("dictionary-verb-serbian-cyrillic", view());
+  await back().click();
   await button("Latinica").click();
   await button("Спряжение: raditi").click();
-  await expect.element(dialog()).toMatchTextContent("Пара: raditi / uraditi");
-  await expect.element(dialog()).toMatchTextContent("radio/radila sam");
-  await matchScreen("dictionary-verb-serbian", dialog());
+  await expect.element(view()).toMatchTextContent("Пара: raditi / uraditi");
+  await expect.element(view()).toMatchTextContent("radio/radila sam");
+  await matchScreen("dictionary-verb-serbian", view());
 });
 
 it("shows no pair in the head of a verb with none", async () => {
@@ -1041,5 +1076,5 @@ it("shows no pair in the head of a verb with none", async () => {
   await button("Latinica").click();
   await button("Спряжение: raditi").click();
   await expect.element(title("Perfekat")).toBeVisible();
-  await expect.element(dialog()).not.toMatchTextContent("Пара:");
+  await expect.element(view()).not.toMatchTextContent("Пара:");
 });
