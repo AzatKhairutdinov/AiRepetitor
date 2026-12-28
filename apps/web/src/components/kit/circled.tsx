@@ -9,37 +9,52 @@ const OVAL_CLASSES = {
   wrong: "text-destructive opacity-100",
 };
 
+// The box of the oval: round a text it reaches far to the sides, round a picture a little on each
+// side, into the gap between two pictures. It takes no room.
+const BOX_CLASSES = {
+  text: "top-px -left-3.5 h-[calc(100%-2px)] w-[calc(100%+28px)]",
+  picture: "-top-1 -left-1 h-[calc(100%+8px)] w-[calc(100%+8px)]",
+};
+
 function CircledButton({
   mark = "none",
+  picture = false,
   className,
   children,
   ...props
 }: Omit<React.ComponentProps<typeof Button>, "variant" | "size" | "asChild"> & {
   /** The verdict on the answer. With none, `aria-pressed` shows the choice. */
   mark?: keyof typeof OVAL_CLASSES;
+  /** The answer is a picture, drawn by the child: no text, and no line through a wrong one. */
+  picture?: boolean;
 }) {
   return (
     <Button
       variant="circled"
-      size="circled"
+      size={picture ? "picture" : "circled"}
       data-mark={mark}
       className={cn("group/circled", className)}
       {...props}
     >
-      <span
-        className={cn(
-          "min-w-0 wrap-break-word",
-          mark === "wrong" && "text-destructive line-through decoration-2",
-        )}
-      >
-        {children}
-      </span>
+      {picture ? (
+        children
+      ) : (
+        <span
+          className={cn(
+            "min-w-0 wrap-break-word",
+            mark === "wrong" && "text-destructive line-through decoration-2",
+          )}
+        >
+          {children}
+        </span>
+      )}
       <svg
         aria-hidden="true"
         viewBox="0 0 100 40"
         preserveAspectRatio="none"
         className={cn(
-          "pointer-events-none absolute top-px -left-3.5 h-[calc(100%-2px)] w-[calc(100%+28px)] animate-draw overflow-visible text-primary transition-opacity",
+          "pointer-events-none absolute animate-draw overflow-visible text-primary transition-opacity",
+          BOX_CLASSES[picture ? "picture" : "text"],
           OVAL_CLASSES[mark],
         )}
       >
