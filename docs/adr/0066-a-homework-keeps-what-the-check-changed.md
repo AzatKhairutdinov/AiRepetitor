@@ -8,7 +8,7 @@ The check showed the right answer, but not why it changed the answer of the Lear
 
 **Nothing to fix.** The screen says «Все правила на месте.». A text that the app could not mark says why in its place: it is in another language, far too long, or no money is left.
 
-**Older homeworks.** A letter that was checked before keeps its red places and its tips. A gap that was checked before shows no old answer. New contract fields are optional, so stored rows do not change.
+**Older homework.** A letter that was checked before keeps its red places and its tips. A gap that was checked before shows no old answer. New contract fields are optional, so stored rows do not change.
 
 **Considered options:**
 
