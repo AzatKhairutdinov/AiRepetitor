@@ -61,12 +61,13 @@ export function textbookHolds(rows: TextbookRows, texts: FixTexts): boolean {
 /**
  * Block id → the newest check whose fix of this rule of «Конспект» can still be taken back: that of
  * a fix that changed the block, or that was made from it. `checks` are those fixes, the oldest
- * first; `blocks` are those that the lesson of `materialId` stores.
+ * first; `blocks` are those that the lesson of `materialId` stores, written at `writtenAt`.
  */
 export function openBlockFixes(
-  checks: readonly { id: string; ruleRef: string; afterJson: string | null }[],
+  checks: readonly { id: string; ruleRef: string; afterJson: string | null; createdAt: Date }[],
   materialId: string,
   blocks: StoredDigest["blocks"],
+  writtenAt: Date,
   rows: TextbookRows,
 ): Record<string, string> {
   const open: Record<string, string> = {};
@@ -80,7 +81,8 @@ export function openBlockFixes(
     // The ref of a rule of «Учебник» is an Entry id, with no lesson in it.
     const [lesson, pressed] = check.ruleRef.split("/");
     for (const block of own) open[block.id] = check.id;
-    if (lesson === materialId && pressed) open[pressed] = check.id;
+    // After a redo, the id of the pressed block may name another rule.
+    if (lesson === materialId && pressed && check.createdAt >= writtenAt) open[pressed] = check.id;
   }
   return open;
 }

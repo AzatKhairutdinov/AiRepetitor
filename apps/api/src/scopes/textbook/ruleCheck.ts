@@ -637,7 +637,12 @@ export async function openDigestFixes(
 ): Promise<Record<string, string>> {
   const d = drizzle(env.DB);
   const fixes = await d
-    .select({ id: ruleCheck.id, ruleRef: ruleCheck.ruleRef, afterJson: ruleCheck.afterJson })
+    .select({
+      id: ruleCheck.id,
+      ruleRef: ruleCheck.ruleRef,
+      afterJson: ruleCheck.afterJson,
+      createdAt: ruleCheck.createdAt,
+    })
     .from(ruleCheck)
     .innerJoin(material, eq(material.profileId, ruleCheck.profileId))
     .where(
@@ -659,8 +664,8 @@ export async function openDigestFixes(
       .from(textbookAngle)
       .where(inArray(textbookAngle.entryId, listed(angleIds))),
   ]);
-  const stored = digests[0]?.digest;
-  if (!stored) return {};
-  const { blocks } = JSON.parse(stored) as StoredDigest;
-  return openBlockFixes(fixes, materialId, blocks, { entries, angles });
+  const lesson = digests[0];
+  if (!lesson) return {};
+  const { blocks } = JSON.parse(lesson.digest) as StoredDigest;
+  return openBlockFixes(fixes, materialId, blocks, lesson.createdAt, { entries, angles });
 }

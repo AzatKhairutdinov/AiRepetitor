@@ -296,6 +296,13 @@ describe("the check of one rule", () => {
 
     const { checkId } = (await pressLesson(ids)) as { checkId: string };
     expect(await lessonFixes(ids)).toEqual({ b1: checkId });
+
+    // A redo writes the lesson anew.
+    await db()
+      .update(materialDigest)
+      .set({ createdAt: new Date(Date.now() + 1000) })
+      .where(eq(materialDigest.materialId, ids.materialId));
+    expect(await lessonFixes(ids)).toBeUndefined();
   });
 
   it("names no fix in the lesson after the rule changed again", async () => {
