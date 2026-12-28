@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { cdp, page } from "vitest/browser";
 import { show } from "./harness.tsx";
-import { Spread, SpreadRow, SpreadTitle } from "@/components/kit/spread.tsx";
+import { Spread, SpreadBar, SpreadRow, SpreadTitle } from "@/components/kit/spread.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { useTopicScroll } from "@/shared/topicScroll.ts";
@@ -181,6 +181,57 @@ it("leaves the band of a topic name that a jump passes for a later scroll", asyn
     await expect.poll(() => stroke(middle!)).toBe("drawn");
   } finally {
     watcher.disconnect();
+    await motion("reduce");
+  }
+});
+
+/** A name of a topic a window below the strip that stays on top. */
+const nameUnderBar = (
+  <Spread>
+    <SpreadBar>
+      <div className="h-16" />
+    </SpreadBar>
+    <div className="h-screen" />
+    <SpreadTitle>
+      <h2 className="m-0">Дальняя тема</h2>
+    </SpreadTitle>
+    <div className="h-screen" />
+  </Spread>
+);
+
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+it("keeps the band of a topic name waiting while the strip on top covers it", async () => {
+  await page.viewport(1280, 800);
+  await motion("no-preference");
+  let inWindow = false;
+  const watcher = new IntersectionObserver(
+    (entries) => {
+      inWindow ||= entries.some((e) => e.intersectionRatio >= 0.9);
+    },
+    { threshold: 0.9 },
+  );
+  try {
+    show(nameUnderBar, { seed: () => undefined });
+    const name = titles()[0]!;
+    await expect.poll(() => stroke(name)).toBe("waiting");
+    const top = name.getBoundingClientRect().top + window.scrollY;
+    // The name is in the window, all of it behind the strip, 64 px from the top.
+    window.scrollTo(0, top - 64);
+    const bar = document.querySelector('[data-slot="spread-bar"]')!.getBoundingClientRect();
+    expect(bar.top).toBeCloseTo(64, 0);
+    expect(name.getBoundingClientRect().bottom).toBeLessThan(bar.bottom);
+    watcher.observe(name);
+    await expect.poll(() => inWindow).toBe(true);
+    await frame();
+    await frame();
+    expect(stroke(name)).toBe("waiting");
+    // A scroll up brings it out from under the strip.
+    window.scrollTo(0, top - 300);
+    await expect.poll(() => stroke(name)).toBe("drawn");
+  } finally {
+    watcher.disconnect();
+    window.scrollTo(0, 0);
     await motion("reduce");
   }
 });

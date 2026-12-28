@@ -121,6 +121,15 @@ function SpreadFull({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/**
+ * How much of the top of the window the top menu and the `SpreadBar` stuck under it hide, in px.
+ * A page with names of topics has such a bar.
+ */
+function coveredHeight(): number {
+  const bar = document.querySelector<HTMLElement>('[data-slot="spread-bar"]');
+  return bar ? parseFloat(getComputedStyle(bar).top) + bar.offsetHeight : 0;
+}
+
 /** The name of a topic on a yellow marker band: across both sheets, or one where the window is narrow. */
 function SpreadTitle({
   fold = true,
@@ -133,7 +142,8 @@ function SpreadTitle({
   // The band draws itself once, when the name comes into view (`stroke-title` in tokens.css). It is
   // whole until it is marked here, so a browser with no observer shows it. At the first look any part
   // in the window counts, so no name on screen waits. Later nearly the whole band must be there, so
-  // the drawing is seen. A name that a jump only passes waits too (`useTopicScroll` marks the page).
+  // the drawing is seen. The top menu and the bar hide a name, so the window starts under them. A
+  // name that a jump only passes waits too (`jumpTo` marks the page).
   const ref = useRef<HTMLDivElement>(null);
   const [stroke, setStroke] = useState<"waiting" | "drawn">();
   const drawn = stroke === "drawn";
@@ -143,25 +153,32 @@ function SpreadTitle({
     const title = ref.current!;
     setStroke("waiting");
     let first = true;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const passing = "jump" in document.documentElement.dataset;
-        const seen = entries.some((e) => (first ? e.isIntersecting : e.intersectionRatio >= 0.9));
-        if (seen && !passing) setStroke("drawn");
-        first = false;
-      },
-      { threshold: [0, 0.9] },
-    );
-    // The observer says nothing when a jump ends, so a new observation asks where the name is.
+    let observer: IntersectionObserver | undefined;
+    const read = (entries: IntersectionObserverEntry[]) => {
+      const passing = "jump" in document.documentElement.dataset;
+      const seen = entries.some((e) => (first ? e.isIntersecting : e.intersectionRatio >= 0.9));
+      if (seen && !passing) setStroke("drawn");
+      first = false;
+    };
+    // The observer says nothing when a jump ends, and it keeps the height of the cover that it
+    // started with. So a new one looks after a jump and after a change of the window.
     const look = () => {
-      observer.unobserve(title);
+      observer?.disconnect();
+      // With the page named as the root, the margin counts in a frame too, as in the tests.
+      observer = new IntersectionObserver(read, {
+        root: document,
+        rootMargin: `-${coveredHeight()}px 0px 0px`,
+        threshold: [0, 0.9],
+      });
       observer.observe(title);
     };
-    observer.observe(title);
+    look();
     window.addEventListener("jumpend", look);
+    window.addEventListener("resize", look);
     return () => {
       window.removeEventListener("jumpend", look);
-      observer.disconnect();
+      window.removeEventListener("resize", look);
+      observer?.disconnect();
     };
   }, [drawn]);
 

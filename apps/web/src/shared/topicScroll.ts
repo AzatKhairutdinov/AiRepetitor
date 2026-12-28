@@ -44,6 +44,13 @@ function markJump() {
   move();
 }
 
+/** A scroll to a part of the page: smooth, unless the device asks for less motion. */
+export function jumpTo(id: string) {
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!still) markJump();
+  document.getElementById(id)?.scrollIntoView({ behavior: still ? "auto" : "smooth" });
+}
+
 export function useTopicScroll(ids: readonly string[]) {
   const [onScreen, setOnScreen] = useState<string>();
   // A chosen topic stays named until the person moves the page: the scroll to it passes others,
@@ -80,9 +87,7 @@ export function useTopicScroll(ids: readonly string[]) {
   const scrollTo = useCallback((id: string) => {
     chosen.current = true;
     setOnScreen(id);
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!still) markJump();
-    document.getElementById(id)?.scrollIntoView({ behavior: still ? "auto" : "smooth" });
+    jumpTo(id);
   }, []);
 
   // Until the first look at the page, and after a topic went away, the first one.
