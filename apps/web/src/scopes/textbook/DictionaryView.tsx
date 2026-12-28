@@ -187,7 +187,9 @@ export function DictionaryView({
   ];
 
   return (
-    <>
+    // One box as wide as the page, so the width of the sheets does not follow the words. It holds the
+    // `Toast` too: with no message, that must take no row of its own under the sheets.
+    <div className="w-full min-w-0">
       {conjugated && (
         <ConjugationView
           profileId={profileId}
@@ -319,7 +321,7 @@ export function DictionaryView({
             },
           }))}
       />
-    </>
+    </div>
   );
 }
 

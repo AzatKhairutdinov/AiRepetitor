@@ -8,6 +8,7 @@ import { Loading } from "@/components/kit/loading.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { materialTitle } from "@/shared/labels.ts";
+import { lessonNames } from "@/shared/lessonName.ts";
 import { lessonNumber } from "@/shared/lessonNumber.ts";
 import type {
   HomeworkLesson,
@@ -27,9 +28,7 @@ const ACTIONS: Record<HomeworkLesson["state"], string> = {
 
 /** «Урок 3. В кафе», with the number that «Конспект» gives the lesson. */
 export function lessonName(materials: readonly MaterialSummary[], lesson: HomeworkLesson) {
-  const number = lessonNumber(materials, lesson.materialId);
-  const title = materialTitle(lesson);
-  return number ? `Урок ${number}. ${title}` : title;
+  return lessonNames(lessonNumber(materials, lesson.materialId), materialTitle(lesson)).list;
 }
 
 export function HomeworkCard({

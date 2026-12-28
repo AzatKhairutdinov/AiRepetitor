@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { MaterialSummary, Profile } from "../../../../libs/contract/src/client/api.schemas.ts";
 import { ShellRoute } from "../app/ShellRoute.tsx";
+import { profileRowClass } from "../shared/profileRow.ts";
 import { PROFILE } from "./fixtures.ts";
 
 /** What the screen shows in the screenshot: the data of a language, when the screen sits in it. */
@@ -77,14 +78,18 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-/** Stands in for ProfileLayout: gives its screen the context it would give. */
+/** Stands in for ProfileLayout: gives its screen the row and the context it would give. */
 function ProfileOutlet({
   profile,
   materials,
   reload = () => undefined,
 }: NonNullable<Screen["inProfile"]>) {
   const context = { profile, materials, openUpload: () => undefined, reload };
-  return <Outlet context={context} />;
+  return (
+    <div className={profileRowClass}>
+      <Outlet context={context} />
+    </div>
+  );
 }
 
 /** Draws the screen in a router and a query cache that holds only the seeded data. */
@@ -150,6 +155,21 @@ export function show(
 const DESKTOP_WIDTH = 1280;
 
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+/**
+ * Fails when the screen shows no sheet, or a sheet it shows is not as wide as the page. For a screen
+ * of a language on a computer.
+ */
+export function expectFullSheets() {
+  const width = (part: Element) => part.getBoundingClientRect().width;
+  const sheets = [...document.querySelectorAll('[data-slot="spread"]')].filter((sheet) =>
+    sheet.checkVisibility(),
+  );
+  expect(sheets.length, "the screen shows no sheet").toBeGreaterThan(0);
+  const pageWidth = width(document.querySelector('[data-slot="page"]')!);
+  for (const sheet of sheets)
+    expect(width(sheet), "a sheet is not as wide as the page").toBeCloseTo(pageWidth);
+}
 
 /**
  * Compares the screen with its saved image. The image is named after the screen and the colour

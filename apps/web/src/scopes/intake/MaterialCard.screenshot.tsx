@@ -19,7 +19,7 @@ import {
   MESSAGES,
   PROFILE,
 } from "../../screenshot/fixtures.ts";
-import { matchScreen, show } from "../../screenshot/harness.tsx";
+import { expectFullSheets, matchScreen, show } from "../../screenshot/harness.tsx";
 import { MaterialCard } from "./MaterialCard.tsx";
 
 const FAILED: Material = {
@@ -46,6 +46,7 @@ const card = (material = MATERIAL, lessons: MaterialSummary[] = MATERIAL_LIST.it
 
 it("shows the lesson with its topic list and «О материале» under it", async () => {
   card();
+  expectFullSheets();
   await matchScreen("material-card");
 });
 
@@ -126,6 +127,8 @@ it("shows the status, the reason and «Повторить» at the top after a f
   const box = notice.getBoundingClientRect();
   const cardBox = notice.parentElement!.getBoundingClientRect();
   expect(cardBox.right - box.right).toBeCloseTo(box.left - cardBox.left);
+  // A lesson with no Digest yet stands on sheets too.
+  expectFullSheets();
   await matchScreen("material-card-failed");
 });
 

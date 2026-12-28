@@ -10,7 +10,7 @@ import type {
   VerbPersonForm,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { DICTIONARY, PROFILE } from "../../screenshot/fixtures.ts";
-import { matchScreen, parkPointer, show } from "../../screenshot/harness.tsx";
+import { expectFullSheets, matchScreen, parkPointer, show } from "../../screenshot/harness.tsx";
 import { DictionaryScreen } from "./DictionaryScreen.tsx";
 
 /**
@@ -60,6 +60,12 @@ const chosenTopic = (title: string) =>
   page.getByRole("button", { name: new RegExp(`^Тема:\\s*${title}$`) });
 const shown = (selector: string) => !!document.querySelector(selector)?.checkVisibility();
 const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+/** The left, top, width and height of the sheets on the screen and of their fold. */
+const sheets = () =>
+  ["spread", "spread-fold"].map((slot) => {
+    const { left, top, width, height } = box(`main:not([hidden]) [data-slot="${slot}"]`);
+    return { left, top, width, height };
+  });
 const topicButton = (word: string, topic: string) =>
   button(`Тема слова ${word}: ${topic}. Изменить`);
 const dialog = () => page.getByRole("dialog");
@@ -178,6 +184,7 @@ it("shows the words in one column on the left sheet and the card of the first wo
   const rows = [...list().element().querySelectorAll(":scope > li")];
   expect(new Set(rows.map((li) => li.getBoundingClientRect().left)).size).toBe(1);
   expect(list().element().querySelector("h2, h3")).toBeNull();
+  expectFullSheets();
   await matchScreen("dictionary");
 });
 
@@ -309,8 +316,90 @@ it("says that words will come after the first material", async () => {
   await expect
     .element(page.getByText("Здесь появятся слова после первого материала."))
     .toBeVisible();
+  expectFullSheets();
   await matchScreen("dictionary-empty");
 });
+
+it("keeps the sheets as wide as the page with two short words, whichever is chosen", async () => {
+  const words = [
+    { id: "s1", word: "mar", translation: "море" },
+    { id: "s2", word: "sol", translation: "солнце" },
+  ];
+  open({ ...DICTIONARY, topics: [{ id: "st", title: "Город", words }] });
+  await expect.element(cardTitle("mar")).toBeVisible();
+  expectFullSheets();
+  await row("sol").click();
+  await expect.element(cardTitle("sol")).toBeVisible();
+  expectFullSheets();
+  // With no message at the bottom, the page ends where the sheets end.
+  const pageRow = document.querySelector('[data-slot="page"] > div')!;
+  expect(pageRow.getBoundingClientRect().bottom).toBeCloseTo(box('[data-slot="spread"]').bottom);
+});
+
+const LONG_WORD = "electroencefalografista".repeat(6);
+
+/** A Dictionary with a very long word, and with a card and a list longer than a sheet. */
+const UNEVEN: Dictionary = {
+  choices: [],
+  topics: [
+    {
+      id: "ut1",
+      title: "Город",
+      words: [
+        { id: "u1", word: "mar", translation: "море" },
+        { id: "u2", word: LONG_WORD, translation: "электроэнцефалографист".repeat(6) },
+        {
+          id: "u3",
+          word: "sol",
+          translation: "солнце",
+          example: "Quiero una almohada más blanda. ".repeat(60),
+        },
+        ...LONG.topics[0]!.words,
+      ],
+    },
+    {
+      id: "ut2",
+      title: "Достопримечательности и путешествия по незнакомым местам",
+      words: [{ id: "u4", word: "paño", translation: "тряпка" }],
+    },
+  ],
+};
+
+it.each([1280, 900])(
+  "keeps the sheets in one place and of one size, whatever is on them, %i px wide",
+  async (width) => {
+    await page.viewport(width, 800);
+    const answer = open(UNEVEN);
+    await expect.element(wordCard()).toBeVisible();
+    const before = sheets();
+    for (const word of ["mar", LONG_WORD, "sol"]) {
+      await row(word).click();
+      await expect.element(cardTitle(word)).toBeVisible();
+      expect(sheets()).toEqual(before);
+    }
+    // The long card and the long list scroll inside their own sheets.
+    for (const part of [wordCard().element().parentElement!, list().element()]) {
+      expect(part.scrollHeight).toBeGreaterThan(part.clientHeight);
+      expect(part.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        box('[data-slot="spread"]').bottom,
+      );
+    }
+    await chooseTopic(UNEVEN.topics[1]!.title, 1);
+    await expect.element(cardTitle("paño")).toBeVisible();
+    expect(sheets()).toEqual(before);
+    await search().fill("море");
+    await expect.poll(inList).toEqual(["marморе"]);
+    expect(sheets()).toEqual(before);
+    await search().fill("xyz");
+    await expect.element(page.getByText("Такого слова нет. Проверьте буквы.")).toBeVisible();
+    expect(sheets()).toEqual(before);
+    answer({ ...UNEVEN, topics: [] });
+    await expect
+      .element(page.getByText("Здесь появятся слова после первого материала."))
+      .toBeVisible();
+    expect(sheets()).toEqual(before);
+  },
+);
 
 it("moves the focus to the card by Enter on a row, and back by Escape", async () => {
   open();
@@ -750,6 +839,7 @@ it("opens «Спряжение» of a verb with its forms, the irregular ones ma
   await expect.element(legend()).toBeVisible();
   await expect.element(page.getByText(CREDIT)).toBeInTheDocument();
   await expect.element(page.getByRole("link", { name: "Все источники и лицензии" })).toBeVisible();
+  expectFullSheets();
   await matchScreen("dictionary-verb", view());
 });
 
@@ -879,6 +969,28 @@ it.each([1280, 900])(
       expect(at(right).top).toBeCloseTo(at(left).top, 0);
       expect(at(right).left).toBeGreaterThanOrEqual(at(left).right);
     }
+  },
+);
+
+it.each([1280, 900])(
+  "keeps the place and the width of the sheets in «Спряжение», %i px wide",
+  async (width) => {
+    await page.viewport(width, 800);
+    open(VERBS, "es", CONDUCIR);
+    await expect.element(conjugation()).toBeVisible();
+    const before = sheets();
+    // «Спряжение» may be longer than the words.
+    const sides = (parts: ReturnType<typeof sheets>) =>
+      parts.map((part) => [part.left, part.top, part.width]);
+    await conjugation().click();
+    await expect.element(title("Presente")).toBeVisible();
+    expect(sides(sheets())).toEqual(sides(before));
+    await allButton().click();
+    await expect.element(title("Pretérito indefinido")).toBeVisible();
+    expect(sides(sheets())).toEqual(sides(before));
+    await back().click();
+    await expect.element(view()).not.toBeInTheDocument();
+    expect(sheets()).toEqual(before);
   },
 );
 
