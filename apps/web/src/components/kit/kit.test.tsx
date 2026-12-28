@@ -805,11 +805,20 @@ describe("Spread", () => {
   });
 
   it("puts two halves side by side where the window is wide, and leaves one off paper", () => {
-    const out = html(<SpreadRow ruled left="правило" right="пример" printsRight={false} />);
+    const out = html(<SpreadRow left="правило" right="пример" printsRight={false} />);
     expect(out.match(/spread:basis-1\/2/g)).toHaveLength(2);
-    expect(out.match(/border-t /g)).toHaveLength(2);
     expect(out.indexOf("правило")).toBeLessThan(out.indexOf("пример"));
     expect(out).toContain("print:hidden");
+    expect(out).not.toContain("border-t ");
+  });
+
+  // Where the two lines stand is tested in a browser, in spread.screenshot.tsx.
+  it("draws a line over each half of a ruled row, apart from the halves", () => {
+    const out = html(<SpreadRow ruled left="правило" right="пример" />);
+    const lines = out.slice(out.indexOf('data-slot="spread-lines"'), out.indexOf("правило"));
+    expect(lines).toContain('aria-hidden="true"');
+    expect(lines.match(/border-t /g)).toHaveLength(2);
+    expect(out.match(/border-t /g)).toHaveLength(2);
   });
 
   it("keeps its bar under the top menu, off paper", () => {

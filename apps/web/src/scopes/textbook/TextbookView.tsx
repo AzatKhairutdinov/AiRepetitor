@@ -1,16 +1,17 @@
-import { Fragment, useEffect, useMemo } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router";
 import type {
   Dictionary,
+  DigestExample,
   DigestWord,
+  RuleFork,
   RuleView,
   Textbook,
   TextbookEntry,
-  TextbookSection,
-  TextbookTopic,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { glassClass } from "@/components/kit/glass.tsx";
+import { Picker } from "@/components/kit/picker.tsx";
 import { RuleCheck } from "@/components/kit/rule-check.tsx";
+import { Spread, SpreadBar, SpreadFull, SpreadRow } from "@/components/kit/spread.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import {
   Collapsible,
@@ -33,6 +34,7 @@ import {
   blockDomId,
 } from "@/shared/study/parts.tsx";
 import { Target, TargetLanguageProvider } from "@/shared/study/target.tsx";
+import { useTopicScroll } from "@/shared/topicScroll.ts";
 
 /** Words with hints: those of «Словарь». A word that is not there gets no hint. */
 function hintWords(dictionary?: Dictionary): DigestWord[] {
@@ -44,19 +46,16 @@ function hintWords(dictionary?: Dictionary): DigestWord[] {
 /** A link in the text: the blue of the design, not the browser's. */
 const linkClass = "text-primary";
 
-/** An ivory sheet. Paper gets the text only. */
-const sheetClass =
-  "box-border rounded-panel border border-ivory-line bg-ivory px-4 py-5 shadow-glass md:px-12 md:py-10 print:my-4 print:border-0 print:bg-transparent print:p-0 print:shadow-none";
-
-/** A column of sheets with a small gap between them. Paper keeps its own margins. */
-const stackClass = "flex flex-col gap-4 print:block";
-
-/** A heading for a screen reader and paper only: on screen each sheet names its place. */
+/** A heading for a screen reader and paper only: on screen the topic list names the Section. */
 const unseenClass = "sr-only print:not-sr-only";
 
+/** Where a Topic starts in the notebook. */
+const topicDomId = (topicId: string) => `topic-${topicId}`;
+
 /**
- * The Textbook of a Profile on ivory sheets, beside the list of its Topics: every Section and Topic,
- * or the one Topic of `topicId`. «см. также» leads to the Entry it names. Each Entry has
+ * The Textbook of a Profile as one long notebook: every Section and Topic, under a list of the Topics
+ * that stays on top and names the one on screen (ADR 0065). With `topicId` the notebook opens at that
+ * Topic, and paper gets that Topic only. «см. также» leads to the Entry it names. Each Entry has
  * «Здесь ошибка».
  */
 export function TextbookView({
@@ -77,279 +76,284 @@ export function TextbookView({
   const [script, setScript] = useSerbianScript();
   const words = useMemo(() => hintWords(dictionary), [dictionary]);
   const { hash, key } = useLocation();
+  const topics = textbook.sections.flatMap((s) =>
+    s.topics.map((t) => ({ ...t, sectionTitle: s.title })),
+  );
+  const { onScreen, scrollTo } = useTopicScroll(topics.map((t) => topicDomId(t.id)));
+  /** The Topic of the address. */
+  const linked = topics.find((t) => t.id === topicId);
+  const linkedDomId = linked && topicDomId(linked.id);
 
-  // A link to a rule shows that rule. The shell puts another page at its start.
+  // A link to a rule shows that rule, a link to a Topic its start. The shell puts another page at
+  // its start.
   useEffect(() => {
-    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "smooth" });
-  }, [hash, key]);
+    if (hash) {
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      document
+        .getElementById(hash.slice(1))
+        ?.scrollIntoView({ behavior: still ? "auto" : "smooth" });
+    } else if (linkedDomId) scrollTo(linkedDomId);
+  }, [hash, key, linkedDomId, scrollTo]);
 
   const whole = `/profiles/${profileId}/textbook`;
-  const hasTopics = textbook.sections.length > 0;
-  const section = textbook.sections.find((s) => s.topics.some((t) => t.id === topicId));
-  const topic = section?.topics.find((t) => t.id === topicId);
-  /** The address of an Entry: on this page, or on the page of its Topic. */
+  /** The address of an Entry: in the whole notebook, or at the Topic of the Entry. */
   const entryPath = (id: string) => {
-    const own = textbook.sections
-      .flatMap((s) => s.topics)
-      .find((t) => t.entries.some((e) => e.id === id));
+    const own = topics.find((t) => t.entries.some((e) => e.id === id));
     const page = topicId === undefined || !own ? whole : `${whole}/${own.id}`;
     return `${page}#${blockDomId(id)}`;
   };
-  /** The Serbian script switch, on the first sheet of the page. */
-  const toggle = serbian && (
-    <div className="print:hidden">
-      <ScriptToggle script={script} onChange={setScript} />
-    </div>
-  );
-  /** The top of the sheet of a Topic page: the way back, where the list is hidden, and the switch. */
-  const topicPageTop = (
-    <>
-      <Text className={cn("mb-2 print:hidden", hasTopics && "lg:hidden")}>
-        <Link to={whole} className={linkClass}>
-          ← Весь учебник
-        </Link>
-      </Text>
-      {toggle}
-    </>
-  );
+
+  const items = topics.map((t) => ({
+    id: topicDomId(t.id),
+    label: t.title,
+    group: t.sectionTitle,
+    current: topicDomId(t.id) === onScreen,
+  }));
 
   return (
     <TargetLanguageProvider words={words} cyrillic={serbian && script === "cyrillic"}>
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6 print:block">
-        {hasTopics && <Topics sections={textbook.sections} whole={whole} currentId={topicId} />}
-        <StudyArticle
-          aria-label="Учебник"
-          className={cn(stackClass, "min-w-0 max-w-none wrap-break-word lg:flex-1")}
-        >
-          {topicId !== undefined ? (
-            section && topic ? (
-              <TopicSheet
-                topic={topic}
-                sectionTitle={section.title}
-                level={1}
-                entryPath={entryPath}
-                checks={checks}
-              >
-                {topicPageTop}
-              </TopicSheet>
+      <Spread>
+        <StudyArticle aria-label="Учебник" className="max-w-none leading-6 wrap-break-word">
+          {/* Tables follow the width of the sheets. */}
+          <div className="@container/sheet">
+            <SpreadRow
+              className={cn(linked && "print:hidden")}
+              left={
+                <Text as="h1" variant="hero" className="print:text-base">
+                  Учебник
+                </Text>
+              }
+              right={
+                serbian && (
+                  <div className="flex justify-end print:hidden">
+                    <ScriptToggle script={script} onChange={setScript} />
+                  </div>
+                )
+              }
+              printsRight={false}
+            />
+            {topics.length === 0 ? (
+              <SpreadFull>
+                <Paragraph>Здесь появится всё, что вы прошли, после первого материала.</Paragraph>
+              </SpreadFull>
             ) : (
-              <Sheet>
-                {topicPageTop}
-                <Paragraph>Такой темы в учебнике нет. Откройте «Весь учебник».</Paragraph>
-              </Sheet>
-            )
-          ) : (
-            <>
-              <Text as="h1" variant="title" className={cn(unseenClass, "print:my-2")}>
-                Учебник
-              </Text>
-              {!hasTopics && (
-                <Sheet>
-                  {toggle}
-                  <Paragraph>Здесь появится всё, что вы прошли, после первого материала.</Paragraph>
-                </Sheet>
-              )}
-              {textbook.sections.map((s, i) => (
-                <section key={s.key} className={stackClass}>
-                  <StudyHeading as="h2" className={unseenClass}>
-                    {s.title}
-                  </StudyHeading>
-                  {s.topics.map((t, j) => (
-                    <TopicSheet
-                      key={t.id}
-                      topic={t}
-                      sectionTitle={s.title}
-                      level={3}
-                      entryPath={entryPath}
-                      checks={checks}
-                    >
-                      {i === 0 && j === 0 && toggle}
-                    </TopicSheet>
-                  ))}
-                </section>
-              ))}
-            </>
-          )}
+              <>
+                {topicId !== undefined && !linked && (
+                  <SpreadFull className="print:hidden">
+                    <Paragraph>Такой темы в учебнике нет. Выберите тему в списке.</Paragraph>
+                  </SpreadFull>
+                )}
+                <SpreadBar className="mt-4">
+                  <Picker items={items} onChoose={scrollTo}>
+                    <span className="sr-only">Тема: </span>
+                    {items.find((item) => item.current)?.label}
+                  </Picker>
+                </SpreadBar>
+              </>
+            )}
+            {textbook.sections.map((section) => (
+              <section key={section.key}>
+                <StudyHeading as="h2" className={cn(unseenClass, linked && "print:hidden")}>
+                  {section.title}
+                </StudyHeading>
+                {section.topics.map((topic) => (
+                  <section
+                    key={topic.id}
+                    id={topicDomId(topic.id)}
+                    className={cn(
+                      "mt-6 scroll-mt-16",
+                      linked && linked.id !== topic.id && "print:hidden",
+                    )}
+                  >
+                    {/* The page of one Topic has no other heading on paper. */}
+                    {linked?.id === topic.id && (
+                      <SpreadFull className="hidden print:block">
+                        <Text variant="muted">Учебник · {section.title}</Text>
+                      </SpreadFull>
+                    )}
+                    {topic.entries.map((entry, i) => (
+                      <Entry
+                        key={entry.id}
+                        entry={entry}
+                        heading={
+                          i === 0 && (
+                            <>
+                              <Text
+                                as="h3"
+                                className="m-0 text-2xl leading-12 font-bold wrap-anywhere text-sheet-heading print:break-after-avoid print:text-base print:leading-normal"
+                              >
+                                {topic.title}
+                              </Text>
+                              <Text variant="muted" className="mb-4 print:hidden">
+                                {rulesLabel(topic.entries.length)}
+                              </Text>
+                            </>
+                          )
+                        }
+                        entryPath={entryPath}
+                        checks={checks}
+                      />
+                    ))}
+                  </section>
+                ))}
+              </section>
+            ))}
+          </div>
         </StudyArticle>
-      </div>
+      </Spread>
     </TargetLanguageProvider>
   );
 }
 
 /**
- * «Темы учебника»: «Весь учебник», then the Topics by Section, each leads to its page. Beside the
- * sheets on a wide screen, above them on a narrow one, where the page of one Topic leaves it out.
- * Paper has none.
+ * The two forms of a fork, one on each sheet: the form, when to take it and its example. The two
+ * share their rows, so the lines of the two sheets start level. A narrow window shows one under the
+ * other.
  */
-function Topics({
-  sections,
-  whole,
-  currentId,
+function Contrast({
+  branches,
+  examples,
 }: {
-  sections: TextbookSection[];
-  /** The address of the whole textbook. */
-  whole: string;
-  currentId?: string;
+  branches: RuleFork["branches"];
+  examples: readonly DigestExample[];
 }) {
   return (
-    <nav
-      aria-label="Темы учебника"
-      className={cn(
-        glassClass,
-        "box-border rounded-panel p-3 lg:sticky lg:top-24 lg:max-h-below-menu lg:w-59 lg:shrink-0 lg:overflow-y-auto print:hidden",
-        currentId !== undefined && "max-lg:hidden",
-      )}
-    >
-      <ul className="m-0 list-none p-0">
-        <TopicItem to={whole} chosen={currentId === undefined}>
-          Весь учебник
-        </TopicItem>
+    <SpreadFull>
+      <ul className="m-0 grid list-none gap-y-2 p-0 spread:grid-cols-2 spread:gap-x-24 print:grid-cols-2 print:gap-x-8">
+        {branches.map((branch, i) => {
+          const example = examples.find((e) => e.target === branch.example);
+          return (
+            <li
+              key={i}
+              data-slot="contrast-form"
+              className="row-span-3 grid grid-rows-subgrid wrap-anywhere print:break-inside-avoid"
+            >
+              <p className="m-0 text-3xl leading-12 font-extrabold text-primary">
+                <Target text={branch.form} />
+              </p>
+              <p className="m-0">
+                <Target text={branch.label} hints={false} />
+              </p>
+              {example ? (
+                <Examples examples={[example]} point stacked />
+              ) : (
+                <p className="my-2 font-semibold text-primary">
+                  <Target text={branch.example} />
+                </p>
+              )}
+            </li>
+          );
+        })}
       </ul>
-      {sections.map((section) => (
-        <Fragment key={section.key}>
-          <Text variant="small" className="mt-3 px-3 py-1 font-semibold">
-            {section.title}
-          </Text>
-          <ul className="m-0 flex list-none flex-col gap-1 p-0">
-            {section.topics.map((topic) => (
-              <TopicItem key={topic.id} to={`${whole}/${topic.id}`} chosen={topic.id === currentId}>
-                {topic.title}
-              </TopicItem>
-            ))}
-          </ul>
-        </Fragment>
+    </SpreadFull>
+  );
+}
+
+/** The words of a picture as a list: each form and its caption. */
+function PictureWords({ marks }: { marks: NonNullable<RuleView["picture"]> }) {
+  return (
+    <ul className="m-0 my-2 list-none p-0">
+      {marks.map((mark, i) => (
+        <li
+          key={i}
+          data-slot="picture-word"
+          className="grid min-h-12 grid-cols-2 items-center gap-x-4 wrap-anywhere print:min-h-0 print:break-inside-avoid"
+        >
+          <span className="font-semibold text-primary">
+            <Target text={mark.form} />
+          </span>
+          <span className="text-muted-foreground">
+            <Target text={mark.caption} hints={false} />
+          </span>
+        </li>
       ))}
-    </nav>
-  );
-}
-
-/** One item of the list of Topics; the chosen one is a capsule. */
-function TopicItem({
-  to,
-  chosen,
-  children,
-}: {
-  to: string;
-  chosen: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <li className={cn("rounded-2xl", chosen && "bg-muted")}>
-      <Link
-        to={to}
-        aria-current={chosen ? "page" : undefined}
-        className={cn(
-          "block rounded-2xl px-3 py-2 text-sm leading-5 text-foreground no-underline hover:bg-primary/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-          chosen && "bg-primary/12 font-semibold text-primary",
-        )}
-      >
-        {children}
-      </Link>
-    </li>
-  );
-}
-
-/** A sheet of the page. It takes the full width; its lines of text stay short enough to read. */
-function Sheet({ children }: { children: React.ReactNode }) {
-  return (
-    <section className={sheetClass}>
-      <div className="max-w-3xl print:max-w-none">{children}</div>
-    </section>
-  );
-}
-
-/** The heading tag of a level of the page. */
-const heading = (level: number) => `h${level}` as "h1" | "h2" | "h3" | "h4" | "h5";
-
-/** One Topic on its sheet: its Section, the title, the number of rules and the Entries. */
-function TopicSheet({
-  topic,
-  sectionTitle,
-  level,
-  entryPath,
-  checks,
-  children,
-}: {
-  topic: TextbookTopic;
-  sectionTitle: string;
-  /** The heading level of the title: 1 on the page of the Topic, 3 under a Section. */
-  level: 1 | 3;
-  entryPath: (id: string) => string;
-  checks: RuleChecks;
-  /** What stands at the top of the sheet. */
-  children?: React.ReactNode;
-}) {
-  return (
-    <Sheet>
-      {children}
-      {/* The whole textbook prints its headings, so paper needs this line on a Topic page only. */}
-      <Text variant="muted" className={cn(level === 3 && "print:hidden")}>
-        Учебник · {sectionTitle}
-      </Text>
-      {/* As large as the title of a Digest. */}
-      <Text
-        as={heading(level)}
-        variant="title"
-        className="text-3xl leading-12 md:text-4xl md:leading-12 print:break-after-avoid print:text-base print:leading-normal"
-      >
-        {topic.title}
-      </Text>
-      <Text variant="muted" className="mb-4 print:hidden">
-        {rulesLabel(topic.entries.length)}
-      </Text>
-      {topic.entries.map((entry) => (
-        <Entry
-          key={entry.id}
-          entry={entry}
-          level={level + 1}
-          entryPath={entryPath}
-          checks={checks}
-        />
-      ))}
-    </Sheet>
+    </ul>
   );
 }
 
 /**
- * The body of a sheet with a view: its scheme, table, examples and exceptions, then «Почему?».
- * The explanation of the rule and that of each lesson stand apart behind it, so the sheet shows no
- * Russian paragraph. The examples that the rows of a `simple` table or the branches of a fork show
- * are not listed again.
+ * One Entry on the two sheets. On the left one stands what explains it: its view, or the text of an
+ * old Entry, which stays in sight. On the right one stand its examples, its exceptions, «Почему?»,
+ * «Здесь ошибка» and «См. также». A fork of two forms stands across both sheets, between the title
+ * and the rest. The examples that the rows of a `simple` table or the branches of a fork show are
+ * not listed again. A picture shows its words only: no drawing shows.
  */
-function ViewSheet({
+function Entry({
   entry,
-  view,
-  level,
+  heading,
+  entryPath,
+  checks,
 }: {
   entry: TextbookEntry;
-  view: RuleView;
-  /** The heading level of the title of the Entry. */
-  level: number;
+  /** The title of the Topic, over its first Entry. */
+  heading: React.ReactNode;
+  entryPath: (id: string) => string;
+  checks: RuleChecks;
 }) {
-  const { rule, table, examples, exceptions = [], angles } = entry;
+  const [open, setOpen] = useState(false);
+  const { rule, view, table, examples, angles, seeAlso } = entry;
+  const exceptions = view ? (entry.exceptions ?? []) : [];
+  const compared = view?.fork?.branches.length === 2 ? view.fork : undefined;
   const shown = new Set([
-    ...(view.fork?.branches.map((b) => b.example) ?? []),
-    ...(view.kind === "simple"
+    ...(view?.fork?.branches.map((b) => b.example) ?? []),
+    ...(view?.kind === "simple"
       ? (view.table?.rows.flat().map((c) => c.segments.map((s) => s.text).join("")) ?? [])
       : []),
   ]);
-  return (
+  const listed = examples.filter((e) => !shown.has(e.target));
+
+  const title = (
     <>
-      <div className="print:break-inside-avoid">
-        <RuleViewParts view={view} examples={examples} />
-        {table && <RuleTable table={table} view="table" />}
-        <Examples examples={examples.filter((e) => !shown.has(e.target))} point />
-        {exceptions.length > 0 && (
-          <>
-            <Text as={heading(level + 1)} className="mt-3 mb-0 text-base font-bold">
-              Исключения
-            </Text>
-            <Lines lines={exceptions} />
-          </>
-        )}
-      </div>
-      {(rule.length > 0 || angles.length > 0) && (
-        <Collapsible>
+      {heading}
+      <Text
+        as="h4"
+        className="m-0 text-lg leading-12 font-bold wrap-anywhere text-sheet-heading print:break-after-avoid print:text-sm print:leading-normal"
+      >
+        {entry.title}
+      </Text>
+    </>
+  );
+  const explanation = view ? (
+    <div className="print:break-inside-avoid">
+      <RuleViewParts
+        view={compared ? { ...view, fork: undefined } : view}
+        examples={examples}
+        beside={listed}
+        drawing={false}
+      />
+      {view.picture && <PictureWords marks={view.picture} />}
+      {table && <RuleTable table={table} view="table" inColumn className="bg-sheet" />}
+    </div>
+  ) : (
+    <>
+      {rule.map((p, i) => (
+        <Paragraph key={i}>{p}</Paragraph>
+      ))}
+      {/* A plain ground, so the grid does not cross the table. */}
+      {table && <RuleTable table={table} inColumn className="bg-sheet" />}
+      {angles.map((a, i) => (
+        <div key={i}>
+          <Text as="h5" className="mt-3 mb-1 text-base font-bold">
+            {a.heading}
+          </Text>
+          <Text className="mb-2">{a.text}</Text>
+        </div>
+      ))}
+    </>
+  );
+  const aside = (
+    <div className="wrap-anywhere">
+      <Examples examples={listed} point={view !== undefined} stacked />
+      {exceptions.length > 0 && (
+        <>
+          <Text as="h5" className="mt-3 mb-0 text-base font-bold">
+            Исключения
+          </Text>
+          <Lines lines={exceptions} />
+        </>
+      )}
+      {view && (rule.length > 0 || angles.length > 0) && (
+        <Collapsible open={open} onOpenChange={setOpen}>
           <CollapsibleTrigger asChild>
             <Button variant="tint" size="sm" className="print:hidden">
               Почему?
@@ -363,7 +367,7 @@ function ViewSheet({
             ))}
             {angles.map((a, i) => (
               <div key={i}>
-                <Text as={heading(level + 1)} className="mt-3 mb-1 text-base font-bold">
+                <Text as="h5" className="mt-3 mb-1 text-base font-bold">
                   {a.heading}
                 </Text>
                 <Text className="mb-2">
@@ -374,67 +378,16 @@ function ViewSheet({
           </CollapsibleContent>
         </Collapsible>
       )}
-    </>
-  );
-}
-
-/**
- * One Entry and its «см. также». A sheet with a view shows the view first. An old sheet keeps its
- * look: the rule, its table and examples, its Angles under their headings. «Здесь ошибка» stands
- * under both.
- */
-function Entry({
-  entry,
-  level,
-  entryPath,
-  checks,
-}: {
-  entry: TextbookEntry;
-  /** The heading level of the title. */
-  level: number;
-  entryPath: (id: string) => string;
-  checks: RuleChecks;
-}) {
-  return (
-    <section
-      id={blockDomId(entry.id)}
-      className="scroll-mt-4 border-t border-ivory-line pt-4 pb-2 print:py-1"
-    >
-      <Text
-        as={heading(level)}
-        className="text-lg font-bold text-sheet-heading print:break-after-avoid print:text-sm"
-      >
-        {entry.title}
-      </Text>
-      {entry.view ? (
-        <ViewSheet entry={entry} view={entry.view} level={level} />
-      ) : (
-        <>
-          {entry.rule.map((p, i) => (
-            <Paragraph key={i}>{p}</Paragraph>
-          ))}
-          {entry.table && <RuleTable table={entry.table} />}
-          <Examples examples={entry.examples} />
-          {entry.angles.map((a, i) => (
-            <div key={i}>
-              <Text as={heading(level + 1)} className="mt-3 mb-1 text-base font-bold">
-                {a.heading}
-              </Text>
-              <Text className="mb-2">{a.text}</Text>
-            </div>
-          ))}
-        </>
-      )}
       <RuleCheck
         checkId={entry.checkId}
         check={(note) => checks.check(entry.id, note)}
         takeBack={checks.takeBack}
         show={(text) => <Target text={text} hints={false} />}
       />
-      {entry.seeAlso.length > 0 && (
+      {seeAlso.length > 0 && (
         <Paragraph className="text-muted-foreground">
           См. также:{" "}
-          {entry.seeAlso.map((s, i) => (
+          {seeAlso.map((s, i) => (
             <Fragment key={s.id}>
               {i > 0 && ", "}
               <Link to={entryPath(s.id)} className={linkClass}>
@@ -443,6 +396,42 @@ function Entry({
             </Fragment>
           ))}
         </Paragraph>
+      )}
+    </div>
+  );
+  const printsRight = listed.length > 0 || exceptions.length > 0 || seeAlso.length > 0 || open;
+
+  return (
+    <section id={blockDomId(entry.id)} className="mt-4 scroll-mt-16">
+      {compared ? (
+        <>
+          <SpreadRow
+            ruled
+            left={
+              <>
+                {title}
+                <p className="my-2 font-bold">
+                  <Target text={compared.question} hints={false} />
+                </p>
+              </>
+            }
+            printsRight={false}
+          />
+          <Contrast branches={compared.branches} examples={examples} />
+          <SpreadRow left={explanation} right={aside} printsRight={printsRight} />
+        </>
+      ) : (
+        <SpreadRow
+          ruled
+          left={
+            <>
+              {title}
+              {explanation}
+            </>
+          }
+          right={aside}
+          printsRight={printsRight}
+        />
       )}
     </section>
   );

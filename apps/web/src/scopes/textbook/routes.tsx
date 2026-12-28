@@ -17,7 +17,7 @@ const TeamVerbs = lazy(() => import("./TeamVerbs.tsx").then((m) => ({ default: m
 /** The screens of the textbook and of «Словарь», drawn under the top menu. */
 export const textbookRoutes: RouteObject[] = [
   { path: "textbook", element: <TextbookScreen /> },
-  // The page of one Topic.
+  // The notebook at one Topic.
   { path: "textbook/:topicId", element: <TextbookScreen /> },
   { path: "dictionary", element: <DictionaryScreen /> },
   // The sources of the verb forms of the window «Спряжение».

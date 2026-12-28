@@ -38,6 +38,36 @@ const halfClass = "relative box-border grow basis-full pr-5 pl-9 print:p-0";
 const leftHalfClass = "spread:basis-1/2 spread:pr-12 spread:pl-18 print:basis-[calc(50%-1rem)]";
 const rightHalfClass = "spread:basis-1/2 spread:pr-18 spread:pl-12 print:basis-[calc(50%-1rem)]";
 
+/**
+ * The thin lines of a ruled row. They stand apart from its halves, at its top: the halves align by
+ * their first lines of text, so one of them can start lower than the other. A narrow window has the
+ * line over the left half only.
+ */
+function SpreadLines({ printsRight }: { printsRight: boolean }) {
+  const lineClass = "border-0 border-t border-border";
+  return (
+    <div
+      data-slot="spread-lines"
+      aria-hidden="true"
+      className="absolute inset-x-0 top-0 flex print:gap-x-8"
+    >
+      <div className={cn(halfClass, leftHalfClass)}>
+        <div className={lineClass} />
+      </div>
+      <div
+        className={cn(
+          halfClass,
+          rightHalfClass,
+          "max-spread:hidden",
+          !printsRight && "print:hidden",
+        )}
+      >
+        <div className={lineClass} />
+      </div>
+    </div>
+  );
+}
+
 /** One part of the page on both sheets: on a narrow window the right half stands under the left one. */
 function SpreadRow({
   left,
@@ -54,21 +84,25 @@ function SpreadRow({
   /** `false` when paper shows nothing of the right half, so the left one takes the width. */
   printsRight?: boolean;
 }) {
-  const lineClass = "border-0 border-t border-border pt-6";
+  // The room of the line and under it.
+  const roomClass = "pt-6.25";
   return (
     // The first lines of the two halves stand level.
     <div
       data-slot="spread-row"
-      className={cn("flex flex-wrap items-baseline gap-y-4 print:gap-x-8", className)}
+      className={cn(
+        "flex flex-wrap items-baseline gap-y-4 print:gap-x-8",
+        ruled && "relative",
+        className,
+      )}
       {...props}
     >
+      {ruled && <SpreadLines printsRight={printsRight} />}
       <div className={cn(halfClass, leftHalfClass)}>
-        <div className={ruled ? lineClass : undefined}>{left}</div>
+        <div className={ruled ? roomClass : undefined}>{left}</div>
       </div>
       <div className={cn(halfClass, rightHalfClass, !printsRight && "print:hidden")}>
-        <div className={ruled ? cn(lineClass, "max-spread:border-t-0 max-spread:pt-0") : undefined}>
-          {right}
-        </div>
+        <div className={ruled ? cn(roomClass, "max-spread:pt-0") : undefined}>{right}</div>
       </div>
     </div>
   );
