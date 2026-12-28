@@ -125,9 +125,33 @@ describe("TextbookScreen", () => {
     for (const title of ["Прошедшее время", "Артикли", "Путешествия"])
       expect(sheets(out)).toMatch(new RegExp(`<h3[^>]*>${title}</h3>`));
     expect(topics(out).map((t) => t.id)).toEqual(["t1", "t2", "t3"]);
-    expect(out).toContain("1 правило");
+    expect(out).not.toContain("1 правило");
     // «см. также» stays on the page.
     expect(out).toContain('href="/profiles/p1/textbook#study-e2"');
+  });
+
+  it("puts the name of a Topic on the marker band, with a thin line between its rules only", () => {
+    const textbook = {
+      sections: [
+        {
+          key: "grammar",
+          title: "Грамматика",
+          topics: [
+            {
+              id: "t1",
+              title: "Прошедшее время",
+              entries: [entry("e1", "Past Simple"), entry("e2", "Past Continuous")],
+            },
+          ],
+        },
+      ],
+    };
+    const out = draw("/profiles/p1/textbook", undefined, { textbook });
+    expect(out).toMatch(/<div data-slot="spread-title"[^>]*><h3[^>]*>Прошедшее время<\/h3><\/div>/);
+    const [first, second] = out.split('id="study-').slice(1);
+    expect(first).not.toContain("spread-lines");
+    expect(second).toContain("spread-lines");
+    expect(out).not.toContain("2 правила");
   });
 
   it("keeps the topic list on top, closed, with the name of the first Topic at the start", () => {

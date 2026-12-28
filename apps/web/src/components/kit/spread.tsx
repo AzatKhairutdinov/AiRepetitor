@@ -80,7 +80,7 @@ function SpreadRow({
 }: React.ComponentProps<"div"> & {
   left: React.ReactNode;
   right?: React.ReactNode;
-  /** A thin line over each half, e.g. over each topic of a lesson. */
+  /** A thin line over each half, e.g. between two rules of a topic. */
   ruled?: boolean;
   /** `false` when paper shows nothing of the right half, so the left one takes the width. */
   printsRight?: boolean;
@@ -120,6 +120,28 @@ function SpreadFull({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/** The name of a topic on a yellow marker band: across both sheets, or one where the window is narrow. */
+function SpreadTitle({
+  fold = true,
+  className,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** `false` under a `Spread` with no fold: the name keeps to the one column of its text. */
+  fold?: boolean;
+}) {
+  return (
+    <div
+      data-slot="spread-title"
+      data-fold={fold}
+      className={cn(
+        "stroke-title mt-9 mb-4 box-border py-2.25 pr-5 pl-9 spread:px-18 print:m-0 print:break-after-avoid print:p-0",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 /** A strip of paper that stays under the top menu while the sheets scroll, e.g. with the topic on screen. */
 function SpreadBar({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -134,4 +156,4 @@ function SpreadBar({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-export { Spread, SpreadBar, SpreadFull, SpreadRow };
+export { Spread, SpreadBar, SpreadFull, SpreadRow, SpreadTitle };

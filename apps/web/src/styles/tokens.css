@@ -1,9 +1,10 @@
 /*
  * The one place for colours, in oklch. The look is a school notebook (ADR 0065): a dark blue cover
  * holds squared paper with red margins. The words of the studied language are blue (--brand), the
- * marker and the main button are yellow. No surface is see-through and none casts a shadow. The
- * branch, status and owner colours keep their hue and meaning. Dark values keep each hue and change
- * the brightness. Text keeps a contrast of 4.5 or more (WCAG AA); tokens.test.ts checks it. Dark
+ * marker and the main button are yellow. Only these two yellow strokes are see-through, so the paper
+ * shows through them (ADR 0067); no surface casts a shadow. The branch, status and owner colours keep
+ * their hue and meaning. Dark values keep each hue and change the brightness. Text keeps a contrast
+ * of 4.5 or more (WCAG AA); tokens.test.ts checks it. Dark
  * applies when the page root has the mark data-theme="dark", on screen: paper stays light. The mark
  * follows the choice of the Learner, or the device while there is none (index.html, shared/theme.ts).
  *
@@ -43,16 +44,20 @@
   --cover: oklch(0.335 0.08 255.3);
   --cover-tab: oklch(0.448 0.095 254.1);
   --on-cover: oklch(1 0 0);
-  /* The yellow stroke of the main button, and the text on it. */
+  /* The solid yellow of the progress bar and of a focus outline. */
   --action: oklch(0.8797 0.1554 90.059);
-  --action-hover: oklch(0.852 0.169 86.2);
+  /* The yellow stroke of the main button, denser than the marker, and the text on it. */
+  --action-stroke: oklch(0.8498 0.1739 86.552 / 66%);
+  --action-hover: oklch(0.8384 0.1722 83.574 / 85%);
   --on-action: oklch(0.267 0.028 248.9);
   /* The squares and the red margin of the paper. */
   --grid: oklch(0.927 0.015 244.7);
   --margin-line: oklch(0.774 0.085 19.2);
   /* The paper under a picture: it is drawn in ink on white, so the card is white in both themes. */
   --picture-card: oklch(1 0 0);
-  --marker: oklch(0.933 0.109 95.5);
+  /* The yellow marker, and the blue words of the studied language on it. */
+  --marker: oklch(0.8636 0.1738 89.554 / 45%);
+  --brand-on-marker: oklch(0.426 0.115 256.6);
   /* The dashed line round what still waits for its place. */
   --marker-line: oklch(0.746 0.153 84);
   --group-1: oklch(0.52 0.172 255);
@@ -87,12 +92,15 @@
     --cover-tab: oklch(0.222 0.043 260.2);
     --on-cover: oklch(0.95 0.01 252.8);
     --action: oklch(0.8797 0.1554 90.059);
-    --action-hover: oklch(0.852 0.169 86.2);
+    --action-stroke: oklch(0.8709 0.1613 89.09 / 85%);
+    --action-hover: oklch(0.8384 0.1722 83.574 / 85%);
     --on-action: oklch(0.267 0.028 248.9);
     --grid: oklch(0.335 0.057 258.6);
     --margin-line: oklch(0.488 0.087 14.8);
     --picture-card: oklch(1 0 0);
-    --marker: oklch(0.415 0.082 98.1);
+    --marker: oklch(0.8709 0.1613 89.09 / 27%);
+    /* Paler than --brand, which reads too weakly on the marker here. */
+    --brand-on-marker: oklch(0.89 0.06 256.5);
     --marker-line: oklch(0.72 0.14 84);
     --group-1: oklch(0.72 0.14 255);
     --group-2: oklch(0.75 0.15 45);
@@ -255,6 +263,7 @@
   --color-cover-tab: var(--cover-tab);
   --color-on-cover: var(--on-cover);
   --color-action: var(--action);
+  --color-action-stroke: var(--action-stroke);
   --color-action-hover: var(--action-hover);
   --color-on-action: var(--on-action);
   --color-grid: var(--grid);
@@ -266,6 +275,7 @@
   --color-ivory-line: var(--border);
   --color-picture-card: var(--picture-card);
   --color-marker: var(--marker);
+  --color-brand-on-marker: var(--brand-on-marker);
   --color-marker-line: var(--marker-line);
   --color-group-1: var(--group-1);
   --color-group-2: var(--group-2);
@@ -367,7 +377,7 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    background-color: var(--action);
+    background-color: var(--action-stroke);
     clip-path: polygon(
       1.5% 12%,
       30% 5%,
@@ -399,6 +409,72 @@
     z-index: -1;
     background-color: var(--marker);
     clip-path: polygon(0 12%, 50% 3%, 100% 9%, 99% 90%, 48% 96%, 1% 91%);
+  }
+}
+
+/*
+ * The marker band of a topic name, drawn by hand (ADR 0067): across the notebook, from 54 px of each
+ * side, and on a narrow window across its one sheet. The name keeps to the left sheet, clear of the
+ * fold. On screen these sizes of the name win over its own classes; paper keeps those.
+ */
+@utility stroke-title {
+  position: relative;
+  isolation: isolate;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 8px 0 28px;
+    z-index: -1;
+    background-color: var(--marker);
+    clip-path: polygon(
+      0.3% 12%,
+      30% 3%,
+      64% 8%,
+      99.8% 0,
+      99.4% 48%,
+      100% 92%,
+      62% 97%,
+      33% 92%,
+      0 100%,
+      0.5% 55%
+    );
+  }
+
+  @media screen {
+    & > :is(h2, h3) {
+      font-size: 1.5625rem;
+      line-height: 2rem;
+      letter-spacing: -0.02em;
+    }
+
+    /* In a text of one column the name keeps to it: `max-w-3xl` less the sides of the band. */
+    &[data-fold="false"] > :is(h2, h3) {
+      max-width: calc(48rem - 56px);
+    }
+  }
+
+  @media screen and (width >= 56.25rem) {
+    &::before {
+      inset: 0 54px;
+    }
+
+    & > :is(h2, h3) {
+      max-width: calc(50% - 40px);
+      font-size: 1.875rem;
+      line-height: 2.5rem;
+    }
+
+    &[data-fold="false"] > :is(h2, h3) {
+      max-width: calc(48rem - 144px);
+    }
+  }
+
+  /* On paper the text starts at the edge, so the band reaches a little past it. */
+  @media print {
+    &::before {
+      inset: 0 -4px;
+    }
   }
 }
 

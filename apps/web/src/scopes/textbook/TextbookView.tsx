@@ -11,7 +11,7 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Picker } from "@/components/kit/picker.tsx";
 import { RuleCheck } from "@/components/kit/rule-check.tsx";
-import { Spread, SpreadBar, SpreadFull, SpreadRow } from "@/components/kit/spread.tsx";
+import { Spread, SpreadBar, SpreadFull, SpreadRow, SpreadTitle } from "@/components/kit/spread.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import {
   Collapsible,
@@ -20,7 +20,6 @@ import {
 } from "@/components/ui/collapsible.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
-import { rulesLabel } from "@/shared/labels.ts";
 import type { RuleChecks } from "@/shared/ruleChecks.ts";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
 import {
@@ -171,25 +170,19 @@ export function TextbookView({
                         <Text variant="muted">Учебник · {section.title}</Text>
                       </SpreadFull>
                     )}
+                    <SpreadTitle>
+                      <Text
+                        as="h3"
+                        className="m-0 font-bold wrap-anywhere text-sheet-heading print:break-after-avoid print:text-base print:leading-normal"
+                      >
+                        {topic.title}
+                      </Text>
+                    </SpreadTitle>
                     {topic.entries.map((entry, i) => (
                       <Entry
                         key={entry.id}
                         entry={entry}
-                        heading={
-                          i === 0 && (
-                            <>
-                              <Text
-                                as="h3"
-                                className="m-0 text-2xl leading-12 font-bold wrap-anywhere text-sheet-heading print:break-after-avoid print:text-base print:leading-normal"
-                              >
-                                {topic.title}
-                              </Text>
-                              <Text variant="muted" className="mb-4 print:hidden">
-                                {rulesLabel(topic.entries.length)}
-                              </Text>
-                            </>
-                          )
-                        }
+                        ruled={i > 0}
                         entryPath={entryPath}
                         checks={checks}
                       />
@@ -280,13 +273,13 @@ function PictureWords({ marks }: { marks: NonNullable<RuleView["picture"]> }) {
  */
 function Entry({
   entry,
-  heading,
+  ruled,
   entryPath,
   checks,
 }: {
   entry: TextbookEntry;
-  /** The title of the Topic, over its first Entry. */
-  heading: React.ReactNode;
+  /** A thin line over the Entry: each one of a Topic but the first, which stands under its name. */
+  ruled: boolean;
   entryPath: (id: string) => string;
   checks: RuleChecks;
 }) {
@@ -303,15 +296,12 @@ function Entry({
   const listed = examples.filter((e) => !shown.has(e.target));
 
   const title = (
-    <>
-      {heading}
-      <Text
-        as="h4"
-        className="m-0 text-lg leading-12 font-bold wrap-anywhere text-sheet-heading print:break-after-avoid print:text-sm print:leading-normal"
-      >
-        {entry.title}
-      </Text>
-    </>
+    <Text
+      as="h4"
+      className="m-0 text-lg leading-12 font-bold wrap-anywhere text-sheet-heading print:break-after-avoid print:text-sm print:leading-normal"
+    >
+      {entry.title}
+    </Text>
   );
   const explanation = view ? (
     <div className="print:break-inside-avoid">
@@ -406,7 +396,7 @@ function Entry({
       {compared ? (
         <>
           <SpreadRow
-            ruled
+            ruled={ruled}
             left={
               <>
                 {title}
@@ -422,7 +412,7 @@ function Entry({
         </>
       ) : (
         <SpreadRow
-          ruled
+          ruled={ruled}
           left={
             <>
               {title}

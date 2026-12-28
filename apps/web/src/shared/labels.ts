@@ -48,6 +48,3 @@ export const counted = (count: number, one: string, few: string, many: string) =
 
 /** «1 тема», «2 темы», «5 тем». */
 export const topicsLabel = (count: number) => counted(count, "тема", "темы", "тем");
-
-/** «1 правило», «2 правила», «5 правил»: the Entries of a Topic of the Textbook. */
-export const rulesLabel = (count: number) => counted(count, "правило", "правила", "правил");

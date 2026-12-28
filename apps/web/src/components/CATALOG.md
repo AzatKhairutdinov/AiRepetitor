@@ -50,7 +50,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `RuleCheck`, `RuleCheckOutcome` (`kit/rule-check.tsx`): «Здесь ошибка» at a rule: a faint button, the field «Что не так?», the answer of the check and «Вернуть, как было».
 - `Scale` (`kit/scale.tsx`): A scale from the most to the least: each step has a form and a caption under a fading line.
 - `Section` (`kit/section.tsx`): A titled block of a screen, with an optional description under the title.
-- `Spread`, `SpreadBar`, `SpreadFull`, `SpreadRow` (`kit/spread.tsx`): The open notebook: two squared sheets with red margins and a fold; one sheet where the window is narrow.
+- `Spread`, `SpreadBar`, `SpreadFull`, `SpreadRow`, `SpreadTitle` (`kit/spread.tsx`): The open notebook: two squared sheets with red margins and a fold; one sheet where the window is narrow.
 - `StatusBadge` (`kit/status-badge.tsx`): A small label for the state of a thing: waiting, in progress, done or failed.
 - `Toast` (`kit/toast.tsx`): A short message fixed at the bottom of the screen with one action, e.g. to take a change back.
 - `AccountList`, `TopMenu` (`kit/top-menu.tsx`): The one menu of the app: «Bluepen», the tabs of the four pages, the theme switch and «Мой профиль».

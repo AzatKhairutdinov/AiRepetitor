@@ -11,7 +11,8 @@ const alertVariants = cva("relative box-border w-full rounded-panel border px-4 
       // The check of an answer: a tint without a frame.
       right: "border-transparent bg-primary/12 text-foreground",
       wrong: "border-transparent bg-destructive/10 text-foreground",
-      hint: "border-transparent bg-marker text-foreground",
+      // Blue words inside, e.g. «Показать перевод», stand on the marker.
+      hint: "border-transparent bg-marker text-foreground [--primary:var(--brand-on-marker)]",
     },
   },
   defaultVariants: { variant: "default" },

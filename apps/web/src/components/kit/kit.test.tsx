@@ -32,7 +32,7 @@ import {
   NavigationMenuTrigger,
 } from "../ui/navigation-menu.tsx";
 import { Section } from "./section.tsx";
-import { Spread, SpreadBar, SpreadRow } from "./spread.tsx";
+import { Spread, SpreadBar, SpreadRow, SpreadTitle } from "./spread.tsx";
 import { StatusBadge } from "./status-badge.tsx";
 import { Toast } from "./toast.tsx";
 import { AccountList, TopMenu } from "./top-menu.tsx";
@@ -826,6 +826,19 @@ describe("Spread", () => {
     expect(lines).toContain('aria-hidden="true"');
     expect(lines.match(/border-t /g)).toHaveLength(2);
     expect(out.match(/border-t /g)).toHaveLength(2);
+  });
+
+  // The band and the width of the name are tested in a browser, in spread.screenshot.tsx.
+  it("puts the name of a topic on the marker band, with its own heading", () => {
+    const out = html(
+      <SpreadTitle>
+        <h2>Тема</h2>
+      </SpreadTitle>,
+    );
+    expect(out).toMatch(
+      /^<div data-slot="spread-title" data-fold="true" class="stroke-title [^"]*"><h2>Тема<\/h2>/,
+    );
+    expect(html(<SpreadTitle fold={false} />)).toContain('data-fold="false"');
   });
 
   it("keeps its bar under the top menu, off paper", () => {
