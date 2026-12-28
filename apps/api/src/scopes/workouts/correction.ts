@@ -1,8 +1,9 @@
 // A right reply or translation can have a slip. The model writes the sentence in its right form
 // (judge.ts); code checks it and marks the words that it changed. A form that differs from the
 // answer only in what is no slip is none, and neither is one that rewrites the answer. The own text
-// of «Домашка» is compared in the same way, whatever changed in it: each changed place has a number,
-// what the Learner wrote and why. No database and no model here.
+// of «Домашка» is compared in the same way, but whatever changed in it, capitals and punctuation
+// too: each changed place has a number, what the Learner wrote and why. No database and no model
+// here.
 import { cyrillicToLatin, latinToCyrillic } from "@airepetitor/formats/serbian";
 import type {
   AnswerVerdict,
@@ -117,6 +118,38 @@ function pairs(own: readonly string[], right: readonly string[], language: strin
 
 type Words = ReturnType<typeof wordsOf>;
 
+/** Marks as they are compared: a model can write another form of a mark than the Learner typed. */
+const oneForm = (text: string) =>
+  text
+    .normalize("NFKC")
+    .replace(/\s+/g, "")
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”„«»]/g, '"')
+    .replace(/[–—−]/g, "-");
+
+/**
+ * Each word as it is written, with its capitals and its marks, from `from` up to `to` of the text.
+ * The marks right before a word are its own; those before a space stay with the word before.
+ */
+function writtenOf(text: string, words: Words) {
+  const starts = words.map((word, n) => {
+    const gap = text.slice(words[n - 1]?.end ?? 0, word.start);
+    const before = n === 0 ? gap.trimStart() : (/\s(\S*)$/.exec(gap)?.[1] ?? "");
+    return word.start - before.length;
+  });
+  return words.map((word, n) => {
+    const from = starts[n]!;
+    const to = word.end + text.slice(word.end, starts[n + 1]).trimEnd().length;
+    return {
+      from,
+      to,
+      form: oneForm(text.slice(from, to)),
+      lead: oneForm(text.slice(from, word.start)),
+      trail: oneForm(text.slice(word.end, to)),
+    };
+  });
+}
+
 /**
  * The places of the words of the right form that were changed or added, or that stand next to words
  * that were only removed; how many words were kept and how many were added.
@@ -211,12 +244,20 @@ interface Place {
   right: Range;
 }
 
+/** Whether the word `i` of the Learner is written as the word `j` of the right form. */
+type Same = (i: number, j: number) => boolean;
+
 /**
  * The places where the right form differs from the text of the Learner, in their order. Two changed
  * words side by side are two places. A word that was only added or removed takes the word beside it,
  * so a place has words in both texts.
  */
-function places(own: readonly string[], right: readonly string[], language: string): Place[] {
+function places(
+  own: readonly string[],
+  right: readonly string[],
+  language: string,
+  same: Same,
+): Place[] {
   const found: Place[] = [];
   if (own.length === 0 || right.length === 0) return found;
   let open: Place | undefined;
@@ -248,7 +289,7 @@ function places(own: readonly string[], right: readonly string[], language: stri
   for (const [nextI, nextJ] of [...pairs(own, right, language), end]) {
     if (nextI > i || nextJ > j) open = grow(i, j, nextI, nextJ);
     if (nextI === own.length && nextJ === right.length) close(false);
-    else if (own[nextI] === right[nextJ]) close(true);
+    else if (same(nextI, nextJ)) close(true);
     else {
       if (paired) close(true);
       open = grow(nextI, nextJ, nextI + 1, nextJ + 1);
@@ -259,12 +300,91 @@ function places(own: readonly string[], right: readonly string[], language: stri
   return found;
 }
 
+/** Whether the words of `quote` stand in `keys` from the place `at`. */
+const standsAt = (quote: readonly string[], keys: readonly string[], at: number) =>
+  quote.every((key, n) => keys[at + n] === key);
+
 /** Whether the words of `quote` stand in `keys` with at least one word of the range. */
 const quoted = (quote: readonly string[], keys: readonly string[], [from, to]: Range) =>
   quote.length > 0 &&
-  keys.some(
-    (_, at) => at < to && at + quote.length > from && quote.every((key, n) => keys[at + n] === key),
-  );
+  keys.some((_, at) => at < to && at + quote.length > from && standsAt(quote, keys, at));
+
+/** Whether the words of `quote` stand in `keys` around all the words of the range. */
+const holds = (quote: readonly string[], keys: readonly string[], [from, to]: Range) =>
+  quote.length > 0 &&
+  (from === to ||
+    keys.some((_, at) => at <= from && at + quote.length >= to && standsAt(quote, keys, at)));
+
+/** The place without the words at its ends that stayed as written; each text keeps `least` words. */
+function trimmed({ own: [a, b], right: [c, d] }: Place, same: Same, least: number): Place {
+  while (b - a > least && d - c > least && same(b - 1, d - 1)) [b, d] = [b - 1, d - 1];
+  while (b - a > least && d - c > least && same(a, c)) [a, c] = [a + 1, c + 1];
+  return { own: [a, b], right: [c, d] };
+}
+
+/** From the start of the first range to the end of the second; an empty range adds nothing. */
+const over = (first: Range, second: Range): Range => {
+  if (first[0] === first[1]) return second;
+  return second[0] === second[1] ? first : [first[0], second[1]];
+};
+
+/** A fix with its words as they are compared. */
+interface Quote {
+  was: string[];
+  now: string[];
+  reason: string;
+}
+
+/**
+ * The places with their fixes. Changed places one after the other that one fix covers are one place,
+ * so a moved word is one. A place takes the shortest fix that quotes all that changed in it, else
+ * the one that quotes it best.
+ */
+function withFixes(
+  found: readonly Place[],
+  said: readonly Quote[],
+  own: readonly string[],
+  right: readonly string[],
+  same: Same,
+) {
+  const covers = (f: Quote, at: Place) =>
+    holds(f.was, own, at.own) && holds(f.now, right, at.right);
+  const groups: { place: Place; changed: Place; cover: Quote | undefined; joined: boolean }[] = [];
+  for (const place of found) {
+    const changed = trimmed(place, same, 0);
+    const cover = said
+      .filter((f) => covers(f, changed))
+      .sort((a, b) => a.now.length - b.now.length)[0];
+    const last = groups.at(-1);
+    if (cover && last?.cover === cover) {
+      const both = {
+        own: over(last.changed.own, changed.own),
+        right: over(last.changed.right, changed.right),
+      };
+      // A short fix can quote two places that are far apart, each in its turn.
+      if (covers(cover, both)) {
+        last.place = {
+          own: [last.place.own[0], place.own[1]],
+          right: [last.place.right[0], place.right[1]],
+        };
+        last.changed = both;
+        last.joined = true;
+        continue;
+      }
+    }
+    groups.push({ place, changed, cover, joined: false });
+  }
+  return groups.map(({ place, cover, joined }) => {
+    // The fix that quotes the place in both texts wins over one that quotes it in one.
+    const score = (f: Quote) =>
+      Number(quoted(f.was, own, place.own)) + Number(quoted(f.now, right, place.right));
+    return {
+      // Joined places can end in a word that was taken only as a neighbour.
+      place: joined ? trimmed(place, same, 1) : place,
+      fix: cover ?? said.filter(score).sort((a, b) => score(b) - score(a))[0],
+    };
+  });
+}
 
 /**
  * The right form of a text of the Learner's own, with its lines, in parts. Each changed place is one
@@ -293,17 +413,25 @@ export function markedText(
   const own = keysOf(before);
   const keys = keysOf(words);
   const said = fixes.map((f) => ({ ...f, was: quote(f.was), now: quote(f.now) }));
+  const ownWritten = writtenOf(written.text, before);
+  const rightWritten = writtenOf(right, words);
+  const same: Same = (i, j) => ownWritten[i]!.form === rightWritten[j]!.form;
   const parts: LetterPart[] = [];
   let end = 0;
-  places(own, keys, language).forEach((place, n) => {
-    // The fix that quotes the place in both texts wins over one that quotes it in one.
-    const score = (f: (typeof said)[number]) =>
-      Number(quoted(f.was, own, place.own)) + Number(quoted(f.now, keys, place.right));
-    const fix = said.filter(score).sort((a, b) => score(b) - score(a))[0];
+  const found = places(own, keys, language, same);
+  withFixes(found, said, own, keys, same).forEach(({ place, fix }, n) => {
     const reason = fix && checks ? plainReason(fix.reason, checks) : undefined;
-    const from = words[place.right[0]]!.start;
-    const to = words[place.right[1] - 1]!.end;
-    const was = written.text.slice(before[place.own[0]]!.start, before[place.own[1] - 1]!.end);
+    const [a, b] = [place.own[0], place.own[1] - 1];
+    const [c, d] = [place.right[0], place.right[1] - 1];
+    // Marks at an end of the place are part of it only when they changed.
+    const lead = ownWritten[a]!.lead !== rightWritten[c]!.lead;
+    const trail = ownWritten[b]!.trail !== rightWritten[d]!.trail;
+    const from = lead ? rightWritten[c]!.from : words[c]!.start;
+    const to = trail ? rightWritten[d]!.to : words[d]!.end;
+    const was = written.text.slice(
+      lead ? ownWritten[a]!.from : before[a]!.start,
+      trail ? ownWritten[b]!.to : before[b]!.end,
+    );
     if (from > end) parts.push({ text: right.slice(end, from), changed: false });
     parts.push({
       text: right.slice(from, to),
