@@ -23,6 +23,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
+import { Pen } from "@/components/kit/pen.tsx";
 import { Picker } from "@/components/kit/picker.tsx";
 import { Spread, SpreadFull, SpreadRow } from "@/components/kit/spread.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -321,82 +322,95 @@ export function MaterialCard() {
   // On paper the page prints its Digest only: the rest hides.
   return (
     <main className="w-full min-w-0">
-      {digest ? (
-        <DigestView
-          // A lesson of its own for each Material: nothing chosen in one carries over.
-          key={material.id}
-          digest={digest}
-          heading={heading}
-          title={names.line}
-          aside={upload}
-          notices={notices}
-          serbian={profile.language === "sr"}
-          actions={lessonLinks}
-          checks={ruleChecks}
-        >
-          {about}
-        </DigestView>
-      ) : (
-        // Until there is a lesson, the top of the page says what happens with the Material.
-        <Spread key={material.id} className="wrap-break-word print:hidden">
-          <LessonHead heading={heading} title={names.line} aside={upload} />
-          {notices && <SpreadFull className="flex flex-col gap-3 pt-4">{notices}</SpreadFull>}
-          <SpreadRow
-            className="pt-6"
-            left={
-              <div className="flex flex-col items-start gap-3">
-                {material.status === "noLanguage" ? (
-                  <>
-                    <Text>
-                      Не нашли здесь ничего по {languageDative(profile.name)}. Конспекта нет, в
-                      «Словарь» и «Учебник» ничего не добавили.
-                    </Text>
-                    <Button
-                      type="button"
-                      disabled={analyzeAnyway.isPending}
-                      onClick={() =>
-                        void retry("top", () =>
-                          analyzeAnyway.mutateAsync({ materialId: material.id }),
-                        )
-                      }
-                    >
-                      Всё равно разобрать
-                    </Button>
-                  </>
-                ) : (
-                  material.status !== "digestReady" && (
-                    <Text>Статус: {MATERIAL_STATUS[material.status]}</Text>
-                  )
-                )}
-                {material.errorReason && <Banner tone="error">{material.errorReason}</Banner>}
-                {material.status === "failed" && !interrupted && (
-                  <Button type="button" onClick={retryMaterialNow}>
-                    Повторить
-                  </Button>
-                )}
-                {noDigest && (
-                  <>
-                    <Text>
-                      У этого материала нет конспекта: его обработали раньше, по старой схеме.
-                    </Text>
-                    {textbookLink}
-                  </>
-                )}
-                {digestQuery.isLoading && <Loading />}
-                {digestQuery.isError && (
-                  <>
-                    <Banner tone="error">Не удалось загрузить конспект</Banner>
-                    <Button type="button" onClick={() => void digestQuery.refetch()}>
+      {/*
+       * A lesson of its own for each Material: nothing chosen or drawn in one carries over. The
+       * drawing on the waiting screen goes when the Digest replaces it.
+       */}
+      <Pen key={`${material.id} ${digest ? "lesson" : "waiting"}`}>
+        {digest ? (
+          <DigestView
+            digest={digest}
+            heading={heading}
+            title={names.line}
+            aside={upload}
+            notices={notices}
+            serbian={profile.language === "sr"}
+            actions={lessonLinks}
+            checks={ruleChecks}
+          >
+            {about}
+          </DigestView>
+        ) : (
+          // Until there is a lesson, the top of the page says what happens with the Material.
+          <Spread className="wrap-break-word print:hidden">
+            <LessonHead heading={heading} title={names.line} aside={upload} />
+            {notices && <SpreadFull className="flex flex-col gap-3 pt-4">{notices}</SpreadFull>}
+            <SpreadRow
+              className="pt-6"
+              left={
+                <div className="flex flex-col items-start gap-3">
+                  {material.status === "noLanguage" ? (
+                    <>
+                      <Text>
+                        Не нашли здесь ничего по {languageDative(profile.name)}. Конспекта нет, в
+                        «Словарь» и «Учебник» ничего не добавили.
+                      </Text>
+                      <Button
+                        type="button"
+                        disabled={analyzeAnyway.isPending}
+                        onClick={() =>
+                          void retry("top", () =>
+                            analyzeAnyway.mutateAsync({ materialId: material.id }),
+                          )
+                        }
+                      >
+                        Всё равно разобрать
+                      </Button>
+                    </>
+                  ) : (
+                    material.status !== "digestReady" && (
+                      <Text>Статус: {MATERIAL_STATUS[material.status]}</Text>
+                    )
+                  )}
+                  {material.errorReason && <Banner tone="error">{material.errorReason}</Banner>}
+                  {material.status === "failed" && !interrupted && (
+                    <Button type="button" onClick={retryMaterialNow}>
                       Повторить
                     </Button>
-                  </>
-                )}
-              </div>
-            }
-          />
-          <SpreadFull className="pt-6">{about}</SpreadFull>
-        </Spread>
-      )}
+                  )}
+                  {noDigest && (
+                    <>
+                      <Text>
+                        У этого материала нет конспекта: его обработали раньше, по старой схеме.
+                      </Text>
+                      {textbookLink}
+                    </>
+                  )}
+                  {digestQuery.isLoading && <Loading />}
+                  {digestQuery.isError && (
+                    <>
+                      <Banner tone="error">Не удалось загрузить конспект</Banner>
+                      <Button type="button" onClick={() => void digestQuery.refetch()}>
+                        Повторить
+                      </Button>
+                    </>
+                  )}
+                </div>
+              }
+              right={
+                !FINAL_STATUSES.has(material.status) && (
+                  <Text variant="lead">
+                    Пока ждёте, можно порисовать.
+                    <br />
+                    Ручка справа внизу.
+                  </Text>
+                )
+              }
+            />
+            <SpreadFull className="pt-6">{about}</SpreadFull>
+          </Spread>
+        )}
+      </Pen>
     </main>
   );
 }

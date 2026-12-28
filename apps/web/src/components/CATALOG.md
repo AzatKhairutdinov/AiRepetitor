@@ -45,6 +45,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `Loading` (`kit/loading.tsx`): The wait message of a screen that loads: the text "Загрузка…".
 - `Logo` (`kit/logo.tsx`): The sign of the product with its name, for the header and the screens before it.
 - `PageHeader` (`kit/page-header.tsx`): The top of a screen: a title, an optional description and the actions of the screen.
+- `Pen`, `inkPath`, `putsPenBack` (`kit/pen.tsx`): A pen at the bottom right of a page: it draws on the page it holds, and nothing is saved.
 - `Picker`, `PickerList`, `filterItems` (`kit/picker.tsx`): A drop list under a heading or a word, e.g. the lessons or the topics of a lesson: full names, a hint and a search.
 - `Picture` (`kit/picture.tsx`): Words of a place or a direction, each with a small drawing and a caption, and a text of it all.
 - `RuleCheck`, `RuleCheckOutcome` (`kit/rule-check.tsx`): «Здесь ошибка» at a rule: a faint button, the field «Что не так?», the answer of the check and «Вернуть, как было».

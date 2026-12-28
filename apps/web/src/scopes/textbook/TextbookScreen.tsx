@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
+import { Pen } from "@/components/kit/pen.tsx";
 import { useProfile } from "@/shared/profile.ts";
 import { useRuleChecks } from "@/shared/ruleChecks.ts";
 import { TextbookView } from "./TextbookView.tsx";
@@ -41,14 +42,17 @@ export function TextbookScreen() {
 
   return (
     <main className="min-w-0 flex-[1_1_20rem] print:block">
-      <TextbookView
-        textbook={res.data}
-        dictionary={dictionary?.status === 200 ? dictionary.data : undefined}
-        serbian={profile.language === "sr"}
-        profileId={profile.id}
-        topicId={topicId}
-        checks={checks}
-      />
+      {/* A notebook of its own for each Profile. A link to a Topic keeps the drawing. */}
+      <Pen key={profile.id}>
+        <TextbookView
+          textbook={res.data}
+          dictionary={dictionary?.status === 200 ? dictionary.data : undefined}
+          serbian={profile.language === "sr"}
+          profileId={profile.id}
+          topicId={topicId}
+          checks={checks}
+        />
+      </Pen>
     </main>
   );
 }
