@@ -80,10 +80,6 @@ const text = (markup: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-/** The buttons of the Topics: the name and the number of each. */
-const tags = (out: string) =>
-  [...out.matchAll(/<button[^>]*aria-pressed[^>]*>(.*?)<\/button>/g)].map((m) => text(m[1]!));
-
 /** The rows of the words. */
 const rows = (out: string) =>
   [...out.matchAll(/<li id="word-[^"]*"[^>]*>(.*?)<\/li>/g)].map((m) => text(m[1]!));
@@ -113,31 +109,30 @@ describe("DictionaryScreen", () => {
     expect(rows(out)).toEqual(["la almohada подушка", "la manta одеяло", "soñar con мечтать о"]);
   });
 
-  it("names the language above the heading «Все слова»", () => {
+  it("names the language below the heading «Словарь»", () => {
     const out = draw({ status: 200, data: DICTIONARY });
-    expect(out.replaceAll("<!-- -->", "")).toContain(">Словарь · Испанский</p>");
-    expect(headings(out, 1)).toEqual(["Все слова"]);
+    expect(headings(out, 1)).toEqual(["Словарь"]);
+    expect(out).toContain(">Испанский</p>");
   });
 
-  it("lists «Все слова», «Разобрать», then the Topics by name, with no empty Topic", () => {
-    const unsorted = {
-      id: "t0",
-      title: "Разобрать",
-      unsorted: true,
-      words: [{ id: "w4", word: "tinte", article: "el", translation: "краска" }],
-    };
-    const [home, feelings] = DICTIONARY.topics;
-    const empty = { id: "t3", title: "Работа", words: [] };
-    const topics = [unsorted, feelings!, empty, home!];
-    const out = draw({ status: 200, data: { choices: [], topics } });
-    expect(tags(out)).toEqual(["Все слова 4", "Разобрать 1", "Дом и быт 2", "Чувства 1"]);
-    // The list of a phone.
-    expect(out).toContain(">Тема</label>");
+  it("has a button of the list of Topics, with «Все слова» chosen", () => {
+    const out = draw({ status: 200, data: DICTIONARY });
+    expect(text(out)).toContain("Тема: Все слова");
+  });
+
+  it("shows no drawings", () => {
+    for (const wide of [false, true]) {
+      layout.wide = wide;
+      expect(draw({ status: 200, data: DICTIONARY })).not.toContain("<img");
+      expect(draw({ status: 200, data: { choices: [], topics: [] } })).not.toContain("<img");
+    }
   });
 
   it("shows no details on a narrow screen before a word is tapped", () => {
     const out = draw({ status: 200, data: DICTIONARY });
-    expect(out.match(/<button data-slot="button"[^>]*aria-expanded="false"/g)).toHaveLength(3);
+    expect(out.match(/<li id="word-[^"]*"[^>]*><button[^>]*aria-expanded="false"/g)).toHaveLength(
+      3,
+    );
     expect(out).not.toContain("aria-current");
     expect(out).not.toContain("Карточка слова");
     expect(out).not.toContain("Necesito otra manta.");
@@ -152,8 +147,8 @@ describe("DictionaryScreen", () => {
     expect(out.match(/aria-current="true"/g)).toHaveLength(1);
     expect(out).not.toContain('aria-expanded="true"');
     expect(actions(out)).toEqual([
-      "Уже знаю: la almohada",
       "Тема слова la almohada: Дом и быт. Изменить",
+      "Уже знаю: la almohada",
     ]);
     expect(out).toContain(">Тема: Дом и быт</button>");
   });
@@ -201,10 +196,12 @@ describe("DictionaryScreen", () => {
     expect(actions(out)).toContain("Тема слова el tinte: не выбрана. Изменить");
   });
 
-  it("marks a known word «Знаю» in its row, and offers «Вернуть в тренировки»", () => {
+  it("puts a drawn tick at a known word, and offers «Вернуть в тренировки»", () => {
     layout.wide = true;
     const out = draw(only({ word: "hablar", known: true }, { word: "ir" }));
-    expect(rows(out)).toEqual(["hablar глагол Знаю", "ir глагол"]);
+    expect(rows(out)).toEqual(["hablar глагол", "ir глагол"]);
+    const ticked = [...out.matchAll(/<li id="word-([^"]*)"(?:(?!<\/li>).)*aria-label="Знаю"/g)];
+    expect(ticked.map((m) => m[1])).toEqual(["v0"]);
     expect(actions(out)).toContain("Вернуть в тренировки: hablar");
     expect(out).not.toContain(">Уже знаю</button>");
   });
@@ -264,20 +261,20 @@ describe("DictionaryScreen", () => {
     expect(forms(draw(words, "sr", "Сербский"))).toEqual(["ја <span>могу</span>"]);
   });
 
-  it("has a search field named after the learned language", () => {
+  it("has a search field with no list of suggestions", () => {
     const out = draw({ status: 200, data: DICTIONARY });
-    expect(out).toContain(">Поиск по-испански или по-русски</label>");
-    expect(out).toContain('role="combobox"');
+    expect(out).toMatch(/<input[^>]*type="search"[^>]*aria-label="Найти слово"/);
+    expect(out).not.toContain('role="combobox"');
   });
 
   it("says that words will come after the first material", () => {
     layout.wide = true;
     const out = draw({ status: 200, data: { choices: [], topics: [] } });
-    expect(headings(out, 1)).toEqual(["Все слова"]);
+    expect(headings(out, 1)).toEqual(["Словарь"]);
     expect(out).toContain("Здесь появятся слова после первого материала.");
-    expect(out).not.toContain('role="combobox"');
+    expect(out).not.toContain('type="search"');
     expect(out).not.toContain("Карточка слова");
-    expect(tags(out)).toEqual([]);
+    expect(out).not.toContain("Тема:");
   });
 
   it("shows the reason and «Повторить» when the Dictionary cannot be read", () => {
