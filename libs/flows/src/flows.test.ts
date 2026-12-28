@@ -116,7 +116,9 @@ const SIMULATION: Record<
     },
   },
   [materialDigest.id]: {
-    inputs: [false, true].map((forced) => ({ forced })),
+    inputs: [false, true].flatMap((forced) =>
+      [false, true].map((normCheck) => ({ forced, normCheck })),
+    ),
     events: [
       { type: "DRAFTED", digest: draft },
       { type: "DRAFTED", digest: draft, noLanguage: true },
@@ -863,7 +865,8 @@ describe("Picking the best version", () => {
 });
 
 describe("«Конспект»: fallback paths", () => {
-  const start = (forced = false) => startFlow(materialDigest, { forced });
+  const start = (forced = false, normCheck = false) =>
+    startFlow(materialDigest, { forced, normCheck });
   const drafted = { type: "DRAFTED", digest: draft };
   const clean = { type: "CHECKED", violations: [] };
   const violated = { type: "CHECKED", violations: ["Нет раздела «Примеры»."] };
@@ -941,6 +944,42 @@ describe("«Конспект»: fallback paths", () => {
   ])("fails when the model gives no answer for %s", (_, path) => {
     const step = run(materialDigest, start(), [...path, { type: "MODEL_FAILED" }]);
     expect(step.snapshot.value).toBe("failed");
+  });
+
+  describe("with the check against the language norm on", () => {
+    const checked = () => run(materialDigest, start(false, true), [drafted, clean]);
+
+    it("checks a draft that passes the Code Checks, and saves what the check gives", () => {
+      const checking = checked();
+      expect(checking.snapshot.value).toBe("normCheck");
+      expect(checking.actions.map((a) => a.type)).toEqual(["checkNorm"]);
+
+      const fixed = { ...draft, about: "Проверенный." };
+      const saving = run(materialDigest, checking, [{ type: "DRAFTED", digest: fixed }]);
+      expect(saving.snapshot.value).toBe("saving");
+      expect(saving.actions.map((a) => a.type)).toEqual(["saveDigest"]);
+      expect(context(saving).draft).toEqual(fixed);
+    });
+
+    it("checks the draft that is left after the last fix by code", () => {
+      const step = run(materialDigest, start(false, true), [
+        drafted,
+        ...Array.from({ length: MAX_CODE_FIXES }, () => [violated, drafted]).flat(),
+        violated,
+      ]);
+      expect(step.snapshot.value).toBe("normCheck");
+    });
+
+    it("saves the draft as written when the check fails", () => {
+      const saving = run(materialDigest, checked(), [{ type: "MODEL_FAILED" }]);
+      expect(saving.snapshot.value).toBe("saving");
+      expect(context(saving).draft).toEqual(draft);
+    });
+
+    it("does not check a retelling", () => {
+      const saving = run(materialDigest, start(true, true), [nothing, drafted]);
+      expect(saving.snapshot.value).toBe("saving");
+    });
   });
 });
 

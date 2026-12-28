@@ -6,7 +6,10 @@ import {
 } from "@airepetitor/contract/react-query";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import type { Material } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import type {
+  Material,
+  RuleCheckResult,
+} from "../../../../../libs/contract/src/client/api.schemas.ts";
 import {
   DIGEST,
   MATERIAL,
@@ -393,3 +396,85 @@ it("shows why the redo failed, with «Повторить» that continues it", a
   expect(presses).toHaveLength(1);
   expect(presses[0]).toContain(`/team/materials/${MATERIAL_ID}/redo`);
 });
+
+const RULE = DIGEST.blocks[0]!.rules[0]!;
+const FIXED_RULE = "К правильному глаголу добавляют -ed.";
+
+/** The paragraph of the first rule of the lesson. */
+const rule = () => document.querySelector("#study-b1 p")!.textContent;
+
+/**
+ * The card, where «Здесь ошибка» answers `result`. The read of the lesson after a fix has the
+ * fixed rule until the take-back. Keeps each press.
+ */
+const checkedCard = (result: RuleCheckResult) => {
+  const presses: { url: string; body: unknown }[] = [];
+  let fixed = false;
+  card();
+  vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) => {
+    const address = String(url);
+    if (init?.method === "POST") {
+      presses.push({ url: address, body: init.body && JSON.parse(init.body as string) });
+      const back = address.includes("/take-back");
+      fixed = !back && result.status === "fixed";
+      return Promise.resolve(Response.json(back ? { status: "restored" } : result));
+    }
+    if (address.includes("/textbook")) return Promise.resolve(Response.json({ sections: [] }));
+    const [first, ...others] = DIGEST.blocks;
+    return Promise.resolve(
+      Response.json(
+        fixed
+          ? {
+              ...DIGEST,
+              blocks: [{ ...first!, rules: [FIXED_RULE] }, ...others],
+              openFixes: { b1: "c1" },
+            }
+          : DIGEST,
+      ),
+    );
+  });
+  return presses;
+};
+
+const pressCheck = async () => {
+  await page.getByRole("button", { name: "Здесь ошибка" }).first().click();
+  await page.getByRole("button", { name: "Проверить" }).click();
+};
+
+it("shows the fixed rule and what changed, and the old rule after «Вернуть, как было»", async () => {
+  const presses = checkedCard({
+    status: "fixed",
+    text: "Окончание получают только правильные глаголы.",
+    changes: [{ before: RULE, after: FIXED_RULE }],
+    checkId: "c1",
+  });
+  await pressCheck();
+
+  await expect.element(page.getByText("Что изменилось")).toBeVisible();
+  await expect.element(page.getByText(`Было: ${RULE}`)).toBeVisible();
+  await expect.poll(rule).toBe(FIXED_RULE);
+  expect(presses[0]!.url).toContain(`/profiles/${PROFILE.id}/rule-checks`);
+  expect(presses[0]!.body).toEqual({ materialId: MATERIAL_ID, blockId: "b1" });
+
+  await page.getByRole("button", { name: "Вернуть, как было" }).click();
+
+  await expect.element(page.getByText("Вернули старый текст.")).toBeVisible();
+  await expect.poll(rule).toBe(RULE);
+  expect(presses[1]!.url).toContain(`/profiles/${PROFILE.id}/rule-checks/c1/take-back`);
+});
+
+it.each([
+  { status: "right", text: "Правило верное: так и говорят.", retry: 0 },
+  { status: "failed", text: "Проверить не получилось. Правило осталось прежним.", retry: 1 },
+  { status: "limit", text: "Сегодня проверок больше нет. Попробуйте завтра.", retry: 0 },
+] as const)(
+  "keeps the rule of «Конспект» after the answer «$status»",
+  async ({ status, text, retry }) => {
+    checkedCard({ status, text, changes: [] });
+    await pressCheck();
+
+    await expect.element(page.getByText(text)).toBeVisible();
+    expect(page.getByRole("button", { name: "Повторить" }).elements()).toHaveLength(retry);
+    expect(rule()).toBe(RULE);
+  },
+);

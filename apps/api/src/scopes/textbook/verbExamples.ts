@@ -15,7 +15,13 @@ import type { Env } from "../../shared/env.ts";
 import { methodologistModel, tutorModel } from "../../shared/models/roles.ts";
 import { plainRussianViolations, structured } from "../../shared/structured.ts";
 import { METHODOLOGIST_MAX_TOKENS, ask, askStructured, fill } from "../digest/index.ts";
-import { type Playbook, currentEdition, loadPlaybook, standardsFor } from "../playbook/index.ts";
+import {
+  type Playbook,
+  currentEdition,
+  loadPlaybook,
+  standardsFor,
+  withVariants,
+} from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import { batchesByProfile, titleKey } from "./dictionary.ts";
 import { type Example, type Examples, readyTables } from "./readyTables.ts";
@@ -180,7 +186,7 @@ const exampleText = (
 const instructions = (p: Playbook, agent: "tutor" | "methodologist", code: VerbLanguageCode) => {
   const language = languageName(code);
   return [
-    fill(p.file(`content/${agent}/verb-examples.md`), language),
+    fill(withVariants(p, `content/${agent}/verb-examples.md`), language),
     standardsFor(p, { agent, prompt: "verb-examples.md", learnedLanguage: language }),
     `# Запретные слова\n\n${p.checks.forbiddenWords.join(", ")}`,
   ].join("\n\n");

@@ -191,6 +191,159 @@ export interface CheckHomeworkRequest {
   part: HomeworkPartName;
 }
 
+/**
+ * The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of
+ * the rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`
+ * for a retelling.
+ */
+export type RuleViewKind = typeof RuleViewKind[keyof typeof RuleViewKind];
+
+
+export const RuleViewKind = {
+  table: 'table',
+  fork: 'fork',
+  formula: 'formula',
+  picture: 'picture',
+  scale: 'scale',
+  simple: 'simple',
+  lines: 'lines',
+} as const;
+
+export interface TableCell {
+  segments: CellSegment[];
+}
+
+export interface DigestTable {
+  /** Column headings, in Russian. */
+  columns: string[];
+  rows: TableCell[][];
+}
+
+/**
+ * How to build a phrase: «llevo + время», «-ar → -ado».
+ */
+export interface RuleFormula {
+  /** In the order of the phrase; the page puts «+» between them. */
+  parts: CellSegment[];
+  /** What the parts make; the page puts it after «→». */
+  result?: TargetText;
+}
+
+/**
+ * One branch of a fork: when to take it, the form and a sentence with it.
+ */
+export interface ForkBranch {
+  /** In Russian, e.g. «что есть». */
+  label: string;
+  form: TargetText;
+  example: TargetText;
+}
+
+/**
+ * A choice between forms.
+ */
+export interface RuleFork {
+  /** In Russian: what the reader asks before the choice. */
+  question: string;
+  branches: ForkBranch[];
+}
+
+/**
+ * What a picture draws: a dot at a place of a thing, or an arrow to a person or from one. The names
+ * in Russian are in libs/formats/src/pictures.ts.
+ */
+export type PicturePlace = typeof PicturePlace[keyof typeof PicturePlace];
+
+
+export const PicturePlace = {
+  on: 'on',
+  above: 'above',
+  below: 'below',
+  inside: 'inside',
+  left: 'left',
+  right: 'right',
+  near: 'near',
+  far: 'far',
+  between: 'between',
+  front: 'front',
+  behind: 'behind',
+  opposite: 'opposite',
+  corner: 'corner',
+  towards: 'towards',
+  away: 'away',
+} as const;
+
+/**
+ * One part of a picture of a place or a direction, with its words.
+ */
+export interface PictureMark {
+  place: PicturePlace;
+  form: TargetText;
+  /** In Russian. */
+  caption: string;
+}
+
+/**
+ * One step of a scale of «how often» or «how much».
+ */
+export interface ScaleStep {
+  form: TargetText;
+  /** In Russian. */
+  caption: string;
+}
+
+/**
+ * A rule as a view: its kind and the parts that the kind needs.
+ */
+export interface RuleView {
+  kind: RuleViewKind;
+  /** Of a `table` or a `simple` view. */
+  table?: DigestTable;
+  /** Of a `formula` view; a `table` view may carry formulas too. */
+  formulas?: RuleFormula[];
+  fork?: RuleFork;
+  picture?: PictureMark[];
+  /** From the most to the least. */
+  scale?: ScaleStep[];
+  /** The short lines of a retelling, in Russian. */
+  lines?: string[];
+}
+
+/**
+ * A pair «target language → translation».
+ */
+export interface DigestExample {
+  target: TargetText;
+  translation: string;
+  /** The point of the example: parts of `target`, letter for letter. The lesson marks them. */
+  marked?: TargetText[];
+}
+
+/**
+ * One explanation of an Entry, as one Material gave it.
+ */
+export interface TextbookAngle {
+  heading: string;
+  text: string;
+}
+
+/**
+ * A rule of «Конспект» or «Учебник» as the check of one rule reads and writes it.
+ */
+export interface CheckedRule {
+  /** The number of the rule in the request of the check. */
+  id: string;
+  /** Paragraphs of the rule. */
+  rules: string[];
+  view?: RuleView;
+  table?: DigestTable;
+  examples: DigestExample[];
+  /** Of a rule of «Учебник». */
+  exceptions?: string[];
+  /** The notes of a rule of «Учебник» under «Почему?». */
+  angles?: TextbookAngle[];
+}
+
 export type ChoiceTaskKind = typeof ChoiceTaskKind[keyof typeof ChoiceTaskKind];
 
 
@@ -608,139 +761,17 @@ export interface DictionaryWordForms {
 }
 
 /**
+ * Block id → the check of «Здесь ошибка» whose fix of this rule «Вернуть, как было» can take back.
+ * Only the read of a lesson has it.
+ */
+export type DigestOpenFixes = {[key: string]: string};
+
+/**
  * One branch of the map: a short name and the block it leads to.
  */
 export interface DigestMapItem {
   title: string;
   blockId: string;
-}
-
-export interface TableCell {
-  segments: CellSegment[];
-}
-
-export interface DigestTable {
-  /** Column headings, in Russian. */
-  columns: string[];
-  rows: TableCell[][];
-}
-
-/**
- * The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of
- * the rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`
- * for a retelling.
- */
-export type RuleViewKind = typeof RuleViewKind[keyof typeof RuleViewKind];
-
-
-export const RuleViewKind = {
-  table: 'table',
-  fork: 'fork',
-  formula: 'formula',
-  picture: 'picture',
-  scale: 'scale',
-  simple: 'simple',
-  lines: 'lines',
-} as const;
-
-/**
- * How to build a phrase: «llevo + время», «-ar → -ado».
- */
-export interface RuleFormula {
-  /** In the order of the phrase; the page puts «+» between them. */
-  parts: CellSegment[];
-  /** What the parts make; the page puts it after «→». */
-  result?: TargetText;
-}
-
-/**
- * One branch of a fork: when to take it, the form and a sentence with it.
- */
-export interface ForkBranch {
-  /** In Russian, e.g. «что есть». */
-  label: string;
-  form: TargetText;
-  example: TargetText;
-}
-
-/**
- * A choice between forms.
- */
-export interface RuleFork {
-  /** In Russian: what the reader asks before the choice. */
-  question: string;
-  branches: ForkBranch[];
-}
-
-/**
- * What a picture draws: a dot at a place of a thing, or an arrow to a person or from one. The names
- * in Russian are in libs/formats/src/pictures.ts.
- */
-export type PicturePlace = typeof PicturePlace[keyof typeof PicturePlace];
-
-
-export const PicturePlace = {
-  on: 'on',
-  above: 'above',
-  below: 'below',
-  inside: 'inside',
-  left: 'left',
-  right: 'right',
-  near: 'near',
-  far: 'far',
-  between: 'between',
-  front: 'front',
-  behind: 'behind',
-  opposite: 'opposite',
-  corner: 'corner',
-  towards: 'towards',
-  away: 'away',
-} as const;
-
-/**
- * One part of a picture of a place or a direction, with its words.
- */
-export interface PictureMark {
-  place: PicturePlace;
-  form: TargetText;
-  /** In Russian. */
-  caption: string;
-}
-
-/**
- * One step of a scale of «how often» or «how much».
- */
-export interface ScaleStep {
-  form: TargetText;
-  /** In Russian. */
-  caption: string;
-}
-
-/**
- * A rule as a view: its kind and the parts that the kind needs.
- */
-export interface RuleView {
-  kind: RuleViewKind;
-  /** Of a `table` or a `simple` view. */
-  table?: DigestTable;
-  /** Of a `formula` view; a `table` view may carry formulas too. */
-  formulas?: RuleFormula[];
-  fork?: RuleFork;
-  picture?: PictureMark[];
-  /** From the most to the least. */
-  scale?: ScaleStep[];
-  /** The short lines of a retelling, in Russian. */
-  lines?: string[];
-}
-
-/**
- * A pair «target language → translation».
- */
-export interface DigestExample {
-  target: TargetText;
-  translation: string;
-  /** The point of the example: parts of `target`, letter for letter. The lesson marks them. */
-  marked?: TargetText[];
 }
 
 /**
@@ -791,6 +822,11 @@ export interface Digest {
      * puts a yellow marker behind each one.
      */
   keyPhrases?: string[];
+  /**
+     * Block id → the check of «Здесь ошибка» whose fix of this rule «Вернуть, как было» can take back.
+     * Only the read of a lesson has it.
+     */
+  openFixes?: DigestOpenFixes;
 }
 
 /**
@@ -1162,7 +1198,8 @@ export interface LettersTask {
  * Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
  * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
  * judgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls
- * writeHomework and checkHomework. Every call is recorded under one of these.
+ * writeHomework and checkHomework. The check of one rule makes checkRule, and the check of a new
+ * lesson against the language norm makes checkNorm. Every call is recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -1211,6 +1248,8 @@ export const ModelStep = {
   checkPicture: 'checkPicture',
   writeHomework: 'writeHomework',
   checkHomework: 'checkHomework',
+  checkRule: 'checkRule',
+  checkNorm: 'checkNorm',
 } as const;
 
 /**
@@ -1576,6 +1615,43 @@ export interface NextTaskRequest {
   noVoice?: boolean;
 }
 
+/**
+ * A word that the check of a new lesson changes, whole.
+ */
+export interface NormCheckWord {
+  /** The title of one of the fixed Topics, which the instructions list. */
+  topic?: string;
+  word: TargetText;
+  translation: string;
+  article?: TargetText;
+  preposition?: TargetText;
+  example?: TargetText;
+  partOfSpeech?: PartOfSpeech;
+  /** The «я» form of a verb. */
+  form?: TargetText;
+  /** The form of the word that stands in the example. */
+  used?: TargetText;
+  /** The short note of the word in «Слова» of «Конспект», in Russian. */
+  note?: string;
+  /** The heading of the word in «Слова» of «Конспект». */
+  group?: DigestWordGroup;
+  /** The word as it was, when the word itself changed. */
+  was?: TargetText;
+}
+
+/**
+ * The answer of the check of a new lesson against the language norm (content/tutor/norm-check.md):
+ * only the changed parts. What it does not name stays as written.
+ */
+export interface NormCheckAnswer {
+  /** The changed blocks, each whole, with its `id`. */
+  blocks: DigestBlock[];
+  /** The changed branches of the map, each with its `blockId`. */
+  map: DigestMapItem[];
+  /** The changed words. */
+  words: NormCheckWord[];
+}
+
 export interface NotFoundError {
   message: string;
 }
@@ -1628,6 +1704,81 @@ export interface ReturningWord {
   days: number;
   /** True for a rule; absent for a word. */
   rule?: boolean;
+}
+
+/**
+ * A changed line of a fix, «Было» and «Стало». A new line has no `before`, a removed one no `after`.
+ */
+export interface RuleChange {
+  before?: string;
+  after?: string;
+}
+
+/**
+ * The answer of the check of one rule (content/tutor/rule-check.md).
+ */
+export interface RuleCheckAnswer {
+  /** The pressed rule or a rule that says the same is wrong. */
+  mistake: boolean;
+  /** Told to the Learner: one to three short sentences in Simple Russian. */
+  reply: string;
+  /** The changed rules, each whole; empty when nothing changes. */
+  rules: CheckedRule[];
+}
+
+/**
+ * The rule to check: `entryId` for «Учебник», or `materialId` and `blockId` for «Конспект».
+ */
+export interface RuleCheckRequest {
+  entryId?: string;
+  materialId?: string;
+  blockId?: string;
+  /**
+     * «Что не так?»: a hint for this check only. The app does not store it.
+     * @maxLength 500
+     */
+  note?: string;
+}
+
+/**
+ * `limit`: the Learner started all checks of the day.
+ */
+export type RuleCheckStatus = typeof RuleCheckStatus[keyof typeof RuleCheckStatus];
+
+
+export const RuleCheckStatus = {
+  fixed: 'fixed',
+  right: 'right',
+  failed: 'failed',
+  limit: 'limit',
+} as const;
+
+export interface RuleCheckResult {
+  status: RuleCheckStatus;
+  /** What the app tells the Learner, in Russian. */
+  text: string;
+  /** Empty unless `status` is `fixed`. */
+  changes: RuleChange[];
+  /** Of a fix: the check that «Вернуть, как было» takes back. */
+  checkId?: string;
+}
+
+/**
+ * `changed`: the rule changed after the fix, so the app keeps it.
+ */
+export type RuleTakeBackStatus = typeof RuleTakeBackStatus[keyof typeof RuleTakeBackStatus];
+
+
+export const RuleTakeBackStatus = {
+  restored: 'restored',
+  changed: 'changed',
+  failed: 'failed',
+} as const;
+
+export interface RuleTakeBack {
+  status: RuleTakeBackStatus;
+  /** Why the old text is not back, in Russian. */
+  text?: string;
 }
 
 /**
@@ -1847,14 +1998,6 @@ export interface TextbookEntryRef {
   title: string;
 }
 
-/**
- * One explanation of an Entry, as one Material gave it.
- */
-export interface TextbookAngle {
-  heading: string;
-  text: string;
-}
-
 export interface TextbookEntry {
   id: string;
   title: string;
@@ -1868,6 +2011,8 @@ export interface TextbookEntry {
   exceptions?: string[];
   seeAlso: TextbookEntryRef[];
   angles: TextbookAngle[];
+  /** The check whose fix of this Entry «Вернуть, как было» can still take back. */
+  checkId?: string;
 }
 
 export interface TextbookTopic {

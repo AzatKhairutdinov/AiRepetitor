@@ -72,10 +72,14 @@ export function fixShape(
 
 /**
  * The rules of the lesson words, for the writer and for the word step. They are from the current
- * Playbook: the Editions of old Materials have no such file.
+ * Playbook: the Editions of old Materials have no such file. The word step gives `instruction` with
+ * the protocol of local variants; the writer has the protocol after its own instruction.
  */
-export const wordRules = (language: LanguageCode) =>
-  fill(embeddedPlaybook().file("content/tutor/words.md"), languageName(language)).replace(
+export const wordRules = (
+  language: LanguageCode,
+  instruction = embeddedPlaybook().file("content/tutor/words.md"),
+) =>
+  fill(instruction, languageName(language)).replace(
     "{{basicVerbs}}",
     BASIC_VERBS[language].join(", "),
   );

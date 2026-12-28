@@ -28,6 +28,8 @@ const buttonVariants = cva(
           "border-dashed border-marker-line bg-transparent text-foreground hover:bg-primary/12",
         // A quiet action inside a screen, e.g. «Уже знаю» of a word of «Тренажёр».
         plain: "bg-transparent text-primary hover:bg-primary/12",
+        // An action that does not draw the eye until it is needed, e.g. «Здесь ошибка» at a rule.
+        faint: "bg-transparent text-muted-foreground hover:bg-primary/12 hover:text-primary",
         // The action on a dark bar, e.g. «Отменить» in a message at the bottom.
         inverse:
           "bg-transparent font-semibold text-background underline underline-offset-4 hover:bg-background/15",

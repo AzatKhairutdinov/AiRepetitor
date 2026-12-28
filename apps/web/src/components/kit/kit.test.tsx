@@ -20,6 +20,7 @@ import { Loading } from "./loading.tsx";
 import { Logo } from "./logo.tsx";
 import { PageHeader } from "./page-header.tsx";
 import { Picture } from "./picture.tsx";
+import { RuleCheck, RuleCheckOutcome } from "./rule-check.tsx";
 import { Scale } from "./scale.tsx";
 import {
   NavigationMenuContent,
@@ -830,5 +831,52 @@ describe("Scale", () => {
     expect(out).toContain("@container");
     expect(out).toContain("@md:flex-row");
     expect(out).not.toContain("sm:");
+  });
+});
+
+describe("RuleCheck", () => {
+  const never = () => new Promise<never>(() => undefined);
+
+  it("shows the button «Здесь ошибка» only, and hides it on paper", () => {
+    const out = html(<RuleCheck check={never} takeBack={never} />);
+    expect(out).toContain(">Здесь ошибка<");
+    expect(out).toContain('aria-expanded="false"');
+    expect(out).toContain("print:hidden");
+    expect(out).not.toContain("Что не так?");
+    expect(out).not.toContain("Вернуть, как было");
+  });
+
+  it("offers «Вернуть, как было» for a fix that can be taken back", () => {
+    const out = html(<RuleCheck checkId="c1" check={never} takeBack={never} />);
+    expect(out).toContain(">Вернуть, как было<");
+  });
+
+  it("shows the answer of a fix and what changed", () => {
+    const out = html(
+      <RuleCheckOutcome
+        status="fixed"
+        text="О месте говорит estoy."
+        changes={[{ before: "soy о месте", after: "estoy о месте" }, { after: "Новая строка" }]}
+      />,
+    );
+    expect(out).toContain("О месте говорит estoy.");
+    expect(out).toContain("Что изменилось");
+    expect(out).toContain("Было: soy о месте");
+    expect(out).toContain("Стало: estoy о месте");
+    expect(out).toContain("Стало: Новая строка");
+    expect(out.split("Было:")).toHaveLength(2);
+    expect(out).not.toContain("Повторить");
+  });
+
+  it("offers «Повторить» after a failure only", () => {
+    const retry = () => undefined;
+    expect(html(<RuleCheckOutcome status="failed" text="Нет." onRetry={retry} />)).toContain(
+      ">Повторить<",
+    );
+    for (const status of ["right", "limit", "changed", "restored"] as const) {
+      const out = html(<RuleCheckOutcome status={status} text="Ответ." onRetry={retry} />);
+      expect(out).toContain("Ответ.");
+      expect(out).not.toContain("Повторить");
+    }
   });
 });

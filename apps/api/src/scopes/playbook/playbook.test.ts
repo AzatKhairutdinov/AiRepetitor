@@ -16,6 +16,7 @@ import {
   loadPlaybook,
   saveStandards,
   standardsFor,
+  withVariants,
 } from "./index.ts";
 
 describe("embeddedPlaybook", () => {
@@ -28,6 +29,17 @@ describe("embeddedPlaybook", () => {
 
   it("says which file is missing", () => {
     expect(() => embeddedPlaybook().file("content/none.md")).toThrow(/has no content\/none\.md/);
+  });
+});
+
+describe("withVariants", () => {
+  it("puts the protocol of local variants after an instruction", () => {
+    const playbook = embeddedPlaybook();
+    const chat = playbook.file("content/tutor/chat.md");
+    const protocol = playbook.file("content/tutor/variants.md");
+    expect(withVariants(playbook, "content/tutor/chat.md")).toBe(`${chat}\n\n${protocol}`);
+    expect(protocol).toContain("уточните у преподавателя");
+    expect(protocol).toContain("Главный вариант испанского языка");
   });
 });
 
@@ -411,6 +423,8 @@ describe("text standards in revisions", () => {
     expect(old.edition).toBe("old");
     expect(old.has("content/standards.json")).toBe(false);
     expect(old.checks.stopWords).toEqual([]);
+    // An Edition with no protocol of local variants gives the instruction alone.
+    expect(withVariants(old, "content/plain-russian.md")).toBe("Простой русский.");
     expect(
       standardsFor(old, { agent: "tutor", prompt: "chat.md", learnedLanguage: "Сербский" }),
     ).toBe("Простой русский.");

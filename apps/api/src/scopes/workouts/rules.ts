@@ -23,7 +23,13 @@ import {
   fill,
   sheetLines,
 } from "../digest/index.ts";
-import { type Playbook, currentEdition, loadPlaybook, standardsFor } from "../playbook/index.ts";
+import {
+  type Playbook,
+  currentEdition,
+  loadPlaybook,
+  standardsFor,
+  withVariants,
+} from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import type { TextbookRule } from "../textbook/index.ts";
 import { type RuleTask, type RuleTaskBody, passesCodeChecks } from "./ruleTasks.ts";
@@ -207,7 +213,7 @@ const candidateText = ({ rule, body }: Candidate, number: number) => {
 
 export const instructions = (p: Playbook, agent: "tutor" | "methodologist", language: string) =>
   [
-    fill(p.file(`content/${agent}/exercises.md`), language),
+    fill(withVariants(p, `content/${agent}/exercises.md`), language),
     standardsFor(p, { agent, prompt: "exercises.md", learnedLanguage: language }),
     `# Запретные слова\n\n${p.checks.forbiddenWords.join(", ")}`,
   ].join("\n\n");

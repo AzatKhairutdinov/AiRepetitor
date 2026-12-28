@@ -91,6 +91,7 @@ type Role =
   | "relevance"
   | "digest"
   | "digestFix"
+  | "normCheck"
   | "textbookEdit"
   | "textbookFix"
   | "chat"
@@ -111,6 +112,7 @@ type Role =
 const ROLE_BY_HEADING: Record<string, Role> = {
   "# Репетитор: проверка файла": "relevance",
   "# Репетитор: Конспект": "digest",
+  "# Репетитор: проверка Конспекта по норме языка": "normCheck",
   "# Репетитор: правка Учебника": "textbookEdit",
   "# Репетитор: Реплика в Чате": "chat",
   "# Репетитор: главные фразы": "keyPhrases",
@@ -280,6 +282,7 @@ const DEFAULTS: Record<Role, (user: string) => Reply> = {
   relevance: verdict("fits"),
   digest: () => digest(),
   digestFix: () => digest(),
+  normCheck: () => JSON.stringify({ map: [], blocks: [], words: [] }),
   textbookEdit: () => EMPTY_EDIT,
   textbookFix: () => EMPTY_EDIT,
   // Echo the event, so a test sees which Message it was.
@@ -970,6 +973,7 @@ describe("Проверка файлов", () => {
       expect(requestOf("digest")).toContain("### lesson.txt");
       expect(requestOf("digest")).not.toContain("bill.txt");
       expect(systemOf("digest")).not.toContain("# Только из материала");
+      expect(systemOf("digest")).toContain("## Местные варианты языка");
       expect(await skippedLines(learner, materialId)).toEqual([
         `Пропущен файл bill.txt: ${reason}`,
       ]);
@@ -1884,6 +1888,67 @@ describe("Обработка", () => {
     const sol = models.calls.filter((r) => r !== "chat").length;
     expect(sol).toBe(3);
     expect(row!.cost).toBe(237 + (models.calls.length - sol) * 500 + sol * 7000);
+    // NORM_CHECK is not set, so nothing compares the lesson with the norm.
+    expect(models.calls).not.toContain("normCheck");
+  });
+
+  describe("with the check against the language norm on", () => {
+    beforeEach(() => {
+      env.NORM_CHECK = "tutor";
+    });
+    afterEach(() => {
+      delete env.NORM_CHECK;
+    });
+
+    /** A lesson of one file, and its saved «Конспект». */
+    async function newLesson() {
+      const learner = await reusedLearner();
+      const materialId = await upload(learner, await profileOf(learner), ["lesson.txt"]);
+      await work();
+      expect((await materialOf(learner, materialId)).status).toBe("digestReady");
+      const saved = (await learner.json(`/materials/${materialId}/digest`)) as Digest;
+      return { materialId, saved };
+    }
+
+    it("saves the lesson with the changed part, and records the price as its own step", async () => {
+      const [block] = (JSON.parse(digest()) as Digest).blocks;
+      const table = block!.view!.table!;
+      const added = [
+        { segments: [{ text: "tú", changed: false }] },
+        {
+          segments: [
+            { text: "habl", changed: false },
+            { text: "aste", changed: true },
+          ],
+        },
+      ];
+      const rows = [...table.rows, added];
+      const changed = { ...block!, view: { ...block!.view!, table: { ...table, rows } } };
+      models.queued.normCheck = [JSON.stringify({ map: [], blocks: [changed], words: [] })];
+
+      const { materialId, saved } = await newLesson();
+
+      expect(saved.blocks[0]!.view!.table!.rows).toEqual(rows);
+      expect(models.requests.find((r) => r.role === "normCheck")!.user).toContain("habl");
+      const { results } = await plainDb
+        .prepare("SELECT step, cost_micro_usd AS cost FROM model_call WHERE material_id = ?")
+        .bind(materialId)
+        .all<{ step: string; cost: number }>();
+      expect(results.filter((c) => c.step === "checkNorm")).toEqual([
+        { step: "checkNorm", cost: 500 },
+      ]);
+    });
+
+    it("shows the lesson as written when the check fails", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      models.queued.normCheck = ["DOWN"];
+
+      const { saved } = await newLesson();
+
+      expect(models.calls).toContain("normCheck");
+      expect(saved.blocks).toEqual((JSON.parse(digest()) as Digest).blocks);
+      vi.restoreAllMocks();
+    });
   });
 
   const writerCalls = () =>
@@ -1979,6 +2044,7 @@ describe("Обработка", () => {
     const request = models.requests.find((r) => r.role === "digestFix")!;
     const sent = request.user.split("Части Конспекта с ошибками:\n\n")[1]!;
     expect(JSON.parse(sent)).toEqual({ about });
+    expect(request.system).toContain("## Местные варианты языка");
     // The fix call is the writing call with one more message and, before it, the narrow shape.
     const written = models.requests.find((r) => r.role === "digest")!.body;
     const message = { role: "user", content: expect.stringContaining(about) };
@@ -3949,6 +4015,7 @@ describe("Учебник", () => {
     // The fallback line names the Entries; the fake model echoes only the event.
     const chatRequest = models.requests.filter((r) => r.role === "chat").at(-1)!;
     expect(chatRequest.user).toContain("«Окончания»");
+    expect(chatRequest.system).toContain("## Местные варианты языка");
 
     const textbook = await textbookOf(learner, profileId);
     expect(textbook.sections).toHaveLength(1);
@@ -4278,6 +4345,7 @@ describe("Учебник", () => {
     const sent = request.user.split("Операции с ошибками:\n\n")[1]!;
     expect(sent).toContain("Предлоги");
     expect(sent).not.toContain("Через таблицу");
+    expect(request.system).toContain("## Местные варианты языка");
     expect(models.calls.filter((r) => r === "textbookFix")).toHaveLength(2);
     expect((await materialOf(learner, materialId)).textbookStatus).toBe("done");
     expect(await entriesOf(learner, profileId)).toEqual(["Окончания: Через таблицу"]);
@@ -6868,6 +6936,8 @@ describe("the parts of speech and the verb tables of «Словарь»", () => 
 
         const [tutor, methodologist] = models.requests;
         expect(tutor!.system).toContain("Ученик изучает язык: Испанский.");
+        for (const r of [tutor!, methodologist!])
+          expect(r.system).toContain("## Местные варианты языка");
         expect(tutor!.user).toContain(
           "## Карточка 1\nГлагол: conducir — водить\nВремя: Presente\nФормы: yo: conduzco, tú: ",
         );

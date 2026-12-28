@@ -665,6 +665,83 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CreateMaterialRequest'
+  /profiles/{profileId}/rule-checks:
+    post:
+      operationId: Profiles_checkRule
+      description: |-
+        «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
+        fixes both places when it is wrong.
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleCheckResult'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuleCheckRequest'
+  /profiles/{profileId}/rule-checks/{checkId}/take-back:
+    post:
+      operationId: Profiles_takeBackRuleFix
+      description: '«Вернуть, как было»: takes the fix of a rule check back, while the rules still hold it.'
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: checkId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleTakeBack'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
   /profiles/{profileId}/textbook:
     get:
       operationId: Profiles_getTextbook
@@ -1816,6 +1893,40 @@ components:
       properties:
         part:
           $ref: '#/components/schemas/HomeworkPartName'
+    CheckedRule:
+      type: object
+      required:
+        - id
+        - rules
+        - examples
+      properties:
+        id:
+          type: string
+          description: The number of the rule in the request of the check.
+        rules:
+          type: array
+          items:
+            type: string
+          description: Paragraphs of the rule.
+        view:
+          $ref: '#/components/schemas/RuleView'
+        table:
+          $ref: '#/components/schemas/DigestTable'
+        examples:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestExample'
+        exceptions:
+          type: array
+          items:
+            type: string
+          description: Of a rule of «Учебник».
+        angles:
+          type: array
+          items:
+            $ref: '#/components/schemas/TextbookAngle'
+          description: The notes of a rule of «Учебник» under «Почему?».
+      description: A rule of «Конспект» or «Учебник» as the check of one rule reads and writes it.
     ChoiceTask:
       type: object
       required:
@@ -2148,6 +2259,13 @@ components:
           description: |-
             A few short main phrases, copied word for word from `about` and the block rules. The lesson page
             puts a yellow marker behind each one.
+        openFixes:
+          type: object
+          additionalProperties:
+            type: string
+          description: |-
+            Block id → the check of «Здесь ошибка» whose fix of this rule «Вернуть, как было» can take back.
+            Only the read of a lesson has it.
       description: The Digest of one Material, by the Template «Карта материала».
     DigestAnswer:
       type: object
@@ -3088,11 +3206,14 @@ components:
         - checkPicture
         - writeHomework
         - checkHomework
+        - checkRule
+        - checkNorm
       description: |-
         Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
         (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
         judgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls
-        writeHomework and checkHomework. Every call is recorded under one of these.
+        writeHomework and checkHomework. The check of one rule makes checkRule, and the check of a new
+        lesson against the language norm makes checkNorm. Every call is recorded under one of these.
         split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
         before #58 carry them, and the Team costs page still shows those.
     ModelUsage:
@@ -3185,6 +3306,72 @@ components:
             «Переведите вслух». Such a task with no answer makes way for a word task and counts for nothing,
             unless its recognition failed and the Learner can type it. A reply with no answer stays, and the
             Learner writes it.
+    NormCheckAnswer:
+      type: object
+      required:
+        - blocks
+        - map
+        - words
+      properties:
+        blocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestBlock'
+          description: The changed blocks, each whole, with its `id`.
+        map:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestMapItem'
+          description: The changed branches of the map, each with its `blockId`.
+        words:
+          type: array
+          items:
+            $ref: '#/components/schemas/NormCheckWord'
+          description: The changed words.
+      description: |-
+        The answer of the check of a new lesson against the language norm (content/tutor/norm-check.md):
+        only the changed parts. What it does not name stays as written.
+    NormCheckWord:
+      type: object
+      required:
+        - word
+        - translation
+      properties:
+        topic:
+          type: string
+          description: The title of one of the fixed Topics, which the instructions list.
+        word:
+          $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+        article:
+          $ref: '#/components/schemas/TargetText'
+        preposition:
+          $ref: '#/components/schemas/TargetText'
+        example:
+          $ref: '#/components/schemas/TargetText'
+        partOfSpeech:
+          $ref: '#/components/schemas/PartOfSpeech'
+        form:
+          allOf:
+            - $ref: '#/components/schemas/TargetText'
+          description: The «я» form of a verb.
+        used:
+          allOf:
+            - $ref: '#/components/schemas/TargetText'
+          description: The form of the word that stands in the example.
+        note:
+          type: string
+          description: The short note of the word in «Слова» of «Конспект», in Russian.
+        group:
+          allOf:
+            - $ref: '#/components/schemas/DigestWordGroup'
+          description: The heading of the word in «Слова» of «Конспект».
+        was:
+          allOf:
+            - $ref: '#/components/schemas/TargetText'
+          description: The word as it was, when the word itself changed.
+      description: A word that the check of a new lesson changes, whole.
     NotFoundError:
       type: object
       required:
@@ -3464,6 +3651,75 @@ components:
         picture:
           type: string
           description: '«Выберите картинку»: the id of the right picture.'
+    RuleChange:
+      type: object
+      properties:
+        before:
+          type: string
+        after:
+          type: string
+      description: A changed line of a fix, «Было» and «Стало». A new line has no `before`, a removed one no `after`.
+    RuleCheckAnswer:
+      type: object
+      required:
+        - mistake
+        - reply
+        - rules
+      properties:
+        mistake:
+          type: boolean
+          description: The pressed rule or a rule that says the same is wrong.
+        reply:
+          type: string
+          description: 'Told to the Learner: one to three short sentences in Simple Russian.'
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckedRule'
+          description: The changed rules, each whole; empty when nothing changes.
+      description: The answer of the check of one rule (content/tutor/rule-check.md).
+    RuleCheckRequest:
+      type: object
+      properties:
+        entryId:
+          type: string
+        materialId:
+          type: string
+        blockId:
+          type: string
+        note:
+          type: string
+          maxLength: 500
+          description: '«Что не так?»: a hint for this check only. The app does not store it.'
+      description: 'The rule to check: `entryId` for «Учебник», or `materialId` and `blockId` for «Конспект».'
+    RuleCheckResult:
+      type: object
+      required:
+        - status
+        - text
+        - changes
+      properties:
+        status:
+          $ref: '#/components/schemas/RuleCheckStatus'
+        text:
+          type: string
+          description: What the app tells the Learner, in Russian.
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleChange'
+          description: Empty unless `status` is `fixed`.
+        checkId:
+          type: string
+          description: 'Of a fix: the check that «Вернуть, как было» takes back.'
+    RuleCheckStatus:
+      type: string
+      enum:
+        - fixed
+        - right
+        - failed
+        - limit
+      description: '`limit`: the Learner started all checks of the day.'
     RuleFork:
       type: object
       required:
@@ -3493,6 +3749,23 @@ components:
             - $ref: '#/components/schemas/TargetText'
           description: What the parts make; the page puts it after «→».
       description: 'How to build a phrase: «llevo + время», «-ar → -ado».'
+    RuleTakeBack:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          $ref: '#/components/schemas/RuleTakeBackStatus'
+        text:
+          type: string
+          description: Why the old text is not back, in Russian.
+    RuleTakeBackStatus:
+      type: string
+      enum:
+        - restored
+        - changed
+        - failed
+      description: '`changed`: the rule changed after the fix, so the app keeps it.'
     RuleView:
       type: object
       required:
@@ -4259,6 +4532,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TextbookAngle'
+        checkId:
+          type: string
+          description: The check whose fix of this Entry «Вернуть, как было» can still take back.
     TextbookEntryIds:
       type: object
       required:

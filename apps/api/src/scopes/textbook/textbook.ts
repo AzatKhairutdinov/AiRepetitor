@@ -2,7 +2,7 @@
 // the Learner, and everything a Textbook edit needs: the Entries a Digest touches, the request
 // text, the Code Checks of an edit and applying it in one D1 batch. Shapes come from TypeSpec.
 import type { LessonWord } from "@airepetitor/flows";
-import { type SQLWrapper, and, asc, eq, inArray, notExists } from "drizzle-orm";
+import { type SQLWrapper, and, asc, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
@@ -25,6 +25,7 @@ import {
   material,
   materialDigest,
   profile,
+  ruleCheck,
   textbookAngle,
   textbookEdit,
   textbookEntry,
@@ -58,6 +59,7 @@ import {
   redoWordStatements,
 } from "./dictionary.ts";
 import { lessonChange } from "./lessonWords.ts";
+import { openFixes } from "./ruleFix.ts";
 import { sheetViolations, wholeSheets } from "./sheet.ts";
 import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
 import {
@@ -306,7 +308,22 @@ export async function getTextbook(
     .from(profile)
     .where(and(eq(profile.id, profileId), eq(profile.userId, userId)));
   if (!owned) return null;
-  const view = await loadView(d, profileId);
+  const [topics, entries, angles, links, sources, lessons, fixes] = await d.batch([
+    ...viewStatements(d, [profileId]),
+    d
+      .select({ id: ruleCheck.id, ruleRef: ruleCheck.ruleRef, afterJson: ruleCheck.afterJson })
+      .from(ruleCheck)
+      .where(
+        and(
+          eq(ruleCheck.profileId, profileId),
+          eq(ruleCheck.status, "fixed"),
+          isNull(ruleCheck.undoneAt),
+        ),
+      )
+      .orderBy(asc(ruleCheck.createdAt)),
+  ]);
+  const view = buildView({ topics, entries, angles, links, sources, lessons });
+  const open = openFixes(fixes, { entries, angles });
   const titles = sectionTitles(await loadPlaybook(env, await currentEdition(env)));
   return {
     sections: SECTION_KEYS.map((key) => ({
@@ -330,6 +347,7 @@ export async function getTextbook(
               return target ? [{ id, title: target.title }] : [];
             }),
             angles: e.angles.map((a) => ({ heading: a.heading, text: a.text })),
+            ...(open.has(e.id) && { checkId: open.get(e.id) }),
           })),
         })),
     })).filter((s) => s.topics.length > 0),
@@ -1414,14 +1432,32 @@ function emptyTextbookStatements(d: DrizzleD1Database, profileId: string) {
 }
 
 /**
+ * The stored rule checks whose fix holds a text of a lesson that is gone. The cascade removes only
+ * those whose cost counts on it.
+ */
+const forgetCheckStatement = (d: DrizzleD1Database, profileId: string) =>
+  d
+    .delete(ruleCheck)
+    .where(
+      and(
+        eq(ruleCheck.profileId, profileId),
+        sql`exists (select 1 from (select value from json_each(${ruleCheck.beforeJson}, '$.blocks') union all select value from json_each(${ruleCheck.beforeJson}, '$.angles')) as texts where not exists (select 1 from ${material} where ${material.id} = json_extract(texts.value, '$.materialId')))`,
+      ),
+    );
+
+/**
  * Statements that take a deleted Material out of its Profile's Textbook; run them in the batch
  * right after the Material's delete, whose cascade already removed its Angles and source marks.
  * Every Entry of the Profile left with neither goes (with the «см. также» links to it), then every
- * Topic left without Entries, and the same for the words of the Dictionary. Inside the batch, so an
- * edit that committed just before is covered.
+ * Topic left without Entries, and the same for the words of the Dictionary; the rule checks of the
+ * lesson go too. Inside the batch, so an edit that committed just before is covered.
  */
 export function forgetMaterialStatements(d: DrizzleD1Database, profileId: string) {
-  return [...emptyTextbookStatements(d, profileId), ...forgetWordStatements(d, profileId)] as const;
+  return [
+    ...emptyTextbookStatements(d, profileId),
+    ...forgetWordStatements(d, profileId),
+    forgetCheckStatement(d, profileId),
+  ] as const;
 }
 
 /**

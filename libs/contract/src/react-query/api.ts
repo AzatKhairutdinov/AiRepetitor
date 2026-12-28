@@ -66,6 +66,9 @@ import type {
   Preparation,
   Profile,
   ProfileList,
+  RuleCheckRequest,
+  RuleCheckResult,
+  RuleTakeBack,
   SaveStandardsRequest,
   SetDictionaryWordKnownRequest,
   SetDictionaryWordKnownResponse,
@@ -2704,6 +2707,224 @@ export const useProfileMaterialsCreateMaterial = <TError = BadRequestError | Una
       > => {
       const backupQueryClient = useQueryClient();
       return useMutation(getProfileMaterialsCreateMaterialMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
+    }
+
+export type profilesCheckRuleResponse200 = {
+  data: RuleCheckResult
+  status: 200
+}
+
+export type profilesCheckRuleResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type profilesCheckRuleResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesCheckRuleResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type profilesCheckRuleResponseSuccess = (profilesCheckRuleResponse200) & {
+  headers: Headers;
+};
+export type profilesCheckRuleResponseError = (profilesCheckRuleResponse400 | profilesCheckRuleResponse401 | profilesCheckRuleResponse404) & {
+  headers: Headers;
+};
+
+export type profilesCheckRuleResponse = (profilesCheckRuleResponseSuccess | profilesCheckRuleResponseError)
+
+export const getProfilesCheckRuleUrl = (profileId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/rule-checks`
+}
+
+/**
+ * «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
+ * fixes both places when it is wrong.
+ */
+export const profilesCheckRule = async (profileId: string,
+    ruleCheckRequest: RuleCheckRequest, options?: RequestInit): Promise<profilesCheckRuleResponse> => {
+
+  const res = await fetch(getProfilesCheckRuleUrl(profileId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(ruleCheckRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesCheckRuleResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesCheckRuleResponse
+}
+
+
+
+
+
+export const getProfilesCheckRuleMutationKey = () => ['profilesCheckRule'] as const;
+
+export const getProfilesCheckRuleMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesCheckRule>>, TError,ProfilesCheckRuleMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof profilesCheckRule>>, TError,ProfilesCheckRuleMutationVariables, TContext> => {
+
+const mutationKey = getProfilesCheckRuleMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof profilesCheckRule>>, ProfilesCheckRuleMutationVariables> = (props) => {
+          const {profileId,data} = props ?? {};
+
+          return  profilesCheckRule(profileId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProfilesCheckRuleMutationResult = NonNullable<Awaited<ReturnType<typeof profilesCheckRule>>>
+    export type ProfilesCheckRuleMutationBody = RuleCheckRequest
+    export type ProfilesCheckRuleMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type ProfilesCheckRuleMutationVariables = {profileId: string;data: RuleCheckRequest}
+
+    /**
+ * «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
+ * fixes both places when it is wrong.
+ */
+export const useProfilesCheckRule = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesCheckRule>>, TError,ProfilesCheckRuleMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof profilesCheckRule>>,
+        TError,
+        ProfilesCheckRuleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProfilesCheckRuleMutationOptions(options), queryClient);
+    }
+
+export type profilesTakeBackRuleFixResponse200 = {
+  data: RuleTakeBack
+  status: 200
+}
+
+export type profilesTakeBackRuleFixResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesTakeBackRuleFixResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type profilesTakeBackRuleFixResponseSuccess = (profilesTakeBackRuleFixResponse200) & {
+  headers: Headers;
+};
+export type profilesTakeBackRuleFixResponseError = (profilesTakeBackRuleFixResponse401 | profilesTakeBackRuleFixResponse404) & {
+  headers: Headers;
+};
+
+export type profilesTakeBackRuleFixResponse = (profilesTakeBackRuleFixResponseSuccess | profilesTakeBackRuleFixResponseError)
+
+export const getProfilesTakeBackRuleFixUrl = (profileId: string,
+    checkId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/rule-checks/${checkId}/take-back`
+}
+
+/**
+ * «Вернуть, как было»: takes the fix of a rule check back, while the rules still hold it.
+ */
+export const profilesTakeBackRuleFix = async (profileId: string,
+    checkId: string, options?: RequestInit): Promise<profilesTakeBackRuleFixResponse> => {
+
+  const res = await fetch(getProfilesTakeBackRuleFixUrl(profileId,checkId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesTakeBackRuleFixResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesTakeBackRuleFixResponse
+}
+
+
+
+
+
+export const getProfilesTakeBackRuleFixMutationKey = () => ['profilesTakeBackRuleFix'] as const;
+
+export const getProfilesTakeBackRuleFixMutationOptions = <TError = UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesTakeBackRuleFix>>, TError,ProfilesTakeBackRuleFixMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof profilesTakeBackRuleFix>>, TError,ProfilesTakeBackRuleFixMutationVariables, TContext> => {
+
+const mutationKey = getProfilesTakeBackRuleFixMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof profilesTakeBackRuleFix>>, ProfilesTakeBackRuleFixMutationVariables> = (props) => {
+          const {profileId,checkId} = props ?? {};
+
+          return  profilesTakeBackRuleFix(profileId,checkId,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProfilesTakeBackRuleFixMutationResult = NonNullable<Awaited<ReturnType<typeof profilesTakeBackRuleFix>>>
+
+    export type ProfilesTakeBackRuleFixMutationError = UnauthorizedError | NotFoundError
+    export type ProfilesTakeBackRuleFixMutationVariables = {profileId: string;checkId: string}
+
+    /** «Вернуть, как было»: takes the fix of a rule check back, while the rules still hold it. */
+export const useProfilesTakeBackRuleFix = <TError = UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesTakeBackRuleFix>>, TError,ProfilesTakeBackRuleFixMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof profilesTakeBackRuleFix>>,
+        TError,
+        ProfilesTakeBackRuleFixMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProfilesTakeBackRuleFixMutationOptions(options), queryClient);
     }
 
 export type profilesGetTextbookResponse200 = {

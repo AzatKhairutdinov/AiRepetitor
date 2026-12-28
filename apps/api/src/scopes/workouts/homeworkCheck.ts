@@ -14,7 +14,7 @@ import { HOMEWORK_CHECKS_SPENT, HOMEWORK_NO_TEXT } from "../../shared/reasons.ts
 import { type Structured, structured } from "../../shared/structured.ts";
 import { fill } from "../digest/index.ts";
 import { costMicroUsd, reserveHomeworkCheck, settleHomeworkCheck } from "../economy/index.ts";
-import { currentEdition, loadPlaybook } from "../playbook/index.ts";
+import { currentEdition, loadPlaybook, withVariants } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import { markedText } from "./correction.ts";
 import type { HomeworkContent } from "./homeworkWrite.ts";
@@ -83,7 +83,7 @@ async function ask<T>(
 ): Promise<T | "spent" | "failed"> {
   const playbook = await loadPlaybook(env, await currentEdition(env));
   const system = fill(
-    playbook.file("content/tutor/homework-check.md"),
+    withVariants(playbook, "content/tutor/homework-check.md"),
     languageName(language as LanguageCode),
   );
   const model = tutorModel(env);

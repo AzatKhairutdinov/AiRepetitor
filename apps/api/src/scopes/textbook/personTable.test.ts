@@ -263,11 +263,30 @@ describe("the shape of each language", () => {
     expect(table("fr", "se servir").perfect?.[5]).toBe("se sont servi(e)s");
   });
 
-  it("gives each agreeing past with «être» of the 500 verbs both genders", () => {
+  // Three cases: as one case, this ran past the time limit of a test on a busy machine. The last
+  // column names the verbs whose «se» says «to whom», so the participle stays as it is.
+  it.each([
+    ["the 500 verbs", "", 0, 500, ""],
+    [
+      "«se» and the first 250 verbs",
+      "se ",
+      0,
+      250,
+      "permettre demander parler acheter souhaiter attribuer rappeler succéder payer",
+    ],
+    [
+      "«se» and the other 250 verbs",
+      "se ",
+      250,
+      500,
+      "interdire convenir suffire survivre promettre",
+    ],
+  ])("gives each agreeing past with «être» of %s both genders", (_, se, from, to, stay) => {
     const { exampleForms, find } = VERB_LANGUAGES.fr;
     const unchanged = new Set<string>();
-    const verbs = Object.keys(VERBS.fr);
-    for (const verb of [...verbs, ...verbs.map((one) => `se ${one}`)])
+    for (const verb of Object.keys(VERBS.fr)
+      .slice(from, to)
+      .map((one) => se + one))
       for (const { table: forms, unsure } of personSets("fr", verb, VERBS.fr)) {
         if (unsure) continue;
         for (const row of ["perfect", "pluperfect"])
@@ -287,12 +306,7 @@ describe("the shape of each language", () => {
             for (const one of single) expect(find(`Oui, ${one}.`, one, row)).not.toBeNull();
           }
       }
-    // Here «se» says «to whom», so the participle stays as it is.
-    expect([...unchanged]).toEqual(
-      "permettre demander parler acheter souhaiter attribuer rappeler succéder payer interdire convenir suffire survivre promettre"
-        .split(" ")
-        .map((verb) => `se ${verb}`),
-    );
+    expect([...unchanged].join(" ")).toBe(stay.replace(/\S+/g, "se $&"));
   });
 
   it("gives the «я» form of «Словарь» as the table has it", () => {

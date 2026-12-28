@@ -293,4 +293,17 @@ describe("a new sheet of «Учебник»", () => {
     for (const shown of ["Объяснение правила.", "Объяснение урока."]) expect(out).toContain(shown);
     expect(out).not.toContain("Почему?");
   });
+
+  it("has «Здесь ошибка» under «Почему?», and under an old sheet", () => {
+    const { view: _, exceptions: __, ...old } = sheet;
+    const out = drawSheet(sheet);
+    expect(out.match(/>Здесь ошибка</g)).toHaveLength(1);
+    expect(out.indexOf(">Здесь ошибка<")).toBeGreaterThan(out.indexOf(">Почему?<"));
+    expect(drawSheet(old)).toContain(">Здесь ошибка<");
+  });
+
+  it("offers «Вернуть, как было» at a rule that was fixed", () => {
+    expect(drawSheet(sheet)).not.toContain("Вернуть, как было");
+    expect(drawSheet({ ...sheet, checkId: "c1" })).toContain(">Вернуть, как было<");
+  });
 });

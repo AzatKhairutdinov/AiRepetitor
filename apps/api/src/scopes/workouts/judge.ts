@@ -12,7 +12,7 @@ import { TRAINER_WRONG_MEANING } from "../../shared/reasons.ts";
 import { type Structured, structured } from "../../shared/structured.ts";
 import { SessionLimitReached, ask, fill } from "../digest/index.ts";
 import { sessionPays, sessionPaysRecording } from "../economy/index.ts";
-import { currentEdition, loadPlaybook } from "../playbook/index.ts";
+import { currentEdition, loadPlaybook, withVariants } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import { hearingCall } from "./hear.ts";
 import { changedWords } from "./parts.ts";
@@ -55,7 +55,7 @@ type Judging = keyof typeof INSTRUCTIONS;
 
 async function instructions(env: Env, step: Judging, language: string): Promise<string> {
   const p = await loadPlaybook(env, await currentEdition(env));
-  return fill(p.file(INSTRUCTIONS[step]), languageName(language as LanguageCode));
+  return fill(withVariants(p, INSTRUCTIONS[step]), languageName(language as LanguageCode));
 }
 
 /** The judgement of one answer before it is made, for a request of this many characters more. */

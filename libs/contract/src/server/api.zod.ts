@@ -175,7 +175,8 @@ export const MaterialsGetDigestResponse = zod.object({
   "topic": zod.string().optional().describe('The heading of the topic of a word that is not a verb, in Russian.')
 }).optional().describe('The group of a word of a new lesson: the verbs stand first, another word under its topic.')
 })).describe('«Слова».'),
-  "keyPhrases": zod.array(zod.string()).optional().describe('A few short main phrases, copied word for word from `about` and the block rules. The lesson page\nputs a yellow marker behind each one.')
+  "keyPhrases": zod.array(zod.string()).optional().describe('A few short main phrases, copied word for word from `about` and the block rules. The lesson page\nputs a yellow marker behind each one.'),
+  "openFixes": zod.record(zod.string(), zod.string()).optional().describe('Block id → the check of «Здесь ошибка» whose fix of this rule «Вернуть, как было» can take back.\nOnly the read of a lesson has it.')
 }).describe('The Digest of one Material, by the Template «Карта материала».')
 
 
@@ -512,6 +513,43 @@ export const ProfileMaterialsCreateMaterialResponse = zod.object({
 })
 
 
+export const ProfilesCheckRuleParams = zod.object({
+  "profileId": zod.string()
+})
+
+export const profilesCheckRuleBodyNoteMax = 500;
+
+
+
+export const ProfilesCheckRuleBody = zod.object({
+  "entryId": zod.string().optional(),
+  "materialId": zod.string().optional(),
+  "blockId": zod.string().optional(),
+  "note": zod.string().max(profilesCheckRuleBodyNoteMax).optional().describe('«Что не так?»: a hint for this check only. The app does not store it.')
+}).describe('The rule to check: `entryId` for «Учебник», or `materialId` and `blockId` for «Конспект».')
+
+export const ProfilesCheckRuleResponse = zod.object({
+  "status": zod.enum(['fixed', 'right', 'failed', 'limit']).describe('`limit`: the Learner started all checks of the day.'),
+  "text": zod.string().describe('What the app tells the Learner, in Russian.'),
+  "changes": zod.array(zod.object({
+  "before": zod.string().optional(),
+  "after": zod.string().optional()
+}).describe('A changed line of a fix, «Было» and «Стало». A new line has no `before`, a removed one no `after`.')).describe('Empty unless `status` is `fixed`.'),
+  "checkId": zod.string().optional().describe('Of a fix: the check that «Вернуть, как было» takes back.')
+})
+
+
+export const ProfilesTakeBackRuleFixParams = zod.object({
+  "profileId": zod.string(),
+  "checkId": zod.string()
+})
+
+export const ProfilesTakeBackRuleFixResponse = zod.object({
+  "status": zod.enum(['restored', 'changed', 'failed']).describe('`changed`: the rule changed after the fix, so the app keeps it.'),
+  "text": zod.string().optional().describe('Why the old text is not back, in Russian.')
+})
+
+
 export const ProfilesGetTextbookParams = zod.object({
   "profileId": zod.string()
 })
@@ -586,7 +624,8 @@ export const ProfilesGetTextbookResponse = zod.object({
   "angles": zod.array(zod.object({
   "heading": zod.string(),
   "text": zod.string()
-}).describe('One explanation of an Entry, as one Material gave it.'))
+}).describe('One explanation of an Entry, as one Material gave it.')),
+  "checkId": zod.string().optional().describe('The check whose fix of this Entry «Вернуть, как было» can still take back.')
 }))
 }))
 }))
@@ -1132,7 +1171,7 @@ export const TeamListCostsResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "costMicroUsd": zod.int().describe('The Material\'s running total, in millionths of a dollar. Equals the sum of its steps for\nMaterials processed since calls are recorded one by one; older ones have the total only.'),
   "steps": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'partsOfSpeech', 'verbMeaning', 'ruleTenses', 'writeVerbExamples', 'reviewVerbExamples', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture', 'writeHomework', 'checkHomework']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls\nwriteHomework and checkHomework. Every call is recorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
+  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'partsOfSpeech', 'verbMeaning', 'ruleTenses', 'writeVerbExamples', 'reviewVerbExamples', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture', 'writeHomework', 'checkHomework', 'checkRule', 'checkNorm']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls\nwriteHomework and checkHomework. The check of one rule makes checkRule, and the check of a new\nlesson against the language norm makes checkNorm. Every call is recorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "models": zod.array(zod.string()).describe('Models used in this step, as sent to the provider.'),
   "calls": zod.int(),
@@ -1143,7 +1182,7 @@ export const TeamListCostsResponse = zod.object({
   "costMicroUsd": zod.int().describe('Millionths of a dollar.')
 }).describe('Model calls of one step of one Material, summed.')),
   "calls": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'partsOfSpeech', 'verbMeaning', 'ruleTenses', 'writeVerbExamples', 'reviewVerbExamples', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture', 'writeHomework', 'checkHomework']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls\nwriteHomework and checkHomework. Every call is recorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
+  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'partsOfSpeech', 'verbMeaning', 'ruleTenses', 'writeVerbExamples', 'reviewVerbExamples', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture', 'writeHomework', 'checkHomework', 'checkRule', 'checkNorm']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls\nwriteHomework and checkHomework. The check of one rule makes checkRule, and the check of a new\nlesson against the language norm makes checkNorm. Every call is recorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "model": zod.string(),
   "inputTokens": zod.int(),
