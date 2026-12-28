@@ -195,8 +195,8 @@ function Pen({ children }: { children: ReactNode }) {
       </div>
       {/* On a narrow window the end of the page scrolls above the pen. */}
       <div aria-hidden="true" className="h-24 spread:hidden print:hidden" />
-      {/* In the right margin of the sheet; on a narrow window it peeks from the corner. */}
-      <div className="fixed right-2.5 -bottom-6.5 z-30 flex flex-col items-center gap-2 spread:right-[max(25px,calc(50vw-623px))] spread:bottom-6.5 spread:gap-4 print:hidden">
+      {/* In the right margin of the sheet; on a narrow window, whole in the corner. */}
+      <div className="fixed right-2.5 bottom-0.5 z-30 flex flex-col items-center gap-2 spread:right-[max(25px,calc(50vw-623px))] spread:bottom-6.5 spread:gap-4 print:hidden">
         {drawn && (
           <button
             type="button"
@@ -222,7 +222,7 @@ function Pen({ children }: { children: ReactNode }) {
           onClick={() => hold(!held)}
           className={cn(
             buttonClass,
-            "group/pen h-32 spread:h-36.5",
+            "group/pen h-24 spread:h-36.5",
             held ? "cursor-pen" : "cursor-pointer",
           )}
         >
@@ -230,7 +230,7 @@ function Pen({ children }: { children: ReactNode }) {
             art={PEN}
             shadow={held}
             className={cn(
-              "h-29.75 w-8.5 rotate-6 spread:h-35 spread:w-10",
+              "h-22.5 w-6.5 rotate-6 spread:h-35 spread:w-10",
               !held && "group-hover/pen:-translate-y-2.25 group-hover/pen:-rotate-4",
             )}
           />
