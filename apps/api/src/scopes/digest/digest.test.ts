@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type {
   Digest,
   DigestBlock,
+  NormCheckAnswer,
   RuleView,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
@@ -24,6 +25,7 @@ import {
 } from "./digest.ts";
 import { faultyDraft, narrowAnswer, soundDraft } from "./draft.testing.ts";
 import { builtFromParts } from "./formula.ts";
+import { withNormFixes } from "./norm.ts";
 import { sameSides, usedAsCorrect } from "./pairs.ts";
 
 const checks = embeddedPlaybook().checks;
@@ -502,5 +504,56 @@ describe("the narrow fix of a draft of real size", () => {
     const whole = JSON.stringify({ ...answer, knownWords: [], noLanguage: false });
     expect(answerShape.read(whole).ok).toBe(true);
     expect(JSON.stringify(narrowAnswer).length * 5).toBeLessThanOrEqual(whole.length);
+  });
+});
+
+describe("the fixes of the check against the language norm", () => {
+  const forms = (...rows: string[][]): RuleView => ({
+    kind: "table",
+    table: { columns: ["Кто", "Кого? кому?"], rows: rows.map((row) => row.map(cell)) },
+  });
+  const you = ["tú", "te"];
+  const we = ["nosotros", "nos"];
+  const allOfYou = ["vosotros", "os"];
+  const written = {
+    ...digest([first(forms(you, we)), second(forms(you, we))]),
+    lessonWords: [{ word: "estar parado", translation: "стоять" }],
+    knownWords: [],
+  };
+  const fixed = (answer: Partial<NormCheckAnswer>) =>
+    withNormFixes(written, { map: [], blocks: [], words: [], ...answer }, checks, () => false);
+
+  it("adds the row of a person that a table of forms lacks", () => {
+    const changed = first(forms(you, we, allOfYou));
+    expect(fixed({ blocks: [changed] }).blocks).toEqual([changed, written.blocks[1]]);
+  });
+
+  it("keeps a part as written when it fails a Code Check, and takes the other parts", () => {
+    const long = "очень длинная подпись которую никак нельзя прочитать одним взглядом на уроке";
+    const changed = second(forms(you, we, allOfYou));
+    expect(fixed({ blocks: [first(forms(you, [long, "nos"])), changed] }).blocks).toEqual([
+      written.blocks[0],
+      changed,
+    ]);
+  });
+
+  it("keeps a rule as written when the answer changes the kind of its view", () => {
+    const changed = first(formulaView(contraction));
+    expect(fixed({ blocks: [changed] }).blocks).toEqual(written.blocks);
+  });
+
+  it("changes the word that `was` names, and adds the common word beside a local one", () => {
+    const { lessonWords, words } = fixed({
+      words: [
+        { was: "estar parado", word: "estar parado", translation: "стоять (в Латинской Америке)" },
+        { word: "estar de pie", translation: "стоять (в Испании)" },
+        { was: "estar sentado", word: "estar sentado", translation: "сидеть" },
+      ],
+    });
+    expect(lessonWords).toEqual([
+      { word: "estar parado", translation: "стоять (в Латинской Америке)" },
+      { word: "estar de pie", translation: "стоять (в Испании)" },
+    ]);
+    expect(words.map((w) => w.word)).toEqual(["estar parado", "estar de pie"]);
   });
 });

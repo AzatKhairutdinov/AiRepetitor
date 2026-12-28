@@ -224,3 +224,8 @@ run = "node evals/dictionary-topics/run.ts"
 [tasks."eval:relevance"]
 description = "Manual, paid: judge the files of the five cases of the check of a file, and ask for the mark «по языку ничего нет» on the forced sheet of sums; fail on a wrong answer (needs OPENAI_API_KEY in apps/api/.dev.vars)"
 run = "node evals/relevance/eval.ts"
+
+[tasks."eval:norm-price"]
+description = "Manual, paid: the price that the check by the language norm adds to a lesson, on a copy of real lessons (needs OPENAI_API_KEY and DEEPINFRA_API_KEY in apps/api/.dev.vars)"
+usage = 'arg "[lessons]" help="How many of the newest lessons to check (default 5)"'
+run = 'node evals/norm-check/price.ts ${usage_lessons:-}'
