@@ -29,7 +29,9 @@ function spread(values: Uint8Array, pick: (a: number, b: number) => number) {
     const left = x > 0 ? values[i - 1]! : value;
     return pick(pick(left, value), x < SIDE - 1 ? values[i + 1]! : value);
   });
-  return rows.map((value, i) => pick(pick(rows[i - SIDE] ?? value, value), rows[i + SIDE] ?? value));
+  return rows.map((value, i) =>
+    pick(pick(rows[i - SIDE] ?? value, value), rows[i + SIDE] ?? value),
+  );
 }
 
 /** The white that touches the edge: a flood from the border that a line or a shade stops. */
