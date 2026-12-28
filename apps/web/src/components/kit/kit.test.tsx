@@ -804,6 +804,13 @@ describe("Spread", () => {
     expect(html(<Spread fold={false}>тело</Spread>)).not.toContain("spread-fold");
   });
 
+  // The height itself is tested in a browser, in spread.screenshot.tsx.
+  it("keeps the least height of a sheet on a screen, not on paper", () => {
+    const out = html(<Spread>тело</Spread>);
+    for (const name of ["min-h-sheet", "spread:min-h-186", "print:min-h-0"])
+      expect(out).toContain(name);
+  });
+
   it("puts two halves side by side where the window is wide, and leaves one off paper", () => {
     const out = html(<SpreadRow left="правило" right="пример" printsRight={false} />);
     expect(out.match(/spread:basis-1\/2/g)).toHaveLength(2);

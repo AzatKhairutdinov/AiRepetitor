@@ -133,6 +133,13 @@ export const HOMEWORK_CHECKS_SPENT =
 /** «Написать» was checked with no text. */
 export const HOMEWORK_NO_TEXT = "Вы не написали текст, проверять нечего.";
 
+/** The own text is in another language, so it has no fixes. */
+export const HOMEWORK_OTHER_LANGUAGE =
+  "Этот текст не на изучаемом языке. Напишите его на изучаемом языке.";
+
+/** A far longer text than «Домашка» asks for: it comes back in its right form with no marks. */
+export const HOMEWORK_TOO_LONG = "Текст очень длинный, поэтому исправления в нём не отмечены.";
+
 /** A part that has its result takes no new answers and no new check. */
 export const HOMEWORK_PART_CHECKED = "Эта часть уже проверена.";
 

@@ -713,7 +713,8 @@ export const TrainerOpenHomeworkResponse = zod.object({
   "hint": zod.string().describe('Under the gap: the verb in its first form, two words to choose from, or a Russian word.'),
   "text": zod.string().optional().describe('TargetText: text in the target language'),
   "right": zod.boolean().optional().describe('Only after the check.'),
-  "reason": zod.string().optional().describe('Why the right form is right, in Russian; only for a gap that is not right.')
+  "reason": zod.string().optional().describe('Why the right form is right, in Russian; only for a gap that is not right.'),
+  "wrong": zod.string().optional().describe('TargetText: text in the target language')
 }).describe('One gap of «Заполнить».')),
   "checked": zod.boolean()
 }).optional().describe('«Заполнить»: a second text with gaps.'),
@@ -723,10 +724,13 @@ export const TrainerOpenHomeworkResponse = zod.object({
   "text": zod.string().optional().describe('TargetText: text in the target language'),
   "result": zod.array(zod.object({
   "text": zod.string().describe('TargetText: text in the target language'),
-  "changed": zod.boolean().describe('A word that was changed or added, or that stands next to a word that was removed.')
-}).describe('A part of the right form of an answer.')).optional().describe('The checked text in its right form, with the changed places marked.'),
-  "tips": zod.array(zod.string()).optional().describe('«Чуть точнее»: 2 or 3 short tips in Russian.'),
-  "reason": zod.string().optional().describe('Why nothing checked the text; then `result` is the text as written.'),
+  "changed": zod.boolean().describe('A word that was changed or added, or that stands next to a word that was removed.'),
+  "number": zod.int().optional().describe('The number of the fix, from 1, as «Что исправлено» lists it.'),
+  "was": zod.string().optional().describe('TargetText: text in the target language'),
+  "reason": zod.string().optional().describe('Why, as one short sentence in Russian; absent when there is no usable one.')
+}).describe('A part of the checked own text. A fixed place also has its number, the old words and why.')).optional().describe('The checked text in its right form, with the changed places marked.'),
+  "tips": zod.array(zod.string()).optional().describe('2 or 3 short tips in Russian; only in a text checked before each fix had its reason.'),
+  "reason": zod.string().optional().describe('Why the text has no marked fixes, e.g. nothing checked it; shown above «Изменить текст».'),
   "editable": zod.boolean().optional().describe('«Изменить текст» can check the text again: the money for checks is not used up.'),
   "checked": zod.boolean()
 }).optional().describe('«Написать»: a text of the Learner\'s own.'),
@@ -779,7 +783,8 @@ export const TrainerSaveHomeworkAnswersResponse = zod.object({
   "hint": zod.string().describe('Under the gap: the verb in its first form, two words to choose from, or a Russian word.'),
   "text": zod.string().optional().describe('TargetText: text in the target language'),
   "right": zod.boolean().optional().describe('Only after the check.'),
-  "reason": zod.string().optional().describe('Why the right form is right, in Russian; only for a gap that is not right.')
+  "reason": zod.string().optional().describe('Why the right form is right, in Russian; only for a gap that is not right.'),
+  "wrong": zod.string().optional().describe('TargetText: text in the target language')
 }).describe('One gap of «Заполнить».')),
   "checked": zod.boolean()
 }).optional().describe('«Заполнить»: a second text with gaps.'),
@@ -789,10 +794,13 @@ export const TrainerSaveHomeworkAnswersResponse = zod.object({
   "text": zod.string().optional().describe('TargetText: text in the target language'),
   "result": zod.array(zod.object({
   "text": zod.string().describe('TargetText: text in the target language'),
-  "changed": zod.boolean().describe('A word that was changed or added, or that stands next to a word that was removed.')
-}).describe('A part of the right form of an answer.')).optional().describe('The checked text in its right form, with the changed places marked.'),
-  "tips": zod.array(zod.string()).optional().describe('«Чуть точнее»: 2 or 3 short tips in Russian.'),
-  "reason": zod.string().optional().describe('Why nothing checked the text; then `result` is the text as written.'),
+  "changed": zod.boolean().describe('A word that was changed or added, or that stands next to a word that was removed.'),
+  "number": zod.int().optional().describe('The number of the fix, from 1, as «Что исправлено» lists it.'),
+  "was": zod.string().optional().describe('TargetText: text in the target language'),
+  "reason": zod.string().optional().describe('Why, as one short sentence in Russian; absent when there is no usable one.')
+}).describe('A part of the checked own text. A fixed place also has its number, the old words and why.')).optional().describe('The checked text in its right form, with the changed places marked.'),
+  "tips": zod.array(zod.string()).optional().describe('2 or 3 short tips in Russian; only in a text checked before each fix had its reason.'),
+  "reason": zod.string().optional().describe('Why the text has no marked fixes, e.g. nothing checked it; shown above «Изменить текст».'),
   "editable": zod.boolean().optional().describe('«Изменить текст» can check the text again: the money for checks is not used up.'),
   "checked": zod.boolean()
 }).optional().describe('«Написать»: a text of the Learner\'s own.'),
@@ -842,7 +850,8 @@ export const TrainerCheckHomeworkPartResponse = zod.object({
   "hint": zod.string().describe('Under the gap: the verb in its first form, two words to choose from, or a Russian word.'),
   "text": zod.string().optional().describe('TargetText: text in the target language'),
   "right": zod.boolean().optional().describe('Only after the check.'),
-  "reason": zod.string().optional().describe('Why the right form is right, in Russian; only for a gap that is not right.')
+  "reason": zod.string().optional().describe('Why the right form is right, in Russian; only for a gap that is not right.'),
+  "wrong": zod.string().optional().describe('TargetText: text in the target language')
 }).describe('One gap of «Заполнить».')),
   "checked": zod.boolean()
 }).optional().describe('«Заполнить»: a second text with gaps.'),
@@ -852,10 +861,13 @@ export const TrainerCheckHomeworkPartResponse = zod.object({
   "text": zod.string().optional().describe('TargetText: text in the target language'),
   "result": zod.array(zod.object({
   "text": zod.string().describe('TargetText: text in the target language'),
-  "changed": zod.boolean().describe('A word that was changed or added, or that stands next to a word that was removed.')
-}).describe('A part of the right form of an answer.')).optional().describe('The checked text in its right form, with the changed places marked.'),
-  "tips": zod.array(zod.string()).optional().describe('«Чуть точнее»: 2 or 3 short tips in Russian.'),
-  "reason": zod.string().optional().describe('Why nothing checked the text; then `result` is the text as written.'),
+  "changed": zod.boolean().describe('A word that was changed or added, or that stands next to a word that was removed.'),
+  "number": zod.int().optional().describe('The number of the fix, from 1, as «Что исправлено» lists it.'),
+  "was": zod.string().optional().describe('TargetText: text in the target language'),
+  "reason": zod.string().optional().describe('Why, as one short sentence in Russian; absent when there is no usable one.')
+}).describe('A part of the checked own text. A fixed place also has its number, the old words and why.')).optional().describe('The checked text in its right form, with the changed places marked.'),
+  "tips": zod.array(zod.string()).optional().describe('2 or 3 short tips in Russian; only in a text checked before each fix had its reason.'),
+  "reason": zod.string().optional().describe('Why the text has no marked fixes, e.g. nothing checked it; shown above «Изменить текст».'),
   "editable": zod.boolean().optional().describe('«Изменить текст» can check the text again: the money for checks is not used up.'),
   "checked": zod.boolean()
 }).optional().describe('«Написать»: a text of the Learner\'s own.'),

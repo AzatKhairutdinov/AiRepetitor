@@ -15,7 +15,8 @@ function Spread({
     <div
       data-slot="spread"
       className={cn(
-        "sheet-grid relative box-border min-w-0 pt-6 pb-12 text-card-foreground spread:rounded-panel spread:pt-12 print:rounded-none print:p-0",
+        // A sheet with little on it keeps the size of a sheet: 744 px on a computer.
+        "sheet-grid relative box-border min-h-sheet min-w-0 pt-6 pb-12 text-card-foreground spread:min-h-186 spread:rounded-panel spread:pt-12 print:min-h-0 print:rounded-none print:p-0",
         className,
       )}
       {...props}

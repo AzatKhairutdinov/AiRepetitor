@@ -209,6 +209,8 @@
   --font-sans: "Onest Variable", ui-sans-serif, system-ui, sans-serif;
   /* From this width the notebook lies open with two sheets; below it shows one. */
   --breakpoint-spread: 56.25rem;
+  /* The least height of a sheet of the notebook where the window is narrow: `min-h-sheet`. */
+  --min-height-sheet: 85svh;
   /* A hand-drawn line appears from its start. */
   --animate-draw: draw 0.3s ease-out;
 

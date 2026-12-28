@@ -4,13 +4,18 @@
 // money is used up, code finishes the check (ADR 0061).
 import { z } from "zod";
 import type {
-  CorrectionPart,
   LanguageCode,
+  LetterPart,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import type { Env } from "../../shared/env.ts";
 import { ModelUnavailable, chat } from "../../shared/models/chat.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
-import { HOMEWORK_CHECKS_SPENT, HOMEWORK_NO_TEXT } from "../../shared/reasons.ts";
+import {
+  HOMEWORK_CHECKS_SPENT,
+  HOMEWORK_NO_TEXT,
+  HOMEWORK_OTHER_LANGUAGE,
+  HOMEWORK_TOO_LONG,
+} from "../../shared/reasons.ts";
 import { type Structured, structured } from "../../shared/structured.ts";
 import { fill } from "../digest/index.ts";
 import { costMicroUsd, reserveHomeworkCheck, settleHomeworkCheck } from "../economy/index.ts";
@@ -39,14 +44,17 @@ export interface QuestionResult {
 
 export interface GapResult {
   right: boolean;
-  /** The right form; the wrong wording of the Learner is not kept. */
+  /** The right form. */
   form: string;
+  /** What the Learner wrote, when it is not right and not empty. */
+  wrong?: string;
 }
 
 export interface TextResult {
-  parts: CorrectionPart[];
-  tips: string[];
-  /** Why nothing checked the text. */
+  parts: LetterPart[];
+  /** Only in a text checked before each fix had its reason. */
+  tips?: string[];
+  /** Why the text has no marked fixes. */
   reason?: string;
 }
 
@@ -216,7 +224,8 @@ export async function checkGaps(
   const own = gaps.map((_, i) => written[i]?.trim() ?? "");
   const results = gaps.map(({ answers }, i): GapResult => {
     const form = answers.find((a) => sameGapAnswer(own[i]!, a, language));
-    return form ? { right: true, form } : { right: false, form: answers[0]! };
+    if (form) return { right: true, form };
+    return { right: false, form: answers[0]!, ...(own[i] && { wrong: own[i] }) };
   });
   const refused = gaps.map((_, i) => i).filter((i) => own[i] && !results[i]!.right);
   if (refused.length === 0) return results;
@@ -253,12 +262,16 @@ export async function checkGaps(
 
 const rewritten = structured(
   "HomeworkText",
-  z.object({ corrected: z.string(), tips: z.array(z.string()) }),
+  z.object({
+    otherLanguage: z.boolean(),
+    corrected: z.string(),
+    fixes: z.array(z.object({ was: z.string(), now: z.string(), reason: z.string() })),
+  }),
 );
 
 /**
- * The own text in its right form, with the changed places marked, and 2 or 3 tips. With no money
- * left it stays as written, with the reason.
+ * The own text in its right form, with each changed place numbered, what the Learner wrote there and
+ * why. A text in another language, and a text with no money left, stay as written, with the reason.
  */
 export async function checkText(
   env: Env,
@@ -269,7 +282,6 @@ export async function checkText(
 ): Promise<TextResult | "failed"> {
   const asWritten = (reason: string): TextResult => ({
     parts: text.trim() ? [{ text, changed: false }] : [],
-    tips: [],
     reason,
   });
   if (!text.trim()) return asWritten(HOMEWORK_NO_TEXT);
@@ -284,11 +296,17 @@ export async function checkText(
       `Текст Ученика: ${JSON.stringify(text)}`,
     ].join("\n\n"),
     rewritten,
-    Math.min(TEXT_MAX_TOKENS, 1_500 + text.length),
+    // The text comes back whole, and each of its fixes with a reason.
+    Math.min(TEXT_MAX_TOKENS, CHECK_MAX_TOKENS + text.length),
   );
   if (said === "spent") return asWritten(HOMEWORK_CHECKS_SPENT);
   if (said === "failed") return "failed";
-  const tips = said.tips.map((t) => t.trim()).filter(Boolean);
-  if (!said.corrected.trim() || tips.length < 2) return "failed";
-  return { parts: markedText(said.corrected, text, language), tips: tips.slice(0, 3) };
+  if (said.otherLanguage) return asWritten(HOMEWORK_OTHER_LANGUAGE);
+  if (!said.corrected.trim()) return "failed";
+  // The plain-Russian checks of the Edition are read only for reasons that the model gave.
+  const checks = said.fixes.some((f) => f.reason)
+    ? (await loadPlaybook(env, await currentEdition(env))).checks
+    : undefined;
+  const { parts, unmarked } = markedText(said.corrected, text, language, said.fixes, checks);
+  return { parts, ...(unmarked && { reason: HOMEWORK_TOO_LONG }) };
 }
