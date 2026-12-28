@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { rememberLesson, rememberProfile } from "@/shared/lastOpened.ts";
 import type { ProfileContext } from "@/shared/profile.ts";
+import { profileRowClass } from "@/shared/profileRow.ts";
 import { UploadDialog } from "../intake/index.ts";
 
 /** Gives the screens of one language its lessons, and remembers what this device opened last. */
@@ -58,9 +59,8 @@ export function ProfileLayout() {
     reload,
   };
 
-  // On paper only the screen prints (a Digest, a Textbook): no row of columns.
   return (
-    <div className="flex flex-wrap gap-8 print:block">
+    <div className={profileRowClass}>
       <Suspense fallback={<Loading />}>
         <Outlet context={context} />
       </Suspense>

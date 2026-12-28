@@ -10,7 +10,7 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { blockDomId } from "@/shared/study/parts.tsx";
 import { DICTIONARY, PROFILE, TEXTBOOK } from "../../screenshot/fixtures.ts";
-import { matchScreen, show } from "../../screenshot/harness.tsx";
+import { expectFullSheets, matchScreen, show } from "../../screenshot/harness.tsx";
 import { TextbookScreen } from "./TextbookScreen.tsx";
 
 const whole = `/profiles/${PROFILE.id}/textbook`;
@@ -103,6 +103,7 @@ it("shows the Textbook of the Profile with every Section in one notebook", async
   open(whole, WHOLE_ROUTE);
   await expect.element(page.getByRole("heading", { name: "Прошедшее время" })).toBeVisible();
   await expect.element(page.getByRole("heading", { name: "Путешествия" })).toBeVisible();
+  expectFullSheets();
   await matchScreen("textbook-screen");
 });
 
