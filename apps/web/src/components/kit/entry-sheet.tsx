@@ -1,4 +1,4 @@
-/** The sheet of the entry on the dark cover: a title, framed fields, one yellow button and, on a step, «n из N». */
+/** The sheet of the entry on the dark cover: a title, framed fields, one yellow button and, on a step, «n из N»; squared for a step that waits. */
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
 import { Button } from "../ui/button.tsx";
@@ -67,6 +67,7 @@ function EntrySheet({
   onSubmit,
   below,
   cover,
+  squared,
   children,
 }: {
   /** The heading of the sheet. */
@@ -75,18 +76,20 @@ function EntrySheet({
   lead?: string;
   /** The step among the steps of the entry; «Назад» shows with `onBack`. */
   step?: React.ComponentProps<typeof StepBar>;
-  /** The words of the one button, which sends the form. */
-  action: string;
+  /** The words of the one button, which sends the form. A sheet with no button has no form. */
+  action?: string;
   /** The button waits for the answer. */
   busy?: boolean;
   /** What went wrong with no field to blame. It shows above the button. */
   problem?: string;
   /** The form shows no message of the browser, so the screen checks the fields here. */
-  onSubmit: React.ComponentProps<"form">["onSubmit"];
+  onSubmit?: React.ComponentProps<"form">["onSubmit"];
   /** What stands under the button, e.g. a link. */
   below?: React.ReactNode;
   /** The notebook cover over the sheet; the sheet takes no focus under it. */
   cover?: React.ReactNode;
+  /** Squares on the whole sheet and the red line, also on a phone; the other steps keep a strip. */
+  squared?: boolean;
   /** The fields. */
   children: React.ReactNode;
 }) {
@@ -100,24 +103,36 @@ function EntrySheet({
         <div
           data-slot="entry-page"
           inert={Boolean(cover)}
-          className="sheet-strip box-border flex min-h-sheet grow flex-col px-6 py-8 text-card-foreground sm:min-h-168 sm:rounded-panel sm:py-12 sm:pr-14 sm:pl-26"
+          className={cn(
+            "box-border flex min-h-sheet grow flex-col text-card-foreground sm:min-h-168 sm:rounded-panel",
+            squared
+              ? "sheet-squared pt-12 pr-6 pb-6 pl-12 sm:pr-14 sm:pl-24"
+              : "sheet-strip px-6 py-8 sm:py-12 sm:pr-14 sm:pl-26",
+          )}
         >
           {step && <StepBar {...step} />}
-          <Text as="h1" variant="entry">
+          <Text as="h1" variant={squared ? "entryRuled" : "entry"}>
             {title}
           </Text>
           {lead && (
-            <Text variant="entrySub" className="mt-2">
+            <Text
+              variant={squared ? "entrySubRuled" : "entrySub"}
+              className={squared ? undefined : "mt-2"}
+            >
               {lead}
             </Text>
           )}
-          <form noValidate onSubmit={onSubmit} className="mt-8 flex flex-col gap-6">
-            {children}
-            {problem && <FieldError>{problem}</FieldError>}
-            <Button type="submit" size="xl" className="mt-2 w-full" disabled={busy}>
-              {action}
-            </Button>
-          </form>
+          {action === undefined ? (
+            <div className="mt-6 flex flex-col items-start gap-6">{children}</div>
+          ) : (
+            <form noValidate onSubmit={onSubmit} className="mt-8 flex flex-col gap-6">
+              {children}
+              {problem && <FieldError>{problem}</FieldError>}
+              <Button type="submit" size="xl" className="mt-2 w-full" disabled={busy}>
+                {action}
+              </Button>
+            </form>
+          )}
           {below && <div className="mt-4 flex justify-center">{below}</div>}
         </div>
         {cover}

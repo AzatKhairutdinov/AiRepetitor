@@ -1266,6 +1266,18 @@ describe("EntrySheet", () => {
     expect(second).toContain(">Назад</button>");
   });
 
+  it("has no form and no button on a sheet that only waits", () => {
+    const out = html(
+      <EntrySheet squared title="Готовим урок">
+        <p>Урок.pdf</p>
+      </EntrySheet>,
+    );
+    expect(out).toContain("sheet-squared");
+    expect(out).toContain("<p>Урок.pdf</p>");
+    expect(out).not.toContain("<form");
+    expect(out).not.toContain('type="submit"');
+  });
+
   it("says what is wrong with the form and with a field", () => {
     expect(sheet({ problem: "Нет связи" })).toContain("Нет связи");
     const out = html(<EntryField id="email" label="Почта" problem="Впишите почту" />);

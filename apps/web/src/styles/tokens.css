@@ -407,6 +407,29 @@
   }
 }
 
+/*
+ * The sheet of an entry step that waits: squares on the whole sheet, also under text, and the red
+ * line at the left, as on the pages of the app (ADR 0073).
+ */
+@utility sheet-squared {
+  background-color: var(--card);
+  background-image:
+    linear-gradient(90deg, transparent 23px, var(--margin-line) 23px 25px, transparent 25px),
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    24px 24px,
+    24px 24px;
+
+  @media (width >= 40rem) {
+    background-image:
+      linear-gradient(90deg, transparent 47px, var(--margin-line) 47px 49px, transparent 49px),
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  }
+}
+
 /* The closed notebook: its darker spine at the left, narrower on a phone. */
 @utility notebook-cover {
   background-image: linear-gradient(90deg, var(--notebook-spine) 32px, var(--notebook) 32px);

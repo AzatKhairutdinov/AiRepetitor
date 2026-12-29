@@ -37,7 +37,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `DetailPage` (`kit/detail-page.tsx`): The template of a detail screen: a header with the state of the thing, the sections and an optional side column.
 - `FixNumber`, `PenRows`, `PenStrike`, `PenWrite`, `Struck`, `Tick`, `TickBox`, `Wave` (`kit/drawn.tsx`): The hand-drawn marks of the notebook: the wave under a word, the tick, the box and the red corrections.
 - `EmptyState` (`kit/empty-state.tsx`): A message for a list or a page with nothing in it, with an optional action that fills it.
-- `EntryField`, `EntrySheet` (`kit/entry-sheet.tsx`): The sheet of the entry on the dark cover: a title, framed fields, one yellow button and, on a step, «n из N».
+- `EntryField`, `EntrySheet` (`kit/entry-sheet.tsx`): The sheet of the entry on the dark cover: a title, framed fields, one yellow button and, on a step, «n из N»; squared for a step that waits.
 - `Fork` (`kit/fork.tsx`): A choice between forms: a question, then for each answer a branch with a form and an example.
 - `Formula` (`kit/formula.tsx`): How to build a phrase: its parts joined by «+», then «→» and what they make.
 - `Glass`, `glassClass` (`kit/glass.tsx`): A box of plain paper with a thin line round it, for a part that the screens once drew as glass.

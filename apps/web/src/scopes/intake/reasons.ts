@@ -14,6 +14,8 @@ export const REASONS = {
   cancel:
     "Не удалось удалить материал: он остался в списке. Закройте окно и удалите его кнопкой «Удалить материал».",
   removed: "Материал удалён. Закройте окно и загрузите файлы снова.",
+  // The files step of the entry has no window to close: the same files go again.
+  lessonRemoved: "Урок удалили, пока шла отправка. Нажмите «Повторить».",
   microphone:
     "Не удалось записать голос: нет доступа к микрофону. Разрешите доступ в настройках браузера и нажмите «Повторить».",
   recording:
@@ -34,3 +36,6 @@ export function windowVoice(voice: VoiceState): WindowVoice {
 
 /** The reason the API gives a Material whose upload stopped halfway; no file is left to retry. */
 export const UPLOAD_INTERRUPTED = "Загрузка прервалась. Удалите материал и загрузите файл снова.";
+
+/** An action of a lesson, e.g. «Повторить», did not reach the server. */
+export const OFFLINE = "Не удалось связаться с сервером, попробуйте ещё раз";
