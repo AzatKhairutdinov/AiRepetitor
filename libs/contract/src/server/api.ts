@@ -21,6 +21,8 @@ import { materialsRetryMaterialHandlers } from '../../../../apps/api/src/handler
 import { materialsSignUploadHandlers } from '../../../../apps/api/src/handlers/materialsSignUpload';
 import { materialsGetTextbookEntriesHandlers } from '../../../../apps/api/src/handlers/materialsGetTextbookEntries';
 import { materialsConfirmUploadHandlers } from '../../../../apps/api/src/handlers/materialsConfirmUpload';
+import { getOnboardingHandlers } from '../../../../apps/api/src/handlers/getOnboarding';
+import { saveOnboardingHandlers } from '../../../../apps/api/src/handlers/saveOnboarding';
 import { profilesListProfilesHandlers } from '../../../../apps/api/src/handlers/profilesListProfiles';
 import { profilesCreateProfileHandlers } from '../../../../apps/api/src/handlers/profilesCreateProfile';
 import { profilesGetProfileHandlers } from '../../../../apps/api/src/handlers/profilesGetProfile';
@@ -138,6 +140,19 @@ const app = new Hono()
  */
 
   .post('/materials/:materialId/uploaded', ...materialsConfirmUploadHandlers)
+
+/**
+ * The record of this account; 404 when it has saved none.
+ */
+
+  .get('/onboarding', ...getOnboardingHandlers)
+
+/**
+ * Saves the whole record of this account: a field that the body leaves out is empty after it.
+ * 404 when `materialId` is not a Material of this account.
+ */
+
+  .put('/onboarding', ...saveOnboardingHandlers)
 
 
   .get('/profiles', ...profilesListProfilesHandlers)

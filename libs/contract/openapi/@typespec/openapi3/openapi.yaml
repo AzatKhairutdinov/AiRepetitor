@@ -369,6 +369,67 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotFoundError'
+  /onboarding:
+    get:
+      operationId: getOnboarding
+      description: The record of this account; 404 when it has saved none.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Onboarding'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+    put:
+      operationId: saveOnboarding
+      description: |-
+        Saves the whole record of this account: a field that the body leaves out is empty after it.
+        404 when `materialId` is not a Material of this account.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Onboarding'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Onboarding'
   /profiles:
     get:
       operationId: Profiles_listProfiles
@@ -3541,6 +3602,29 @@ components:
           type: string
           description: The Russian of `target`. The screen keeps it closed until the Learner asks for it.
       description: One line of a hint or of an explanation.
+    Onboarding:
+      type: object
+      required:
+        - step
+      properties:
+        step:
+          $ref: '#/components/schemas/OnboardingStep'
+        language:
+          allOf:
+            - $ref: '#/components/schemas/LanguageCode'
+          description: The language the Learner chose; absent before the choice.
+        materialId:
+          type: string
+          description: The Material of the first lesson, one of this account; absent with no lesson.
+      description: Where one account stands in the entry.
+    OnboardingStep:
+      type: string
+      enum:
+        - lang
+        - first
+        - wait
+        - finished
+      description: The step of the entry a new Learner stands on.
     OneWordTask:
       type: object
       properties:

@@ -1702,6 +1702,30 @@ export interface NotFoundError {
 }
 
 /**
+ * The step of the entry a new Learner stands on.
+ */
+export type OnboardingStep = typeof OnboardingStep[keyof typeof OnboardingStep];
+
+
+export const OnboardingStep = {
+  lang: 'lang',
+  first: 'first',
+  wait: 'wait',
+  finished: 'finished',
+} as const;
+
+/**
+ * Where one account stands in the entry.
+ */
+export interface Onboarding {
+  step: OnboardingStep;
+  /** The language the Learner chose; absent before the choice. */
+  language?: LanguageCode;
+  /** The Material of the first lesson, one of this account; absent with no lesson. */
+  materialId?: string;
+}
+
+/**
  * A task about one word of the Dictionary.
  */
 export interface OneWordTask {
