@@ -77,8 +77,6 @@ const buttonVariants = cva(
         // One of the answers of a task: a long one wraps.
         choice:
           "h-auto min-h-11 max-w-full min-w-0 shrink px-4 py-2 text-base font-semibold whitespace-normal wrap-break-word [font-family:inherit]",
-        // One of the pictures of a task, e.g. of «Выберите картинку»: `CircledButton` draws round it.
-        picture: "h-auto w-full min-w-0 shrink rounded-2xl p-2",
         // A group of «Разложи по группам»: its name on top, then its words as lines.
         panel:
           "h-auto min-h-24 min-w-0 shrink flex-col items-stretch justify-start gap-1 rounded-2xl p-2 text-left text-base font-normal whitespace-normal wrap-break-word [font-family:inherit] md:p-4",

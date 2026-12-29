@@ -20,11 +20,6 @@ const TOKEN_PRICES: Readonly<Record<string, TokenPrice>> = {
   "gpt-6.2-sol": { input: 2, cachedInput: 0.1, cacheWrite: 2.5, output: 10 },
 };
 
-/** Dollars per picture: 0.25 megapixels in the mode `cost`. */
-const PICTURE_PRICES: Readonly<Record<string, number>> = {
-  "PrunaAI/p-image-2": 0.001,
-};
-
 /** Dollars per minute of audio. */
 const MINUTE_PRICES: Readonly<Record<string, number>> = {
   "openai/whisper-large-v3-turbo": 0.0002,
@@ -70,16 +65,6 @@ export function audioCostMicroUsd(model: string, minutes: number): number {
     return 0;
   }
   return Math.round(price * minutes * 1_000_000);
-}
-
-/** Cost of one picture in millionths of a dollar. Unknown models cost 0 and are logged. */
-export function pictureCostMicroUsd(model: string): number {
-  const price = PICTURE_PRICES[model];
-  if (price === undefined) {
-    console.warn("No picture price for model", model);
-    return 0;
-  }
-  return Math.round(price * 1_000_000);
 }
 
 /** What the worker reported spending on one model of one job, in millionths of a dollar. */

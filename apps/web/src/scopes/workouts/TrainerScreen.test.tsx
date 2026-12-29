@@ -483,42 +483,6 @@ describe("TaskView", () => {
     expect(view({ script: () => "манта" })).toContain(">манта<");
   });
 
-  const pictures = {
-    kind: "picture" as const,
-    number: 1,
-    word: "la manta",
-    pictures: ["a", "b", "c", "d"].map((id) => ({ id, url: `/storage/${id}.jpg` })),
-  };
-  it("asks for the picture of a word, among four that it only numbers", () => {
-    const out = view({ task: pictures });
-    expect(text(out)).toContain("|Выберите картинку|");
-    expect(text(out)).toContain("|la manta|");
-    for (const i of [1, 2, 3, 4]) {
-      expect(button(out, `Вариант ${i}`)).toContain('data-mark="none"');
-      // The drawing is painted, so no file stands on the screen as it is.
-      expect(button(out, `Вариант ${i}`)).not.toContain("<img");
-    }
-    expect(out).not.toContain('aria-pressed="true"');
-  });
-
-  it("circles a wrong picture and the right one", () => {
-    const right = { word: "la manta", translation: "одеяло", picture: "b" };
-    const out = view({
-      task: pictures,
-      sent: { choice: "a" },
-      verdict: { correct: false, rightAnswers: [right] },
-    });
-    for (const [i, mark] of [
-      [1, "wrong"],
-      [2, "right"],
-      [3, "none"],
-    ] as const)
-      expect(button(out, `Вариант ${i}`)).toContain(`data-mark="${mark}"`);
-    // No red line and no yellow square.
-    expect(out).not.toContain(struck);
-    expect(out).not.toContain("bg-marker");
-  });
-
   it("asks to build a word from its letters", () => {
     const out = view({
       task: { kind: "letters", number: 1, translation: "кот", letters: ["t", "g", "a", "o"] },
@@ -635,12 +599,10 @@ describe("TaskView", () => {
 
   it("keeps the pen down for any other answer", () => {
     const verdict = wrongly("la almohada", "подушка");
-    const picture = { word: "la manta", translation: "одеяло", picture: "b" };
     for (const props of [
       { task: write, sent: { text: "la almohada" }, verdict: { ...verdict, correct: true } },
       { task: write, sent: { showAnswer: true }, verdict },
       { task: write, sent: { text: "x" }, verdict: { ...verdict, reason: "Нет ответа модели." } },
-      { task: pictures, sent: { choice: "a" }, verdict: { ...verdict, rightAnswers: [picture] } },
       {
         task: { kind: "trueFalse", number: 1, word: "la manta", translation: "одеяло" },
         sent: { isTrue: false },

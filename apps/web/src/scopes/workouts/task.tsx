@@ -3,7 +3,6 @@
 // a hint.
 import type * as React from "react";
 import { useState } from "react";
-import { CircledButton } from "@/components/kit/circled.tsx";
 import { PenStrike, PenWrite, Struck } from "@/components/kit/drawn.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
@@ -30,8 +29,6 @@ export interface TaskProps<T extends WorkoutTask = WorkoutTask> {
   hint?: React.ReactNode;
   /** «Показать подсказку», then «Показать ответ»; a task with no hint has only the second one. */
   help?: React.ReactNode;
-  /** A picture of the task did not load. */
-  onBroken?: () => void;
 }
 
 /** A task on the two sheets: what it asks on the left one, its answers on the right one. */
@@ -145,7 +142,6 @@ export const whenBack = (days: number) =>
 /** One of the answers of a task. A tap gives the answer at once. */
 export function Option({
   label,
-  picture,
   chosen,
   right: rightAnswer,
   locked,
@@ -154,8 +150,6 @@ export function Option({
   onPick,
 }: {
   label: string;
-  /** Shown instead of the label, which then only names the answer. */
-  picture?: React.ReactNode;
   chosen: boolean;
   /** The check said that this answer is the right one. */
   right?: boolean;
@@ -177,17 +171,6 @@ export function Option({
       if (!locked) onPick();
     },
   } as const;
-  if (picture)
-    return (
-      <CircledButton
-        {...props}
-        picture
-        mark={right ? "right" : wrong ? "wrong" : "none"}
-        aria-label={label}
-      >
-        {picture}
-      </CircledButton>
-    );
   return (
     // The marker lies behind the right answer: the `row` look takes it from `aria-current`. The text
     // starts on the line of the column; only the highlight reaches a little past it.
