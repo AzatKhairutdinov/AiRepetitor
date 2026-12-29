@@ -9,6 +9,7 @@ import { useState } from "react";
 import { Doodles } from "@/components/kit/doodles.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
+import { Text } from "@/components/ui/text.tsx";
 import { useProfile } from "@/shared/profile.ts";
 import { hasTrainer } from "@/shared/trainer.ts";
 import { canRecord } from "@/shared/voice/recorder.ts";
@@ -46,6 +47,8 @@ function Trainer({
   const [session, setSession] = useState<{ workout: Workout; first: WorkoutTask }>();
   const [problem, setProblem] = useState<Problem>();
   const [starting, setStarting] = useState(false);
+  // The first task waits for the preparation of the rule tasks, and the page says so.
+  const [awaitingRules, setAwaitingRules] = useState(false);
   // The lesson whose «Домашка» is open.
   const [homework, setHomework] = useState<{ materialId: string; lesson: string; made: boolean }>();
 
@@ -76,6 +79,7 @@ function Trainer({
       if (first.status !== 200) return failed(first.data.message || FAILED);
       if (!first.data.task) {
         // With rules and no words, the first task waits for the preparation.
+        setAwaitingRules(true);
         const prepared = await preparing;
         if (!prepared) return failed(NO_LINK);
         if (prepared.status !== 200) return failed(prepared.data.message || FAILED);
@@ -88,6 +92,7 @@ function Trainer({
       failed(NO_LINK);
     } finally {
       setStarting(false);
+      setAwaitingRules(false);
     }
   };
 
@@ -135,7 +140,13 @@ function Trainer({
   if (!res || starting)
     return (
       <main>
-        <Loading />
+        {awaitingRules ? (
+          <Text variant="muted" role="status">
+            Готовим задания по грамматике, это займёт до минуты
+          </Text>
+        ) : (
+          <Loading />
+        )}
       </main>
     );
   return (

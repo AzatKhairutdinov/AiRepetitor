@@ -32,7 +32,13 @@ import {
 } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import type { TextbookRule } from "../textbook/index.ts";
-import { type RuleTask, type RuleTaskBody, passesCodeChecks, rightPhrases } from "./ruleTasks.ts";
+import {
+  type RuleTask,
+  type RuleTaskBody,
+  passesCodeChecks,
+  rightPhrases,
+  shownCue,
+} from "./ruleTasks.ts";
 
 /**
  * The most tokens one answer of each call gets; the limit of the session can give it fewer. The
@@ -68,6 +74,8 @@ const written = structured(
       z.object({
         ...about,
         cue: z.string(),
+        // Most cues need no tense: a task without one is still a task.
+        tense: z.string().catch(""),
         answers: z.array(z.string()),
         // A list that comes wrong is left out: it never takes the tasks of the answer with it.
         phrases: z.array(z.string()).catch([]),
@@ -184,7 +192,7 @@ const candidateText = ({ rule, body }: Candidate, number: number) => {
   const lines =
     body.kind === "form"
       ? [
-          `Впиши форму: ${body.cue}`,
+          `Впиши форму: ${shownCue(body)}`,
           `Верные ответы: ${body.answers.join(", ")}`,
           `Фразы с ответом: ${body.phrases.join(" / ") || "нет"}`,
           `Перевод: ${body.translation}`,

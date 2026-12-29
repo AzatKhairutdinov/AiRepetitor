@@ -318,26 +318,6 @@ model TrueFalseTask {
   translation: string;
 }
 
-/** One picture of «Выберите картинку». Nothing in it says which word it shows. */
-model PictureOption {
-  id: string;
-
-  /** A signed link that reads the picture. */
-  url: string;
-}
-
-/** «Выберите картинку»: a word and four pictures to choose from. */
-model PictureTask {
-  ...OneWordTask;
-  kind: "picture";
-  number: int32;
-
-  // With its article, if it has one.
-  word: TargetText;
-
-  pictures: PictureOption[];
-}
-
 /** «Слово из букв»: a translation and the letters of the word, mixed. */
 model LettersTask {
   ...OneWordTask;
@@ -467,7 +447,6 @@ union WorkoutTask {
   ChoiceTask,
   PairsTask,
   TrueFalseTask,
-  PictureTask,
   LettersTask,
   GapTask,
   SentenceTask,
@@ -484,12 +463,6 @@ model NextTaskRequest {
   /** Seconds the session screen was visible from the start of the session. */
   @minValue(0)
   activeSeconds: int32;
-
-  /**
-   * A picture did not load in this session: it gets no more «Выберите картинку». Such a task with no
-   * answer makes way for another one and counts for nothing.
-   */
-  skipPictures?: boolean;
 
   /**
    * The Learner cannot speak now, or the browser cannot record: the session gives no more
@@ -516,10 +489,7 @@ model AnswerRequest {
   /** The number of the task. */
   number: int32;
 
-  /**
-   * «Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word.
-   * «Выберите картинку»: the id of the chosen picture.
-   */
+  /** «Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word. */
   choice?: string;
 
   /** «Найди пары»: the translation the Learner gave each word, in the order of the words. */
@@ -605,9 +575,6 @@ model RightAnswer {
   word: TargetText;
 
   translation: string;
-
-  /** «Выберите картинку»: the id of the right picture. */
-  picture?: string;
 }
 
 /** A part of the right form of an answer. */
