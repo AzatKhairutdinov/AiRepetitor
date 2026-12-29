@@ -7,6 +7,7 @@ import type {
   Textbook,
   TextbookEntry,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { Doodles } from "@/components/kit/doodles.tsx";
 import { Picker } from "@/components/kit/picker.tsx";
 import { RuleCheck } from "@/components/kit/rule-check.tsx";
 import { Spread, SpreadBar, SpreadFull, SpreadRow, SpreadTitle } from "@/components/kit/spread.tsx";
@@ -186,6 +187,7 @@ export function TextbookView({
             ))}
           </div>
         </StudyArticle>
+        <Doodles screen="textbook" place="margin" />
       </Spread>
     </TargetLanguageProvider>
   );
