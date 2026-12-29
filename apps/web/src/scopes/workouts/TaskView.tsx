@@ -184,9 +184,7 @@ export function TaskView({
           </div>
           {answers}
           {/* The other tasks put these rows beside their «Проверить». */}
-          {["choice", "trueFalse", "pairs", "gap", "sort", "error"].includes(
-            task.kind,
-          ) &&
+          {["choice", "trueFalse", "pairs", "gap", "sort", "error"].includes(task.kind) &&
             !given.sent && <Actions hint={given.hint} help={given.help} />}
           {foot}
         </Column>
