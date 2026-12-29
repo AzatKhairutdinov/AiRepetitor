@@ -6,7 +6,13 @@
 // statement that keeps the limit. A passed or refused picture is final.
 //
 // One exception: each picture drawn before the pen style is drawn again, once, with limits of its
-// own (table `picture_redraw`). Its old file is shown until a new one passes (docs/adr/0068).
+// own (table `picture_redraw`). Its old file is shown until a new one passes (docs/adr/0068). A
+// migration opened 14 of these redraws for one more try: each has its limit of $0.005 again, and
+// what was spent before counts in the limit of all redraws only (docs/adr/0069).
+//
+// The picture service gets no word alone: it can write it into the drawing as a title. The Tutor
+// marks each new meaning, and the mark and a refusal for letters say which lines a drawing is asked
+// with (docs/adr/0069).
 //
 // A `word_task` of the kind `picture` links a word to its pictures. An ADR says why (docs/adr/0030).
 import type { WorkflowStep } from "cloudflare:workers";
@@ -44,9 +50,22 @@ import { TRAINER_LANGUAGES, batched } from "./wordHelp.ts";
 /** What `word_task.kind` says about the link of a word to its pictures. */
 const KIND = "picture";
 
-/** What the picture service gets after the sentence of a meaning and the thing to draw largest. */
+/** What the picture service gets last, after the sentence of a meaning and the lines about it. */
 const STYLE =
-  "Simple hand-drawn doodle drawn with a very thick dark navy blue felt-tip marker, the same extra bold line everywhere, for the big shapes and for the details. Rounded line ends, slightly uneven like a real hand, natural proportions, only a few details. Any person has solid navy blue hair, a simple face and clothes. The subject is large and fills the square, with no scenery beyond what is named. Flat pale blue shade on the right side of the objects. Two colors only: navy blue lines and pale blue shade, everything else pure white. No hatching, no thin lines, no gradients, no texture, no frame, no text, no letters.";
+  "Simple hand-drawn doodle drawn with a very thick dark navy blue felt-tip marker, the same extra bold line everywhere, for the big shapes and for the details. Rounded line ends, slightly uneven like a real hand, natural proportions, only a few details. Any person has solid navy blue hair, a simple face and clothes. The subject is large and fills the square, with no scenery beyond what is named. Flat pale blue shade on the right side of the objects. No hatching, no thin lines, no gradients, no texture, no frame, no text, no letters.";
+/** In place of the sentence about the largest thing, once a check saw letters in a drawing. */
+const NO_WRITING =
+  "The drawing has no writing at all: no title, no caption, no words, no letters and no numbers.";
+/** In every request. It names no object: the service may draw what the text names. */
+const BLANK = "Every object in the picture is blank, with nothing written or printed on it.";
+const BLUE_ONLY =
+  "Two colors only: dark navy blue lines and pale blue shade, everything else pure white. A thing named in another color is drawn in blue too.";
+/** For the meaning of a colour. */
+const NAMED_COLOUR =
+  "Dark navy blue lines and pale blue shade, everything else pure white. Only the named color may differ from blue.";
+
+/** What the Tutor says a meaning is: `picture.subject`. */
+const SUBJECTS = ["thing", "action", "colour", "other"] as const;
 
 /** A meaning is drawn once and at most two more times. */
 const DRAWINGS = 3;
@@ -175,7 +194,12 @@ const named = structured(
       z.object({
         number: z.number().int(),
         meanings: z.array(
-          z.object({ meaning: z.string(), sentence: z.string(), similar: z.array(z.string()) }),
+          z.object({
+            meaning: z.string(),
+            sentence: z.string(),
+            similar: z.array(z.string()),
+            subject: z.enum(SUBJECTS).optional().catch(undefined),
+          }),
         ),
       }),
     ),
@@ -187,12 +211,14 @@ interface Meaning {
   /** Empty for a known meaning. */
   sentence: string;
   similar: string[];
+  /** Absent when the Tutor gives no mark or an unknown one. */
+  subject?: (typeof SUBJECTS)[number] | undefined;
 }
 
 /** The meanings of one word as they are kept, or nothing when one of them cannot be used. */
 function usable(found: readonly Meaning[], known: ReadonlySet<string>): Meaning[] | undefined {
   const out = new Map<string, Meaning>();
-  for (const { meaning, sentence, similar } of found) {
+  for (const { meaning, sentence, similar, subject } of found) {
     const name = meaning.trim().toLowerCase();
     const drawn = sentence.trim();
     // The picture service gets English only.
@@ -203,6 +229,7 @@ function usable(found: readonly Meaning[], known: ReadonlySet<string>): Meaning[
       meaning: name,
       sentence: drawn,
       similar: similar.map((l) => l.trim().toLowerCase()).filter(Boolean),
+      subject,
     });
   }
   return [...out.values()];
@@ -292,7 +319,7 @@ async function save(env: Env, edition: string, answered: readonly Answered[]): P
   for (const { word, meanings, namingMicroUsd } of answered) {
     if (!kept.has(word.id)) continue;
     const pictures: string[] = [];
-    for (const { meaning, sentence, similar } of meanings ?? []) {
+    for (const { meaning, sentence, similar, subject } of meanings ?? []) {
       if (sentence)
         await d
           .insert(picture)
@@ -302,6 +329,7 @@ async function save(env: Env, edition: string, answered: readonly Answered[]): P
             sentence,
             similar: JSON.stringify(similar),
             translations: "[]",
+            subject: subject ?? null,
           })
           .onConflictDoNothing();
       const [row] = await d
@@ -555,7 +583,7 @@ const redrawPurse = (env: Env, id: string, materialId: string | null): Purse => 
       set spent_micro_usd = spent_micro_usd + ${price}, drawings = drawings + ${drawings}
       where picture_id = ${id} and drawings + ${drawings} <= ${DRAWINGS}
         and spent_micro_usd + ${need} <= ${REDRAW_LIMIT_MICRO_USD}
-        and (select sum(spent_micro_usd) from picture_redraw) + ${need}
+        and (select sum(spent_micro_usd + earlier_micro_usd) from picture_redraw) + ${need}
           <= ${ALL_REDRAWS_LIMIT_MICRO_USD}`);
     return taken.meta.changes > 0;
   },
@@ -571,13 +599,15 @@ const redrawPurse = (env: Env, id: string, materialId: string | null): Purse => 
   record: (call) => bill(env, id, materialId, call),
 });
 
-/** What the picture service gets: the sentence, the thing to draw largest and the style. */
-const drawingPrompt = ({ sentence, meaning }: Picture) =>
-  [
-    `${sentence.replace(/\.$/, "")}.`,
-    `Draw this the largest and clearest: ${noun(meaning)}.`,
-    STYLE,
-  ].join("\n");
+/** What the picture service gets: the sentence, the lines about this meaning and the style. */
+function drawingPrompt({ sentence, meaning, subject, refusedForLetters }: Picture): string {
+  const lines = [`${sentence.replace(/\.$/, "")}.`];
+  if (refusedForLetters) lines.push(NO_WRITING);
+  else if (subject === "thing")
+    lines.push(`The ${noun(meaning)} is the largest and clearest thing in the drawing.`);
+  lines.push(BLANK, subject === "colour" ? NAMED_COLOUR : BLUE_ONLY, STYLE);
+  return lines.join("\n");
+}
 
 /** Asks for one drawing. Nothing when no money or no drawing is left. */
 async function draw(env: Env, row: Picture, purse: Purse): Promise<Uint8Array | undefined> {
@@ -706,6 +736,12 @@ async function check(
   await purse.record({ ...record, inputTokens, outputTokens, costMicroUsd: cost });
   const read = pictureCheck.read(result.text);
   if (!read.ok) throw new Error(`The check of a picture gave no answer: ${read.errors.join(" ")}`);
+  // Kept on the picture: the next drawing is asked for in another way, also after a restart.
+  if (read.value.letters)
+    await drizzle(env.DB)
+      .update(picture)
+      .set({ refusedForLetters: true })
+      .where(eq(picture.id, row.id));
   return read.value.choice === choices.indexOf(row.meaning) + 1 && !read.value.letters;
 }
 

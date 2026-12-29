@@ -22,9 +22,20 @@ import { drawWordPictures, hasPicturesToDraw, redrawWordPictures } from "./pictu
 const MODELS = "https://models.test/v1";
 const DEEPINFRA = "https://api.deepinfra.com/v1";
 const STYLE =
-  "Simple hand-drawn doodle drawn with a very thick dark navy blue felt-tip marker, the same extra bold line everywhere, for the big shapes and for the details. Rounded line ends, slightly uneven like a real hand, natural proportions, only a few details. Any person has solid navy blue hair, a simple face and clothes. The subject is large and fills the square, with no scenery beyond what is named. Flat pale blue shade on the right side of the objects. Two colors only: navy blue lines and pale blue shade, everything else pure white. No hatching, no thin lines, no gradients, no texture, no frame, no text, no letters.";
-const prompt = (sentence: string, thing: string) =>
-  `${sentence}.\nDraw this the largest and clearest: ${thing}.\n${STYLE}`;
+  "Simple hand-drawn doodle drawn with a very thick dark navy blue felt-tip marker, the same extra bold line everywhere, for the big shapes and for the details. Rounded line ends, slightly uneven like a real hand, natural proportions, only a few details. Any person has solid navy blue hair, a simple face and clothes. The subject is large and fills the square, with no scenery beyond what is named. Flat pale blue shade on the right side of the objects. No hatching, no thin lines, no gradients, no texture, no frame, no text, no letters.";
+const NO_WRITING =
+  "The drawing has no writing at all: no title, no caption, no words, no letters and no numbers.";
+const BLANK = "Every object in the picture is blank, with nothing written or printed on it.";
+const BLUE_ONLY =
+  "Two colors only: dark navy blue lines and pale blue shade, everything else pure white. A thing named in another color is drawn in blue too.";
+const NAMED_COLOUR =
+  "Dark navy blue lines and pale blue shade, everything else pure white. Only the named color may differ from blue.";
+const largest = (thing: string) => `The ${thing} is the largest and clearest thing in the drawing.`;
+/** A text for the picture service: the sentence of a meaning, the lines about it and the style. */
+const prompt = (sentence: string, ...lines: string[]) =>
+  [`${sentence}.`, ...lines, STYLE].join("\n");
+const thingPrompt = (sentence: string, thing: string) =>
+  prompt(sentence, largest(thing), BLANK, BLUE_ONLY);
 
 const bindings = workerEnv as unknown as Pick<Env, "DB" | "FILES">;
 const db = () => drizzle(bindings.DB);
@@ -38,6 +49,7 @@ const meaningOf = (meaning: string, sentence: string) => ({
   meaning,
   sentence,
   similar: [] as string[],
+  subject: "thing",
 });
 const CAT = meaningOf("cat (animal)", "a sitting cat with pointed ears and long whiskers");
 const BANK = meaningOf("bank (building for money)", "a stone building with columns and a coin");
@@ -92,10 +104,11 @@ function checked(body: {
   const failed = models.check();
   if (failed) return failed;
   const shown = atob(image_url.url.split(",")[1]!);
-  const { meaning } = [CAT, BANK, BENCH].find((m) => shown.startsWith(m.sentence))!;
-  const sees = models.sees(meaning);
+  const known = [CAT, BANK, BENCH].find((m) => shown.startsWith(m.sentence));
+  // A picture of any other meaning is not recognised and has letters.
+  const sees = known ? models.sees(known.meaning) : { shown: false, letters: true };
   const choice = parseInt(
-    text.split("\n").find((line) => line.endsWith(`. ${meaning}`))!,
+    text.split("\n").find((line) => line.endsWith(`. ${known?.meaning}`)) ?? "0",
     10,
   );
   return chatAnswer({ choice: sees.shown ? choice : 0, letters: sees.letters }, 500, 20);
@@ -187,9 +200,14 @@ describe("the pictures of word meanings", () => {
     expect((await linkOf(es.wordId))!.pictures).toEqual([only!.id]);
     expect((await linkOf(sr.wordId))!.pictures).toEqual([only!.id]);
     expect((await files()).map((f) => f.key)).toEqual([only!.fileKey]);
-    // The service gets the description, the thing to draw largest and the style text only.
+    // The service gets the description, the lines about it and the style text only.
     expect(models.drawings).toEqual([
-      { prompt: prompt(CAT.sentence, "cat"), mode: "cost", megapixels: 0.25, aspect_ratio: "1:1" },
+      {
+        prompt: thingPrompt(CAT.sentence, "cat"),
+        mode: "cost",
+        megapixels: 0.25,
+        aspect_ratio: "1:1",
+      },
     ]);
     expect(models.checks).toHaveLength(1);
     expect(models.checks[0]!.image).toMatch(/^data:image\/jpeg;base64,/);
@@ -267,11 +285,43 @@ describe("the pictures of word meanings", () => {
     models.sees = () => seen;
     await learner("gato", "кот");
     await run();
-    expect((await pictures())[0]).toMatchObject({ state: "refused", drawings: 3, fileKey: null });
+    expect((await pictures())[0]).toMatchObject({
+      state: "refused",
+      drawings: 3,
+      fileKey: null,
+      refusedForLetters: seen.letters,
+    });
     expect(await files()).toEqual([]);
     await run();
     expect(models.drawings).toHaveLength(3);
     expect(models.checks).toHaveLength(3);
+  });
+
+  it.each([
+    ["a thing", "thing", "thing", [largest("cat"), BLANK, BLUE_ONLY]],
+    ["an action", "action", "action", [BLANK, BLUE_ONLY]],
+    ["a colour", "colour", "colour", [BLANK, NAMED_COLOUR]],
+    ["another kind", "other", "other", [BLANK, BLUE_ONLY]],
+    ["no mark", undefined, null, [BLANK, BLUE_ONLY]],
+    ["an unknown mark", "sound", null, [BLANK, BLUE_ONLY]],
+  ])("keeps a meaning of %s and asks for its drawing", async (_kind, said, kept, lines) => {
+    models.meanings = async () => [{ ...CAT, subject: said }];
+    await learner("gato", "кот");
+    await run();
+    expect(models.drawings.map((d) => d.prompt)).toEqual([prompt(CAT.sentence, ...lines)]);
+    expect((await pictures())[0]).toMatchObject({ state: "passed", subject: kept });
+  });
+
+  it("asks for the next drawing with no writing after a check saw letters", async () => {
+    let checks = 0;
+    models.sees = () => ({ shown: true, letters: checks++ === 0 });
+    await learner("gato", "кот");
+    await run();
+    expect(models.drawings.map((d) => d.prompt)).toEqual([
+      thingPrompt(CAT.sentence, "cat"),
+      prompt(CAT.sentence, NO_WRITING, BLANK, BLUE_ONLY),
+    ]);
+    expect((await pictures())[0]).toMatchObject({ state: "passed", refusedForLetters: true });
   });
 
   it("draws each meaning once before any again, within the limit of the word", async () => {
@@ -387,14 +437,37 @@ async function oldPicture(
   return { id, fileKey };
 }
 
+const queriesOf = (name: string) =>
+  (
+    workerEnv as unknown as { TEST_MIGRATIONS: { name: string; queries: string[] }[] }
+  ).TEST_MIGRATIONS.find((m) => m.name === name)!.queries;
+
 /** What the release does to the pictures of before: the last statement of the redraw's migration. */
 async function release() {
-  const { TEST_MIGRATIONS } = workerEnv as unknown as {
-    TEST_MIGRATIONS: { name: string; queries: string[] }[];
-  };
-  const migration = TEST_MIGRATIONS.find((m) => m.name === "0044_picture_redraw.sql")!;
-  await bindings.DB.prepare(migration.queries.at(-1)!).run();
+  await bindings.DB.prepare(queriesOf("0044_picture_redraw.sql").at(-1)!).run();
 }
+
+/** The data statements of the migration that opens 14 redraws again: its last three. */
+async function releaseOfMarks() {
+  for (const query of queriesOf("0045_picture_without_words.sql").slice(-3))
+    await bindings.DB.prepare(query).run();
+}
+
+const THINGS = ["son (male child)", "dye (for coloring)"];
+const ACTIONS = [
+  "fix (to repair)",
+  "continue (keep doing)",
+  "go out (leave a place)",
+  "sleep (be asleep)",
+  "eat breakfast (morning meal)",
+  "run (move fast on foot)",
+  "wake up (stop sleeping)",
+  "camp (sleep in a tent)",
+  "leave (action)",
+  "keep (action)",
+  "call (to phone someone)",
+  "search (look for something)",
+];
 
 const rowOf = async (id: string) => {
   const [row] = await db().select().from(pictureRedraw).where(eq(pictureRedraw.pictureId, id));
@@ -424,8 +497,8 @@ describe("the one redraw of the old pictures", () => {
     await redraw();
 
     expect(models.drawings.map((d) => d.prompt).sort()).toEqual([
-      prompt(BENCH.sentence, "bench"),
-      prompt(CAT.sentence, "cat"),
+      prompt(BENCH.sentence, BLANK, BLUE_ONLY),
+      thingPrompt(CAT.sentence, "cat"),
     ]);
     const now = [await fileOf(cat.id), await fileOf(bench.id)];
     expect(now).not.toContain(cat.fileKey);
@@ -464,23 +537,73 @@ describe("the one redraw of the old pictures", () => {
     expect(await rowOf(cat.id)).toMatchObject({ fileKey: null, drawings: 3, done: true });
   });
 
+  it("gives the 14 pictures two more drawings each, and changes no other", async () => {
+    const meanings = [...THINGS, ...ACTIONS];
+    const fourteen = [];
+    for (const [i, meaning] of meanings.entries()) {
+      const sentence = `scene number ${i}`;
+      fourteen.push({ meaning, sentence, ...(await oldPicture({ meaning, sentence })) });
+    }
+    const bench = await oldPicture(BENCH);
+    await release();
+    // Each had its redraw, with no passing drawing.
+    await db().update(pictureRedraw).set({ drawings: 2, spentMicroUsd: 4_000, done: true });
+    await releaseOfMarks();
+
+    for (const { id } of fourteen)
+      expect(await rowOf(id)).toMatchObject({
+        drawings: 1,
+        spentMicroUsd: 0,
+        earlierMicroUsd: 4_000,
+        done: false,
+      });
+    expect(await rowOf(bench.id)).toMatchObject({
+      drawings: 2,
+      spentMicroUsd: 4_000,
+      earlierMicroUsd: 0,
+      done: true,
+    });
+    expect(Object.fromEntries((await pictures()).map((p) => [p.meaning, p.subject]))).toEqual({
+      ...Object.fromEntries(THINGS.map((meaning) => [meaning, "thing"])),
+      ...Object.fromEntries(ACTIONS.map((meaning) => [meaning, "action"])),
+      [BENCH.meaning]: null,
+    });
+
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await redraw();
+    await redraw();
+    log.mockRestore();
+
+    expect(models.drawings).toHaveLength(28);
+    for (const { id, meaning, sentence, fileKey } of fourteen) {
+      const thing = THINGS.includes(meaning) ? [largest(meaning.split(" (")[0]!)] : [];
+      expect(
+        models.drawings.map((d) => d.prompt).filter((t) => String(t).startsWith(`${sentence}.`)),
+      ).toEqual([
+        prompt(sentence, ...thing, BLANK, BLUE_ONLY),
+        prompt(sentence, NO_WRITING, BLANK, BLUE_ONLY),
+      ]);
+      expect(await rowOf(id)).toMatchObject({ drawings: 3, spentMicroUsd: 2_174, done: true });
+      expect(await fileOf(id)).toBe(fileKey);
+    }
+  });
+
   // A drawing is 1000 and the highest price of its check is 285.
   it.each([
-    ["$0.005 on one picture", 3_715, 0, 1],
-    ["$0.005 on one picture", 3_716, 0, 0],
-    ["$1.20 on all pictures", 0, 1_198_715, 1],
-    ["$1.20 on all pictures", 0, 1_198_716, 0],
-  ])("spends at most %s: %i and %i spent", async (_limit, own, others, drawings) => {
+    ["$0.005 on one picture", 3_715, 0, 0, 1],
+    ["$0.005 on one picture", 3_716, 0, 0, 0],
+    ["$1.20 on all pictures", 0, 1_198_715, 0, 1],
+    ["$1.20 on all pictures", 0, 1_198_716, 0, 0],
+    ["$1.20 with an earlier try", 0, 0, 1_198_715, 1],
+    ["$1.20 with an earlier try", 0, 0, 1_198_716, 0],
+  ])("spends at most %s: %i, %i and %i spent", async (_limit, own, others, earlier, drawings) => {
     const cat = await oldPicture(CAT);
     const bench = await oldPicture(BENCH);
     await release();
-    const spend = (id: string, spentMicroUsd: number, done: boolean) =>
-      db()
-        .update(pictureRedraw)
-        .set({ spentMicroUsd, done })
-        .where(eq(pictureRedraw.pictureId, id));
-    await spend(cat.id, own, false);
-    await spend(bench.id, others, true);
+    const spend = (id: string, values: Partial<typeof pictureRedraw.$inferInsert>) =>
+      db().update(pictureRedraw).set(values).where(eq(pictureRedraw.pictureId, id));
+    await spend(cat.id, { spentMicroUsd: own });
+    await spend(bench.id, { spentMicroUsd: others, earlierMicroUsd: earlier, done: true });
     await redraw();
 
     expect(models.drawings).toHaveLength(drawings);

@@ -801,6 +801,8 @@ export const picture = sqliteTable(
     id: text("id").primaryKey(),
     /** In English, such as `bank (building for money)`. */
     meaning: text("meaning").notNull(),
+    /** thing | action | colour | other, as the Tutor marked the meaning. No value: no mark. */
+    subject: text("subject"),
     /** One English sentence that says what to draw. */
     sentence: text("sentence").notNull(),
     /** JSON: the English names of the things that look like this one. */
@@ -815,6 +817,8 @@ export const picture = sqliteTable(
     drawings: integer("drawings").default(0).notNull(),
     /** Millionths of a dollar spent on the drawings and the checks. */
     spentMicroUsd: integer("spent_micro_usd").default(0).notNull(),
+    /** A check saw letters in a drawing: each later drawing is asked for with no writing. */
+    refusedForLetters: integer("refused_for_letters", { mode: "boolean" }).default(false).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),
@@ -824,7 +828,8 @@ export const picture = sqliteTable(
 
 /**
  * The one redraw of a picture drawn before the pen style, see scopes/workouts/pictures.ts. The
- * migration that made the table wrote its only rows: one for each picture that had a file.
+ * migration that made the table wrote its only rows: one for each picture that had a file. A later
+ * migration opened 14 of them for one more try (docs/adr/0069).
  */
 export const pictureRedraw = sqliteTable("picture_redraw", {
   pictureId: text("picture_id")
@@ -834,8 +839,10 @@ export const pictureRedraw = sqliteTable("picture_redraw", {
   fileKey: text("file_key"),
   /** How many new drawings were made. */
   drawings: integer("drawings").default(0).notNull(),
-  /** Millionths of a dollar spent on the new drawings and their checks. */
+  /** Millionths of a dollar spent on the new drawings and their checks, in this try. */
   spentMicroUsd: integer("spent_micro_usd").default(0).notNull(),
+  /** Spent in an earlier try: it counts in the limit of all redraws only. */
+  earlierMicroUsd: integer("earlier_micro_usd").default(0).notNull(),
   /** Nothing more is paid for: a new drawing passed, or none is left. */
   done: integer("done", { mode: "boolean" }).default(false).notNull(),
 });
