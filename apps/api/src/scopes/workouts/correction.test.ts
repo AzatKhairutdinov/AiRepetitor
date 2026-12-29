@@ -254,6 +254,7 @@ describe("markedText", () => {
     "«Он придёт», от venir. В будущем времени основа меняется: vendr- + á. Так же: tener → tendrá.",
     "trae: «приносит», traerá: «принесёт». Берём traer целиком и добавляем á. Так же: comer → comerá.",
     "mi: «мой» (mi casa). mí: «мне, меня» после предлога (para mí). Различает их только значок.",
+    "О вкусе еды, которую едят сейчас, говорят estar: la cena está muy buena. Es buena говорят о качестве вообще.",
     // A word of the glossary does not make an explanation wrong.
     "Так мы говорим про урок. Его тема стоит в начале.",
   ])("shows the explanation «%s»", (reason) => {
@@ -281,6 +282,43 @@ describe("markedText", () => {
     expect(explained("", "«я имею»")).toBe("«я имею»");
     expect(explained("", "I have")).toBeUndefined();
     expect(explained("", "я".repeat(101))).toBeUndefined();
+  });
+
+  /** The explanation of the one fix, of the letter `was`, with the examples in `list`. */
+  const others = (was: string, now: string, list: string, language = "es") => {
+    const reason = `Так пишут это слово. Это надо запомнить. Так же: ${list}.`;
+    const said = [{ was, now, reason }];
+    const { parts } = markedText(now, was, language, said, PLAYBOOK_CHECKS);
+    return parts.find((p) => p.changed)?.reason?.replace("Так пишут это слово. ", "");
+  };
+  const rest = "Это надо запомнить.";
+
+  it.each([
+    ["es", "Despues", "Después", "después, también", "también"],
+    ["es", "traido", "traído", "¡Traído!; caído и oído", "caído, oído"],
+    ["es", "musica", "música", "música (песня, мелодия), página", "página"],
+    ["es", "musica", "música", "página — лист, música — музыка", "página — лист"],
+    ["es", "musica", "la música", "una música, la página", "la página"],
+    ["es", "un cama", "una cama", "una, una mesa", "una mesa"],
+    ["es", "trae", "traerá", "traer → traerá, comer → comerá", "comer → comerá"],
+    ["en", "an house", "a house", "the house, a horse", "a horse"],
+    ["de", "der Lampe", "die Lampe", "eine Lampe, die Tasche", "die Tasche"],
+    ["fr", "de le eau", "de l'eau", "l’eau, de l'air", "de l'air"],
+    ["sr", "kafa", "kafu", "кафу, воду", "воду"],
+  ])("takes the corrected word out of the examples (%s: %s)", (language, was, now, list, left) => {
+    expect(others(was, now, list, language)).toBe(`${rest} Так же: ${left}.`);
+  });
+
+  it.each([
+    ["is another phrase", "un cama", "una cama", "una mesa"],
+    ["differs by an accent mark", "mi", "mí", "mi, tú"],
+    ["is the word of the Learner, without its accent", "Despues", "Después", "despues и también"],
+  ])("keeps the list as written when an example %s", (_, was, now, list) => {
+    expect(others(was, now, list)).toBe(`${rest} Так же: ${list}.`);
+  });
+
+  it("drops the sentence «Так же:» when its only example is the corrected word", () => {
+    expect(others("Despues", "Después", "después")).toBe(rest);
   });
 
   it("shows changed words without the sentence marks, and keeps them in the letter", () => {
