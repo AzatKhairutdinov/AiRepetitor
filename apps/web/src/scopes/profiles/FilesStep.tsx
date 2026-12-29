@@ -12,6 +12,8 @@ import { Text } from "@/components/ui/text.tsx";
 import type { LanguageCode } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { SignOutButton } from "../auth/index.ts";
 import { PickedFiles, REASONS, type useUploadFiles } from "../intake/index.ts";
+import { Example } from "./Example.tsx";
+import { EXAMPLE_LESSONS } from "./exampleLessons.ts";
 
 type Upload = ReturnType<typeof useUploadFiles>;
 
@@ -27,8 +29,12 @@ interface Props {
   onSent: (materialId: string) => void;
 }
 
-/** «Добавьте первый урок», step 2 of 2: one field for the files, then their sending. */
+/**
+ * «Добавьте первый урок», step 2 of 2: one field for the files, then their sending. «Посмотреть
+ * пример» shows the example in its place; the step stays, with what it holds.
+ */
 export function FilesStep({ upload, language, materialId, onBack, onMaterial, onSent }: Props) {
+  const [example, setExample] = useState(false);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [failed, setFailed] = useState(false);
@@ -118,6 +124,10 @@ export function FilesStep({ upload, language, materialId, onBack, onMaterial, on
     add(e.dataTransfer.files);
   };
 
+  const lesson = EXAMPLE_LESSONS[language];
+  if (example && lesson)
+    return <Example lesson={lesson} language={language} onClose={() => setExample(false)} />;
+
   return (
     <EntrySheet
       title="Добавьте первый урок"
@@ -126,7 +136,22 @@ export function FilesStep({ upload, language, materialId, onBack, onMaterial, on
       busy={sending}
       problem={problem}
       onSubmit={(e) => void submit(e)}
-      below={<SignOutButton variant="link" />}
+      below={
+        <div className="flex flex-col items-center gap-2">
+          {/* While the files go, the step stays on screen: it opens the wait step at the end. */}
+          {lesson && !sending && (
+            <div className="flex flex-wrap items-center justify-center">
+              <Text as="span" variant="muted">
+                Нет под рукой?
+              </Text>
+              <Button type="button" variant="link" size="inline" onClick={() => setExample(true)}>
+                Посмотреть пример
+              </Button>
+            </div>
+          )}
+          <SignOutButton variant="link" />
+        </div>
+      }
     >
       {/* A file dropped on the list joins it too, and the browser does not open it. */}
       <div className="flex flex-col gap-2" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
