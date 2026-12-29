@@ -1,6 +1,7 @@
 import { type Piece, cutAt, phraseStarts } from "@airepetitor/formats/phrases";
 import type { Digest } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Mark } from "@/shared/study/parts.tsx";
+import { Target } from "@/shared/study/target.tsx";
 
 export type { Piece };
 
@@ -25,15 +26,13 @@ export function markLesson(digest: Digest): { about: Piece[]; rules: Piece[][][]
   return { about: found ? about : [{ text: digest.about, marked: true }], rules };
 }
 
+const marker = (children: React.ReactNode) => <Mark className="px-1 print:px-0.5">{children}</Mark>;
+
 /** A text of the lesson with the yellow marker behind its main phrases. */
 export function Marked({ pieces }: { pieces: readonly Piece[] }) {
-  return pieces.map((piece, i) =>
-    piece.marked ? (
-      <Mark key={i} className="px-1 print:px-0.5">
-        {piece.text}
-      </Mark>
-    ) : (
-      piece.text
-    ),
-  );
+  const runs = pieces.map((piece) => ({
+    text: piece.text,
+    mark: piece.marked ? marker : undefined,
+  }));
+  return <Target text={runs} asWritten />;
 }

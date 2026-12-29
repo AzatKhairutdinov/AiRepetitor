@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/table.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
-import { Target, useScript } from "./target.tsx";
+import { type Run, Target, oneLine, useScript } from "./target.tsx";
 
 export const blockDomId = (blockId: string) => `study-${blockId}`;
 
@@ -76,28 +76,22 @@ export function Mark({ className, ...props }: React.ComponentProps<"mark">) {
   );
 }
 
-/**
- * The text of a cell. Its changing part is coloured and underlined, so it reads without colour too;
- * with `point` it has the yellow marker instead.
- */
-function Segments({ cell, point = false }: { cell: Cell; point?: boolean }) {
-  return cell.segments.map((s, i) =>
-    s.changed && point ? (
-      <Mark key={i} className={BLUE_ON_MARKER}>
-        <Target text={s.text} />
-      </Mark>
-    ) : s.changed ? (
-      <mark
-        key={i}
-        className="bg-transparent font-bold text-changed underline decoration-2 underline-offset-2"
-      >
-        <Target text={s.text} />
-      </mark>
-    ) : (
-      <Target key={i} text={s.text} />
-    ),
-  );
-}
+/** The yellow marker with the blue words of the studied language. */
+const pointed = (children: React.ReactNode) => <Mark className={BLUE_ON_MARKER}>{children}</Mark>;
+
+/** The changing part of a stem: coloured and underlined, so it reads without colour too. */
+const changing = (children: React.ReactNode) => (
+  <mark className="bg-transparent font-bold text-changed underline decoration-2 underline-offset-2">
+    {children}
+  </mark>
+);
+
+/** The runs of a cell; with `point` its changing part has the yellow marker. */
+const cellRuns = (cell: Cell, point: boolean): Run[] =>
+  cell.segments.map((s) => ({
+    text: s.text,
+    mark: s.changed ? (point ? pointed : changing) : undefined,
+  }));
 
 /**
  * A table whose changing part of the stem is marked by colour and underline. `view` is for the
@@ -118,6 +112,18 @@ export function RuleTable({
   className?: string;
 }) {
   const cellClass = cn(CELL, inColumn && "@2xl/sheet:wrap-break-word");
+  const headings = oneLine(table.columns);
+  /** A row is one line, each of its cells after the heading of its column. */
+  const rows = table.rows.map((row) =>
+    oneLine(
+      row.flatMap((cell, c) => [
+        table.columns[c] ?? "",
+        cellRuns(cell, false)
+          .map((r) => r.text)
+          .join(""),
+      ]),
+    ),
+  );
   return (
     <Table
       className={cn(
@@ -129,7 +135,7 @@ export function RuleTable({
         <TableRow>
           {table.columns.map((c, i) => (
             <TableHead key={i} className={cellClass}>
-              {view ? <Target text={c} hints={false} /> : c}
+              <Target text={c} line={headings[i]} asWritten={!view} />
             </TableHead>
           ))}
         </TableRow>
@@ -140,7 +146,7 @@ export function RuleTable({
             {row.map((cell, c) => (
               // A cell holds forms of the studied language: they are blue.
               <TableCell key={c} className={cn(cellClass, "align-middle text-primary")}>
-                <Segments cell={cell} point={view === "simple"} />
+                <Target text={cellRuns(cell, view === "simple")} line={rows[r]![2 * c + 1]} />
               </TableCell>
             ))}
           </TableRow>
@@ -156,16 +162,13 @@ const LIST = "my-2 pl-4 print:my-[0.2em] print:pl-5";
 
 /** The phrase of an example; `point` puts the marker on its point. */
 function Phrase({ example, point }: { example: DigestExample; point: boolean }) {
-  if (!point) return <Target text={example.target} />;
-  return pointPieces(example.target, example.marked ?? []).map((piece, i) =>
-    piece.marked ? (
-      <Mark key={i} className={BLUE_ON_MARKER}>
-        <Target text={piece.text} />
-      </Mark>
-    ) : (
-      <Target key={i} text={piece.text} />
-    ),
-  );
+  const text = point
+    ? pointPieces(example.target, example.marked ?? []).map((piece) => ({
+        text: piece.text,
+        mark: piece.marked ? pointed : undefined,
+      }))
+    : example.target;
+  return <Target text={text} line={{ translation: example.translation }} />;
 }
 
 /**
@@ -256,6 +259,15 @@ export function RuleViewParts({
   const { kind, table, formulas, fork, picture, scale } = view;
   const inColumn = beside !== undefined;
   const fit = inColumn ? "box" : "window";
+  // Each scheme is one line, so a word of it is translated with all of it in sight.
+  const formulaLines = (formulas ?? []).map((f) =>
+    oneLine([...f.parts.map((p) => p.text), f.result ?? ""]),
+  );
+  const forkLines = oneLine(
+    fork ? [fork.question, ...fork.branches.flatMap((b) => [b.label, b.form])] : [],
+  );
+  const pictureLines = oneLine((picture ?? []).flatMap((m) => [m.form, m.caption]));
+  const scaleLines = oneLine((scale ?? []).flatMap((s) => [s.form, s.caption]));
   return (
     <div className={table && formulas ? "my-2 rounded-lg border border-border px-2" : undefined}>
       {/* A plain ground, so the grid does not cross the table. */}
@@ -263,40 +275,50 @@ export function RuleViewParts({
       {formulas?.map((formula, i) => (
         <Formula
           key={i}
-          parts={formula.parts.map((p) => ({ text: <Target text={p.text} />, main: p.changed }))}
-          result={formula.result && <Target text={formula.result} />}
+          parts={formula.parts.map((p, j) => ({
+            text: <Target text={p.text} line={formulaLines[i]![j]} />,
+            main: p.changed,
+          }))}
+          result={
+            formula.result && (
+              <Target text={formula.result} line={formulaLines[i]![formula.parts.length]} />
+            )
+          }
         />
       ))}
       {fork && (
         <Fork
-          question={<Target text={fork.question} hints={false} />}
+          question={<Target text={fork.question} line={forkLines[0]} />}
           fit={fit}
-          branches={fork.branches.map((b) => ({
-            label: <Target text={b.label} hints={false} />,
-            form: <Target text={b.form} />,
+          branches={fork.branches.map((b, i) => ({
+            label: <Target text={b.label} line={forkLines[2 * i + 1]} />,
+            form: <Target text={b.form} line={forkLines[2 * i + 2]} />,
             example: beside?.some((e) => e.target === b.example) ? undefined : (
               <BranchExample target={b.example} examples={examples} />
             ),
           }))}
         />
       )}
-      {/* The drawing and its description take plain text, so a picture has no word hints. */}
       {drawing && picture && (
         <Picture
           layout={inColumn ? "row" : "stack"}
-          marks={picture.map((m) => ({
+          marks={picture.map((m, i) => ({
             place: m.place,
             form: script(m.form),
             caption: script(m.caption),
+            shown: {
+              form: <Target text={m.form} line={pictureLines[2 * i]} />,
+              caption: <Target text={m.caption} line={pictureLines[2 * i + 1]} />,
+            },
           }))}
         />
       )}
       {scale && (
         <Scale
           fit={fit}
-          steps={scale.map((s) => ({
-            form: <Target text={s.form} />,
-            caption: <Target text={s.caption} hints={false} />,
+          steps={scale.map((s, i) => ({
+            form: <Target text={s.form} line={scaleLines[2 * i]} />,
+            caption: <Target text={s.caption} line={scaleLines[2 * i + 1]} />,
           }))}
         />
       )}
@@ -311,7 +333,7 @@ export function Lines({ lines }: { lines: readonly string[] }) {
     <ul className={LIST}>
       {lines.map((line, i) => (
         <li key={i} className="mb-1 print:m-0 print:break-inside-avoid">
-          <Target text={line} hints={false} />
+          <Target text={line} />
         </li>
       ))}
     </ul>
@@ -353,7 +375,7 @@ export function Words({
               !grouped && "after:font-normal after:content-['_—_']",
             )}
           >
-            <Target text={w.word} hints={false} />
+            <Target text={w.word} line={{ translation: w.translation }} />
           </dt>
           <dd className="m-0 inline">
             {grouped && " – "}
@@ -361,7 +383,7 @@ export function Words({
             {w.note && (
               <span className="text-muted-foreground">
                 {grouped ? " – " : " — "}
-                {w.note}
+                <Target text={w.note} asWritten />
               </span>
             )}
           </dd>

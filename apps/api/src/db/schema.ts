@@ -501,6 +501,43 @@ export const ruleCheck = sqliteTable(
   ],
 );
 
+/**
+ * The translation of a word that a Learner tapped in a lesson (scopes/textbook/wordTranslate.ts):
+ * one for each place of a word in a phrase of a Profile. It goes with the lesson that paid for it.
+ */
+export const wordTranslation = sqliteTable(
+  "word_translation",
+  {
+    id: text("id").primaryKey(),
+    profileId: text("profile_id")
+      .notNull()
+      .references(() => profile.id, { onDelete: "cascade" }),
+    materialId: text("material_id")
+      .notNull()
+      .references(() => material.id, { onDelete: "cascade" }),
+    /** The phrase the word stands in, with its spaces made even. */
+    phraseKey: text("phrase_key").notNull(),
+    /** The number of the word among the words of the phrase, from 0. */
+    wordPosition: integer("word_position").notNull(),
+    /** JSON of the answer (`WordTranslationAnswer` of the contract); null: no answer came. */
+    answer: text("answer"),
+    /** The model calls for this word on the day of `createdAt`: the daily limit adds them up. */
+    calls: integer("calls").default(0).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("word_translation_word_uq").on(
+      table.profileId,
+      table.phraseKey,
+      table.wordPosition,
+    ),
+    index("word_translation_day_idx").on(table.profileId, table.createdAt),
+    index("word_translation_material_idx").on(table.materialId),
+  ],
+);
+
 // --- Dictionary of a Profile: Topic → word; the Materials each word came from ----------------------
 
 /** A Topic of the Dictionary. */
@@ -565,6 +602,8 @@ export const dictionaryWord = sqliteTable(
      * not asked yet, and a job asks for it.
      */
     partOfSpeech: text("part_of_speech"),
+    /** The Learner added it with «В словарь»: a lesson made again does not drop it. */
+    addedByLearner: integer("added_by_learner", { mode: "boolean" }).default(false).notNull(),
   },
   (table) => [
     uniqueIndex("dictionary_word_profile_key_uq").on(table.profileId, table.wordKey),

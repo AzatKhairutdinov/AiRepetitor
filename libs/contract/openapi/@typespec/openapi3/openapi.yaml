@@ -471,6 +471,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotFoundError'
+  /profiles/{profileId}/dictionary/words:
+    post:
+      operationId: Profiles_addDictionaryWord
+      description: "«В словарь»: puts the word of a stored translation into the Profile's Dictionary."
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddDictionaryWordResponse'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddDictionaryWordRequest'
   /profiles/{profileId}/dictionary/words/{wordId}/forms:
     get:
       operationId: Profiles_getDictionaryWordForms
@@ -1270,6 +1311,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotFoundError'
+  /profiles/{profileId}/words/translate:
+    post:
+      operationId: Profiles_translateWord
+      description: |-
+        A tapped word of «Конспект» or «Учебник»: its translation for the window by the word. The
+        answer is stored, so the same word of the same line costs nothing again.
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WordTranslation'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WordTranslateRequest'
   /sources/{sourceId}/retry:
     post:
       operationId: retrySource
@@ -1720,6 +1804,32 @@ paths:
               $ref: '#/components/schemas/CompleteJobRequest'
 components:
   schemas:
+    AddDictionaryWordRequest:
+      type: object
+      required:
+        - phrase
+        - position
+      properties:
+        materialId:
+          type: string
+        entryId:
+          type: string
+        phrase:
+          type: string
+          maxLength: 500
+        position:
+          type: integer
+          format: int32
+          minimum: 0
+      description: 'The word of a translation that the window showed: the same place as in `WordTranslateRequest`.'
+    AddDictionaryWordResponse:
+      type: object
+      required:
+        - wordId
+      properties:
+        wordId:
+          type: string
+          description: The id of the word of «Словарь».
     AnswerRequest:
       type: object
       required:
@@ -3236,12 +3346,14 @@ components:
         - checkHomework
         - checkRule
         - checkNorm
+        - translateWord
       description: |-
         Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»
         (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
         judgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls
         writeHomework and checkHomework. The check of one rule makes checkRule, and the check of a new
-        lesson against the language norm makes checkNorm. Every call is recorded under one of these.
+        lesson against the language norm makes checkNorm. A tapped word of «Конспект» or «Учебник» makes
+        translateWord. Every call is recorded under one of these.
         split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
         before #58 carry them, and the Team costs page still shows those.
     ModelUsage:
@@ -4902,6 +5014,109 @@ components:
           format: int32
           description: The Learner writes the word.
       description: How many words of the Dictionary are at each level.
+    WordTranslateRequest:
+      type: object
+      required:
+        - phrase
+        - position
+      properties:
+        materialId:
+          type: string
+          description: The lesson of «Конспект» that shows the line. Give it or `entryId`, not both.
+        entryId:
+          type: string
+          description: The Entry of «Учебник» that shows the line.
+        phrase:
+          type: string
+          maxLength: 500
+          description: The line as the page stores it, before the choice of the Serbian script.
+        translation:
+          type: string
+          maxLength: 500
+          description: The Russian of the line, when the page shows one.
+        position:
+          type: integer
+          format: int32
+          minimum: 0
+          description: The number of the tapped word among the words of the line, from 0.
+        topic:
+          type: string
+          maxLength: 200
+          description: The title of the Topic of the line.
+      description: 'A tapped word: the line it stands in and its place there.'
+    WordTranslation:
+      type: object
+      required:
+        - state
+        - shown
+      properties:
+        state:
+          $ref: '#/components/schemas/WordTranslationState'
+        shown:
+          allOf:
+            - $ref: '#/components/schemas/TargetText'
+          description: 'The words of the line that the window is about, as the line has them: «dejar de», «me pongo».'
+        base:
+          allOf:
+            - $ref: '#/components/schemas/TargetText'
+          description: The base form of `shown`, without its article. None for `limit` and `failed`.
+        article:
+          $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+          description: The Russian of the base form.
+        formNote:
+          type: string
+          description: What the form of `shown` is, when it differs from the base form.
+        inDictionary:
+          type: boolean
+          description: «Словарь» already has the word.
+        text:
+          type: string
+          description: The reason for `limit` and `failed`.
+      description: What the window by a tapped word shows.
+    WordTranslationAnswer:
+      type: object
+      required:
+        - shown
+        - base
+        - translation
+      properties:
+        shown:
+          allOf:
+            - $ref: '#/components/schemas/TargetText'
+          description: The words of the line that `base` stands for, copied from the line.
+        base:
+          allOf:
+            - $ref: '#/components/schemas/TargetText'
+          description: The base form, without an article.
+        article:
+          $ref: '#/components/schemas/TargetText'
+        translation:
+          type: string
+          description: The Russian of the base form, with its meaning in this line.
+        formNote:
+          type: string
+          description: What the form of `shown` is, in Russian.
+        pair:
+          type: boolean
+          description: '`base` is the tapped word with its neighbour, as «dejar de».'
+        partOfSpeech:
+          $ref: '#/components/schemas/PartOfSpeech'
+        topic:
+          type: string
+          description: The title of one of the fixed Topics, which the instructions list.
+      description: The translation of a tapped word, as the model writes it (content/tutor/word-translate.md).
+    WordTranslationState:
+      type: string
+      enum:
+        - translated
+        - usual
+        - limit
+        - failed
+      description: |-
+        `usual`: the meaning that «Словарь» has, with no answer of the model. `limit`: the Profile used
+        all new translations of the day. `failed`: no answer and no meaning in «Словарь».
     WorkerJob:
       type: object
       required:

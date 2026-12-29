@@ -114,4 +114,13 @@ describe("newWords", () => {
     expect(words).toEqual(given(50));
     expect([...used]).toEqual(["mesa"]);
   });
+
+  it("adds no second line for a pair that «Словарь» holds", () => {
+    const dejar = { word: "dejar", preposition: "de", translation: "перестать" };
+    const held = newWords([dejar], new Set(["dejar", "dejar de"]));
+    expect(held.words).toEqual([]);
+    expect([...held.used]).toEqual(["dejar de"]);
+    // With no line for the pair, the word and its preposition are the line of the word.
+    expect([...newWords([dejar], new Set(["dejar"])).used]).toEqual(["dejar"]);
+  });
 });

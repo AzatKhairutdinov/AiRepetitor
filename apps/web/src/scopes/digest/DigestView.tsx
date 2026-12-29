@@ -26,7 +26,7 @@ import {
   Words,
   blockDomId,
 } from "@/shared/study/parts.tsx";
-import { Target, TargetLanguageProvider } from "@/shared/study/target.tsx";
+import { Target, TargetLanguageProvider, WordSource } from "@/shared/study/target.tsx";
 import { Marked, markLesson } from "./marker.tsx";
 
 /** A heading on the sheet; it sits on the lines of the grid. */
@@ -82,7 +82,7 @@ export function LessonHead({
           {heading}
           {title && (
             <Text variant="lead" className="mt-2 wrap-break-word print:text-sm">
-              {title}
+              <Target text={title} asWritten />
             </Text>
           )}
         </>
@@ -114,7 +114,7 @@ function Why({
       <CollapsibleContent>
         {rules.map((rule, r) => (
           <Paragraph key={r} className="mt-2 mb-0">
-            <Target text={rule} hints={false} />
+            <Target text={rule} />
           </Paragraph>
         ))}
       </CollapsibleContent>
@@ -233,10 +233,12 @@ function LessonWords({ words, retelling }: { words: Digest["words"]; retelling: 
  * under the name of their topic on a marker band across both (ADR 0067). A retelling is one narrow
  * column.
  *
- * Each rule has «Здесь ошибка», a retelling has none.
+ * Each rule has «Здесь ошибка», a retelling has none. A tap on a word of the studied language
+ * opens its translation.
  */
 export function DigestView({
   digest,
+  lesson,
   heading,
   title,
   aside,
@@ -247,6 +249,8 @@ export function DigestView({
   children,
 }: {
   digest: Digest;
+  /** The lesson of the words that the Learner taps. */
+  lesson: { profileId: string; materialId: string };
   /** The heading of the page, «Урок N». */
   heading: React.ReactNode;
   /** The topic of the lesson; none when the heading says it all. */
@@ -268,102 +272,110 @@ export function DigestView({
   const retelling = digest.blocks.some((b) => b.view?.kind === "lines");
 
   return (
-    <TargetLanguageProvider words={digest.words} cyrillic={serbian && script === "cyrillic"}>
-      <Spread fold={!retelling}>
-        <StudyArticle aria-label="Конспект" className="max-w-none leading-6 wrap-break-word">
-          {/* Tables and words follow the width of the sheets. */}
-          <div className="@container/sheet">
-            <LessonHead
-              heading={heading}
-              title={title}
-              aside={
-                (serbian || aside) && (
-                  <>
-                    {serbian && <ScriptToggle script={script} onChange={setScript} />}
-                    {aside}
-                  </>
-                )
-              }
-            />
-            {notices && (
-              <SpreadFull className="flex flex-col gap-2 pt-4 print:hidden">{notices}</SpreadFull>
-            )}
-            {!views && digest.about && (
-              <SpreadRow
-                className="pt-6"
-                left={
-                  <Paragraph className="my-0">
-                    <Marked pieces={marked.about} />
-                  </Paragraph>
+    <TargetLanguageProvider
+      cyrillic={serbian && script === "cyrillic"}
+      profileId={lesson.profileId}
+    >
+      <WordSource materialId={lesson.materialId} topic={title}>
+        <Spread fold={!retelling}>
+          <StudyArticle aria-label="Конспект" className="max-w-none leading-6 wrap-break-word">
+            {/* Tables and words follow the width of the sheets. */}
+            <div className="@container/sheet">
+              <LessonHead
+                heading={heading}
+                title={title}
+                aside={
+                  (serbian || aside) && (
+                    <>
+                      {serbian && <ScriptToggle script={script} onChange={setScript} />}
+                      {aside}
+                    </>
+                  )
                 }
               />
-            )}
-            {digest.blocks.length > 0 && <Topics blocks={digest.blocks} />}
-
-            {digest.blocks.map((block, b) => {
-              const check = (
-                <RuleCheck
-                  checkId={digest.openFixes?.[block.id]}
-                  check={(note) => checks.check(block.id, note)}
-                  takeBack={checks.takeBack}
-                  show={(text) => <Target text={text} hints={false} />}
+              {notices && (
+                <SpreadFull className="flex flex-col gap-2 pt-4 print:hidden">{notices}</SpreadFull>
+              )}
+              {!views && digest.about && (
+                <SpreadRow
+                  className="pt-6"
+                  left={
+                    <Paragraph className="my-0">
+                      <Marked pieces={marked.about} />
+                    </Paragraph>
+                  }
                 />
-              );
-              return (
-                <section
-                  key={block.id}
-                  id={blockDomId(block.id)}
-                  className={cn("mt-4 scroll-mt-16", !retelling && "print:break-inside-avoid")}
-                >
-                  <SpreadTitle fold={!retelling}>
-                    <StudyHeading as="h2" className={headingClass}>
-                      {block.title}
-                    </StudyHeading>
-                  </SpreadTitle>
-                  {retelling ? (
-                    <RetoldTopic block={block} />
-                  ) : views ? (
-                    <Rule block={block} check={check} />
-                  ) : (
-                    <SpreadRow
-                      left={
-                        <>
-                          {marked.rules[b]!.map((pieces, r) => (
-                            <Paragraph key={r} className="my-0 mb-6">
-                              <Marked pieces={pieces} />
-                            </Paragraph>
-                          ))}
-                          {/* A plain ground, so the grid does not cross the table. */}
-                          {block.table && (
-                            <RuleTable table={block.table} inColumn className="bg-sheet" />
-                          )}
-                          {block.examples.length === 0 && check}
-                        </>
-                      }
-                      right={
-                        block.examples.length > 0 && (
-                          <>
-                            <Examples examples={block.examples} stacked />
-                            {check}
-                          </>
-                        )
-                      }
-                      printsRight={block.examples.length > 0}
-                    />
-                  )}
-                </section>
-              );
-            })}
+              )}
+              {digest.blocks.length > 0 && <Topics blocks={digest.blocks} />}
 
-            <LessonWords words={digest.words} retelling={retelling} />
+              {digest.blocks.map((block, b) => {
+                const check = (
+                  <RuleCheck
+                    checkId={digest.openFixes?.[block.id]}
+                    check={(note) => checks.check(block.id, note)}
+                    takeBack={checks.takeBack}
+                    show={(text) => <Target text={text} />}
+                  />
+                );
+                return (
+                  <WordSource key={block.id} topic={block.title}>
+                    <section
+                      id={blockDomId(block.id)}
+                      className={cn("mt-4 scroll-mt-16", !retelling && "print:break-inside-avoid")}
+                    >
+                      <SpreadTitle fold={!retelling}>
+                        <StudyHeading as="h2" className={headingClass}>
+                          <Target text={block.title} asWritten />
+                        </StudyHeading>
+                      </SpreadTitle>
+                      {retelling ? (
+                        <RetoldTopic block={block} />
+                      ) : views ? (
+                        <Rule block={block} check={check} />
+                      ) : (
+                        <SpreadRow
+                          left={
+                            <>
+                              {marked.rules[b]!.map((pieces, r) => (
+                                <Paragraph key={r} className="my-0 mb-6">
+                                  <Marked pieces={pieces} />
+                                </Paragraph>
+                              ))}
+                              {/* A plain ground, so the grid does not cross the table. */}
+                              {block.table && (
+                                <RuleTable table={block.table} inColumn className="bg-sheet" />
+                              )}
+                              {block.examples.length === 0 && check}
+                            </>
+                          }
+                          right={
+                            block.examples.length > 0 && (
+                              <>
+                                <Examples examples={block.examples} stacked />
+                                {check}
+                              </>
+                            )
+                          }
+                          printsRight={block.examples.length > 0}
+                        />
+                      )}
+                    </section>
+                  </WordSource>
+                );
+              })}
 
-            {actions && (
-              <SpreadFull className="flex flex-wrap gap-2 pt-6 print:hidden">{actions}</SpreadFull>
-            )}
-          </div>
-        </StudyArticle>
-        {children && <SpreadFull className="pt-6 print:hidden">{children}</SpreadFull>}
-      </Spread>
+              <LessonWords words={digest.words} retelling={retelling} />
+
+              {actions && (
+                <SpreadFull className="flex flex-wrap gap-2 pt-6 print:hidden">
+                  {actions}
+                </SpreadFull>
+              )}
+            </div>
+          </StudyArticle>
+          {children && <SpreadFull className="pt-6 print:hidden">{children}</SpreadFull>}
+        </Spread>
+      </WordSource>
     </TargetLanguageProvider>
   );
 }

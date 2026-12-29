@@ -265,7 +265,9 @@ export function knownWordsOf(
   if (!at) throw new Error(`Material ${materialId} not found`);
   const given = new Set(links.filter((l) => l.materialId === materialId).map((l) => l.wordId));
   const earlier = new Set(links.filter((l) => l.uploadedAt < at).map((l) => l.wordId));
-  return { known: words.filter((w) => !given.has(w.id) || earlier.has(w.id)), earlier };
+  // A word that the Learner added with «В словарь» is not the lesson's own: it stays as it is.
+  const known = words.filter((w) => w.addedByLearner || !given.has(w.id) || earlier.has(w.id));
+  return { known, earlier };
 }
 
 /** The Topic a new word goes into. */
@@ -330,6 +332,7 @@ export function topicIdsOf(
  *
  * `listed` are the keys of the «Слова» list of the lesson's «Конспект» (`listedKeys`): a new word
  * that is not there is extra, and a word that is there is extra no longer (ADR 0033).
+ * `addedByLearner` marks the new words as those of «В словарь».
  */
 export function addWordStatements(
   d: DrizzleD1Database,
@@ -340,11 +343,13 @@ export function addWordStatements(
     listed,
     replaced,
     join,
+    addedByLearner = false,
   }: {
     profileId: string;
     listed?: ReadonlySet<string>;
     replaced?: ReadonlySet<string>;
     join?: boolean;
+    addedByLearner?: boolean;
   },
 ) {
   const known = new Map(rows.words.map((w) => [folded(w.wordKey), w]));
@@ -396,6 +401,7 @@ export function addWordStatements(
       // A later lesson keeps the mark «Знаю» and that of a move: a conflict writes only `filled`.
       knownAt: old?.knownAt ?? null,
       topicBeforeMove: old?.topicBeforeMove ?? null,
+      addedByLearner: old?.addedByLearner ?? addedByLearner,
     };
     known.set(key, row);
     if (sorted)
@@ -428,7 +434,8 @@ export function addWordStatements(
  * `addWordStatements` writes the new fields over its own, and `statements` drop the help written
  * from a field that changes. A word the new version lacks forgets this lesson if another one gave it
  * too. Else it goes, unless the Learner practised it, pressed «Уже знаю» or moved it by hand. The
- * words of other lessons that the new version uses (`used`) stay as they are.
+ * words of other lessons that the new version uses (`used`) stay as they are, and so does a word
+ * that the Learner added with «В словарь».
  */
 export async function redoWordStatements(
   d: DrizzleD1Database,
@@ -473,7 +480,10 @@ export async function redoWordStatements(
 
   // One parameter for all the keys: D1 allows about a hundred in a query.
   const keys = JSON.stringify([...given.keys(), ...used.map((w) => w.wordKey)]);
-  const lacking = sql`${dictionaryWord.wordKey} not in (select value from json_each(${keys}))`;
+  const lacking = and(
+    sql`${dictionaryWord.wordKey} not in (select value from json_each(${keys}))`,
+    eq(dictionaryWord.addedByLearner, false),
+  );
   const other = alias(dictionaryWordSource, "other_source");
   statements.push(
     d.delete(dictionaryWordSource).where(

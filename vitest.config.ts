@@ -23,6 +23,8 @@ export default defineConfig({
             "apps/api/src/scopes/workouts/wordHelp.test.ts",
             "apps/api/src/scopes/workouts/pictures.test.ts",
             "apps/api/src/scopes/textbook/ruleCheck.test.ts",
+            "apps/api/src/scopes/textbook/wordTranslate.test.ts",
+            "apps/api/src/scopes/textbook/addWord.test.ts",
           ],
         },
       },

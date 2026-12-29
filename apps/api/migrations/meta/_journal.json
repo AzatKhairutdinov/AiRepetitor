@@ -323,6 +323,13 @@
       "when": 1798503329107,
       "tag": "0045_picture_without_words",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "6",
+      "when": 1798537385996,
+      "tag": "0046_word_translation",
+      "breakpoints": true
     }
   ]
 }

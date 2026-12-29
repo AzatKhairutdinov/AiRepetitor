@@ -1,138 +1,244 @@
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { DigestWord } from "../../../../../libs/contract/src/client/api.schemas.ts";
+// The text of the studied language on «Конспект» and «Учебник»: its script, and each of its words to
+// tap for a translation (wordWindow.tsx). A word is a run of Latin letters in the stored text, so the
+// API finds it at the same place.
 import { latinToCyrillic } from "@airepetitor/formats/serbian";
-import { type WordIndex, indexWords, splitByEntries } from "./match.ts";
+import { lineWords, phraseAt } from "@airepetitor/formats/tapped-words";
+import { Fragment, createContext, useContext, useMemo, useRef, useState } from "react";
+import type * as React from "react";
+import { type Tapped, WordWindow } from "./wordWindow.tsx";
+
+/** A part of a text with its own look, e.g. the changing part of a stem. */
+export interface Run {
+  text: string;
+  mark?: (children: React.ReactNode) => React.ReactNode;
+}
+
+/** The line a text stands in: the context of its words. A text with none is a line of its own. */
+export interface Line {
+  /** The whole line, when the text is only a part of it. */
+  phrase?: string;
+  /** The Russian of the line, when the page shows one. */
+  translation?: string;
+  /** How many words of the line stand before the text. */
+  at?: number;
+}
+
+/**
+ * Texts that stand apart on the page and are read as one, e.g. the parts of a formula: the line of
+ * each. The dash between them has no word, so the words keep their count.
+ */
+export function oneLine(texts: readonly string[]): Line[] {
+  const phrase = texts.join(" — ");
+  let at = 0;
+  return texts.map((text) => {
+    const line = { phrase, at };
+    at += lineWords(text).length;
+    return line;
+  });
+}
+
+/** Where the words of a part of a page come from: its lesson, or its rule, and its topic. */
+interface Source {
+  materialId?: string;
+  entryId?: string;
+  topic?: string;
+}
 
 interface TargetLanguage {
-  index: WordIndex<DigestWord>;
   /** Applied to every target-language string just before it is shown. */
   script: (text: string) => string;
+  profileId?: string;
+  /** Opens the window of a word, or closes it: with no word, or with the word it already shows. */
+  open?: (tapped?: Omit<Tapped, "key">) => void;
 }
 
 const same = (text: string) => text;
 
-const TargetContext = createContext<TargetLanguage>({
-  index: { entries: new Map(), longest: 0 },
-  script: same,
-});
+const TargetContext = createContext<TargetLanguage>({ script: same });
+const SourceContext = createContext<Source>({});
 
 /**
- * Words with hints and the script of the target language for everything inside.
- * `cyrillic` shows Serbian Latin text in Cyrillic.
+ * The script of the target language for everything inside, and the one window of its words.
+ * `cyrillic` shows Serbian Latin text in Cyrillic. With `profileId`, a word of a text under a
+ * `WordSource` opens the window.
  */
 export function TargetLanguageProvider({
-  words,
   cyrillic = false,
+  profileId,
   children,
 }: {
-  words: readonly DigestWord[];
   cyrillic?: boolean;
+  profileId?: string;
   children: React.ReactNode;
 }) {
+  const script = cyrillic ? latinToCyrillic : same;
+  const [tapped, setTapped] = useState<Tapped>();
+  const count = useRef(0);
   const value = useMemo(
     () => ({
-      index: indexWords(words, (w) => w.word),
-      script: cyrillic ? latinToCyrillic : same,
+      script,
+      profileId,
+      open: (next?: Omit<Tapped, "key">) => {
+        const key = ++count.current;
+        setTapped((now) => (next && now?.element !== next.element ? { ...next, key } : undefined));
+      },
     }),
-    [words, cyrillic],
+    [script, profileId],
   );
-  return <TargetContext.Provider value={value}>{children}</TargetContext.Provider>;
+  return (
+    <TargetContext.Provider value={value}>
+      {children}
+      {tapped && (
+        <WordWindow
+          key={tapped.key}
+          tapped={tapped}
+          script={script}
+          // A window that closes late must not close the next one.
+          onClose={() => setTapped((now) => (now === tapped ? undefined : now))}
+        />
+      )}
+    </TargetContext.Provider>
+  );
 }
 
-/** The script of the target language, for a text that a part shows with no hints. */
+/** Names the lesson or the rule of the texts inside; a part inside may name its own topic. */
+export function WordSource({ children, ...source }: Source & { children: React.ReactNode }) {
+  const outer = useContext(SourceContext);
+  return (
+    <SourceContext.Provider value={{ ...outer, ...source }}>{children}</SourceContext.Provider>
+  );
+}
+
+/** The script of the target language, for a text that a part shows with no words to tap. */
 export const useScript = () => useContext(TargetContext).script;
 
-/**
- * A TargetText field. Words found in «Слова» get a hint; `hints={false}` shows the text only,
- * e.g. in the list of words itself.
- */
-export function Target({ text, hints = true }: { text: string; hints?: boolean }) {
-  const { index, script } = useContext(TargetContext);
-  if (!hints || index.entries.size === 0) return <>{script(text)}</>;
-  return (
-    <>
-      {splitByEntries(text, index).map((piece, i) =>
-        piece.entry ? (
-          <WordHint key={i} word={piece.entry}>
-            {script(piece.text)}
-          </WordHint>
-        ) : (
-          script(piece.text)
-        ),
-      )}
-    </>
-  );
-}
+/** A word under the pointer, and the one whose window is open. Paper shows neither. */
+const WORD_CLASS =
+  "cursor-pointer rounded-sm hover:bg-primary/12 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring data-open:bg-primary/12 print:cursor-auto print:bg-transparent";
 
-/**
- * A word with its translation: on hover on a desktop, on tap on a phone, Enter or Space from the
- * keyboard. Escape or a tap elsewhere closes it.
- */
-function WordHint({ word, children }: { word: DigestWord; children: React.ReactNode }) {
-  const { script } = useContext(TargetContext);
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLSpanElement>(null);
-  const hintRef = useRef<HTMLSpanElement>(null);
-  const hintId = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: Event) => {
-      if (
-        e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)
-      )
-        setOpen(false);
-    };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", close);
-    };
-  }, [open]);
-
-  // Keeps the hint on screen: a word near the right edge shifts its hint left.
-  const place = () =>
-    requestAnimationFrame(() => {
-      const hint = hintRef.current;
-      if (!hint) return;
-      hint.style.left = "";
-      const rect = hint.getBoundingClientRect();
-      const over = rect.right - (document.documentElement.clientWidth - 8);
-      if (over > 0) hint.style.left = `${-Math.min(over, rect.left - 8)}px`;
-    });
-
+function Word({
+  onTap,
+  children,
+}: {
+  onTap: (element: HTMLElement) => void;
+  children: React.ReactNode;
+}) {
   return (
     <span
-      ref={ref}
-      // With no base style reset, a border style alone draws every side: the other sides need width 0.
-      className="group/word relative cursor-help border-0 border-b-[1.5px] border-dotted border-group-1 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-group-1 print:static print:border-b-0"
-      data-open={open || undefined}
+      data-slot="word"
+      role="button"
       tabIndex={0}
-      aria-describedby={hintId}
-      onMouseEnter={place}
-      onClick={() => {
-        setOpen((o) => !o);
-        place();
+      aria-haspopup="dialog"
+      className={WORD_CLASS}
+      onClick={(event) => {
+        // A selection is there to be copied.
+        if (window.getSelection()?.isCollapsed !== false) onTap(event.currentTarget);
       }}
-      onKeyDown={(e) => {
-        if (e.key !== "Enter" && e.key !== " ") return;
-        e.preventDefault();
-        setOpen((o) => !o);
-        place();
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        onTap(event.currentTarget);
       }}
     >
       {children}
-      {/* On a desktop it shows on hover, on a phone when tapped (data-open); paper has no hints. */}
-      <span
-        ref={hintRef}
-        id={hintId}
-        role="tooltip"
-        className="absolute top-full left-0 z-10 mt-2 hidden w-max max-w-[min(260px,70vw)] rounded-lg bg-foreground px-3 py-2 text-sm leading-[1.4] font-normal whitespace-normal text-background group-hover/word:block group-data-[open]/word:block print:hidden!"
-      >
-        <b>{script(word.word)}</b> — {word.translation}
-        {word.note && <span className="mt-1 block opacity-80">{word.note}</span>}
-      </span>
     </span>
+  );
+}
+
+/**
+ * The runs of a text with each of its words as one node, also a word that crosses runs, e.g. a stem
+ * and its ending.
+ */
+function withWords(
+  runs: readonly Run[],
+  words: ReturnType<typeof lineWords>,
+  script: (text: string) => string,
+  word: (children: React.ReactNode, index: number) => React.ReactNode,
+) {
+  const text = runs.map((r) => r.text).join("");
+  const starts = runs.map((_, i) => runs.slice(0, i).reduce((sum, r) => sum + r.text.length, 0));
+  const wrap = (run: Run, key: React.Key, children: React.ReactNode) => (
+    <Fragment key={key}>{run.mark ? run.mark(children) : children}</Fragment>
+  );
+  /** The text from one place to another, each piece in the look of its run. */
+  const slices = (from: number, to: number) =>
+    runs.flatMap((run, i) => {
+      const part = run.text.slice(Math.max(from - starts[i]!, 0), Math.max(to - starts[i]!, 0));
+      return part ? [wrap(run, i, script(part))] : [];
+    });
+
+  const out: React.ReactNode[] = [];
+  let written = 0;
+  let next = 0;
+  runs.forEach((run, i) => {
+    const end = starts[i]! + run.text.length;
+    const inside: React.ReactNode[] = [];
+    let found = words[next];
+    while (found && found.start + found.word.length <= end) {
+      if (written < found.start) inside.push(script(text.slice(written, found.start)));
+      inside.push(<Fragment key={found.start}>{word(script(found.word), next)}</Fragment>);
+      written = found.start + found.word.length;
+      found = words[++next];
+    }
+    const crossing = found && found.start < end ? found : undefined;
+    const to = crossing ? crossing.start : end;
+    if (written < to) {
+      inside.push(script(text.slice(written, to)));
+      written = to;
+    }
+    if (inside.length > 0) out.push(wrap(run, `run-${i}`, inside));
+    if (!crossing) return;
+    written = crossing.start + crossing.word.length;
+    out.push(
+      <Fragment key={crossing.start}>{word(slices(crossing.start, written), next++)}</Fragment>,
+    );
+  });
+  return out;
+}
+
+/**
+ * A TargetText field, or a Russian text with words of the studied language. Under a `WordSource`
+ * each word opens a window with its translation. `asWritten` keeps the stored letters, also when the
+ * page shows Cyrillic.
+ */
+export function Target({
+  text,
+  line,
+  asWritten = false,
+}: {
+  text: string | readonly Run[];
+  line?: Line;
+  asWritten?: boolean;
+}) {
+  const { script, profileId, open } = useContext(TargetContext);
+  const source = useContext(SourceContext);
+  const runs = typeof text === "string" ? [{ text }] : text;
+  const joined = runs.map((r) => r.text).join("");
+  const tappable = profileId !== undefined && (source.materialId ?? source.entryId) !== undefined;
+
+  const tap = (element: HTMLElement, index: number) => {
+    // A word inside a link or a button does only what that does.
+    if (element.parentElement?.closest("a, button, summary, label, [role=button]")) return;
+    const { phrase, position } = phraseAt(line?.phrase ?? joined, (line?.at ?? 0) + index);
+    open?.({
+      element,
+      profileId: profileId!,
+      request: {
+        materialId: source.materialId,
+        entryId: source.entryId,
+        topic: source.topic?.slice(0, 200),
+        translation: line?.translation?.slice(0, 500),
+        phrase,
+        position,
+      },
+      word: element.textContent,
+    });
+  };
+
+  return withWords(
+    runs,
+    tappable ? lineWords(joined) : [],
+    asWritten ? same : script,
+    (children, index) => <Word onTap={(element) => tap(element, index)}>{children}</Word>,
   );
 }

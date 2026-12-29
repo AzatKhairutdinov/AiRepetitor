@@ -7,7 +7,8 @@
 import type { Context, Env } from 'hono';
 
 import type {
-AnswerRequest,
+AddDictionaryWordRequest,
+  AnswerRequest,
   AsrProviderSetting,
   CheckHomeworkRequest,
   ClaimJobRequest,
@@ -26,7 +27,8 @@ AnswerRequest,
   SetDictionaryWordKnownRequest,
   SignUploadRequest,
   StartWorkoutRequest,
-  TrainerHearTaskBody
+  TrainerHearTaskBody,
+  WordTranslateRequest
 } from './api.schemas.ts';
 
 export type HealthContext<E extends Env = any> = Context<E, '/health'>
@@ -95,6 +97,11 @@ export type ProfilesGetDictionaryContext<E extends Env = any> = Context<E, '/pro
  }, }, out: { param: {
  profileId: string,
  }, } }>
+export type ProfilesAddDictionaryWordContext<E extends Env = any> = Context<E, '/profiles/:profileId/dictionary/words', { in: { param: {
+ profileId: string,
+ },json: AddDictionaryWordRequest, }, out: { param: {
+ profileId: string,
+ },json: AddDictionaryWordRequest, } }>
 export type ProfilesGetDictionaryWordFormsContext<E extends Env = any> = Context<E, '/profiles/:profileId/dictionary/words/:wordId/forms', { in: { param: {
  profileId: string,
     wordId: string,
@@ -221,6 +228,11 @@ export type TrainerPrepareRulesContext<E extends Env = any> = Context<E, '/profi
  profileId: string,
     workoutId: string,
  }, } }>
+export type ProfilesTranslateWordContext<E extends Env = any> = Context<E, '/profiles/:profileId/words/translate', { in: { param: {
+ profileId: string,
+ },json: WordTranslateRequest, }, out: { param: {
+ profileId: string,
+ },json: WordTranslateRequest, } }>
 export type RetrySourceContext<E extends Env = any> = Context<E, '/sources/:sourceId/retry', { in: { param: {
  sourceId: string,
  }, }, out: { param: {

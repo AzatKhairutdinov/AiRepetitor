@@ -243,3 +243,17 @@ export const RuleCheckAnswer = zod.object({
 export type RuleCheckAnswer = zod.input<typeof RuleCheckAnswer>;
 export type RuleCheckAnswerOutput = zod.output<typeof RuleCheckAnswer>;
 
+export const WordTranslationAnswer = zod.object({
+  "shown": zod.string().describe('TargetText: text in the target language').describe('The words of the line that `base` stands for, copied from the line.'),
+  "base": zod.string().describe('TargetText: text in the target language').describe('The base form, without an article.'),
+  "article": zod.string().optional().describe('TargetText: text in the target language'),
+  "translation": zod.string().describe('The Russian of the base form, with its meaning in this line.'),
+  "formNote": zod.string().optional().describe('What the form of `shown` is, in Russian.'),
+  "pair": zod.boolean().optional().describe('`base` is the tapped word with its neighbour, as «dejar de».'),
+  "partOfSpeech": zod.enum(['noun', 'verb', 'adjective', 'adverb', 'preposition', 'phrase']).optional().describe('The part of speech of a word of «Словарь». The app stores it: a Spanish verb gets its forms.'),
+  "topic": zod.string().optional().describe('The title of one of the fixed Topics, which the instructions list.')
+}).describe('The translation of a tapped word, as the model writes it (content/tutor/word-translate.md).')
+
+export type WordTranslationAnswer = zod.input<typeof WordTranslationAnswer>;
+export type WordTranslationAnswerOutput = zod.output<typeof WordTranslationAnswer>;
+

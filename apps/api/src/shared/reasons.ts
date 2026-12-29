@@ -185,3 +185,9 @@ export const RULE_CHANGED_SINCE = "Это правило уже изменило
 /** «Вернуть, как было»: an edit of the lesson runs. */
 export const RULE_TAKE_BACK_FAILED =
   "Не получилось вернуть старый текст. Правило осталось прежним.";
+
+/** The daily limit of tapped words is used up and «Словарь» has no meaning for the word. */
+export const TRANSLATE_LIMIT = "Сегодня переводов новых слов больше нет. Попробуйте завтра.";
+
+/** The model gave no translation of a tapped word and «Словарь» has no meaning for it. */
+export const TRANSLATE_FAILED = "Не удалось перевести";

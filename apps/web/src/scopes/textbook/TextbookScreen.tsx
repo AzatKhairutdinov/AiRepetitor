@@ -1,6 +1,5 @@
 import {
   getProfilesGetTextbookQueryKey,
-  useProfilesGetDictionary,
   useProfilesGetTextbook,
 } from "@airepetitor/contract/react-query";
 import { useQueryClient } from "@tanstack/react-query";
@@ -18,8 +17,6 @@ export function TextbookScreen() {
   const { topicId } = useParams();
   const queryClient = useQueryClient();
   const { data: res, isError } = useProfilesGetTextbook(profile.id);
-  // Only for the hints: without it the textbook still opens.
-  const { data: dictionary } = useProfilesGetDictionary(profile.id);
   const checks = useRuleChecks(
     profile.id,
     (entryId) => ({ entryId }),
@@ -46,7 +43,6 @@ export function TextbookScreen() {
       <Pen key={profile.id}>
         <TextbookView
           textbook={res.data}
-          dictionary={dictionary?.status === 200 ? dictionary.data : undefined}
           serbian={profile.language === "sr"}
           profileId={profile.id}
           topicId={topicId}

@@ -329,6 +329,7 @@ export function MaterialCard() {
       <Pen key={`${material.id} ${digest ? "lesson" : "waiting"}`}>
         {digest ? (
           <DigestView
+            lesson={{ profileId: profile.id, materialId: material.id }}
             digest={digest}
             heading={heading}
             title={names.line}

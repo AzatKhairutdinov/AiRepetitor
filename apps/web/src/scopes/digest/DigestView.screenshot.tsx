@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { cdp, page } from "vitest/browser";
 import { Text } from "@/components/ui/text.tsx";
 import type { Digest } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { DIGEST } from "../../screenshot/fixtures.ts";
+import { DIGEST, PROFILE } from "../../screenshot/fixtures.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
 import type { RuleChecks } from "../../shared/ruleChecks.ts";
 import { DigestView } from "./DigestView.tsx";
@@ -13,6 +13,8 @@ const CHECKS: RuleChecks = {
   takeBack: () => Promise.reject(new Error("not pressed")),
 };
 
+const LESSON = { profileId: PROFILE.id, materialId: "m1" };
+
 const HEADING = (
   <Text as="h1" variant="title">
     Урок 1
@@ -22,6 +24,7 @@ const HEADING = (
 const lesson = (digest: Digest = DIGEST, serbian = false) =>
   show(
     <DigestView
+      lesson={LESSON}
       digest={digest}
       heading={HEADING}
       title="Past Simple"
@@ -95,14 +98,15 @@ it("shows the Digest as a squared page: the blocks and the words", async () => {
   await matchScreen("digest-view");
 });
 
-it("draws only a line under a word with a hint, with no box around it", async () => {
+it("draws no line under a word that the Learner can tap", async () => {
   lesson();
   await expect.element(page.getByRole("article", { name: "Конспект" })).toBeVisible();
-  const word = document.querySelector('[role="tooltip"]')!.parentElement!;
-  const { borderTopWidth, borderRightWidth, borderLeftWidth, borderBottomStyle } =
-    getComputedStyle(word);
-  expect([borderTopWidth, borderRightWidth, borderLeftWidth]).toEqual(["0px", "0px", "0px"]);
-  expect(borderBottomStyle).toBe("dotted");
+  const words = [...document.querySelectorAll('[data-slot="word"]')];
+  expect(words.length).toBeGreaterThan(0);
+  for (const word of words) {
+    const { borderBottomStyle, textDecorationLine } = getComputedStyle(word);
+    expect([borderBottomStyle, textDecorationLine]).toEqual(["none", "none"]);
+  }
 });
 
 it("puts the marker behind each main phrase", async () => {
@@ -428,6 +432,7 @@ const noSidewaysScroll = () => {
 it("shows a topic in two columns at 1280 px, its first example level with its table", async () => {
   show(
     <DigestView
+      lesson={LESSON}
       digest={VIEWS}
       heading={HEADING}
       title="Past Simple"
@@ -483,6 +488,7 @@ it.each([820, 920, 1000])("keeps the words of a wide table whole, %i px wide", a
   const view = { kind: "table" as const, table: { columns, rows: [columns.map(cell)] } };
   show(
     <DigestView
+      lesson={LESSON}
       digest={{ ...VIEWS, blocks: [{ ...VIEWS.blocks[0]!, view }] }}
       heading={HEADING}
       title="Past Simple"
