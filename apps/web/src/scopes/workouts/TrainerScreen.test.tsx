@@ -361,6 +361,23 @@ describe("a checked part of «Домашка»", () => {
     expect(letter({ result: fixed() })).not.toContain("Изменить текст");
   });
 
+  it("lists a mistake that was made again once, with all its numbers", () => {
+    const place = { text: "huevos.", changed: true, was: "juevos", now: "huevos" };
+    const result = [
+      { ...place, number: 1, reason: "Так пишут." },
+      { text: " ", changed: false },
+      { ...place, number: 2, sameAs: 1 },
+    ];
+    const out = letter({ result });
+    // Each place keeps its number in the letter.
+    for (const number of [1, 2])
+      expect(out).toMatch(new RegExp(`data-slot="fix-number"[^>]*>${number}<`));
+    expect(text(out)).toContain("|1, 2|");
+    expect(text(out)).toContain("|huevos|");
+    // One line, on the left sheet and under the letter on a phone.
+    expect(out.match(/<del/g)).toHaveLength(2);
+  });
+
   it("keeps the red places and the tips of a letter checked before", () => {
     const result = [
       { text: "There ", changed: false },

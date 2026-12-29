@@ -152,15 +152,15 @@ describe("markedText", () => {
     expect(fixes(text, corrected)).toEqual(expected);
   });
 
-  const order = "В немецком сказуемое стоит на втором месте: «hat er».";
+  const order = "Сказуемое здесь стоит на втором месте: «hat er». Поэтому hat идёт перед er.";
   const moved = { was: "Gestern er hat", now: "Gestern hat er", reason: order };
 
-  it("gives a moved word as one place, with the reason once", () => {
+  it("gives a moved word as one place, with the explanation once", () => {
     const text = "Gestern er hat eine Lampe gekauft.";
     const corrected = "Gestern hat er eine Lampe gekauft.";
     expect(markedText(corrected, text, "de", [moved], PLAYBOOK_CHECKS).parts).toEqual([
       { text: "Gestern ", changed: false },
-      { text: "hat er", changed: true, number: 1, was: "er hat", reason: order },
+      { text: "hat er", changed: true, number: 1, was: "er hat", now: "hat er", reason: order },
       { text: " eine Lampe gekauft.", changed: false },
     ]);
   });
@@ -170,12 +170,18 @@ describe("markedText", () => {
     const corrected = "Weil er heute keine Zeit hat.";
     const { parts } = markedText(corrected, "Weil er hat heute keine Zeit.", "de", said);
     expect(parts.filter((p) => p.changed)).toEqual([
-      { text: "heute keine Zeit hat", changed: true, number: 1, was: "hat heute keine Zeit" },
+      {
+        text: "heute keine Zeit hat",
+        changed: true,
+        number: 1,
+        was: "hat heute keine Zeit",
+        now: "heute keine Zeit hat",
+      },
     ]);
   });
 
   it("keeps a place with its own fix apart from a longer fix that quotes it too", () => {
-    const capital = "Существительные пишут с большой буквы.";
+    const capital = "Lampe значит «лампа». Существительные пишут с большой буквы.";
     const said = [
       { was: "Gestern er hat eine lampe", now: "Gestern hat er eine Lampe", reason: order },
       { was: "lampe", now: "Lampe", reason: capital },
@@ -190,8 +196,8 @@ describe("markedText", () => {
   });
 
   it("keeps a short fix of another word off the place of an added word", () => {
-    const article = "Перед этим словом нужен артикль.";
-    const gender = "Слово «piso» мужского рода.";
+    const article = "Tinte значит «краска». Перед этим словом нужен артикль.";
+    const gender = "Piso значит «этаж». Это слово мужского рода.";
     const said = [
       { was: "gusta tinte", now: "gusta el tinte", reason: article },
       { was: "la", now: "el", reason: gender },
@@ -205,32 +211,136 @@ describe("markedText", () => {
     ]);
   });
 
-  it("keeps the lines and puts each reason on the place that it quotes", () => {
+  it("keeps the lines and puts each explanation on the place that it quotes", () => {
+    const article = "Tinte значит «краска». Перед этим словом нужен артикль.";
+    const self = "Tengo значит «у меня есть». Вы говорите о себе.";
     const said = [
-      { was: "gusta tinte", now: "gusta el tinte", reason: "Перед этим словом нужен артикль." },
-      { was: "tener", now: "tengo", reason: "Вы говорите о себе." },
+      { was: "gusta tinte", now: "gusta el tinte", reason: article },
+      { was: "tener", now: "tengo", reason: self },
     ];
     const corrected = "Yo tengo gato.\nMe gusta el tinte.";
     const text = "Yo tener gato.\nMe gusta tinte.";
     expect(markedText(corrected, text, "es", said, PLAYBOOK_CHECKS).parts).toEqual([
       { text: "Yo ", changed: false },
-      { text: "tengo", changed: true, number: 1, was: "tener", reason: "Вы говорите о себе." },
+      { text: "tengo", changed: true, number: 1, was: "tener", now: "tengo", reason: self },
       { text: " gato.\nMe gusta ", changed: false },
       {
         text: "el tinte",
         changed: true,
         number: 2,
         was: "tinte",
-        reason: "Перед этим словом нужен артикль.",
+        now: "el tinte",
+        reason: article,
       },
       { text: ".", changed: false },
     ]);
   });
 
-  it("shows a fix without a reason that is not one short line of Russian", () => {
-    const said = [{ was: "tener", now: "tengo", reason: "First person." }];
-    const { parts } = markedText("Tengo gato.", "Tener gato.", "es", said, PLAYBOOK_CHECKS);
-    expect(parts[0]).toEqual({ text: "Tengo", changed: true, number: 1, was: "Tener" });
+  /** The explanation that the one fix of a letter gets from what the Tutor wrote. */
+  const explained = (reason: string, meaning?: string) => {
+    const said = [
+      { was: "tener", now: "tengo", reason, ...(meaning !== undefined && { meaning }) },
+    ];
+    return markedText("Yo tengo gato.", "Yo tener gato.", "es", said, PLAYBOOK_CHECKS).parts[1]!
+      .reason;
+  };
+
+  // The approved samples of the request.
+  it.each([
+    "«Я завтракаю», от desayunar. Буква y остаётся во всех формах: desayuno, desayunas, desayuna.",
+    "Один зуб: el diente, на -e. Во множественном просто добавляем -s: diente → dientes. Так же: noche → noches.",
+    "В начале h, она не читается: «уэвос». А j читалась бы как «х». Так же: hola, hotel.",
+    "Без значка ударение падало бы на «ка»: слова на гласную читают с ударением на предпоследний слог. Значок переносит его на é. Так же: sofá.",
+    "«Он придёт», от venir. В будущем времени основа меняется: vendr- + á. Так же: tener → tendrá.",
+    "trae: «приносит», traerá: «принесёт». Берём traer целиком и добавляем á. Так же: comer → comerá.",
+    "mi: «мой» (mi casa). mí: «мне, меня» после предлога (para mí). Различает их только значок.",
+    // A word of the glossary does not make an explanation wrong.
+    "Так мы говорим про урок. Его тема стоит в начале.",
+  ])("shows the explanation «%s»", (reason) => {
+    expect(explained(reason, "я имею")).toBe(reason);
+  });
+
+  it.each([
+    ["has one sentence", "Вы говорите о себе."],
+    ["has a sentence of more than 20 words", `Так надо. ${"очень ".repeat(20)}длинно.`],
+    ["has more than 400 characters", "Это слово женского рода. ".repeat(17)],
+    ["is not in Russian", "First person. Use tengo."],
+    ["has a stop word", "Это ключевой момент. Его надо запомнить."],
+  ])("gives the meaning for an explanation that %s", (_, reason) => {
+    expect(explained(reason, "я имею")).toBe("«я имею»");
+    expect(explained(reason)).toBeUndefined();
+  });
+
+  it("writes an explanation in one line", () => {
+    expect(explained("Tengo значит «у меня есть».\nВы говорите о себе.")).toBe(
+      "Tengo значит «у меня есть». Вы говорите о себе.",
+    );
+  });
+
+  it("gives the meaning only when it is a short text in Russian, in one pair of marks", () => {
+    expect(explained("", "«я имею»")).toBe("«я имею»");
+    expect(explained("", "I have")).toBeUndefined();
+    expect(explained("", "я".repeat(101))).toBeUndefined();
+  });
+
+  it("shows changed words without the sentence marks, and keeps them in the letter", () => {
+    const { parts } = markedText("Es para mí.", "Es para mi", "es");
+    expect(parts[1]).toEqual({ text: "mí.", changed: true, number: 1, was: "mi", now: "mí" });
+    const removed = markedText("Comí luego.", "Comi, luego.", "es").parts[0];
+    expect(removed).toEqual({ text: "Comí", changed: true, number: 1, was: "Comi", now: "Comí" });
+  });
+
+  it("keeps the marks in the list when only they changed", () => {
+    const { parts } = markedText("Ich komme heute.", "Ich komme heute", "de");
+    expect(parts[1]).toEqual({ text: "heute.", changed: true, number: 1, was: "heute" });
+  });
+
+  const eggs = "Huevos значит «яйца». В начале h, она не читается.";
+  /** The places of a letter with `juevos` twice, as their numbers, explanations and first places. */
+  const twice = (
+    said: Parameters<typeof markedText>[3],
+    text = "Juevos ricos. Como juevos.",
+    corrected = "Huevos ricos. Como huevos.",
+  ) =>
+    markedText(corrected, text, "es", said, PLAYBOOK_CHECKS)
+      .parts.filter((p) => p.changed)
+      .map((p) => [p.number, p.reason, p.sameAs]);
+
+  it("explains a mistake that was made again at its first place only", () => {
+    expect(twice([{ was: "juevos", now: "huevos", reason: eggs }])).toEqual([
+      [1, eggs, undefined],
+      [2, undefined, 1],
+    ]);
+  });
+
+  it("takes the explanation that only the later fix of the same words has", () => {
+    const said = [
+      { was: "juevos", now: "huevos", reason: "Так же.", meaning: "яйца" },
+      { was: "juevos", now: "huevos", reason: eggs },
+    ];
+    expect(twice(said)).toEqual([
+      [1, eggs, undefined],
+      [2, undefined, 1],
+    ]);
+  });
+
+  it("keeps two places when the Tutor quotes another phrase for each", () => {
+    const said = [
+      { was: "Juevos ricos", now: "Huevos ricos", reason: eggs },
+      { was: "Como juevos", now: "Como huevos", reason: eggs },
+    ];
+    expect(twice(said)).toEqual([
+      [1, eggs, undefined],
+      [2, eggs, undefined],
+    ]);
+  });
+
+  it("does not take a missing capital and an extra one for one mistake", () => {
+    const said = [{ was: "madrid", now: "Madrid", reason: "" }];
+    expect(twice(said, "Es madrid. La Madrid.", "Es Madrid. La madrid.")).toEqual([
+      [1, undefined, undefined],
+      [2, undefined, undefined],
+    ]);
   });
 
   it("compares a Serbian text in Cyrillic in Latin letters", () => {
