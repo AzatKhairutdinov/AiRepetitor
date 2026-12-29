@@ -247,7 +247,10 @@ it("shows the whole band of a waiting topic name with reduced motion", async () 
 
 /** Scrolls the page before the parts after it look at it, as on a page that opens scrolled. */
 function Scrolled({ to }: { to: number }) {
-  useLayoutEffect(() => window.scrollTo(0, to), [to]);
+  // A block body: `scrollTo` returns a promise in this browser, which React would take for a cleanup.
+  useLayoutEffect(() => {
+    void window.scrollTo(0, to);
+  }, [to]);
   return null;
 }
 
