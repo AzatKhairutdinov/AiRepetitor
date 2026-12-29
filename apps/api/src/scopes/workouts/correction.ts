@@ -8,9 +8,11 @@ import { cyrillicToLatin, latinToCyrillic } from "@airepetitor/formats/serbian";
 import type {
   AnswerVerdict,
   CodeChecks,
+  LanguageCode,
   LetterPart,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { plainRussianViolations, sentences } from "../../shared/structured.ts";
+import { articlesOf } from "../textbook/index.ts";
 import { saysPhrase } from "./spoken.ts";
 import { plain } from "./tasks.ts";
 
@@ -455,6 +457,61 @@ function mistake(was: string, now: string, quote: Quote): string {
   return JSON.stringify([lower[0] === lower[1] ? [was, now] : lower, quote.was, quote.now]);
 }
 
+/** What the explanation of a fix puts before other examples of its rule. */
+const OTHERS = "Так же:";
+/** A list of examples is cut here, but not inside brackets. */
+const NEXT_EXAMPLE = /(?:[,;]|\sи\s)(?![^()]*\))/;
+/** A translation of an example, in brackets or after a dash. */
+const TRANSLATION = /\([^()]*\)|(?:\s-\s|[–—]).*$/g;
+
+/**
+ * The explanation without the examples after «Так же:» that repeat the fix: the model can name the
+ * corrected word there. `fixed` holds the words before and after, of the place and of its quote. An
+ * example, or a side of its pair «X → Y», repeats the fix when it is the words after, or one word
+ * that was changed. A translation and one leading article do not count. With no example left, the
+ * sentence goes.
+ */
+function otherExamples(
+  reason: string,
+  fixed: readonly (readonly [was: readonly string[], now: readonly string[]])[],
+  keysIn: (text: string) => string[],
+  language: string,
+): string {
+  // An elided article has its apostrophe in a phrase and none when it stands alone.
+  const bare = (words: readonly string[]) => words.map((w) => w.replace(/'$/, ""));
+  // The longest first: «de la» is one article.
+  const articles = articlesOf(language as LanguageCode)
+    .map((a) => bare(keysIn(a)))
+    .sort((a, b) => b.length - a.length);
+  /** The words without one leading article; an article alone stays. */
+  const noun = (words: readonly string[]) => {
+    const all = bare(words);
+    const article = articles.find((a) => a.length < all.length && standsAt(a, all, 0));
+    return all.slice(article?.length ?? 0).join(" ");
+  };
+  const repeated = new Set(
+    fixed.flatMap(([was, now]) => [
+      noun(now),
+      ...now.filter((word) => !was.includes(word)).map((word) => noun([word])),
+    ]),
+  );
+  const repeats = (example: string) =>
+    example.split("→").some((side) => repeated.has(noun(keysIn(side.replace(TRANSLATION, "")))));
+  return sentences(reason)
+    .flatMap((sentence) => {
+      if (!sentence.startsWith(OTHERS)) return [sentence];
+      const stop = /[.…]*$/.exec(sentence)![0];
+      const examples = sentence
+        .slice(OTHERS.length, sentence.length - stop.length)
+        .split(NEXT_EXAMPLE);
+      const others = examples.filter((e) => !repeats(e));
+      if (others.length === examples.length) return [sentence];
+      if (others.length === 0) return [];
+      return [`${OTHERS} ${others.map((e) => e.trim()).join(", ")}${stop}`];
+    })
+    .join(" ");
+}
+
 /**
  * The right form of a text of the Learner's own, with its lines, in parts. Each changed place is one
  * part with its number, the words of the Learner there and the explanation of the fix that quotes
@@ -535,7 +592,17 @@ export function markedText(
       return;
     }
     if (key) firsts.set(key, n + 1);
-    const why = fix?.reason ?? fix?.meaning;
+    const why = fix?.reason
+      ? otherExamples(
+          fix.reason,
+          [
+            [own.slice(...place.own), keys.slice(...place.right)],
+            [fix.was, fix.now],
+          ],
+          keysIn,
+          language,
+        )
+      : fix?.meaning;
     if (why) part.reason = why;
   });
   if (end < right.length) parts.push({ text: right.slice(end), changed: false });

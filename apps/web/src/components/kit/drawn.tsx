@@ -1,6 +1,7 @@
 /** The hand-drawn marks of the notebook: the wave under a word, the tick, the box and the red corrections. */
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
+import { cellRowClass } from "./cell-row.tsx";
 
 /** A line drawn by hand under what is chosen or what opens a list. It takes the colour of its text. */
 function Wave({ className }: { className?: string }) {
@@ -127,8 +128,17 @@ const penTileClass =
  * Tiles that the red pen crosses out as one answer: a line on each of their rows. An unseen copy of
  * the tiles holds the line, so `className` gives the layout of both.
  */
-function PenRows({ className, children }: { className?: string; children: React.ReactNode }) {
-  const rowsClass = cn("flex flex-wrap", className);
+function PenRows({
+  cells = false,
+  className,
+  children,
+}: {
+  /** The tiles are the cells of a `CellRow`: they keep its one row. */
+  cells?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const rowsClass = cn(cells ? cellRowClass : "flex flex-wrap", className);
   return (
     <del data-slot="pen-rows" className={cn("relative w-full min-w-0 no-underline", rowsClass)}>
       {children}

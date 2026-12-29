@@ -1,5 +1,6 @@
 import { Navigate } from "react-router";
 import { Button } from "@/components/ui/button.tsx";
+import { Doodles } from "@/components/kit/doodles.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { lessonToOpen } from "@/shared/lastOpened.ts";
 import { useProfile } from "@/shared/profile.ts";
@@ -23,6 +24,7 @@ export function ProfileHome() {
           </Button>
         }
       />
+      <Doodles screen="lesson" place="both" />
     </main>
   );
 }
