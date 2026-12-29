@@ -150,7 +150,7 @@ describe("the copy of a class lesson", () => {
 
     await db()
       .update(textbookEntry)
-      .set({ rule: '["Новое."]', mistakeName: "Путает ser и estar" })
+      .set({ rule: '["Новое."]', mistakeName: "Путает por и para" })
       .where(eq(textbookEntry.id, ids.rule));
     await db()
       .update(dictionaryWord)
@@ -162,7 +162,7 @@ describe("the copy of a class lesson", () => {
     await updateLessonCopies(env, ids.lesson, noHelp);
 
     expect(await rulesOf(ids.profileId)).toMatchObject([
-      { entry: { id: rule, rule: '["Новое."]', mistakeName: "Путает ser и estar" } },
+      { entry: { id: rule, rule: '["Новое."]', mistakeName: "Путает por и para" } },
     ]);
     expect(await linesOf(ids.profileId)).toMatchObject([
       { id: casa, word: "caza", translation: "охота" },
