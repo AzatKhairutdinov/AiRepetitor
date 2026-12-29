@@ -1,9 +1,5 @@
 import {
-  type MaterialsAnalyzeAnywayMutationResult,
   type MaterialsGetMaterialQueryResult,
-  type MaterialsRetryMaterialMutationResult,
-  type RetrySourceMutationResult,
-  type TeamRedoMaterialMutationResult,
   getMaterialsGetDigestQueryKey,
   getMaterialsListMessagesQueryKey,
   getProfilesGetTextbookQueryKey,
@@ -34,17 +30,12 @@ import { FINAL_STATUSES, POLL_MS } from "@/shared/processing.ts";
 import { useProfile } from "@/shared/profile.ts";
 import { useRuleChecks } from "@/shared/ruleChecks.ts";
 import type { Material } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import {
-  MATERIAL_STATUS,
-  TEXTBOOK_STATUS,
-  languageDative,
-  materialTitle,
-  topicsLabel,
-} from "@/shared/labels.ts";
+import { MATERIAL_STATUS, TEXTBOOK_STATUS, materialTitle, topicsLabel } from "@/shared/labels.ts";
 import { DigestView, LessonHead } from "../digest/index.ts";
 import { AboutMaterial } from "./AboutMaterial.tsx";
+import { LessonStop, actionFailure } from "./LessonStop.tsx";
 import { dropFromLessons } from "./lessonList.ts";
-import { UPLOAD_INTERRUPTED } from "./reasons.ts";
+import { OFFLINE, UPLOAD_INTERRUPTED } from "./reasons.ts";
 
 const REDO_QUESTION =
   "Сделать урок заново? Репетитор ещё раз прочитает файлы и заменит Конспект, вклад урока в «Учебник» и слова урока в «Словаре».";
@@ -173,22 +164,10 @@ export function MaterialCard() {
    * «Повторить», «Всё равно разобрать» and «Сделать заново»: the API answers with the Material back
    * in work, or why it cannot.
    */
-  const retry = async (
-    at: ActionError["at"],
-    request: () => Promise<
-      | MaterialsRetryMaterialMutationResult
-      | RetrySourceMutationResult
-      | MaterialsAnalyzeAnywayMutationResult
-      | TeamRedoMaterialMutationResult
-    >,
-  ) => {
+  const retry = async (at: ActionError["at"], request: Parameters<typeof actionFailure>[0]) => {
     setActionError(null);
-    try {
-      const res = await request();
-      if (res.status !== 200) setActionError({ at, text: res.data.message });
-    } catch {
-      setActionError({ at, text: "Не удалось связаться с сервером, попробуйте ещё раз" });
-    }
+    const text = await actionFailure(request);
+    if (text !== null) setActionError({ at, text });
   };
 
   /** Deletes the whole Material with its Digest after a confirmation. */
@@ -212,7 +191,7 @@ export function MaterialCard() {
         void navigate(`/profiles/${current.profileId}`);
       } else setActionError({ at: "about", text: res.data.message });
     } catch {
-      setActionError({ at: "about", text: "Не удалось связаться с сервером, попробуйте ещё раз" });
+      setActionError({ at: "about", text: OFFLINE });
     }
   };
 
@@ -350,35 +329,20 @@ export function MaterialCard() {
               className="pt-6"
               left={
                 <div className="flex flex-col items-start gap-2">
-                  {material.status === "noLanguage" ? (
-                    <>
-                      <Text>
-                        Не нашли здесь ничего по {languageDative(profile.name)}. Конспекта нет, в
-                        «Словарь» и «Учебник» ничего не добавили.
-                      </Text>
-                      <Button
-                        type="button"
-                        disabled={analyzeAnyway.isPending}
-                        onClick={() =>
-                          void retry("top", () =>
-                            analyzeAnyway.mutateAsync({ materialId: material.id }),
-                          )
-                        }
-                      >
-                        Всё равно разобрать
-                      </Button>
-                    </>
-                  ) : (
-                    material.status !== "digestReady" && (
-                      <Text>Статус: {MATERIAL_STATUS[material.status]}</Text>
-                    )
+                  {material.status !== "noLanguage" && material.status !== "digestReady" && (
+                    <Text>Статус: {MATERIAL_STATUS[material.status]}</Text>
                   )}
-                  {material.errorReason && <Banner tone="error">{material.errorReason}</Banner>}
-                  {material.status === "failed" && !interrupted && (
-                    <Button type="button" onClick={retryMaterialNow}>
-                      Повторить
-                    </Button>
-                  )}
+                  <LessonStop
+                    material={material}
+                    language={profile.name}
+                    analyzing={analyzeAnyway.isPending}
+                    onRetry={retryMaterialNow}
+                    onAnalyzeAnyway={() =>
+                      void retry("top", () =>
+                        analyzeAnyway.mutateAsync({ materialId: material.id }),
+                      )
+                    }
+                  />
                   {noDigest && (
                     <>
                       <Text>

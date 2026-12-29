@@ -27,6 +27,11 @@ const textVariants = cva("m-0", {
       // The title of the entry sheet and the line under it.
       entry: "text-4xl leading-10 font-extrabold tracking-tight text-foreground",
       entrySub: "text-base text-muted-foreground",
+      // The same on the squared entry sheet: their lines are a whole number of 24 px squares.
+      entryRuled: "text-4xl leading-12 font-extrabold tracking-tight text-foreground",
+      entrySubRuled: "text-base leading-6 text-muted-foreground",
+      ruled: "text-base leading-6 wrap-break-word text-foreground",
+      ruledMuted: "text-base leading-6 wrap-break-word text-muted-foreground",
       // The lines under a large title.
       lead: "text-xl text-muted-foreground",
     },

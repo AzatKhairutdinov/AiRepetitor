@@ -1,12 +1,18 @@
 import { isMedia, kindOf } from "@airepetitor/formats";
 import type {
+  Material,
   MaterialStatus,
   NewSource,
   SkippedFile,
   SignUploadRequest,
   SignedUpload,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { REASONS } from "./reasons.ts";
+import { REASONS, UPLOAD_INTERRUPTED } from "./reasons.ts";
+
+/** Whether the lesson says that its files are not all on the server, so they have to go again. */
+export function sendingStopped({ status, errorReason }: Pick<Material, "status" | "errorReason">) {
+  return status === "uploading" || (status === "failed" && errorReason === UPLOAD_INTERRUPTED);
+}
 
 /** Reads audio/video duration from the media metadata; undefined when the browser cannot read it. */
 export function mediaDuration(file: File): Promise<number | undefined> {

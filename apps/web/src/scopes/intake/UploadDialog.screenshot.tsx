@@ -10,7 +10,8 @@ import { MATERIAL, MATERIAL_ID, MATERIAL_LIST, PROFILE } from "../../screenshot/
 import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { REASONS } from "./reasons.ts";
 import { UploadDialog } from "./UploadDialog.tsx";
-import { type Picked, UploadWindow } from "./UploadWindow.tsx";
+import { UploadWindow } from "./UploadWindow.tsx";
+import type { Picked } from "./useUploadFiles.ts";
 
 const noop = () => undefined;
 
