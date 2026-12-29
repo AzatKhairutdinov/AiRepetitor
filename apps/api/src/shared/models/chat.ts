@@ -127,6 +127,8 @@ export interface ChatOptions {
    * an empty or unreadable answer, which the provider may have billed.
    */
   retryRefusalsOnly?: boolean;
+  /** The most tries after the first one, for a call that someone waits for. */
+  retries?: number;
 }
 
 const newestFormat = (messages: ChatMessage[]) => messages.findLast((m) => m.format)?.format;
@@ -326,7 +328,8 @@ export async function chat(
     throw new ModelUnavailable(`${config.model}: no OpenAI key`, true);
   let lastError = "";
   let refused = false;
-  for (let attempt = 0; attempt <= RETRY_PAUSES_MS.length; attempt++) {
+  const retries = Math.min(options.retries ?? Infinity, RETRY_PAUSES_MS.length);
+  for (let attempt = 0; attempt <= retries; attempt++) {
     if (attempt > 0) await sleep(RETRY_PAUSES_MS[attempt - 1]!);
     const outcome = await attemptOnce(config, messages, options);
     if ("result" in outcome) return outcome.result;

@@ -25,6 +25,7 @@ import { profilesListProfilesHandlers } from '../../../../apps/api/src/handlers/
 import { profilesCreateProfileHandlers } from '../../../../apps/api/src/handlers/profilesCreateProfile';
 import { profilesGetProfileHandlers } from '../../../../apps/api/src/handlers/profilesGetProfile';
 import { profilesGetDictionaryHandlers } from '../../../../apps/api/src/handlers/profilesGetDictionary';
+import { profilesAddDictionaryWordHandlers } from '../../../../apps/api/src/handlers/profilesAddDictionaryWord';
 import { profilesGetDictionaryWordFormsHandlers } from '../../../../apps/api/src/handlers/profilesGetDictionaryWordForms';
 import { profilesSetDictionaryWordKnownHandlers } from '../../../../apps/api/src/handlers/profilesSetDictionaryWordKnown';
 import { profilesMoveDictionaryWordHandlers } from '../../../../apps/api/src/handlers/profilesMoveDictionaryWord';
@@ -45,6 +46,7 @@ import { trainerHearTaskHandlers } from '../../../../apps/api/src/handlers/train
 import { trainerGetHintHandlers } from '../../../../apps/api/src/handlers/trainerGetHint';
 import { trainerNextTaskHandlers } from '../../../../apps/api/src/handlers/trainerNextTask';
 import { trainerPrepareRulesHandlers } from '../../../../apps/api/src/handlers/trainerPrepareRules';
+import { profilesTranslateWordHandlers } from '../../../../apps/api/src/handlers/profilesTranslateWord';
 import { retrySourceHandlers } from '../../../../apps/api/src/handlers/retrySource';
 import { getSourceTextHandlers } from '../../../../apps/api/src/handlers/getSourceText';
 import { teamGetChecksHandlers } from '../../../../apps/api/src/handlers/teamGetChecks';
@@ -151,6 +153,12 @@ const app = new Hono()
  */
 
   .get('/profiles/:profileId/dictionary', ...profilesGetDictionaryHandlers)
+
+/**
+ * «В словарь»: puts the word of a stored translation into the Profile's Dictionary.
+ */
+
+  .post('/profiles/:profileId/dictionary/words', ...profilesAddDictionaryWordHandlers)
 
 /**
  * The forms of a verb of the Profile's Dictionary that has a ready table: the window «Спряжение».
@@ -267,6 +275,13 @@ const app = new Hono()
  */
 
   .post('/profiles/:profileId/trainer/workouts/:workoutId/rules', ...trainerPrepareRulesHandlers)
+
+/**
+ * A tapped word of «Конспект» or «Учебник»: its translation for the window by the word. The
+ * answer is stored, so the same word of the same line costs nothing again.
+ */
+
+  .post('/profiles/:profileId/words/translate', ...profilesTranslateWordHandlers)
 
 /**
  * «Повторить» for a Source in «ошибка» while its Material is in «ошибка»: the Source is extracted

@@ -44,6 +44,7 @@ const STEPS: Record<ModelStep, string> = {
   checkHomework: "проверка домашки",
   checkRule: "проверка одного правила",
   checkNorm: "проверка Конспекта по норме",
+  translateWord: "перевод слова по нажатию",
   writeRuleTasks: "задания по правилам",
   reviewRuleTasks: "проверка заданий по правилам",
   writeSentences: "новые предложения для слов",

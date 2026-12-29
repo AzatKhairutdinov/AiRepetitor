@@ -5,6 +5,8 @@
  * OpenAPI spec version: 0.0.0
  */
 import type {
+  AddDictionaryWordRequest,
+  AddDictionaryWordResponse,
   AnswerRequest,
   AnswerVerdict,
   AsrProviderSetting,
@@ -65,6 +67,8 @@ import type {
   UnauthorizedError,
   UpgradeRequiredError,
   VerbCredits,
+  WordTranslateRequest,
+  WordTranslation,
   WorkerJob,
   Workout,
   WorkoutResult
@@ -967,6 +971,65 @@ export const profilesGetDictionary = async (profileId: string, options?: Request
 
   const data: profilesGetDictionaryResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as profilesGetDictionaryResponse
+}
+
+
+
+export type profilesAddDictionaryWordResponse200 = {
+  data: AddDictionaryWordResponse
+  status: 200
+}
+
+export type profilesAddDictionaryWordResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type profilesAddDictionaryWordResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesAddDictionaryWordResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type profilesAddDictionaryWordResponseSuccess = (profilesAddDictionaryWordResponse200) & {
+  headers: Headers;
+};
+export type profilesAddDictionaryWordResponseError = (profilesAddDictionaryWordResponse400 | profilesAddDictionaryWordResponse401 | profilesAddDictionaryWordResponse404) & {
+  headers: Headers;
+};
+
+export type profilesAddDictionaryWordResponse = (profilesAddDictionaryWordResponseSuccess | profilesAddDictionaryWordResponseError)
+
+export const getProfilesAddDictionaryWordUrl = (profileId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/dictionary/words`
+}
+
+/**
+ * «В словарь»: puts the word of a stored translation into the Profile's Dictionary.
+ */
+export const profilesAddDictionaryWord = async (profileId: string,
+    addDictionaryWordRequest: AddDictionaryWordRequest, options?: RequestInit): Promise<profilesAddDictionaryWordResponse> => {
+
+  const res = await fetch(getProfilesAddDictionaryWordUrl(profileId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', addDictionaryWordRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesAddDictionaryWordResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesAddDictionaryWordResponse
 }
 
 
@@ -2137,6 +2200,66 @@ export const trainerPrepareRules = async (profileId: string,
 
   const data: trainerPrepareRulesResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as trainerPrepareRulesResponse
+}
+
+
+
+export type profilesTranslateWordResponse200 = {
+  data: WordTranslation
+  status: 200
+}
+
+export type profilesTranslateWordResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type profilesTranslateWordResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesTranslateWordResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type profilesTranslateWordResponseSuccess = (profilesTranslateWordResponse200) & {
+  headers: Headers;
+};
+export type profilesTranslateWordResponseError = (profilesTranslateWordResponse400 | profilesTranslateWordResponse401 | profilesTranslateWordResponse404) & {
+  headers: Headers;
+};
+
+export type profilesTranslateWordResponse = (profilesTranslateWordResponseSuccess | profilesTranslateWordResponseError)
+
+export const getProfilesTranslateWordUrl = (profileId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/words/translate`
+}
+
+/**
+ * A tapped word of «Конспект» or «Учебник»: its translation for the window by the word. The
+ * answer is stored, so the same word of the same line costs nothing again.
+ */
+export const profilesTranslateWord = async (profileId: string,
+    wordTranslateRequest: WordTranslateRequest, options?: RequestInit): Promise<profilesTranslateWordResponse> => {
+
+  const res = await fetch(getProfilesTranslateWordUrl(profileId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', wordTranslateRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesTranslateWordResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesTranslateWordResponse
 }
 
 

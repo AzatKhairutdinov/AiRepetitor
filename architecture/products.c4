@@ -46,7 +46,7 @@ model {
       link ../docs/research/workflow-engine.md 'Исследование: движок процессов'
     }
     digest = scope 'Конспект' {
-      description 'Репетитор пишет один Конспект на один Материал. Код проверяет его до того, как Ученик его увидит.'
+      description 'Репетитор пишет один Конспект на один Материал. Код проверяет его до того, как Ученик его увидит. Ученик нажимает на слово изучаемого языка и видит его перевод.'
       link ../apps/api/src/scopes/digest/digest.ts 'Конспект в API'
       link ../libs/flows/src/materialDigest.ts 'Машина Конспекта'
       link ../apps/api/src/scopes/digest/tutor.ts 'Работа Репетитора'
@@ -56,7 +56,7 @@ model {
       link ../docs/adr/0006-digest-per-material-and-textbook.md 'ADR 0006: Конспект и Учебник'
     }
     textbook = scope 'Учебник' {
-      description 'После каждого нового Материала Репетитор дополняет Учебник Профиля. Материалы одного Профиля попадают в Учебник по очереди.'
+      description 'После каждого нового Материала Репетитор дополняет Учебник Профиля. Материалы одного Профиля попадают в Учебник по очереди. Ученик нажимает на слово изучаемого языка, видит его перевод и может добавить слово в Словарь.'
       link ../apps/api/src/scopes/textbook/textbook.ts 'Учебник в API'
       link ../apps/api/src/scopes/textbook/edit.ts 'Правка Учебника'
       link ../libs/flows/src/textbookEdit.ts 'Машина правки Учебника'

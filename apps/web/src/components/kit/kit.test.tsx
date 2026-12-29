@@ -679,6 +679,17 @@ describe("Picture", () => {
     expect(out).toContain("encima de — на: точка на предмете; venir — сюда: стрелка к человеку");
     expect(out).toContain('aria-hidden="true"');
   });
+
+  it("leaves words that can be pressed in reach of a screen reader, each with its drawing", () => {
+    const shown = { form: <button type="button">venir</button>, caption: "сюда" };
+    const pressed = html(
+      <Picture marks={[{ place: "towards", form: "venir", caption: "сюда", shown }]} />,
+    );
+    expect(pressed).toContain('<button type="button">venir</button>');
+    expect(pressed).toContain('<span class="sr-only">стрелка к человеку</span>');
+    expect(pressed).not.toContain("venir — сюда");
+    expect(pressed).not.toContain('<div aria-hidden="true"');
+  });
 });
 
 describe("Scale", () => {

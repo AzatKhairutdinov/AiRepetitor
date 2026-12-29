@@ -350,6 +350,28 @@ export const ProfilesGetDictionaryResponse = zod.object({
 })
 
 
+export const ProfilesAddDictionaryWordParams = zod.object({
+  "profileId": zod.string()
+})
+
+export const profilesAddDictionaryWordBodyPhraseMax = 500;
+
+export const profilesAddDictionaryWordBodyPositionMin = 0;
+
+
+
+export const ProfilesAddDictionaryWordBody = zod.object({
+  "materialId": zod.string().optional(),
+  "entryId": zod.string().optional(),
+  "phrase": zod.string().max(profilesAddDictionaryWordBodyPhraseMax),
+  "position": zod.int().min(profilesAddDictionaryWordBodyPositionMin)
+}).describe('The word of a translation that the window showed: the same place as in `WordTranslateRequest`.')
+
+export const ProfilesAddDictionaryWordResponse = zod.object({
+  "wordId": zod.string().describe('The id of the word of «Словарь».')
+})
+
+
 export const ProfilesGetDictionaryWordFormsParams = zod.object({
   "profileId": zod.string(),
   "wordId": zod.string()
@@ -1124,6 +1146,41 @@ export const TrainerPrepareRulesResponse = zod.object({
 }).describe('What the preparation of the rule tasks gave.')
 
 
+export const ProfilesTranslateWordParams = zod.object({
+  "profileId": zod.string()
+})
+
+export const profilesTranslateWordBodyPhraseMax = 500;
+
+export const profilesTranslateWordBodyTranslationMax = 500;
+
+export const profilesTranslateWordBodyPositionMin = 0;
+
+export const profilesTranslateWordBodyTopicMax = 200;
+
+
+
+export const ProfilesTranslateWordBody = zod.object({
+  "materialId": zod.string().optional().describe('The lesson of «Конспект» that shows the line. Give it or `entryId`, not both.'),
+  "entryId": zod.string().optional().describe('The Entry of «Учебник» that shows the line.'),
+  "phrase": zod.string().max(profilesTranslateWordBodyPhraseMax).describe('The line as the page stores it, before the choice of the Serbian script.'),
+  "translation": zod.string().max(profilesTranslateWordBodyTranslationMax).optional().describe('The Russian of the line, when the page shows one.'),
+  "position": zod.int().min(profilesTranslateWordBodyPositionMin).describe('The number of the tapped word among the words of the line, from 0.'),
+  "topic": zod.string().max(profilesTranslateWordBodyTopicMax).optional().describe('The title of the Topic of the line.')
+}).describe('A tapped word: the line it stands in and its place there.')
+
+export const ProfilesTranslateWordResponse = zod.object({
+  "state": zod.enum(['translated', 'usual', 'limit', 'failed']).describe('`usual`: the meaning that «Словарь» has, with no answer of the model. `limit`: the Profile used\nall new translations of the day. `failed`: no answer and no meaning in «Словарь».'),
+  "shown": zod.string().describe('TargetText: text in the target language').describe('The words of the line that the window is about, as the line has them: «dejar de», «me pongo».'),
+  "base": zod.string().describe('TargetText: text in the target language').optional().describe('The base form of `shown`, without its article. None for `limit` and `failed`.'),
+  "article": zod.string().optional().describe('TargetText: text in the target language'),
+  "translation": zod.string().optional().describe('The Russian of the base form.'),
+  "formNote": zod.string().optional().describe('What the form of `shown` is, when it differs from the base form.'),
+  "inDictionary": zod.boolean().optional().describe('«Словарь» already has the word.'),
+  "text": zod.string().optional().describe('The reason for `limit` and `failed`.')
+}).describe('What the window by a tapped word shows.')
+
+
 export const RetrySourceParams = zod.object({
   "sourceId": zod.string()
 })
@@ -1184,7 +1241,7 @@ export const TeamListCostsResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "costMicroUsd": zod.int().describe('The Material\'s running total, in millionths of a dollar. Equals the sum of its steps for\nMaterials processed since calls are recorded one by one; older ones have the total only.'),
   "steps": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'partsOfSpeech', 'verbMeaning', 'ruleTenses', 'writeVerbExamples', 'reviewVerbExamples', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture', 'writeHomework', 'checkHomework', 'checkRule', 'checkNorm']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls\nwriteHomework and checkHomework. The check of one rule makes checkRule, and the check of a new\nlesson against the language norm makes checkNorm. Every call is recorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
+  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'partsOfSpeech', 'verbMeaning', 'ruleTenses', 'writeVerbExamples', 'reviewVerbExamples', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture', 'writeHomework', 'checkHomework', 'checkRule', 'checkNorm', 'translateWord']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls\nwriteHomework and checkHomework. The check of one rule makes checkRule, and the check of a new\nlesson against the language norm makes checkNorm. A tapped word of «Конспект» or «Учебник» makes\ntranslateWord. Every call is recorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "models": zod.array(zod.string()).describe('Models used in this step, as sent to the provider.'),
   "calls": zod.int(),
@@ -1195,7 +1252,7 @@ export const TeamListCostsResponse = zod.object({
   "costMicroUsd": zod.int().describe('Millionths of a dollar.')
 }).describe('Model calls of one step of one Material, summed.')),
   "calls": zod.array(zod.object({
-  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'partsOfSpeech', 'verbMeaning', 'ruleTenses', 'writeVerbExamples', 'reviewVerbExamples', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture', 'writeHomework', 'checkHomework', 'checkRule', 'checkNorm']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls\nwriteHomework and checkHomework. The check of one rule makes checkRule, and the check of a new\nlesson against the language norm makes checkNorm. Every call is recorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
+  "step": zod.enum(['split', 'reviewSplit', 'relevance', 'digest', 'update', 'revise', 'reviewDigest', 'reviewUpdate', 'textbookEdit', 'reviewTextbookEdit', 'collectWords', 'reviewWords', 'chat', 'transcribe', 'vision', 'keyPhrases', 'moveWords', 'sortWords', 'verbForms', 'partsOfSpeech', 'verbMeaning', 'ruleTenses', 'writeVerbExamples', 'reviewVerbExamples', 'writeRuleTasks', 'reviewRuleTasks', 'writeSentences', 'reviewSentences', 'judgeAnswer', 'writeReplies', 'reviewReplies', 'judgeReply', 'judgeTranslation', 'recognizeSpeech', 'describeWords', 'reviewDescriptions', 'describePictures', 'drawPicture', 'checkPicture', 'writeHomework', 'checkHomework', 'checkRule', 'checkNorm', 'translateWord']).describe('Work that calls a model: on a Material (Processing or its Chat) or for a session of «Тренажёр»\n(writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,\njudgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls\nwriteHomework and checkHomework. The check of one rule makes checkRule, and the check of a new\nlesson against the language norm makes checkNorm. A tapped word of «Конспект» or «Учебник» makes\ntranslateWord. Every call is recorded under one of these.\nsplit, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded\nbefore #58 carry them, and the Team costs page still shows those.'),
   "role": zod.enum(['tutor', 'methodologist', 'worker']).describe('Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts.'),
   "model": zod.string(),
   "inputTokens": zod.int(),

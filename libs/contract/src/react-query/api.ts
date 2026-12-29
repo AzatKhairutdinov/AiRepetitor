@@ -26,6 +26,8 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AddDictionaryWordRequest,
+  AddDictionaryWordResponse,
   AnswerRequest,
   AnswerVerdict,
   AsrProviderSetting,
@@ -86,6 +88,8 @@ import type {
   UnauthorizedError,
   UpgradeRequiredError,
   VerbCredits,
+  WordTranslateRequest,
+  WordTranslation,
   WorkerJob,
   Workout,
   WorkoutResult
@@ -2106,6 +2110,115 @@ export function useProfilesGetDictionary<TData = Awaited<ReturnType<typeof profi
 
 
 
+
+export type profilesAddDictionaryWordResponse200 = {
+  data: AddDictionaryWordResponse
+  status: 200
+}
+
+export type profilesAddDictionaryWordResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type profilesAddDictionaryWordResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesAddDictionaryWordResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type profilesAddDictionaryWordResponseSuccess = (profilesAddDictionaryWordResponse200) & {
+  headers: Headers;
+};
+export type profilesAddDictionaryWordResponseError = (profilesAddDictionaryWordResponse400 | profilesAddDictionaryWordResponse401 | profilesAddDictionaryWordResponse404) & {
+  headers: Headers;
+};
+
+export type profilesAddDictionaryWordResponse = (profilesAddDictionaryWordResponseSuccess | profilesAddDictionaryWordResponseError)
+
+export const getProfilesAddDictionaryWordUrl = (profileId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/dictionary/words`
+}
+
+/**
+ * «В словарь»: puts the word of a stored translation into the Profile's Dictionary.
+ */
+export const profilesAddDictionaryWord = async (profileId: string,
+    addDictionaryWordRequest: AddDictionaryWordRequest, options?: RequestInit): Promise<profilesAddDictionaryWordResponse> => {
+
+  const res = await fetch(getProfilesAddDictionaryWordUrl(profileId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(addDictionaryWordRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesAddDictionaryWordResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesAddDictionaryWordResponse
+}
+
+
+
+
+
+export const getProfilesAddDictionaryWordMutationKey = () => ['profilesAddDictionaryWord'] as const;
+
+export const getProfilesAddDictionaryWordMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesAddDictionaryWord>>, TError,ProfilesAddDictionaryWordMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof profilesAddDictionaryWord>>, TError,ProfilesAddDictionaryWordMutationVariables, TContext> => {
+
+const mutationKey = getProfilesAddDictionaryWordMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof profilesAddDictionaryWord>>, ProfilesAddDictionaryWordMutationVariables> = (props) => {
+          const {profileId,data} = props ?? {};
+
+          return  profilesAddDictionaryWord(profileId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProfilesAddDictionaryWordMutationResult = NonNullable<Awaited<ReturnType<typeof profilesAddDictionaryWord>>>
+    export type ProfilesAddDictionaryWordMutationBody = AddDictionaryWordRequest
+    export type ProfilesAddDictionaryWordMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type ProfilesAddDictionaryWordMutationVariables = {profileId: string;data: AddDictionaryWordRequest}
+
+    /** «В словарь»: puts the word of a stored translation into the Profile's Dictionary. */
+export const useProfilesAddDictionaryWord = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesAddDictionaryWord>>, TError,ProfilesAddDictionaryWordMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof profilesAddDictionaryWord>>,
+        TError,
+        ProfilesAddDictionaryWordMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProfilesAddDictionaryWordMutationOptions(options), queryClient);
+    }
 
 export type profilesGetDictionaryWordFormsResponse200 = {
   data: DictionaryWordForms
@@ -4450,6 +4563,119 @@ export const useTrainerPrepareRules = <TError = UnauthorizedError | NotFoundErro
         TContext
       > => {
       return useMutation(getTrainerPrepareRulesMutationOptions(options), queryClient);
+    }
+
+export type profilesTranslateWordResponse200 = {
+  data: WordTranslation
+  status: 200
+}
+
+export type profilesTranslateWordResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type profilesTranslateWordResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesTranslateWordResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type profilesTranslateWordResponseSuccess = (profilesTranslateWordResponse200) & {
+  headers: Headers;
+};
+export type profilesTranslateWordResponseError = (profilesTranslateWordResponse400 | profilesTranslateWordResponse401 | profilesTranslateWordResponse404) & {
+  headers: Headers;
+};
+
+export type profilesTranslateWordResponse = (profilesTranslateWordResponseSuccess | profilesTranslateWordResponseError)
+
+export const getProfilesTranslateWordUrl = (profileId: string,) => {
+
+
+
+
+  return `/profiles/${profileId}/words/translate`
+}
+
+/**
+ * A tapped word of «Конспект» or «Учебник»: its translation for the window by the word. The
+ * answer is stored, so the same word of the same line costs nothing again.
+ */
+export const profilesTranslateWord = async (profileId: string,
+    wordTranslateRequest: WordTranslateRequest, options?: RequestInit): Promise<profilesTranslateWordResponse> => {
+
+  const res = await fetch(getProfilesTranslateWordUrl(profileId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(wordTranslateRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesTranslateWordResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as profilesTranslateWordResponse
+}
+
+
+
+
+
+export const getProfilesTranslateWordMutationKey = () => ['profilesTranslateWord'] as const;
+
+export const getProfilesTranslateWordMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesTranslateWord>>, TError,ProfilesTranslateWordMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof profilesTranslateWord>>, TError,ProfilesTranslateWordMutationVariables, TContext> => {
+
+const mutationKey = getProfilesTranslateWordMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof profilesTranslateWord>>, ProfilesTranslateWordMutationVariables> = (props) => {
+          const {profileId,data} = props ?? {};
+
+          return  profilesTranslateWord(profileId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProfilesTranslateWordMutationResult = NonNullable<Awaited<ReturnType<typeof profilesTranslateWord>>>
+    export type ProfilesTranslateWordMutationBody = WordTranslateRequest
+    export type ProfilesTranslateWordMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type ProfilesTranslateWordMutationVariables = {profileId: string;data: WordTranslateRequest}
+
+    /**
+ * A tapped word of «Конспект» or «Учебник»: its translation for the window by the word. The
+ * answer is stored, so the same word of the same line costs nothing again.
+ */
+export const useProfilesTranslateWord = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesTranslateWord>>, TError,ProfilesTranslateWordMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof profilesTranslateWord>>,
+        TError,
+        ProfilesTranslateWordMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProfilesTranslateWordMutationOptions(options), queryClient);
     }
 
 export type retrySourceResponse200 = {

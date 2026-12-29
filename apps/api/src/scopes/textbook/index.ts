@@ -38,3 +38,5 @@ export { setDictionaryWordKnown } from "./setDictionaryWordKnown.ts";
 export { getDictionaryWordForms } from "./verbWindow.ts";
 export { getVerbCredits } from "./verbCredits.ts";
 export { checkRule, openDigestFixes, takeBackRuleFix } from "./ruleCheck.ts";
+export { translateWord } from "./wordTranslate.ts";
+export { addDictionaryWord } from "./addWord.ts";

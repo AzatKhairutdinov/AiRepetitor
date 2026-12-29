@@ -1,9 +1,7 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 import type {
-  Dictionary,
   DigestExample,
-  DigestWord,
   RuleFork,
   RuleView,
   Textbook,
@@ -32,15 +30,14 @@ import {
   StudyHeading,
   blockDomId,
 } from "@/shared/study/parts.tsx";
-import { Target, TargetLanguageProvider } from "@/shared/study/target.tsx";
+import {
+  type Line,
+  Target,
+  TargetLanguageProvider,
+  WordSource,
+  oneLine,
+} from "@/shared/study/target.tsx";
 import { jumpTo, useTopicScroll } from "@/shared/topicScroll.ts";
-
-/** Words with hints: those of «Словарь». A word that is not there gets no hint. */
-function hintWords(dictionary?: Dictionary): DigestWord[] {
-  return (dictionary?.topics ?? []).flatMap((t) =>
-    t.words.map((w) => ({ word: w.word, translation: w.translation })),
-  );
-}
 
 /** A link in the text: the blue of the design, not the browser's. */
 const linkClass = "text-primary";
@@ -55,25 +52,22 @@ const topicDomId = (topicId: string) => `topic-${topicId}`;
  * The Textbook of a Profile as one long notebook: every Section and Topic, under a list of the Topics
  * that stays on top and names the one on screen (ADR 0065). With `topicId` the notebook opens at that
  * Topic, and paper gets that Topic only. «см. также» leads to the Entry it names. Each Entry has
- * «Здесь ошибка».
+ * «Здесь ошибка». A tap on a word of the studied language opens its translation.
  */
 export function TextbookView({
   textbook,
-  dictionary,
   serbian,
   profileId,
   topicId,
   checks,
 }: {
   textbook: Textbook;
-  dictionary?: Dictionary;
   serbian: boolean;
   profileId: string;
   topicId?: string;
   checks: RuleChecks;
 }) {
   const [script, setScript] = useSerbianScript();
-  const words = useMemo(() => hintWords(dictionary), [dictionary]);
   const { hash, key } = useLocation();
   const topics = textbook.sections.flatMap((s) =>
     s.topics.map((t) => ({ ...t, sectionTitle: s.title })),
@@ -106,7 +100,7 @@ export function TextbookView({
   }));
 
   return (
-    <TargetLanguageProvider words={words} cyrillic={serbian && script === "cyrillic"}>
+    <TargetLanguageProvider cyrillic={serbian && script === "cyrillic"} profileId={profileId}>
       <Spread>
         <StudyArticle aria-label="Учебник" className="max-w-none leading-6 wrap-break-word">
           {/* Tables follow the width of the sheets. */}
@@ -166,14 +160,17 @@ export function TextbookView({
                         <Text variant="muted">Учебник · {section.title}</Text>
                       </SpreadFull>
                     )}
-                    <SpreadTitle>
-                      <Text
-                        as="h3"
-                        className="m-0 font-bold wrap-anywhere text-sheet-heading print:break-after-avoid print:text-base print:leading-normal"
-                      >
-                        {topic.title}
-                      </Text>
-                    </SpreadTitle>
+                    {/* A word of the name is asked about with the first rule under it. */}
+                    <WordSource entryId={topic.entries[0]?.id} topic={topic.title}>
+                      <SpreadTitle>
+                        <Text
+                          as="h3"
+                          className="m-0 font-bold wrap-anywhere text-sheet-heading print:break-after-avoid print:text-base print:leading-normal"
+                        >
+                          <Target text={topic.title} asWritten />
+                        </Text>
+                      </SpreadTitle>
+                    </WordSource>
                     {topic.entries.map((entry, i) => (
                       <Entry
                         key={entry.id}
@@ -202,9 +199,12 @@ export function TextbookView({
 function Contrast({
   branches,
   examples,
+  lines,
 }: {
   branches: RuleFork["branches"];
   examples: readonly DigestExample[];
+  /** The line of each label and form, after that of the question. */
+  lines: readonly Line[];
 }) {
   return (
     <SpreadFull>
@@ -220,10 +220,10 @@ function Contrast({
               {/* `self-start`: a form of one line keeps its place beside a form of two lines. Stretched
                   to the shared row, it would centre its text and move down. */}
               <p className="m-0 box-border min-h-12 content-center self-start py-1 text-3xl leading-8 font-extrabold text-primary print:min-h-0 print:py-0 print:leading-12">
-                <Target text={branch.form} />
+                <Target text={branch.form} line={lines[2 * i + 2]} />
               </p>
               <p className="m-0">
-                <Target text={branch.label} hints={false} />
+                <Target text={branch.label} line={lines[2 * i + 1]} />
               </p>
               {example ? (
                 <Examples examples={[example]} point stacked />
@@ -242,6 +242,7 @@ function Contrast({
 
 /** The words of a picture as a list: each form and its caption. */
 function PictureWords({ marks }: { marks: NonNullable<RuleView["picture"]> }) {
+  const lines = oneLine(marks.flatMap((m) => [m.form, m.caption]));
   return (
     <ul className="m-0 my-2 list-none p-0">
       {marks.map((mark, i) => (
@@ -251,10 +252,10 @@ function PictureWords({ marks }: { marks: NonNullable<RuleView["picture"]> }) {
           className="grid min-h-12 grid-cols-2 items-center gap-x-4 wrap-anywhere print:min-h-0 print:break-inside-avoid"
         >
           <span className="font-semibold text-primary">
-            <Target text={mark.form} />
+            <Target text={mark.form} line={lines[2 * i]} />
           </span>
           <span className="text-muted-foreground">
-            <Target text={mark.caption} hints={false} />
+            <Target text={mark.caption} line={lines[2 * i + 1]} />
           </span>
         </li>
       ))}
@@ -285,6 +286,9 @@ function Entry({
   const { rule, view, table, examples, angles, seeAlso } = entry;
   const exceptions = view ? (entry.exceptions ?? []) : [];
   const compared = view?.fork?.branches.length === 2 ? view.fork : undefined;
+  const comparedLines = oneLine(
+    compared ? [compared.question, ...compared.branches.flatMap((b) => [b.label, b.form])] : [],
+  );
   const shown = new Set([
     ...(view?.fork?.branches.map((b) => b.example) ?? []),
     ...(view?.kind === "simple"
@@ -299,7 +303,7 @@ function Entry({
       as="h4"
       className="m-0 py-3 text-lg leading-6 font-bold wrap-anywhere text-sheet-heading print:break-after-avoid print:py-0 print:text-sm print:leading-normal"
     >
-      {entry.title}
+      <Target text={entry.title} asWritten />
     </Text>
   );
   const explanation = view ? (
@@ -316,16 +320,20 @@ function Entry({
   ) : (
     <>
       {rule.map((p, i) => (
-        <Paragraph key={i}>{p}</Paragraph>
+        <Paragraph key={i}>
+          <Target text={p} asWritten />
+        </Paragraph>
       ))}
       {/* A plain ground, so the grid does not cross the table. */}
       {table && <RuleTable table={table} inColumn className="bg-sheet" />}
       {angles.map((a, i) => (
         <div key={i}>
           <Text as="h5" className="mt-4 mb-1 text-base font-bold print:mt-3">
-            {a.heading}
+            <Target text={a.heading} asWritten />
           </Text>
-          <Text className="mb-2">{a.text}</Text>
+          <Text className="mb-2">
+            <Target text={a.text} asWritten />
+          </Text>
         </div>
       ))}
     </>
@@ -351,16 +359,16 @@ function Entry({
           <CollapsibleContent>
             {rule.map((p, i) => (
               <Paragraph key={i} className="mt-2 mb-0">
-                <Target text={p} hints={false} />
+                <Target text={p} />
               </Paragraph>
             ))}
             {angles.map((a, i) => (
               <div key={i}>
                 <Text as="h5" className="mt-4 mb-1 text-base font-bold print:mt-3">
-                  {a.heading}
+                  <Target text={a.heading} asWritten />
                 </Text>
                 <Text className="mb-2">
-                  <Target text={a.text} hints={false} />
+                  <Target text={a.text} />
                 </Text>
               </div>
             ))}
@@ -371,7 +379,7 @@ function Entry({
         checkId={entry.checkId}
         check={(note) => checks.check(entry.id, note)}
         takeBack={checks.takeBack}
-        show={(text) => <Target text={text} hints={false} />}
+        show={(text) => <Target text={text} />}
       />
       {seeAlso.length > 0 && (
         <Paragraph className="text-muted-foreground">
@@ -391,37 +399,39 @@ function Entry({
   const printsRight = listed.length > 0 || exceptions.length > 0 || seeAlso.length > 0 || open;
 
   return (
-    <section id={blockDomId(entry.id)} className="mt-4 scroll-mt-16">
-      {compared ? (
-        <>
+    <WordSource entryId={entry.id} topic={entry.title}>
+      <section id={blockDomId(entry.id)} className="mt-4 scroll-mt-16">
+        {compared ? (
+          <>
+            <SpreadRow
+              ruled={ruled}
+              left={
+                <>
+                  {title}
+                  <p className="my-2 font-bold">
+                    <Target text={compared.question} line={comparedLines[0]} />
+                  </p>
+                </>
+              }
+              printsRight={false}
+            />
+            <Contrast branches={compared.branches} examples={examples} lines={comparedLines} />
+            <SpreadRow left={explanation} right={aside} printsRight={printsRight} />
+          </>
+        ) : (
           <SpreadRow
             ruled={ruled}
             left={
               <>
                 {title}
-                <p className="my-2 font-bold">
-                  <Target text={compared.question} hints={false} />
-                </p>
+                {explanation}
               </>
             }
-            printsRight={false}
+            right={aside}
+            printsRight={printsRight}
           />
-          <Contrast branches={compared.branches} examples={examples} />
-          <SpreadRow left={explanation} right={aside} printsRight={printsRight} />
-        </>
-      ) : (
-        <SpreadRow
-          ruled={ruled}
-          left={
-            <>
-              {title}
-              {explanation}
-            </>
-          }
-          right={aside}
-          printsRight={printsRight}
-        />
-      )}
-    </section>
+        )}
+      </section>
+    </WordSource>
   );
 }

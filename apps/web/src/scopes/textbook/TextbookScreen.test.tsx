@@ -1,7 +1,4 @@
-import {
-  getProfilesGetDictionaryQueryKey,
-  getProfilesGetTextbookQueryKey,
-} from "@airepetitor/contract/react-query";
+import { getProfilesGetTextbookQueryKey } from "@airepetitor/contract/react-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -63,15 +60,11 @@ const TEXTBOOK = {
   ],
 };
 
-const DICTIONARY = {
-  topics: [
-    { id: "dt1", title: "Дорога", words: [{ id: "w1", word: "luggage", translation: "багаж" }] },
-  ],
-};
+/** The page as it reads: each word that the Learner can tap as its letters only. */
+const asText = (out: string) => out.replace(/<span data-slot="word"[^>]*>(.*?)<\/span>/g, "$1");
 
 const draw = (
   at: string,
-  dictionary?: typeof DICTIONARY,
   {
     textbook = TEXTBOOK as object,
     language = "en",
@@ -79,14 +72,14 @@ const draw = (
     /** The answer to the read of the textbook; `null` while it has none. */
     answer = { status: 200, data: textbook } as object | null,
     screen = <TextbookScreen />,
+    /** Keeps the mark of each word that can be tapped. */
+    words = false,
   } = {},
 ) => {
   const client = new QueryClient();
   if (answer) client.setQueryData(getProfilesGetTextbookQueryKey(profileId), answer);
-  if (dictionary)
-    client.setQueryData(getProfilesGetDictionaryQueryKey("p1"), { status: 200, data: dictionary });
   const context = { profile: { ...PROFILE, id: profileId, language }, materials: [] };
-  return renderToStaticMarkup(
+  const out = renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[at]}>
         <Routes>
@@ -98,6 +91,7 @@ const draw = (
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return words ? out : asText(out);
 };
 
 /** The page itself, without the loading states around it. */
@@ -155,7 +149,7 @@ describe("TextbookScreen", () => {
         },
       ],
     };
-    const out = draw("/profiles/p1/textbook", undefined, { textbook });
+    const out = draw("/profiles/p1/textbook", { textbook });
     expect(out).toMatch(/<div data-slot="spread-title"[^>]*><h3[^>]*>Прошедшее время<\/h3><\/div>/);
     const [first, second] = out.split('id="study-').slice(1);
     expect(first).not.toContain("spread-lines");
@@ -208,15 +202,14 @@ describe("TextbookScreen", () => {
     expect(out).toMatch(/<a class="text-primary" href="[^"]*"[^>]*>Артикль the<\/a>/);
   });
 
-  it("gives a hint from «Словарь» on a word in the text", () => {
-    const out = draw("/profiles/p1/textbook/t3", DICTIONARY);
-    expect(out).toContain("<b>luggage</b> — багаж");
-  });
-
-  it("opens without hints while «Словарь» is not there", () => {
-    const out = draw("/profiles/p1/textbook/t3");
-    expect(sheets(out)).toContain("Where is my luggage?");
-    expect(out).not.toContain('role="tooltip"');
+  it("lets the Learner tap each word of the studied language, and no Russian word", () => {
+    const out = draw("/profiles/p1/textbook/t3", { words: true });
+    const tapped = [...out.matchAll(/<span data-slot="word" role="button"[^>]*>([^<]*)</g)].map(
+      ([, word]) => word,
+    );
+    expect(tapped).toEqual(expect.arrayContaining(["Where", "is", "my", "luggage"]));
+    expect(tapped.join("")).not.toMatch(/\p{Script=Cyrillic}/u);
+    expect(sheets(asText(out))).toContain("Where is my luggage?");
   });
 
   it("says that there is no such Topic, over the whole notebook", () => {
@@ -229,7 +222,7 @@ describe("TextbookScreen", () => {
   it.each(["/profiles/p1/textbook", "/profiles/p1/textbook/t1"])(
     "shows an empty textbook with no topic list at %s",
     (at) => {
-      const out = draw(at, undefined, { textbook: { sections: [] } });
+      const out = draw(at, { textbook: { sections: [] } });
       expect(out).toContain("Здесь появится всё, что вы прошли");
       expect(out).not.toContain('data-slot="spread-bar"');
       expect(out).not.toContain("Такой темы");
@@ -241,7 +234,7 @@ describe("TextbookScreen", () => {
     ["the link of a Topic", "/profiles/p1/textbook/t1", TEXTBOOK],
     ["an empty textbook", "/profiles/p1/textbook", { sections: [] }],
   ])("has the Serbian script switch at the top of %s", (_, at, textbook) => {
-    const out = draw(at, undefined, { textbook, language: "sr" });
+    const out = draw(at, { textbook, language: "sr" });
     expect(out.match(/Ћирилица/g)).toHaveLength(1);
     expect(out.indexOf("Ћирилица")).toBeLessThan(out.search(/data-slot="spread-(full|bar)"/));
   });
@@ -265,7 +258,7 @@ describe("a new sheet of «Учебник»", () => {
   };
   const drawSheet = (of: object, language = "en") =>
     sheets(
-      draw("/profiles/p1/textbook/t1", undefined, {
+      draw("/profiles/p1/textbook/t1", {
         language,
         textbook: {
           sections: [
@@ -397,7 +390,7 @@ const penKey = (at: string, profileId = "p1") => {
     if (pen.type === Pen) key = pen.key;
     return null;
   }
-  draw(at, undefined, { profileId, screen: <Probe /> });
+  draw(at, { profileId, screen: <Probe /> });
   return key;
 };
 
@@ -407,13 +400,13 @@ describe("the pen of «Учебник»", () => {
   it("lies on the notebook, also on one with no Topics", () => {
     expect(draw("/profiles/p1/textbook")).toContain(PEN);
     expect(draw("/profiles/p1/textbook/t2")).toContain(PEN);
-    expect(draw("/profiles/p1/textbook", undefined, { textbook: { sections: [] } })).toContain(PEN);
+    expect(draw("/profiles/p1/textbook", { textbook: { sections: [] } })).toContain(PEN);
   });
 
   it("is not there while the screen loads, or when the notebook did not open", () => {
-    expect(draw("/profiles/p1/textbook", undefined, { answer: null })).not.toContain(PEN);
+    expect(draw("/profiles/p1/textbook", { answer: null })).not.toContain(PEN);
     const failed = { status: 404, data: { message: "нет" } };
-    expect(draw("/profiles/p1/textbook", undefined, { answer: failed })).not.toContain(PEN);
+    expect(draw("/profiles/p1/textbook", { answer: failed })).not.toContain(PEN);
   });
 
   it("keeps the drawing over a link to a Topic, and drops it for another Profile", () => {

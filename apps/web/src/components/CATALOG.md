@@ -16,7 +16,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `Input` (`ui/input.tsx`): A one-line text input.
 - `Label` (`ui/label.tsx`): A text label that names a form control.
 - `NavigationMenu`, `NavigationMenuContent`, `NavigationMenuItem`, `NavigationMenuLink`, `NavigationMenuList`, `NavigationMenuTrigger` (`ui/navigation-menu.tsx`): A row of menu items; an item is a link or opens a small list of links under it.
-- `Popover`, `PopoverContent`, `PopoverTrigger` (`ui/popover.tsx`): A small window that opens under its button and closes on Escape or a click outside.
+- `Popover`, `PopoverAnchor`, `PopoverContent`, `PopoverTrigger` (`ui/popover.tsx`): A small window that opens under its button and closes on Escape or a click outside.
 - `Progress` (`ui/progress.tsx`): A progress bar for a value from 0 to 100.
 - `Select`, `SelectContent`, `SelectGroup`, `SelectItem`, `SelectLabel`, `SelectSeparator`, `SelectTrigger`, `SelectValue` (`ui/select.tsx`): A drop-down list that lets the reader pick one option.
 - `Separator` (`ui/separator.tsx`): A thin line that splits content, horizontal or vertical.

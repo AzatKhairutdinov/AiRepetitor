@@ -114,17 +114,29 @@ function Picture({
   marks,
   layout = "stack",
 }: {
-  marks: readonly { place: Place; form: string; caption: string }[];
+  marks: readonly {
+    place: Place;
+    form: string;
+    caption: string;
+    /** The words as the screen writes them, when they can be pressed. */
+    shown?: { form: React.ReactNode; caption: React.ReactNode };
+  }[];
   layout?: keyof typeof LAYOUT_CLASSES;
 }) {
+  // Words that can be pressed stay in reach of a screen reader, which then reads them in place.
+  const pressable = marks.some((m) => m.shown);
   return (
     <figure data-slot="picture" className={cn("m-0 my-2", LAYOUT_CLASSES[layout].root)}>
       {/* The description for a screen reader, which does not see the drawings. */}
       <figcaption className="sr-only">
-        Схема. {marks.map((m) => `${m.form} — ${m.caption}: ${PICTURE_PLACES[m.place]}`).join("; ")}
-        .
+        Схема.
+        {!pressable &&
+          ` ${marks.map((m) => `${m.form} — ${m.caption}: ${PICTURE_PLACES[m.place]}`).join("; ")}.`}
       </figcaption>
-      <div aria-hidden="true" className={cn("grid gap-2", LAYOUT_CLASSES[layout].list)}>
+      <div
+        aria-hidden={pressable ? undefined : true}
+        className={cn("grid gap-2", LAYOUT_CLASSES[layout].list)}
+      >
         {marks.map((m, i) => (
           <div
             key={i}
@@ -133,12 +145,15 @@ function Picture({
               LAYOUT_CLASSES[layout].mark,
             )}
           >
-            <svg viewBox="0 0 48 40" className={LAYOUT_CLASSES[layout].drawing}>
+            <svg viewBox="0 0 48 40" aria-hidden="true" className={LAYOUT_CLASSES[layout].drawing}>
               {DRAWINGS[m.place]}
             </svg>
             <span className="block">
-              <span className="block font-bold">{m.form}</span>
-              <span className="block text-sm text-muted-foreground">{m.caption}</span>
+              <span className="block font-bold">{m.shown?.form ?? m.form}</span>
+              <span className="block text-sm text-muted-foreground">
+                {m.shown?.caption ?? m.caption}
+              </span>
+              {pressable && <span className="sr-only">{PICTURE_PLACES[m.place]}</span>}
             </span>
           </div>
         ))}

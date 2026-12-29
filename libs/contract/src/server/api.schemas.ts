@@ -5,6 +5,23 @@
  * OpenAPI spec version: 0.0.0
  */
 /**
+ * The word of a translation that the window showed: the same place as in `WordTranslateRequest`.
+ */
+export interface AddDictionaryWordRequest {
+  materialId?: string;
+  entryId?: string;
+  /** @maxLength 500 */
+  phrase: string;
+  /** @minimum 0 */
+  position: number;
+}
+
+export interface AddDictionaryWordResponse {
+  /** The id of the word of «Словарь». */
+  wordId: string;
+}
+
+/**
  * The answer to one task: the field that fits its kind.
  */
 export interface AnswerRequest {
@@ -1219,7 +1236,8 @@ export interface LettersTask {
  * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
  * judgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls
  * writeHomework and checkHomework. The check of one rule makes checkRule, and the check of a new
- * lesson against the language norm makes checkNorm. Every call is recorded under one of these.
+ * lesson against the language norm makes checkNorm. A tapped word of «Конспект» or «Учебник» makes
+ * translateWord. Every call is recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -1270,6 +1288,7 @@ export const ModelStep = {
   checkHomework: 'checkHomework',
   checkRule: 'checkRule',
   checkNorm: 'checkNorm',
+  translateWord: 'translateWord',
 } as const;
 
 /**
@@ -2209,6 +2228,90 @@ export interface UpgradeRequiredError {
 export interface VerbCredits {
   /** The credits of the sources, then the licence text, as plain text. */
   text: string;
+}
+
+/**
+ * A tapped word: the line it stands in and its place there.
+ */
+export interface WordTranslateRequest {
+  /** The lesson of «Конспект» that shows the line. Give it or `entryId`, not both. */
+  materialId?: string;
+  /** The Entry of «Учебник» that shows the line. */
+  entryId?: string;
+  /**
+     * The line as the page stores it, before the choice of the Serbian script.
+     * @maxLength 500
+     */
+  phrase: string;
+  /**
+     * The Russian of the line, when the page shows one.
+     * @maxLength 500
+     */
+  translation?: string;
+  /**
+     * The number of the tapped word among the words of the line, from 0.
+     * @minimum 0
+     */
+  position: number;
+  /**
+     * The title of the Topic of the line.
+     * @maxLength 200
+     */
+  topic?: string;
+}
+
+/**
+ * `usual`: the meaning that «Словарь» has, with no answer of the model. `limit`: the Profile used
+ * all new translations of the day. `failed`: no answer and no meaning in «Словарь».
+ */
+export type WordTranslationState = typeof WordTranslationState[keyof typeof WordTranslationState];
+
+
+export const WordTranslationState = {
+  translated: 'translated',
+  usual: 'usual',
+  limit: 'limit',
+  failed: 'failed',
+} as const;
+
+/**
+ * What the window by a tapped word shows.
+ */
+export interface WordTranslation {
+  state: WordTranslationState;
+  /** The words of the line that the window is about, as the line has them: «dejar de», «me pongo». */
+  shown: TargetText;
+  /** The base form of `shown`, without its article. None for `limit` and `failed`. */
+  base?: TargetText;
+  article?: TargetText;
+  /** The Russian of the base form. */
+  translation?: string;
+  /** What the form of `shown` is, when it differs from the base form. */
+  formNote?: string;
+  /** «Словарь» already has the word. */
+  inDictionary?: boolean;
+  /** The reason for `limit` and `failed`. */
+  text?: string;
+}
+
+/**
+ * The translation of a tapped word, as the model writes it (content/tutor/word-translate.md).
+ */
+export interface WordTranslationAnswer {
+  /** The words of the line that `base` stands for, copied from the line. */
+  shown: TargetText;
+  /** The base form, without an article. */
+  base: TargetText;
+  article?: TargetText;
+  /** The Russian of the base form, with its meaning in this line. */
+  translation: string;
+  /** What the form of `shown` is, in Russian. */
+  formNote?: string;
+  /** `base` is the tapped word with its neighbour, as «dejar de». */
+  pair?: boolean;
+  partOfSpeech?: PartOfSpeech;
+  /** The title of one of the fixed Topics, which the instructions list. */
+  topic?: string;
 }
 
 /**

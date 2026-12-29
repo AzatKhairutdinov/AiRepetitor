@@ -151,6 +151,25 @@ interface Profiles {
   @get
   getDictionary(@path profileId: string): Dictionary | UnauthorizedError | NotFoundError;
 
+  /**
+   * A tapped word of «Конспект» or «Учебник»: its translation for the window by the word. The
+   * answer is stored, so the same word of the same line costs nothing again.
+   */
+  @route("/{profileId}/words/translate")
+  @post
+  translateWord(
+    @path profileId: string,
+    @body body: WordTranslateRequest,
+  ): WordTranslation | BadRequestError | UnauthorizedError | NotFoundError;
+
+  /** «В словарь»: puts the word of a stored translation into the Profile's Dictionary. */
+  @route("/{profileId}/dictionary/words")
+  @post
+  addDictionaryWord(
+    @path profileId: string,
+    @body body: AddDictionaryWordRequest,
+  ): AddDictionaryWordResponse | BadRequestError | UnauthorizedError | NotFoundError;
+
   /** The forms of a verb of the Profile's Dictionary that has a ready table: the window «Спряжение». */
   @route("/{profileId}/dictionary/words/{wordId}/forms")
   @get
@@ -1971,6 +1990,109 @@ model SetDictionaryWordKnownResponse {
   known: boolean;
 }
 
+/** A tapped word: the line it stands in and its place there. */
+model WordTranslateRequest {
+  /** The lesson of «Конспект» that shows the line. Give it or `entryId`, not both. */
+  materialId?: string;
+
+  /** The Entry of «Учебник» that shows the line. */
+  entryId?: string;
+
+  /** The line as the page stores it, before the choice of the Serbian script. */
+  @maxLength(500)
+  phrase: string;
+
+  /** The Russian of the line, when the page shows one. */
+  @maxLength(500)
+  translation?: string;
+
+  /** The number of the tapped word among the words of the line, from 0. */
+  @minValue(0)
+  position: int32;
+
+  /** The title of the Topic of the line. */
+  @maxLength(200)
+  topic?: string;
+}
+
+/**
+ * `usual`: the meaning that «Словарь» has, with no answer of the model. `limit`: the Profile used
+ * all new translations of the day. `failed`: no answer and no meaning in «Словарь».
+ */
+union WordTranslationState {
+  "translated",
+  "usual",
+  "limit",
+  "failed",
+}
+
+/** What the window by a tapped word shows. */
+model WordTranslation {
+  state: WordTranslationState;
+
+  /** The words of the line that the window is about, as the line has them: «dejar de», «me pongo». */
+  shown: TargetText;
+
+  /** The base form of `shown`, without its article. None for `limit` and `failed`. */
+  base?: TargetText;
+
+  article?: TargetText;
+
+  /** The Russian of the base form. */
+  translation?: string;
+
+  /** What the form of `shown` is, when it differs from the base form. */
+  formNote?: string;
+
+  /** «Словарь» already has the word. */
+  inDictionary?: boolean;
+
+  /** The reason for `limit` and `failed`. */
+  text?: string;
+}
+
+/** The translation of a tapped word, as the model writes it (content/tutor/word-translate.md). */
+model WordTranslationAnswer {
+  /** The words of the line that `base` stands for, copied from the line. */
+  shown: TargetText;
+
+  /** The base form, without an article. */
+  base: TargetText;
+
+  article?: TargetText;
+
+  /** The Russian of the base form, with its meaning in this line. */
+  translation: string;
+
+  /** What the form of `shown` is, in Russian. */
+  formNote?: string;
+
+  /** `base` is the tapped word with its neighbour, as «dejar de». */
+  pair?: boolean;
+
+  partOfSpeech?: PartOfSpeech;
+
+  /** The title of one of the fixed Topics, which the instructions list. */
+  topic?: string;
+}
+
+/** The word of a translation that the window showed: the same place as in `WordTranslateRequest`. */
+model AddDictionaryWordRequest {
+  materialId?: string;
+  entryId?: string;
+
+  @maxLength(500)
+  phrase: string;
+
+  @minValue(0)
+  position: int32;
+}
+
+model AddDictionaryWordResponse {
+  /** The id of the word of «Словарь». */
+  wordId: string;
+}
+
 // The Tutor's edit of a Textbook (strict JSON Schema mode, like the Digest): operations on the
 // Entries the new Digest touches, never the whole Textbook. Existing Topics and Entries are named
 // by the ids given in the request (`T1`, `E1`, …); new ones get a `ref` of the edit (`nt1`, `ne1`, …)
@@ -2365,7 +2487,8 @@ op teamRedoMaterial(@path materialId: string):
  * (writeRuleTasks, reviewRuleTasks, writeSentences, reviewSentences, writeReplies, reviewReplies,
  * judgeAnswer, judgeReply, judgeTranslation, recognizeSpeech). The homework of a lesson calls
  * writeHomework and checkHomework. The check of one rule makes checkRule, and the check of a new
- * lesson against the language norm makes checkNorm. Every call is recorded under one of these.
+ * lesson against the language norm makes checkNorm. A tapped word of «Конспект» or «Учебник» makes
+ * translateWord. Every call is recorded under one of these.
  * split, reviewSplit, update and reviewUpdate belong to the removed Topic Digests: only calls recorded
  * before #58 carry them, and the Team costs page still shows those.
  */
@@ -2413,6 +2536,7 @@ union ModelStep {
   "checkHomework",
   "checkRule",
   "checkNorm",
+  "translateWord",
 }
 
 /** Who made a model call: the Tutor, the Methodologist or the worker extracting Source texts. */

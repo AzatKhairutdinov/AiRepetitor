@@ -131,14 +131,17 @@ export function digestWords(digest: Digest, language: LanguageCode): LessonWord[
 /**
  * The new words of a lesson: those that «Словарь» does not have from other lessons (`known`, their
  * keys), the first `MAX_NEW_WORDS` in the order given, the most important first. `used` are the keys
- * of the known words among them.
+ * of the known words among them. A word with its preposition is one pair when «Словарь» has a line
+ * for the pair, e.g. «dejar de».
  */
 export function newWords(words: readonly LessonWord[], known: ReadonlySet<string>) {
   const used = new Set<string>();
   const fresh = words.filter((w) => {
     const key = keyOf(w);
-    if (!known.has(key)) return true;
-    used.add(key);
+    const pair = w.preposition ? `${key} ${folded(w.preposition)}` : "";
+    const held = known.has(pair) ? pair : key;
+    if (!known.has(held)) return true;
+    used.add(held);
     return false;
   });
   return { words: fresh.slice(0, MAX_NEW_WORDS), used };
