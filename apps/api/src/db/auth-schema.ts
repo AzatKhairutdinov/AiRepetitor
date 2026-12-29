@@ -22,6 +22,9 @@ export const user = sqliteTable("user", {
   lastName: text("last_name"),
   phone: text("phone"),
   country: text("country"),
+  // The columns of the Better Auth `username` plugin: the login of a learner of a class.
+  username: text("username").unique(),
+  displayUsername: text("display_username"),
 });
 
 export const session = sqliteTable(

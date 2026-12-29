@@ -10,6 +10,10 @@ import {
 
 
 import { healthHandlers } from '../../../../apps/api/src/handlers/health';
+import { invitationsGetInvitationHandlers } from '../../../../apps/api/src/handlers/invitationsGetInvitation';
+import { invitationsCreateAccountHandlers } from '../../../../apps/api/src/handlers/invitationsCreateAccount';
+import { invitationsJoinClassHandlers } from '../../../../apps/api/src/handlers/invitationsJoinClass';
+import { invitationsSetPasswordHandlers } from '../../../../apps/api/src/handlers/invitationsSetPassword';
 import { listLanguagesHandlers } from '../../../../apps/api/src/handlers/listLanguages';
 import { getVerbCreditsHandlers } from '../../../../apps/api/src/handlers/getVerbCredits';
 import { materialsGetMaterialHandlers } from '../../../../apps/api/src/handlers/materialsGetMaterial';
@@ -23,6 +27,7 @@ import { materialsGetTextbookEntriesHandlers } from '../../../../apps/api/src/ha
 import { materialsConfirmUploadHandlers } from '../../../../apps/api/src/handlers/materialsConfirmUpload';
 import { profilesListProfilesHandlers } from '../../../../apps/api/src/handlers/profilesListProfiles';
 import { profilesCreateProfileHandlers } from '../../../../apps/api/src/handlers/profilesCreateProfile';
+import { profilesReadRemovalMessageHandlers } from '../../../../apps/api/src/handlers/profilesReadRemovalMessage';
 import { profilesGetProfileHandlers } from '../../../../apps/api/src/handlers/profilesGetProfile';
 import { profilesGetDictionaryHandlers } from '../../../../apps/api/src/handlers/profilesGetDictionary';
 import { profilesAddDictionaryWordHandlers } from '../../../../apps/api/src/handlers/profilesAddDictionaryWord';
@@ -59,12 +64,46 @@ import { teamSettingsSetAsrProviderHandlers } from '../../../../apps/api/src/han
 import { teamGetStandardsHandlers } from '../../../../apps/api/src/handlers/teamGetStandards';
 import { teamSaveStandardsHandlers } from '../../../../apps/api/src/handlers/teamSaveStandards';
 import { teamListVerbsHandlers } from '../../../../apps/api/src/handlers/teamListVerbs';
+import { tutorClassesListClassesHandlers } from '../../../../apps/api/src/handlers/tutorClassesListClasses';
+import { tutorClassesCreateClassHandlers } from '../../../../apps/api/src/handlers/tutorClassesCreateClass';
+import { tutorClassesGetJournalHandlers } from '../../../../apps/api/src/handlers/tutorClassesGetJournal';
+import { tutorClassesAddLearnerHandlers } from '../../../../apps/api/src/handlers/tutorClassesAddLearner';
+import { tutorClassesGetLearnerHandlers } from '../../../../apps/api/src/handlers/tutorClassesGetLearner';
+import { tutorClassesRemoveLearnerHandlers } from '../../../../apps/api/src/handlers/tutorClassesRemoveLearner';
+import { tutorClassesCreateLinkHandlers } from '../../../../apps/api/src/handlers/tutorClassesCreateLink';
+import { tutorClassesListLessonsHandlers } from '../../../../apps/api/src/handlers/tutorClassesListLessons';
+import { tutorClassesCorrectLessonHandlers } from '../../../../apps/api/src/handlers/tutorClassesCorrectLesson';
+import { tutorClassesGiveLessonHandlers } from '../../../../apps/api/src/handlers/tutorClassesGiveLesson';
 import { workerClaimJobHandlers } from '../../../../apps/api/src/handlers/workerClaimJob';
 import { workerCompleteJobHandlers } from '../../../../apps/api/src/handlers/workerCompleteJob';
 
 const app = new Hono()
 
   .get('/health', ...healthHandlers)
+
+/**
+ * Needs no account.
+ */
+
+  .get('/invitations/:token', ...invitationsGetInvitationHandlers)
+
+/**
+ * Makes an account with a login, signs it in and adds the class. 409 when the login is taken.
+ */
+
+  .post('/invitations/:token/account', ...invitationsCreateAccountHandlers)
+
+/**
+ * Adds the class to the signed-in account.
+ */
+
+  .post('/invitations/:token/join', ...invitationsJoinClassHandlers)
+
+/**
+ * Sets a new password, only for an account with no e-mail and no notebook outside this Tutor.
+ */
+
+  .post('/invitations/:token/password', ...invitationsSetPasswordHandlers)
 
 
   .get('/languages', ...listLanguagesHandlers)
@@ -144,6 +183,12 @@ const app = new Hono()
 
 
   .post('/profiles', ...profilesCreateProfileHandlers)
+
+/**
+ * The person has read «Вы больше не в классе»: it is not due again.
+ */
+
+  .post('/profiles/removal-message/read', ...profilesReadRemovalMessageHandlers)
 
 
   .get('/profiles/:profileId', ...profilesGetProfileHandlers)
@@ -351,6 +396,54 @@ const app = new Hono()
  */
 
   .get('/team/verbs', ...teamListVerbsHandlers)
+
+
+  .get('/tutor/classes', ...tutorClassesListClassesHandlers)
+
+
+  .post('/tutor/classes', ...tutorClassesCreateClassHandlers)
+
+
+  .get('/tutor/classes/:classId/journal', ...tutorClassesGetJournalHandlers)
+
+/**
+ * «Добавить в класс»: by name only. The learner gets a link that works 7 days.
+ */
+
+  .post('/tutor/classes/:classId/learners', ...tutorClassesAddLearnerHandlers)
+
+
+  .get('/tutor/classes/:classId/learners/:learnerId', ...tutorClassesGetLearnerHandlers)
+
+/**
+ * «Убрать из класса»: the person keeps their notebook and gets no new lessons.
+ */
+
+  .delete('/tutor/classes/:classId/learners/:learnerId', ...tutorClassesRemoveLearnerHandlers)
+
+/**
+ * A new link for the learner, also «Новая ссылка для входа». The earlier link stops working.
+ */
+
+  .post('/tutor/classes/:classId/learners/:learnerId/link', ...tutorClassesCreateLinkHandlers)
+
+/**
+ * «Уроки», the newest first.
+ */
+
+  .get('/tutor/classes/:classId/lessons', ...tutorClassesListLessonsHandlers)
+
+/**
+ * Saves a correction. Learners who have the lesson see it, and their answers stay.
+ */
+
+  .put('/tutor/classes/:classId/lessons/:lessonId', ...tutorClassesCorrectLessonHandlers)
+
+/**
+ * «Выдать классу». 400 when the class has learners and none is ticked.
+ */
+
+  .post('/tutor/classes/:classId/lessons/:lessonId/give', ...tutorClassesGiveLessonHandlers)
 
 /**
  * Leases the next job; 204 when there is none.

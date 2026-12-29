@@ -18,7 +18,14 @@ const example = [{ target: "Hablé con mi madre.", translation: "Я погово
 /** A Textbook with the Topic «Прошедшие времена» (grammar) and the Entry «Pretérito indefinido: -ar». */
 const view = buildView({
   topics: [
-    { id: "topic-1", profileId: "p", section: "grammar", title: "Прошедшие времена", position: 0 },
+    {
+      id: "topic-1",
+      profileId: "p",
+      originId: null,
+      section: "grammar",
+      title: "Прошедшие времена",
+      position: 0,
+    },
   ],
   entries: [
     {
@@ -30,6 +37,8 @@ const view = buildView({
       viewJson: null,
       exceptions: null,
       tenses: null,
+      mistakeName: null,
+      originId: null,
       examples: JSON.stringify(example),
       position: 0,
     },
@@ -160,6 +169,8 @@ describe("checkEdit: the sheets", () => {
     tableJson: null,
     exceptions: null,
     tenses: null,
+    mistakeName: null,
+    originId: null,
     examples: JSON.stringify(example),
     position,
     ...parts,
@@ -173,7 +184,16 @@ describe("checkEdit: the sheets", () => {
    * with a `simple` table.
    */
   const sheets = buildView({
-    topics: [{ id: "topic-1", profileId: "p", section: "grammar", title: "Глаголы", position: 0 }],
+    topics: [
+      {
+        id: "topic-1",
+        profileId: "p",
+        originId: null,
+        section: "grammar",
+        title: "Глаголы",
+        position: 0,
+      },
+    ],
     entries: [
       row("old-1", "Окончания", { tableJson: JSON.stringify(table("-é")) }, 0),
       row("old-2", "Артикли", {}, 1),
@@ -249,7 +269,14 @@ describe("checkEdit: the sheets", () => {
     });
     const older = buildView({
       topics: [
-        { id: "topic-1", profileId: "p", section: "grammar", title: "Глаголы", position: 0 },
+        {
+          id: "topic-1",
+          profileId: "p",
+          originId: null,
+          section: "grammar",
+          title: "Глаголы",
+          position: 0,
+        },
       ],
       entries: [
         row(
@@ -351,6 +378,8 @@ describe("checkEdit: a lesson made again", () => {
     tableJson: null,
     exceptions: null,
     tenses: null,
+    mistakeName: null,
+    originId: null,
     examples: JSON.stringify(example),
     position,
   });
@@ -359,7 +388,16 @@ describe("checkEdit: a lesson made again", () => {
    * lesson.
    */
   const lessons = buildView({
-    topics: [{ id: "topic-1", profileId: "p", section: "grammar", title: "Глаголы", position: 0 }],
+    topics: [
+      {
+        id: "topic-1",
+        profileId: "p",
+        originId: null,
+        section: "grammar",
+        title: "Глаголы",
+        position: 0,
+      },
+    ],
     entries: [row("a", "Окончания", 0), row("b", "Артикли", 1), row("c", "Предлоги", 2)],
     angles: [
       {
@@ -420,7 +458,14 @@ describe("checkEdit: a lesson made again", () => {
   it("marks a Пункт that another lesson also gave, by a source mark alone too", () => {
     const shared = buildView({
       topics: [
-        { id: "topic-1", profileId: "p", section: "grammar", title: "Глаголы", position: 0 },
+        {
+          id: "topic-1",
+          profileId: "p",
+          originId: null,
+          section: "grammar",
+          title: "Глаголы",
+          position: 0,
+        },
       ],
       entries: [row("a", "Окончания", 0), row("b", "Артикли", 1)],
       angles: [],

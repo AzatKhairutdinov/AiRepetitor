@@ -22,6 +22,7 @@ export default defineConfig(async () => {
       include: [
         "src/auth.test.ts",
         "src/uploadMaterial.test.ts",
+        "src/classProfiles.test.ts",
         "src/scopes/playbook/playbook.test.ts",
         "src/scopes/workouts/workouts.test.ts",
         "src/scopes/workouts/wordHelp.test.ts",

@@ -1,2 +1,9 @@
 export { LANGUAGES, languageName } from "./languages.ts";
-export { createProfile, findProfile, listProfiles } from "./profiles.ts";
+export {
+  createProfile,
+  findProfile,
+  listProfiles,
+  openClassProfile,
+  readRemovalMessage,
+  releaseClassProfile,
+} from "./profiles.ts";

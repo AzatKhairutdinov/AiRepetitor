@@ -35,6 +35,7 @@ const edit = (part: Partial<TextbookEdit> = {}): TextbookEdit => ({
 const topicRow = (id: string, position: number) => ({
   id,
   profileId: "p",
+  originId: null,
   section: "grammar",
   title: `Тема ${position}`,
   position,
@@ -48,6 +49,8 @@ const entryRow = (id: string, topicId: string, title: string, rule: string, posi
   viewJson: null as string | null,
   exceptions: null,
   tenses: null,
+  mistakeName: null,
+  originId: null,
   examples: "[]",
   position,
 });

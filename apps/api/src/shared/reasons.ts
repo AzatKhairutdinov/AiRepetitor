@@ -191,3 +191,6 @@ export const TRANSLATE_LIMIT = "Сегодня переводов новых с�
 
 /** The model gave no translation of a tapped word and «Словарь» has no meaning for it. */
 export const TRANSLATE_FAILED = "Не удалось перевести";
+
+/** An operation of the Tutor's cabinet or of a link to a class that the app does not serve yet. */
+export const NOT_SERVED_YET = "Это пока не работает.";
