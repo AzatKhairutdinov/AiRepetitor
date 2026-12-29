@@ -43,7 +43,7 @@ const wordsHeadingClass =
 const lineClass = "border-0 border-t border-border pt-4";
 
 /** The topics of the lesson, on a strip that stays over the sheets. It names the topic on screen. */
-function Topics({ blocks }: { blocks: readonly DigestBlock[] }) {
+function Topics({ blocks, fold }: { blocks: readonly DigestBlock[]; fold: boolean }) {
   const ids = blocks.map((b) => blockDomId(b.id));
   const { onScreen, scrollTo } = useTopicScroll(ids);
   const items = blocks.map((b) => ({
@@ -52,7 +52,7 @@ function Topics({ blocks }: { blocks: readonly DigestBlock[] }) {
     current: blockDomId(b.id) === onScreen,
   }));
   return (
-    <SpreadBar className="mt-4">
+    <SpreadBar fold={fold} className="mt-4">
       <Picker items={items} onChoose={scrollTo}>
         <span className="sr-only">Тема: </span>
         {items.find((item) => item.current)?.label}
@@ -309,7 +309,7 @@ export function DigestView({
                   }
                 />
               )}
-              {digest.blocks.length > 0 && <Topics blocks={digest.blocks} />}
+              {digest.blocks.length > 0 && <Topics blocks={digest.blocks} fold={!retelling} />}
 
               {digest.blocks.map((block, b) => {
                 const check = (

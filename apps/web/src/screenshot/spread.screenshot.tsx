@@ -1,4 +1,5 @@
 // The layout of the notebook needs a real browser, so this test runs with the screenshot tests.
+import { useLayoutEffect } from "react";
 import { expect, it } from "vitest";
 import { cdp, page } from "vitest/browser";
 import { show } from "./harness.tsx";
@@ -242,6 +243,111 @@ it("shows the whole band of a waiting topic name with reduced motion", async () 
   const second = titles()[1]!;
   expect(stroke(second)).toBe("waiting");
   expect(band(second).maskImage).toBe("none");
+});
+
+/** Scrolls the page before the parts after it look at it, as on a page that opens scrolled. */
+function Scrolled({ to }: { to: number }) {
+  // A block body: `scrollTo` returns a promise in this browser, which React would take for a cleanup.
+  useLayoutEffect(() => {
+    void window.scrollTo(0, to);
+  }, [to]);
+  return null;
+}
+
+/** The strip under a heading, over enough text to scroll under it. */
+const barred = (fold: boolean, scrolledTo = 0) => (
+  <Spread fold={fold}>
+    <div className="h-40" />
+    <Scrolled to={scrolledTo} />
+    <SpreadBar fold={fold}>
+      <p className="m-0">Тема</p>
+    </SpreadBar>
+    <p className="m-0">Текст страницы</p>
+    <div className="h-screen" />
+    <div className="h-screen" />
+  </Spread>
+);
+
+const part = (slot: string) => document.querySelector(`[data-slot="${slot}"]`);
+const paperMark = () => part("spread-bar")!.getAttribute("data-paper");
+
+/** How far the strip stands below its place under the top menu, in px. */
+function belowPlace() {
+  const bar = part("spread-bar")!;
+  return bar.getBoundingClientRect().top - parseFloat(getComputedStyle(bar).top);
+}
+
+/** Fails unless the strip draws nothing, so the sheet shows through it. */
+function expectNoPaper() {
+  const bar = part("spread-bar")!;
+  // The text after the strip has no background of its own.
+  const clear = getComputedStyle(bar.nextElementSibling!).backgroundColor;
+  for (const style of [getComputedStyle(bar), getComputedStyle(bar, "::before")]) {
+    expect(style.backgroundColor).toBe(clear);
+    expect(style.backgroundImage).toBe("none");
+  }
+  expect(part("spread-bar-fold")).toBeNull();
+}
+
+/** Fails unless the strip draws the paper of its sheet, from one edge of the sheet to the other. */
+function expectPaper() {
+  const bar = part("spread-bar")!;
+  const sheet = part("spread")!;
+  const drawn = getComputedStyle(bar, "::before");
+  const paper = getComputedStyle(sheet);
+  expect(drawn.backgroundColor).toBe(paper.backgroundColor);
+  expect(drawn.backgroundImage).toBe(paper.backgroundImage);
+  expect(drawn.backgroundSize).toBe(paper.backgroundSize);
+  const { left, width } = sheet.getBoundingClientRect();
+  expect(bar.getBoundingClientRect().left + parseFloat(drawn.left)).toBeCloseTo(left, 0);
+  expect(parseFloat(drawn.width)).toBeCloseTo(width, 0);
+}
+
+it.each([
+  ["a computer", 1280, 2],
+  ["a phone 360 px wide", 360, 0],
+])(
+  "draws the paper on the strip from a square before its place under the top menu, on %s",
+  async (_, width, foldWidth) => {
+    await page.viewport(width, 800);
+    show(barred(true), { seed: () => undefined });
+    expect(paperMark()).toBe("false");
+    expectNoPaper();
+    const way = belowPlace();
+    window.scrollTo(0, way - 32);
+    await frame();
+    await frame();
+    expect(paperMark()).toBe("false");
+    window.scrollTo(0, way - 24);
+    await expect.poll(paperMark).toBe("true");
+
+    window.scrollTo(0, way + 40);
+    await expect.poll(belowPlace).toBeCloseTo(0, 0);
+    const [text] = boxes('[data-slot="spread-bar"] + p');
+    expect(text!.top).toBeLessThan(part("spread-bar")!.getBoundingClientRect().bottom);
+    expectPaper();
+    const [sheetFold] = boxes('[data-slot="spread-fold"]');
+    const [barFold] = boxes('[data-slot="spread-bar-fold"]');
+    expect(barFold!.width).toBe(foldWidth);
+    expect(barFold!.left).toBeCloseTo(sheetFold!.left, 0);
+
+    window.scrollTo(0, 0);
+    await expect.poll(paperMark).toBe("false");
+    expectNoPaper();
+  },
+);
+
+it("has the paper on the strip at once on a page that opens scrolled", () => {
+  show(barred(true, 400), { seed: () => undefined });
+  // No frame has passed, so no scroll event has come yet.
+  expect(paperMark()).toBe("true");
+  expectPaper();
+});
+
+it("draws no fold on the strip of a text with no fold", () => {
+  show(barred(false, 400), { seed: () => undefined });
+  expectPaper();
+  expect(part("spread-bar-fold")).toBeNull();
 });
 
 // The window under the menu is 800 less 64 px of the menu and 24 px under the sheet.
