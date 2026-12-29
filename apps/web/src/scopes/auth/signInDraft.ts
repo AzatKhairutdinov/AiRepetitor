@@ -1,5 +1,6 @@
 /** What the Student typed on the sign-in screen, kept so a hidden or reloaded page gets it back. */
 
+const NAME_KEY = "airepetitor.signIn.name";
 const EMAIL_KEY = "airepetitor.signIn.email";
 const PASSWORD_KEY = "airepetitor.signIn.password";
 
@@ -8,13 +9,14 @@ export const PASSWORD_LIFETIME_MS = 30 * 60 * 1000;
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-/** Where the draft lives: the email survives a closed window, the password only its tab. */
+/** Where the draft lives: the name and the email survive a closed window, the password only its tab. */
 export interface DraftStores {
   email: Store;
   password: Store;
 }
 
 export interface Draft {
+  name: string;
   email: string;
   password: string;
 }
@@ -25,7 +27,7 @@ function browserStores(): Partial<DraftStores> {
   try {
     stores.email = localStorage;
   } catch {
-    // Blocked: the email is not kept.
+    // Blocked: the name and the email are not kept.
   }
   try {
     stores.password = sessionStorage;
@@ -68,18 +70,25 @@ function readPassword(store: Store, now: number): string {
 
 /** The saved draft. A password older than its lifetime is erased and comes back empty. */
 export function loadDraft(stores: Partial<DraftStores> = browserStores(), now = Date.now()): Draft {
+  const kept = (key: string) => (stores.email && attempt(() => stores.email?.getItem(key))) || "";
   return {
-    email: (stores.email && attempt(() => stores.email?.getItem(EMAIL_KEY))) || "",
+    name: kept(NAME_KEY),
+    email: kept(EMAIL_KEY),
     password: stores.password ? readPassword(stores.password, now) : "",
   };
 }
 
-/** Keeps the email. An empty field erases it, so a cleared field does not come back. */
-export function saveEmail(email: string, stores: Partial<DraftStores> = browserStores()) {
-  const store = stores.email;
+/** Keeps a field that survives a closed window. An empty one erases it, so a cleared field does not come back. */
+function keep(key: string, value: string, store: Store | undefined) {
   if (!store) return;
-  attempt(() => (email ? store.setItem(EMAIL_KEY, email) : store.removeItem(EMAIL_KEY)));
+  attempt(() => (value ? store.setItem(key, value) : store.removeItem(key)));
 }
+
+export const saveName = (name: string, stores: Partial<DraftStores> = browserStores()) =>
+  keep(NAME_KEY, name, stores.email);
+
+export const saveEmail = (email: string, stores: Partial<DraftStores> = browserStores()) =>
+  keep(EMAIL_KEY, email, stores.email);
 
 /** Keeps the password with the time of this change. An empty field erases it. */
 export function savePassword(
