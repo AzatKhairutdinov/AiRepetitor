@@ -330,6 +330,13 @@
       "when": 1798537385996,
       "tag": "0046_word_translation",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1798556587748,
+      "tag": "0047_optimal_crusher_hogan",
+      "breakpoints": true
     }
   ]
 }

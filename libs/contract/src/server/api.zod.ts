@@ -280,6 +280,26 @@ export const MaterialsConfirmUploadResponse = zod.object({
 })
 
 
+export const GetOnboardingResponse = zod.object({
+  "step": zod.enum(['lang', 'first', 'wait', 'finished']).describe('The step of the entry a new Learner stands on.'),
+  "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.').optional().describe('The language the Learner chose; absent before the choice.'),
+  "materialId": zod.string().optional().describe('The Material of the first lesson, one of this account; absent with no lesson.')
+}).describe('Where one account stands in the entry.')
+
+
+export const SaveOnboardingBody = zod.object({
+  "step": zod.enum(['lang', 'first', 'wait', 'finished']).describe('The step of the entry a new Learner stands on.'),
+  "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.').optional().describe('The language the Learner chose; absent before the choice.'),
+  "materialId": zod.string().optional().describe('The Material of the first lesson, one of this account; absent with no lesson.')
+}).describe('Where one account stands in the entry.')
+
+export const SaveOnboardingResponse = zod.object({
+  "step": zod.enum(['lang', 'first', 'wait', 'finished']).describe('The step of the entry a new Learner stands on.'),
+  "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.').optional().describe('The language the Learner chose; absent before the choice.'),
+  "materialId": zod.string().optional().describe('The Material of the first lesson, one of this account; absent with no lesson.')
+}).describe('Where one account stands in the entry.')
+
+
 export const ProfilesListProfilesResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string(),
