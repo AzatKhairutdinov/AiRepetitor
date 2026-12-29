@@ -213,6 +213,7 @@ function api({
   voiceEnds = [] as (string | undefined)[],
   homework = HOMEWORK as object,
   checkedHomework = HOMEWORK as object,
+  held = {} as Record<string, Promise<unknown>>,
 } = {}) {
   let heardCount = 0;
   const sent: { call: string; body: Record<string, unknown> }[] = [];
@@ -231,8 +232,9 @@ function api({
           ? JSON.parse(String(init.body))
           : {};
     sent.push({ call, body });
+    // A call in `held` gets its answer only when its promise ends.
     const reply = (status: number, data: object) =>
-      Promise.resolve(new Response(JSON.stringify(data), { status }));
+      Promise.resolve(held[call]).then(() => new Response(JSON.stringify(data), { status }));
     if (failures[call]) {
       failures[call]--;
       return reply(500, {});
@@ -540,12 +542,34 @@ describe("a session with rule tasks", () => {
     expect(sent.filter((s) => s.call === "rules")).toHaveLength(1);
   });
 
+  const grammarWait = () => page.getByText("Готовим задания по грамматике, это займёт до минуты");
+
   it("waits for the preparation when there is no task before it", async () => {
-    const sent = api({ tasks: [undefined as unknown as object, FORM] });
+    let prepare = () => {};
+    const rules = new Promise<void>((resolve) => (prepare = resolve));
+    const sent = api({ tasks: [undefined as unknown as object, FORM], held: { rules } });
     open();
     await start();
+    await expect.element(grammarWait()).toBeVisible();
+    await expect.element(page.getByText("Загрузка…")).not.toBeInTheDocument();
+
+    prepare();
     await expect.element(page.getByText("Впишите форму")).toBeVisible();
+    await expect.element(grammarWait()).not.toBeInTheDocument();
     expect(sent.map((s) => s.call)).toEqual(["workouts", "rules", "next", "next"]);
+  });
+
+  it("shows «Загрузка…» while a session with a ready first task starts", async () => {
+    let answer = () => {};
+    const next = new Promise<void>((resolve) => (answer = resolve));
+    api({ tasks: [FORM], held: { next } });
+    open();
+    await start();
+    await expect.element(page.getByText("Загрузка…")).toBeVisible();
+    await expect.element(grammarWait()).not.toBeInTheDocument();
+
+    answer();
+    await expect.element(page.getByText("Впишите форму")).toBeVisible();
   });
 
   it("shows the reason and «Повторить» when no task can be prepared", async () => {
