@@ -33,6 +33,8 @@ interface Props {
 export function WaitStep({ materialId, returned, onFiles, onLesson }: Props) {
   const query = useMaterialsGetMaterial(materialId, {
     query: {
+      // The files step may have read the lesson a moment ago, and a ready one is not polled.
+      refetchOnMount: "always",
       refetchInterval: ({ state }) =>
         state.data?.status === 404 ||
         (state.data?.status === 200 && FINAL_STATUSES.has(state.data.data.status))
