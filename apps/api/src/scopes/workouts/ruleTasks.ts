@@ -21,7 +21,15 @@ interface Help {
 /** A rule task as `rule_task.body` keeps it. */
 export type RuleTaskBody = Help &
   (
-    | { kind: "form"; cue: string; answers: string[]; phrases: string[]; translation: string }
+    | {
+        kind: "form";
+        cue: string;
+        /** The needed tense or mood in the learned language; empty when the cue needs none. */
+        tense: string;
+        answers: string[];
+        phrases: string[];
+        translation: string;
+      }
     | { kind: "sort"; groups: { name: string; words: string[] }[] }
     | { kind: "error"; wrong: string; right: string; translation: string }
     | { kind: "change"; sentence: string; change: string; answers: string[]; translation: string }
@@ -117,17 +125,26 @@ function equalChoices(
   });
 }
 
+/**
+ * The cue of «Впиши форму» as the Learner and the Methodologist see it. The stored `cue` holds no
+ * tense, so the phrase check does not count its name as a word of the cue (ADR 0073).
+ */
+export const shownCue = ({ cue, tense }: Pick<RuleTaskBody & { kind: "form" }, "cue" | "tense">) =>
+  tense.trim() === "" ? cue : `${cue} · ${tense.trim()}`;
+
 function formPasses(body: RuleTaskBody & { kind: "form" }, language: string): boolean {
   const { cue, answers, hint } = body;
+  const shown = shownCue(body);
   return (
-    fits(cue, TARGET_LENGTH) &&
+    cue.trim() !== "" &&
+    fits(shown, TARGET_LENGTH) &&
     answers.length > 0 &&
     answers.length <= ANSWERS &&
     answers.every(
       (a) =>
         fits(a, TARGET_LENGTH) &&
         plain(a, language) !== "" &&
-        !holds(cue, a, language) &&
+        !holds(shown, a, language) &&
         !holds(hint, a, language),
     )
   );
@@ -273,7 +290,7 @@ export function ruleTaskOf(
     return {
       ...built,
       rule,
-      task: { kind: "form", number, cue: body.cue },
+      task: { kind: "form", number, cue: shownCue(body) },
       shown: [body.answers[0]!],
       right: [body.translation],
       accept: [...body.answers, ...body.phrases],

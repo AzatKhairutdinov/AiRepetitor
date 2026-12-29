@@ -1500,6 +1500,26 @@ describe("«Потренировать правило»", () => {
     expect(judgeCalls()).toEqual([]);
   });
 
+  it.each([
+    ["hemos hablado", true],
+    ["Nosotros hemos hablado.", true],
+    ["hablamos", false],
+  ])("shows the tense of a form and checks %s without it", async (text, correct) => {
+    const tense = "pretérito perfecto";
+    const written = { ...form("hablar · nosotros", "hemos hablado"), tense };
+    models.write = () => ({ form: [{ ...written, phrases: ["nosotros hemos hablado"] }] });
+    const learner = await ruleLearner({ words: false, rules: [RULES[0]!] });
+    const s = await newSession(learner);
+    await s.prepare();
+    const cue = "hablar · nosotros · pretérito perfecto";
+    expect(models.calls[1]!.user).toContain(`Впиши форму: ${cue}\n`);
+    const task = (await s.next(0))!;
+    expect(task).toMatchObject({ kind: "form", cue });
+    const verdict = await s.verdict({ number: task.number, activeSeconds: 10, text });
+    expect(verdict).toMatchObject({ correct });
+    expect(judgeCalls()).toEqual([]);
+  });
+
   it("fills the rule minutes with words when the model gives no task", async () => {
     models.write = () => ({});
     const learner = await ruleLearner();
