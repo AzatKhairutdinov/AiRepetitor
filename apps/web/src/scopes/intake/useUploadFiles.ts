@@ -1,4 +1,5 @@
 import {
+  getMaterialsGetMaterialQueryOptions,
   useMaterialsConfirmUpload,
   useMaterialsDeleteMaterial,
   useMaterialsSignUpload,
@@ -18,6 +19,7 @@ import {
   createUploadSession,
   loadSender,
   mediaDuration,
+  sendingStopped,
 } from "./upload.ts";
 
 /** A file the Learner picked for a lesson. */
@@ -162,10 +164,19 @@ export function useUploadFiles() {
         return taken;
       });
     },
-    /** Deletes the Material an earlier upload left unfinished; false when the server took its files. */
-    async removeUnfinished(profileId: string, materialId: string) {
+    /**
+     * Deletes the Material an earlier upload left unfinished; false when the server took its files,
+     * and then the Material stays. Throws when it could not tell or could not delete.
+     */
+    async removeUnfinished(materialId: string) {
+      // The server also deletes a ready or a failed lesson, so the lesson is read first.
+      const options = getMaterialsGetMaterialQueryOptions(materialId);
+      const read = await queryClient.fetchQuery({ ...options, staleTime: 0 });
+      if (read.status === 404) return true;
+      if (read.status !== 200) throw new Error(read.data.message);
+      if (!sendingStopped(read.data)) return false;
       try {
-        await apiFor(profileId).deleteMaterial(materialId);
+        await apiFor(read.data.profileId).deleteMaterial(materialId);
         return true;
       } catch (e) {
         if (e instanceof AlreadyAccepted) return false;

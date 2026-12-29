@@ -394,12 +394,19 @@ describe("the files step", () => {
     await expect.element(button("Повторить")).toBeVisible();
   });
 
-  it("deletes the unfinished lesson before it sends the files again", async () => {
-    const account = await filesStep({
-      onboarding: { step: "first", language: "es", materialId: MATERIAL.id },
-      profiles: [SPANISH],
-      material: lesson({ status: "uploading" }),
-    });
+  /** An account on the files step, with the lesson of a sending that stopped. */
+  const stoppedSending: Partial<Account> = {
+    onboarding: { step: "first", language: "es", materialId: MATERIAL.id },
+    profiles: [SPANISH],
+    material: lesson({ status: "uploading" }),
+  };
+
+  it.each<Partial<Material>>([
+    { status: "uploading" },
+    { status: "failed", errorReason: UPLOAD_INTERRUPTED },
+  ])("deletes the unfinished lesson ($status) before it sends the files again", async (state) => {
+    const account = await filesStep(stoppedSending);
+    account.material = lesson(state);
     storage("takes");
     await pick(pdf());
     await button("Подготовить урок").click();
@@ -409,6 +416,29 @@ describe("the files step", () => {
     expect(removed).toBeGreaterThan(-1);
     expect(account.calls.indexOf(MAKE_LESSON)).toBeGreaterThan(removed);
   });
+
+  it.each<{ status: Material["status"]; errorReason?: string; shows: string }>([
+    { status: "digestReady", shows: OPENED },
+    {
+      status: "failed",
+      errorReason: "Не удалось прочитать фото: текст не разобрать",
+      shows: "Не удалось прочитать фото: текст не разобрать",
+    },
+  ])(
+    "keeps a lesson the server took ($status) and sends nothing",
+    async ({ status, errorReason, shows }) => {
+      const account = await filesStep(stoppedSending);
+      // The files did arrive, though the page did not learn it.
+      account.material = lesson({ status, errorReason });
+      storage("takes");
+      await pick(pdf());
+      await button("Подготовить урок").click();
+      await expect.element(page.getByText(shows), { timeout: 10_000 }).toBeVisible();
+      expect(account.calls.filter((c) => c.startsWith("DELETE "))).toEqual([]);
+      expect(calls(account, MAKE_LESSON)).toHaveLength(0);
+    },
+    20_000,
+  );
 });
 
 describe("a person who comes back", () => {

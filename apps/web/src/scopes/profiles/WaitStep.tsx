@@ -14,7 +14,7 @@ import { Text } from "@/components/ui/text.tsx";
 import { MATERIAL_STATUS } from "@/shared/labels.ts";
 import { FINAL_STATUSES, POLL_MS } from "@/shared/processing.ts";
 import type { Material } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { LessonStop, UPLOAD_INTERRUPTED, actionFailure } from "../intake/index.ts";
+import { LessonStop, actionFailure, sendingStopped } from "../intake/index.ts";
 
 interface Props {
   materialId: string;
@@ -58,14 +58,12 @@ export function WaitStep({ materialId, returned, onFiles, onLesson }: Props) {
   useEffect(() => {
     if (answer?.status === 404) return onFiles();
     if (answer?.status !== 200) return;
-    const { status, errorReason } = answer.data;
+    const { status } = answer.data;
     const first = firstRead.current;
     firstRead.current = false;
-    const stopped =
-      status === "uploading" || (status === "failed" && errorReason === UPLOAD_INTERRUPTED);
     // A lesson that stopped before this visit opens as a page; one that stops now shows why here.
     const stoppedBefore = first && (status === "failed" || status === "noLanguage");
-    if (stopped) onFiles();
+    if (sendingStopped(answer.data)) onFiles();
     else if (status === "digestReady" || stoppedBefore) onLesson(answer.data);
     else setArriving(false);
     // Only a new answer moves the steps on.
