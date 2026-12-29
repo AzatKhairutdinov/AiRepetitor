@@ -402,6 +402,7 @@ export function addWordStatements(
       knownAt: old?.knownAt ?? null,
       topicBeforeMove: old?.topicBeforeMove ?? null,
       addedByLearner: old?.addedByLearner ?? addedByLearner,
+      originId: old?.originId ?? null,
     };
     known.set(key, row);
     if (sorted)

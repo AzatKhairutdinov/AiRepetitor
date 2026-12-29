@@ -34,7 +34,12 @@ const SPANISH: Profile = {
   createdAt: "2026-03-02T08:00:00Z",
 };
 
-export const PROFILES: ProfileList = { items: [PROFILE, SPANISH] };
+export const PROFILES: ProfileList = {
+  items: [PROFILE, SPANISH],
+  classes: [],
+  tutor: false,
+  removalMessageDue: false,
+};
 
 export const LANGUAGES: LanguageList = {
   items: [

@@ -18,6 +18,6 @@ export const profilesListProfilesHandlers = factory.createHandlers(
   async (c: ProfilesListProfilesContext) => {
     const userId = await currentUserId(c);
     if (!userId) return unauthorized(c);
-    return c.json({ items: await listProfiles(c.env, userId) }, 200);
+    return c.json(await listProfiles(c.env, userId), 200);
   },
 );
