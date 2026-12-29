@@ -1,6 +1,7 @@
 // The pen doodles of the working screens (ADR 0076) and of the entry (ADR 0079): a port of the
-// drawing code of the design. One seed always gives one drawing, so the order of the calls of `random` is part of the drawing. The
-// drawings stand on the squares of the sheet and take the colour of the text round them.
+// drawing code of the design. One seed always gives one drawing, so the order of the calls of
+// `random` is part of the drawing. The drawings stand on the squares of the sheet and take the colour
+// of the text round them.
 
 /** A square of the sheet, in px. */
 export const U = 24;
