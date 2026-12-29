@@ -312,6 +312,7 @@ describe("the files step", () => {
       .toBeVisible();
     await expect.element(button("Убрать a.pdf")).not.toBeInTheDocument();
     await expect.element(button("Назад")).not.toBeInTheDocument();
+    await expect.element(button("Посмотреть пример")).not.toBeInTheDocument();
     // The record names the lesson before its files are all there.
     await expect
       .poll(() => account.onboarding)
@@ -439,6 +440,155 @@ describe("the files step", () => {
     },
     20_000,
   );
+});
+
+const EXAMPLES = [
+  {
+    language: "es",
+    words: ["el café", "el té", "el agua", "la cuenta", "la carta"],
+    heading: "Вежливая просьба",
+    phrase: "Quería un café, por favor.",
+    gap: "____ un té, por favor.",
+    choices: ["Querías", "Quería", "Quieren"],
+    right: "Quería",
+    wrong: "Querías",
+    sentence: "Quería un té, por favor.",
+  },
+  {
+    language: "en",
+    words: ["coffee", "tea", "water", "bill", "menu"],
+    heading: "Вежливая просьба",
+    phrase: "I'd like a coffee, please.",
+    gap: "I'd ____ a tea, please.",
+    choices: ["likes", "liking", "like"],
+    right: "like",
+    wrong: "likes",
+    sentence: "I'd like a tea, please.",
+  },
+  {
+    language: "sr",
+    words: ["kafa", "čaj", "voda", "račun", "jelovnik"],
+    heading: "В просьбе kafa меняется на kafu",
+    phrase: "Jednu kafu, molim vas.",
+    gap: "Jednu ____, molim vas.",
+    choices: ["kafa", "kafu", "kafe"],
+    right: "kafu",
+    wrong: "kafa",
+    sentence: "Jednu kafu, molim vas.",
+  },
+  {
+    language: "fr",
+    words: ["le café", "le thé", "l'eau", "l'addition", "la carte"],
+    heading: "Вежливая просьба",
+    phrase: "Je voudrais un café, s'il vous plaît.",
+    gap: "Je ____ un thé, s'il vous plaît.",
+    choices: ["voudrait", "voudrions", "voudrais"],
+    right: "voudrais",
+    wrong: "voudrait",
+    sentence: "Je voudrais un thé, s'il vous plaît.",
+  },
+  {
+    language: "de",
+    words: ["der Kaffee", "der Tee", "das Wasser", "die Rechnung", "die Speisekarte"],
+    heading: "Вежливая просьба",
+    phrase: "Ich möchte einen Kaffee, bitte.",
+    gap: "Ich ____ einen Tee, bitte.",
+    choices: ["möchtest", "möchte", "möchten"],
+    right: "möchte",
+    wrong: "möchtest",
+    sentence: "Ich möchte einen Tee, bitte.",
+  },
+] as const;
+
+const text = (shown: string) => page.getByText(shown, { exact: true });
+const texts = (selector: string) =>
+  [...document.querySelectorAll(selector)].map((e) => e.textContent);
+const pageWidth = () => document.documentElement.scrollWidth;
+
+describe("the example", () => {
+  it.each(EXAMPLES)(
+    "shows the three pages in $language and fits a phone, with no request",
+    async (example) => {
+      const account = await filesStep({
+        onboarding: { step: "first", language: example.language },
+      });
+      await page.viewport(360, 800);
+      const before = account.calls.length;
+
+      await button("Посмотреть пример").click();
+      await expect.element(heading("Конспект")).toBeVisible();
+      await expect.element(text("Пример")).toBeVisible();
+      await expect.element(text("В кафе")).toBeVisible();
+      expect(texts("dt")).toEqual(example.words);
+      expect(texts("dd")).toEqual(["кофе", "чай", "вода", "счёт", "меню"]);
+      expect(pageWidth()).toBeLessThanOrEqual(360);
+
+      await button("Дальше").click();
+      await expect.element(heading("Учебник")).toBeVisible();
+      await expect.element(text("Пример")).toBeVisible();
+      await expect.element(heading(example.heading)).toBeVisible();
+      await expect.element(text(example.phrase)).toBeVisible();
+      expect(texts("li")).toHaveLength(1);
+      expect(pageWidth()).toBeLessThanOrEqual(360);
+
+      await button("Дальше").click();
+      await expect.element(heading("Тренажёр")).toBeVisible();
+      await expect.element(text("Пример")).toBeVisible();
+      await expect.element(text(example.gap)).toBeVisible();
+      const choices = page.getByRole("group", { name: "Варианты" }).getByRole("button");
+      expect(choices.elements().map((e) => e.textContent)).toEqual(example.choices);
+
+      await button(example.wrong).click();
+      await expect.element(text("Попробуйте ещё раз.")).toBeVisible();
+      await expect.element(text("Верно!")).not.toBeInTheDocument();
+
+      await button(example.right).click();
+      await expect.element(text("Верно!")).toBeVisible();
+      await expect.element(text(example.sentence)).toBeVisible();
+      await expect.element(text("Попробуйте ещё раз.")).not.toBeInTheDocument();
+      expect(pageWidth()).toBeLessThanOrEqual(360);
+
+      expect(account.calls.slice(before)).toEqual([]);
+    },
+  );
+
+  it.each([
+    { way: "«Закрыть» on the first page", turns: 0, leave: "Закрыть" },
+    { way: "«Закрыть» on the second page", turns: 1, leave: "Закрыть" },
+    { way: "«Закрыть» on the last page", turns: 2, leave: "Закрыть" },
+    { way: "«Загрузить свой урок»", turns: 2, leave: "Загрузить свой урок" },
+  ])("returns to the files step, with the files kept, by $way", async ({ turns, leave }) => {
+    const account = await filesStep();
+    await pick(pdf());
+    await expect.element(button("Убрать a.pdf")).toBeVisible();
+    const before = account.calls.length;
+
+    await button("Посмотреть пример").click();
+    for (let i = 0; i < turns; i++) await button("Дальше").click();
+    await button(leave).click();
+
+    await expect.element(heading(FILES_STEP)).toBeVisible();
+    await expect.element(button("Убрать a.pdf")).toBeVisible();
+    expect(account.calls.slice(before)).toEqual([]);
+  });
+
+  it("draws the three pages", async () => {
+    await filesStep();
+    const draw = async (name: string) => {
+      await matchScreen(name);
+      await matchScreen(`${name}-phone`, page.getByTestId("screen"), 360);
+    };
+    await button("Посмотреть пример").click();
+    await draw("entry-example-words");
+    await button("Дальше").click();
+    await draw("entry-example-rule");
+    await button("Дальше").click();
+    // The marks of both answers: the wrong one, then the right one.
+    await button("Querías").click();
+    await draw("entry-example-wrong");
+    await button("Quería").click();
+    await draw("entry-example-right");
+  }, 20_000);
 });
 
 describe("a person who comes back", () => {
