@@ -4069,6 +4069,11 @@ export type trainerOpenHomeworkResponse401 = {
   status: 401
 }
 
+export type trainerOpenHomeworkResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type trainerOpenHomeworkResponse404 = {
   data: NotFoundError
   status: 404
@@ -4077,7 +4082,7 @@ export type trainerOpenHomeworkResponse404 = {
 export type trainerOpenHomeworkResponseSuccess = (trainerOpenHomeworkResponse200) & {
   headers: Headers;
 };
-export type trainerOpenHomeworkResponseError = (trainerOpenHomeworkResponse401 | trainerOpenHomeworkResponse404) & {
+export type trainerOpenHomeworkResponseError = (trainerOpenHomeworkResponse401 | trainerOpenHomeworkResponse403 | trainerOpenHomeworkResponse404) & {
   headers: Headers;
 };
 
@@ -4122,7 +4127,7 @@ export const trainerOpenHomework = async (profileId: string,
 
 export const getTrainerOpenHomeworkMutationKey = () => ['trainerOpenHomework'] as const;
 
-export const getTrainerOpenHomeworkMutationOptions = <TError = UnauthorizedError | NotFoundError,
+export const getTrainerOpenHomeworkMutationOptions = <TError = UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerOpenHomework>>, TError,TrainerOpenHomeworkMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof trainerOpenHomework>>, TError,TrainerOpenHomeworkMutationVariables, TContext> => {
 
@@ -4151,14 +4156,14 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type TrainerOpenHomeworkMutationResult = NonNullable<Awaited<ReturnType<typeof trainerOpenHomework>>>
     export type TrainerOpenHomeworkMutationBody = OpenHomeworkRequest
-    export type TrainerOpenHomeworkMutationError = UnauthorizedError | NotFoundError
+    export type TrainerOpenHomeworkMutationError = UnauthorizedError | ForbiddenError | NotFoundError
     export type TrainerOpenHomeworkMutationVariables = {profileId: string;materialId: string;data: OpenHomeworkRequest}
 
     /**
  * Opens the homework of a lesson. The first call makes it with the model and keeps it. A later
  * call gives the kept one, or "making" while another call makes it.
  */
-export const useTrainerOpenHomework = <TError = UnauthorizedError | NotFoundError,
+export const useTrainerOpenHomework = <TError = UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerOpenHomework>>, TError,TrainerOpenHomeworkMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof trainerOpenHomework>>,
@@ -4179,6 +4184,11 @@ export type trainerSaveHomeworkAnswersResponse401 = {
   status: 401
 }
 
+export type trainerSaveHomeworkAnswersResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type trainerSaveHomeworkAnswersResponse404 = {
   data: NotFoundError
   status: 404
@@ -4192,7 +4202,7 @@ export type trainerSaveHomeworkAnswersResponse409 = {
 export type trainerSaveHomeworkAnswersResponseSuccess = (trainerSaveHomeworkAnswersResponse200) & {
   headers: Headers;
 };
-export type trainerSaveHomeworkAnswersResponseError = (trainerSaveHomeworkAnswersResponse401 | trainerSaveHomeworkAnswersResponse404 | trainerSaveHomeworkAnswersResponse409) & {
+export type trainerSaveHomeworkAnswersResponseError = (trainerSaveHomeworkAnswersResponse401 | trainerSaveHomeworkAnswersResponse403 | trainerSaveHomeworkAnswersResponse404 | trainerSaveHomeworkAnswersResponse409) & {
   headers: Headers;
 };
 
@@ -4236,7 +4246,7 @@ export const trainerSaveHomeworkAnswers = async (profileId: string,
 
 export const getTrainerSaveHomeworkAnswersMutationKey = () => ['trainerSaveHomeworkAnswers'] as const;
 
-export const getTrainerSaveHomeworkAnswersMutationOptions = <TError = UnauthorizedError | NotFoundError | ConflictError,
+export const getTrainerSaveHomeworkAnswersMutationOptions = <TError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerSaveHomeworkAnswers>>, TError,TrainerSaveHomeworkAnswersMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof trainerSaveHomeworkAnswers>>, TError,TrainerSaveHomeworkAnswersMutationVariables, TContext> => {
 
@@ -4265,11 +4275,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type TrainerSaveHomeworkAnswersMutationResult = NonNullable<Awaited<ReturnType<typeof trainerSaveHomeworkAnswers>>>
     export type TrainerSaveHomeworkAnswersMutationBody = HomeworkAnswers
-    export type TrainerSaveHomeworkAnswersMutationError = UnauthorizedError | NotFoundError | ConflictError
+    export type TrainerSaveHomeworkAnswersMutationError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError
     export type TrainerSaveHomeworkAnswersMutationVariables = {profileId: string;materialId: string;data: HomeworkAnswers}
 
     /** Keeps what the Learner has written, so that it is there on another device. */
-export const useTrainerSaveHomeworkAnswers = <TError = UnauthorizedError | NotFoundError | ConflictError,
+export const useTrainerSaveHomeworkAnswers = <TError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerSaveHomeworkAnswers>>, TError,TrainerSaveHomeworkAnswersMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof trainerSaveHomeworkAnswers>>,
@@ -4290,6 +4300,11 @@ export type trainerCheckHomeworkPartResponse401 = {
   status: 401
 }
 
+export type trainerCheckHomeworkPartResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type trainerCheckHomeworkPartResponse404 = {
   data: NotFoundError
   status: 404
@@ -4303,7 +4318,7 @@ export type trainerCheckHomeworkPartResponse409 = {
 export type trainerCheckHomeworkPartResponseSuccess = (trainerCheckHomeworkPartResponse200) & {
   headers: Headers;
 };
-export type trainerCheckHomeworkPartResponseError = (trainerCheckHomeworkPartResponse401 | trainerCheckHomeworkPartResponse404 | trainerCheckHomeworkPartResponse409) & {
+export type trainerCheckHomeworkPartResponseError = (trainerCheckHomeworkPartResponse401 | trainerCheckHomeworkPartResponse403 | trainerCheckHomeworkPartResponse404 | trainerCheckHomeworkPartResponse409) & {
   headers: Headers;
 };
 
@@ -4347,7 +4362,7 @@ export const trainerCheckHomeworkPart = async (profileId: string,
 
 export const getTrainerCheckHomeworkPartMutationKey = () => ['trainerCheckHomeworkPart'] as const;
 
-export const getTrainerCheckHomeworkPartMutationOptions = <TError = UnauthorizedError | NotFoundError | ConflictError,
+export const getTrainerCheckHomeworkPartMutationOptions = <TError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerCheckHomeworkPart>>, TError,TrainerCheckHomeworkPartMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof trainerCheckHomeworkPart>>, TError,TrainerCheckHomeworkPartMutationVariables, TContext> => {
 
@@ -4376,11 +4391,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type TrainerCheckHomeworkPartMutationResult = NonNullable<Awaited<ReturnType<typeof trainerCheckHomeworkPart>>>
     export type TrainerCheckHomeworkPartMutationBody = CheckHomeworkRequest
-    export type TrainerCheckHomeworkPartMutationError = UnauthorizedError | NotFoundError | ConflictError
+    export type TrainerCheckHomeworkPartMutationError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError
     export type TrainerCheckHomeworkPartMutationVariables = {profileId: string;materialId: string;data: CheckHomeworkRequest}
 
     /** «Проверить»: checks one part with the saved answers. */
-export const useTrainerCheckHomeworkPart = <TError = UnauthorizedError | NotFoundError | ConflictError,
+export const useTrainerCheckHomeworkPart = <TError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerCheckHomeworkPart>>, TError,TrainerCheckHomeworkPartMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof trainerCheckHomeworkPart>>,

@@ -47,7 +47,7 @@ import {
   type StoredView,
 } from "../digest/index.ts";
 import type { Env } from "../../shared/env.ts";
-import { classLessonsClosed } from "./closedLessons.ts";
+import { allClosed, classLessonsClosed, closedLessonIds } from "./closedLessons.ts";
 import {
   type ForgetHelp,
   type Violation,
@@ -208,24 +208,30 @@ export interface TextbookRule {
   exceptions?: string[];
 }
 
-/** The rules of the Textbook of a Profile, in Textbook order. */
+/**
+ * The rules of the Textbook of a Profile that «Тренажёр» and «Домашка» ask about, in Textbook order:
+ * all but those that only closed lessons give (closedLessons.ts).
+ */
 export async function textbookRules(
   d: DrizzleD1Database,
   profileId: string,
 ): Promise<TextbookRule[]> {
   const view = await loadView(d, profileId);
+  const closed = await closedLessonIds(d, profileId);
   return view.topics.flatMap((topic) =>
-    topic.entries.map(({ id, topicId, title, rule, view, table, examples, exceptions }) => ({
-      id,
-      topicId,
-      topic: topic.title,
-      title,
-      rule,
-      ...(view && { view }),
-      ...(table && { table }),
-      examples,
-      ...(exceptions && { exceptions }),
-    })),
+    topic.entries
+      .filter((e) => !allClosed(closed, [...e.sources, ...e.angles.map((a) => a.materialId)]))
+      .map(({ id, topicId, title, rule, view, table, examples, exceptions }) => ({
+        id,
+        topicId,
+        topic: topic.title,
+        title,
+        rule,
+        ...(view && { view }),
+        ...(table && { table }),
+        examples,
+        ...(exceptions && { exceptions }),
+      })),
   );
 }
 

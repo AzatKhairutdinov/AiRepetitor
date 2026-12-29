@@ -13,7 +13,7 @@ import {
   TrainerSaveHomeworkAnswersResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { HOMEWORK_PART_CHECKED } from "../shared/reasons.ts";
+import { HOMEWORK_CLOSED, HOMEWORK_PART_CHECKED } from "../shared/reasons.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 import { saveHomeworkAnswers } from "../scopes/workouts/index.ts";
 
@@ -29,6 +29,7 @@ export const trainerSaveHomeworkAnswersHandlers = factory.createHandlers(
     const answers = c.req.valid("json");
     const saved = await saveHomeworkAnswers(c.env, userId, profileId, materialId, answers);
     if (saved === "notFound") return c.json({ message: "Домашка не найдена" }, 404);
+    if (saved === "closed") return c.json({ message: HOMEWORK_CLOSED }, 403);
     if (saved === "checked") return c.json({ message: HOMEWORK_PART_CHECKED }, 409);
     return c.json(saved, 200);
   },

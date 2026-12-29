@@ -143,6 +143,18 @@ export const HOMEWORK_TOO_LONG = "Текст очень длинный, поэт
 /** A part that has its result takes no new answers and no new check. */
 export const HOMEWORK_PART_CHECKED = "Эта часть уже проверена.";
 
+/** «Домашка» of a closed class lesson. */
+export const HOMEWORK_CLOSED =
+  "Домашка по урокам класса закрыта. Загрузите свой урок, и здесь появятся задания.";
+
+/** «Тренажёр» of a notebook where only closed class lessons could give a task. */
+export const TRAINER_CLOSED =
+  "Тренировки по урокам класса закрыты. Загрузите свой урок, и здесь появятся задания.";
+
+/** «Тренажёр» of a read-only notebook beside an own one of its language that has a lesson. */
+export const TRAINER_READ_ONLY =
+  "Здесь тренировки выключены. Занимайтесь в своей тетради этого языка.";
+
 /** Why the window «Спряжение» does not open: no such verb of the Learner with a ready table. */
 export const VERB_FORMS_NOT_FOUND = "Формы этого слова не найдены";
 

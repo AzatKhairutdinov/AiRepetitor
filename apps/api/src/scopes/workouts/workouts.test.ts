@@ -28,11 +28,14 @@ import type {
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { cheapPasswordHash } from "../../auth.testing.ts";
 import {
+  classMember,
+  classroom,
   dictionaryTopic,
   dictionaryWord,
   dictionaryWordSource,
   homework,
   material,
+  mistake,
   picture,
   profile,
   ruleProgress,
@@ -51,25 +54,36 @@ import type { Env } from "../../shared/env.ts";
 import {
   HOMEWORK_BROKEN,
   HOMEWORK_CHECKS_SPENT,
+  HOMEWORK_CLOSED,
   HOMEWORK_NOT_CHECKED,
   HOMEWORK_NO_ANSWER,
   HOMEWORK_NO_MORE_TRIES,
   HOMEWORK_OTHER_LANGUAGE,
   HOMEWORK_PART_CHECKED,
   HOMEWORK_STALLED,
+  TRAINER_CLOSED,
   TRAINER_LONG_RECORDING,
   TRAINER_NO_JUDGEMENT,
   TRAINER_NO_RULE_TASKS,
   TRAINER_NOT_HEARD,
   TRAINER_NOT_HEARD_AGAIN,
   TRAINER_NO_60_MINUTES,
+  TRAINER_READ_ONLY,
   TRAINER_VOICE_FAILED,
   TRAINER_VOICE_SPENT,
   TRAINER_WRONG_MEANING,
 } from "../../shared/reasons.ts";
 import { sessionMoneyLeft } from "../economy/index.ts";
-import { UNSORTED_TOPIC } from "../textbook/index.ts";
+import { openClassProfile, releaseClassProfile } from "../profiles/index.ts";
+import { UNSORTED_TOPIC, copyLessonContent } from "../textbook/index.ts";
 import { sameGapAnswer } from "./homeworkCheck.ts";
+import {
+  classMistakes,
+  classPractice,
+  deleteOldMistakes,
+  forgetMemberMistakes,
+  remakeClassHomework,
+} from "./index.ts";
 import { sha256Hex, sourceHash } from "./rules.ts";
 
 const ORIGIN = "http://localhost";
@@ -3866,5 +3880,330 @@ describe("«Домашка»", () => {
     const base = `/profiles/${profileId}/trainer`;
     expect(await (await call(`${base}/homework`)).json()).toEqual({ items: [] });
     expect((await call(`${base}/homework/${materialId}`, { retry: false })).status).toBe(404);
+  });
+});
+
+// --- The practice of a class ----------------------------------------------------------------------
+
+/** A signed-in person with the id of their account. */
+async function person() {
+  const call = await signUp();
+  const session = await (await call("/api/auth/get-session")).json<{ user: { id: string } }>();
+  return { call, userId: session.user.id };
+}
+
+/** A class of Spanish with one lesson of these words and one rule in the notebook of its Tutor. */
+async function spanishClass(words = ["manta"]) {
+  const tutor = await person();
+  const classroomId = crypto.randomUUID();
+  await db()
+    .insert(classroom)
+    .values({ id: classroomId, tutorId: tutor.userId, name: "Вторник", language: "es" });
+  const source = (await openClassProfile(env, tutor.userId, classroomId))!.id;
+  await addWords(source, SPANISH);
+  const { ids } = await addRules(source, [RULES[0]!]);
+  const lesson = await addLesson(source, -1, { words, rules: ids });
+  return { classroomId, source, lesson, ruleId: ids[0]!, wordIds: await idsOf(source) };
+}
+
+/** A member of the class with a copy of its lesson. `own`: they had an own notebook before. */
+async function member(
+  { classroomId, lesson }: { classroomId: string; lesson: string },
+  { own = false } = {},
+) {
+  const { call, userId } = await person();
+  const ownId = own ? await addProfile(call, "es") : undefined;
+  const memberId = crypto.randomUUID();
+  await db().insert(classMember).values({ id: memberId, classroomId, userId, name: "Марта" });
+  const profileId = (await openClassProfile(env, userId, classroomId))!.id;
+  const copy = await addLesson(profileId, -1, {});
+  await db().update(material).set({ originId: lesson }).where(eq(material.id, copy));
+  await copyLessonContent(env, copy, () => []);
+
+  const base = `/profiles/${profileId}/trainer`;
+  const at = `${base}/homework/${copy}`;
+  const open = async () => (await call(at, { retry: false })).json<Homework>();
+  const save = (answers: HomeworkAnswers) => call(`${at}/answers`, answers, "PUT");
+  const check = async (part: HomeworkPartName) =>
+    (await call(`${at}/check`, { part })).json<Homework>();
+  const start = async () => (await call(base)).json<TrainerStart>();
+  const row = async () =>
+    (await db().select().from(homework).where(eq(homework.materialId, copy)))[0]!;
+  /** What the Tutor does at a removal. */
+  const remove = async () => {
+    await db()
+      .update(classMember)
+      .set({ removedAt: new Date() })
+      .where(eq(classMember.id, memberId));
+    await releaseClassProfile(env, userId, classroomId);
+    await forgetMemberMistakes(env, memberId, profileId);
+  };
+  return {
+    call,
+    memberId,
+    profileId,
+    ownId,
+    copy,
+    base,
+    at,
+    open,
+    save,
+    check,
+    start,
+    row,
+    remove,
+  };
+}
+
+const mistakesOf = (memberId: string) =>
+  db().select().from(mistake).where(eq(mistake.memberId, memberId));
+
+/** A letter with one mistake, and its check. */
+const LETTER = "Hola. Yo tener una manta muy suave y la quiero mucho.";
+const checkedLetter = () => ({
+  otherLanguage: false,
+  corrected: LETTER.replace("tener", "tengo"),
+  fixes: [
+    { was: "tener", now: "tengo", reason: "Вы говорите о себе.", meaning: null, rule: 1 },
+    // A quote of the whole letter is never kept.
+    { was: LETTER, now: LETTER, reason: "Всё письмо.", meaning: null, rule: null },
+  ],
+});
+
+describe("the practice of a class", () => {
+  beforeEach(resetModels);
+
+  it("makes one homework for the class, with separate answers", async () => {
+    const room = await spanishClass();
+    const first = await member(room);
+    const second = await member(room);
+
+    const opened = await first.open();
+    expect(opened).toMatchObject({ status: "ready" });
+    await first.save({ questions: ["Hay luz", ""] });
+    const other = await second.open();
+    expect(models.calls.map((c) => c.role)).toEqual(["writer"]);
+    expect(other.read!.text).toBe(opened.read!.text);
+    expect(other.gaps!.pieces).toEqual(opened.gaps!.pieces);
+    expect(other.read!.questions[0]).not.toHaveProperty("text");
+    expect((await first.open()).read!.questions[0]!.text).toBe("Hay luz");
+  });
+
+  it("makes a homework again one time, for those who have not started it", async () => {
+    const room = await spanishClass();
+    const started = await member(room);
+    const waiting = await member(room);
+    await started.open();
+    await waiting.open();
+    await started.save({ questions: ["Hay luz", ""] });
+    models.homework = () => ({
+      ...HOMEWORK,
+      writing: { ...HOMEWORK.writing, topic: "Ваша кухня" },
+    });
+    models.calls = [];
+
+    expect(await remakeClassHomework(env, room.lesson)).toBeUndefined();
+    expect((await started.open()).write!.topic).toBe("Ваша комната");
+    expect((await waiting.open()).write!.topic).toBe("Ваша кухня");
+    expect(models.calls.map((c) => c.role)).toEqual(["writer"]);
+  });
+
+  it("keeps the mistakes of the gaps and of the letter, and never the letter", async () => {
+    const room = await spanishClass();
+    const learner = await member(room);
+    await learner.open();
+    await learner.save({ gaps: ["estas", "ano"] });
+    models.checked = () => ({
+      gaps: [
+        { fits: false, form: null },
+        { fits: false, form: null },
+      ],
+    });
+    await learner.check("gaps");
+    await learner.save({ text: LETTER });
+    models.checked = checkedLetter;
+    await learner.check("write");
+    expect(models.calls.at(-1)!.user).toContain("Правила урока:\n1. Глагол tener");
+
+    const word = { id: room.wordIds.get("manta"), text: "la manta" };
+    const rule = { id: room.ruleId, name: "Глагол tener" };
+    const kept = await classMistakes(env, room.classroomId);
+    expect(kept).toHaveLength(3);
+    expect(kept).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ word, wrong: "estas", right: "está" }),
+        expect.objectContaining({ rule, wrong: "ano", right: "año" }),
+        expect.objectContaining({ rule, wrong: "tener", right: "tengo" }),
+      ]),
+    );
+    expect(JSON.stringify(await mistakesOf(learner.memberId))).not.toContain("suave");
+
+    // A new check of a changed text does not keep the same fix again.
+    await learner.save({ text: LETTER });
+    await learner.check("write");
+    expect(await mistakesOf(learner.memberId)).toHaveLength(3);
+  });
+
+  it("keeps a wrong answer of «Тренажёр» and counts the day and the homework", async () => {
+    const room = await spanishClass(SPANISH.map((w) => w.word));
+    const learner = await member(room);
+    const idle = await member(room);
+    const trainer = await newSession(learner);
+    const task = (await trainer.next(0))!;
+    expect((await trainer.verdict(answerTo(task, 0, false))).correct).toBe(false);
+
+    const kept = await mistakesOf(learner.memberId);
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.every((m) => m.wordId && m.wrong && m.right)).toBe(true);
+    expect(await classPractice(env, room.classroomId, [room.lesson])).toEqual(
+      expect.arrayContaining([
+        { memberId: learner.memberId, homework: [false], days: 1 },
+        { memberId: idle.memberId, homework: [false], days: 0 },
+      ]),
+    );
+
+    // A check of «Домашка» is practice too, with no session.
+    await idle.open();
+    for (const part of ["read", "gaps", "write"] as const) await idle.check(part);
+    expect(await classPractice(env, room.classroomId, [room.lesson])).toContainEqual({
+      memberId: idle.memberId,
+      homework: [true],
+      days: 1,
+    });
+  });
+
+  it("keeps no mistake of a person without a Tutor", async () => {
+    const before = (await db().select().from(mistake)).length;
+    const { call, base, profileId, ids } = await ruleLearner({ rules: [RULES[0]!] });
+    const materialId = await addLesson(profileId, -1, { words: ["manta"], rules: ids });
+    const at = `${base}/homework/${materialId}`;
+    await call(at, { retry: false });
+    await call(`${at}/answers`, { gaps: ["estas", "ano"], text: LETTER }, "PUT");
+    models.checked = () => ({
+      gaps: [
+        { fits: false, form: null },
+        { fits: false, form: null },
+      ],
+    });
+    await call(`${at}/check`, { part: "gaps" });
+    models.checked = checkedLetter;
+    await call(`${at}/check`, { part: "write" });
+    expect(models.calls.at(-1)!.user).not.toContain("Правила урока");
+    const trainer = await newSession({ call, base });
+    await trainer.verdict(answerTo((await trainer.next(0))!, 0, false));
+    expect(await db().select().from(mistake)).toHaveLength(before);
+  });
+
+  it("deletes the mistakes and the wrong forms after 60 days", async () => {
+    const room = await spanishClass();
+    const learner = await member(room);
+    await learner.open();
+    const old = Date.now() - 61 * DAY;
+    const gaps = [{ right: false, form: "está", wrong: "estas" }];
+    const parts = [{ text: "tengo", changed: true, number: 1, was: "tener", now: "tengo" }];
+    await db()
+      .update(homework)
+      .set({
+        results: JSON.stringify({
+          gaps: { gaps, returns: [], at: old },
+          write: { parts, at: Date.now() },
+        }),
+      })
+      .where(eq(homework.materialId, learner.copy));
+    const row = (days: number) => ({
+      id: crypto.randomUUID(),
+      memberId: learner.memberId,
+      wrong: `${days}`,
+      right: "está",
+      createdAt: new Date(Date.now() - days * DAY),
+    });
+    await db()
+      .insert(mistake)
+      .values([row(61), row(59)]);
+
+    await deleteOldMistakes(env);
+    expect((await mistakesOf(learner.memberId)).map((m) => m.wrong)).toEqual(["59"]);
+    const { results } = await learner.row();
+    expect(results).not.toContain("estas");
+    expect(results).toContain('"was":"tener"');
+    expect(results).toContain('"form":"está"');
+  });
+
+  it("closes «Тренажёр» and «Домашка» on class lessons after removal, with no model", async () => {
+    const room = await spanishClass(SPANISH.map((w) => w.word));
+    const learner = await member(room);
+    await learner.open();
+    await learner.save({ gaps: ["estas"] });
+    models.checked = () => ({ gaps: [{ fits: false, form: null }] });
+    await learner.check("gaps");
+    const trainer = await newSession(learner);
+    const task = (await trainer.next(0))!;
+    models.calls = [];
+
+    await learner.remove();
+
+    expect(await mistakesOf(learner.memberId)).toEqual([]);
+    expect((await learner.row()).results).not.toContain("estas");
+    expect((await learner.row()).results).toContain('"form":"está"');
+    expect(await trainer.next(1)).toBeUndefined();
+    const late = await learner.call(`${trainer.at}/answer`, answerTo(task, 1));
+    expect(late.status).toBe(409);
+
+    expect(await learner.start()).toMatchObject({ ready: false, closed: true });
+    const refused = await learner.call(`${learner.base}/workouts`, { minutes: 10 });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ message: TRAINER_CLOSED });
+    expect(await (await learner.call(`${learner.base}/homework`)).json()).toEqual({ items: [] });
+    for (const res of [
+      await learner.call(learner.at, { retry: false }),
+      await learner.save({ text: LETTER }),
+      await learner.call(`${learner.at}/check`, { part: "write" }),
+    ]) {
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ message: HOMEWORK_CLOSED });
+    }
+    expect(models.calls).toEqual([]);
+  });
+
+  it("practises the own lessons only of a removed person", async () => {
+    const room = await spanishClass(SPANISH.map((w) => w.word));
+    const learner = await member(room);
+    await learner.remove();
+    const own = [
+      { word: "mesa", article: "la", translation: "стол" },
+      { word: "silla", article: "la", translation: "стул" },
+      { word: "cama", article: "la", translation: "кровать" },
+      { word: "puerta", article: "la", translation: "дверь" },
+    ];
+    await addWords(learner.profileId, own);
+    const lesson = await addLesson(learner.profileId, 0, { words: own.map((w) => w.word) });
+
+    expect(await learner.start()).toMatchObject({ ready: true });
+    const trainer = await newSession(learner);
+    const task = JSON.stringify(await trainer.next(0));
+    expect(task).not.toMatch(/manta|sábana|edredón|almohada|одеяло|простыня|подушка/);
+    const at = `${learner.base}/homework`;
+    expect((await (await learner.call(at)).json<HomeworkList>()).items).toMatchObject([
+      { materialId: lesson },
+    ]);
+    models.calls = [];
+    await learner.call(`${at}/${lesson}`, { retry: false });
+    expect(models.calls[0]!.user).toContain("la mesa");
+    expect(models.calls[0]!.user).not.toContain("la manta");
+  });
+
+  it("turns «Тренажёр» off in a read-only notebook while the own one has a lesson", async () => {
+    const room = await spanishClass();
+    const learner = await member(room, { own: true });
+    await learner.remove();
+    const start = async () => learner.call(`${learner.base}/workouts`, { minutes: 10 });
+    expect(await (await start()).json()).toEqual({ message: TRAINER_CLOSED });
+
+    await addWords(learner.ownId!, SPANISH);
+    await addLesson(learner.ownId!, 0, { words: ["manta"] });
+    const refused = await start();
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ message: TRAINER_READ_ONLY });
+    expect(await learner.start()).toMatchObject({ ready: false, closed: true });
   });
 });

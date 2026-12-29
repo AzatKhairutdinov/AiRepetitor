@@ -10,6 +10,7 @@ On a closed lesson, the app calls no model:
 
 - A tapped word gets the stored translation, else the one of «Слова» or «Словарь», else «Обычное значение». Else the server answers «Новые переводы в уроках класса закрыты.»
 - «Здесь ошибка» is refused.
+- «Тренажёр» and «Домашка» are refused ([0075](0075-class-practice-follows-the-class-and-keeps-its-mistakes.md)).
 - The one-time jobs over all notebooks (`orchestration/workflow.ts`) ask only about what an open lesson gives (`openLessonIds`).
 
 **Read-only notebooks.** Each operation that changes a notebook refuses a read-only one itself.
@@ -23,4 +24,4 @@ On a closed lesson, the app calls no model:
 
 - A copy of a word matches a stored word of the notebook by spelling first, then by `originId`, since a notebook holds a word one time.
 - A correction overwrites the fields of a copy. It keeps «Знаю» and a move to another Topic.
-- The check of «Написать» names the rule of a mistake in its instructions. The code that passes it the rules of the lesson and keeps the answer is not built yet.
+- The check of «Написать» names the rule of a mistake in its instructions. It gets the rules of the lesson for a class learner only, to keep the mistake ([0075](0075-class-practice-follows-the-class-and-keeps-its-mistakes.md)).

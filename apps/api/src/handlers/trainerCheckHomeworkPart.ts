@@ -13,7 +13,7 @@ import {
   TrainerCheckHomeworkPartResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { HOMEWORK_NOT_CHECKED, HOMEWORK_PART_CHECKED } from "../shared/reasons.ts";
+import { HOMEWORK_CLOSED, HOMEWORK_NOT_CHECKED, HOMEWORK_PART_CHECKED } from "../shared/reasons.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 import { checkHomeworkPart } from "../scopes/workouts/index.ts";
 
@@ -29,6 +29,7 @@ export const trainerCheckHomeworkPartHandlers = factory.createHandlers(
     const { part } = c.req.valid("json");
     const checked = await checkHomeworkPart(c.env, userId, profileId, materialId, part);
     if (checked === "notFound") return c.json({ message: "Домашка не найдена" }, 404);
+    if (checked === "closed") return c.json({ message: HOMEWORK_CLOSED }, 403);
     if (checked === "checked") return c.json({ message: HOMEWORK_PART_CHECKED }, 409);
     if (checked === "failed") return c.json({ message: HOMEWORK_NOT_CHECKED }, 409);
     return c.json(checked, 200);

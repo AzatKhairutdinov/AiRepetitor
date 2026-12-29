@@ -1,7 +1,9 @@
 // «Домашка» of one lesson (ADR 0061). The app makes it when the Learner opens it for the first time,
 // and keeps it with its answers on one row. The screen gets no right answer before the check of its
 // part. A failed gap brings its word or rule back in «Тренажёр», as a wrong answer in a session does.
-import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+// A class lesson has one homework for the class (ADR 0075): the notebook of the Tutor makes it, and
+// each learner gets a copy with separate answers. A closed lesson has none (ADR 0074).
+import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {
   Homework,
@@ -15,15 +17,23 @@ import {
   dictionaryWordSource,
   homework,
   material,
+  profile,
   ruleProgress,
+  textbookEntry,
   textbookEntrySource,
+  textbookTopic,
   wordProgress,
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { HOMEWORK_NO_MORE_TRIES, HOMEWORK_STALLED } from "../../shared/reasons.ts";
 import { homeworkCheckMoneyLeft } from "../economy/index.ts";
 import { findProfile } from "../profiles/index.ts";
-import { textbookRules } from "../textbook/index.ts";
+import {
+  type TextbookRule,
+  classLessonsClosed,
+  openLessonIds,
+  textbookRules,
+} from "../textbook/index.ts";
 import {
   type GapResult,
   type QuestionResult,
@@ -40,6 +50,7 @@ import {
   type LessonInput,
   writeHomework,
 } from "./homeworkWrite.ts";
+import { memberOf, mistakeStatements, writtenMistakes } from "./mistakes.ts";
 import { NEW_WORD, afterAnswer, startOfDay } from "./progress.ts";
 import { headword } from "./tasks.ts";
 import { TRAINER_LANGUAGES } from "./wordHelp.ts";
@@ -58,11 +69,14 @@ interface Answers {
   write?: string;
 }
 
-/** `homework.results`: the checked parts. */
-interface Results {
+/** `homework.results`: the checked parts and the times of the checks. */
+export interface Results {
   read?: QuestionResult[];
-  gaps?: { gaps: GapResult[]; returns: string[] };
-  write?: TextResult;
+  /** `at`: when the part was checked, so that its wrong forms go after 60 days. */
+  gaps?: { gaps: GapResult[]; returns: string[]; at?: number };
+  write?: TextResult & { at?: number };
+  /** The journal of the class counts these days. */
+  days?: number[];
 }
 
 interface Lesson {
@@ -71,33 +85,66 @@ interface Lesson {
   language: LanguageCode;
   title: string | null;
   createdAt: Date;
+  /** The class lesson that this one is a copy of. */
+  originId: string | null;
+  /** The lesson of the class itself: its homework is for the whole class. */
+  shared: boolean;
 }
 
 type Row = typeof homework.$inferSelect;
 
 /** A lesson with words or rules, or with a homework that was made from them before. */
-const taught = sql`(exists (select 1 from ${dictionaryWordSource}
+export const taught = sql`(exists (select 1 from ${dictionaryWordSource}
     where ${dictionaryWordSource.materialId} = ${material.id})
   or exists (select 1 from ${textbookEntrySource}
     where ${textbookEntrySource.materialId} = ${material.id})
   or exists (select 1 from ${homework}
     where ${homework.materialId} = ${material.id} and ${homework.content} is not null))`;
 
-/** A lesson of this Profile of this Learner that can have a homework, or null. */
+/**
+ * A lesson of this Profile of this Learner that can have a homework, or null. "closed" for a class
+ * lesson of a person who is no longer in the class.
+ */
 async function ownLesson(
   env: Env,
   userId: string,
   profileId: string,
   materialId: string,
-): Promise<Lesson | null> {
+): Promise<Lesson | "closed" | null> {
   const profile = await findProfile(env, userId, profileId);
   // «Домашка» is where the sessions are.
   if (!profile || !TRAINER_LANGUAGES.includes(profile.language)) return null;
   const [row] = await drizzle(env.DB)
-    .select({ title: material.title, createdAt: material.createdAt })
+    .select({ title: material.title, createdAt: material.createdAt, originId: material.originId })
     .from(material)
     .where(and(eq(material.id, materialId), eq(material.profileId, profileId), taught));
-  return row ? { materialId, profileId, language: profile.language, ...row } : null;
+  if (!row) return null;
+  if ((await classLessonsClosed(env, profileId))([materialId])) return "closed";
+  const shared = Boolean(profile.classroomId) && !row.originId;
+  return { materialId, profileId, language: profile.language, shared, ...row };
+}
+
+/** A lesson as the homework of the class is made from it, whoever its notebook belongs to. */
+async function classLesson(d: DrizzleD1Database, materialId: string): Promise<Lesson | undefined> {
+  const [row] = await d
+    .select({
+      profileId: material.profileId,
+      language: profile.language,
+      title: material.title,
+      createdAt: material.createdAt,
+    })
+    .from(material)
+    .innerJoin(profile, eq(profile.id, material.profileId))
+    .where(eq(material.id, materialId));
+  return (
+    row && {
+      ...row,
+      materialId,
+      language: row.language as LanguageCode,
+      originId: null,
+      shared: true,
+    }
+  );
 }
 
 const readRow = async (d: DrizzleD1Database, materialId: string): Promise<Row | undefined> =>
@@ -106,6 +153,7 @@ const readRow = async (d: DrizzleD1Database, materialId: string): Promise<Row | 
 /** The homework of a lesson that was made, with the parsed columns. */
 async function madeHomework(env: Env, userId: string, profileId: string, materialId: string) {
   const lesson = await ownLesson(env, userId, profileId, materialId);
+  if (lesson === "closed") return "closed";
   if (!lesson) return null;
   const d = drizzle(env.DB);
   const row = await readRow(d, materialId);
@@ -200,6 +248,7 @@ export async function listHomework(
   const profile = await findProfile(env, userId, profileId);
   if (!profile) return null;
   if (!TRAINER_LANGUAGES.includes(profile.language)) return { items: [] };
+  const closed = await classLessonsClosed(env, profileId);
   const rows = await drizzle(env.DB)
     .select({
       materialId: material.id,
@@ -213,19 +262,31 @@ export async function listHomework(
     .where(and(eq(material.profileId, profileId), taught))
     .orderBy(desc(material.createdAt));
   return {
-    items: rows.map(({ materialId, title, createdAt, made, doneAt }) => ({
-      materialId,
-      ...(title && { title }),
-      createdAt: createdAt.toISOString(),
-      state: doneAt ? "done" : made ? "started" : "new",
-      ...(doneAt && { doneAt: doneAt.toISOString() }),
-    })),
+    items: rows
+      .filter(({ materialId }) => !closed([materialId]))
+      .map(({ materialId, title, createdAt, made, doneAt }) => ({
+        materialId,
+        ...(title && { title }),
+        createdAt: createdAt.toISOString(),
+        state: doneAt ? "done" : made ? "started" : "new",
+        ...(doneAt && { doneAt: doneAt.toISOString() }),
+      })),
   };
+}
+
+/** The rules that a lesson teaches. */
+async function lessonRules(d: DrizzleD1Database, lesson: Lesson): Promise<TextbookRule[]> {
+  const sources = await d
+    .select({ id: textbookEntrySource.entryId })
+    .from(textbookEntrySource)
+    .where(eq(textbookEntrySource.materialId, lesson.materialId));
+  const ids = new Set(sources.map((s) => s.id));
+  return (await textbookRules(d, lesson.profileId)).filter((r) => ids.has(r.id));
 }
 
 /** What the homework of a lesson is made from: its rules, its words and the words before it. */
 async function lessonInput(d: DrizzleD1Database, lesson: Lesson): Promise<LessonInput> {
-  const [words, sources, before] = await d.batch([
+  const [words, before] = await d.batch([
     d
       .select({
         id: dictionaryWord.id,
@@ -238,29 +299,30 @@ async function lessonInput(d: DrizzleD1Database, lesson: Lesson): Promise<Lesson
       .innerJoin(dictionaryWord, eq(dictionaryWord.id, dictionaryWordSource.wordId))
       .where(eq(dictionaryWordSource.materialId, lesson.materialId)),
     d
-      .select({ id: textbookEntrySource.entryId })
-      .from(textbookEntrySource)
-      .where(eq(textbookEntrySource.materialId, lesson.materialId)),
-    d
       .select({ id: dictionaryWord.id, word: dictionaryWord.word, article: dictionaryWord.article })
       .from(dictionaryWord)
       .innerJoin(dictionaryWordSource, eq(dictionaryWordSource.wordId, dictionaryWord.id))
       .innerJoin(material, eq(material.id, dictionaryWordSource.materialId))
       .where(
-        and(eq(material.profileId, lesson.profileId), lt(material.createdAt, lesson.createdAt)),
+        and(
+          eq(material.profileId, lesson.profileId),
+          lt(material.createdAt, lesson.createdAt),
+          // No word that only a closed lesson gives.
+          inArray(material.id, openLessonIds(d)),
+        ),
       )
       .groupBy(dictionaryWord.id)
       .orderBy(desc(sql`max(${material.createdAt})`))
       .limit(EARLIER_WORDS + LESSON_WORDS),
   ]);
-  // A gap on a word marked «Знаю» would bring nothing back.
-  const unknown = words.filter((w) => !w.knownAt);
+  // A gap on a word marked «Знаю» would bring nothing back. The homework of a class asks all words,
+  // whatever one person knows.
+  const unknown = lesson.shared ? words : words.filter((w) => !w.knownAt);
   const targets = (unknown.length > 0 ? unknown : words).slice(0, LESSON_WORDS);
   const taken = new Set(targets.map((w) => w.id));
-  const ids = new Set(sources.map((s) => s.id));
   return {
     language: lesson.language,
-    rules: (await textbookRules(d, lesson.profileId)).filter((r) => ids.has(r.id)),
+    rules: await lessonRules(d, lesson),
     words: targets.map(({ id, word, article, translation }) => ({
       id,
       text: headword(word, article),
@@ -303,6 +365,99 @@ async function make(env: Env, d: DrizzleD1Database, lesson: Lesson) {
 }
 
 /**
+ * Gives a copy of a class lesson the homework of that lesson, with the words and rules of its own
+ * notebook. A gap whose word or rule the notebook has not names none.
+ */
+async function copyHomework(d: DrizzleD1Database, lesson: Lesson, content: HomeworkContent) {
+  const { gaps } = content.gaps;
+  const [words, rules] = await d.batch([
+    d
+      .select({ id: dictionaryWord.id, originId: dictionaryWord.originId })
+      .from(dictionaryWord)
+      .where(
+        and(
+          eq(dictionaryWord.profileId, lesson.profileId),
+          inArray(
+            dictionaryWord.originId,
+            gaps.flatMap((g) => g.wordId ?? []),
+          ),
+        ),
+      ),
+    d
+      .select({ id: textbookEntry.id, originId: textbookEntry.originId })
+      .from(textbookEntry)
+      .innerJoin(textbookTopic, eq(textbookTopic.id, textbookEntry.topicId))
+      .where(
+        and(
+          eq(textbookTopic.profileId, lesson.profileId),
+          inArray(
+            textbookEntry.originId,
+            gaps.flatMap((g) => g.ruleId ?? []),
+          ),
+        ),
+      ),
+  ]);
+  const own = new Map([...words, ...rules].map((r) => [r.originId, r.id]));
+  const copy: HomeworkContent = {
+    ...content,
+    gaps: {
+      ...content.gaps,
+      gaps: gaps.map(({ wordId, ruleId, ...gap }) => ({
+        ...gap,
+        ...(own.has(wordId!) && { wordId: own.get(wordId!)! }),
+        ...(own.has(ruleId!) && { ruleId: own.get(ruleId!)! }),
+      })),
+    },
+  };
+  const set = { content: JSON.stringify(copy), makingSince: null, makeError: null };
+  await d
+    .insert(homework)
+    .values({ materialId: lesson.materialId, ...set })
+    .onConflictDoUpdate({ target: homework.materialId, set, setWhere: isNull(homework.content) });
+}
+
+/**
+ * Makes the homework of a class lesson again after a correction of it, one time for the class: the
+ * copies that no person has started take the new one when they are opened. Gives the reason when the
+ * model wrote none, and the old one then stays. The copies of the lesson are corrected before.
+ */
+export async function remakeClassHomework(
+  env: Env,
+  originId: string,
+): Promise<{ reason: string } | undefined> {
+  const d = drizzle(env.DB);
+  const lesson = await classLesson(d, originId);
+  if (!lesson) return;
+  const row = await readRow(d, originId);
+  const own = eq(homework.materialId, originId);
+  if (row?.content) {
+    const written = await writeHomework(env, originId, await lessonInput(d, lesson));
+    if (!("content" in written)) return { reason: written.reason };
+    await d
+      .update(homework)
+      .set({ content: JSON.stringify(written.content), answers: "{}", results: "{}", doneAt: null })
+      .where(own);
+  } else if (row) {
+    // The corrected lesson gets new tries.
+    await d.update(homework).set({ makeTries: 0 }).where(own);
+  }
+  const copies = d
+    .select({ id: material.id })
+    .from(material)
+    .innerJoin(profile, eq(profile.id, material.profileId))
+    .where(and(eq(material.originId, originId), isNotNull(profile.classroomId)));
+  await d
+    .delete(homework)
+    .where(
+      and(
+        inArray(homework.materialId, copies),
+        eq(homework.answers, "{}"),
+        eq(homework.results, "{}"),
+      ),
+    );
+}
+
+/**
  * The homework of a lesson; the first opening makes it, and after a failed try only «Повторить»
  * does. Null when the lesson is not found.
  */
@@ -312,14 +467,24 @@ export async function openHomework(
   profileId: string,
   materialId: string,
   retry: boolean,
-): Promise<Homework | null> {
+): Promise<Homework | "closed" | null> {
   const lesson = await ownLesson(env, userId, profileId, materialId);
+  if (lesson === "closed") return "closed";
   if (!lesson) return null;
   const d = drizzle(env.DB);
   let row = await readRow(d, materialId);
-  if (!row || (retry && !row.content)) {
-    await make(env, d, lesson);
-    row = await readRow(d, materialId);
+  if (!row?.content) {
+    // A copy takes the homework of its class lesson. Until that one is made, its state shows.
+    const source = (lesson.originId && (await classLesson(d, lesson.originId))) || lesson;
+    row = await readRow(d, source.materialId);
+    if (!row || (retry && !row.content)) {
+      await make(env, d, source);
+      row = await readRow(d, source.materialId);
+    }
+    if (source !== lesson && row?.content) {
+      await copyHomework(d, lesson, JSON.parse(row.content) as HomeworkContent);
+      row = await readRow(d, materialId);
+    }
   }
   return view(env, lesson, row);
 }
@@ -327,6 +492,10 @@ export async function openHomework(
 /** `column` with the JSON of `value` at `path`. */
 const withJson = (column: unknown, path: string, value: unknown) =>
   sql`json_set(${column}, ${path}, json(${JSON.stringify(value)}))`;
+
+/** The results with the checked part and the time of its check. */
+const withResult = (part: HomeworkPartName, value: unknown, at: number) =>
+  sql`json_insert(${withJson(homework.results, `$.${part}`, value)}, '$.days[#]', ${at})`;
 
 /** The part has no result yet. */
 const unchecked = (part: HomeworkPartName) =>
@@ -339,8 +508,9 @@ export async function saveHomeworkAnswers(
   profileId: string,
   materialId: string,
   { choices, questions, gaps, text }: HomeworkAnswers,
-): Promise<Homework | "notFound" | "checked"> {
+): Promise<Homework | "notFound" | "checked" | "closed"> {
   const made = await madeHomework(env, userId, profileId, materialId);
+  if (made === "closed") return "closed";
   if (!made) return "notFound";
   const { d, lesson, content, answers, results } = made;
   const reads = choices !== undefined || questions !== undefined;
@@ -438,13 +608,15 @@ export async function checkHomeworkPart(
   profileId: string,
   materialId: string,
   part: HomeworkPartName,
-): Promise<Homework | "notFound" | "checked" | "failed"> {
+): Promise<Homework | "notFound" | "checked" | "failed" | "closed"> {
   const made = await madeHomework(env, userId, profileId, materialId);
+  if (made === "closed") return "closed";
   if (!made) return "notFound";
   const { d, lesson, content, answers, results } = made;
   if (results[part] && (part !== "write" || answers.write === undefined)) return "checked";
   const path = `$.${part}`;
   const own = eq(homework.materialId, materialId);
+  const at = Date.now();
   if (part === "read") {
     const written = answers.read?.questions ?? [];
     const questions = await checkQuestions(env, materialId, lesson.language, content.read, written);
@@ -453,7 +625,7 @@ export async function checkHomeworkPart(
     await d
       .update(homework)
       .set({
-        results: withJson(homework.results, path, questions),
+        results: withResult(part, questions, at),
         answers: withJson(homework.answers, path, chosen),
       })
       .where(and(own, unchecked(part)));
@@ -468,33 +640,48 @@ export async function checkHomeworkPart(
     if (gaps === "failed") return "failed";
     const failed = content.gaps.gaps.filter((_, i) => !gaps[i]!.right);
     const back = await comingBack(d, lesson.profileId, failed);
+    const mistakes = await mistakeStatements(
+      d,
+      lesson.profileId,
+      content.gaps.gaps.flatMap(({ wordId, ruleId }, i) => {
+        const { wrong, form } = gaps[i]!;
+        return wrong ? [{ wordId, ruleId, wrong, right: form }] : [];
+      }),
+    );
     const taken = await d
       .update(homework)
       .set({
-        results: withJson(homework.results, path, { gaps, returns: back.labels }),
+        results: withResult(part, { gaps, returns: back.labels, at }, at),
         answers: sql`json_remove(${homework.answers}, ${path})`,
       })
       .where(and(own, unchecked(part)))
       .run();
     // Two requests at once must not count the same mistake twice.
-    const [first, ...rest] = back.statements;
+    const [first, ...rest] = [...back.statements, ...mistakes];
     if (taken.meta.changes && first) await d.batch([first, ...rest]);
   } else {
-    const text = await checkText(
-      env,
-      materialId,
-      lesson.language,
-      content.write,
-      answers.write ?? "",
+    const letter = answers.write ?? "";
+    const rules = (await memberOf(d, lesson.profileId)) ? await lessonRules(d, lesson) : [];
+    const check = await checkText(env, materialId, lesson.language, content.write, letter, rules);
+    if (check === "failed") return "failed";
+    // One batch, so that of two requests at once only the first one finds no check before it.
+    const [[before]] = await d.batch([
+      d.select({ results: homework.results }).from(homework).where(own),
+      d
+        .update(homework)
+        .set({
+          results: withResult(part, { ...check.result, at }, at),
+          answers: sql`json_remove(${homework.answers}, ${path})`,
+        })
+        .where(own),
+    ]);
+    const kept = (JSON.parse(before!.results) as Results).write?.parts;
+    const [first, ...rest] = await mistakeStatements(
+      d,
+      lesson.profileId,
+      writtenMistakes(letter, check.fixes, rules, kept),
     );
-    if (text === "failed") return "failed";
-    await d
-      .update(homework)
-      .set({
-        results: withJson(homework.results, path, text),
-        answers: sql`json_remove(${homework.answers}, ${path})`,
-      })
-      .where(own);
+    if (first) await d.batch([first, ...rest]);
   }
   await d
     .update(homework)
