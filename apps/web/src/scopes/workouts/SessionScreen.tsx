@@ -11,6 +11,7 @@ import {
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
+import { Doodles } from "@/components/kit/doodles.tsx";
 import { Spread, SpreadRow } from "@/components/kit/spread.tsx";
 import { Toast } from "@/components/kit/toast.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
@@ -79,9 +80,6 @@ export function SessionScreen({
   // Set when the server has to learn it with the next task, in the same tap too.
   const noVoice = useRef(false);
   const [problem, setProblem] = useState<Problem>();
-  // Set once a picture did not load: the session then asks for no more picture tasks. `skipped` says
-  // that the task of that picture had no answer, so it went and counts for nothing.
-  const broken = useRef<{ skipped: boolean }>(undefined);
   // The number of the task on the screen while it has no answer.
   const unanswered = useRef<number | undefined>(first.number);
   const answered = useRef(false);
@@ -124,7 +122,6 @@ export function SessionScreen({
         ...ids,
         data: {
           activeSeconds: clock.read(),
-          ...(broken.current && { skipPictures: true }),
           ...(noVoice.current && { noVoice: true }),
         },
       });
@@ -152,16 +149,9 @@ export function SessionScreen({
     void next();
   };
 
-  const onBroken = () => {
-    if (broken.current) return;
-    // A picture of an answered task changes nothing on the screen.
-    broken.current = { skipped: !sent };
-    if (!sent) void next();
-  };
-
   const answer = async (given: Answer) => {
     // Its task goes, so it takes no answer while the next one is on its way.
-    if (going || (broken.current?.skipped && task.kind === "picture")) return;
+    if (going) return;
     unanswered.current = undefined;
     setSent(given);
     setProblem(undefined);
@@ -370,7 +360,6 @@ export function SessionScreen({
               verdict={verdict}
               script={script}
               onAnswer={(given) => void answer(given)}
-              onBroken={onBroken}
               speaking={speaking}
               mark={
                 wordId &&
@@ -422,6 +411,8 @@ export function SessionScreen({
               }
             />
           )}
+          {/* A break has room for a drawing; a task has none. */}
+          {rest === "open" && !problem && <Doodles screen="break" place="corner" />}
         </Spread>
       )}
       {/* Also over the result, so the last mark can be taken back. */}

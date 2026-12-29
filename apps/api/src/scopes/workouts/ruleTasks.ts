@@ -127,7 +127,7 @@ function equalChoices(
 
 /**
  * The cue of «Впиши форму» as the Learner and the Methodologist see it. The stored `cue` holds no
- * tense, so the phrase check does not count its name as a word of the cue (ADR 0073).
+ * tense, so the phrase check does not count its name as a word of the cue (ADR 0075).
  */
 export const shownCue = ({ cue, tense }: Pick<RuleTaskBody & { kind: "form" }, "cue" | "tense">) =>
   tense.trim() === "" ? cue : `${cue} · ${tense.trim()}`;

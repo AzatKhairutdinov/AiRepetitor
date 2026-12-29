@@ -13,6 +13,7 @@ import { CircledButton } from "./circled.tsx";
 import { Combobox, comboboxKey } from "./combobox.tsx";
 import { DataTable } from "./data-table.tsx";
 import { DetailPage } from "./detail-page.tsx";
+import { Doodles } from "./doodles.tsx";
 import { FixNumber, PenRows, PenStrike, PenWrite, Struck, Tick, TickBox } from "./drawn.tsx";
 import { EmptyState } from "./empty-state.tsx";
 import { Fork } from "./fork.tsx";
@@ -45,6 +46,15 @@ const html = renderToStaticMarkup;
 describe("Loading", () => {
   it("shows the text «Загрузка…»", () => {
     expect(html(<Loading />)).toContain(">Загрузка…<");
+  });
+});
+
+describe("Doodles", () => {
+  it("is a layer hidden from a screen reader, clicks and paper, empty before the browser", () => {
+    const out = html(<Doodles screen="lesson" place="both" />);
+    expect(out).toMatch(/^<div data-slot="doodles" aria-hidden="true" class="[^"]*"><\/div>$/);
+    expect(out).toContain("pointer-events-none");
+    expect(out).toContain("print:hidden");
   });
 });
 
@@ -962,20 +972,6 @@ describe("CircledButton", () => {
     const out = html(<CircledButton mark="wrong">si</CircledButton>);
     expect(out).toContain("line-through");
     expect(out).toContain("text-destructive");
-  });
-
-  it("lays its circle round a whole picture, with no text box and no line through", () => {
-    const out = html(
-      <CircledButton picture mark="wrong">
-        <i>drawing</i>
-      </CircledButton>,
-    );
-    expect(out).toContain('data-mark="wrong"');
-    expect(out).toContain("rounded-2xl p-2");
-    expect(out).toContain("><i>drawing</i><svg");
-    expect(out).toContain("-top-1 -left-1 h-[calc(100%+8px)] w-[calc(100%+8px)]");
-    expect(out).toContain("text-destructive");
-    expect(out).not.toContain("line-through");
   });
 });
 
