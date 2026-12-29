@@ -87,8 +87,7 @@ export function FilesStep({ upload, language, materialId, onBack, onMaterial, on
       const profile = await profileOf();
       if (profile.id === undefined) return fail(profile.reason);
       // The lesson of a sending that stopped goes first. One the server took stays: it is sent.
-      if (materialId && !(await upload.removeUnfinished(materialId)))
-        return onSent(materialId);
+      if (materialId && !(await upload.removeUnfinished(materialId))) return onSent(materialId);
       const { files, skipped } = upload.batch();
       session.current = upload.session(profile.id, onMaterial);
       outcome = await session.current.start(files, undefined, skipped);
