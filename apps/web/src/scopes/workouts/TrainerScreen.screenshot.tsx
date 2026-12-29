@@ -822,7 +822,10 @@ describe("«Соберите слово из букв» in one row", () => {
     phoneFits();
     lettersInCells();
     const written = document.querySelector('[data-slot="pen-write"]')!;
-    for (const part of written.querySelectorAll("span")) {
+    const parts = [...written.querySelectorAll("span")];
+    // Every word has its own part, which keeps it on one line.
+    expect(parts.map((part) => part.textContent)).toEqual(["die", word]);
+    for (const part of parts) {
       // A range has one box for each line of its text.
       const lines = document.createRange();
       lines.selectNodeContents(part);
