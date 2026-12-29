@@ -277,8 +277,10 @@ function belowPlace() {
 /** Fails unless the strip draws nothing, so the sheet shows through it. */
 function expectNoPaper() {
   const bar = part("spread-bar")!;
+  // The text after the strip has no background of its own.
+  const clear = getComputedStyle(bar.nextElementSibling!).backgroundColor;
   for (const style of [getComputedStyle(bar), getComputedStyle(bar, "::before")]) {
-    expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    expect(style.backgroundColor).toBe(clear);
     expect(style.backgroundImage).toBe("none");
   }
   expect(part("spread-bar-fold")).toBeNull();
