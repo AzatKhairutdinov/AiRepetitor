@@ -710,6 +710,41 @@ describe("a phone 360 px wide, with long words to build and write", () => {
     await block("f").click();
     phoneFits();
   });
+
+  it("has no sideways scroll when the red pen corrects long wrong answers", async () => {
+    await page.viewport(360, 800);
+    const word = "Aufenthaltsgenehmigungsbehörde";
+    const wrong = (right: string) => ({
+      ...WRONG,
+      rightAnswers: [{ word: right, translation: "учреждение" }],
+    });
+    api({
+      tasks: [
+        { ...GAP, before: "Die ", options: [word, "Stadt"] },
+        { ...SENTENCE, blocks: [word, "die"] },
+        WRITE,
+      ],
+      verdicts: [wrong(word), wrong(`die ${word}`), wrong(`die ${word}`)],
+    });
+    open();
+    await start();
+    await block(word).click();
+    await expect.element(button("Дальше")).toBeVisible();
+    phoneFits();
+
+    await button("Дальше").click();
+    await block(word).click();
+    await block("die").click();
+    await button("Проверить").click();
+    await expect.element(button("Дальше")).toBeVisible();
+    phoneFits();
+
+    await button("Дальше").click();
+    await field().fill(`${word} ${word}`);
+    await button("Проверить").click();
+    await expect.element(button("Дальше")).toBeVisible();
+    phoneFits();
+  });
 });
 
 /**

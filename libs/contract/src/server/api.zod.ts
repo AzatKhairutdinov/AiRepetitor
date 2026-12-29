@@ -961,6 +961,7 @@ export const TrainerAnswerTaskResponse = zod.object({
   "target": zod.string().optional().describe('TargetText: text in the target language'),
   "translation": zod.string().optional().describe('The Russian of `target`. The screen keeps it closed until the Learner asks for it.')
 }).describe('One line of a hint or of an explanation.')).optional().describe('Why the answer is wrong.'),
+  "wrongWords": zod.string().optional().describe('«Напишите слово», the word is right and its article is wrong: the article as the Learner typed\nit. Absent when anything else is wrong, and then the whole typed answer is.'),
   "again": zod.boolean().optional().describe('The words or the rule with a mistake come back at the end of the session.'),
   "days": zod.int().optional().describe('In how many days the words or the rule of the task come back, when it is one day for all.')
 })

@@ -68,6 +68,7 @@ function Choice({ task, sent, verdict, script, onAnswer, sheets }: KindProps<Cho
           right={option === right}
           locked={sent !== undefined}
           verdict={verdict}
+          rewrite={right}
           onPick={() => onAnswer({ choice: option })}
         />
       ))}

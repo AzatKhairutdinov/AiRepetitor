@@ -15,7 +15,7 @@ import { judged, type KindProps, Marked, noticeClass, Question } from "./task.ts
 
 export function Form({ task, script, ...props }: KindProps<FormTask>) {
   return (
-    <Typed {...props}>
+    <Typed {...props} penScript={script}>
       <Question>{script(task.cue)}</Question>
     </Typed>
   );
@@ -24,7 +24,7 @@ export function Form({ task, script, ...props }: KindProps<FormTask>) {
 /** The sentence, what to change in it, and a field for the new sentence. */
 export function Change({ task, script, ...props }: KindProps<ChangeTask>) {
   return (
-    <Typed {...props} note="Всё предложение или только изменённое">
+    <Typed {...props} penScript={script} note="Всё предложение или только изменённое">
       <div className="flex flex-col gap-2">
         <Question>{script(task.sentence)}</Question>
         <Badge variant="marker" className="self-start">

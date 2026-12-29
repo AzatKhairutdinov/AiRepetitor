@@ -121,6 +121,11 @@ export interface AnswerVerdict {
   rule?: TaskRule;
   /** Why the answer is wrong. */
   explanation?: Note[];
+  /**
+     * «Напишите слово», the word is right and its article is wrong: the article as the Learner typed
+     * it. Absent when anything else is wrong, and then the whole typed answer is.
+     */
+  wrongWords?: string;
   /** The words or the rule with a mistake come back at the end of the session. */
   again?: boolean;
   /** In how many days the words or the rule of the task come back, when it is one day for all. */
