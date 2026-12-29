@@ -3736,18 +3736,24 @@ describe("«Домашка»", () => {
     ).toMatchObject([{ intervalStep: 0, dueAt: inDays(1) }]);
 
     await made.save({ text: "Yo tener una manta." });
+    const self = "Tengo значит «у меня есть». Вы говорите о себе.";
     models.checked = () => ({
       otherLanguage: false,
       corrected: "Yo tengo una manta.",
-      fixes: [{ was: "tener", now: "tengo", reason: "Вы говорите о себе." }],
+      fixes: [{ was: "tener", now: "tengo", reason: self, meaning: "у меня есть" }],
     });
+    const timeout = vi.spyOn(AbortSignal, "timeout");
     const third = await made.checked("write");
+    // The letter comes back with an explanation of each fix, so its check gets more room and time.
+    expect(models.calls.at(-1)!.maxTokens).toBe(6000);
+    expect(timeout).toHaveBeenCalledWith(60_000);
+    timeout.mockRestore();
     expect(third.done).toBe(true);
     expect(third.write).toMatchObject({ checked: true, editable: true });
     expect(third.write).not.toHaveProperty("tips");
     expect(third.write!.result).toEqual([
       { text: "Yo ", changed: false },
-      { text: "tengo", changed: true, number: 1, was: "tener", reason: "Вы говорите о себе." },
+      { text: "tengo", changed: true, number: 1, was: "tener", now: "tengo", reason: self },
       { text: " una manta.", changed: false },
     ]);
     const stored = (await made.row())!;

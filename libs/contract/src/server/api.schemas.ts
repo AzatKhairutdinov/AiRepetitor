@@ -1113,7 +1113,13 @@ export interface LetterPart {
   /** The number of the fix, from 1, as «Что исправлено» lists it. */
   number?: number;
   was?: TargetText;
-  /** Why, as one short sentence in Russian; absent when there is no usable one. */
+  now?: TargetText;
+  /** The number of the first place with the same mistake; this place then has no line of its own. */
+  sameAs?: number;
+  /**
+     * Why, in short sentences in Russian, else the meaning of the right words; absent when there is no
+     * usable one. A text checked earlier has one sentence.
+     */
   reason?: string;
 }
 

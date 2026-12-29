@@ -2,20 +2,24 @@
 // (judge.ts); code checks it and marks the words that it changed. A form that differs from the
 // answer only in what is no slip is none, and neither is one that rewrites the answer. The own text
 // of «Домашка» is compared in the same way, but whatever changed in it, capitals and punctuation
-// too: each changed place has a number, what the Learner wrote and why. No database and no model
-// here.
+// too: each changed place has a number, what the Learner wrote and why. A mistake that was made
+// again is explained once. No database and no model here.
 import { cyrillicToLatin, latinToCyrillic } from "@airepetitor/formats/serbian";
 import type {
   AnswerVerdict,
   CodeChecks,
   LetterPart,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { plainRussianViolations } from "../../shared/structured.ts";
+import { plainRussianViolations, sentences } from "../../shared/structured.ts";
 import { saysPhrase } from "./spoken.ts";
 import { plain } from "./tasks.ts";
 
 /** A longer reason is not a short one. */
 const REASON_LENGTH = 120;
+/** A longer explanation of a fix of a letter is not a short one. */
+const LETTER_REASON_LENGTH = 400;
+/** A longer meaning of a right word is not a short one. */
+const MEANING_LENGTH = 100;
 
 /** A word, without the punctuation around it. An elided word, as «l’», is a word of its own. */
 const WORD =
@@ -144,6 +148,7 @@ function writtenOf(text: string, words: Words) {
       from,
       to,
       form: oneForm(text.slice(from, to)),
+      word: oneForm(text.slice(word.start, word.end)),
       lead: oneForm(text.slice(from, word.start)),
       trail: oneForm(text.slice(word.end, to)),
     };
@@ -225,14 +230,44 @@ function plainReason(reason: string, checks: CodeChecks): string | undefined {
     : undefined;
 }
 
+/**
+ * The explanation of a fix of a letter when it is two or more short sentences of plain Russian. A
+ * word of the glossary, as «урок», does not make a true explanation wrong: only stop words count.
+ */
+function letterReason(reason: string, checks: CodeChecks): string | undefined {
+  const text = reason.replace(/\s+/g, " ").trim();
+  return text.length <= LETTER_REASON_LENGTH &&
+    sentences(text).length >= 2 &&
+    /\p{Script=Cyrillic}/u.test(text) &&
+    plainRussianViolations([{ text, target: false }], { ...checks, forbiddenWords: [] }).length ===
+      0
+    ? text
+    : undefined;
+}
+
+/** The meaning of a right word in quotation marks, when it is a short text in Russian. */
+function quotedMeaning(meaning = ""): string | undefined {
+  const text = meaning
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^«([^«»]*)»$/, "$1");
+  return text.length <= MEANING_LENGTH && /\p{Script=Cyrillic}/u.test(text)
+    ? `«${text}»`
+    : undefined;
+}
+
 /** More pairs of words than this take too long to compare in a request. */
 const MOST_PAIRS = 90_000;
 
-/** A fix of an own text as the Tutor wrote it: the words of the Learner, the right ones and why. */
+/**
+ * A fix of an own text as the Tutor wrote it: the words of the Learner, the right ones, why and what
+ * the right ones mean.
+ */
 export interface SaidFix {
   was: string;
   now: string;
   reason: string;
+  meaning?: string;
 }
 
 /** Words of one text, from the place `from` up to `to`. */
@@ -330,11 +365,33 @@ const over = (first: Range, second: Range): Range => {
   return second[0] === second[1] ? first : [first[0], second[1]];
 };
 
-/** A fix with its words as they are compared. */
+/** A fix with its words as they are compared, and what of its texts is usable. */
 interface Quote {
   was: string[];
   now: string[];
-  reason: string;
+  reason?: string | undefined;
+  meaning?: string | undefined;
+}
+
+/**
+ * The fixes by the words that they quote. Fixes that quote the same words are one, with the first
+ * usable explanation and meaning among them.
+ */
+function quotes(
+  fixes: readonly SaidFix[],
+  keys: (text: string) => string[],
+  checks: CodeChecks | undefined,
+): Quote[] {
+  const found = new Map<string, Quote>();
+  for (const fix of fixes) {
+    const [was, now] = [keys(fix.was), keys(fix.now)];
+    const key = JSON.stringify([was, now]);
+    const quote: Quote = found.get(key) ?? { was, now };
+    quote.reason ??= checks && letterReason(fix.reason, checks);
+    quote.meaning ??= quotedMeaning(fix.meaning);
+    found.set(key, quote);
+  }
+  return [...found.values()];
 }
 
 /**
@@ -389,8 +446,20 @@ function withFixes(
 }
 
 /**
+ * What makes two places one mistake: the same words before and after, and the same quote of the
+ * Tutor. Letter case does not count, except where it is all that changed: a missing capital is not
+ * an extra one.
+ */
+function mistake(was: string, now: string, quote: Quote): string {
+  const lower = [was.toLowerCase(), now.toLowerCase()];
+  return JSON.stringify([lower[0] === lower[1] ? [was, now] : lower, quote.was, quote.now]);
+}
+
+/**
  * The right form of a text of the Learner's own, with its lines, in parts. Each changed place is one
- * part with its number, the words of the Learner there and the reason of the fix that quotes them.
+ * part with its number, the words of the Learner there and the explanation of the fix that quotes
+ * them, else the meaning of the right words. A later place of the same mistake names the first one
+ * in `sameAs` and has no explanation of its own.
  * No change is lost: the places come from the two texts, not from `fixes`. A far longer text than
  * «Домашка» asks for takes no marks, and `unmarked` says so.
  */
@@ -407,42 +476,67 @@ export function markedText(
   // Both texts in one script, so a Serbian text in Cyrillic has its own changes only.
   const written = { text: inLatin(text, language), spoken: false };
   const keysOf = (words: Words) => words.map((w) => w.key);
-  const quote = (of: string) => keysOf(wordsOf(inLatin(of, language), written, language));
+  const keysIn = (of: string) => keysOf(wordsOf(inLatin(of, language), written, language));
   const before = wordsOf(written.text, written, language);
   const words = wordsOf(right, written, language);
   if (before.length * words.length > MOST_PAIRS)
     return { parts: [{ text: right, changed: false }], unmarked: true };
   const own = keysOf(before);
   const keys = keysOf(words);
-  const said = fixes.map((f) => ({ ...f, was: quote(f.was), now: quote(f.now) }));
+  const said = quotes(fixes, keysIn, checks);
   const ownWritten = writtenOf(written.text, before);
   const rightWritten = writtenOf(right, words);
   const same: Same = (i, j) => ownWritten[i]!.form === rightWritten[j]!.form;
   const parts: LetterPart[] = [];
   let end = 0;
   const found = places(own, keys, language, same);
+  /** The words of a range as they are written, without the marks around them. */
+  const bare = (of: typeof ownWritten, [from, to]: Range) =>
+    of
+      .slice(from, to)
+      .map((w) => w.word)
+      .join(" ");
+  /** The number of the first place of each mistake. */
+  const firsts = new Map<string, number>();
   withFixes(found, said, own, keys, same).forEach(({ place, fix }, n) => {
-    const reason = fix && checks ? plainReason(fix.reason, checks) : undefined;
     const [a, b] = [place.own[0], place.own[1] - 1];
     const [c, d] = [place.right[0], place.right[1] - 1];
+    // Whether a word changed, and not only the marks around it.
+    const differ = bare(ownWritten, place.own) !== bare(rightWritten, place.right);
     // Marks at an end of the place are part of it only when they changed.
     const lead = ownWritten[a]!.lead !== rightWritten[c]!.lead;
     const trail = ownWritten[b]!.trail !== rightWritten[d]!.trail;
     const from = lead ? rightWritten[c]!.from : words[c]!.start;
     const to = trail ? rightWritten[d]!.to : words[d]!.end;
-    const was = written.text.slice(
-      lead ? ownWritten[a]!.from : before[a]!.start,
-      trail ? ownWritten[b]!.to : before[b]!.end,
-    );
+    // «Что исправлено» shows changed words without those marks; the letter keeps them.
+    const was = written.text
+      .slice(
+        lead && !differ ? ownWritten[a]!.from : before[a]!.start,
+        trail && !differ ? ownWritten[b]!.to : before[b]!.end,
+      )
+      .replace(/\s+/g, " ");
+    const now = differ
+      ? right.slice(words[c]!.start, words[d]!.end).replace(/\s+/g, " ")
+      : undefined;
     if (from > end) parts.push({ text: right.slice(end, from), changed: false });
-    parts.push({
+    const part: LetterPart = {
       text: right.slice(from, to),
       changed: true,
       number: n + 1,
-      was: was.replace(/\s+/g, " "),
-      ...(reason && { reason }),
-    });
+      was,
+      ...(now && { now }),
+    };
+    parts.push(part);
     end = to;
+    const key = fix && mistake(was, now ?? part.text.replace(/\s+/g, " "), fix);
+    const first = key ? firsts.get(key) : undefined;
+    if (first) {
+      part.sameAs = first;
+      return;
+    }
+    if (key) firsts.set(key, n + 1);
+    const why = fix?.reason ?? fix?.meaning;
+    if (why) part.reason = why;
   });
   if (end < right.length) parts.push({ text: right.slice(end), changed: false });
   return { parts };

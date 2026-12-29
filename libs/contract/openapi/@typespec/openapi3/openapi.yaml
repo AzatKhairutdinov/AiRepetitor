@@ -3043,9 +3043,17 @@ components:
           description: The number of the fix, from 1, as «Что исправлено» lists it.
         was:
           $ref: '#/components/schemas/TargetText'
+        now:
+          $ref: '#/components/schemas/TargetText'
+        sameAs:
+          type: integer
+          format: int32
+          description: The number of the first place with the same mistake; this place then has no line of its own.
         reason:
           type: string
-          description: Why, as one short sentence in Russian; absent when there is no usable one.
+          description: |-
+            Why, in short sentences in Russian, else the meaning of the right words; absent when there is no
+            usable one. A text checked earlier has one sentence.
       description: A part of the checked own text. A fixed place also has its number, the old words and why.
     LettersTask:
       type: object

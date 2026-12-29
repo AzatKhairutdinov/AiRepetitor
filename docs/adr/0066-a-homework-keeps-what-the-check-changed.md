@@ -1,5 +1,7 @@
 # A homework keeps what the check changed
 
+> Since [0071](0071-a-fix-of-a-letter-is-explained.md) a fix of the letter has a fuller explanation in place of one short line, and a repeated mistake is one line. The rest of this record still holds.
+
 The check showed the right answer, but not why it changed the answer of the Learner. «Домашка» now takes the notebook look of [0065](0065-the-app-looks-like-a-school-notebook.md) and explains each fix ([task](https://127.0.0.1:19173/tasks/3741efbf-9685-4807-860c-ac86a5949002); the decisions of its request are of 2026-12-28).
 
 **Inside the homework.** The row of a homework keeps two things more. A gap that is not right keeps what the Learner wrote; an empty gap keeps nothing. Each changed place of the own text keeps its old words, its right form and a reason. Both go away with their lesson. The app still keeps no list of mistakes, and «Тренажёр» reads nothing new. This narrows [0046](0046-the-app-keeps-no-mistakes.md) and [0061](0061-homework-of-a-lesson.md) for the homework only.
