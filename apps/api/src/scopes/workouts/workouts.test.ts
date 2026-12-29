@@ -1507,12 +1507,15 @@ describe("«Потренировать правило»", () => {
   ])("shows the tense of a form and checks %s without it", async (text, correct) => {
     const tense = "pretérito perfecto";
     const written = { ...form("hablar · nosotros", "hemos hablado"), tense };
-    models.write = () => ({ form: [{ ...written, phrases: ["nosotros hemos hablado"] }] });
+    const phrases = [`nosotros hemos hablado ${tense}`, "nosotros hemos hablado"];
+    models.write = () => ({ form: [{ ...written, phrases }] });
     const learner = await ruleLearner({ words: false, rules: [RULES[0]!] });
     const s = await newSession(learner);
     await s.prepare();
     const cue = "hablar · nosotros · pretérito perfecto";
     expect(models.calls[1]!.user).toContain(`Впиши форму: ${cue}\n`);
+    // Code drops the phrase with the name of the tense.
+    expect(models.calls[1]!.user).toContain("Фразы с ответом: nosotros hemos hablado\n");
     const task = (await s.next(0))!;
     expect(task).toMatchObject({ kind: "form", cue });
     const verdict = await s.verdict({ number: task.number, activeSeconds: 10, text });
