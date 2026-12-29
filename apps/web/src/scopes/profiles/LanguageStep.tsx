@@ -1,5 +1,6 @@
 import { useListLanguages } from "@airepetitor/contract/react-query";
 import { type FormEvent, useState } from "react";
+import { Doodles } from "@/components/kit/doodles.tsx";
 import { Tick } from "@/components/kit/drawn.tsx";
 import { EntrySheet } from "@/components/kit/entry-sheet.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
@@ -50,6 +51,7 @@ export function LanguageStep({ saved, onContinue }: Props) {
     <EntrySheet
       title="Какой язык вы учите?"
       step={{ n: 1, of: 2 }}
+      doodles={<Doodles screen="language" place="entry" />}
       action={failed || listFailed ? "Повторить" : "Дальше"}
       busy={busy || languages.isFetching}
       problem={

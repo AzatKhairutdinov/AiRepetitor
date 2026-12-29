@@ -13,7 +13,7 @@ import { CircledButton } from "./circled.tsx";
 import { Combobox, comboboxKey } from "./combobox.tsx";
 import { DataTable } from "./data-table.tsx";
 import { DetailPage } from "./detail-page.tsx";
-import { Doodles } from "./doodles.tsx";
+import { Doodles, Hatching } from "./doodles.tsx";
 import { FixNumber, PenRows, PenStrike, PenWrite, Struck, Tick, TickBox } from "./drawn.tsx";
 import { EmptyState } from "./empty-state.tsx";
 import { EntryField, EntrySheet } from "./entry-sheet.tsx";
@@ -57,6 +57,16 @@ describe("Doodles", () => {
     expect(out).toMatch(/^<div data-slot="doodles" aria-hidden="true" class="[^"]*"><\/div>$/);
     expect(out).toContain("pointer-events-none");
     expect(out).toContain("print:hidden");
+  });
+});
+
+describe("Hatching", () => {
+  it("is a box hidden from a screen reader, clicks and paper, with no square before the browser", () => {
+    const out = html(<Hatching />);
+    expect(out).toMatch(/^<div data-slot="hatching" aria-hidden="true" class="[^"]*">/);
+    expect(out).toContain("pointer-events-none");
+    expect(out).toContain("print:hidden");
+    expect(out).not.toContain("<path");
   });
 });
 
@@ -1286,6 +1296,10 @@ describe("EntrySheet", () => {
     const second = sheet({ step: { n: 2, of: 4, onBack: () => undefined } });
     expect(second).toContain('aria-label="Шаг 2 из 4"');
     expect(second).toContain(">Назад</button>");
+  });
+
+  it("holds the doodles of the sheet", () => {
+    expect(sheet({ doodles: <i>каракули</i> })).toContain("<i>каракули</i>");
   });
 
   it("has no form and no button on a sheet that only waits", () => {

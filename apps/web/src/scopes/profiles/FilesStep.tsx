@@ -5,6 +5,7 @@ import {
 import { ACCEPT } from "@airepetitor/formats";
 import { useQueryClient } from "@tanstack/react-query";
 import { type DragEvent, type FormEvent, useRef, useState } from "react";
+import { Doodles } from "@/components/kit/doodles.tsx";
 import { EntrySheet } from "@/components/kit/entry-sheet.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
@@ -132,6 +133,8 @@ export function FilesStep({ upload, language, materialId, onBack, onMaterial, on
     <EntrySheet
       title="Добавьте первый урок"
       step={{ n: 2, of: 2, onBack: sending ? undefined : onBack }}
+      // The key: the example stands in the same place of the page, with doodles of its own.
+      doodles={<Doodles key="files" screen="files" place="entry" />}
       action={failed ? "Повторить" : "Подготовить урок"}
       busy={sending}
       problem={problem}
@@ -185,6 +188,7 @@ export function FilesStep({ upload, language, materialId, onBack, onMaterial, on
         />
         <PickedFiles
           picked={upload.picked}
+          link
           locked={sending}
           bars={sending || failed}
           onRemove={remove}

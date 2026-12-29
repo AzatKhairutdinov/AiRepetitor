@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Banner } from "@/components/kit/banner.tsx";
 import { CircledButton } from "@/components/kit/circled.tsx";
+import { Doodles } from "@/components/kit/doodles.tsx";
 import { EntrySheet } from "@/components/kit/entry-sheet.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -11,6 +12,8 @@ import type { ExampleLesson } from "./exampleLessons.ts";
 
 /** The pages, each named after the place of the app whose look it shows. */
 const PAGES = ["Конспект", "Учебник", "Тренажёр"];
+/** The doodles of the first two pages; the task has none. */
+const PAGE_DOODLES = ["exampleWords", "exampleRule"] as const;
 
 interface Props {
   lesson: ExampleLesson;
@@ -22,6 +25,7 @@ interface Props {
 export function Example({ lesson, language, onClose }: Props) {
   const [page, setPage] = useState(0);
   const last = page === PAGES.length - 1;
+  const doodles = PAGE_DOODLES[page];
 
   // A page opens at its top, also from the end of a long one.
   useEffect(() => {
@@ -32,6 +36,7 @@ export function Example({ lesson, language, onClose }: Props) {
     <EntrySheet
       title={PAGES[page]!}
       lead="В кафе"
+      doodles={doodles && <Doodles key={doodles} screen={doodles} place="example" />}
       action={last ? "Загрузить свой урок" : "Дальше"}
       onSubmit={(e) => {
         e.preventDefault();

@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useState } from "react";
 import { useNavigate } from "react-router";
+import { Doodles } from "@/components/kit/doodles.tsx";
 import { EntryField, EntrySheet } from "@/components/kit/entry-sheet.tsx";
 import { NotebookCover } from "@/components/kit/notebook-cover.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -106,6 +107,7 @@ export function SignIn() {
       problem={problem?.field ? undefined : problem?.text}
       onSubmit={submit}
       cover={covered ? <NotebookCover onOpen={openCover} /> : undefined}
+      doodles={<Doodles screen="signIn" place="entry" />}
       below={
         <Button
           type="button"

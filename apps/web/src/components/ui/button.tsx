@@ -58,6 +58,8 @@ const buttonVariants = cva(
       size: {
         default: "h-11 px-4 py-2 [font:inherit]",
         sm: "h-11 px-3 [font:inherit]",
+        // A text link flush with the edge of what is round it, e.g. «Назад» of the entry.
+        flush: "h-11 px-0 [font:inherit]",
         lg: "h-11 px-6 [font:inherit]",
         icon: "size-11 [font:inherit]",
         // A button of the top menu.
