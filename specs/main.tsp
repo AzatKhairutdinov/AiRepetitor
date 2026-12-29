@@ -1081,7 +1081,7 @@ interface Trainer {
     @path profileId: string,
     @path materialId: string,
     @body body: OpenHomeworkRequest,
-  ): Homework | UnauthorizedError | NotFoundError;
+  ): Homework | UnauthorizedError | ForbiddenError | NotFoundError;
 
   /** Keeps what the Learner has written, so that it is there on another device. */
   @route("/homework/{materialId}/answers")
@@ -1090,7 +1090,7 @@ interface Trainer {
     @path profileId: string,
     @path materialId: string,
     @body body: HomeworkAnswers,
-  ): Homework | UnauthorizedError | NotFoundError | ConflictError;
+  ): Homework | UnauthorizedError | ForbiddenError | NotFoundError | ConflictError;
 
   /** «Проверить»: checks one part with the saved answers. */
   @route("/homework/{materialId}/check")
@@ -1099,7 +1099,7 @@ interface Trainer {
     @path profileId: string,
     @path materialId: string,
     @body body: CheckHomeworkRequest,
-  ): Homework | UnauthorizedError | NotFoundError | ConflictError;
+  ): Homework | UnauthorizedError | ForbiddenError | NotFoundError | ConflictError;
 }
 
 // --- Materials ---------------------------------------------------------------

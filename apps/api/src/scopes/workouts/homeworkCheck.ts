@@ -263,21 +263,29 @@ export async function checkGaps(
   return results;
 }
 
+const textFix = z.object({
+  was: z.string(),
+  now: z.string(),
+  reason: z.string(),
+  meaning: z.string().optional(),
+  /** Counts the rules of the lesson from 1. */
+  rule: z.number().optional(),
+});
+
 const rewritten = structured(
   "HomeworkText",
   z.object({
     otherLanguage: z.boolean(),
     corrected: z.string(),
-    fixes: z.array(
-      z.object({
-        was: z.string(),
-        now: z.string(),
-        reason: z.string(),
-        meaning: z.string().optional(),
-      }),
-    ),
+    fixes: z.array(textFix),
   }),
 );
+
+/** What a check of the own text gives: the text for the screen and the fixes of the model. */
+export interface TextCheck {
+  result: TextResult;
+  fixes: z.infer<typeof textFix>[];
+}
 
 /**
  * The own text in its right form, with each changed place numbered, what the Learner wrote there and
@@ -289,10 +297,11 @@ export async function checkText(
   language: string,
   { topic, points }: HomeworkContent["write"],
   text: string,
-): Promise<TextResult | "failed"> {
-  const asWritten = (reason: string): TextResult => ({
-    parts: text.trim() ? [{ text, changed: false }] : [],
-    reason,
+  rules: readonly { title: string }[],
+): Promise<TextCheck | "failed"> {
+  const asWritten = (reason: string): TextCheck => ({
+    result: { parts: text.trim() ? [{ text, changed: false }] : [], reason },
+    fixes: [],
   });
   if (!text.trim()) return asWritten(HOMEWORK_NO_TEXT);
   const said = await ask(
@@ -303,6 +312,10 @@ export async function checkText(
       "Часть «Написать».",
       `Тема: ${topic}`,
       `Пункты:\n${points.map((p) => `- ${p}`).join("\n")}`,
+      // Named only for a kept mistake, so a person without a Tutor sends none.
+      ...(rules.length > 0
+        ? [`Правила урока:\n${rules.map((r, i) => `${i + 1}. ${r.title}`).join("\n")}`]
+        : []),
       `Текст Ученика: ${JSON.stringify(text)}`,
     ].join("\n\n"),
     rewritten,
@@ -318,5 +331,8 @@ export async function checkText(
     ? (await loadPlaybook(env, await currentEdition(env))).checks
     : undefined;
   const { parts, unmarked } = markedText(said.corrected, text, language, said.fixes, checks);
-  return { parts, ...(unmarked && { reason: HOMEWORK_TOO_LONG }) };
+  return {
+    result: { parts, ...(unmarked && { reason: HOMEWORK_TOO_LONG }) },
+    fixes: said.fixes,
+  };
 }

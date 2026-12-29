@@ -1949,6 +1949,11 @@ export type trainerOpenHomeworkResponse401 = {
   status: 401
 }
 
+export type trainerOpenHomeworkResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type trainerOpenHomeworkResponse404 = {
   data: NotFoundError
   status: 404
@@ -1957,7 +1962,7 @@ export type trainerOpenHomeworkResponse404 = {
 export type trainerOpenHomeworkResponseSuccess = (trainerOpenHomeworkResponse200) & {
   headers: Headers;
 };
-export type trainerOpenHomeworkResponseError = (trainerOpenHomeworkResponse401 | trainerOpenHomeworkResponse404) & {
+export type trainerOpenHomeworkResponseError = (trainerOpenHomeworkResponse401 | trainerOpenHomeworkResponse403 | trainerOpenHomeworkResponse404) & {
   headers: Headers;
 };
 
@@ -2006,6 +2011,11 @@ export type trainerSaveHomeworkAnswersResponse401 = {
   status: 401
 }
 
+export type trainerSaveHomeworkAnswersResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type trainerSaveHomeworkAnswersResponse404 = {
   data: NotFoundError
   status: 404
@@ -2019,7 +2029,7 @@ export type trainerSaveHomeworkAnswersResponse409 = {
 export type trainerSaveHomeworkAnswersResponseSuccess = (trainerSaveHomeworkAnswersResponse200) & {
   headers: Headers;
 };
-export type trainerSaveHomeworkAnswersResponseError = (trainerSaveHomeworkAnswersResponse401 | trainerSaveHomeworkAnswersResponse404 | trainerSaveHomeworkAnswersResponse409) & {
+export type trainerSaveHomeworkAnswersResponseError = (trainerSaveHomeworkAnswersResponse401 | trainerSaveHomeworkAnswersResponse403 | trainerSaveHomeworkAnswersResponse404 | trainerSaveHomeworkAnswersResponse409) & {
   headers: Headers;
 };
 
@@ -2067,6 +2077,11 @@ export type trainerCheckHomeworkPartResponse401 = {
   status: 401
 }
 
+export type trainerCheckHomeworkPartResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type trainerCheckHomeworkPartResponse404 = {
   data: NotFoundError
   status: 404
@@ -2080,7 +2095,7 @@ export type trainerCheckHomeworkPartResponse409 = {
 export type trainerCheckHomeworkPartResponseSuccess = (trainerCheckHomeworkPartResponse200) & {
   headers: Headers;
 };
-export type trainerCheckHomeworkPartResponseError = (trainerCheckHomeworkPartResponse401 | trainerCheckHomeworkPartResponse404 | trainerCheckHomeworkPartResponse409) & {
+export type trainerCheckHomeworkPartResponseError = (trainerCheckHomeworkPartResponse401 | trainerCheckHomeworkPartResponse403 | trainerCheckHomeworkPartResponse404 | trainerCheckHomeworkPartResponse409) & {
   headers: Headers;
 };
 

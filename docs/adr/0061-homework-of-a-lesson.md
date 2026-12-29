@@ -1,6 +1,6 @@
 # «Домашка»: one homework for each lesson
 
-> Since [0066](0066-a-homework-keeps-what-the-check-changed.md) a check keeps what was wrong inside the homework, so «Nothing wrong is kept» no longer holds. The own text gets fixes with reasons in place of tips. The rest of this record still holds.
+> Since [0066](0066-a-homework-keeps-what-the-check-changed.md) a check keeps what was wrong inside the homework, so «Nothing wrong is kept» no longer holds. The own text gets fixes with reasons in place of tips. Since [0075](0075-class-practice-follows-the-class-and-keeps-its-mistakes.md) a class lesson has one homework for the class, and the app keeps the mistakes of class learners. The rest of this record still holds.
 
 The 60-minute session was one long run of short tasks. The Learner now gets a homework of about half an hour in its place: «Прочитать», «Заполнить» and «Написать» on one lesson ([task](https://127.0.0.1:19173/tasks/5cef1def-103a-4789-8de6-6a2585160914)). The start screen offers 10 minutes, 30 minutes and «Домашка». An open 60-minute session can be finished, and its result stays.
 

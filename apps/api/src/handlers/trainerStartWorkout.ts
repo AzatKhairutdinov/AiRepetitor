@@ -12,7 +12,12 @@ import {
   TrainerStartWorkoutBody,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { TRAINER_NO_60_MINUTES, TRAINER_NO_MATERIAL } from "../shared/reasons.ts";
+import {
+  TRAINER_CLOSED,
+  TRAINER_NO_60_MINUTES,
+  TRAINER_NO_MATERIAL,
+  TRAINER_READ_ONLY,
+} from "../shared/reasons.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 import { startWorkout } from "../scopes/workouts/index.ts";
 
@@ -29,6 +34,8 @@ export const trainerStartWorkoutHandlers = factory.createHandlers(
     if (started === "empty") return c.json({ message: TRAINER_NO_MATERIAL }, 409);
     // An old screen reads the start screen again on 409.
     if (started === "closed") return c.json({ message: TRAINER_NO_60_MINUTES }, 409);
+    if (started === "lessonsClosed") return c.json({ message: TRAINER_CLOSED }, 409);
+    if (started === "readOnly") return c.json({ message: TRAINER_READ_ONLY }, 409);
     return c.json(started, 201);
   },
 );
