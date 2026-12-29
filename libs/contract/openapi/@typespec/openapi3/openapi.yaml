@@ -1842,9 +1842,7 @@ components:
           description: The number of the task.
         choice:
           type: string
-          description: |-
-            «Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word.
-            «Выберите картинку»: the id of the chosen picture.
+          description: '«Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word.'
         pairs:
           type: array
           items:
@@ -3442,11 +3440,6 @@ components:
           format: int32
           minimum: 0
           description: Seconds the session screen was visible from the start of the session.
-        skipPictures:
-          type: boolean
-          description: |-
-            A picture did not load in this session: it gets no more «Выберите картинку». Such a task with no
-            answer makes way for another one and counts for nothing.
         noVoice:
           type: boolean
           description: |-
@@ -3606,18 +3599,6 @@ components:
           type: string
           description: In Russian.
       description: One part of a picture of a place or a direction, with its words.
-    PictureOption:
-      type: object
-      required:
-        - id
-        - url
-      properties:
-        id:
-          type: string
-        url:
-          type: string
-          description: A signed link that reads the picture.
-      description: One picture of «Выберите картинку». Nothing in it says which word it shows.
     PicturePlace:
       type: string
       enum:
@@ -3639,34 +3620,6 @@ components:
       description: |-
         What a picture draws: a dot at a place of a thing, or an arrow to a person or from one. The names
         in Russian are in libs/formats/src/pictures.ts.
-    PictureTask:
-      type: object
-      required:
-        - kind
-        - number
-        - word
-        - pictures
-      properties:
-        wordId:
-          type: string
-          description: The word the task is about, for «Уже знаю». A task about a rule has none.
-        noHint:
-          type: boolean
-          description: 'The task has no «Подсказка»: the screen offers «Показать ответ» at once.'
-        kind:
-          type: string
-          enum:
-            - picture
-        number:
-          type: integer
-          format: int32
-        word:
-          $ref: '#/components/schemas/TargetText'
-        pictures:
-          type: array
-          items:
-            $ref: '#/components/schemas/PictureOption'
-      description: '«Выберите картинку»: a word and four pictures to choose from.'
     Preparation:
       type: object
       properties:
@@ -3796,9 +3749,6 @@ components:
           $ref: '#/components/schemas/TargetText'
         translation:
           type: string
-        picture:
-          type: string
-          description: '«Выберите картинку»: the id of the right picture.'
     RuleChange:
       type: object
       properties:
@@ -5293,7 +5243,6 @@ components:
         - $ref: '#/components/schemas/ChoiceTask'
         - $ref: '#/components/schemas/PairsTask'
         - $ref: '#/components/schemas/TrueFalseTask'
-        - $ref: '#/components/schemas/PictureTask'
         - $ref: '#/components/schemas/LettersTask'
         - $ref: '#/components/schemas/GapTask'
         - $ref: '#/components/schemas/SentenceTask'

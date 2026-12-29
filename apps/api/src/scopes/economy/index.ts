@@ -18,4 +18,4 @@ export {
   tokensWithin,
   voiceTasksOf,
 } from "./costs.ts";
-export { costMicroUsd, pictureCostMicroUsd, usageCostMicroUsd } from "./prices.ts";
+export { costMicroUsd, usageCostMicroUsd } from "./prices.ts";

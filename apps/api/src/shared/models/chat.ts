@@ -1,8 +1,7 @@
 // One client for every model: OpenAI-compatible Chat Completions, with only the common minimum of
-// messages (with a picture, for a model that reads one), temperature, max_tokens, response_format
-// json_object or a strict json_schema. OpenAI's own API differs in a few fields: see
-// `ModelConfig.openai`. The lesson model is called through the Responses API instead: see
-// `ModelConfig.responses`.
+// messages, temperature, max_tokens, response_format json_object or a strict json_schema. OpenAI's
+// own API differs in a few fields: see `ModelConfig.openai`. The lesson model is called through the
+// Responses API instead: see `ModelConfig.responses`.
 
 export interface ModelConfig {
   baseUrl: string;
@@ -30,33 +29,12 @@ interface AnswerFormat {
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
-  /** A picture sent beside the text, as a data URL. */
-  image?: string;
   /** The shape of the answer from this message on, in place of `ChatOptions.json`. */
   format?: AnswerFormat;
 }
 
-/** The message as the Chat Completions API takes it: with a picture, its content is in parts. */
-const wireMessage = ({ role, content, image }: ChatMessage) => ({
-  role,
-  content: image
-    ? [
-        { type: "text", text: content },
-        { type: "image_url", image_url: { url: image } },
-      ]
-    : content,
-});
-
-/** The message as the Responses API takes it. */
-const inputItem = ({ role, content, image }: ChatMessage) => ({
-  role,
-  content: image
-    ? [
-        { type: "input_text", text: content },
-        { type: "input_image", image_url: image },
-      ]
-    : content,
-});
+/** The message as both APIs take it: `format` is not a field of theirs. */
+const wireMessage = ({ role, content }: ChatMessage) => ({ role, content });
 
 export interface ChatResult {
   text: string;
@@ -189,7 +167,7 @@ const responsesBody = (
   model: config.model,
   input: messages.flatMap((m) => [
     ...(updates && m.format ? [{ type: "configuration_update", ...textFormat(m.format) }] : []),
-    inputItem(m),
+    wireMessage(m),
   ]),
   ...textFormat(updates ? options.json : (newestFormat(messages) ?? options.json)),
   ...(options.maxTokens ? { max_output_tokens: options.maxTokens } : {}),

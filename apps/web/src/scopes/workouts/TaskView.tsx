@@ -1,7 +1,7 @@
-// One task of a session and the check of its answer. «Выбор перевода», «Найди пары», «Верно или нет»
-// and «Выберите картинку» are here, the tasks where the Learner builds or writes the word and
-// «Ответьте собеседнику» are in BuildTasks.tsx, «Переведите вслух» is in SpeakTask.tsx and the tasks
-// about rules are in RuleTasks.tsx. Voice.tsx records for the two tasks that the Learner can say.
+// One task of a session and the check of its answer. «Выбор перевода», «Найди пары» and «Верно или
+// нет» are here, the tasks where the Learner builds or writes the word and «Ответьте собеседнику» are
+// in BuildTasks.tsx, «Переведите вслух» is in SpeakTask.tsx and the tasks about rules are in
+// RuleTasks.tsx. Voice.tsx records for the two tasks that the Learner can say.
 import { useState } from "react";
 import { Banner } from "@/components/kit/banner.tsx";
 import { SpreadRow } from "@/components/kit/spread.tsx";
@@ -13,13 +13,11 @@ import type {
   AnswerVerdict,
   ChoiceTask,
   PairsTask,
-  PictureTask,
   TrueFalseTask,
   WorkoutTask,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { Gap, Letters, Reply, Sentence, Write } from "./BuildTasks.tsx";
 import { Column } from "./column.tsx";
-import { DrawnPicture } from "./DrawnPicture.tsx";
 import { type Pairing, type Side, tapPair } from "./pairs.ts";
 import { addsWord, Change, Corrected, FindError, Form, Sort } from "./RuleTasks.tsx";
 import { Speak } from "./SpeakTask.tsx";
@@ -42,7 +40,6 @@ const INSTRUCTIONS: Record<WorkoutTask["kind"], string> = {
   choice: "Выберите перевод",
   pairs: "Найдите пары",
   trueFalse: "Верно или нет?",
-  picture: "Выберите картинку",
   letters: "Соберите слово из букв",
   gap: "Вставьте слово",
   sentence: "Соберите предложение",
@@ -73,31 +70,6 @@ function Choice({ task, sent, verdict, script, onAnswer, sheets }: KindProps<Cho
         />
       ))}
     </div>,
-  );
-}
-
-function Picture(props: KindProps<PictureTask>) {
-  const { task, sent, verdict, script, onAnswer, onBroken, sheets } = props;
-  return sheets(
-    <Question foreign>{script(task.word)}</Question>,
-    <>
-      {/* Two pictures in a row. */}
-      <div className="grid w-full max-w-sm grid-cols-2 gap-2">
-        {task.pictures.map(({ id, url }, i) => (
-          <Option
-            key={id}
-            // The name says nothing about what the picture shows.
-            label={`Вариант ${i + 1}`}
-            picture={<DrawnPicture url={url} onBroken={onBroken} />}
-            chosen={sent?.choice === id}
-            right={verdict?.rightAnswers[0]?.picture === id}
-            locked={sent !== undefined}
-            verdict={verdict}
-            onPick={() => onAnswer({ choice: id })}
-          />
-        ))}
-      </div>
-    </>,
   );
 }
 
@@ -212,7 +184,7 @@ export function TaskView({
           </div>
           {answers}
           {/* The other tasks put these rows beside their «Проверить». */}
-          {["choice", "trueFalse", "pairs", "picture", "gap", "sort", "error"].includes(
+          {["choice", "trueFalse", "pairs", "gap", "sort", "error"].includes(
             task.kind,
           ) &&
             !given.sent && <Actions hint={given.hint} help={given.help} />}
@@ -227,7 +199,6 @@ export function TaskView({
       {task.kind === "choice" && <Choice {...props} task={task} />}
       {task.kind === "trueFalse" && <TrueFalse {...props} task={task} />}
       {task.kind === "pairs" && <Pairs {...props} task={task} />}
-      {task.kind === "picture" && <Picture {...props} task={task} />}
       {task.kind === "letters" && <Letters {...props} task={task} />}
       {task.kind === "gap" && <Gap {...props} task={task} />}
       {task.kind === "sentence" && <Sentence {...props} task={task} />}
