@@ -6,6 +6,7 @@ import {
   useTrainerStartWorkout,
 } from "@airepetitor/contract/react-query";
 import { useState } from "react";
+import { Doodles } from "@/components/kit/doodles.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { useProfile } from "@/shared/profile.ts";
@@ -95,6 +96,7 @@ function Trainer({
     return (
       <main aria-label="Тренажёр">
         <EmptyState title="Тренажёр для этого языка скоро появится." />
+        <Doodles screen="trainer" place="corner" />
       </main>
     );
   if (session)
