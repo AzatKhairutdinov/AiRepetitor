@@ -80,8 +80,8 @@ it("shows «Перевожу…», then the base form, its translation and the t
   answer(ANSWER);
 
   await expect.element(panel("pongo").getByText("ponerse")).toBeVisible();
-  await expect.element(panel("pongo")).toHaveTextContent("ponerse — приняться, начать");
-  await expect.element(panel("pongo")).toHaveTextContent("«pongo» — настоящее время, я");
+  await expect.element(panel("pongo")).toHaveTextContent(/ponerse — приняться, начать/);
+  await expect.element(panel("pongo")).toHaveTextContent(/«pongo» — настоящее время, я/);
   expect(calls).toEqual([
     {
       url: expect.stringContaining("/profiles/p1/words/translate"),
@@ -99,7 +99,7 @@ it("shows the article of the base form", async () => {
   api([{ state: "translated", shown: "casas", base: "casa", article: "la", translation: "дом" }]);
   lesson({ text: "las casas" });
   await tap("casas");
-  await expect.element(panel("casas")).toHaveTextContent("la casa — дом");
+  await expect.element(panel("casas")).toHaveTextContent(/la casa — дом/);
 });
 
 it("adds the word with «В словарь» and then says «Уже в словаре»", async () => {
@@ -144,7 +144,7 @@ it("shows «Не удалось перевести» and asks again with «По�
 
   await panel("pongo").getByRole("button", { name: "Повторить" }).click();
 
-  await expect.element(panel("pongo")).toHaveTextContent("приняться, начать");
+  await expect.element(panel("pongo")).toHaveTextContent(/приняться, начать/);
   expect(calls).toHaveLength(2);
 });
 
@@ -152,7 +152,7 @@ it("shows the usual meaning with no button «В словарь»", async () => {
   api([{ state: "usual", shown: "pongo", base: "poner", translation: "класть" }]);
   lesson();
   await tap("pongo");
-  await expect.element(panel("pongo")).toHaveTextContent("Обычное значение: класть");
+  await expect.element(panel("pongo")).toHaveTextContent(/Обычное значение: класть/);
   await expect.element(page.getByRole("button", { name: "В словарь" })).not.toBeInTheDocument();
 });
 
@@ -244,8 +244,8 @@ it("shows the words of the window in Cyrillic for a Serbian profile in Cyrillic"
 
   await tap("кући");
 
-  await expect.element(panel("кући")).toHaveTextContent("кућа — дом");
-  await expect.element(panel("кући")).toHaveTextContent("«кући» — форма этого слова");
+  await expect.element(panel("кући")).toHaveTextContent(/кућа — дом/);
+  await expect.element(panel("кући")).toHaveTextContent(/«кући» — форма этого слова/);
   expect(calls[0]!.body).toMatchObject({ phrase: "Idem kući", position: 1 });
 });
 
@@ -254,7 +254,7 @@ it("keeps the window on the screen and off the word on a phone", async () => {
   api([ANSWER]);
   lesson();
   await tap("leer");
-  await expect.element(panel("leer")).toHaveTextContent("приняться, начать");
+  await expect.element(panel("leer")).toHaveTextContent(/приняться, начать/);
   await expect
     .poll(() => {
       const box = panel("leer").element().getBoundingClientRect();

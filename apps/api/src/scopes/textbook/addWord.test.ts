@@ -116,11 +116,12 @@ describe("«В словарь»", () => {
     const d = db();
     const [topics, words] = await d.batch(dictionaryStatements(d, ids.profileId));
 
-    const [first, ...rest] = await redoWordStatements(
+    const { statements } = await redoWordStatements(
       d,
       { topics, words },
       { materialId: ids.materialId, words: [], used: [], forgetHelp: () => [] },
     );
+    const [first, ...rest] = statements;
     await d.batch([first!, ...rest]);
 
     expect(await linesOf(ids.profileId)).toMatchObject([{ word: "dejar de" }]);
