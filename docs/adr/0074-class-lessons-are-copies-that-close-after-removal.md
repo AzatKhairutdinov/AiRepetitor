@@ -10,6 +10,7 @@ On a closed lesson, the app calls no model:
 
 - A tapped word gets the stored translation, else the one of «Слова» or «Словарь», else «Обычное значение». Else the server answers «Новые переводы в уроках класса закрыты.»
 - «Здесь ошибка» is refused.
+- The one-time jobs over all notebooks (`orchestration/workflow.ts`) ask only about what an open lesson gives (`openLessonIds`).
 
 **Read-only notebooks.** Each operation that changes a notebook refuses a read-only one itself.
 

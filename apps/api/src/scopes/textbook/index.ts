@@ -40,5 +40,5 @@ export { getVerbCredits } from "./verbCredits.ts";
 export { checkRule, openDigestFixes, takeBackRuleFix } from "./ruleCheck.ts";
 export { translateWord } from "./wordTranslate.ts";
 export { addDictionaryWord } from "./addWord.ts";
-export { classLessonsClosed } from "./closedLessons.ts";
+export { classLessonsClosed, openLessonIds } from "./closedLessons.ts";
 export { copyLessonContent, updateLessonCopies } from "./lessonCopy.ts";

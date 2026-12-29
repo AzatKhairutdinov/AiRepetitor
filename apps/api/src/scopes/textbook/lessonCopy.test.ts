@@ -29,6 +29,8 @@ import {
   setDictionaryWordKnown,
   translateWord,
   updateLessonCopies,
+  writePartsOfSpeech,
+  writeRuleTenses,
 } from "./index.ts";
 import {
   addLesson,
@@ -46,6 +48,11 @@ fakeModel();
 
 const noHelp = () => [];
 const PHRASE = "Me pongo a leer";
+
+/** Runs a step as the Workflow does, once. */
+const step = {
+  do: ((_name: string, a: unknown, b?: () => unknown) => (b ?? (a as () => unknown))()) as never,
+};
 
 const addUser = async () => {
   const id = crypto.randomUUID();
@@ -219,6 +226,28 @@ describe("a class lesson after the removal", () => {
     await updateLessonCopies(env, ids.lesson, noHelp);
     expect((await copyOf(ids.profileId, ids.rule)).title).toBe("Бросить");
     expect(model.requests).toHaveLength(0);
+  });
+
+  it("asks no model for its words and rules in the jobs over all notebooks", async () => {
+    const ids = await removed();
+    const own = await addLesson(ids.profileId);
+    const inCopy = { profileId: ids.profileId, materialId: ids.copy };
+    await addLine(inCopy, { word: "cerrada", translation: "закрытая" });
+    await addLine({ ...inCopy, materialId: own }, { word: "propia", translation: "своя" });
+    const rules = [await addRule(ids.profileId, [ids.copy]), await addRule(ids.profileId, [own])];
+    for (const [i, title] of ["Regla cerrada", "Regla propia"].entries())
+      await db()
+        .update(textbookEntry)
+        .set({ title, tenses: null })
+        .where(eq(textbookEntry.id, rules[i]!));
+
+    await writePartsOfSpeech(env, step);
+    await writeRuleTenses(env, step);
+
+    const asked = model.requests.join("\n");
+    expect(asked).toContain("propia");
+    expect(asked).toContain("Regla propia");
+    expect(asked).not.toContain("cerrada");
   });
 
   it("keeps all help for a rule and a word that an own lesson holds too", async () => {

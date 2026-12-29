@@ -4,7 +4,7 @@
 // shows does not count. The job writes no text of «Учебник». One batch of rules of one Profile is one
 // question to the Tutor; a Material of the first rule pays for it.
 import type { WorkflowStep } from "cloudflare:workers";
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
 import type { DigestTable, RuleView } from "../../../../../libs/contract/src/server/api.schemas.ts";
@@ -21,6 +21,7 @@ import { structured } from "../../shared/structured.ts";
 import { askStructured, exceptionLines, fill, sheetLines, viewForms } from "../digest/index.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
+import { openLessonIds } from "./closedLessons.ts";
 import { batchesByProfile } from "./dictionary.ts";
 import { VERB_LANGUAGES, VERB_LANGUAGE_CODES, type VerbLanguageCode } from "./verbLanguages.ts";
 
@@ -50,8 +51,10 @@ const TENSES = Object.fromEntries(
 ) as Record<VerbLanguageCode, { rows: Map<string, string>; answered: ReturnType<typeof answerOf> }>;
 
 /** The rules with no tenses recorded, of all Profiles of these languages or of `ids`. */
-const unreadRules = (env: Env, ids?: readonly string[]) =>
-  drizzle(env.DB)
+const unreadRules = (env: Env, ids?: readonly string[]) => {
+  const d = drizzle(env.DB);
+  const open = openLessonIds(d);
+  return d
     .select({
       id: textbookEntry.id,
       profileId: textbookTopic.profileId,
@@ -67,17 +70,29 @@ const unreadRules = (env: Env, ids?: readonly string[]) =>
     .from(textbookEntry)
     .innerJoin(textbookTopic, eq(textbookTopic.id, textbookEntry.topicId))
     .innerJoin(profile, eq(profile.id, textbookTopic.profileId))
-    .leftJoin(textbookEntrySource, eq(textbookEntrySource.entryId, textbookEntry.id))
-    .leftJoin(textbookAngle, eq(textbookAngle.entryId, textbookEntry.id))
+    .leftJoin(
+      textbookEntrySource,
+      and(
+        eq(textbookEntrySource.entryId, textbookEntry.id),
+        inArray(textbookEntrySource.materialId, open),
+      ),
+    )
+    .leftJoin(
+      textbookAngle,
+      and(eq(textbookAngle.entryId, textbookEntry.id), inArray(textbookAngle.materialId, open)),
+    )
     .where(
       and(
         isNull(textbookEntry.tenses),
         inArray(profile.language, VERB_LANGUAGE_CODES),
+        // A rule of closed lessons only asks no model.
+        or(isNotNull(textbookEntrySource.materialId), isNotNull(textbookAngle.materialId)),
         ids && inArray(textbookEntry.id, [...ids]),
       ),
     )
     .groupBy(textbookEntry.id)
     .orderBy(asc(textbookTopic.profileId), asc(textbookEntry.id));
+};
 
 type UnreadRule = Awaited<ReturnType<typeof unreadRules>>[number];
 

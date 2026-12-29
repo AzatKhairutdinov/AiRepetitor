@@ -15,6 +15,7 @@ import { askStructured, fill } from "../digest/index.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
+import { openLessonIds } from "./closedLessons.ts";
 import { batchesByProfile } from "./dictionary.ts";
 import { PARTS_OF_SPEECH } from "./wordFields.ts";
 
@@ -40,7 +41,13 @@ const unnamedWords = (env: Env, ids?: readonly string[]) =>
     .from(dictionaryWord)
     .innerJoin(profile, eq(profile.id, dictionaryWord.profileId))
     .innerJoin(dictionaryWordSource, eq(dictionaryWordSource.wordId, dictionaryWord.id))
-    .where(and(isNull(dictionaryWord.partOfSpeech), ids && inArray(dictionaryWord.id, [...ids])))
+    .where(
+      and(
+        isNull(dictionaryWord.partOfSpeech),
+        inArray(dictionaryWordSource.materialId, openLessonIds(drizzle(env.DB))),
+        ids && inArray(dictionaryWord.id, [...ids]),
+      ),
+    )
     .groupBy(dictionaryWord.id)
     .orderBy(asc(dictionaryWord.profileId), asc(dictionaryWord.wordKey));
 

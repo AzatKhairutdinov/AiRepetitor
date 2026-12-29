@@ -43,6 +43,7 @@ import {
 } from "../economy/index.ts";
 import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
+import { openLessonIds } from "../textbook/index.ts";
 import { sha256Hex } from "./rules.ts";
 import { type WordPicture, headword, looksLike, noun, variants } from "./tasks.ts";
 import { TRAINER_LANGUAGES, batched } from "./wordHelp.ts";
@@ -159,6 +160,7 @@ async function wordsToRead(env: Env, ids?: readonly string[]): Promise<Unread[]>
         isNull(dictionaryWord.knownAt),
         // A word no «Конспект» lists is asked with hints only, never with pictures (ADR 0033).
         eq(dictionaryWord.extra, false),
+        inArray(dictionaryWordSource.materialId, openLessonIds(d)),
         ids && inArray(dictionaryWord.id, [...ids]),
       ),
     )
