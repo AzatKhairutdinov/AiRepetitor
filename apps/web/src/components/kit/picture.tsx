@@ -123,15 +123,14 @@ function Picture({
   }[];
   layout?: keyof typeof LAYOUT_CLASSES;
 }) {
-  // Words that can be pressed stay in reach of a screen reader, which then reads them in place.
+  // Words that can be pressed must stay in reach of a screen reader.
   const pressable = marks.some((m) => m.shown);
   return (
     <figure data-slot="picture" className={cn("m-0 my-2", LAYOUT_CLASSES[layout].root)}>
       {/* The description for a screen reader, which does not see the drawings. */}
       <figcaption className="sr-only">
-        Схема.
-        {!pressable &&
-          ` ${marks.map((m) => `${m.form} — ${m.caption}: ${PICTURE_PLACES[m.place]}`).join("; ")}.`}
+        Схема. {marks.map((m) => `${m.form} — ${m.caption}: ${PICTURE_PLACES[m.place]}`).join("; ")}
+        .
       </figcaption>
       <div
         aria-hidden={pressable ? undefined : true}
@@ -153,7 +152,6 @@ function Picture({
               <span className="block text-sm text-muted-foreground">
                 {m.shown?.caption ?? m.caption}
               </span>
-              {pressable && <span className="sr-only">{PICTURE_PLACES[m.place]}</span>}
             </span>
           </div>
         ))}
