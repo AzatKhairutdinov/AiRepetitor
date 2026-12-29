@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RuleView } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
-import { passesCodeChecks, ruleTaskOf } from "./ruleTasks.ts";
+import { passesCodeChecks, rightPhrases, ruleTaskOf } from "./ruleTasks.ts";
 
 const { checks } = embeddedPlaybook();
 
@@ -124,5 +124,91 @@ describe("«Найди ошибку» with a missing word", () => {
       "es",
     );
     expect([built.rule!.wrong, built.rule!.wrongToo]).toEqual([place, other]);
+  });
+});
+
+describe("the phrases of «Впиши форму»", () => {
+  const kept = (cue: string, answer: string, phrases: string[], language = "es") =>
+    rightPhrases({ cue, answers: [answer], phrases }, language);
+
+  it.each([
+    ["es", "poco · tapas", "pocas", "pocas tapas"],
+    ["es", "rojo · la casa", "roja", "la casa roja"],
+    ["es", "tener · yo", "tengo", "Yo tengo."],
+    ["es", "poco · tapas · plural", "pocas", "pocas tapas"],
+    ["sr", "мало · соли", "мало", "malo soli"],
+  ])("keeps a right phrase (%s): %s", (language, cue, answer, phrase) => {
+    expect(kept(cue, answer, [phrase], language)).toEqual([phrase]);
+  });
+
+  it.each([
+    ["a word that the cue does not give", "pocas las tapas"],
+    ["another form of a word of the cue", "pocas tapa"],
+    ["another answer", "pocos tapas"],
+    ["a word more often than the cue gives it", "pocas tapas tapas"],
+    ["the word of the cue before « · »", "poco pocas"],
+    ["the answer alone", "pocas"],
+    ["no answer", "tapas"],
+  ])("drops %s", (_, phrase) => {
+    expect(kept("poco · tapas", "pocas", [phrase, "pocas tapas"])).toEqual(["pocas tapas"]);
+  });
+
+  it("drops an answer of two words that is apart", () => {
+    expect(kept("gustar · yo · mucho", "me gusta", ["me mucho gusta"])).toEqual([]);
+  });
+
+  it("drops a phrase with the name of the tense", () => {
+    const phrases = ["nosotros hemos hablado pretérito perfecto", "nosotros hemos hablado"];
+    expect(kept("hablar · nosotros", "hemos hablado", phrases)).toEqual(["nosotros hemos hablado"]);
+  });
+
+  it("takes the answers and the phrases, and shows the form", () => {
+    const body = {
+      kind: "form" as const,
+      cue: "poco · tapas",
+      tense: "",
+      answers: ["pocas"],
+      phrases: ["pocas tapas"],
+      translation: "мало закусок",
+      hint: "Вспомните род.",
+      explanation: "Слово «tapas» женского рода.",
+    };
+    const built = ruleTaskOf({ id: "t1", entryId: "e1", body }, "topic", 1, "es");
+    expect(built).toMatchObject({
+      shown: ["pocas"],
+      accept: ["pocas", "pocas tapas"],
+      withWords: "pocas tapas",
+    });
+  });
+});
+
+describe("the cue of «Впиши форму»", () => {
+  const body = (cue: string, tense: string) => ({
+    kind: "form" as const,
+    cue,
+    tense,
+    answers: ["tengo"],
+    phrases: [],
+    translation: "перевод",
+    hint: "Вспомните правило.",
+    explanation: "Так говорит правило.",
+  });
+
+  it.each([
+    ["tener · yo", "presente", "tener · yo · presente"],
+    ["poco · tapas", "", "poco · tapas"],
+    ["rojo · la casa", " ", "rojo · la casa"],
+  ])("shows «%s» with the tense «%s»", (cue, tense, shown) => {
+    const task = { id: "t1", entryId: "e1", body: body(cue, tense) };
+    expect(ruleTaskOf(task, "topic", 1, "es").task).toMatchObject({ cue: shown });
+  });
+
+  it.each([
+    ["keeps a task with a tense", "tener · yo", "presente", true],
+    ["drops a task whose tense gives the answer", "tener · yo", "presente: tengo", false],
+    ["drops a task with a tense and no cue", "", "presente", false],
+    ["drops a task whose shown cue is too long", "tener · yo", "presente ".repeat(20), false],
+  ])("%s", (_, cue, tense, kept) => {
+    expect(passesCodeChecks(body(cue, tense), "es", checks, {})).toBe(kept);
   });
 });

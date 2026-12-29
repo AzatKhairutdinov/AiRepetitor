@@ -58,8 +58,6 @@
   /* The squares and the red margin of the paper. */
   --grid: oklch(0.927 0.015 244.7);
   --margin-line: oklch(0.774 0.085 19.2);
-  /* The flat shade of a drawing of «Выберите картинку»; its lines are --brand. */
-  --picture-shade: oklch(0.9 0.033 252.5);
   /* The yellow marker, and the blue words of the studied language on it. */
   --marker: oklch(0.8636 0.1738 89.554 / 45%);
   --brand-on-marker: oklch(0.426 0.115 256.6);
@@ -105,7 +103,6 @@
     --on-action: oklch(0.267 0.028 248.9);
     --grid: oklch(0.335 0.057 258.6);
     --margin-line: oklch(0.488 0.087 14.8);
-    --picture-shade: oklch(0.468 0.086 257.3);
     --marker: oklch(0.8709 0.1613 89.09 / 27%);
     /* Paler than --brand, which reads too weakly on the marker here. */
     --brand-on-marker: oklch(0.89 0.06 256.5);
@@ -244,6 +241,8 @@
   --animate-pop: pop 0.25s cubic-bezier(0.3, 1.6, 0.6, 1);
   /* The cover of the notebook turns over its spine and fades at the end (NotebookCover). */
   --animate-turn-cover: turn-cover 1s cubic-bezier(0.6, 0, 0.4, 1) forwards;
+  /* A doodle of the sheet comes in once, slowly, and then stands still. */
+  --animate-doodle: doodle 1.4s ease-out 1s backwards;
 
   @keyframes draw {
     from {
@@ -269,6 +268,12 @@
     to {
       opacity: 0;
       transform: perspective(2400px) rotateY(-105deg);
+    }
+  }
+
+  @keyframes doodle {
+    from {
+      opacity: 0;
     }
   }
 }
@@ -316,7 +321,6 @@
   --color-sheet-heading: var(--foreground);
   --color-ivory: var(--card);
   --color-ivory-line: var(--border);
-  --color-picture-shade: var(--picture-shade);
   --color-marker: var(--marker);
   --color-brand-on-marker: var(--brand-on-marker);
   --color-marker-line: var(--marker-line);
@@ -383,7 +387,7 @@
 
 /*
  * The sheet of the entry: squares and the red line in a narrow strip at the left only, never under
- * text (ADR 0072). A phone has no strip.
+ * text (ADR 0077). A phone has no strip.
  */
 @utility sheet-strip {
   position: relative;
@@ -409,7 +413,7 @@
 
 /*
  * The sheet of an entry step that waits: squares on the whole sheet, also under text, and the red
- * line at the left, as on the pages of the app (ADR 0073).
+ * line at the left, as on the pages of the app (ADR 0078).
  */
 @utility sheet-squared {
   background-color: var(--card);

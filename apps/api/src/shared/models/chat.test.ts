@@ -308,30 +308,6 @@ describe("a model of OpenAI", () => {
   });
 });
 
-describe("a message with a picture", () => {
-  it("sends the text and the picture as parts of its content", async () => {
-    let sent: unknown;
-    stubFetch((init) => {
-      sent = JSON.parse(String(init?.body));
-      return Promise.resolve(answer());
-    });
-    const image = "data:image/jpeg;base64,/9j/";
-    await chat(config, [...messages, { role: "user", content: "What is it?", image }]);
-    expect(sent).toMatchObject({
-      messages: [
-        { role: "user", content: "hi" },
-        {
-          role: "user",
-          content: [
-            { type: "text", text: "What is it?" },
-            { type: "image_url", image_url: { url: image } },
-          ],
-        },
-      ],
-    });
-  });
-});
-
 describe("a model called through the Responses API", () => {
   const lesson: ModelConfig = { ...config, openai: true, responses: true };
   const format = (name: string) => ({ name, strict: true, schema: { type: "object" } });
@@ -460,23 +436,6 @@ describe("a model called through the Responses API", () => {
     const outcome = await run({}, lesson);
     expect(calls).toBe(4);
     expect(outcome).toMatchObject({ error: { refused: false } });
-  });
-
-  it("sends a picture as a part of the content", async () => {
-    const sent = stubRequests(said);
-    const image = "data:image/jpeg;base64,/9j/";
-    await chat(lesson, [{ role: "user", content: "What is it?", image }]);
-    expect(sent[0]!.body).toMatchObject({
-      input: [
-        {
-          role: "user",
-          content: [
-            { type: "input_text", text: "What is it?" },
-            { type: "input_image", image_url: image },
-          ],
-        },
-      ],
-    });
   });
 
   it("is not the way to a model without it, which takes the new shape as its format", async () => {

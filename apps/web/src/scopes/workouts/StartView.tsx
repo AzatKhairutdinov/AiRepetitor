@@ -1,5 +1,6 @@
 // The start screen of «Тренажёр»: two sheets of the notebook. On the left are the two times with how
 // much each holds and how well the words stuck, on the right «Домашка по уроку».
+import { Doodles } from "@/components/kit/doodles.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { Spread, SpreadRow } from "@/components/kit/spread.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -121,6 +122,8 @@ export function StartView({
           }
           right={<Column>{homework}</Column>}
         />
+        {/* With nothing to train, the empty sheets have room for a drawing. */}
+        {!ready && !problem && <Doodles screen="trainer" place="corner" />}
       </Spread>
     </main>
   );

@@ -7,11 +7,13 @@ import { Button } from "../ui/button.tsx";
 import { ShareBar } from "../ui/share-bar.tsx";
 import { AppShell } from "./app-shell.tsx";
 import { Banner } from "./banner.tsx";
+import { Cell, CellRow } from "./cell-row.tsx";
 import { CentredPage } from "./centred-page.tsx";
 import { CircledButton } from "./circled.tsx";
 import { Combobox, comboboxKey } from "./combobox.tsx";
 import { DataTable } from "./data-table.tsx";
 import { DetailPage } from "./detail-page.tsx";
+import { Doodles } from "./doodles.tsx";
 import { FixNumber, PenRows, PenStrike, PenWrite, Struck, Tick, TickBox } from "./drawn.tsx";
 import { EmptyState } from "./empty-state.tsx";
 import { EntryField, EntrySheet } from "./entry-sheet.tsx";
@@ -46,6 +48,15 @@ const html = renderToStaticMarkup;
 describe("Loading", () => {
   it("shows the text «Загрузка…»", () => {
     expect(html(<Loading />)).toContain(">Загрузка…<");
+  });
+});
+
+describe("Doodles", () => {
+  it("is a layer hidden from a screen reader, clicks and paper, empty before the browser", () => {
+    const out = html(<Doodles screen="lesson" place="both" />);
+    expect(out).toMatch(/^<div data-slot="doodles" aria-hidden="true" class="[^"]*"><\/div>$/);
+    expect(out).toContain("pointer-events-none");
+    expect(out).toContain("print:hidden");
   });
 });
 
@@ -918,10 +929,35 @@ describe("the drawn marks", () => {
     );
   });
 
+  it("keeps the cells of an answer in their one row", () => {
+    const out = html(
+      <PenRows cells>
+        <b>a</b>
+      </PenRows>,
+    );
+    expect(out).not.toContain("flex-wrap");
+  });
+
   it("writes the right answer in blue, and a screen reader skips it", () => {
     const out = html(<PenWrite>voda</PenWrite>);
     expect(out).toMatch(/^<span [^>]*aria-hidden="true"[^>]*>voda<\/span>$/);
     expect(out).toContain("text-primary");
+  });
+});
+
+describe("CellRow", () => {
+  it("holds square cells of at most 48 px in one row that never wraps", () => {
+    const out = html(
+      <CellRow role="group">
+        <Cell marked>lj</Cell>
+        <Cell aria-hidden="true" />
+      </CellRow>,
+    );
+    expect(out).toContain('role="group"');
+    expect(out).not.toContain("flex-wrap");
+    expect(out.match(/aspect-square max-w-12 min-w-0 flex-1/g)).toHaveLength(2);
+    expect(out.match(/bg-marker/g)).toHaveLength(1);
+    expect(out).toContain(">lj</span>");
   });
 });
 
@@ -938,20 +974,6 @@ describe("CircledButton", () => {
     const out = html(<CircledButton mark="wrong">si</CircledButton>);
     expect(out).toContain("line-through");
     expect(out).toContain("text-destructive");
-  });
-
-  it("lays its circle round a whole picture, with no text box and no line through", () => {
-    const out = html(
-      <CircledButton picture mark="wrong">
-        <i>drawing</i>
-      </CircledButton>,
-    );
-    expect(out).toContain('data-mark="wrong"');
-    expect(out).toContain("rounded-2xl p-2");
-    expect(out).toContain("><i>drawing</i><svg");
-    expect(out).toContain("-top-1 -left-1 h-[calc(100%+8px)] w-[calc(100%+8px)]");
-    expect(out).toContain("text-destructive");
-    expect(out).not.toContain("line-through");
   });
 });
 

@@ -2,6 +2,7 @@ import {
   getTrainerGetStartQueryKey,
   getTrainerListHomeworkQueryKey,
 } from "@airepetitor/contract/react-query";
+import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import type {
@@ -212,6 +213,7 @@ function api({
   voiceEnds = [] as (string | undefined)[],
   homework = HOMEWORK as object,
   checkedHomework = HOMEWORK as object,
+  held = {} as Record<string, Promise<unknown>>,
 } = {}) {
   let heardCount = 0;
   const sent: { call: string; body: Record<string, unknown> }[] = [];
@@ -230,8 +232,9 @@ function api({
           ? JSON.parse(String(init.body))
           : {};
     sent.push({ call, body });
+    // A call in `held` gets its answer only when its promise ends.
     const reply = (status: number, data: object) =>
-      Promise.resolve(new Response(JSON.stringify(data), { status }));
+      Promise.resolve(held[call]).then(() => new Response(JSON.stringify(data), { status }));
     if (failures[call]) {
       failures[call]--;
       return reply(500, {});
@@ -539,12 +542,34 @@ describe("a session with rule tasks", () => {
     expect(sent.filter((s) => s.call === "rules")).toHaveLength(1);
   });
 
+  const grammarWait = () => page.getByText("Готовим задания по грамматике, это займёт до минуты");
+
   it("waits for the preparation when there is no task before it", async () => {
-    const sent = api({ tasks: [undefined as unknown as object, FORM] });
+    let prepare = () => {};
+    const rules = new Promise<void>((resolve) => (prepare = resolve));
+    const sent = api({ tasks: [undefined as unknown as object, FORM], held: { rules } });
     open();
     await start();
+    await expect.element(grammarWait()).toBeVisible();
+    await expect.element(page.getByText("Загрузка…")).not.toBeInTheDocument();
+
+    prepare();
     await expect.element(page.getByText("Впишите форму")).toBeVisible();
+    await expect.element(grammarWait()).not.toBeInTheDocument();
     expect(sent.map((s) => s.call)).toEqual(["workouts", "rules", "next", "next"]);
+  });
+
+  it("shows «Загрузка…» while a session with a ready first task starts", async () => {
+    let answer = () => {};
+    const next = new Promise<void>((resolve) => (answer = resolve));
+    api({ tasks: [FORM], held: { next } });
+    open();
+    await start();
+    await expect.element(page.getByText("Загрузка…")).toBeVisible();
+    await expect.element(grammarWait()).not.toBeInTheDocument();
+
+    answer();
+    await expect.element(page.getByText("Впишите форму")).toBeVisible();
   });
 
   it("shows the reason and «Повторить» when no task can be prepared", async () => {
@@ -706,7 +731,7 @@ describe("a phone 360 px wide, with long words to build and write", () => {
 
     await button("Проверить").click();
     await button("Дальше").click();
-    // Thirty letters and their places wrap.
+    // Thirty letters and their places stand in one row.
     await block("f").click();
     phoneFits();
   });
@@ -747,147 +772,90 @@ describe("a phone 360 px wide, with long words to build and write", () => {
   });
 });
 
-/**
- * A drawing as a picture of a task has one, 512 × 512: on white, a box of a navy line from 120 to
- * 392 with a pale blue shade on its right. Left of the line, 2 pale pixels stand for its soft edge.
- */
-const DRAWING = `data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">' +
-    '<rect width="512" height="512" fill="white"/>' +
-    '<rect x="128" y="128" width="256" height="256" fill="none" stroke="navy" stroke-width="16"/>' +
-    '<rect x="264" y="136" width="112" height="240" fill="lightblue"/>' +
-    '<rect x="118" y="128" width="2" height="256" fill="lightblue"/>' +
-    "</svg>",
-)}`;
-const PICTURE = {
-  kind: "picture",
-  number: 1,
-  word: "la manta",
-  pictures: ["a", "b", "c", "d"].map((id) => ({ id, url: DRAWING })),
-};
-/** The task of a picture that the browser cannot read. */
-const BROKEN = {
-  ...PICTURE,
-  pictures: [...PICTURE.pictures.slice(1), { id: "x", url: "data:image/gif;base64,AAAA" }],
-};
-
-describe("«Выберите картинку»", () => {
-  /** The red, green, blue and opacity that a colour of CSS paints. */
-  const painted = (colour: string) => {
-    const canvas = document.createElement("canvas").getContext("2d")!;
-    canvas.fillStyle = colour;
-    canvas.fillRect(0, 0, 1, 1);
-    return [...canvas.getImageData(0, 0, 1, 1).data];
+describe("«Соберите слово из букв» in one row", () => {
+  const tiles = () => [
+    ...page.getByRole("group", { name: "Из чего собрать" }).element().querySelectorAll("button"),
+  ];
+  /** The cells of the answer, and those of the copy that holds the line of the pen. */
+  const cells = () => [
+    ...page
+      .getByRole("group", { name: "Ваш ответ" })
+      .element()
+      .querySelectorAll('[data-slot="cell"]'),
+  ];
+  const box = (element: Element) => element.getBoundingClientRect();
+  const oneRow = () => expect(new Set(cells().map((cell) => box(cell).top)).size).toBe(1);
+  const tapTiles = () => {
+    for (const tile of tiles()) flushSync(() => tile.click());
   };
-  const skips = (sent: ReturnType<typeof api>) =>
-    sent.filter((s) => s.call === "next").map((s) => s.body["skipPictures"]);
-
-  /** How opaque the paper, the shade and the line of a drawing are at pixels of its middle row. */
-  const masked = async (drawing: Element, at: number[]) => {
-    const layers = await Promise.all(
-      [...drawing.querySelectorAll("mask image")].map(async (mask) => {
-        const image = new Image();
-        image.src = mask.getAttribute("href")!;
-        await image.decode();
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 512;
-        const context = canvas.getContext("2d")!;
-        context.drawImage(image, 0, 0);
-        return context.getImageData(0, 256, 512, 1).data;
-      }),
-    );
-    return at.map((x) => layers.map((row) => row[4 * x + 3]));
-  };
-  const style = (element: Element) => getComputedStyle(element);
-  const token = (name: string) => painted(style(document.documentElement).getPropertyValue(name));
-
-  it("shows four drawings two in a row on the sheet, in the colours of the theme", async () => {
-    await page.viewport(360, 800);
-    await session({ tasks: [PICTURE] });
-    const drawn = () => button("Вариант 4").element().querySelectorAll("rect[data-layer]");
-    await expect.poll(() => drawn().length).toBe(3);
-    phoneFits();
-    const tops = [1, 2, 3, 4].map(
-      (i) => button(`Вариант ${i}`).element().getBoundingClientRect().top,
-    );
-    expect(tops[1]).toBe(tops[0]);
-    expect(tops[3]).toBe(tops[2]);
-    expect(tops[2]).toBeGreaterThan(tops[0]!);
-
-    // No square stands behind a drawing: the squares of the sheet show around it.
-    const answer = button("Вариант 4").element();
-    for (const part of [answer, ...answer.querySelectorAll("span, svg")])
-      expect(painted(style(part).backgroundColor)[3]).toBe(0);
-    const drawing = answer.querySelector("svg")!;
-    const { width, height } = drawing.getBoundingClientRect();
-    expect(height).toBeCloseTo(width);
-
-    // The paper, the shade and the line at each pixel.
-    expect(await masked(drawing, [40, 118, 119, 128, 192, 320])).toEqual([
-      [0, 0, 0], // the white round the drawing is see-through
-      [0, 0, 0], // the soft edge of the line leaves no pale ring
-      [255, 0, 255], // the line is 1 px wider
-      [255, 0, 255], // the line
-      [255, 0, 0], // white inside the drawing is paper
-      [255, 255, 0], // the shade
-    ]);
-
-    const root = document.documentElement;
-    const before = root.dataset["theme"];
-    const shades = ["light", "dark"].map((theme) => {
-      root.dataset["theme"] = theme;
-      const fills = [...drawn()].map((layer) => painted(style(layer).fill));
-      expect(fills).toEqual([token("--card"), token("--picture-shade"), token("--brand")]);
-      return fills[1];
-    });
-    // The next tests draw their screens in the theme of the run.
-    root.dataset["theme"] = before;
-    expect(shades[1]).not.toEqual(shades[0]);
-  });
-
-  it("draws a circle round the tapped picture and round the right one", async () => {
-    const right = { word: "la manta", translation: "одеяло", picture: "b" };
-    const sent = await session({
-      tasks: [PICTURE],
-      verdicts: [{ ...WRONG, rightAnswers: [right] }],
-    });
-    const oval = (i: number) => style(button(`Вариант ${i}`).element().lastElementChild!);
-    await expect.element(button("Вариант 4")).toBeVisible();
-    expect(oval(3).opacity).toBe("0");
-    await button("Вариант 3").hover();
-    expect(oval(3).opacity).toBe("0.55");
-
-    await button("Вариант 1").click();
-    await expect.element(page.getByText("Правильно: la manta — одеяло")).toBeVisible();
-    expect(answers(sent)).toMatchObject([{ number: 1, choice: "a" }]);
-    expect([oval(1).opacity, oval(2).opacity, oval(4).opacity]).toEqual(["1", "1", "0"]);
-    expect(painted(oval(1).color)).toEqual(token("--changed"));
-    expect(painted(oval(2).color)).toEqual(token("--brand"));
-    // No yellow square and no red line.
-    for (const i of [1, 2]) {
-      const answer = button(`Вариант ${i}`).element();
-      expect(painted(style(answer).backgroundColor)[3]).toBe(0);
-      expect(answer.querySelector("del")).toBeNull();
+  const lettersInCells = () => {
+    for (const cell of cells().filter((c) => c.textContent)) {
+      const text = document.createRange();
+      text.selectNodeContents(cell.querySelector("button > span")!);
+      const letter = text.getBoundingClientRect();
+      const { left, right, top, bottom } = box(cell);
+      expect(letter.left, cell.textContent).toBeGreaterThanOrEqual(left);
+      expect(letter.right, cell.textContent).toBeLessThanOrEqual(right);
+      expect(letter.top, cell.textContent).toBeGreaterThanOrEqual(top);
+      expect(letter.bottom, cell.textContent).toBeLessThanOrEqual(bottom);
     }
+  };
+
+  it("shows square cells of 48 px for a short word, empty and filled", async () => {
+    await page.viewport(360, 800);
+    await session({ tasks: [LETTERS] });
+    await expect.element(block("g")).toBeVisible();
+    const square = () => {
+      for (const cell of cells()) expect([box(cell).width, box(cell).height]).toEqual([48, 48]);
+    };
+    square();
+    tapTiles();
+    square();
+    oneRow();
   });
 
-  it("swaps a task whose picture does not load, and asks for no more", async () => {
-    const tasks = [BROKEN, { ...CHOICE, number: 2 }, { ...PAIRS, number: 3 }];
-    const sent = await session({ tasks });
-    await expect.element(page.getByText("Выберите перевод")).toBeVisible();
-    expect(answers(sent)).toEqual([]);
+  it.each([
+    ["vitrocerámica", [..."vitrocerámica"]],
+    ["a word of 30 letters", [..."Aufenthaltsgenehmigungsbehörde"]],
+    ["Serbian letters", ["dž", "nj", "lj", ..."mwšđčćžaeiou", "dž", "nj", "lj"]],
+  ])("keeps the cells in one row on a phone 360 px wide: %s", async (_, letters) => {
+    await page.viewport(360, 800);
+    const word = letters.join("");
+    await session({
+      tasks: [{ ...LETTERS, letters }],
+      verdicts: [{ ...WRONG, rightAnswers: [{ word: `die ${word}`, translation: "кот" }] }],
+    });
+    await expect.element(button("Проверить")).toBeVisible();
+    const whole = () => {
+      oneRow();
+      phoneFits();
+      for (const tile of tiles()) {
+        expect(box(tile).width).toBeGreaterThanOrEqual(44);
+        expect(box(tile).height).toBeGreaterThanOrEqual(44);
+      }
+    };
+    whole();
+    tapTiles();
+    whole();
+    lettersInCells();
 
-    await button(/^простыня/).click();
-    await button("Дальше").click();
-    await expect.element(page.getByText("Найдите пары")).toBeVisible();
-    expect(skips(sent)).toEqual([undefined, true, true]);
-  });
-
-  it("goes back to the start when it is closed after such a swap with no answer", async () => {
-    await session({ tasks: [BROKEN, { ...CHOICE, number: 2 }] });
-    await expect.element(page.getByText("Выберите перевод")).toBeVisible();
-    await button("Закончить").click();
-    await expect.element(button("Начать: 10 минут")).toBeVisible();
+    // The red pen crosses out the word, and the blue one writes the right word over it.
+    await button("Проверить").click();
+    await expect.element(button("Дальше")).toBeVisible();
+    oneRow();
+    phoneFits();
+    lettersInCells();
+    const written = document.querySelector('[data-slot="pen-write"]')!;
+    const parts = [...written.querySelectorAll("span")];
+    // Every word has its own part, which keeps it on one line.
+    expect(parts.map((part) => part.textContent)).toEqual(["die", word]);
+    for (const part of parts) {
+      // A range has one box for each line of its text.
+      const lines = document.createRange();
+      lines.selectNodeContents(part);
+      expect(lines.getClientRects(), part.textContent).toHaveLength(1);
+      expect(box(part).right).toBeLessThanOrEqual(box(written.parentElement!).right);
+    }
   });
 });
 

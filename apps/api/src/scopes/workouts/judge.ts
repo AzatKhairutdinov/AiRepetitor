@@ -37,12 +37,20 @@ const extra = z.string().optional().catch(undefined);
 /** A right answer with a slip: the sentence in its right form and, at best, a reason in Russian. */
 const slip = { corrected: extra, reason: extra };
 
-const replied = structured("ReplyJudgement", z.object({ right: z.boolean(), ...slip }));
+export const replyShape = structured("ReplyJudgement", z.object({ right: z.boolean(), ...slip }));
 /** A wrong translation comes with one line in Russian: what was wrong. */
 const translated = structured(
   "TranslationJudgement",
   z.object({ right: z.boolean(), mistake: z.string().optional(), ...slip }),
 );
+
+/** How the model of a judgement is called. */
+export const judgeOptions = (shape: Structured<unknown>) => ({
+  json: shape.responseFormat(),
+  maxTokens: JUDGE_MAX_TOKENS,
+  temperature: 0,
+  timeoutMs: JUDGE_TIMEOUT_MS,
+});
 
 /** The instructions of each kind of judgement. */
 const INSTRUCTIONS = {
@@ -140,7 +148,7 @@ async function askJudge<T>(
         { role: "system", content: system },
         { role: "user", content: user },
       ],
-      { json: shape.responseFormat(), temperature: 0, timeoutMs: JUDGE_TIMEOUT_MS },
+      judgeOptions(shape),
     );
     const read = shape.read(answer);
     if (!read.ok) throw new Error(`Answer outside the judgement schema: ${read.errors.join("; ")}`);
@@ -172,6 +180,19 @@ export interface Slip {
   reason?: string;
 }
 
+/** The question of «Ответьте собеседнику», its sample and the reply of the Learner, for the model. */
+export const replyRequest = (
+  { question, sample }: { question: string; sample: string },
+  { text, spoken }: { text: string; spoken: boolean },
+) =>
+  [
+    `Вопрос: ${question}`,
+    `Образец ответа: ${sample}`,
+    spoken ? "Ответ сказан вслух." : "Ответ написан.",
+    // Quoted, as in `request`.
+    `Ответ Ученика: ${JSON.stringify(text)}`,
+  ].join("\n");
+
 /**
  * Whether a reply fits its question, and its right form when it has a slip. Nothing but the model
  * can tell. `spoken` says that the text is what the app heard.
@@ -181,21 +202,18 @@ export const judgeReply = (
   workoutId: string,
   language: string,
   { task, reply }: BuiltTask,
-  { text, spoken }: { text: string; spoken: boolean },
+  said: { text: string; spoken: boolean },
 ) =>
   askJudge(
     env,
     "judgeReply",
     workoutId,
     language,
-    [
-      `Вопрос: ${task.kind === "reply" ? task.question : ""}`,
-      `Образец ответа: ${reply!.sample}`,
-      spoken ? "Ответ сказан вслух." : "Ответ написан.",
-      // Quoted, as in `request`.
-      `Ответ Ученика: ${JSON.stringify(text)}`,
-    ].join("\n"),
-    replied,
+    replyRequest(
+      { question: task.kind === "reply" ? task.question : "", sample: reply!.sample },
+      said,
+    ),
+    replyShape,
   );
 
 /**

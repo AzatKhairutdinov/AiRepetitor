@@ -30,11 +30,13 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 
 - `AppShell` (`kit/app-shell.tsx`): The cover of the notebook round the screens: the top menu, which stays on scroll, then the paper.
 - `Banner` (`kit/banner.tsx`): A notice above or inside a screen, with an optional title, in an info, error, right, wrong or hint look.
+- `Cell`, `CellRow`, `cellRowClass` (`kit/cell-row.tsx`): A row of square letter cells that never wraps: a long word makes all cells and letters smaller.
 - `CentredPage` (`kit/centred-page.tsx`): A screen on one sheet in the middle of the page: the logo, the product line and a card with the content.
 - `CircledButton` (`kit/circled.tsx`): An answer that a hand draws a circle round: pale under the pointer, blue when chosen, red when wrong.
 - `Combobox`, `comboboxKey` (`kit/combobox.tsx`): A search field that suggests rows while the reader types; a key, a click or a tap chooses one.
 - `DataTable` (`kit/data-table.tsx`): A table of rows from a list of columns; with no rows it shows an empty state instead.
 - `DetailPage` (`kit/detail-page.tsx`): The template of a detail screen: a header with the state of the thing, the sections and an optional side column.
+- `Doodles` (`kit/doodles.tsx`): Quiet pen doodles of the day on a sheet: in its margin and in its empty bottom corner.
 - `FixNumber`, `PenRows`, `PenStrike`, `PenWrite`, `Struck`, `Tick`, `TickBox`, `Wave` (`kit/drawn.tsx`): The hand-drawn marks of the notebook: the wave under a word, the tick, the box and the red corrections.
 - `EmptyState` (`kit/empty-state.tsx`): A message for a list or a page with nothing in it, with an optional action that fills it.
 - `EntryField`, `EntrySheet` (`kit/entry-sheet.tsx`): The sheet of the entry on the dark cover: a title, framed fields, one yellow button and, on a step, «n из N»; squared for a step that waits.

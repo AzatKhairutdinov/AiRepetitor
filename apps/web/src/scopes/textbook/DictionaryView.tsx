@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
+import { Doodles } from "@/components/kit/doodles.tsx";
 import { Tick } from "@/components/kit/drawn.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { Picker } from "@/components/kit/picker.tsx";
@@ -277,6 +278,8 @@ export function DictionaryView({
               </section>
             </div>
           )}
+          {/* An empty «Словарь» has a free corner too. */}
+          <Doodles screen="dictionary" place={first ? "margin" : "both"} />
         </Spread>
       </main>
       {picking && picked && (
