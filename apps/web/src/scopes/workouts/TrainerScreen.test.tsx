@@ -440,9 +440,10 @@ const speaking = {
 };
 
 describe("TaskView", () => {
-  /** What the red pen writes in blue. */
-  const penned = /<span data-slot="pen-write"[^>]*>([^<]*)<\/span>/g;
-  const written = (out: string) => [...out.matchAll(penned)].map((match) => match[1]);
+  /** What the red pen writes in blue; over letters, each word has its own element. */
+  const penned = /<span data-slot="pen-write"[^>]*>((?:<span[^>]*>[^<]*<\/span>|[^<])*)<\/span>/g;
+  const written = (out: string) =>
+    [...out.matchAll(penned)].map((match) => match[1]!.replace(/<[^>]*>/g, ""));
   /** The whole button with this text or name; what the pen writes in it is not its text. */
   const button = (out: string, label: string) =>
     out

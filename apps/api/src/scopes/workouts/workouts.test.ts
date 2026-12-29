@@ -1473,6 +1473,33 @@ describe("«Потренировать правило»", () => {
     expect(verdict).toMatchObject({ correct, rightAnswers: [{ word: right }] });
   });
 
+  it.each([
+    ["pocas", true, "pocas"],
+    ["Pocas tapas.", true, "pocas"],
+    ["pocas las tapas", false, "pocas tapas"],
+    ["pocos tapas", false, "pocas tapas"],
+    ["pocas tapa", false, "pocas tapas"],
+    ["tapas pocas", false, "pocas tapas"],
+    ["pocos", false, "pocas"],
+    [undefined, false, "pocas"],
+  ])("checks a form written as %s without a model", async (text, correct, shown) => {
+    models.write = () => ({
+      form: [{ ...form("poco · tapas", "pocas"), phrases: ["pocas tapas", "pocas las tapas"] }],
+    });
+    const learner = await ruleLearner({ words: false, rules: [RULES[0]!] });
+    const s = await newSession(learner);
+    await s.prepare();
+    // The review and the stored task have only the phrase that code takes.
+    expect(models.calls[1]!.user).toContain("Фразы с ответом: pocas tapas\n");
+    const [stored] = await tasksOf(learner.ids);
+    expect(JSON.parse(stored!.body)).toMatchObject({ phrases: ["pocas tapas"] });
+    const { number } = (await s.next(0))!;
+    const answer = text === undefined ? { showAnswer: true } : { text };
+    const verdict = await s.verdict({ number, activeSeconds: 10, ...answer });
+    expect(verdict).toMatchObject({ correct, rightAnswers: [{ word: shown }] });
+    expect(judgeCalls()).toEqual([]);
+  });
+
   it("fills the rule minutes with words when the model gives no task", async () => {
     models.write = () => ({});
     const learner = await ruleLearner();

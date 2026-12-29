@@ -30,6 +30,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 
 - `AppShell` (`kit/app-shell.tsx`): The cover of the notebook round the screens: the top menu, which stays on scroll, then the paper.
 - `Banner` (`kit/banner.tsx`): A notice above or inside a screen, with an optional title, in an info, error, right, wrong or hint look.
+- `Cell`, `CellRow`, `cellRowClass` (`kit/cell-row.tsx`): A row of square letter cells that never wraps: a long word makes all cells and letters smaller.
 - `CentredPage` (`kit/centred-page.tsx`): A screen on one sheet in the middle of the page: the logo, the product line and a card with the content.
 - `CircledButton` (`kit/circled.tsx`): An answer that a hand draws a circle round: pale under the pointer, blue when chosen, red when wrong.
 - `Combobox`, `comboboxKey` (`kit/combobox.tsx`): A search field that suggests rows while the reader types; a key, a click or a tap chooses one.

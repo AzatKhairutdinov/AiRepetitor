@@ -1,12 +1,12 @@
 // The tasks where the Learner builds or writes the word: «Слово из букв», «Пропуск в предложении»,
 // «Собери предложение» and «Напиши слово»; and «Ответьте собеседнику», where the Learner writes or
 // says a reply. «Впиши форму» and «Измени предложение» of RuleTasks.tsx use the same field.
-import { useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { Cell, CellRow } from "@/components/kit/cell-row.tsx";
 import { PenRows, PenStrike, PenWrite, Struck } from "@/components/kit/drawn.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Text } from "@/components/ui/text.tsx";
-import { cn } from "@/lib/utils.ts";
 import type {
   GapTask,
   LettersTask,
@@ -17,9 +17,48 @@ import type {
 import { Actions, judged, type KindProps, Marked, Option, Question } from "./task.tsx";
 import { Heard, Quiet, type Speaking, Voice } from "./Voice.tsx";
 
-/** A square cell of a word built from letters: the cells of the answer stand side by side. */
-const cellClass =
-  "-mr-px box-border inline-flex min-h-12 min-w-12 items-center justify-center border border-foreground";
+/** The sizes that the blue right word takes, one after another, until its longest word fits. */
+const smallerClasses = ["text-2xl", "text-xl", "text-lg", "text-base", "text-sm", "text-xs"];
+
+/**
+ * The right word that the pen writes over a wrong one built from letters. A line breaks only between
+ * its words. When the longest word does not fit the line, the letters get smaller.
+ */
+function RightWord({ children }: { children: string }) {
+  const line = useRef<HTMLParagraphElement>(null);
+
+  useLayoutEffect(() => {
+    const box = line.current!;
+    const pen = box.querySelector<HTMLElement>('[data-slot="pen-write"]')!;
+    const words = [...pen.querySelectorAll("span")];
+    const fit = () => {
+      pen.classList.remove(...smallerClasses);
+      for (const size of smallerClasses) {
+        if (words.every((word) => word.offsetWidth <= box.clientWidth)) return;
+        pen.classList.remove(...smallerClasses);
+        pen.classList.add(size);
+      }
+    };
+    fit();
+    // The words change their width when their font arrives, and the line with the window.
+    void document.fonts.ready.then(fit);
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [children]);
+
+  return (
+    <Text ref={line} variant="question">
+      <PenWrite>
+        {children.split(" ").map((word, place) => (
+          <Fragment key={place}>
+            {place > 0 && " "}
+            <span className="whitespace-nowrap">{word}</span>
+          </Fragment>
+        ))}
+      </PenWrite>
+    </Text>
+  );
+}
 
 /** Letters or words that the Learner puts in a row by taps, then checks. A tap takes one back. */
 function Blocks({
@@ -47,7 +86,6 @@ function Blocks({
 }) {
   const [chosen, setChosen] = useState<number[]>([]);
   const locked = sent !== undefined;
-  const size = letters ? "letter" : "choice";
   const right = judged(verdict);
   // The pen corrects the answer that the Learner checked, not the one that was shown.
   const fix = right === false && sent?.text !== undefined;
@@ -58,7 +96,7 @@ function Blocks({
     const button = (
       <Button
         type="button"
-        size={size}
+        size={letters ? "cell" : "choice"}
         variant={look}
         aria-disabled={locked}
         onClick={() => {
@@ -70,11 +108,15 @@ function Blocks({
     );
     // The pen draws one line over all of them; a shown answer crosses out each one.
     const marked =
-      right === false && !fix ? <Struck className="inline-flex">{button}</Struck> : button;
+      right === false && !fix ? (
+        <Struck className={letters ? "flex size-full" : "inline-flex"}>{button}</Struck>
+      ) : (
+        button
+      );
     return letters ? (
-      <span key={index} className={cn(cellClass, right && "bg-marker")}>
+      <Cell key={index} marked={right}>
         {marked}
-      </span>
+      </Cell>
     ) : (
       <span key={index} className="inline-flex min-w-0">
         {marked}
@@ -85,32 +127,26 @@ function Blocks({
   return sheets(
     <Question>{translation}</Question>,
     <>
-      {fix && (
-        <Text variant="question" className="wrap-break-word">
-          <PenWrite>{script(verdict!.rightAnswers[0]!.word)}</PenWrite>
-        </Text>
-      )}
-      <div
-        role="group"
-        aria-label="Ваш ответ"
-        className={cn("flex min-h-12 flex-wrap", !letters && "gap-2")}
-      >
-        {fix ? (
-          <PenRows className={letters ? undefined : "gap-2"}>{chosen.map(block)}</PenRows>
+      {fix &&
+        (letters ? (
+          <RightWord>{script(verdict!.rightAnswers[0]!.word)}</RightWord>
         ) : (
-          chosen.map(block)
-        )}
-        {letters &&
-          blocks
-            .slice(chosen.length)
-            .map((letter, place) => (
-              <span
-                key={`${chosen.length + place}-${letter}`}
-                aria-hidden="true"
-                className={cellClass}
-              />
-            ))}
-      </div>
+          <Text variant="question" className="wrap-break-word">
+            <PenWrite>{script(verdict!.rightAnswers[0]!.word)}</PenWrite>
+          </Text>
+        ))}
+      {letters ? (
+        <CellRow role="group" aria-label="Ваш ответ">
+          {fix ? <PenRows cells>{chosen.map(block)}</PenRows> : chosen.map(block)}
+          {blocks.slice(chosen.length).map((letter, place) => (
+            <Cell key={`${chosen.length + place}-${letter}`} aria-hidden="true" />
+          ))}
+        </CellRow>
+      ) : (
+        <div role="group" aria-label="Ваш ответ" className="flex min-h-12 flex-wrap gap-2">
+          {fix ? <PenRows className="gap-2">{chosen.map(block)}</PenRows> : chosen.map(block)}
+        </div>
+      )}
       <div role="group" aria-label="Из чего собрать" className="flex flex-wrap gap-2">
         {blocks.map((text, index) =>
           !letters && chosen.includes(index) ? null : (
@@ -118,7 +154,7 @@ function Blocks({
               // Two blocks can have the same text, and the blocks never change their order.
               key={`${index}-${text}`}
               type="button"
-              size={size}
+              size={letters ? "letter" : "choice"}
               variant="secondary"
               disabled={locked || chosen.includes(index)}
               onClick={() => setChosen([...chosen, index])}
