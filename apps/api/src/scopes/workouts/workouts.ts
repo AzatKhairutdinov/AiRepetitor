@@ -1017,7 +1017,7 @@ const nextOf = async (env: Env, last: LastTask, voiceOff: boolean): Promise<Next
 /** A task of «Повторите вслух», stored before «Переведите вслух»: it has no Russian to show. */
 const outdated = ({ task }: LastTask) => task.kind === "speak" && !task.text;
 
-/** A task of «Выберите картинку», stored before the app retired it (ADR 0072). It takes no answer. */
+/** A task of «Выберите картинку», stored before the app retired it (ADR 0073). It takes no answer. */
 const retired = ({ task }: LastTask) => (task.kind as string) === "picture";
 
 /** The last task without the repeat it was, so that its word or rule is still to come once more. */
@@ -1635,7 +1635,13 @@ async function answerRule(
     correct && last.task.kind === "change" && !check(last, answer, row.language)[0]
       ? partOf(last.task.sentence, last.accept!, answer.text ?? "", row.language)
       : undefined;
-  const shown = part ? [part.full] : last.shown;
+  // A wrong answer with more words than the form is corrected with the words of the cue.
+  const longer =
+    !correct &&
+    !answer.showAnswer &&
+    tokens(answer.text ?? "").length > tokens(last.shown[0]!).length;
+  const full = part?.full ?? (longer ? last.withWords : undefined);
+  const shown = full ? [full] : last.shown;
   const verdict: AnswerVerdict = {
     correct,
     rightAnswers: shown.map((word, i) => ({ word, translation: last.right[i]! })),

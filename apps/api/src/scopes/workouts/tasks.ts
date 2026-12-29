@@ -54,6 +54,8 @@ export interface BuiltTask {
   shown: string[];
   /** The right texts of a task that the Learner answers with a text. */
   accept?: string[];
+  /** «Впиши форму»: the answer with the other words of its cue, to correct a mistake in them. */
+  withWords?: string;
   /** The level of each word when the task was made. */
   levels: Level[];
   /** «Ответьте собеседнику»: the Russian of the question and a reply that fits it. */

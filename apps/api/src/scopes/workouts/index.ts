@@ -1,3 +1,4 @@
+export { judgeOptions, replyRequest, replyShape } from "./judge.ts";
 export {
   answerTask,
   getHint,

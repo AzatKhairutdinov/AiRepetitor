@@ -83,6 +83,9 @@ const buttonVariants = cva(
         // One letter of a word that the Learner builds.
         letter:
           "h-auto min-h-12 min-w-11 rounded-xl px-2 py-2 text-xl font-bold [font-family:inherit]",
+        // The same letter in its cell of the answer: as large as the cell, with no least width or
+        // height, and the letters of the cell.
+        cell: "size-full min-w-0 shrink rounded-xl border-0 p-0 [font:inherit]",
         // A large choice with a number, a title, a text and a list, e.g. a time of «Тренажёр». They stay
         // together at the top, also when a neighbour in the row is taller.
         card: "grid h-full w-full min-w-0 shrink grid-cols-1 content-start items-start justify-stretch gap-2 rounded-panel px-6 pt-8 pb-6 text-left whitespace-normal wrap-break-word [font:inherit] md:px-8",
