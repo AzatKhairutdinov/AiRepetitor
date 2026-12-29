@@ -1,82 +1,157 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useCallback, useState } from "react";
+import { useNavigate } from "react-router";
+import { EntryField, EntrySheet } from "@/components/kit/entry-sheet.tsx";
+import { NotebookCover } from "@/components/kit/notebook-cover.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { Field, FieldLabel } from "@/components/ui/field.tsx";
-import { Input } from "@/components/ui/input.tsx";
-import { Banner } from "@/components/kit/banner.tsx";
-import { CentredPage } from "@/components/kit/centred-page.tsx";
 import { authClient } from "./auth.ts";
-import { clearPassword, loadDraft, saveEmail, savePassword } from "./signInDraft.ts";
+import { coverSeen, rememberCover, signedInBefore } from "./browserMarks.ts";
+import {
+  checkEntry,
+  ENTRY_BUTTON,
+  type EntryClient,
+  type EntryMode,
+  type EntryProblem,
+  PASSWORD_MIN,
+  sendEntry,
+} from "./entry.ts";
+import { FIELD_LIMITS } from "./myData.ts";
+import { clearPassword, loadDraft, saveEmail, saveName, savePassword } from "./signInDraft.ts";
 
-/** Tells the password manager whether the field holds a known password or a new one. */
-const passwordHint = {
-  signIn: "current-password",
-  signUp: "new-password",
+const client: EntryClient = {
+  signIn: (body) => authClient.signIn.email(body),
+  signUp: (body) => authClient.signUp.email(body),
+};
+
+/** The words of each form. `fill` tells the password manager whether it holds a known password or a new one. */
+const FORM = {
+  signIn: {
+    title: "Вход",
+    lead: undefined,
+    fill: "current-password",
+    other: "Нет аккаунта? Создать",
+  },
+  signUp: {
+    title: "Создать аккаунт",
+    lead: "Уроки, слова и домашка в одной тетради",
+    fill: "new-password",
+    other: "Уже есть аккаунт? Войти",
+  },
 } as const;
 
+/** What a signed-out person sees: the notebook cover once in a tab, then «Создать аккаунт» or «Вход». */
 export function SignIn() {
-  const [mode, setMode] = useState<"signIn" | "signUp">("signIn");
-  // What the Student typed comes back after the page was hidden or reloaded.
+  const navigate = useNavigate();
+  const [covered, setCovered] = useState(() => !coverSeen());
+  const openCover = useCallback(() => {
+    rememberCover();
+    setCovered(false);
+  }, []);
+  const [mode, setMode] = useState<EntryMode>(() => (signedInBefore() ? "signIn" : "signUp"));
+  // What the person typed comes back after the page was hidden or reloaded.
   const [draft] = useState(loadDraft);
+  const [name, setName] = useState(draft.name);
   const [email, setEmail] = useState(draft.email);
   const [password, setPassword] = useState(draft.password);
-  const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<EntryProblem | null>(null);
+  const [sending, setSending] = useState(false);
+  const form = FORM[mode];
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    const result =
-      mode === "signIn"
-        ? await authClient.signIn.email({ email, password })
-        : await authClient.signUp.email({ email, password, name: email });
-    if (result.error) setError(result.error.message ?? "Не получилось войти");
-    else clearPassword();
+    const fields = event.currentTarget.elements;
+    const values = { name, email, password };
+    let found = checkEntry(mode, values);
+    if (!found) {
+      setProblem(null);
+      setSending(true);
+      found = await sendEntry(mode, values, client);
+      // Also after a success: should the session not arrive, the button still works.
+      setSending(false);
+    }
+    setProblem(found);
+    if (found) {
+      if (found.field) (fields.namedItem(found.field) as HTMLInputElement | null)?.focus();
+      return;
+    }
+    clearPassword();
+    if (mode === "signUp") {
+      saveName("");
+      // A new account starts at the first page, not at the address it happened to open.
+      navigate("/", { replace: true });
+    }
   }
 
+  /** The value and the message of one field; a change takes the message away. */
+  const field = (
+    key: "name" | "email" | "password",
+    value: string,
+    keep: (value: string) => void,
+  ) => ({
+    id: `sign-in-${key}`,
+    name: key,
+    value,
+    problem: problem?.field === key ? problem.text : undefined,
+    onChange: (event: { target: { value: string } }) => {
+      keep(event.target.value);
+      setProblem(null);
+    },
+  });
+
   return (
-    <CentredPage title={mode === "signIn" ? "Вход" : "Регистрация"}>
-      <form onSubmit={submit} className="flex flex-col gap-4">
-        <Field>
-          <FieldLabel htmlFor="sign-in-email">Почта</FieldLabel>
-          <Input
-            id="sign-in-email"
-            name="email"
-            type="email"
-            autoComplete="username"
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              saveEmail(e.target.value);
-            }}
-            required
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="sign-in-password">Пароль</FieldLabel>
-          <Input
-            id="sign-in-password"
-            name="password"
-            type="password"
-            autoComplete={passwordHint[mode]}
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              savePassword(e.target.value);
-            }}
-            minLength={8}
-            required
-          />
-        </Field>
-        <Button type="submit">{mode === "signIn" ? "Войти" : "Зарегистрироваться"}</Button>
-      </form>
-      {error && <Banner tone="error">{error}</Banner>}
-      <Button
-        type="button"
-        variant="link"
-        className="self-center"
-        onClick={() => setMode(mode === "signIn" ? "signUp" : "signIn")}
-      >
-        {mode === "signIn" ? "Нет аккаунта? Зарегистрироваться" : "Уже есть аккаунт? Войти"}
-      </Button>
-    </CentredPage>
+    <EntrySheet
+      title={form.title}
+      lead={form.lead}
+      action={ENTRY_BUTTON[mode]}
+      busy={sending}
+      problem={problem?.field ? undefined : problem?.text}
+      onSubmit={submit}
+      cover={covered ? <NotebookCover onOpen={openCover} /> : undefined}
+      below={
+        <Button
+          type="button"
+          variant="link"
+          onClick={() => {
+            setMode(mode === "signIn" ? "signUp" : "signIn");
+            setProblem(null);
+          }}
+        >
+          {form.other}
+        </Button>
+      }
+    >
+      {mode === "signUp" && (
+        <EntryField
+          label="Имя"
+          autoComplete="name"
+          maxLength={FIELD_LIMITS.firstName}
+          required
+          {...field("name", name, (value) => {
+            setName(value);
+            saveName(value);
+          })}
+        />
+      )}
+      <EntryField
+        label="Почта"
+        type="email"
+        autoComplete="username"
+        required
+        {...field("email", email, (value) => {
+          setEmail(value);
+          saveEmail(value);
+        })}
+      />
+      <EntryField
+        label="Пароль"
+        type="password"
+        autoComplete={form.fill}
+        minLength={PASSWORD_MIN}
+        required
+        {...field("password", password, (value) => {
+          setPassword(value);
+          savePassword(value);
+        })}
+      />
+    </EntrySheet>
   );
 }

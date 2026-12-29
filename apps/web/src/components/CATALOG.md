@@ -37,6 +37,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `DetailPage` (`kit/detail-page.tsx`): The template of a detail screen: a header with the state of the thing, the sections and an optional side column.
 - `FixNumber`, `PenRows`, `PenStrike`, `PenWrite`, `Struck`, `Tick`, `TickBox`, `Wave` (`kit/drawn.tsx`): The hand-drawn marks of the notebook: the wave under a word, the tick, the box and the red corrections.
 - `EmptyState` (`kit/empty-state.tsx`): A message for a list or a page with nothing in it, with an optional action that fills it.
+- `EntryField`, `EntrySheet` (`kit/entry-sheet.tsx`): The sheet of the entry on the dark cover: a title, framed fields, one yellow button and, on a step, «n из N».
 - `Fork` (`kit/fork.tsx`): A choice between forms: a question, then for each answer a branch with a form and an example.
 - `Formula` (`kit/formula.tsx`): How to build a phrase: its parts joined by «+», then «→» and what they make.
 - `Glass`, `glassClass` (`kit/glass.tsx`): A box of plain paper with a thin line round it, for a part that the screens once drew as glass.
@@ -44,6 +45,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `ListPage` (`kit/list-page.tsx`): The template of a list screen: a header, then an optional toolbar, then the list.
 - `Loading` (`kit/loading.tsx`): The wait message of a screen that loads: the text "Загрузка…".
 - `Logo` (`kit/logo.tsx`): The sign of the product with its name, for the header and the screens before it.
+- `NotebookCover` (`kit/notebook-cover.tsx`): The blue cover of the school notebook over a sheet: it opens after a moment, on a click or on a key.
 - `PageHeader` (`kit/page-header.tsx`): The top of a screen: a title, an optional description and the actions of the screen.
 - `Pen`, `inkPath`, `putsPenBack` (`kit/pen.tsx`): A pen at the bottom right of a page: it draws on the page it holds, and nothing is saved.
 - `Picker`, `PickerList`, `filterItems` (`kit/picker.tsx`): A drop list under a heading or a word, e.g. the lessons or the topics of a lesson: full names, a hint and a search.
