@@ -26,6 +26,7 @@ export default defineConfig({
             "apps/api/src/scopes/textbook/ruleCheck.test.ts",
             "apps/api/src/scopes/textbook/wordTranslate.test.ts",
             "apps/api/src/scopes/textbook/addWord.test.ts",
+            "apps/api/src/scopes/textbook/lessonCopy.test.ts",
           ],
         },
       },

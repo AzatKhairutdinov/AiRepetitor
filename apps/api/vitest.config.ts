@@ -30,6 +30,7 @@ export default defineConfig(async () => {
         "src/scopes/textbook/ruleCheck.test.ts",
         "src/scopes/textbook/wordTranslate.test.ts",
         "src/scopes/textbook/addWord.test.ts",
+        "src/scopes/textbook/lessonCopy.test.ts",
       ],
       setupFiles: ["src/test-setup.ts"],
     },
