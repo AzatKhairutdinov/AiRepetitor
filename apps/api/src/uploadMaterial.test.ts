@@ -4067,7 +4067,7 @@ describe("Учебник", () => {
 
     const rules = await plainDb
       .prepare(
-        "SELECT title, mistake_name AS name FROM textbook_entry WHERE profile_id = ? ORDER BY title",
+        "SELECT e.title, e.mistake_name AS name FROM textbook_entry e JOIN textbook_topic t ON t.id = e.topic_id WHERE t.profile_id = ? ORDER BY e.title",
       )
       .bind(profileId)
       .all();
