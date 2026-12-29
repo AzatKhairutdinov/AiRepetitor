@@ -4044,6 +4044,39 @@ describe("Учебник", () => {
     });
   });
 
+  it("gives each rule a short mistake name, else its title", async () => {
+    models.queued.textbookEdit = [
+      edit({
+        createTopics: [{ ref: "nt1", section: "grammar", title: "Предлоги" }],
+        createEntries: ["Por и para", "Место"].map((title, i) => ({
+          ref: `ne${i + 1}`,
+          topic: "nt1",
+          title,
+          ...(i === 0 ? { mistakeName: "Путает por и para" } : {}),
+          rule: ["Правило урока."],
+          view: sheetView,
+          table: null,
+          examples: [example],
+        })),
+      }),
+    ];
+    const learner = await reusedLearner();
+    const profileId = await profileOf(learner);
+    await upload(learner, profileId, ["lesson.txt"]);
+    await work();
+
+    const rules = await plainDb
+      .prepare(
+        "SELECT e.title, e.mistake_name AS name FROM textbook_entry e JOIN textbook_topic t ON t.id = e.topic_id WHERE t.profile_id = ? ORDER BY e.title",
+      )
+      .bind(profileId)
+      .all();
+    expect(rules.results).toEqual([
+      { title: "Por и para", name: "Путает por и para" },
+      { title: "Место", name: "Место" },
+    ]);
+  });
+
   it("changes «Учебник» with GPT-6.2 Sol, with no Source text, in 3 requests for the lesson", async () => {
     models.queued.textbookEdit = [firstEdit];
     const learner = await reusedLearner();

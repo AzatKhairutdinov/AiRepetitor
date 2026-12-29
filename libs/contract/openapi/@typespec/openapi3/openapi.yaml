@@ -225,7 +225,8 @@ paths:
         Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
         its Angles, and Entries and Topics nothing else holds.
         Without `stopProcessing`, 409 while the Material waits for or goes through Processing.
-        With it, deletes the Material in any status and stops its Processing.
+        With it, deletes the Material in any status and stops its Processing. 403 in a read-only
+        notebook.
       parameters:
         - name: materialId
           in: path
@@ -247,6 +248,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -656,6 +663,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -736,6 +749,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -782,6 +801,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -824,7 +849,7 @@ paths:
                 $ref: '#/components/schemas/NotFoundError'
     post:
       operationId: ProfileMaterials_createMaterial
-      description: Registers a Material and its Sources and returns a write link per file.
+      description: 'Registers a Material and its Sources and returns a write link per file. 403: read-only.'
       parameters:
         - name: profileId
           in: path
@@ -850,6 +875,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -867,7 +898,8 @@ paths:
       operationId: Profiles_checkRule
       description: |-
         «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
-        fixes both places when it is wrong.
+        fixes both places when it is wrong. 403 on a rule of closed class lessons only, and in a
+        read-only notebook.
       parameters:
         - name: profileId
           in: path
@@ -893,6 +925,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -933,6 +971,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -5521,6 +5565,11 @@ components:
           type: array
           items:
             type: string
+        mistakeName:
+          type: string
+          description: |-
+            A short name of the usual mistake against the rule, as «Путает por и para», in Russian. The
+            Tutor of a class reads it. With none, the rule takes its title.
       description: createEntry(topic, title, rule, view?, table?, examples, exceptions?).
     TextbookCreateTopic:
       type: object

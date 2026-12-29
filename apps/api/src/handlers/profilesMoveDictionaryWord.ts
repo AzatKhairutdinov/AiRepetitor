@@ -15,6 +15,7 @@ import {
 
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 import { moveDictionaryWord } from "../scopes/textbook/index.ts";
+import { NOTEBOOK_READ_ONLY } from "../shared/reasons.ts";
 
 const factory = createFactory();
 export const profilesMoveDictionaryWordHandlers = factory.createHandlers(
@@ -27,6 +28,7 @@ export const profilesMoveDictionaryWordHandlers = factory.createHandlers(
     const { profileId, wordId } = c.req.valid("param");
     const moved = await moveDictionaryWord(c.env, userId, profileId, wordId, c.req.valid("json"));
     if (moved === "notFound") return c.json({ message: "Слово не найдено" }, 404);
+    if (moved === "readOnly") return c.json({ message: NOTEBOOK_READ_ONLY }, 403);
     if (moved === "badTopic") return c.json({ message: "Такой темы нет" }, 400);
     return c.json(moved, 200);
   },

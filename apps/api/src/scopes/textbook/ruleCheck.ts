@@ -46,6 +46,7 @@ import {
 import { costMicroUsd, recordCall, tokensWithin } from "../economy/index.ts";
 import { type Playbook, currentEdition, loadPlaybook, withVariants } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
+import { classLessonsClosed } from "./closedLessons.ts";
 import {
   type AngleText,
   type EntryText,
@@ -94,6 +95,8 @@ const placeOf = (rule: Rule) => ("entry" in rule ? "«Учебник»" : "«К�
 interface Rules {
   /** The lesson the cost counts on. */
   materialId: string;
+  /** The lessons of the pressed rule. */
+  lessons: string[];
   ref: string;
   rules: Rule[];
 }
@@ -187,6 +190,7 @@ async function readRules(
   }
   return {
     materialId: lesson,
+    lessons: ids,
     ref: pressed ? pressed.id : `${lesson}/${request.blockId}`,
     rules,
   };
@@ -507,17 +511,19 @@ export async function checkRule(
   userId: string,
   profileId: string,
   request: RuleCheckRequest,
-): Promise<RuleCheckResult | "notFound" | "badRequest"> {
+): Promise<RuleCheckResult | "notFound" | "badRequest" | "readOnly" | "closed"> {
   const { entryId, materialId, blockId, note } = request;
   if (entryId ? materialId || blockId : !(materialId && blockId)) return "badRequest";
   const d = drizzle(env.DB);
   const [owned] = await d
-    .select({ language: profile.language })
+    .select({ language: profile.language, readOnly: profile.readOnly })
     .from(profile)
     .where(and(eq(profile.id, profileId), eq(profile.userId, userId)));
   if (!owned) return "notFound";
+  if (owned.readOnly) return "readOnly";
   const found = await readRules(d, profileId, request);
   if (!found) return "notFound";
+  if ((await classLessonsClosed(env, profileId))(found.lessons)) return "closed";
   const started = await start(env, userId, profileId, found);
   if (!("id" in started)) return started;
 
@@ -592,10 +598,10 @@ export async function takeBackRuleFix(
   userId: string,
   profileId: string,
   checkId: string,
-): Promise<RuleTakeBack | "notFound"> {
+): Promise<RuleTakeBack | "notFound" | "readOnly"> {
   const d = drizzle(env.DB);
   const [row] = await d
-    .select({ check: ruleCheck })
+    .select({ check: ruleCheck, readOnly: profile.readOnly })
     .from(ruleCheck)
     .innerJoin(profile, eq(profile.id, ruleCheck.profileId))
     .where(
@@ -607,6 +613,7 @@ export async function takeBackRuleFix(
       ),
     );
   if (!row) return "notFound";
+  if (row.readOnly) return "readOnly";
   // Pressed again after it worked.
   if (row.check.undoneAt) return { status: "restored" };
   const undoneAt = new Date();

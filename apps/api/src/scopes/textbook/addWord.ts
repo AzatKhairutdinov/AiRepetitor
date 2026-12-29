@@ -25,11 +25,12 @@ export async function addDictionaryWord(
   userId: string,
   profileId: string,
   request: AddDictionaryWordRequest,
-): Promise<AddDictionaryWordResponse | "notFound" | "badRequest"> {
+): Promise<AddDictionaryWordResponse | "notFound" | "badRequest" | "readOnly"> {
   const tap = tappedWord(request.phrase, request.position);
   if (!tap) return "badRequest";
   const source = await tapSource(env, userId, profileId, request);
   if (typeof source === "string") return source;
+  if (source.readOnly) return "readOnly";
   const answer = await storedAnswer(env, profileId, tap);
   if (!answer) return "notFound";
   const d = drizzle(env.DB);

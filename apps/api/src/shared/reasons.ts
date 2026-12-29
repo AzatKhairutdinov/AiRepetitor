@@ -192,5 +192,16 @@ export const TRANSLATE_LIMIT = "Сегодня переводов новых с�
 /** The model gave no translation of a tapped word and «Словарь» has no meaning for it. */
 export const TRANSLATE_FAILED = "Не удалось перевести";
 
+/** A tapped word of a closed class lesson, with no translation that the app already has. */
+export const TRANSLATE_CLOSED = "Новые переводы в уроках класса закрыты.";
+
+/** «Здесь ошибка» on a rule that only closed class lessons give. */
+export const RULE_CHECK_CLOSED = "Это правило из уроков класса. Проверка в них закрыта.";
+
+/** A change of the «Учебник» or «Словарь» of a former class notebook that is read-only. */
+export const NOTEBOOK_READ_ONLY = "Эта тетрадь только для чтения. Изменить её нельзя.";
+export const LESSON_REDO_CLOSED =
+  "Это урок из класса, в котором вы больше не учитесь. Сделать его заново нельзя.";
+
 /** An operation of the Tutor's cabinet or of a link to a class that the app does not serve yet. */
 export const NOT_SERVED_YET = "Это пока не работает.";

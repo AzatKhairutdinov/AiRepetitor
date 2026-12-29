@@ -2345,6 +2345,11 @@ export interface TextbookCreateEntry {
   table?: DigestTable;
   examples: DigestExample[];
   exceptions?: string[];
+  /**
+     * A short name of the usual mistake against the rule, as «Путает por и para», in Russian. The
+     * Tutor of a class reads it. With none, the rule takes its title.
+     */
+  mistakeName?: string;
 }
 
 /**

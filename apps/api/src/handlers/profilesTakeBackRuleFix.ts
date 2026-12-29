@@ -14,6 +14,7 @@ import {
 
 import { takeBackRuleFix } from "../scopes/textbook/index.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
+import { NOTEBOOK_READ_ONLY } from "../shared/reasons.ts";
 
 const factory = createFactory();
 export const profilesTakeBackRuleFixHandlers = factory.createHandlers(
@@ -25,6 +26,7 @@ export const profilesTakeBackRuleFixHandlers = factory.createHandlers(
     const { profileId, checkId } = c.req.valid("param");
     const result = await takeBackRuleFix(c.env, userId, profileId, checkId);
     if (result === "notFound") return c.json({ message: "Проверка не найдена" }, 404);
+    if (result === "readOnly") return c.json({ message: NOTEBOOK_READ_ONLY }, 403);
     return c.json(result, 200);
   },
 );

@@ -15,6 +15,7 @@ import { askStructured, fill } from "../digest/index.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
+import { openLessonIds } from "./closedLessons.ts";
 import { batchesByProfile } from "./dictionary.ts";
 import { fitsForm } from "./wordFields.ts";
 
@@ -43,6 +44,7 @@ const uncheckedWords = (env: Env, ids?: readonly string[]) =>
     .where(
       and(
         isNull(dictionaryWord.form),
+        inArray(dictionaryWordSource.materialId, openLessonIds(drizzle(env.DB))),
         ne(profile.language, "zh"),
         ids && inArray(dictionaryWord.id, [...ids]),
       ),

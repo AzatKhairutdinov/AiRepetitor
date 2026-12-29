@@ -15,6 +15,7 @@ import type {
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import {
   dictionaryWord,
+  dictionaryWordSource,
   material,
   materialDigest,
   profile,
@@ -25,12 +26,13 @@ import {
 import type { Env } from "../../shared/env.ts";
 import { ModelUnavailable, chat } from "../../shared/models/chat.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
-import { TRANSLATE_FAILED, TRANSLATE_LIMIT } from "../../shared/reasons.ts";
+import { TRANSLATE_CLOSED, TRANSLATE_FAILED, TRANSLATE_LIMIT } from "../../shared/reasons.ts";
 import { structured } from "../../shared/structured.ts";
 import { fill, readDigest } from "../digest/index.ts";
 import { costMicroUsd, recordCall } from "../economy/index.ts";
 import { embeddedPlaybook, withVariants } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
+import { classLessonsClosed } from "./closedLessons.ts";
 import { bareWord, folded, holdsKey, nameKeys, titleKey } from "./dictionary.ts";
 import { readyTables } from "./readyTables.ts";
 import { verbLanguage } from "./verbLanguages.ts";
@@ -56,6 +58,8 @@ interface Lesson {
 /** Where a tapped word stands: its lesson, or all lessons of its rule, the first uploaded first. */
 export interface TapSource {
   language: LanguageCode;
+  /** The notebook takes no change. */
+  readOnly: boolean;
   lessons: [Lesson, ...Lesson[]];
 }
 
@@ -69,7 +73,7 @@ export async function tapSource(
   if (!materialId === !entryId) return "badRequest";
   const d = drizzle(env.DB);
   const [owned] = await d
-    .select({ language: profile.language })
+    .select({ language: profile.language, readOnly: profile.readOnly })
     .from(profile)
     .where(and(eq(profile.id, profileId), eq(profile.userId, userId)));
   if (!owned) return "notFound";
@@ -99,7 +103,11 @@ export async function tapSource(
     .where(and(eq(material.profileId, profileId), named))
     .orderBy(asc(material.createdAt));
   if (!first) return "notFound";
-  return { language: owned.language as LanguageCode, lessons: [first, ...rest] };
+  return {
+    language: owned.language as LanguageCode,
+    readOnly: owned.readOnly,
+    lessons: [first, ...rest],
+  };
 }
 
 /** The word number `position` of a line, with the line as answers are stored by it. */
@@ -355,6 +363,15 @@ async function ask(
   return undefined;
 }
 
+/** The lessons that gave a line of «Словарь». */
+async function lessonsOf(env: Env, wordId: string): Promise<string[]> {
+  const rows = await drizzle(env.DB)
+    .select({ materialId: dictionaryWordSource.materialId })
+    .from(dictionaryWordSource)
+    .where(eq(dictionaryWordSource.wordId, wordId));
+  return rows.map((r) => r.materialId);
+}
+
 /** The translation of a tapped word of the Profile. */
 export async function translateWord(
   env: Env,
@@ -380,13 +397,22 @@ export async function translateWord(
     await keep(env, profileId, lesson, tap, lone);
     return shownAnswer("translated", lone, words);
   }
-  const taken = await claim(env, profileId, lesson, tap);
+  const isClosed = await classLessonsClosed(env, profileId);
+  let closed = isClosed(source.lessons.map((l) => l.id));
+  let usual: Line | undefined;
+  if (closed) {
+    usual = await usualLine(env, source.language, words, tap.word);
+    // A word that an open lesson also holds keeps all help.
+    closed = !usual || isClosed(await lessonsOf(env, usual.id));
+  }
+
+  const taken = !closed && (await claim(env, profileId, lesson, tap));
   const answer = taken ? await ask(env, lesson, source.language, tap, request) : undefined;
   if (answer) {
     await keep(env, profileId, lesson, tap, answer);
     return shownAnswer("translated", answer, words);
   }
-  const usual = await usualLine(env, source.language, words, tap.word);
+  usual ??= await usualLine(env, source.language, words, tap.word);
   if (usual)
     return shownAnswer(
       "usual",
@@ -398,6 +424,7 @@ export async function translateWord(
       },
       words,
     );
+  if (closed) return { state: "closed", shown: tap.word, text: TRANSLATE_CLOSED };
   return {
     state: taken ? "failed" : "limit",
     shown: tap.word,

@@ -11,7 +11,8 @@ import type { Env } from "../../shared/env.ts";
 
 /**
  * Puts the mark «Знаю» on a word of the Learner's Dictionary, or removes it. The level of the word is
- * kept apart, so it does not change. `notFound` when the word or the Profile is not this Learner's.
+ * kept apart, so it does not change. `notFound` when the word or the Profile is not this Learner's;
+ * `readOnly` in a read-only notebook.
  */
 export async function setDictionaryWordKnown(
   env: Env,
@@ -19,16 +20,17 @@ export async function setDictionaryWordKnown(
   profileId: string,
   wordId: string,
   { known }: SetDictionaryWordKnownRequest,
-): Promise<SetDictionaryWordKnownResponse | "notFound"> {
+): Promise<SetDictionaryWordKnownResponse | "notFound" | "readOnly"> {
   const d = drizzle(env.DB);
   const [word] = await d
-    .select({ knownAt: dictionaryWord.knownAt })
+    .select({ knownAt: dictionaryWord.knownAt, readOnly: profile.readOnly })
     .from(dictionaryWord)
     .innerJoin(profile, eq(profile.id, dictionaryWord.profileId))
     .where(
       and(eq(dictionaryWord.id, wordId), eq(profile.id, profileId), eq(profile.userId, userId)),
     );
   if (!word) return "notFound";
+  if (word.readOnly) return "readOnly";
   await d
     .update(dictionaryWord)
     // A repeated mark keeps its first time.

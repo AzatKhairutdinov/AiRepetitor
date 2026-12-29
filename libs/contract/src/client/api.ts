@@ -542,6 +542,11 @@ export type materialsDeleteMaterialResponse401 = {
   status: 401
 }
 
+export type materialsDeleteMaterialResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type materialsDeleteMaterialResponse404 = {
   data: NotFoundError
   status: 404
@@ -555,7 +560,7 @@ export type materialsDeleteMaterialResponse409 = {
 export type materialsDeleteMaterialResponseSuccess = (materialsDeleteMaterialResponse204) & {
   headers: Headers;
 };
-export type materialsDeleteMaterialResponseError = (materialsDeleteMaterialResponse401 | materialsDeleteMaterialResponse404 | materialsDeleteMaterialResponse409) & {
+export type materialsDeleteMaterialResponseError = (materialsDeleteMaterialResponse401 | materialsDeleteMaterialResponse403 | materialsDeleteMaterialResponse404 | materialsDeleteMaterialResponse409) & {
   headers: Headers;
 };
 
@@ -581,7 +586,8 @@ export const getMaterialsDeleteMaterialUrl = (materialId: string,
  * Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
  * its Angles, and Entries and Topics nothing else holds.
  * Without `stopProcessing`, 409 while the Material waits for or goes through Processing.
- * With it, deletes the Material in any status and stops its Processing.
+ * With it, deletes the Material in any status and stops its Processing. 403 in a read-only
+ * notebook.
  */
 export const materialsDeleteMaterial = async (materialId: string,
     params?: MaterialsDeleteMaterialParams, options?: RequestInit): Promise<materialsDeleteMaterialResponse> => {
@@ -1289,6 +1295,11 @@ export type profilesAddDictionaryWordResponse401 = {
   status: 401
 }
 
+export type profilesAddDictionaryWordResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesAddDictionaryWordResponse404 = {
   data: NotFoundError
   status: 404
@@ -1297,7 +1308,7 @@ export type profilesAddDictionaryWordResponse404 = {
 export type profilesAddDictionaryWordResponseSuccess = (profilesAddDictionaryWordResponse200) & {
   headers: Headers;
 };
-export type profilesAddDictionaryWordResponseError = (profilesAddDictionaryWordResponse400 | profilesAddDictionaryWordResponse401 | profilesAddDictionaryWordResponse404) & {
+export type profilesAddDictionaryWordResponseError = (profilesAddDictionaryWordResponse400 | profilesAddDictionaryWordResponse401 | profilesAddDictionaryWordResponse403 | profilesAddDictionaryWordResponse404) & {
   headers: Headers;
 };
 
@@ -1405,6 +1416,11 @@ export type profilesSetDictionaryWordKnownResponse401 = {
   status: 401
 }
 
+export type profilesSetDictionaryWordKnownResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesSetDictionaryWordKnownResponse404 = {
   data: NotFoundError
   status: 404
@@ -1413,7 +1429,7 @@ export type profilesSetDictionaryWordKnownResponse404 = {
 export type profilesSetDictionaryWordKnownResponseSuccess = (profilesSetDictionaryWordKnownResponse200) & {
   headers: Headers;
 };
-export type profilesSetDictionaryWordKnownResponseError = (profilesSetDictionaryWordKnownResponse400 | profilesSetDictionaryWordKnownResponse401 | profilesSetDictionaryWordKnownResponse404) & {
+export type profilesSetDictionaryWordKnownResponseError = (profilesSetDictionaryWordKnownResponse400 | profilesSetDictionaryWordKnownResponse401 | profilesSetDictionaryWordKnownResponse403 | profilesSetDictionaryWordKnownResponse404) & {
   headers: Headers;
 };
 
@@ -1466,6 +1482,11 @@ export type profilesMoveDictionaryWordResponse401 = {
   status: 401
 }
 
+export type profilesMoveDictionaryWordResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesMoveDictionaryWordResponse404 = {
   data: NotFoundError
   status: 404
@@ -1474,7 +1495,7 @@ export type profilesMoveDictionaryWordResponse404 = {
 export type profilesMoveDictionaryWordResponseSuccess = (profilesMoveDictionaryWordResponse200) & {
   headers: Headers;
 };
-export type profilesMoveDictionaryWordResponseError = (profilesMoveDictionaryWordResponse400 | profilesMoveDictionaryWordResponse401 | profilesMoveDictionaryWordResponse404) & {
+export type profilesMoveDictionaryWordResponseError = (profilesMoveDictionaryWordResponse400 | profilesMoveDictionaryWordResponse401 | profilesMoveDictionaryWordResponse403 | profilesMoveDictionaryWordResponse404) & {
   headers: Headers;
 };
 
@@ -1579,6 +1600,11 @@ export type profileMaterialsCreateMaterialResponse401 = {
   status: 401
 }
 
+export type profileMaterialsCreateMaterialResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profileMaterialsCreateMaterialResponse404 = {
   data: NotFoundError
   status: 404
@@ -1587,7 +1613,7 @@ export type profileMaterialsCreateMaterialResponse404 = {
 export type profileMaterialsCreateMaterialResponseSuccess = (profileMaterialsCreateMaterialResponse201) & {
   headers: Headers;
 };
-export type profileMaterialsCreateMaterialResponseError = (profileMaterialsCreateMaterialResponse400 | profileMaterialsCreateMaterialResponse401 | profileMaterialsCreateMaterialResponse404) & {
+export type profileMaterialsCreateMaterialResponseError = (profileMaterialsCreateMaterialResponse400 | profileMaterialsCreateMaterialResponse401 | profileMaterialsCreateMaterialResponse403 | profileMaterialsCreateMaterialResponse404) & {
   headers: Headers;
 };
 
@@ -1602,7 +1628,7 @@ export const getProfileMaterialsCreateMaterialUrl = (profileId: string,) => {
 }
 
 /**
- * Registers a Material and its Sources and returns a write link per file.
+ * Registers a Material and its Sources and returns a write link per file. 403: read-only.
  */
 export const profileMaterialsCreateMaterial = async (profileId: string,
     createMaterialRequest: CreateMaterialRequest, options?: RequestInit): Promise<profileMaterialsCreateMaterialResponse> => {
@@ -1638,6 +1664,11 @@ export type profilesCheckRuleResponse401 = {
   status: 401
 }
 
+export type profilesCheckRuleResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesCheckRuleResponse404 = {
   data: NotFoundError
   status: 404
@@ -1646,7 +1677,7 @@ export type profilesCheckRuleResponse404 = {
 export type profilesCheckRuleResponseSuccess = (profilesCheckRuleResponse200) & {
   headers: Headers;
 };
-export type profilesCheckRuleResponseError = (profilesCheckRuleResponse400 | profilesCheckRuleResponse401 | profilesCheckRuleResponse404) & {
+export type profilesCheckRuleResponseError = (profilesCheckRuleResponse400 | profilesCheckRuleResponse401 | profilesCheckRuleResponse403 | profilesCheckRuleResponse404) & {
   headers: Headers;
 };
 
@@ -1662,7 +1693,8 @@ export const getProfilesCheckRuleUrl = (profileId: string,) => {
 
 /**
  * «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
- * fixes both places when it is wrong.
+ * fixes both places when it is wrong. 403 on a rule of closed class lessons only, and in a
+ * read-only notebook.
  */
 export const profilesCheckRule = async (profileId: string,
     ruleCheckRequest: RuleCheckRequest, options?: RequestInit): Promise<profilesCheckRuleResponse> => {
@@ -1693,6 +1725,11 @@ export type profilesTakeBackRuleFixResponse401 = {
   status: 401
 }
 
+export type profilesTakeBackRuleFixResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesTakeBackRuleFixResponse404 = {
   data: NotFoundError
   status: 404
@@ -1701,7 +1738,7 @@ export type profilesTakeBackRuleFixResponse404 = {
 export type profilesTakeBackRuleFixResponseSuccess = (profilesTakeBackRuleFixResponse200) & {
   headers: Headers;
 };
-export type profilesTakeBackRuleFixResponseError = (profilesTakeBackRuleFixResponse401 | profilesTakeBackRuleFixResponse404) & {
+export type profilesTakeBackRuleFixResponseError = (profilesTakeBackRuleFixResponse401 | profilesTakeBackRuleFixResponse403 | profilesTakeBackRuleFixResponse404) & {
   headers: Headers;
 };
 

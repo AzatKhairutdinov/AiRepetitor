@@ -274,7 +274,9 @@ export function knownWordsOf(
 interface TopicChoice {
   title: string;
   /** None for a Topic that keeps the title of an old word Topic of the Textbook. */
-  key?: string;
+  key?: string | null;
+  /** Of the copy of a class lesson: the Topic of the class notebook that a new one is made from. */
+  originId?: string;
 }
 
 /** The fixed Topic a model named; «Разобрать» for no name or another one. */
@@ -315,6 +317,7 @@ export function topicIdsOf(
           key: topic.key,
           title: spaced(topic.title),
           position: position++,
+          originId: topic.originId,
         }),
       );
     }
@@ -448,7 +451,7 @@ export async function redoWordStatements(
     forgetHelp,
   }: {
     materialId: string;
-    words: readonly LessonWord[];
+    words: readonly Pick<LessonWord, "word" | "article" | "example">[];
     used: DictionaryRows["words"];
     forgetHelp: ForgetHelp;
   },
