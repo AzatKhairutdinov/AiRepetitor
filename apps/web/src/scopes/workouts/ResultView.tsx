@@ -1,6 +1,7 @@
 // «Готово»: what the session gave and «Что вернётся».
 import { useTrainerGetResult } from "@airepetitor/contract/react-query";
 import { Banner } from "@/components/kit/banner.tsx";
+import { Doodles } from "@/components/kit/doodles.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { Spread, SpreadRow } from "@/components/kit/spread.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
@@ -114,6 +115,7 @@ export function ResultView({
           )
         }
       />
+      <Doodles screen="result" place="corner" />
     </Spread>
   );
 }
