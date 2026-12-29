@@ -231,6 +231,8 @@
   --animate-rewrite: draw 0.6s ease-in-out 0.4s backwards;
   /* A part that comes in grows to its size, past it for a moment. */
   --animate-pop: pop 0.25s cubic-bezier(0.3, 1.6, 0.6, 1);
+  /* A doodle of the sheet comes in once, slowly, and then stands still. */
+  --animate-doodle: doodle 1.4s ease-out 1s backwards;
 
   @keyframes draw {
     from {
@@ -245,6 +247,12 @@
   @keyframes pop {
     from {
       transform: scale(0.3);
+    }
+  }
+
+  @keyframes doodle {
+    from {
+      opacity: 0;
     }
   }
 }

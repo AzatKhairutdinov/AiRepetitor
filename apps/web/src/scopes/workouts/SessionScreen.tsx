@@ -11,6 +11,7 @@ import {
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
+import { Doodles } from "@/components/kit/doodles.tsx";
 import { Spread, SpreadRow } from "@/components/kit/spread.tsx";
 import { Toast } from "@/components/kit/toast.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
@@ -410,6 +411,8 @@ export function SessionScreen({
               }
             />
           )}
+          {/* A break has room for a drawing; a task has none. */}
+          {rest === "open" && !problem && <Doodles screen="break" place="corner" />}
         </Spread>
       )}
       {/* Also over the result, so the last mark can be taken back. */}

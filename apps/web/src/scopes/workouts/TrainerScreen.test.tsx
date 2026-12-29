@@ -826,6 +826,10 @@ describe("SessionScreen", () => {
     expect(out).toContain(">Закончить</button>");
   });
 
+  it("has no doodle beside a task", () => {
+    expect(draw(choice)).not.toContain('data-slot="doodles"');
+  });
+
   it("shows «Уже знаю» on a task about one word", () => {
     expect(draw({ ...choice, wordId: "w1" })).toContain(">Уже знаю</button>");
     const write = { kind: "write" as const, number: 1, translation: "подушка", wordId: "w2" };

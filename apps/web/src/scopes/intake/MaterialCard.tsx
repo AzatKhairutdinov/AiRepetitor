@@ -21,6 +21,7 @@ import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
+import { Doodles } from "@/components/kit/doodles.tsx";
 import { EmptyState } from "@/components/kit/empty-state.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { Pen } from "@/components/kit/pen.tsx";
@@ -338,6 +339,7 @@ export function MaterialCard() {
             serbian={profile.language === "sr"}
             actions={lessonLinks}
             checks={ruleChecks}
+            doodles={<Doodles screen="lesson" place="margin" />}
           >
             {about}
           </DigestView>
@@ -409,6 +411,10 @@ export function MaterialCard() {
               }
             />
             <SpreadFull className="pt-6">{about}</SpreadFull>
+            {/* A lesson that waits has doodles; one that failed or that loads has none. */}
+            {!FINAL_STATUSES.has(material.status) && !material.errorReason && !topError && (
+              <Doodles screen="lesson" place="margin" />
+            )}
           </Spread>
         )}
       </Pen>

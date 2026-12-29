@@ -247,6 +247,7 @@ export function DigestView({
   actions,
   checks,
   children,
+  doodles,
 }: {
   digest: Digest;
   /** The lesson of the words that the Learner taps. */
@@ -265,6 +266,8 @@ export function DigestView({
   checks: RuleChecks;
   /** What stands under the lesson, on the same sheets; paper leaves it out. */
   children?: React.ReactNode;
+  /** The doodles of the sheets: a direct part of them, so they take the whole sheet. */
+  doodles?: React.ReactNode;
 }) {
   const [script, setScript] = useSerbianScript();
   const marked = markLesson(digest);
@@ -374,6 +377,7 @@ export function DigestView({
             </div>
           </StudyArticle>
           {children && <SpreadFull className="pt-6 print:hidden">{children}</SpreadFull>}
+          {doodles}
         </Spread>
       </WordSource>
     </TargetLanguageProvider>
