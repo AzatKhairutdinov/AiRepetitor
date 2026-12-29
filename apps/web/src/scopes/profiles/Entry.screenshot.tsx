@@ -11,7 +11,7 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { LANGUAGES, MATERIAL, PROFILE, PROFILES } from "../../screenshot/fixtures.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
-import { REASONS, UPLOAD_INTERRUPTED } from "../intake/reasons.ts";
+import { REASONS, UPLOAD_INTERRUPTED } from "../intake/index.ts";
 import { EntryGate } from "./EntryGate.tsx";
 
 /** What the fake server holds, and what the pages asked it. */
@@ -193,7 +193,9 @@ describe("who sees the steps", () => {
   it("offers «Повторить» when the saved step of a new account cannot be read", async () => {
     serve({ refuse: { "GET /onboarding": 500 } });
     open();
-    await expect.element(page.getByText("Не удалось узнать, с чего начать")).toBeVisible();
+    await expect
+      .element(page.getByText("Не удалось узнать, с чего начать: нет связи с сервером."))
+      .toBeVisible();
     await button("Повторить").click();
     await expect.element(heading(LANGUAGE_STEP)).toBeVisible();
   });
@@ -219,14 +221,20 @@ describe("the language step", () => {
 
     await button("Испанский").click();
     await expect.element(button("Испанский")).toHaveAttribute("aria-pressed", "true");
-    await matchScreen("entry-language");
-    await matchScreen("entry-language-phone", page.getByTestId("screen"), 360);
-
     await button("Дальше").click();
     await expect.element(heading(FILES_STEP)).toBeVisible();
     expect(account.onboarding).toEqual({ step: "first", language: "es" });
     // The language gets its profile only with the first files.
     expect(calls(account, MAKE_PROFILE)).toHaveLength(0);
+  });
+
+  it("draws the chosen language", async () => {
+    serve();
+    open();
+    await button("Испанский").click();
+    await expect.element(button("Испанский")).toHaveAttribute("aria-pressed", "true");
+    await matchScreen("entry-language");
+    await matchScreen("entry-language-phone", page.getByTestId("screen"), 360);
   });
 
   it("stays with a reason and «Повторить» when the choice cannot be saved", async () => {
@@ -241,7 +249,10 @@ describe("the language step", () => {
     );
     await button("Дальше").click();
     await expect
-      .element(page.getByText("Не удалось сохранить выбор"), { timeout: 10_000 })
+      .element(
+        page.getByText("Не удалось сохранить выбор: нет связи с сервером. Нажмите «Повторить»."),
+        { timeout: 10_000 },
+      )
       .toBeVisible();
 
     down = false;
@@ -436,7 +447,9 @@ describe("a person who comes back", () => {
   it("can read the lesson again when the server did not answer", async () => {
     serve({ ...sent(), refuse: { [`GET /materials/${MATERIAL.id}`]: 500 } });
     open();
-    await expect.element(page.getByText("Не удалось узнать, как идёт урок")).toBeVisible();
+    await expect
+      .element(page.getByText("Не удалось узнать, как идёт урок: нет связи с сервером."))
+      .toBeVisible();
     await button("Повторить").click();
     await expect.element(page.getByText("lesson-12.pdf")).toBeVisible();
   });
@@ -454,7 +467,8 @@ describe("a lesson that stops while the person waits", () => {
     {
       status: "noLanguage" as const,
       errorReason: undefined,
-      shows: "Не нашли здесь ничего по испанскому.",
+      shows:
+        "Не нашли здесь ничего по испанскому. Конспекта нет, в «Словарь» и «Учебник» ничего не добавили.",
       action: "Всё равно разобрать",
       path: "analyze-anyway",
     },
