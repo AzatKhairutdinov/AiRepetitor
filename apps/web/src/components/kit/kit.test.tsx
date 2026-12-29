@@ -12,7 +12,7 @@ import { CircledButton } from "./circled.tsx";
 import { Combobox, comboboxKey } from "./combobox.tsx";
 import { DataTable } from "./data-table.tsx";
 import { DetailPage } from "./detail-page.tsx";
-import { FixNumber, Struck, Tick, TickBox } from "./drawn.tsx";
+import { FixNumber, PenRows, PenStrike, PenWrite, Struck, Tick, TickBox } from "./drawn.tsx";
 import { EmptyState } from "./empty-state.tsx";
 import { Fork } from "./fork.tsx";
 import { Formula } from "./formula.tsx";
@@ -887,6 +887,29 @@ describe("the drawn marks", () => {
   it("strikes a wrong answer and numbers a correction", () => {
     expect(html(<Struck>havo</Struck>)).toMatch(/<del[^>]*>havo<svg/);
     expect(html(<FixNumber>1</FixNumber>)).toMatch(/<sup[^>]*text-destructive[^>]*>1<\/sup>/);
+  });
+
+  it("crosses a mistake out with the pen, on a copy of its text for the line", () => {
+    const out = html(<PenStrike>havo</PenStrike>);
+    expect(out).toMatch(/^<del [^>]*data-text="havo"[^>]*>havo<\/del>$/);
+    expect(out).toContain("pen-strike");
+  });
+
+  it("draws one line over tiles, on a copy that a screen reader skips", () => {
+    const out = html(
+      <PenRows className="gap-2">
+        <b>havo</b>
+      </PenRows>,
+    );
+    expect(out).toMatch(
+      /^<del [^>]*gap-2[^>]*><b>havo<\/b><span aria-hidden="true" [^>]*animate-strike[^>]*><b>havo<\/b><\/span><\/del>$/,
+    );
+  });
+
+  it("writes the right answer in blue, and a screen reader skips it", () => {
+    const out = html(<PenWrite>voda</PenWrite>);
+    expect(out).toMatch(/^<span [^>]*aria-hidden="true"[^>]*>voda<\/span>$/);
+    expect(out).toContain("text-primary");
   });
 });
 

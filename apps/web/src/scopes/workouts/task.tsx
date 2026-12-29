@@ -4,7 +4,7 @@
 import type * as React from "react";
 import { useState } from "react";
 import { CircledButton } from "@/components/kit/circled.tsx";
-import { Struck } from "@/components/kit/drawn.tsx";
+import { PenStrike, PenWrite, Struck } from "@/components/kit/drawn.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
@@ -150,6 +150,7 @@ export function Option({
   right: rightAnswer,
   locked,
   verdict,
+  rewrite,
   onPick,
 }: {
   label: string;
@@ -161,10 +162,13 @@ export function Option({
   /** The task has its answer. */
   locked: boolean;
   verdict: AnswerVerdict | undefined;
+  /** The right answer that the red pen writes by this one when it is chosen and wrong. */
+  rewrite?: string;
   onPick: () => void;
 }) {
   const right = rightAnswer || (chosen && judged(verdict) === true);
   const wrong = chosen && judged(verdict) === false;
+  const fix = wrong ? rewrite : undefined;
   const props = {
     type: "button",
     "aria-pressed": chosen,
@@ -200,9 +204,20 @@ export function Option({
           "min-w-0 text-lg",
           chosen && "font-bold",
           chosen && (right ? "text-brand-on-marker" : "text-primary"),
+          // The right answer stands beside the crossed one, and under it when the row is full.
+          fix && "flex flex-wrap items-baseline gap-x-3",
         )}
       >
-        {wrong ? <Marked right={false}>{label}</Marked> : label}
+        {fix ? (
+          <>
+            <PenStrike>{label}</PenStrike>
+            <PenWrite>{fix}</PenWrite>
+          </>
+        ) : wrong ? (
+          <Marked right={false}>{label}</Marked>
+        ) : (
+          label
+        )}
       </span>
       {right && <span className="sr-only">, верный ответ</span>}
       {wrong && <span className="sr-only">, неверно</span>}

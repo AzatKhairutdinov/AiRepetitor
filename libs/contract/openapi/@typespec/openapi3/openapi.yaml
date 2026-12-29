@@ -1826,6 +1826,11 @@ components:
           items:
             $ref: '#/components/schemas/Note'
           description: Why the answer is wrong.
+        wrongWords:
+          type: string
+          description: |-
+            «Напишите слово», the word is right and its article is wrong: the article as the Learner typed
+            it. Absent when anything else is wrong, and then the whole typed answer is.
         again:
           type: boolean
           description: The words or the rule with a mistake come back at the end of the session.

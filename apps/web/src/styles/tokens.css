@@ -226,6 +226,12 @@
   --min-height-sheet: 85svh;
   /* A hand-drawn line appears from its start. */
   --animate-draw: draw 0.3s ease-out;
+  /*
+   * The red pen crosses a mistake out, then writes the right answer by it: one second together. Only
+   * the keyframes hide what is not drawn yet, so with less motion both are there at once.
+   */
+  --animate-strike: draw 0.4s ease-out;
+  --animate-rewrite: draw 0.6s ease-in-out 0.4s backwards;
   /* A part that comes in grows to its size, past it for a moment. */
   --animate-pop: pop 0.25s cubic-bezier(0.3, 1.6, 0.6, 1);
 
@@ -516,6 +522,25 @@
     &::before {
       inset: 0 -4px;
     }
+  }
+}
+
+/*
+ * The red pen through a text of several rows (components/kit/drawn.tsx): a copy of the text lies on
+ * it with clear letters, so only its line shows, one on each row, drawn from the left. `data-text`
+ * holds the copy, and it has an empty name for a screen reader.
+ */
+@utility pen-strike {
+  position: relative;
+
+  &::after {
+    content: attr(data-text) / "";
+    position: absolute;
+    inset: 0;
+    color: transparent;
+    text-decoration: line-through var(--destructive) 2px;
+    pointer-events: none;
+    @apply animate-strike;
   }
 }
 

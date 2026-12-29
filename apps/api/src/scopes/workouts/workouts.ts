@@ -74,7 +74,7 @@ import {
 } from "../textbook/index.ts";
 import { type Said, reviewRight } from "./correction.ts";
 import { hearSpeech } from "./hear.ts";
-import { explanation, hint } from "./hints.ts";
+import { explanation, hint, wrongWords } from "./hints.ts";
 import {
   type Slip,
   judgeAnswer,
@@ -1470,6 +1470,9 @@ export async function answerTask(
   });
   const correct = results.every(Boolean);
   const days = new Set(answers.map((a) => daysUntil(today, a.progress.dueAt)));
+  // A reply has no one right answer to explain: the sample shows one.
+  const dictionary = correct || last.reply ? undefined : await dictionaryWords(d, profileId);
+  const wrong = dictionary && wrongWords(last, answer, dictionary, row.language);
   const verdict: AnswerVerdict = {
     correct,
     rightAnswers: last.shown.map((word, i) => ({
@@ -1480,10 +1483,8 @@ export async function answerTask(
     ...(last.reply && { sample: last.reply.sample }),
     ...reviewed,
     ...(!correct && {
-      // A reply has no one right answer to explain: the sample shows one.
-      ...(!last.reply && {
-        explanation: explanation(last, answer, await dictionaryWords(d, profileId), row.language),
-      }),
+      ...(dictionary && { explanation: explanation(last, answer, dictionary, row.language) }),
+      ...(wrong && { wrongWords: wrong }),
       // The end of the session gives a word once more after its first mistake only.
       again: last.wordIds.some(
         (id, i) => !results[i] && !earlier.some((a) => a.wordId === id && !a.correct),

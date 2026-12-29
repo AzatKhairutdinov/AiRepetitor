@@ -3,7 +3,7 @@ import type {
   AnswerRequest,
   WorkoutTask,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
-import { explanation, hint, sharesBeginning } from "./hints.ts";
+import { explanation, hint, sharesBeginning, wrongWords } from "./hints.ts";
 import type { BuiltTask, Link, Sentence, Word, WordHelp } from "./tasks.ts";
 
 const WORDS: Word[] = [
@@ -228,6 +228,19 @@ describe("the explanation of a mistake", () => {
     expect(why(LETTERS, { text: "matna" })).toEqual(["Проверьте буквы и их порядок."]);
     expect(why(SENTENCE, { text: "La manta es suave sábana" })).toEqual(["Лишнее слово: sábana"]);
     expect(why(SENTENCE, { text: "La es manta suave" })).toEqual(["Проверьте порядок слов."]);
+  });
+
+  it("names a wrong article of a written word as the one wrong part, as typed", () => {
+    const part = (task: BuiltTask, answer: Partial<AnswerRequest>) =>
+      wrongWords(task, { number: 1, activeSeconds: 0, ...answer }, WORDS, "es");
+    expect(part(WRITE, { text: "  El  manta." })).toBe("El");
+    // More than the article is wrong, or nothing stands in its place.
+    expect(part(WRITE, { text: "el mnta" })).toBeUndefined();
+    expect(part(WRITE, { text: "la otra manta" })).toBeUndefined();
+    expect(part(WRITE, { text: "manta" })).toBeUndefined();
+    // Another exercise, and a shown answer.
+    expect(part(SENTENCE, { text: "el manta" })).toBeUndefined();
+    expect(part(WRITE, { showAnswer: true })).toBeUndefined();
   });
 
   it("gives the example with a shown answer", () => {

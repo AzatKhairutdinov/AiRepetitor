@@ -542,6 +542,25 @@ describe("«Тренажёр»", () => {
     }
   });
 
+  it("names a wrong article in «Напишите слово», and no other wrong part", async () => {
+    const { next, verdict } = await session();
+    const written = async (seconds: number, typed: (bare: string) => string) => {
+      const task = (await next(seconds))!;
+      expect(task.kind).toBe("write");
+      return verdict({ number: task.number, activeSeconds: seconds, text: typed(bareIn(task)) });
+    };
+    // An indefinite article is the article of no word.
+    expect(await written(324, (bare) => `Una ${bare}`)).toMatchObject({
+      correct: false,
+      wrongWords: "Una",
+    });
+    for (const [i, typed] of [(bare: string) => bare, () => "x"].entries()) {
+      const given = await written(325 + i, typed);
+      expect(given.correct).toBe(false);
+      expect(given.wrongWords).toBeUndefined();
+    }
+  });
+
   it("takes the words of the language of the Profile only", async () => {
     const { call, next, answer } = await session();
     const english = await addProfile(call, "en");
