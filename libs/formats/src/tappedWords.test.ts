@@ -25,6 +25,11 @@ describe("phraseAt", () => {
     expect(phraseAt(line, 101)).toEqual({ phrase: "Dejé de fumar.", position: 1 });
   });
 
+  it("keeps every end mark of the sentence", () => {
+    const line = `${"Hola?! ".repeat(100)}Dejé de fumar... ${"Adiós. ".repeat(20)}`;
+    expect(phraseAt(line, 101)).toEqual({ phrase: "Dejé de fumar...", position: 1 });
+  });
+
   it("cuts a long sentence between words around the word", () => {
     const line = `${"uno ".repeat(200)}dos ${"tres ".repeat(200)}`;
     const { phrase, position } = phraseAt(line, 200);

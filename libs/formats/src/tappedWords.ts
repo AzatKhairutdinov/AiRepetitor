@@ -5,8 +5,11 @@
 const WORD =
   /\p{Script=Latin}[\p{Script=Latin}\p{M}]*(?:['’-]\p{Script=Latin}[\p{Script=Latin}\p{M}]*)*/gu;
 
-/** The end of a sentence inside a line. */
-const SENTENCE_END = /[.!?…]+\s+/g;
+/**
+ * The end of a sentence inside a line: its last end mark and the space after it. A pattern for the
+ * whole run of marks would take quadratic time on a long run.
+ */
+const SENTENCE_END = /[.!?…]\s+/g;
 
 /** The longest phrase that goes with a word as its context. */
 export const MAX_PHRASE = 500;
