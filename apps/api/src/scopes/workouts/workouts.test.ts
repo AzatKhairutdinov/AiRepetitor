@@ -2046,7 +2046,7 @@ describe("new sentences for a word with no other task", () => {
 });
 
 describe("a stored task of «Выберите картинку»", () => {
-  /** Gives each word the stored picture that the app drew before (ADR 0073). */
+  /** Gives each word the stored picture that the app drew before (ADR 0074). */
   async function addPictures(profileId: string) {
     for (const [word, wordId] of await idsOf(profileId)) {
       const id = crypto.randomUUID();

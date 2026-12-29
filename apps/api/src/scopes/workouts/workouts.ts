@@ -1017,7 +1017,7 @@ const nextOf = async (env: Env, last: LastTask, voiceOff: boolean): Promise<Next
 /** A task of «Повторите вслух», stored before «Переведите вслух»: it has no Russian to show. */
 const outdated = ({ task }: LastTask) => task.kind === "speak" && !task.text;
 
-/** A task of «Выберите картинку», stored before the app retired it (ADR 0073). It takes no answer. */
+/** A task of «Выберите картинку», stored before the app retired it (ADR 0074). It takes no answer. */
 const retired = ({ task }: LastTask) => (task.kind as string) === "picture";
 
 /** The last task without the repeat it was, so that its word or rule is still to come once more. */

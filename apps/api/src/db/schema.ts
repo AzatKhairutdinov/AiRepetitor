@@ -589,7 +589,7 @@ export const dictionaryWord = sqliteTable(
     form: text("form"),
     /**
      * No «Слова» list of a lesson's Digest holds the word (ADR 0033). The app does not read the
-     * mark now: it kept these words out of the pictures (ADR 0073).
+     * mark now: it kept these words out of the pictures (ADR 0074).
      */
     extra: integer("extra", { mode: "boolean" }).default(false).notNull(),
     /**
@@ -811,7 +811,7 @@ export const homework = sqliteTable("homework", {
  * the word and its Russian, from which code makes tasks. Of kind «description», «question» and
  * «link»: what «Подсказка» shows, see scopes/workouts/wordHelp.ts. Of kind «reply»: a question
  * with the word, its Russian and a sample reply, see scopes/workouts/replies.ts. Rows of kind
- * «picture» stay from the pictures of meanings; the app does not use them (ADR 0073).
+ * «picture» stay from the pictures of meanings; the app does not use them (ADR 0074).
  */
 export const wordTask = sqliteTable(
   "word_task",
@@ -832,7 +832,7 @@ export const wordTask = sqliteTable(
 
 /**
  * The picture of one meaning of a word, shared by all Learners and languages (ADR 0030). The data
- * stays, and the app does not use it (ADR 0073).
+ * stays, and the app does not use it (ADR 0074).
  */
 export const picture = sqliteTable(
   "picture",
@@ -868,7 +868,7 @@ export const picture = sqliteTable(
 /**
  * The one redraw of a picture drawn before the pen style (ADR 0068). The migration that made the
  * table wrote its only rows: one for each picture that had a file. A later migration opened 14 of
- * them for one more try (ADR 0069). The data stays, and the app does not use it (ADR 0073).
+ * them for one more try (ADR 0069). The data stays, and the app does not use it (ADR 0074).
  */
 export const pictureRedraw = sqliteTable("picture_redraw", {
   pictureId: text("picture_id")
