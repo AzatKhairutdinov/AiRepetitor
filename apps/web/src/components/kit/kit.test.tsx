@@ -7,6 +7,7 @@ import { Button } from "../ui/button.tsx";
 import { ShareBar } from "../ui/share-bar.tsx";
 import { AppShell } from "./app-shell.tsx";
 import { Banner } from "./banner.tsx";
+import { Cell, CellRow } from "./cell-row.tsx";
 import { CentredPage } from "./centred-page.tsx";
 import { CircledButton } from "./circled.tsx";
 import { Combobox, comboboxKey } from "./combobox.tsx";
@@ -916,10 +917,35 @@ describe("the drawn marks", () => {
     );
   });
 
+  it("keeps the cells of an answer in their one row", () => {
+    const out = html(
+      <PenRows cells>
+        <b>a</b>
+      </PenRows>,
+    );
+    expect(out).not.toContain("flex-wrap");
+  });
+
   it("writes the right answer in blue, and a screen reader skips it", () => {
     const out = html(<PenWrite>voda</PenWrite>);
     expect(out).toMatch(/^<span [^>]*aria-hidden="true"[^>]*>voda<\/span>$/);
     expect(out).toContain("text-primary");
+  });
+});
+
+describe("CellRow", () => {
+  it("holds square cells of at most 48 px in one row that never wraps", () => {
+    const out = html(
+      <CellRow role="group">
+        <Cell marked>lj</Cell>
+        <Cell aria-hidden="true" />
+      </CellRow>,
+    );
+    expect(out).toContain('role="group"');
+    expect(out).not.toContain("flex-wrap");
+    expect(out.match(/aspect-square max-w-12 min-w-0 flex-1/g)).toHaveLength(2);
+    expect(out.match(/bg-marker/g)).toHaveLength(1);
+    expect(out).toContain(">lj</span>");
   });
 });
 

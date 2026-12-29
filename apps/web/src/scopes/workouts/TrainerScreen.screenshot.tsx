@@ -2,6 +2,7 @@ import {
   getTrainerGetStartQueryKey,
   getTrainerListHomeworkQueryKey,
 } from "@airepetitor/contract/react-query";
+import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import type {
@@ -706,7 +707,7 @@ describe("a phone 360 px wide, with long words to build and write", () => {
 
     await button("Проверить").click();
     await button("Дальше").click();
-    // Thirty letters and their places wrap.
+    // Thirty letters and their places stand in one row.
     await block("f").click();
     phoneFits();
   });
@@ -744,6 +745,90 @@ describe("a phone 360 px wide, with long words to build and write", () => {
     await button("Проверить").click();
     await expect.element(button("Дальше")).toBeVisible();
     phoneFits();
+  });
+});
+
+describe("«Соберите слово из букв» in one row", () => {
+  const tiles = () => [
+    ...page.getByRole("group", { name: "Из чего собрать" }).element().querySelectorAll("button"),
+  ];
+  /** The cells of the answer, and those of the copy that holds the line of the pen. */
+  const cells = () => [
+    ...page
+      .getByRole("group", { name: "Ваш ответ" })
+      .element()
+      .querySelectorAll('[data-slot="cell"]'),
+  ];
+  const box = (element: Element) => element.getBoundingClientRect();
+  const oneRow = () => expect(new Set(cells().map((cell) => box(cell).top)).size).toBe(1);
+  const tapTiles = () => {
+    for (const tile of tiles()) flushSync(() => tile.click());
+  };
+  const lettersInCells = () => {
+    for (const cell of cells().filter((c) => c.textContent)) {
+      const text = document.createRange();
+      text.selectNodeContents(cell.querySelector("button > span")!);
+      const letter = text.getBoundingClientRect();
+      const { left, right, top, bottom } = box(cell);
+      expect(letter.left, cell.textContent).toBeGreaterThanOrEqual(left);
+      expect(letter.right, cell.textContent).toBeLessThanOrEqual(right);
+      expect(letter.top, cell.textContent).toBeGreaterThanOrEqual(top);
+      expect(letter.bottom, cell.textContent).toBeLessThanOrEqual(bottom);
+    }
+  };
+
+  it("shows square cells of 48 px for a short word, empty and filled", async () => {
+    await page.viewport(360, 800);
+    await session({ tasks: [LETTERS] });
+    await expect.element(block("g")).toBeVisible();
+    const square = () => {
+      for (const cell of cells()) expect([box(cell).width, box(cell).height]).toEqual([48, 48]);
+    };
+    square();
+    tapTiles();
+    square();
+    oneRow();
+  });
+
+  it.each([
+    ["vitrocerámica", [..."vitrocerámica"]],
+    ["a word of 30 letters", [..."Aufenthaltsgenehmigungsbehörde"]],
+    ["Serbian letters", ["dž", "nj", "lj", ..."mwšđčćžaeiou", "dž", "nj", "lj"]],
+  ])("keeps the cells in one row on a phone 360 px wide: %s", async (_, letters) => {
+    await page.viewport(360, 800);
+    const word = letters.join("");
+    await session({
+      tasks: [{ ...LETTERS, letters }],
+      verdicts: [{ ...WRONG, rightAnswers: [{ word: `die ${word}`, translation: "кот" }] }],
+    });
+    await expect.element(button("Проверить")).toBeVisible();
+    const whole = () => {
+      oneRow();
+      phoneFits();
+      for (const tile of tiles()) {
+        expect(box(tile).width).toBeGreaterThanOrEqual(44);
+        expect(box(tile).height).toBeGreaterThanOrEqual(44);
+      }
+    };
+    whole();
+    tapTiles();
+    whole();
+    lettersInCells();
+
+    // The red pen crosses out the word, and the blue one writes the right word over it.
+    await button("Проверить").click();
+    await expect.element(button("Дальше")).toBeVisible();
+    oneRow();
+    phoneFits();
+    lettersInCells();
+    const written = document.querySelector('[data-slot="pen-write"]')!;
+    for (const part of written.querySelectorAll("span")) {
+      // A range has one box for each line of its text.
+      const lines = document.createRange();
+      lines.selectNodeContents(part);
+      expect(lines.getClientRects(), part.textContent).toHaveLength(1);
+      expect(box(part).right).toBeLessThanOrEqual(box(written.parentElement!).right);
+    }
   });
 });
 
