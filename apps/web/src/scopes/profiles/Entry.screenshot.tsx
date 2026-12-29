@@ -283,7 +283,8 @@ describe("the files step", () => {
     await expect.element(button("Убрать a.pdf")).toBeVisible();
     const box = (part: { element: () => Element }) => part.element().getBoundingClientRect();
     expect(box(button("Назад")).left).toBe(box(heading(FILES_STEP)).left);
-    expect(box(button("Убрать a.pdf")).right).toBe(box(button("Выберите файлы")).right);
+    const field = page.getByRole("button", { name: /^Выберите файлы/ });
+    expect(box(button("Убрать a.pdf")).right).toBe(box(field).right);
   });
 
   it("takes files by drag", async () => {
