@@ -237,9 +237,7 @@ describe("the language step", () => {
     const fetched = window.fetch;
     let down = true;
     vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) =>
-      down && init?.method === "PUT"
-        ? Promise.reject(new Error("offline"))
-        : fetched(url, init),
+      down && init?.method === "PUT" ? Promise.reject(new Error("offline")) : fetched(url, init),
     );
     await button("Дальше").click();
     await expect

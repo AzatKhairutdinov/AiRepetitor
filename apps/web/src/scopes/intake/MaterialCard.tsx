@@ -30,12 +30,7 @@ import { FINAL_STATUSES, POLL_MS } from "@/shared/processing.ts";
 import { useProfile } from "@/shared/profile.ts";
 import { useRuleChecks } from "@/shared/ruleChecks.ts";
 import type { Material } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import {
-  MATERIAL_STATUS,
-  TEXTBOOK_STATUS,
-  materialTitle,
-  topicsLabel,
-} from "@/shared/labels.ts";
+import { MATERIAL_STATUS, TEXTBOOK_STATUS, materialTitle, topicsLabel } from "@/shared/labels.ts";
 import { DigestView, LessonHead } from "../digest/index.ts";
 import { AboutMaterial } from "./AboutMaterial.tsx";
 import { LessonStop, actionFailure } from "./LessonStop.tsx";
