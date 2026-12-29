@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RuleView } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
-import { passesCodeChecks, ruleTaskOf } from "./ruleTasks.ts";
+import { passesCodeChecks, rightPhrases, ruleTaskOf } from "./ruleTasks.ts";
 
 const { checks } = embeddedPlaybook();
 
@@ -124,5 +124,54 @@ describe("«Найди ошибку» with a missing word", () => {
       "es",
     );
     expect([built.rule!.wrong, built.rule!.wrongToo]).toEqual([place, other]);
+  });
+});
+
+describe("the phrases of «Впиши форму»", () => {
+  const kept = (cue: string, answer: string, phrases: string[], language = "es") =>
+    rightPhrases({ cue, answers: [answer], phrases }, language);
+
+  it.each([
+    ["es", "poco · tapas", "pocas", "pocas tapas"],
+    ["es", "rojo · la casa", "roja", "la casa roja"],
+    ["es", "tener · yo", "tengo", "Yo tengo."],
+    ["es", "poco · tapas · plural", "pocas", "pocas tapas"],
+    ["sr", "мало · соли", "мало", "malo soli"],
+  ])("keeps a right phrase (%s): %s", (language, cue, answer, phrase) => {
+    expect(kept(cue, answer, [phrase], language)).toEqual([phrase]);
+  });
+
+  it.each([
+    ["a word that the cue does not give", "pocas las tapas"],
+    ["another form of a word of the cue", "pocas tapa"],
+    ["another answer", "pocos tapas"],
+    ["a word more often than the cue gives it", "pocas tapas tapas"],
+    ["the word of the cue before « · »", "poco pocas"],
+    ["the answer alone", "pocas"],
+    ["no answer", "tapas"],
+  ])("drops %s", (_, phrase) => {
+    expect(kept("poco · tapas", "pocas", [phrase, "pocas tapas"])).toEqual(["pocas tapas"]);
+  });
+
+  it("drops an answer of two words that is apart", () => {
+    expect(kept("gustar · yo · mucho", "me gusta", ["me mucho gusta"])).toEqual([]);
+  });
+
+  it("takes the answers and the phrases, and shows the form", () => {
+    const body = {
+      kind: "form" as const,
+      cue: "poco · tapas",
+      answers: ["pocas"],
+      phrases: ["pocas tapas"],
+      translation: "мало закусок",
+      hint: "Вспомните род.",
+      explanation: "Слово «tapas» женского рода.",
+    };
+    const built = ruleTaskOf({ id: "t1", entryId: "e1", body }, "topic", 1, "es");
+    expect(built).toMatchObject({
+      shown: ["pocas"],
+      accept: ["pocas", "pocas tapas"],
+      withWords: "pocas tapas",
+    });
   });
 });

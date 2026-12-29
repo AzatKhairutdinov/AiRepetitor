@@ -48,6 +48,7 @@ mise run worker     # extraction worker; recordings need ffmpeg in PATH
 - `architecture/` the system map as LikeC4 code: products, scopes, clients, external modules and processes ([ADR 0008](docs/adr/0008-likec4-system-map.md)); the Team page «Карта системы» (`/team/map`) draws it in the web app
 - `evals/dictionary-topics/` words of five languages with the accepted Topics of «Словарь», and the manual, paid `mise run eval:dictionary-topics`, which lists each word the Tutor puts elsewhere ([ADR 0031](docs/adr/0031-fixed-topics-of-the-dictionary.md))
 - `evals/norm-check/` the manual, paid `mise run eval:norm-price`: the price that the check by the language norm adds to a lesson, on a copy of real lessons, and which model fixes the two examples of the request ([ADR 0064](docs/adr/0064-local-variants-follow-one-protocol.md))
+- `evals/reply/` replies to questions in Spanish, German and Serbian, and the manual, paid `mise run eval:reply`, which fails when the Tutor of «Ответьте собеседнику» judges one of them wrong ([ADR 0071](docs/adr/0071-a-right-answer-has-more-than-one-wording.md))
 - `.dependency-cruiser.cjs` the layer rules of `apps/api/src` and `apps/web/src`: code sits in `scopes/<scope>` folders named after the scopes of the map, and the code check fails on a deep import, a cycle and the other broken layers ([ADR 0011](docs/adr/0011-scopes-and-layer-control.md)); `mise run architecture:graph` writes a report of the scopes
 
 Work happens on branches and pull requests; see `.claude/rules/git-workflow.md`.

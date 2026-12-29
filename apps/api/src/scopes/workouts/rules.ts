@@ -32,7 +32,7 @@ import {
 } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
 import type { TextbookRule } from "../textbook/index.ts";
-import { type RuleTask, type RuleTaskBody, passesCodeChecks } from "./ruleTasks.ts";
+import { type RuleTask, type RuleTaskBody, passesCodeChecks, rightPhrases } from "./ruleTasks.ts";
 
 /**
  * The most tokens one answer of each call gets; the limit of the session can give it fewer. The
@@ -69,6 +69,8 @@ const written = structured(
         ...about,
         cue: z.string(),
         answers: z.array(z.string()),
+        // A list that comes wrong is left out: it never takes the tasks of the answer with it.
+        phrases: z.array(z.string()).catch([]),
         translation: z.string(),
       }),
     ),
@@ -184,6 +186,7 @@ const candidateText = ({ rule, body }: Candidate, number: number) => {
       ? [
           `Впиши форму: ${body.cue}`,
           `Верные ответы: ${body.answers.join(", ")}`,
+          `Фразы с ответом: ${body.phrases.join(" / ") || "нет"}`,
           `Перевод: ${body.translation}`,
         ]
       : body.kind === "sort"
@@ -330,7 +333,7 @@ export async function writeRuleTasks(
   const candidates: Candidate[] = [
     ...answer.form.map(({ rule, ...body }) => ({
       rule,
-      body: { kind: "form" as const, ...body },
+      body: { kind: "form" as const, ...body, phrases: rightPhrases(body, language) },
     })),
     ...answer.sort.map(({ rule, ...body }) => ({
       rule,
