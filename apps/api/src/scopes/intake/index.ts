@@ -4,6 +4,7 @@ export {
   createMaterial,
   getDigest,
   getMaterial,
+  isReadOnly,
   listMaterials,
   listMessages,
   originalsPrefix,

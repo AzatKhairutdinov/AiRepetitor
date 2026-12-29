@@ -1109,6 +1109,11 @@ export type materialsDeleteMaterialResponse401 = {
   status: 401
 }
 
+export type materialsDeleteMaterialResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type materialsDeleteMaterialResponse404 = {
   data: NotFoundError
   status: 404
@@ -1122,7 +1127,7 @@ export type materialsDeleteMaterialResponse409 = {
 export type materialsDeleteMaterialResponseSuccess = (materialsDeleteMaterialResponse204) & {
   headers: Headers;
 };
-export type materialsDeleteMaterialResponseError = (materialsDeleteMaterialResponse401 | materialsDeleteMaterialResponse404 | materialsDeleteMaterialResponse409) & {
+export type materialsDeleteMaterialResponseError = (materialsDeleteMaterialResponse401 | materialsDeleteMaterialResponse403 | materialsDeleteMaterialResponse404 | materialsDeleteMaterialResponse409) & {
   headers: Headers;
 };
 
@@ -1148,7 +1153,8 @@ export const getMaterialsDeleteMaterialUrl = (materialId: string,
  * Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
  * its Angles, and Entries and Topics nothing else holds.
  * Without `stopProcessing`, 409 while the Material waits for or goes through Processing.
- * With it, deletes the Material in any status and stops its Processing.
+ * With it, deletes the Material in any status and stops its Processing. 403 in a read-only
+ * notebook.
  */
 export const materialsDeleteMaterial = async (materialId: string,
     params?: MaterialsDeleteMaterialParams, options?: RequestInit): Promise<materialsDeleteMaterialResponse> => {
@@ -1175,7 +1181,7 @@ export const materialsDeleteMaterial = async (materialId: string,
 
 export const getMaterialsDeleteMaterialMutationKey = () => ['materialsDeleteMaterial'] as const;
 
-export const getMaterialsDeleteMaterialMutationOptions = <TError = UnauthorizedError | NotFoundError | ConflictError,
+export const getMaterialsDeleteMaterialMutationOptions = <TError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError,
     TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof materialsDeleteMaterial>>, TError,MaterialsDeleteMaterialMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof materialsDeleteMaterial>>, TError,MaterialsDeleteMaterialMutationVariables, TContext> => {
 
@@ -1209,16 +1215,17 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type MaterialsDeleteMaterialMutationResult = NonNullable<Awaited<ReturnType<typeof materialsDeleteMaterial>>>
 
-    export type MaterialsDeleteMaterialMutationError = UnauthorizedError | NotFoundError | ConflictError
+    export type MaterialsDeleteMaterialMutationError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError
     export type MaterialsDeleteMaterialMutationVariables = {materialId: string;params?: MaterialsDeleteMaterialParams}
 
     /**
  * Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
  * its Angles, and Entries and Topics nothing else holds.
  * Without `stopProcessing`, 409 while the Material waits for or goes through Processing.
- * With it, deletes the Material in any status and stops its Processing.
+ * With it, deletes the Material in any status and stops its Processing. 403 in a read-only
+ * notebook.
  */
-export const useMaterialsDeleteMaterial = <TError = UnauthorizedError | NotFoundError | ConflictError,
+export const useMaterialsDeleteMaterial = <TError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof materialsDeleteMaterial>>, TError,MaterialsDeleteMaterialMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof materialsDeleteMaterial>>,
@@ -2717,6 +2724,11 @@ export type profilesAddDictionaryWordResponse401 = {
   status: 401
 }
 
+export type profilesAddDictionaryWordResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesAddDictionaryWordResponse404 = {
   data: NotFoundError
   status: 404
@@ -2725,7 +2737,7 @@ export type profilesAddDictionaryWordResponse404 = {
 export type profilesAddDictionaryWordResponseSuccess = (profilesAddDictionaryWordResponse200) & {
   headers: Headers;
 };
-export type profilesAddDictionaryWordResponseError = (profilesAddDictionaryWordResponse400 | profilesAddDictionaryWordResponse401 | profilesAddDictionaryWordResponse404) & {
+export type profilesAddDictionaryWordResponseError = (profilesAddDictionaryWordResponse400 | profilesAddDictionaryWordResponse401 | profilesAddDictionaryWordResponse403 | profilesAddDictionaryWordResponse404) & {
   headers: Headers;
 };
 
@@ -2767,7 +2779,7 @@ export const profilesAddDictionaryWord = async (profileId: string,
 
 export const getProfilesAddDictionaryWordMutationKey = () => ['profilesAddDictionaryWord'] as const;
 
-export const getProfilesAddDictionaryWordMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const getProfilesAddDictionaryWordMutationOptions = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesAddDictionaryWord>>, TError,ProfilesAddDictionaryWordMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof profilesAddDictionaryWord>>, TError,ProfilesAddDictionaryWordMutationVariables, TContext> => {
 
@@ -2796,11 +2808,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type ProfilesAddDictionaryWordMutationResult = NonNullable<Awaited<ReturnType<typeof profilesAddDictionaryWord>>>
     export type ProfilesAddDictionaryWordMutationBody = AddDictionaryWordRequest
-    export type ProfilesAddDictionaryWordMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type ProfilesAddDictionaryWordMutationError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError
     export type ProfilesAddDictionaryWordMutationVariables = {profileId: string;data: AddDictionaryWordRequest}
 
     /** «В словарь»: puts the word of a stored translation into the Profile's Dictionary. */
-export const useProfilesAddDictionaryWord = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const useProfilesAddDictionaryWord = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesAddDictionaryWord>>, TError,ProfilesAddDictionaryWordMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof profilesAddDictionaryWord>>,
@@ -2966,6 +2978,11 @@ export type profilesSetDictionaryWordKnownResponse401 = {
   status: 401
 }
 
+export type profilesSetDictionaryWordKnownResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesSetDictionaryWordKnownResponse404 = {
   data: NotFoundError
   status: 404
@@ -2974,7 +2991,7 @@ export type profilesSetDictionaryWordKnownResponse404 = {
 export type profilesSetDictionaryWordKnownResponseSuccess = (profilesSetDictionaryWordKnownResponse200) & {
   headers: Headers;
 };
-export type profilesSetDictionaryWordKnownResponseError = (profilesSetDictionaryWordKnownResponse400 | profilesSetDictionaryWordKnownResponse401 | profilesSetDictionaryWordKnownResponse404) & {
+export type profilesSetDictionaryWordKnownResponseError = (profilesSetDictionaryWordKnownResponse400 | profilesSetDictionaryWordKnownResponse401 | profilesSetDictionaryWordKnownResponse403 | profilesSetDictionaryWordKnownResponse404) & {
   headers: Headers;
 };
 
@@ -3018,7 +3035,7 @@ export const profilesSetDictionaryWordKnown = async (profileId: string,
 
 export const getProfilesSetDictionaryWordKnownMutationKey = () => ['profilesSetDictionaryWordKnown'] as const;
 
-export const getProfilesSetDictionaryWordKnownMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const getProfilesSetDictionaryWordKnownMutationOptions = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesSetDictionaryWordKnown>>, TError,ProfilesSetDictionaryWordKnownMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof profilesSetDictionaryWordKnown>>, TError,ProfilesSetDictionaryWordKnownMutationVariables, TContext> => {
 
@@ -3047,11 +3064,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type ProfilesSetDictionaryWordKnownMutationResult = NonNullable<Awaited<ReturnType<typeof profilesSetDictionaryWordKnown>>>
     export type ProfilesSetDictionaryWordKnownMutationBody = SetDictionaryWordKnownRequest
-    export type ProfilesSetDictionaryWordKnownMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type ProfilesSetDictionaryWordKnownMutationError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError
     export type ProfilesSetDictionaryWordKnownMutationVariables = {profileId: string;wordId: string;data: SetDictionaryWordKnownRequest}
 
     /** Marks a word of the Profile's Dictionary as known, or removes the mark. */
-export const useProfilesSetDictionaryWordKnown = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const useProfilesSetDictionaryWordKnown = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesSetDictionaryWordKnown>>, TError,ProfilesSetDictionaryWordKnownMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof profilesSetDictionaryWordKnown>>,
@@ -3077,6 +3094,11 @@ export type profilesMoveDictionaryWordResponse401 = {
   status: 401
 }
 
+export type profilesMoveDictionaryWordResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesMoveDictionaryWordResponse404 = {
   data: NotFoundError
   status: 404
@@ -3085,7 +3107,7 @@ export type profilesMoveDictionaryWordResponse404 = {
 export type profilesMoveDictionaryWordResponseSuccess = (profilesMoveDictionaryWordResponse200) & {
   headers: Headers;
 };
-export type profilesMoveDictionaryWordResponseError = (profilesMoveDictionaryWordResponse400 | profilesMoveDictionaryWordResponse401 | profilesMoveDictionaryWordResponse404) & {
+export type profilesMoveDictionaryWordResponseError = (profilesMoveDictionaryWordResponse400 | profilesMoveDictionaryWordResponse401 | profilesMoveDictionaryWordResponse403 | profilesMoveDictionaryWordResponse404) & {
   headers: Headers;
 };
 
@@ -3129,7 +3151,7 @@ export const profilesMoveDictionaryWord = async (profileId: string,
 
 export const getProfilesMoveDictionaryWordMutationKey = () => ['profilesMoveDictionaryWord'] as const;
 
-export const getProfilesMoveDictionaryWordMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const getProfilesMoveDictionaryWordMutationOptions = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesMoveDictionaryWord>>, TError,ProfilesMoveDictionaryWordMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof profilesMoveDictionaryWord>>, TError,ProfilesMoveDictionaryWordMutationVariables, TContext> => {
 
@@ -3158,11 +3180,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type ProfilesMoveDictionaryWordMutationResult = NonNullable<Awaited<ReturnType<typeof profilesMoveDictionaryWord>>>
     export type ProfilesMoveDictionaryWordMutationBody = MoveDictionaryWordRequest
-    export type ProfilesMoveDictionaryWordMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type ProfilesMoveDictionaryWordMutationError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError
     export type ProfilesMoveDictionaryWordMutationVariables = {profileId: string;wordId: string;data: MoveDictionaryWordRequest}
 
     /** Puts a word of the Profile's Dictionary into the Topic the Learner chose, or back. */
-export const useProfilesMoveDictionaryWord = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const useProfilesMoveDictionaryWord = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesMoveDictionaryWord>>, TError,ProfilesMoveDictionaryWordMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof profilesMoveDictionaryWord>>,
@@ -3313,6 +3335,11 @@ export type profileMaterialsCreateMaterialResponse401 = {
   status: 401
 }
 
+export type profileMaterialsCreateMaterialResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profileMaterialsCreateMaterialResponse404 = {
   data: NotFoundError
   status: 404
@@ -3321,7 +3348,7 @@ export type profileMaterialsCreateMaterialResponse404 = {
 export type profileMaterialsCreateMaterialResponseSuccess = (profileMaterialsCreateMaterialResponse201) & {
   headers: Headers;
 };
-export type profileMaterialsCreateMaterialResponseError = (profileMaterialsCreateMaterialResponse400 | profileMaterialsCreateMaterialResponse401 | profileMaterialsCreateMaterialResponse404) & {
+export type profileMaterialsCreateMaterialResponseError = (profileMaterialsCreateMaterialResponse400 | profileMaterialsCreateMaterialResponse401 | profileMaterialsCreateMaterialResponse403 | profileMaterialsCreateMaterialResponse404) & {
   headers: Headers;
 };
 
@@ -3336,7 +3363,7 @@ export const getProfileMaterialsCreateMaterialUrl = (profileId: string,) => {
 }
 
 /**
- * Registers a Material and its Sources and returns a write link per file.
+ * Registers a Material and its Sources and returns a write link per file. 403: read-only.
  */
 export const profileMaterialsCreateMaterial = async (profileId: string,
     createMaterialRequest: CreateMaterialRequest, options?: RequestInit): Promise<profileMaterialsCreateMaterialResponse> => {
@@ -3363,7 +3390,7 @@ export const profileMaterialsCreateMaterial = async (profileId: string,
 
 export const getProfileMaterialsCreateMaterialMutationKey = () => ['profileMaterialsCreateMaterial'] as const;
 
-export const getProfileMaterialsCreateMaterialMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const getProfileMaterialsCreateMaterialMutationOptions = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profileMaterialsCreateMaterial>>, TError,ProfileMaterialsCreateMaterialMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof profileMaterialsCreateMaterial>>, TError,ProfileMaterialsCreateMaterialMutationVariables, TContext> => {
 
@@ -3397,11 +3424,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type ProfileMaterialsCreateMaterialMutationResult = NonNullable<Awaited<ReturnType<typeof profileMaterialsCreateMaterial>>>
     export type ProfileMaterialsCreateMaterialMutationBody = CreateMaterialRequest
-    export type ProfileMaterialsCreateMaterialMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type ProfileMaterialsCreateMaterialMutationError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError
     export type ProfileMaterialsCreateMaterialMutationVariables = {profileId: string;data: CreateMaterialRequest}
 
-    /** Registers a Material and its Sources and returns a write link per file. */
-export const useProfileMaterialsCreateMaterial = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+    /** Registers a Material and its Sources and returns a write link per file. 403: read-only. */
+export const useProfileMaterialsCreateMaterial = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profileMaterialsCreateMaterial>>, TError,ProfileMaterialsCreateMaterialMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof profileMaterialsCreateMaterial>>,
@@ -3428,6 +3455,11 @@ export type profilesCheckRuleResponse401 = {
   status: 401
 }
 
+export type profilesCheckRuleResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesCheckRuleResponse404 = {
   data: NotFoundError
   status: 404
@@ -3436,7 +3468,7 @@ export type profilesCheckRuleResponse404 = {
 export type profilesCheckRuleResponseSuccess = (profilesCheckRuleResponse200) & {
   headers: Headers;
 };
-export type profilesCheckRuleResponseError = (profilesCheckRuleResponse400 | profilesCheckRuleResponse401 | profilesCheckRuleResponse404) & {
+export type profilesCheckRuleResponseError = (profilesCheckRuleResponse400 | profilesCheckRuleResponse401 | profilesCheckRuleResponse403 | profilesCheckRuleResponse404) & {
   headers: Headers;
 };
 
@@ -3452,7 +3484,8 @@ export const getProfilesCheckRuleUrl = (profileId: string,) => {
 
 /**
  * «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
- * fixes both places when it is wrong.
+ * fixes both places when it is wrong. 403 on a rule of closed class lessons only, and in a
+ * read-only notebook.
  */
 export const profilesCheckRule = async (profileId: string,
     ruleCheckRequest: RuleCheckRequest, options?: RequestInit): Promise<profilesCheckRuleResponse> => {
@@ -3479,7 +3512,7 @@ export const profilesCheckRule = async (profileId: string,
 
 export const getProfilesCheckRuleMutationKey = () => ['profilesCheckRule'] as const;
 
-export const getProfilesCheckRuleMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const getProfilesCheckRuleMutationOptions = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesCheckRule>>, TError,ProfilesCheckRuleMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof profilesCheckRule>>, TError,ProfilesCheckRuleMutationVariables, TContext> => {
 
@@ -3508,14 +3541,15 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type ProfilesCheckRuleMutationResult = NonNullable<Awaited<ReturnType<typeof profilesCheckRule>>>
     export type ProfilesCheckRuleMutationBody = RuleCheckRequest
-    export type ProfilesCheckRuleMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type ProfilesCheckRuleMutationError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError
     export type ProfilesCheckRuleMutationVariables = {profileId: string;data: RuleCheckRequest}
 
     /**
  * «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
- * fixes both places when it is wrong.
+ * fixes both places when it is wrong. 403 on a rule of closed class lessons only, and in a
+ * read-only notebook.
  */
-export const useProfilesCheckRule = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const useProfilesCheckRule = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesCheckRule>>, TError,ProfilesCheckRuleMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof profilesCheckRule>>,
@@ -3536,6 +3570,11 @@ export type profilesTakeBackRuleFixResponse401 = {
   status: 401
 }
 
+export type profilesTakeBackRuleFixResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesTakeBackRuleFixResponse404 = {
   data: NotFoundError
   status: 404
@@ -3544,7 +3583,7 @@ export type profilesTakeBackRuleFixResponse404 = {
 export type profilesTakeBackRuleFixResponseSuccess = (profilesTakeBackRuleFixResponse200) & {
   headers: Headers;
 };
-export type profilesTakeBackRuleFixResponseError = (profilesTakeBackRuleFixResponse401 | profilesTakeBackRuleFixResponse404) & {
+export type profilesTakeBackRuleFixResponseError = (profilesTakeBackRuleFixResponse401 | profilesTakeBackRuleFixResponse403 | profilesTakeBackRuleFixResponse404) & {
   headers: Headers;
 };
 
@@ -3587,7 +3626,7 @@ export const profilesTakeBackRuleFix = async (profileId: string,
 
 export const getProfilesTakeBackRuleFixMutationKey = () => ['profilesTakeBackRuleFix'] as const;
 
-export const getProfilesTakeBackRuleFixMutationOptions = <TError = UnauthorizedError | NotFoundError,
+export const getProfilesTakeBackRuleFixMutationOptions = <TError = UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesTakeBackRuleFix>>, TError,ProfilesTakeBackRuleFixMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof profilesTakeBackRuleFix>>, TError,ProfilesTakeBackRuleFixMutationVariables, TContext> => {
 
@@ -3616,11 +3655,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type ProfilesTakeBackRuleFixMutationResult = NonNullable<Awaited<ReturnType<typeof profilesTakeBackRuleFix>>>
 
-    export type ProfilesTakeBackRuleFixMutationError = UnauthorizedError | NotFoundError
+    export type ProfilesTakeBackRuleFixMutationError = UnauthorizedError | ForbiddenError | NotFoundError
     export type ProfilesTakeBackRuleFixMutationVariables = {profileId: string;checkId: string}
 
     /** «Вернуть, как было»: takes the fix of a rule check back, while the rules still hold it. */
-export const useProfilesTakeBackRuleFix = <TError = UnauthorizedError | NotFoundError,
+export const useProfilesTakeBackRuleFix = <TError = UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesTakeBackRuleFix>>, TError,ProfilesTakeBackRuleFixMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof profilesTakeBackRuleFix>>,

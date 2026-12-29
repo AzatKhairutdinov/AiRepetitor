@@ -18,7 +18,7 @@ import { FIXED_TOPICS } from "../../shared/topics.ts";
  * Moves a word of the Learner's Dictionary to the fixed Topic `topic`, or back to the stored Topic
  * `topicId`. A fixed Topic is made when the Profile does not have it yet. A Topic left with no word
  * stays, so the word can go back; a word moved back is not a moved one any more. `notFound` when the
- * word or the Profile is not this Learner's; `badTopic` unless the request names exactly one Topic
+ * word or the Profile is not this Learner's; `readOnly` in a read-only notebook; `badTopic` unless the request names exactly one Topic
  * the word can go to.
  */
 export async function moveDictionaryWord(
@@ -27,16 +27,21 @@ export async function moveDictionaryWord(
   profileId: string,
   wordId: string,
   { topic, topicId }: MoveDictionaryWordRequest,
-): Promise<MoveDictionaryWordResponse | "notFound" | "badTopic"> {
+): Promise<MoveDictionaryWordResponse | "notFound" | "badTopic" | "readOnly"> {
   const d = drizzle(env.DB);
   const [word] = await d
-    .select({ topicId: dictionaryWord.topicId, topicBeforeMove: dictionaryWord.topicBeforeMove })
+    .select({
+      topicId: dictionaryWord.topicId,
+      topicBeforeMove: dictionaryWord.topicBeforeMove,
+      readOnly: profile.readOnly,
+    })
     .from(dictionaryWord)
     .innerJoin(profile, eq(profile.id, dictionaryWord.profileId))
     .where(
       and(eq(dictionaryWord.id, wordId), eq(profile.id, profileId), eq(profile.userId, userId)),
     );
   if (!word) return "notFound";
+  if (word.readOnly) return "readOnly";
   if ((topic === undefined) === (topicId === undefined)) return "badTopic";
   const topics = await d
     .select()

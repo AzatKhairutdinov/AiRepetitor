@@ -167,14 +167,15 @@ interface Profiles {
 
   /**
    * «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
-   * fixes both places when it is wrong.
+   * fixes both places when it is wrong. 403 on a rule of closed class lessons only, and in a
+   * read-only notebook.
    */
   @route("/{profileId}/rule-checks")
   @post
   checkRule(
     @path profileId: string,
     @body body: RuleCheckRequest,
-  ): RuleCheckResult | BadRequestError | UnauthorizedError | NotFoundError;
+  ): RuleCheckResult | BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError;
 
   /** «Вернуть, как было»: takes the fix of a rule check back, while the rules still hold it. */
   @route("/{profileId}/rule-checks/{checkId}/take-back")
@@ -182,7 +183,7 @@ interface Profiles {
   takeBackRuleFix(
     @path profileId: string,
     @path checkId: string,
-  ): RuleTakeBack | UnauthorizedError | NotFoundError;
+  ): RuleTakeBack | UnauthorizedError | ForbiddenError | NotFoundError;
 
   /** The Profile's Dictionary, by Topics. Which Materials gave a word is not shown. */
   @route("/{profileId}/dictionary")
@@ -206,7 +207,7 @@ interface Profiles {
   addDictionaryWord(
     @path profileId: string,
     @body body: AddDictionaryWordRequest,
-  ): AddDictionaryWordResponse | BadRequestError | UnauthorizedError | NotFoundError;
+  ): AddDictionaryWordResponse | BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError;
 
   /** The forms of a verb of the Profile's Dictionary that has a ready table: the window «Спряжение». */
   @route("/{profileId}/dictionary/words/{wordId}/forms")
@@ -223,7 +224,7 @@ interface Profiles {
     @path profileId: string,
     @path wordId: string,
     @body body: MoveDictionaryWordRequest,
-  ): MoveDictionaryWordResponse | BadRequestError | UnauthorizedError | NotFoundError;
+  ): MoveDictionaryWordResponse | BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError;
 
   /** Marks a word of the Profile's Dictionary as known, or removes the mark. */
   @route("/{profileId}/dictionary/words/{wordId}/known")
@@ -232,7 +233,7 @@ interface Profiles {
     @path profileId: string,
     @path wordId: string,
     @body body: SetDictionaryWordKnownRequest,
-  ): SetDictionaryWordKnownResponse | BadRequestError | UnauthorizedError | NotFoundError;
+  ): SetDictionaryWordKnownResponse | BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError;
 }
 
 // --- Trainer -----------------------------------------------------------------
@@ -1294,12 +1295,12 @@ interface ProfileMaterials {
   @get
   listMaterials(@path profileId: string): MaterialList | UnauthorizedError | NotFoundError;
 
-  /** Registers a Material and its Sources and returns a write link per file. */
+  /** Registers a Material and its Sources and returns a write link per file. 403: read-only. */
   @post
   createMaterial(@path profileId: string, @body body: CreateMaterialRequest): {
     @statusCode _: 201;
     @body body: CreatedMaterial;
-  } | BadRequestError | UnauthorizedError | NotFoundError;
+  } | BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError;
 }
 
 @route("/materials/{materialId}")
@@ -1311,13 +1312,15 @@ interface Materials {
    * Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
    * its Angles, and Entries and Topics nothing else holds.
    * Without `stopProcessing`, 409 while the Material waits for or goes through Processing.
-   * With it, deletes the Material in any status and stops its Processing.
+   * With it, deletes the Material in any status and stops its Processing. 403 in a read-only
+   * notebook.
    */
   @delete
   deleteMaterial(@path materialId: string, @query stopProcessing?: boolean):
     | NoContentResponse
     | ConflictError
     | UnauthorizedError
+    | ForbiddenError
     | NotFoundError;
 
   /** Called after every PUT finished: checks the files are in storage. */
@@ -2177,6 +2180,12 @@ model TextbookCreateEntry {
   table?: DigestTable;
   examples: DigestExample[];
   exceptions?: string[];
+
+  /**
+   * A short name of the usual mistake against the rule, as «Путает ser и estar», in Russian. The
+   * Tutor of a class reads it. With none, the rule takes its title.
+   */
+  mistakeName?: string;
 }
 
 /** updateEntry(entry, rule?, view?, table?, examples?, exceptions?): only the given parts change. */

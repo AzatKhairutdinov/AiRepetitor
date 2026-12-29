@@ -47,6 +47,7 @@ import {
   type StoredView,
 } from "../digest/index.ts";
 import type { Env } from "../../shared/env.ts";
+import { classLessonsClosed } from "./closedLessons.ts";
 import {
   type ForgetHelp,
   type Violation,
@@ -324,6 +325,7 @@ export async function getTextbook(
   ]);
   const view = buildView({ topics, entries, angles, links, sources, lessons });
   const open = openFixes(fixes, { entries, angles });
+  const isClosed = await classLessonsClosed(env, profileId);
   const titles = sectionTitles(await loadPlaybook(env, await currentEdition(env)));
   return {
     sections: SECTION_KEYS.map((key) => ({
@@ -348,6 +350,7 @@ export async function getTextbook(
             }),
             angles: e.angles.map((a) => ({ heading: a.heading, text: a.text })),
             ...(open.has(e.id) && { checkId: open.get(e.id) }),
+            ...(isClosed([...e.sources, ...e.angles.map((a) => a.materialId)]) && { closed: true }),
           })),
         })),
     })).filter((s) => s.topics.length > 0),
@@ -1091,6 +1094,15 @@ export function textPieces(edit: TextbookEdit): { path: string; own: unknown }[]
     })),
     ...edit.createEntries.flatMap((e, i) => [
       { path: `createEntries.${i}`, own: { createEntries: [{ title: e.title }] } },
+      // A piece of its own: a trim of a faulted name keeps the rule, which then takes its title.
+      ...(e.mistakeName
+        ? [
+            {
+              path: `createEntries.${i}.mistakeName`,
+              own: { createEntries: [{ mistakeName: e.mistakeName }] },
+            },
+          ]
+        : []),
       ...entryBody("createEntries", i, e),
     ]),
     ...edit.updateEntries.flatMap((u, i) => entryBody("updateEntries", i, u)),
@@ -1221,6 +1233,7 @@ export async function applyEdit(
         examples: JSON.stringify(e.examples),
         exceptions: e.exceptions ? JSON.stringify(e.exceptions) : null,
         position,
+        mistakeName: e.mistakeName?.trim() || e.title,
       }),
       source(id),
     );

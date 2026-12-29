@@ -15,6 +15,7 @@ import {
 
 import { checkRule } from "../scopes/textbook/index.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
+import { NOTEBOOK_READ_ONLY, RULE_CHECK_CLOSED } from "../shared/reasons.ts";
 
 const factory = createFactory();
 export const profilesCheckRuleHandlers = factory.createHandlers(
@@ -27,6 +28,8 @@ export const profilesCheckRuleHandlers = factory.createHandlers(
     const { profileId } = c.req.valid("param");
     const result = await checkRule(c.env, userId, profileId, c.req.valid("json"));
     if (result === "notFound") return c.json({ message: "Правило не найдено" }, 404);
+    if (result === "readOnly") return c.json({ message: NOTEBOOK_READ_ONLY }, 403);
+    if (result === "closed") return c.json({ message: RULE_CHECK_CLOSED }, 403);
     if (result === "badRequest") return c.json({ message: "Укажите одно правило" }, 400);
     return c.json(result, 200);
   },

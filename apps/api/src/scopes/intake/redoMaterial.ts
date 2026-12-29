@@ -11,13 +11,20 @@ import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import { material, materialFlow, source } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { instanceId, processingInstance } from "../../shared/instanceId.ts";
-import { PROCESSING_BROKE, REDO_ORIGINAL_GONE } from "../../shared/reasons.ts";
+import {
+  LESSON_REDO_CLOSED,
+  NOTEBOOK_READ_ONLY,
+  PROCESSING_BROKE,
+  REDO_ORIGINAL_GONE,
+} from "../../shared/reasons.ts";
 import type { RedoFacts } from "../../shared/redo.ts";
 import { objectStoreFor } from "../../shared/storage.ts";
 import { endRun, runIsAlive, startFirstRun, startResumedRun } from "../orchestration/index.ts";
+import { classLessonsClosed } from "../textbook/index.ts";
 import {
   type RetryResult,
   currentMaterial,
+  isReadOnly,
   ownedMaterial,
   storedDigest,
   waitingFlow,
@@ -40,6 +47,13 @@ export async function redoMaterial(
   const d = drizzle(env.DB);
   const row = await ownedMaterial(d, userId, materialId);
   if (!row) return { ok: false, error: "notFound" };
+  if (await isReadOnly(d, row.profileId)) {
+    return { ok: false, error: "conflict", message: NOTEBOOK_READ_ONLY };
+  }
+  // A closed class lesson causes no call of a model.
+  if ((await classLessonsClosed(env, row.profileId))([row.id])) {
+    return { ok: false, error: "conflict", message: LESSON_REDO_CLOSED };
+  }
   if (row.redoState === "failed") return continueRedo(env, d, row);
   if (row.redoState) return currentMaterial(d, row.id);
   return startRedo(env, d, row);

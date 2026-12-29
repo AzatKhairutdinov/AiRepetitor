@@ -1480,7 +1480,8 @@ export const TeamGetTextbookEditResponse = zod.object({
   "translation": zod.string(),
   "marked": zod.array(zod.string().describe('TargetText: text in the target language')).optional().describe('The point of the example: parts of `target`, letter for letter. The lesson marks them.')
 }).describe('A pair «target language → translation».')),
-  "exceptions": zod.array(zod.string()).optional()
+  "exceptions": zod.array(zod.string()).optional(),
+  "mistakeName": zod.string().optional().describe('A short name of the usual mistake against the rule, as «Путает ser и estar», in Russian. The\nTutor of a class reads it. With none, the rule takes its title.')
 }).describe('createEntry(topic, title, rule, view?, table?, examples, exceptions?).')),
   "updateEntries": zod.array(zod.object({
   "entry": zod.string(),

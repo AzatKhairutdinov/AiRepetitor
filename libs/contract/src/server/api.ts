@@ -121,7 +121,8 @@ const app = new Hono()
  * Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
  * its Angles, and Entries and Topics nothing else holds.
  * Without `stopProcessing`, 409 while the Material waits for or goes through Processing.
- * With it, deletes the Material in any status and stops its Processing.
+ * With it, deletes the Material in any status and stops its Processing. 403 in a read-only
+ * notebook.
  */
 
   .delete('/materials/:materialId', ...materialsDeleteMaterialHandlers)
@@ -227,14 +228,15 @@ const app = new Hono()
   .get('/profiles/:profileId/materials', ...profileMaterialsListMaterialsHandlers)
 
 /**
- * Registers a Material and its Sources and returns a write link per file.
+ * Registers a Material and its Sources and returns a write link per file. 403: read-only.
  */
 
   .post('/profiles/:profileId/materials', ...profileMaterialsCreateMaterialHandlers)
 
 /**
  * «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
- * fixes both places when it is wrong.
+ * fixes both places when it is wrong. 403 on a rule of closed class lessons only, and in a
+ * read-only notebook.
  */
 
   .post('/profiles/:profileId/rule-checks', ...profilesCheckRuleHandlers)
