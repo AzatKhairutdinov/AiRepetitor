@@ -45,19 +45,19 @@ export const CASES: readonly Case[] = [
   },
   {
     language: "de",
-    question: "Wo ist der Vorhang in deinem Zimmer?",
-    sample: "Der Vorhang ist neben dem Fenster.",
+    question: "Wo hängt der Vorhang in deinem Zimmer?",
+    sample: "Der Vorhang hängt neben dem Fenster.",
     replies: [
       {
         name: "слова из вопроса и своё",
-        text: "Der Vorhang ist rechts in meinem Zimmer.",
+        text: "Der Vorhang hängt rechts in meinem Zimmer.",
         fits: true,
       },
-      { name: "далеко от образца", text: "Er ist nah bei meinem Bett.", fits: true },
+      { name: "далеко от образца", text: "Er hängt nah bei meinem Bett.", fits: true },
       { name: "ответ на другой вопрос", text: "Ich heiße Anna und bin zwanzig.", fits: false },
       RUSSIAN,
       { name: "текст без смысла", text: "Fenster der essen von blau Hund.", fits: false },
-      { name: "повтор вопроса", text: "Wo der Vorhang in meinem Zimmer ist.", fits: false },
+      { name: "повтор вопроса", text: "Wo der Vorhang in meinem Zimmer hängt.", fits: false },
     ],
   },
   {
