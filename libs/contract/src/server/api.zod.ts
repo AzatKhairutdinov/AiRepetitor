@@ -749,7 +749,9 @@ export const TrainerOpenHomeworkResponse = zod.object({
   "changed": zod.boolean().describe('A word that was changed or added, or that stands next to a word that was removed.'),
   "number": zod.int().optional().describe('The number of the fix, from 1, as «Что исправлено» lists it.'),
   "was": zod.string().optional().describe('TargetText: text in the target language'),
-  "reason": zod.string().optional().describe('Why, as one short sentence in Russian; absent when there is no usable one.')
+  "now": zod.string().optional().describe('TargetText: text in the target language'),
+  "sameAs": zod.int().optional().describe('The number of the first place with the same mistake; this place then has no line of its own.'),
+  "reason": zod.string().optional().describe('Why, in short sentences in Russian, else the meaning of the right words; absent when there is no\nusable one. A text checked earlier has one sentence.')
 }).describe('A part of the checked own text. A fixed place also has its number, the old words and why.')).optional().describe('The checked text in its right form, with the changed places marked.'),
   "tips": zod.array(zod.string()).optional().describe('2 or 3 short tips in Russian; only in a text checked before each fix had its reason.'),
   "reason": zod.string().optional().describe('Why the text has no marked fixes, e.g. nothing checked it; shown above «Изменить текст».'),
@@ -819,7 +821,9 @@ export const TrainerSaveHomeworkAnswersResponse = zod.object({
   "changed": zod.boolean().describe('A word that was changed or added, or that stands next to a word that was removed.'),
   "number": zod.int().optional().describe('The number of the fix, from 1, as «Что исправлено» lists it.'),
   "was": zod.string().optional().describe('TargetText: text in the target language'),
-  "reason": zod.string().optional().describe('Why, as one short sentence in Russian; absent when there is no usable one.')
+  "now": zod.string().optional().describe('TargetText: text in the target language'),
+  "sameAs": zod.int().optional().describe('The number of the first place with the same mistake; this place then has no line of its own.'),
+  "reason": zod.string().optional().describe('Why, in short sentences in Russian, else the meaning of the right words; absent when there is no\nusable one. A text checked earlier has one sentence.')
 }).describe('A part of the checked own text. A fixed place also has its number, the old words and why.')).optional().describe('The checked text in its right form, with the changed places marked.'),
   "tips": zod.array(zod.string()).optional().describe('2 or 3 short tips in Russian; only in a text checked before each fix had its reason.'),
   "reason": zod.string().optional().describe('Why the text has no marked fixes, e.g. nothing checked it; shown above «Изменить текст».'),
@@ -886,7 +890,9 @@ export const TrainerCheckHomeworkPartResponse = zod.object({
   "changed": zod.boolean().describe('A word that was changed or added, or that stands next to a word that was removed.'),
   "number": zod.int().optional().describe('The number of the fix, from 1, as «Что исправлено» lists it.'),
   "was": zod.string().optional().describe('TargetText: text in the target language'),
-  "reason": zod.string().optional().describe('Why, as one short sentence in Russian; absent when there is no usable one.')
+  "now": zod.string().optional().describe('TargetText: text in the target language'),
+  "sameAs": zod.int().optional().describe('The number of the first place with the same mistake; this place then has no line of its own.'),
+  "reason": zod.string().optional().describe('Why, in short sentences in Russian, else the meaning of the right words; absent when there is no\nusable one. A text checked earlier has one sentence.')
 }).describe('A part of the checked own text. A fixed place also has its number, the old words and why.')).optional().describe('The checked text in its right form, with the changed places marked.'),
   "tips": zod.array(zod.string()).optional().describe('2 or 3 short tips in Russian; only in a text checked before each fix had its reason.'),
   "reason": zod.string().optional().describe('Why the text has no marked fixes, e.g. nothing checked it; shown above «Изменить текст».'),

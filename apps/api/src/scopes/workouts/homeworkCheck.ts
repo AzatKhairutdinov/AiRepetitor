@@ -27,10 +27,12 @@ import { plain } from "./tasks.ts";
 
 /** Room for one check, the reasoning of the model included. */
 const CHECK_MAX_TOKENS = 3_000;
-/** A long own text comes back whole, so its check takes more room. */
+/** The own text comes back whole, with an explanation of each fix, so its check takes more room. */
 const TEXT_MAX_TOKENS = 6_000;
 /** The Learner waits for the check, so one attempt gets little time. */
 const CHECK_TIMEOUT_MS = 40 * 1000;
+/** The check of an own text writes more, so it gets more time. */
+const TEXT_TIMEOUT_MS = 60 * 1000;
 
 /** One answer in own words after its check. */
 export interface QuestionResult {
@@ -88,6 +90,7 @@ async function ask<T>(
   user: string,
   shape: Structured<T>,
   room: number,
+  timeoutMs = CHECK_TIMEOUT_MS,
 ): Promise<T | "spent" | "failed"> {
   const playbook = await loadPlaybook(env, await currentEdition(env));
   const system = fill(
@@ -117,7 +120,7 @@ async function ask<T>(
         json: format,
         maxTokens: held.maxTokens,
         temperature: 0,
-        timeoutMs: CHECK_TIMEOUT_MS,
+        timeoutMs,
         retryRefusalsOnly: true,
       },
     );
@@ -265,7 +268,14 @@ const rewritten = structured(
   z.object({
     otherLanguage: z.boolean(),
     corrected: z.string(),
-    fixes: z.array(z.object({ was: z.string(), now: z.string(), reason: z.string() })),
+    fixes: z.array(
+      z.object({
+        was: z.string(),
+        now: z.string(),
+        reason: z.string(),
+        meaning: z.string().optional(),
+      }),
+    ),
   }),
 );
 
@@ -296,8 +306,8 @@ export async function checkText(
       `Текст Ученика: ${JSON.stringify(text)}`,
     ].join("\n\n"),
     rewritten,
-    // The text comes back whole, and each of its fixes with a reason.
-    Math.min(TEXT_MAX_TOKENS, CHECK_MAX_TOKENS + text.length),
+    TEXT_MAX_TOKENS,
+    TEXT_TIMEOUT_MS,
   );
   if (said === "spent") return asWritten(HOMEWORK_CHECKS_SPENT);
   if (said === "failed") return "failed";

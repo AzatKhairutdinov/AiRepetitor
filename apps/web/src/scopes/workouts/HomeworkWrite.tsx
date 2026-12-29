@@ -41,9 +41,12 @@ export function HomeworkWrite({
   const result = editing ? [] : (write.result ?? []);
   const own = editing ? draft.text : result.map((part) => part.text).join("");
   // A text checked before each fix had its reason has tips and no numbers.
-  const fixes = result.flatMap(({ number, was, text, reason }) =>
-    number === undefined ? [] : [{ number, was, now: text, reason }],
-  );
+  // A mistake that was made again is on the line of its first place, with all its numbers.
+  const fixes = result.flatMap(({ number, sameAs, was, now, text, reason }) => {
+    if (number === undefined || sameAs !== undefined) return [];
+    const again = result.filter((part) => part.sameAs === number).map((part) => part.number);
+    return [{ number: [number, ...again].join(", "), was, now: now ?? text, reason }];
+  });
   const changed = result.some((part) => part.changed);
   const fixList = fixes.length > 0 && (
     <>

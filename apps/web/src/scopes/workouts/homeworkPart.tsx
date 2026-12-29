@@ -42,7 +42,8 @@ export function Sheets({ left, right }: { left: React.ReactNode; right: React.Re
 
 /** One fix of «Заполнить» or «Написать»; no `was` when the Learner wrote nothing. */
 interface Fix {
-  number: number;
+  /** «1, 3» for a mistake of the letter that was made twice. */
+  number: number | string;
   was?: string;
   now: string;
   reason?: string;
@@ -60,7 +61,7 @@ export function Fixes({
     <ol className="m-0 flex list-none flex-col gap-2 p-0">
       {fixes.map(({ number, was, now, reason }) => (
         <li key={number} className="flex gap-3">
-          <Text as="span" className="w-5 shrink-0 font-bold text-destructive">
+          <Text as="span" className="min-w-5 shrink-0 font-bold text-destructive">
             {number}
           </Text>
           <div className="min-w-0 wrap-break-word">

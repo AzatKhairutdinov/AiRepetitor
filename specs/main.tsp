@@ -845,7 +845,17 @@ model LetterPart {
   // What the Learner wrote at this place; `text` is its right form.
   was?: TargetText;
 
-  /** Why, as one short sentence in Russian; absent when there is no usable one. */
+  // The right words without the sentence marks at their ends, as «Что исправлено» shows them;
+  // absent when only marks changed, and then it shows `text`.
+  now?: TargetText;
+
+  /** The number of the first place with the same mistake; this place then has no line of its own. */
+  sameAs?: int32;
+
+  /**
+   * Why, in short sentences in Russian, else the meaning of the right words; absent when there is no
+   * usable one. A text checked earlier has one sentence.
+   */
   reason?: string;
 }
 
