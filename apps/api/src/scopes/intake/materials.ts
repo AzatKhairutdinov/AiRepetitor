@@ -250,7 +250,8 @@ export async function listMessages(
 
 export type CreateResult =
   | { ok: true; created: CreatedMaterial }
-  | { ok: false; error: "notFound" | "readOnly" }
+  | { ok: false; error: "notFound" }
+  | { ok: false; error: "readOnly" }
   | { ok: false; error: "badRequest"; message: string };
 
 export async function createMaterial(
