@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MATERIAL_STATUS, languageDative, topicsLabel } from "./labels.ts";
+import { MATERIAL_STATUS, languageDative, notebookName, topicsLabel } from "./labels.ts";
 
 describe("topicsLabel", () => {
   it.each([
@@ -27,5 +27,15 @@ describe("a material with nothing about the language", () => {
     ["Сербский", "сербскому"],
   ])("names «%s» as «по %s»", (name, dative) => {
     expect(languageDative(name)).toBe(dative);
+  });
+});
+
+describe("the name of a notebook", () => {
+  it.each([
+    [{ name: "Испанский" }, "Испанский"],
+    [{ name: "Испанский", formerClass: "A1" }, "Испанский · из класса «A1»"],
+    [{ name: "Испанский", className: "A1", tutorName: "Анна" }, "A1 · Анна"],
+  ])("names %o as «%s»", (notebook, name) => {
+    expect(notebookName(notebook)).toBe(name);
   });
 });

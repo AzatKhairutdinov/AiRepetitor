@@ -54,12 +54,15 @@ describe("the first load", () => {
     expect(loaded(page)).toBe(false);
   });
 
-  it.each(["@xyflow/react", "elkjs/lib/elk.bundled.js", "react-markdown", "likec4:react"])(
-    "does not hold the heavy library %s",
-    (name) => {
-      expect(packages.has(name)).toBe(false);
-    },
-  );
+  it.each([
+    "@xyflow/react",
+    "elkjs/lib/elk.bundled.js",
+    "react-markdown",
+    "likec4:react",
+    "pdfmake/build/pdfmake.js",
+  ])("does not hold the heavy library %s", (name) => {
+    expect(packages.has(name)).toBe(false);
+  });
 
   it.each([
     "scopes/auth/SignIn.tsx",

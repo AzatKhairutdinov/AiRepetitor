@@ -16,7 +16,7 @@ import type {
   VerbShownForm,
   VerbTense,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import type { Entry } from "./dictionary.ts";
+import type { Entry } from "@/shared/dictionaryWords.ts";
 
 /** Puts a target-language text into the script on the screen. */
 type Show = (text: string) => string;

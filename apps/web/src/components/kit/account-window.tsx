@@ -1,6 +1,7 @@
 /** The window of the name: who is signed in, the languages and classes, and what an account can do. */
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { notebookName } from "@/shared/labels.ts";
 import { useTheme } from "@/shared/theme.ts";
 import type {
   ClassNotebook,
@@ -162,7 +163,7 @@ function Notebooks({
                 current={p.id === currentId}
                 note={p.readOnly ? "только чтение" : undefined}
               >
-                {p.formerClass ? `${p.name} · из класса «${p.formerClass}»` : p.name}
+                {notebookName(p)}
               </NotebookRow>
             ))}
           </ul>
@@ -181,7 +182,7 @@ function Notebooks({
           <ul className={rowsClass}>
             {classes.map((c) => (
               <NotebookRow key={c.id} to={`/profiles/${c.id}`} current={c.id === currentId}>
-                {c.className} · {c.tutorName}
+                {notebookName(c)}
               </NotebookRow>
             ))}
           </ul>
