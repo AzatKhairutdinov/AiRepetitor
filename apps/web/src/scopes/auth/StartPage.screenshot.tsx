@@ -78,7 +78,7 @@ it("sends no request and saves nothing", async () => {
     vi.spyOn(navigator, "sendBeacon"),
     vi.spyOn(Storage.prototype, "setItem"),
   ];
-  onTestFinished(() => vi.restoreAllMocks());
+  onTestFinished(() => void vi.restoreAllMocks());
   const cookie = document.cookie;
   open();
   await button(demo.lessons[1].language).click();
