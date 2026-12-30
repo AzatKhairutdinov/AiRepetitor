@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { compose, corner, type Doodle, hatching, quiet, startPatch, today } from "./doodle-art.ts";
+import {
+  compose,
+  corner,
+  type Doodle,
+  handDrawn,
+  hatching,
+  quiet,
+  startPatch,
+  today,
+} from "./doodle-art.ts";
 
 const day = new Date(2026, 11, 29, 9);
 const nextDay = new Date(2026, 11, 30, 9);
@@ -134,5 +143,28 @@ describe("the hatching of a sheet that waits", () => {
 
   it("has no square where the sheet has no free column", () => {
     expect(hatching(month[0]!, 0)).toEqual([]);
+  });
+});
+
+describe("a shape by the hand", () => {
+  const box = "M0 0h40v40h-40z";
+
+  it("is the same for one shape and take, and another for the next take", () => {
+    expect(handDrawn(box)).toEqual(handDrawn(box));
+    expect(handDrawn(box, 1)).not.toEqual(handDrawn(box));
+  });
+
+  it("draws each side of a box past its sharp corners, over a closed filling", () => {
+    const { line, fill } = handDrawn(box);
+    expect(line.match(/M/g)).toHaveLength(4);
+    expect(fill).toMatch(/^M[^M]+Z$/);
+  });
+
+  it("goes along a smooth curve in one stroke", () => {
+    expect(handDrawn("M0 0Q50-20 100 0T200 0").line.match(/M/g)).toHaveLength(1);
+  });
+
+  it("refuses a command that it does not know", () => {
+    expect(() => handDrawn("M0 0C1 1 2 2 3 3")).toThrow("does not know the command C");
   });
 });

@@ -37,15 +37,19 @@ const wobble = (amp: number) => {
   return (s: number) => amp * (Math.sin(s * k + a) * 0.7 + Math.sin(s * m + b) * 0.3);
 };
 
-const path = (p: readonly Point[], w = 1.4, opacity = 1) => {
+/** The path through points that rounds off each of them but the two ends. */
+export const smooth = (p: readonly Point[]) => {
   let d = `M${at(p[0]!)}`;
   for (let i = 1; i < p.length - 1; i++) {
     const [x, y] = p[i]!;
     const [nextX, nextY] = p[i + 1]!;
     d += `Q${at([x, y])} ${at([(x + nextX) / 2, (y + nextY) / 2])}`;
   }
-  return `<path d="${d}L${at(p.at(-1)!)}" fill="none" stroke="currentColor" stroke-width="${fixed(w)}" stroke-linecap="round" stroke-linejoin="round" opacity="${opacity}"/>`;
+  return `${d}L${at(p.at(-1)!)}`;
 };
+
+const path = (p: readonly Point[], w = 1.4, opacity = 1) =>
+  `<path d="${smooth(p)}" fill="none" stroke="currentColor" stroke-width="${fixed(w)}" stroke-linecap="round" stroke-linejoin="round" opacity="${opacity}"/>`;
 
 const shaky = (p: readonly Point[], amp: number): Point[] => {
   const x = wobble(amp);
@@ -674,3 +678,139 @@ export function hatching(s: number, columns: number): Doodle[] {
 /** The number of the day of the device. */
 export const today = (date = new Date()) =>
   Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 864e5) - 20000;
+
+/** A stroke of a shape: its points, the ones where a segment ends, and if it closes on itself. */
+interface Stroke {
+  points: Point[];
+  ends: Set<number>;
+  closed: boolean;
+}
+
+/** The strokes of path data with the commands M, L, H, V, Q, T and Z, each also in small letters. */
+const strokesOf = (d: string): Stroke[] => {
+  const tokens = d.match(/[a-z]|-?\d*\.?\d+/gi) ?? [];
+  const all: Stroke[] = [];
+  let next = 0;
+  let command = "";
+  let [x, y] = [0, 0];
+  let start: Point = [0, 0];
+  let control: Point = [0, 0];
+  let stroke: Stroke = { points: [], ends: new Set(), closed: false };
+  const open = () => {
+    stroke = { points: [[x, y]], ends: new Set(), closed: false };
+    all.push(stroke);
+  };
+  const number = () => Number(tokens[next++]);
+  /** `steps` points along a segment, which ends the place of the pen at `to`. */
+  const run = (steps: number, to: Point, on: (t: number) => Point) => {
+    for (let i = 1; i <= steps; i++) stroke.points.push(on(i / steps));
+    stroke.ends.add(stroke.points.length - 1);
+    [x, y] = to;
+  };
+  const line = (to: Point) => {
+    const [fromX, fromY] = [x, y];
+    const steps = Math.max(1, Math.round(Math.hypot(to[0] - x, to[1] - y) / 9));
+    run(steps, to, (t) => [fromX + (to[0] - fromX) * t, fromY + (to[1] - fromY) * t]);
+  };
+  const quad = (by: Point, to: Point) => {
+    const [fromX, fromY] = [x, y];
+    const length = Math.hypot(by[0] - x, by[1] - y) + Math.hypot(to[0] - by[0], to[1] - by[1]);
+    control = by;
+    run(Math.max(4, Math.round(length / 7)), to, (t) => {
+      const u = 1 - t;
+      return [
+        u * u * fromX + 2 * u * t * by[0] + t * t * to[0],
+        u * u * fromY + 2 * u * t * by[1] + t * t * to[1],
+      ];
+    });
+  };
+  while (next < tokens.length) {
+    if (/[a-z]/i.test(tokens[next]!)) command = tokens[next++]!;
+    const relative = command === command.toLowerCase();
+    const point = (): Point => {
+      const [a, b] = [number(), number()];
+      return relative ? [x + a, y + b] : [a, b];
+    };
+    const name = command.toUpperCase();
+    if (name === "Q") quad(point(), point());
+    else if (name === "T") quad([2 * x - control[0], 2 * y - control[1]], point());
+    else {
+      if (name === "M") {
+        start = point();
+        [x, y] = start;
+        open();
+        command = relative ? "l" : "L";
+      } else if (name === "L") line(point());
+      else if (name === "H") line([number() + (relative ? x : 0), y]);
+      else if (name === "V") line([x, number() + (relative ? y : 0)]);
+      else if (name === "Z") {
+        line(start);
+        stroke.closed = true;
+        open();
+      } else throw new Error(`The pen does not know the command ${command}`);
+      control = [x, y];
+    }
+  }
+  return all.filter((each) => each.points.length > 1);
+};
+
+/** How sharp the line through three points turns at the middle one, in radians. */
+const turn = (a: Point, b: Point, c: Point) => {
+  const angle = Math.abs(
+    Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.atan2(c[1] - b[1], c[0] - b[0]),
+  );
+  return Math.min(angle, 2 * Math.PI - angle);
+};
+
+/** A point a little past the end of a line that comes from `before`. */
+const past = (end: Point, before: Point): Point => {
+  const length = Math.hypot(end[0] - before[0], end[1] - before[1]) || 1;
+  const over = random() * 1.8;
+  return [
+    end[0] + ((end[0] - before[0]) / length) * over,
+    end[1] + ((end[1] - before[1]) / length) * over,
+  ];
+};
+
+/** A number of a text, for a seed. */
+const hash = (text: string) => {
+  let n = 7;
+  for (let i = 0; i < text.length; i++) n = (n * 31 + text.charCodeAt(i)) % 2147483647;
+  return n;
+};
+
+/** The shapes drawn already: a drawing that moves asks for most of them again. */
+const drawn = new Map<string, { line: string; fill: string }>();
+
+/**
+ * The shape of path data `d` by a shaky hand: `line` is one stroke of the pen that runs a little
+ * past each sharp corner, and `fill` the outline under it, both as path data. One shape and `take`
+ * always give one drawing; another `take` draws the same shape again, for a line that moves.
+ */
+export function handDrawn(d: string, take = 0): { line: string; fill: string } {
+  const key = `${take}|${d}`;
+  const known = drawn.get(key);
+  if (known) return known;
+  seed(hash(d) + take * 7717);
+  let line = "";
+  let fill = "";
+  for (const { points, ends, closed } of strokesOf(d)) {
+    const p = shaky(points, 1.2);
+    fill += smooth(p) + (closed ? "Z" : "");
+    let from = 0;
+    for (let i = 1; i < p.length; i++) {
+      const last = i === p.length - 1;
+      // The pen stops at a sharp corner only, and starts the next side of it anew.
+      if (!last && !(ends.has(i) && turn(points[i - 1]!, points[i]!, points[i + 1]!) > 0.6))
+        continue;
+      const piece = p.slice(from, i + 1);
+      if (from > 0 || closed) piece.unshift(past(piece[0]!, piece[1]!));
+      if (!last || closed) piece.push(past(piece.at(-1)!, piece.at(-2)!));
+      line += smooth(piece);
+      from = i;
+    }
+  }
+  if (drawn.size > 1500) drawn.clear();
+  drawn.set(key, { line, fill });
+  return { line, fill };
+}

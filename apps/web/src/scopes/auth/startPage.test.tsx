@@ -21,6 +21,8 @@ describe("the built start page", { timeout: 60_000 }, async () => {
   const { html } = await plugin.transformIndexHtml(readFileSync(file, "utf8"), { filename: file });
   const {
     first,
+    cartoon,
+    between,
     pile,
     how,
     demo,
@@ -40,6 +42,14 @@ describe("the built start page", { timeout: 60_000 }, async () => {
       first.heading,
       `${first.question} ${START_TEXTS.description}`,
       ...first.trial,
+      cartoon.pictureLabel,
+      cartoon.again,
+      between.heading,
+      between.text,
+      between.lesson,
+      between.without,
+      between.withProduct,
+      between.graphLabel,
       pile.heading,
       pile.lead,
       pile.photo,
@@ -93,6 +103,7 @@ describe("the built start page", { timeout: 60_000 }, async () => {
     const blocks = [...html.matchAll(/<section id="([^"]+)"/g)].map(([, id]) => id);
     expect(blocks).toEqual([
       "first",
+      "between",
       "pile",
       "how",
       "demo",
@@ -259,6 +270,12 @@ describe("the count of the calculator for a tutor", () => {
 
 describe("the script of the start page", () => {
   const { files, packages } = firstLoad(resolve(src, "scopes/auth/startMain.tsx"));
+
+  it("leaves the drawing of the cartoon for after the page shows", () => {
+    expect([...files].map((path) => relative(src, path))).not.toContain(
+      "scopes/auth/startCartoonArt.ts",
+    );
+  });
 
   it("loads no router and no queries", () => {
     for (const name of ["react-router", "@tanstack/react-query", "@airepetitor/contract"]) {

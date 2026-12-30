@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
+import { StartCartoon } from "./StartCartoon.tsx";
 import { CalmSheet, ScatteredCards } from "./StartPile.tsx";
 import { START_TEXTS } from "./startTexts.ts";
 import { tutorWeek } from "./startWeek.ts";
@@ -69,10 +70,12 @@ function Point({ children }: { children: ReactNode }) {
   );
 }
 
-export function FirstBlock() {
+/** The first screen; a `moment` of the cartoon, in seconds, stops it there. */
+export function FirstBlock({ moment }: { moment?: number }) {
   const { first, description, noCard } = START_TEXTS;
-  // On a wide window the text keeps the left side: the right one is for the drawings.
-  // Of those, the patch of the day stands in the top right corner.
+  // On a wide window the text keeps the left side: the right one is for the drawings. Of those, the
+  // patch of the day stands in the top right corner, and the cartoon below it. A narrower window has
+  // the cartoon under the button and its caption.
   return (
     <section
       id="first"
@@ -98,6 +101,7 @@ export function FirstBlock() {
           {noCard}
         </Text>
       </div>
+      <StartCartoon moment={moment} />
       <Doodles screen="start" place="top" />
     </section>
   );
