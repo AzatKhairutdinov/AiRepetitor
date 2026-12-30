@@ -7,8 +7,9 @@ import { useParams } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { Pen } from "@/components/kit/pen.tsx";
-import { useProfile } from "@/shared/profile.ts";
+import { useNotebook, useProfile } from "@/shared/profile.ts";
 import { useRuleChecks } from "@/shared/ruleChecks.ts";
+import { DownloadButton } from "../lifecycle/index.ts";
 import { TextbookView } from "./TextbookView.tsx";
 
 /** The «Учебник» screens of the Profile: the whole textbook, or the Topic the address names. */
@@ -17,6 +18,7 @@ export function TextbookScreen() {
   const { topicId } = useParams();
   const queryClient = useQueryClient();
   const { data: res, isError } = useProfilesGetTextbook(profile.id);
+  const notebook = useNotebook(profile);
   const checks = useRuleChecks(
     profile.id,
     (entryId) => ({ entryId }),
@@ -47,6 +49,7 @@ export function TextbookScreen() {
           profileId={profile.id}
           topicId={topicId}
           checks={profile.readOnly ? undefined : checks}
+          download={<DownloadButton target={{ part: "textbook", notebook }} />}
         />
       </Pen>
     </main>

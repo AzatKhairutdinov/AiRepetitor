@@ -1,7 +1,9 @@
 import type {
   ClassLanguage,
+  ClassNotebook,
   MaterialStatus,
   MaterialSummary,
+  Profile,
   SourceStatus,
   TextbookStatus,
 } from "../../../../libs/contract/src/client/api.schemas.ts";
@@ -14,6 +16,19 @@ export const MATERIAL_STATUS: Record<MaterialStatus, string> = {
   digestReady: "конспект готов",
   failed: "ошибка",
   noLanguage: "нет конспекта",
+};
+
+/**
+ * A notebook as the window of the name calls it: that of a class by the class and the Tutor, that
+ * of a former class by the language and the class, any other by its language.
+ */
+export const notebookName = (
+  notebook: Pick<Profile, "name" | "formerClass"> &
+    Partial<Pick<ClassNotebook, "className" | "tutorName">>,
+) => {
+  if (notebook.className !== undefined) return `${notebook.className} · ${notebook.tutorName}`;
+  if (notebook.formerClass) return `${notebook.name} · из класса «${notebook.formerClass}»`;
+  return notebook.name;
 };
 
 /** «испанскому»: «ничего по …», the language of the Profile by the same rule as the API. */

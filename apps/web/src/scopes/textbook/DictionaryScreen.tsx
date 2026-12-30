@@ -2,13 +2,15 @@ import { useProfilesGetDictionary } from "@airepetitor/contract/react-query";
 import { Banner } from "@/components/kit/banner.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { useProfile } from "@/shared/profile.ts";
+import { useNotebook, useProfile } from "@/shared/profile.ts";
+import { DownloadButton } from "../lifecycle/index.ts";
 import { DictionaryView } from "./DictionaryView.tsx";
 
 /** «Словарь» of one Profile: every word of the language, to read and to move between Topics. */
 export function DictionaryScreen() {
   const { profile } = useProfile();
   const { data: res, isError, refetch } = useProfilesGetDictionary(profile.id);
+  const notebook = useNotebook(profile);
 
   if ((isError && !res) || (res && res.status !== 200))
     return (
@@ -34,6 +36,7 @@ export function DictionaryScreen() {
       language={profile.language}
       languageName={profile.name}
       readOnly={profile.readOnly}
+      download={<DownloadButton target={{ part: "dictionary", notebook }} />}
     />
   );
 }

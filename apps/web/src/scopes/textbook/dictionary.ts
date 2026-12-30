@@ -1,50 +1,11 @@
 // The order and the search of «Словарь»: plain functions, so their tests need no browser.
 import { latinToCyrillic } from "@airepetitor/formats/serbian";
+import { type Entry, alphabet, fromFirstLetter } from "@/shared/dictionaryWords.ts";
 import type {
   Dictionary,
   DictionaryTopic,
-  DictionaryWord,
   LanguageCode,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-
-/** A word of the Dictionary with the Topic it belongs to. */
-export type Entry = DictionaryWord & { topicId: string; topic: string };
-
-/**
- * The alphabet to order and compare words by. Serbian in Latin takes the Croatian rules: the same
- * letters in the same order, with č, ć, dž, đ, lj, nj, š and ž apart. The rules of «sr» are those of
- * the Cyrillic alphabet.
- */
-function alphabet(language: LanguageCode, cyrillic: boolean): string {
-  if (language !== "sr") return language;
-  return cyrillic ? "sr-Cyrl" : "hr";
-}
-
-/** A word from its first letter or digit: «¿qué?» is ordered and found as «qué?». */
-const fromFirstLetter = (word: string) => word.normalize("NFC").replace(/^[^\p{L}\p{N}]+/u, "");
-
-/** The word with its article: «la almohada», «l’eau». */
-export function headword({ word, article }: { word: string; article?: string }): string {
-  if (!article) return word;
-  return /['’]$/.test(article) ? `${article}${word}` : `${article} ${word}`;
-}
-
-/**
- * Every word of the Dictionary in one list, in the alphabetical order of the script on the screen.
- * The article is no part of the word, so it does not change the order; a stress mark does not either.
- */
-export function alphabetical(
-  dictionary: Dictionary,
-  language: LanguageCode,
-  cyrillic: boolean,
-): Entry[] {
-  const { compare } = new Intl.Collator(alphabet(language, cyrillic));
-  const key = (entry: Entry) =>
-    fromFirstLetter(cyrillic ? latinToCyrillic(entry.word) : entry.word);
-  return dictionary.topics
-    .flatMap((t) => t.words.map((w) => ({ ...w, topicId: t.id, topic: t.title })))
-    .sort((a, b) => compare(key(a), key(b)));
-}
 
 /** A Topic as a move names it. «Разобрать» is `unsorted`. */
 export type TopicName = Pick<DictionaryTopic, "title" | "unsorted">;

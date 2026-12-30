@@ -28,11 +28,12 @@ import { Text } from "@/components/ui/text.tsx";
 import { lessonNames } from "@/shared/lessonName.ts";
 import { lessonNumber } from "@/shared/lessonNumber.ts";
 import { FINAL_STATUSES, POLL_MS } from "@/shared/processing.ts";
-import { useProfile } from "@/shared/profile.ts";
+import { useNotebook, useProfile } from "@/shared/profile.ts";
 import { useRuleChecks } from "@/shared/ruleChecks.ts";
 import type { Material } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { MATERIAL_STATUS, TEXTBOOK_STATUS, materialTitle, topicsLabel } from "@/shared/labels.ts";
 import { DigestView, LessonHead } from "../digest/index.ts";
+import { DownloadButton } from "../lifecycle/index.ts";
 import { AboutMaterial } from "./AboutMaterial.tsx";
 import { LessonStop, actionFailure } from "./LessonStop.tsx";
 import { dropFromLessons } from "./lessonList.ts";
@@ -85,6 +86,7 @@ export function MaterialCard() {
   const { materialId = "" } = useParams();
   const [actionError, setActionError] = useState<ActionError | null>(null);
   const { reload, profile, materials, openUpload } = useProfile();
+  const notebook = useNotebook(profile);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -245,6 +247,7 @@ export function MaterialCard() {
         <Link to={`/profiles/${profile.id}/dictionary`}>Слова урока в словаре</Link>
       </Button>
       {textbookLink}
+      <DownloadButton target={{ part: "lesson", notebook, materialId: material.id }} />
     </>
   );
   const errorAt = (at: ActionError["at"]) => (actionError?.at === at ? actionError.text : null);
