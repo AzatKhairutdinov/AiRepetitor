@@ -22,7 +22,7 @@ function AppShell({
       </header>
       <div className={cn(widthClass, "flex flex-1 flex-col pb-2 spread:pb-6")}>
         {/* A screen with no spread of its own stands on one sheet. */}
-        <div data-slot="page" className="sheet-page flex-1">
+        <div data-slot="page" className="sheet-page relative flex-1">
           {children}
         </div>
       </div>

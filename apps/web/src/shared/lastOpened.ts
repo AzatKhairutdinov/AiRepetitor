@@ -22,6 +22,9 @@ function write(key: string, value: string) {
   }
 }
 
+/** Whether this browser opened a language before: then somebody signed in on it. */
+export const openedBefore = () => read(PROFILE_KEY) !== null;
+
 export const rememberProfile = (profileId: string) => write(PROFILE_KEY, profileId);
 
 export const rememberLesson = (profileId: string, lessonId: string) =>

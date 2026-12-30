@@ -1,4 +1,5 @@
 import {
+  getGetOnboardingQueryKey,
   getListLanguagesQueryKey,
   getProfilesListProfilesQueryKey,
 } from "@airepetitor/contract/react-query";
@@ -16,6 +17,7 @@ const languagePage = (profiles: typeof PROFILES) =>
     seed: (put) => {
       put(getListLanguagesQueryKey(), LANGUAGES);
       put(getProfilesListProfilesQueryKey(), profiles);
+      put(getGetOnboardingQueryKey(), { step: "finished" });
     },
   });
 

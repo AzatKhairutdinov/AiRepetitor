@@ -3,6 +3,10 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
 
+/** The line down the middle of the open notebook. */
+const foldClass =
+  "absolute inset-y-0 left-1/2 hidden w-0.5 -translate-x-1/2 bg-cover/30 spread:block print:hidden";
+
 function Spread({
   fold = true,
   className,
@@ -22,13 +26,7 @@ function Spread({
       )}
       {...props}
     >
-      {fold && (
-        <div
-          data-slot="spread-fold"
-          aria-hidden="true"
-          className="absolute inset-y-0 left-1/2 hidden w-0.5 -translate-x-1/2 bg-cover/30 spread:block print:hidden"
-        />
-      )}
+      {fold && <div data-slot="spread-fold" aria-hidden="true" className={foldClass} />}
       {children}
     </div>
   );
@@ -197,17 +195,63 @@ function SpreadTitle({
   );
 }
 
-/** A strip of paper that stays under the top menu while the sheets scroll, e.g. with the topic on screen. */
-function SpreadBar({ className, ...props }: React.ComponentProps<"div">) {
+/** A square of the sheet (`sheet-grid`), in px. */
+const SQUARE = 24;
+
+// A piece of the sheet behind the strip. It is as wide as the sheet, past the margins of the strip, so
+// its squares and red lines meet those of the sheet.
+const barPaperClass =
+  "before:absolute before:inset-y-0 before:right-0 before:-left-6.25 before:-z-10 before:sheet-grid spread:before:-inset-x-12.25";
+
+/**
+ * A strip that stays under the top menu while the sheets scroll, e.g. with the topic on screen. In its
+ * own place it draws nothing, so the sheet shows through. Under the menu it draws the paper of the
+ * sheet, which hides the text that passes under it.
+ */
+function SpreadBar({
+  fold = true,
+  className,
+  children,
+  ...props
+}: React.ComponentPropsWithoutRef<"div"> & {
+  /** `false` under a `Spread` with no fold. */
+  fold?: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [paper, setPaper] = useState(false);
+
+  // The paper comes a square before the strip sticks, so it is there before a text passes under it.
+  useLayoutEffect(() => {
+    const bar = ref.current!;
+    const look = () =>
+      setPaper(bar.getBoundingClientRect().top <= parseFloat(getComputedStyle(bar).top) + SQUARE);
+    // A page can open scrolled, e.g. from a link.
+    look();
+    window.addEventListener("scroll", look, { passive: true });
+    window.addEventListener("resize", look);
+    return () => {
+      window.removeEventListener("scroll", look);
+      window.removeEventListener("resize", look);
+    };
+  }, []);
+
   return (
     <div
+      ref={ref}
       data-slot="spread-bar"
+      data-paper={paper}
       className={cn(
-        "sticky top-cover z-20 box-border ml-6.25 bg-card py-2 pr-4 pl-3.75 spread:mx-12.25 spread:pl-5.75 print:hidden",
+        "sticky top-cover z-20 box-border ml-6.25 py-2 pr-4 pl-3.75 spread:mx-12.25 spread:pl-5.75 print:hidden",
+        paper && barPaperClass,
         className,
       )}
       {...props}
-    />
+    >
+      {paper && fold && (
+        <div data-slot="spread-bar-fold" aria-hidden="true" className={cn(foldClass, "-z-10")} />
+      )}
+      {children}
+    </div>
   );
 }
 

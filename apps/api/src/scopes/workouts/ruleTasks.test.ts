@@ -157,10 +157,16 @@ describe("the phrases of «Впиши форму»", () => {
     expect(kept("gustar · yo · mucho", "me gusta", ["me mucho gusta"])).toEqual([]);
   });
 
+  it("drops a phrase with the name of the tense", () => {
+    const phrases = ["nosotros hemos hablado pretérito perfecto", "nosotros hemos hablado"];
+    expect(kept("hablar · nosotros", "hemos hablado", phrases)).toEqual(["nosotros hemos hablado"]);
+  });
+
   it("takes the answers and the phrases, and shows the form", () => {
     const body = {
       kind: "form" as const,
       cue: "poco · tapas",
+      tense: "",
       answers: ["pocas"],
       phrases: ["pocas tapas"],
       translation: "мало закусок",
@@ -173,5 +179,36 @@ describe("the phrases of «Впиши форму»", () => {
       accept: ["pocas", "pocas tapas"],
       withWords: "pocas tapas",
     });
+  });
+});
+
+describe("the cue of «Впиши форму»", () => {
+  const body = (cue: string, tense: string) => ({
+    kind: "form" as const,
+    cue,
+    tense,
+    answers: ["tengo"],
+    phrases: [],
+    translation: "перевод",
+    hint: "Вспомните правило.",
+    explanation: "Так говорит правило.",
+  });
+
+  it.each([
+    ["tener · yo", "presente", "tener · yo · presente"],
+    ["poco · tapas", "", "poco · tapas"],
+    ["rojo · la casa", " ", "rojo · la casa"],
+  ])("shows «%s» with the tense «%s»", (cue, tense, shown) => {
+    const task = { id: "t1", entryId: "e1", body: body(cue, tense) };
+    expect(ruleTaskOf(task, "topic", 1, "es").task).toMatchObject({ cue: shown });
+  });
+
+  it.each([
+    ["keeps a task with a tense", "tener · yo", "presente", true],
+    ["drops a task whose tense gives the answer", "tener · yo", "presente: tengo", false],
+    ["drops a task with a tense and no cue", "", "presente", false],
+    ["drops a task whose shown cue is too long", "tener · yo", "presente ".repeat(20), false],
+  ])("%s", (_, cue, tense, kept) => {
+    expect(passesCodeChecks(body(cue, tense), "es", checks, {})).toBe(kept);
   });
 });

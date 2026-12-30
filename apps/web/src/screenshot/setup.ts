@@ -1,6 +1,7 @@
 // What every screenshot test shares, so two machines draw the same picture: the Onest font from
 // an npm package (not the one the machine has; tokens.css loads it), the language ru-RU, the time
-// zone UTC, no motion.
+// zone UTC, no motion, one day.
+import { afterEach, beforeEach, vi } from "vitest";
 import "../styles/tokens.css";
 
 // The browser context sets these in vitest.config.ts; stop early if a run does not have them.
@@ -12,6 +13,15 @@ if (navigator.language !== "ru-RU" || zone !== "UTC")
 document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: dark)").matches
   ? "dark"
   : "light";
+
+// The doodles of the sheets change with the date of the device, so every run takes one day.
+// `vi.useFakeTimers` drops this date unless its `toFake` names "Date".
+beforeEach(() => {
+  vi.setSystemTime(new Date("2027-01-15T12:00:00Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const style = document.createElement("style");
 style.textContent = `

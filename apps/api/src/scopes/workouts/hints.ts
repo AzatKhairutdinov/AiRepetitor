@@ -133,7 +133,7 @@ function wordHint(
       : byMeaning(word, sentences, language);
   }
   // The word is on the screen, so its example can stand as it is.
-  if (task.kind === "choice" || task.kind === "trueFalse" || task.kind === "picture")
+  if (task.kind === "choice" || task.kind === "trueFalse")
     return word.example ? [inSentence(word.example)] : fromTopic(word);
   // A translation to say is on the screen in Russian: nothing that says its meaning again helps.
   if (task.kind === "letters" || task.kind === "write" || task.kind === "speak")
@@ -212,11 +212,6 @@ export function explanation(
   const owner = (translation?: string) => words.find((w) => w.translation === translation);
   if (task.kind === "choice") {
     const chosen = owner(answer.choice);
-    return [chosen ? means(chosen.translation, chosen.word) : again];
-  }
-  if (task.kind === "picture") {
-    const shownBy = built.pictures!.find((p) => p.id === answer.choice)?.wordId;
-    const chosen = words.find((w) => w.id === shownBy);
     return [chosen ? means(chosen.translation, chosen.word) : again];
   }
   if (task.kind === "trueFalse") {

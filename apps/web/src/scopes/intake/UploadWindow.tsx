@@ -12,18 +12,9 @@ import {
 } from "@/components/ui/dialog.tsx";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field.tsx";
 import { Input } from "@/components/ui/input.tsx";
-import { Progress } from "@/components/ui/progress.tsx";
+import { PickedFiles } from "./PickedFiles.tsx";
 import type { WindowVoice } from "./reasons.ts";
-
-export interface Picked {
-  id: string;
-  file: File;
-  durationSeconds?: number;
-  /** Why the file cannot be sent, shown right in the window. */
-  problem?: string;
-  /** From 0 to 1. */
-  progress: number;
-}
+import type { Picked } from "./useUploadFiles.ts";
 
 /**
  * idle: the Learner picks files; sending: files are on their way; failed: waits for «Повторить» or
@@ -42,7 +33,6 @@ export interface Capture {
 const dropZoneClass =
   "flex flex-col gap-2 rounded-panel border border-dashed border-input bg-muted/40 p-4";
 const rowClass = "flex flex-wrap items-center gap-2";
-const nameClass = "min-w-0 flex-1 break-words";
 const captureClass = "flex flex-col gap-2";
 
 interface Props {
@@ -169,42 +159,12 @@ export function UploadWindow(props: Props) {
               )}
             </div>
           )}
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {picked.map((p) => (
-              <li key={p.id} className="flex flex-col gap-1">
-                <div className={rowClass}>
-                  <span className={nameClass}>{p.file.name}</span>
-                  {p.problem && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={locked}
-                      onClick={() => props.onReplace(p.id)}
-                    >
-                      Загрузить другой файл
-                    </Button>
-                  )}
-                  {!locked && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => props.onRemove(p.id)}
-                      aria-label={`Убрать ${p.file.name}`}
-                    >
-                      Убрать
-                    </Button>
-                  )}
-                </div>
-                {p.problem ? (
-                  <FieldError>{p.problem}</FieldError>
-                ) : (
-                  <Progress value={p.progress * 100} aria-label={`Загрузка ${p.file.name}`} />
-                )}
-              </li>
-            ))}
-          </ul>
+          <PickedFiles
+            picked={picked}
+            locked={locked}
+            onRemove={props.onRemove}
+            onReplace={props.onReplace}
+          />
         </div>
         <Field>
           <FieldLabel htmlFor={titleId}>Название (необязательно)</FieldLabel>

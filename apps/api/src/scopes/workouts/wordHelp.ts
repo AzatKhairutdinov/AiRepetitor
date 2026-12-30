@@ -550,7 +550,7 @@ async function writeBatch(env: Env, ids: readonly string[]): Promise<void> {
 }
 
 /** The ids of these words in batches of one Profile each. */
-export function batched(words: readonly { id: string; profileId: string }[]): string[][] {
+function batched(words: readonly { id: string; profileId: string }[]): string[][] {
   const out: { id: string; profileId: string }[][] = [];
   for (const word of words) {
     const last = out.at(-1);

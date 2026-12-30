@@ -86,6 +86,7 @@ export default defineConfig({
         "/sources",
         "/tutor",
         "/invitations",
+        "/onboarding",
       ].map((p) => [p, api]),
     ),
   },

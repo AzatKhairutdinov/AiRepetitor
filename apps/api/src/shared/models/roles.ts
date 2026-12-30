@@ -35,20 +35,6 @@ export const methodologistModel = (env: Env): ModelConfig => ({
   apiKey: env.DEEPINFRA_API_KEY,
 });
 
-/** The picture service. It takes the size and the mode of a picture only in DeepInfra's own API. */
-export const drawingModel = (env: Env): ModelConfig => ({
-  baseUrl: "https://api.deepinfra.com/v1/inference",
-  model: "PrunaAI/p-image-2",
-  apiKey: env.DEEPINFRA_API_KEY,
-});
-
-/** The second model, which looks at each drawn picture. */
-export const pictureCheckModel = (env: Env): ModelConfig => ({
-  baseUrl: DEEPINFRA,
-  model: "Qwen/Qwen3-VL-30B-A3B-Instruct",
-  apiKey: env.DEEPINFRA_API_KEY,
-});
-
 /** The speech recognition of «Переведите вслух» and of a said reply. */
 export const speechModel = (env: Env): ModelConfig => ({
   baseUrl: DEEPINFRA,

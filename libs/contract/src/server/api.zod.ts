@@ -344,6 +344,26 @@ export const MaterialsConfirmUploadResponse = zod.object({
 })
 
 
+export const GetOnboardingResponse = zod.object({
+  "step": zod.enum(['lang', 'first', 'wait', 'finished']).describe('The step of the entry a new Learner stands on.'),
+  "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.').optional().describe('The language the Learner chose; absent before the choice.'),
+  "materialId": zod.string().optional().describe('The Material of the first lesson, one of this account; absent with no lesson.')
+}).describe('Where one account stands in the entry.')
+
+
+export const SaveOnboardingBody = zod.object({
+  "step": zod.enum(['lang', 'first', 'wait', 'finished']).describe('The step of the entry a new Learner stands on.'),
+  "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.').optional().describe('The language the Learner chose; absent before the choice.'),
+  "materialId": zod.string().optional().describe('The Material of the first lesson, one of this account; absent with no lesson.')
+}).describe('Where one account stands in the entry.')
+
+export const SaveOnboardingResponse = zod.object({
+  "step": zod.enum(['lang', 'first', 'wait', 'finished']).describe('The step of the entry a new Learner stands on.'),
+  "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.').optional().describe('The language the Learner chose; absent before the choice.'),
+  "materialId": zod.string().optional().describe('The Material of the first lesson, one of this account; absent with no lesson.')
+}).describe('Where one account stands in the entry.')
+
+
 export const ProfilesListProfilesResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string(),
@@ -1047,7 +1067,7 @@ export const trainerAnswerTaskBodyActiveSecondsMin = 0;
 
 export const TrainerAnswerTaskBody = zod.object({
   "number": zod.int().describe('The number of the task.'),
-  "choice": zod.string().optional().describe('«Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word.\n«Выберите картинку»: the id of the chosen picture.'),
+  "choice": zod.string().optional().describe('«Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word.'),
   "pairs": zod.array(zod.string()).optional().describe('«Найди пары»: the translation the Learner gave each word, in the order of the words.'),
   "isTrue": zod.boolean().optional().describe('«Верно или нет»: what the Learner said.'),
   "text": zod.string().max(trainerAnswerTaskBodyTextMax).optional().describe('What the Learner built or wrote: the word of «Слово из букв» and «Напиши слово», the sentence of\n«Собери предложение», the form of «Впиши форму», the sentence of «Измени предложение», the reply\nof «Ответьте собеседнику», the translation of «Переведите вслух» after a failed recognition.'),
@@ -1062,8 +1082,7 @@ export const TrainerAnswerTaskResponse = zod.object({
   "correct": zod.boolean(),
   "rightAnswers": zod.array(zod.object({
   "word": zod.string().describe('TargetText: text in the target language'),
-  "translation": zod.string(),
-  "picture": zod.string().optional().describe('«Выберите картинку»: the id of the right picture.')
+  "translation": zod.string()
 })).describe('The words of the task with their right translations; for «Собери предложение», the sentence. For\n«Впиши форму», the form; for «Найди ошибку» and «Измени предложение», the right sentence; for\n«Разложи по группам», each word with its group as the translation. For «Переведите вслух», the\nphrase of the lesson with its Russian. Empty when nothing checked the answer.'),
   "part": zod.boolean().optional().describe('«Измени предложение»: the answer is right and was only a part of the sentence in\n`rightAnswers`.'),
   "reason": zod.string().optional().describe('Why nothing checked the answer: the AI model did not answer. Then `correct` is false, and nothing\ncounts: no mistake, no level, no date.'),
@@ -1136,7 +1155,6 @@ export const trainerNextTaskBodyActiveSecondsMin = 0;
 
 export const TrainerNextTaskBody = zod.object({
   "activeSeconds": zod.int().min(trainerNextTaskBodyActiveSecondsMin).describe('Seconds the session screen was visible from the start of the session.'),
-  "skipPictures": zod.boolean().optional().describe('A picture did not load in this session: it gets no more «Выберите картинку». Such a task with no\nanswer makes way for another one and counts for nothing.'),
   "noVoice": zod.boolean().optional().describe('The Learner cannot speak now, or the browser cannot record: the session gives no more\n«Переведите вслух». Such a task with no answer makes way for a word task and counts for nothing,\nunless its recognition failed and the Learner can type it. A reply with no answer stays, and the\nLearner writes it.')
 })
 
@@ -1161,16 +1179,6 @@ export const TrainerNextTaskResponse = zod.object({
   "word": zod.string().describe('TargetText: text in the target language'),
   "translation": zod.string()
 }).describe('«Верно или нет»: a word and a translation that is right or wrong.'),zod.object({
-  "wordId": zod.string().optional().describe('The word the task is about, for «Уже знаю». A task about a rule has none.'),
-  "noHint": zod.boolean().optional().describe('The task has no «Подсказка»: the screen offers «Показать ответ» at once.'),
-  "kind": zod.enum(['picture']),
-  "number": zod.int(),
-  "word": zod.string().describe('TargetText: text in the target language'),
-  "pictures": zod.array(zod.object({
-  "id": zod.string(),
-  "url": zod.string().describe('A signed link that reads the picture.')
-}).describe('One picture of «Выберите картинку». Nothing in it says which word it shows.'))
-}).describe('«Выберите картинку»: a word and four pictures to choose from.'),zod.object({
   "wordId": zod.string().optional().describe('The word the task is about, for «Уже знаю». A task about a rule has none.'),
   "noHint": zod.boolean().optional().describe('The task has no «Подсказка»: the screen offers «Показать ответ» at once.'),
   "kind": zod.enum(['letters']),

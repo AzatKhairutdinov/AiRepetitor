@@ -7,3 +7,4 @@ export {
   readRemovalMessage,
   releaseClassProfile,
 } from "./profiles.ts";
+export { findOnboarding, saveOnboarding } from "./onboarding.ts";

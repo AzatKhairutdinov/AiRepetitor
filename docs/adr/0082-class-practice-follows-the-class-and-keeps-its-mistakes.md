@@ -1,6 +1,6 @@
 # Class practice follows the rules of the class, and class mistakes are kept
 
-The Tutor reads in «Журнал» who did the homework, who practised and which mistakes the class makes. So the learners of a class need the same homework, the practice on class lessons must close after removal, and the app must keep their mistakes. This replaces [0046](0046-the-app-keeps-no-mistakes.md) for class learners and builds on [0074](0074-class-lessons-are-copies-that-close-after-removal.md).
+The Tutor reads in «Журнал» who did the homework, who practised and which mistakes the class makes. So the learners of a class need the same homework, the practice on class lessons must close after removal, and the app must keep their mistakes. This replaces [0046](0046-the-app-keeps-no-mistakes.md) for class learners and builds on [0081](0081-class-lessons-are-copies-that-close-after-removal.md).
 
 **One homework for the class.** The first opening of the «Домашка» of a class lesson makes it on the row of the class lesson, whoever opens it. Each copy of the lesson takes that content, and its gaps name the words and rules of its own notebook (by `originId`). Answers, checks and the money of the checks belong to each copy. The homework of a class asks all words of the lesson, also those that one learner knows. `remakeClassHomework` makes it again after a correction of the lesson, one time for the class; a homework that a learner has started stays.
 

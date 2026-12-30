@@ -1,9 +1,10 @@
 import {
+  useGetOnboarding,
   useProfileMaterialsListMaterials,
   useProfilesListProfiles,
   useTeamListFlows,
 } from "@airepetitor/contract/react-query";
-import { type ReactNode, Suspense, useLayoutEffect } from "react";
+import { type ReactNode, Suspense, useLayoutEffect, useState } from "react";
 import { Outlet, useLocation, useMatch, useNavigationType, useParams } from "react-router";
 import { AppShell } from "@/components/kit/app-shell.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
@@ -66,9 +67,17 @@ export function ShellRoute({ preloads, useAccount }: ShellRouteProps) {
       <Outlet />
     </Suspense>
   );
-  // The first choice of a language has no menu.
+  // The first choice of a language and the entry steps have no menu. With no language there is no
+  // menu already, so only an account with one asks for its saved step.
   const choosing = useMatch("/languages") !== null;
-  if (choosing && profiles.length === 0) return screen;
+  const saved = useGetOnboarding({ query: { enabled: choosing && profiles.length > 0 } }).data;
+  const unfinished = saved?.status === 200 && saved.data.step !== "finished";
+  // Once the steps show, the menu stays away until the address changes: the last step saves
+  // «finished» while the lesson it opens still loads.
+  const [shown, setShown] = useState(false);
+  const entering = choosing && (shown || unfinished);
+  if (shown !== entering) setShown(entering);
+  if (choosing && (profiles.length === 0 || entering)) return screen;
 
   return (
     <>

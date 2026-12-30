@@ -1,8 +1,8 @@
 // «Домашка» of one lesson (ADR 0061). The app makes it when the Learner opens it for the first time,
 // and keeps it with its answers on one row. The screen gets no right answer before the check of its
 // part. A failed gap brings its word or rule back in «Тренажёр», as a wrong answer in a session does.
-// A class lesson has one homework for the class (ADR 0075): the notebook of the Tutor makes it, and
-// each learner gets a copy with separate answers. A closed lesson has none (ADR 0074).
+// A class lesson has one homework for the class (ADR 0082): the notebook of the Tutor makes it, and
+// each learner gets a copy with separate answers. A closed lesson has none (ADR 0081).
 import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import type {

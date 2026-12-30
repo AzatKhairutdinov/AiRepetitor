@@ -35,10 +35,7 @@ export interface AddLearnerRequest {
 export interface AnswerRequest {
   /** The number of the task. */
   number: number;
-  /**
-     * «Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word.
-     * «Выберите картинку»: the id of the chosen picture.
-     */
+  /** «Выбор перевода»: the translation the Learner chose. «Пропуск в предложении»: the chosen word. */
   choice?: string;
   /** «Найди пары»: the translation the Learner gave each word, in the order of the words. */
   pairs?: string[];
@@ -80,8 +77,6 @@ export type TargetText = string;
 export interface RightAnswer {
   word: TargetText;
   translation: string;
-  /** «Выберите картинку»: the id of the right picture. */
-  picture?: string;
 }
 
 /**
@@ -1722,36 +1717,6 @@ export interface TrueFalseTask {
   translation: string;
 }
 
-export type PictureTaskKind = typeof PictureTaskKind[keyof typeof PictureTaskKind];
-
-
-export const PictureTaskKind = {
-  picture: 'picture',
-} as const;
-
-/**
- * One picture of «Выберите картинку». Nothing in it says which word it shows.
- */
-export interface PictureOption {
-  id: string;
-  /** A signed link that reads the picture. */
-  url: string;
-}
-
-/**
- * «Выберите картинку»: a word and four pictures to choose from.
- */
-export interface PictureTask {
-  /** The word the task is about, for «Уже знаю». A task about a rule has none. */
-  wordId?: string;
-  /** The task has no «Подсказка»: the screen offers «Показать ответ» at once. */
-  noHint?: boolean;
-  kind: PictureTaskKind;
-  number: number;
-  word: TargetText;
-  pictures: PictureOption[];
-}
-
 export type SentenceTaskKind = typeof SentenceTaskKind[keyof typeof SentenceTaskKind];
 
 
@@ -1865,7 +1830,7 @@ export interface SpeakTask {
   noRecording?: boolean;
 }
 
-export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | PictureTask | LettersTask | GapTask | SentenceTask | WriteTask | FormTask | SortTask | FindErrorTask | ChangeTask | ReplyTask | SpeakTask;
+export type WorkoutTask = ChoiceTask | PairsTask | TrueFalseTask | LettersTask | GapTask | SentenceTask | WriteTask | FormTask | SortTask | FindErrorTask | ChangeTask | ReplyTask | SpeakTask;
 
 export interface NextTask {
   /** The task to do now; absent when the session has ended. */
@@ -1883,11 +1848,6 @@ export interface NextTaskRequest {
      * @minimum 0
      */
   activeSeconds: number;
-  /**
-     * A picture did not load in this session: it gets no more «Выберите картинку». Such a task with no
-     * answer makes way for another one and counts for nothing.
-     */
-  skipPictures?: boolean;
   /**
      * The Learner cannot speak now, or the browser cannot record: the session gives no more
      * «Переведите вслух». Such a task with no answer makes way for a word task and counts for nothing,
@@ -1936,6 +1896,30 @@ export interface NormCheckAnswer {
 
 export interface NotFoundError {
   message: string;
+}
+
+/**
+ * The step of the entry a new Learner stands on.
+ */
+export type OnboardingStep = typeof OnboardingStep[keyof typeof OnboardingStep];
+
+
+export const OnboardingStep = {
+  lang: 'lang',
+  first: 'first',
+  wait: 'wait',
+  finished: 'finished',
+} as const;
+
+/**
+ * Where one account stands in the entry.
+ */
+export interface Onboarding {
+  step: OnboardingStep;
+  /** The language the Learner chose; absent before the choice. */
+  language?: LanguageCode;
+  /** The Material of the first lesson, one of this account; absent with no lesson. */
+  materialId?: string;
 }
 
 /**

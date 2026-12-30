@@ -46,6 +46,10 @@ const buttonVariants = cva(
         // A tab inside a page: a wave lies under the pressed one.
         underline:
           "relative bg-transparent text-foreground hover:text-primary aria-pressed:font-bold",
+        // One choice of a list with a tick, e.g. a language of the entry: the chosen one is framed.
+        tick: "border-field-line bg-card text-foreground hover:bg-accent aria-pressed:border-foreground aria-pressed:bg-accent",
+        // A field for files: a press opens the file choice, and files may be dragged onto it.
+        drop: "border-2 border-dashed border-foreground bg-card text-foreground hover:bg-accent",
         // An answer that gets a drawn circle.
         circled: "relative bg-transparent text-foreground",
       },
@@ -54,6 +58,8 @@ const buttonVariants = cva(
       size: {
         default: "h-11 px-4 py-2 [font:inherit]",
         sm: "h-11 px-3 [font:inherit]",
+        // A text link flush with the edge of what is round it, e.g. «Назад» of the entry.
+        flush: "h-11 px-0 [font:inherit]",
         lg: "h-11 px-6 [font:inherit]",
         icon: "size-11 [font:inherit]",
         // A button of the top menu.
@@ -72,13 +78,15 @@ const buttonVariants = cva(
         // One choice of a list or of a grid: its name from the left, a long one wraps.
         option:
           "h-auto min-h-11 min-w-0 shrink justify-start rounded-2xl px-3 py-2 text-left whitespace-normal wrap-break-word [font:inherit]",
+        // A choice with its tick at the end of the row.
+        tick: "h-auto min-h-16 w-full min-w-0 shrink justify-between gap-4 px-4 py-2 text-left text-base font-semibold whitespace-normal wrap-break-word [font-family:inherit]",
+        // The field for files: its lines one under another.
+        drop: "h-auto min-h-44 w-full min-w-0 shrink flex-col gap-0 px-4 py-6 text-base font-normal whitespace-normal wrap-break-word [font-family:inherit]",
         // The action of a task or of its result.
         xl: "h-13 px-8 text-lg font-semibold [font-family:inherit]",
         // One of the answers of a task: a long one wraps.
         choice:
           "h-auto min-h-11 max-w-full min-w-0 shrink px-4 py-2 text-base font-semibold whitespace-normal wrap-break-word [font-family:inherit]",
-        // One of the pictures of a task, e.g. of «Выберите картинку»: `CircledButton` draws round it.
-        picture: "h-auto w-full min-w-0 shrink rounded-2xl p-2",
         // A group of «Разложи по группам»: its name on top, then its words as lines.
         panel:
           "h-auto min-h-24 min-w-0 shrink flex-col items-stretch justify-start gap-1 rounded-2xl p-2 text-left text-base font-normal whitespace-normal wrap-break-word [font-family:inherit] md:p-4",

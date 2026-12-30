@@ -1,30 +1,11 @@
-import {
-  useMaterialsConfirmUpload,
-  useMaterialsDeleteMaterial,
-  useMaterialsSignUpload,
-  useProfileMaterialsCreateMaterial,
-} from "@airepetitor/contract/react-query";
-import { checkFile } from "@airepetitor/formats";
-import { useQueryClient } from "@tanstack/react-query";
-import { type ClipboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type ClipboardEvent, useEffect, useRef, useState } from "react";
 import { useVoiceRecorder } from "@/shared/voice/useVoiceRecorder.ts";
-import { dropFromLessons } from "./lessonList.ts";
 import { clipboardOf, readPaste } from "./paste.ts";
 import { detectCapture } from "./capture.ts";
 import { REASONS, windowVoice } from "./reasons.ts";
-import {
-  AlreadyAccepted,
-  ApiReason,
-  MaterialRemoved,
-  type Outcome,
-  type Outgoing,
-  type Sender,
-  type UploadApi,
-  createUploadSession,
-  loadSender,
-  mediaDuration,
-} from "./upload.ts";
-import { type Capture, type Phase, type Picked, UploadWindow } from "./UploadWindow.tsx";
+import type { Outcome, createUploadSession } from "./upload.ts";
+import { type Capture, type Phase, UploadWindow } from "./UploadWindow.tsx";
+import { useUploadFiles } from "./useUploadFiles.ts";
 
 interface Props {
   profileId: string;
@@ -34,21 +15,15 @@ interface Props {
 
 /** Pick or drop files, optionally name the Material, send it to the Tutor with progress, retry and cancel. */
 export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
-  const [picked, setPicked] = useState<Picked[]>([]);
+  const upload = useUploadFiles();
+  const { picked } = upload;
   const [title, setTitle] = useState("");
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [cancelled, setCancelled] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const nextId = useRef(0);
   const session = useRef<ReturnType<typeof createUploadSession>>(undefined);
-  const sender = useRef<Promise<Sender>>(undefined);
-  const createMaterial = useProfileMaterialsCreateMaterial();
-  const confirmUpload = useMaterialsConfirmUpload();
-  const deleteMaterial = useMaterialsDeleteMaterial();
-  const signUpload = useMaterialsSignUpload();
-  const queryClient = useQueryClient();
   // False once the window is gone: an answer that comes later opens and closes nothing.
   const shown = useRef(true);
   useEffect(() => {
@@ -58,42 +33,10 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
     };
   }, []);
 
-  // Uppy loads when the window opens, not with the main code; a failed load is tried again on the next call.
-  const load = useCallback(() => {
-    sender.current ??= loadSender((id, fraction) =>
-      setPicked((current) => current.map((p) => (p.id === id ? { ...p, progress: fraction } : p))),
-    ).catch((e: unknown) => {
-      sender.current = undefined;
-      throw e;
-    });
-    return sender.current;
-  }, []);
-  useEffect(() => {
-    load().catch(() => undefined);
-  }, [load]);
-
   async function add(files: ArrayLike<File> | null) {
     if (!files) return;
     setNotice(null);
-    const next = await Promise.all(
-      Array.from(files).map(async (file): Promise<Picked> => {
-        const durationSeconds = await mediaDuration(file);
-        const verdict = checkFile({
-          fileName: file.name,
-          mimeType: file.type,
-          size: file.size,
-          durationSeconds,
-        });
-        return {
-          id: `file-${nextId.current++}`,
-          file,
-          ...(durationSeconds === undefined ? {} : { durationSeconds }),
-          ...(verdict.ok ? {} : { problem: verdict.reason }),
-          progress: 0,
-        };
-      }),
-    );
-    setPicked((current) => [...current, ...next]);
+    await upload.add(files);
   }
 
   // A voice recording joins the list like a file the Learner picked.
@@ -118,50 +61,10 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
     else void add(pasted.files);
   }
 
-  const remove = (id: string) => setPicked((current) => current.filter((p) => p.id !== id));
   // The Learner swaps a file that failed the check for another one.
   const replace = (id: string) => {
-    remove(id);
+    upload.remove(id);
     picker.current?.click();
-  };
-  const sendable = picked.filter((p) => !p.problem);
-
-  const api: UploadApi = {
-    async createMaterial(sources, name, skipped) {
-      const created = await createMaterial.mutateAsync({
-        profileId,
-        data: {
-          ...(name ? { title: name } : {}),
-          sources,
-          ...(skipped.length > 0 ? { skipped } : {}),
-        },
-      });
-      if (created.status !== 201) throw new ApiReason(created.data.message);
-      const { material, uploads } = created.data;
-      return { id: material.id, uploads };
-    },
-    async signUpload(materialId, sourceId, call) {
-      const signed = await signUpload.mutateAsync({ materialId, sourceId, data: call });
-      if (signed.status !== 200) throw new ApiReason(signed.data.message);
-      return signed.data;
-    },
-    async confirm(materialId) {
-      const confirmed = await confirmUpload.mutateAsync({ materialId });
-      if (confirmed.status === 404) {
-        dropFromLessons(queryClient, profileId, materialId);
-        throw new MaterialRemoved(confirmed.data.message);
-      }
-      if (confirmed.status !== 200) throw new ApiReason(confirmed.data.message);
-      return confirmed.data.status;
-    },
-    async deleteMaterial(materialId) {
-      const deleted = await deleteMaterial.mutateAsync({ materialId });
-      if (deleted.status === 409) throw new AlreadyAccepted(deleted.data.message);
-      // A Material that is gone already is as good as deleted.
-      if (deleted.status !== 204 && deleted.status !== 404) throw new Error(deleted.data.message);
-      // Here, not where the window closes: the removal may end after the window is gone.
-      dropFromLessons(queryClient, profileId, materialId);
-    },
   };
 
   async function run(step: "start" | "retry") {
@@ -170,21 +73,8 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
     if (step === "retry") {
       outcome = await session.current!.retry();
     } else {
-      session.current = createUploadSession(api, load);
-      const files = sendable.map(({ id, file, durationSeconds }): Outgoing => ({
-        id,
-        file,
-        source: {
-          fileName: file.name,
-          mimeType: file.type,
-          size: file.size,
-          ...(durationSeconds === undefined ? {} : { durationSeconds }),
-        },
-      }));
-      // A file with a problem is left out, and the Chat tells the Learner which and why.
-      const skipped = picked.flatMap((p) =>
-        p.problem ? [{ fileName: p.file.name, reason: p.problem }] : [],
-      );
+      const { files, skipped } = upload.batch();
+      session.current = upload.session(profileId);
       outcome = await session.current.start(files, title.trim() || undefined, skipped);
     }
     if (outcome.kind === "done") onUploaded(outcome.materialId);
@@ -224,7 +114,7 @@ export function UploadDialog({ profileId, onClose, onUploaded }: Props) {
       onVoiceStop={() => void voice.stop()}
       onPaste={paste}
       onTitle={setTitle}
-      onRemove={remove}
+      onRemove={upload.remove}
       onReplace={replace}
       onSend={() => void run("start")}
       onRetry={() => void run("retry")}

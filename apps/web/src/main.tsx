@@ -20,7 +20,7 @@ import "./styles/tokens.css";
 const teamPreloads = { "/team": preloadTeamMap, "/team/map": preloadTeamMap };
 
 // What the menu shows of the account: the first name and the email of the session, and «Выйти».
-// Not the stored `name`: the sign-up puts the email there.
+// Not the stored `name`: an account made before «Создать аккаунт» asked for «Имя» holds its email there.
 function useAccount() {
   const user = useSession().data?.user;
   const { button, failure } = useSignOut("menu");

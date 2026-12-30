@@ -23,7 +23,7 @@ export { hasWordsWithoutPartOfSpeech, writePartsOfSpeech } from "./partsOfSpeech
 export { hasRulesWithoutTenses, writeRuleTenses } from "./ruleTenses.ts";
 export { hasCardsWithoutExample, writeVerbExamples } from "./verbExamples.ts";
 export { hasVerbsWithoutTable, listVerbsWithoutTable, writeVerbTables } from "./verbTables.ts";
-export { prepositionsOf } from "./wordFields.ts";
+export { articlesOf, prepositionsOf } from "./wordFields.ts";
 export {
   type TextbookRule,
   forgetMaterialStatements,

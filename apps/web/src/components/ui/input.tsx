@@ -9,6 +9,8 @@ const inputVariants = cva(
     variants: {
       variant: {
         default: "h-11 rounded-md border-input px-3 py-2 text-sm [font:inherit]",
+        // A framed field of the entry sheet.
+        entry: "h-12 rounded-md border-field-line px-4 py-2 [font:inherit]",
         // A field as a line to write on, e.g. the search of a drop list.
         line: "h-12 rounded-none border-0 border-b-2 border-transparent bg-transparent px-0 text-base [font:inherit] focus-visible:border-action focus-visible:outline-0",
         // The one field over the cells of a word: the cells show what it holds.
