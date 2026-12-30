@@ -16,7 +16,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "elkjs": "^0.12.2",
-    "likec4": "1.61.1",
+    "likec4": "1.62.0",
     "pdfmake": "0.3.16",
     "radix-ui": "^1.4.3",
     "react": "*",
