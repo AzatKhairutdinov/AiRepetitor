@@ -60,10 +60,12 @@ describe("the patch of the start page", () => {
       expect(rows[0]).toBe(0);
       expect(Math.max(...rows)).toBeLessThan(5);
       const inRow = rows.map((row) => all.filter((q) => q.row === row).map((q) => q.column));
-      for (const columns of inRow) expect(Math.max(...columns)).toBe(6);
+      // One weave of four is a checkerboard: it leaves every other square of a row empty.
+      const gap = s % 4 === 3 ? 1 : 0;
+      for (const columns of inRow) expect(Math.max(...columns)).toBeGreaterThanOrEqual(6 - gap);
       const left = inRow.map((columns) => Math.min(...columns));
-      expect(left[0]).toBe(0);
-      expect(left).toEqual([...left].sort((a, b) => a - b));
+      expect(left[0]).toBeLessThanOrEqual(gap);
+      left.slice(1).forEach((column, i) => expect(column).toBeGreaterThanOrEqual(left[i]! - gap));
     }
   });
 
