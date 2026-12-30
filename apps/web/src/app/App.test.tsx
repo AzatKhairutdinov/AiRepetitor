@@ -30,6 +30,13 @@ describe("App", () => {
     expect(out).not.toContain("Выбор профиля");
   });
 
+  it.each(["/sign-in", "/sign-up", "/sign-up/tutor", "/profiles/abc"])(
+    "shows the sign-in screen at %s when there is no session",
+    (at) => {
+      expect(render({ data: null, isPending: false }, at)).toContain("Вход");
+    },
+  );
+
   it("shows an open page with no session, and while the session is read", () => {
     for (const isPending of [true, false]) {
       const out = render({ data: null, isPending }, "/join/abc");

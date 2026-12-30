@@ -40,6 +40,8 @@ const buttonVariants = cva(
         // Words on the dark cover of the notebook, e.g. «Тёмная тема».
         cover:
           "bg-transparent text-on-cover underline underline-offset-4 hover:bg-cover-tab focus-visible:outline-action",
+        // A link of the menu of the start page, on the cover: underlined under the pointer.
+        menu: "bg-transparent text-on-cover no-underline underline-offset-4 hover:underline focus-visible:outline-action",
         // The name on the cover that opens its window.
         account:
           "bg-transparent text-on-cover underline-offset-4 hover:bg-cover-tab focus-visible:outline-action data-[active]:underline data-[state=open]:bg-cover-tab",
@@ -79,6 +81,11 @@ const buttonVariants = cva(
         underline: "h-auto min-h-12 px-0 pb-2 text-base [font-family:inherit] spread:text-lg",
         circled:
           "h-auto min-h-11 max-w-full min-w-0 shrink px-3 py-2 text-lg font-medium whitespace-normal wrap-break-word [font-family:inherit]",
+        // A link of a menu that keeps the text of the page: a long one wraps.
+        wrap: "h-auto min-h-11 max-w-full min-w-0 shrink px-3 py-2 text-center whitespace-normal wrap-anywhere [font:inherit]",
+        // The main action of the start page, large: a long name wraps.
+        start:
+          "h-auto min-h-14 max-w-full min-w-0 shrink px-6 py-2 text-center text-lg leading-6 font-bold whitespace-normal wrap-anywhere [font-family:inherit] page:px-8 page:text-xl page:leading-6",
         // A short action under a line of text: its own small text, and a long one wraps.
         inline:
           "h-auto min-h-11 max-w-full min-w-0 shrink px-3 py-1 text-right font-normal whitespace-normal wrap-break-word [font-family:inherit]",

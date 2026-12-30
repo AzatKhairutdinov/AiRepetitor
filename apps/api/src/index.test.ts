@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "./shared/env.ts";
 import app from "./index.ts";
+import { isSignedIn } from "./scopes/auth/index.ts";
+
+// There is no database here, so the tests say what the session read answers.
+vi.mock("./scopes/auth/index.ts", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  isSignedIn: vi.fn(),
+}));
 
 describe("GET /health", () => {
   it("returns ok", async () => {
@@ -79,6 +86,99 @@ describe("web build in the Worker", () => {
     const missing = await app.request("/assets/index-abc.js");
     expect(missing.status).toBe(404);
     expect(await missing.text()).toBe("404 Not Found");
+  });
+});
+
+describe("the main address", () => {
+  const startPage =
+    '<link rel="canonical" href="__PUBLIC_ADDRESS__/"><img src="__PUBLIC_ADDRESS__/a">';
+  const appPage = "the app";
+  const fakeAssets = () => {
+    const paths: string[] = [];
+    const ASSETS = {
+      fetch: async (request: Request) => {
+        const { pathname } = new URL(request.url);
+        paths.push(pathname);
+        return new Response(pathname === "/start-page" ? startPage : appPage, {
+          headers: { "content-type": "text/html", etag: '"file"' },
+        });
+      },
+    } as unknown as Fetcher;
+    return { paths, env: { ASSETS, BETTER_AUTH_URL: "https://bluepen.example/" } as Env };
+  };
+  const session = vi.mocked(isSignedIn);
+  beforeEach(() => void session.mockReset().mockResolvedValue(false));
+
+  it.each(["text/html,application/xhtml+xml", "*/*", "application/json", "image/png"])(
+    "gives a signed-out person the start page when they accept %s",
+    async (accept) => {
+      const { paths, env } = fakeAssets();
+      const res = await app.request("/", { headers: { accept } }, env);
+      expect(await res.text()).toBe(
+        '<link rel="canonical" href="https://bluepen.example/"><img src="https://bluepen.example/a">',
+      );
+      expect(paths).toEqual(["/start-page"]);
+      expect(res.headers.get("cache-control")).toBe("private, no-cache");
+      expect(res.headers.get("content-type")).toBe("text/html");
+      expect(res.headers.get("etag")).toBeNull();
+    },
+  );
+
+  it("gives a signed-in person the app", async () => {
+    session.mockResolvedValue(true);
+    const { paths, env } = fakeAssets();
+    const res = await app.request("/?from=a", { headers: { accept: "text/html" } }, env);
+    expect(await res.text()).toBe(appPage);
+    expect(paths).toEqual(["/"]);
+    expect(res.headers.get("cache-control")).toBe("private, no-cache");
+  });
+
+  it("gives the app, not the start page, when the session cannot be read", async () => {
+    session.mockRejectedValue(new Error("no database"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { paths, env } = fakeAssets();
+    const res = await app.request("/", {}, env);
+    expect(await res.text()).toBe(appPage);
+    expect(paths).toEqual(["/"]);
+    expect(res.headers.get("cache-control")).toBe("private, no-cache");
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
+
+  it("answers HEAD by the same rule", async () => {
+    const { paths, env } = fakeAssets();
+    const out = await app.request("/", { method: "HEAD" }, env);
+    session.mockResolvedValue(true);
+    const signedIn = await app.request("/", { method: "HEAD" }, env);
+    expect(paths).toEqual(["/start-page", "/"]);
+    for (const res of [out, signedIn]) {
+      expect(res.headers.get("cache-control")).toBe("private, no-cache");
+    }
+  });
+
+  it.each([
+    "/start-page",
+    "/start-page.html",
+    "/start-page/",
+    "/start-page/index.html",
+    "/start%2Dpage",
+  ])("gives the app at %s, the address of the file", async (path) => {
+    const { paths, env } = fakeAssets();
+    const res = await app.request(path, { headers: { accept: "text/html" } }, env);
+    expect(await res.text()).toBe(appPage);
+    expect(paths).toEqual(["/"]);
+  });
+
+  it("leaves every other address as it was, and reads no session for it", async () => {
+    const { paths, env } = fakeAssets();
+    await app.request("/sign-in", { headers: { accept: "text/html" } }, env);
+    await app.request("/", { method: "POST" }, env);
+    expect(paths).toEqual(["/sign-in"]);
+    expect(session).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 without the web build, as before", async () => {
+    expect((await app.request("/")).status).toBe(404);
   });
 });
 

@@ -11,6 +11,7 @@
     "./serbian": "./src/serbian.ts",
     "./words": "./src/words.ts",
     "./verbs": "./src/verbs.ts",
-    "./tapped-words": "./src/tappedWords.ts"
+    "./tapped-words": "./src/tappedWords.ts",
+    "./start-page": "./src/startPage.ts"
   }
 }

@@ -37,8 +37,8 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `Combobox`, `comboboxKey` (`kit/combobox.tsx`): A search field that suggests rows while the reader types; a key, a click or a tap chooses one.
 - `DataTable` (`kit/data-table.tsx`): A table of rows from a list of columns; with no rows it shows an empty state instead.
 - `DetailPage` (`kit/detail-page.tsx`): The template of a detail screen: a header with the state of the thing, the sections and an optional side column.
-- `Doodles`, `Hatching` (`kit/doodles.tsx`): Quiet pen doodles of the day on a sheet: in its margin, in its empty bottom corner and in its squares while it waits.
-- `FixNumber`, `PenRows`, `PenStrike`, `PenWrite`, `Struck`, `Tick`, `TickBox`, `Wave` (`kit/drawn.tsx`): The hand-drawn marks of the notebook: the wave under a word, the tick, the box and the red corrections.
+- `Doodles`, `Hatching` (`kit/doodles.tsx`): Quiet pen doodles of the day on a sheet: in its margin, at its top or bottom corner and in its squares while it waits.
+- `FixNumber`, `PenFrame`, `PenRows`, `PenStrike`, `PenWrite`, `Struck`, `Tick`, `TickBox`, `Wave` (`kit/drawn.tsx`): The hand-drawn marks of the notebook: the wave under a word, the tick, the box, the frame of a block and the red corrections.
 - `EditableText` (`kit/editable-text.tsx`): A text of a page that is changed where it stands: it looks like the text around it until the pointer or the focus is on it.
 - `EmptyState` (`kit/empty-state.tsx`): A message for a list or a page with nothing in it, with an optional action that fills it.
 - `EntryField`, `EntrySheet` (`kit/entry-sheet.tsx`): The sheet of the entry on the dark cover: a title, framed fields, one yellow button and, on a step, «n из N»; squared for a step that waits.
@@ -54,9 +54,11 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `Pen`, `inkPath`, `putsPenBack` (`kit/pen.tsx`): A pen at the bottom right of a page: it draws on the page it holds, and nothing is saved.
 - `Picker`, `PickerList`, `filterItems` (`kit/picker.tsx`): A drop list under a heading or a word, e.g. the lessons or the topics of a lesson: full names, a hint and a search.
 - `Picture` (`kit/picture.tsx`): Words of a place or a direction, each with a small drawing and a caption, and a text of it all.
+- `Questions` (`kit/questions.tsx`): Questions with their answers, each closed until it is opened; they open without scripts too.
 - `RuleCheck`, `RuleCheckOutcome` (`kit/rule-check.tsx`): «Здесь ошибка» at a rule: a faint button, the field «Что не так?», the answer of the check and «Вернуть, как было».
 - `Scale` (`kit/scale.tsx`): A scale from the most to the least: each step has a form and a caption under a fading line.
 - `Section` (`kit/section.tsx`): A titled block of a screen, with an optional description under the title.
+- `Slider` (`kit/slider.tsx`): A slider for a whole number, with its name and its value in words above it.
 - `Spread`, `SpreadBar`, `SpreadFull`, `SpreadRow`, `SpreadTitle` (`kit/spread.tsx`): The open notebook: two squared sheets with red margins and a fold; one sheet where the window is narrow.
 - `StatusBadge` (`kit/status-badge.tsx`): A small label for the state of a thing: waiting, in progress, done or failed.
 - `Toast` (`kit/toast.tsx`): A short message fixed at the bottom of the screen with one action, e.g. to take a change back.

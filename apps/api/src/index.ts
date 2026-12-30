@@ -1,6 +1,11 @@
 import routes from "@airepetitor/contract/server";
+import {
+  isStartPageFile,
+  PUBLIC_ADDRESS_MARK,
+  START_PAGE_PATH,
+} from "@airepetitor/formats/start-page";
 import { Hono } from "hono";
-import { createAuth } from "./scopes/auth/index.ts";
+import { createAuth, isSignedIn } from "./scopes/auth/index.ts";
 import type { Env } from "./shared/env.ts";
 import { workerOnly } from "./scopes/extraction/index.ts";
 import { lookForUploadsToPurge } from "./scopes/lifecycle/index.ts";
@@ -38,6 +43,46 @@ app.use(async (c, next) => {
 // Paths that only the API answers. Page routes share other prefixes (/profiles/…, /team/…).
 const API_ONLY = /^\/(api|health|storage|worker)(\/|$)/;
 const isRead = (method: string) => method === "GET" || method === "HEAD";
+
+// The main address gives the start page to a signed-out person, and the app to everybody else,
+// whatever the request accepts (ADR 0087). A session that cannot be read gives the app too: the app
+// tries again and says what is wrong, and the start page would tell a Learner that they are out.
+app.get("/", async (c, next) => {
+  const assets = c.env?.ASSETS;
+  if (!assets) return next();
+  const signedIn = await isSignedIn(c).catch((error: unknown) => {
+    console.error("The session was not read for the main address", error);
+    return true;
+  });
+  const start = signedIn
+    ? null
+    : await assets.fetch(new Request(new URL(START_PAGE_PATH, c.req.url)));
+  let page: Response;
+  if (start?.ok) {
+    const address = c.env.BETTER_AUTH_URL.replace(/\/$/, "");
+    page = new Response(
+      (await start.text()).replaceAll(PUBLIC_ADDRESS_MARK, () => address),
+      start,
+    );
+    // They describe the file, not the page with the address in it.
+    page.headers.delete("content-length");
+    page.headers.delete("etag");
+  } else {
+    const app = await assets.fetch(c.req.raw);
+    page = new Response(app.body, app);
+  }
+  // The same address answers differently after a sign-in or a sign-out.
+  page.headers.set("cache-control", "private, no-cache");
+  return page;
+});
+
+// The file of the start page has no address of its own: a read of it gets the app.
+app.use(async (c, next) => {
+  if (c.env?.ASSETS && isRead(c.req.method) && isStartPageFile(c.req.path)) {
+    return c.env.ASSETS.fetch(new Request(new URL("/", c.req.url), c.req.raw));
+  }
+  await next();
+});
 
 // Production serves the web build from the same Worker (wrangler.prod.toml binds ASSETS).
 // Page navigations (Accept: text/html) go to the build, as the dev proxy does in vite.config.ts.

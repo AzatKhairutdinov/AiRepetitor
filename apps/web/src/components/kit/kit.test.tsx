@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { PRODUCT_NAME } from "@/lib/product.ts";
 import { Button } from "../ui/button.tsx";
+import { Progress } from "../ui/progress.tsx";
 import { ShareBar } from "../ui/share-bar.tsx";
 import { AccountWindow } from "./account-window.tsx";
 import { AppShell } from "./app-shell.tsx";
@@ -14,8 +15,18 @@ import { CircledButton } from "./circled.tsx";
 import { Combobox, comboboxKey } from "./combobox.tsx";
 import { DataTable } from "./data-table.tsx";
 import { DetailPage } from "./detail-page.tsx";
+import { penFrame, penLine } from "./doodle-art.ts";
 import { Doodles, Hatching } from "./doodles.tsx";
-import { FixNumber, PenRows, PenStrike, PenWrite, Struck, Tick, TickBox } from "./drawn.tsx";
+import {
+  FixNumber,
+  PenFrame,
+  PenRows,
+  PenStrike,
+  PenWrite,
+  Struck,
+  Tick,
+  TickBox,
+} from "./drawn.tsx";
 import { EditableText } from "./editable-text.tsx";
 import { EmptyState } from "./empty-state.tsx";
 import { EntryField, EntrySheet } from "./entry-sheet.tsx";
@@ -31,9 +42,11 @@ import { PageHeader } from "./page-header.tsx";
 import { Pen, inkPath, putsPenBack } from "./pen.tsx";
 import { Picker, PickerList, filterItems } from "./picker.tsx";
 import { Picture } from "./picture.tsx";
+import { Questions } from "./questions.tsx";
 import { RuleCheck, RuleCheckOutcome } from "./rule-check.tsx";
 import { Scale } from "./scale.tsx";
 import { Section } from "./section.tsx";
+import { Slider } from "./slider.tsx";
 import { Spread, SpreadBar, SpreadRow, SpreadTitle } from "./spread.tsx";
 import { StatusBadge } from "./status-badge.tsx";
 import { Toast } from "./toast.tsx";
@@ -994,6 +1007,43 @@ describe("Spread", () => {
 });
 
 describe("the drawn marks", () => {
+  it("keeps the frame of a block from a screen reader, clicks and paper, empty before the browser", () => {
+    const out = html(<PenFrame seed={2} />);
+    expect(out).toMatch(/^<div data-slot="pen-frame" aria-hidden="true" class="[^"]*"><\/div>$/);
+    expect(out).toContain("pointer-events-none");
+    expect(out).toContain("print:hidden");
+  });
+
+  /** Where a stroke starts and ends. */
+  const ends = (path: string) => {
+    const n = path.match(/-?[\d.]+/g)!.map(Number);
+    return { from: { x: n[0]!, y: n[1]! }, to: { x: n.at(-2)!, y: n.at(-1)! } };
+  };
+
+  it("frames a block by four strokes that cross at the corners", () => {
+    for (let s = 2; s <= 10; s++) {
+      const [top, right, bottom, left] = penFrame(800, 600, s).map(ends);
+      for (const x of [top!.from.x, bottom!.to.x]) expect(x).toBeLessThan(0);
+      for (const x of [top!.to.x, bottom!.from.x]) expect(x).toBeGreaterThan(800);
+      for (const y of [right!.from.y, left!.to.y]) expect(y).toBeLessThan(0);
+      for (const y of [right!.to.y, left!.from.y]) expect(y).toBeGreaterThan(600);
+      // A stroke wavers by a few px round its side.
+      for (const x of [right!.from.x, right!.to.x])
+        expect(Math.abs(x - 800)).toBeLessThanOrEqual(5);
+      for (const y of [bottom!.from.y, bottom!.to.y])
+        expect(Math.abs(y - 600)).toBeLessThanOrEqual(5);
+    }
+  });
+
+  it("draws each block its own uneven strokes, the same each time", () => {
+    expect(penFrame(800, 600, 2)).toEqual(penFrame(800, 600, 2));
+    expect(penFrame(800, 600, 3)).not.toEqual(penFrame(800, 600, 2));
+    const { from, to } = ends(penLine(300, 2));
+    expect(from.x).toBeCloseTo(0, 0);
+    expect(to.x).toBeCloseTo(300, 0);
+    for (const y of [from.y, to.y]) expect(Math.abs(y - 3.5)).toBeLessThanOrEqual(3.5);
+  });
+
   it("draws a tick, with a name only when it says something", () => {
     expect(html(<Tick label="Выучено" />)).toContain('role="img" aria-label="Выучено"');
     expect(html(<Tick />)).toContain('aria-hidden="true"');
@@ -1415,5 +1465,61 @@ describe("EntrySheet", () => {
 
   it("takes no focus under its cover", () => {
     expect(sheet({ cover: <NotebookCover onOpen={() => undefined} /> })).toContain("inert");
+  });
+});
+
+describe("Questions", () => {
+  const items = [
+    { question: "Первый?", answer: "Да." },
+    { question: "Второй?", answer: "Нет." },
+  ];
+
+  it("holds each answer under its question, closed, so it opens without a script", () => {
+    const page = html(<Questions items={items} />);
+    expect(page.match(/<details /g)).toHaveLength(2);
+    expect(page).not.toContain("open=");
+    expect(page).toMatch(/<summary [^>]*>.*Первый\?.*<\/summary>.*Да\..*Второй\?.*Нет\./);
+  });
+});
+
+describe("Slider", () => {
+  const props = { label: "Классы", value: 4, valueText: "4 класса", min: 1, max: 20 };
+
+  it("is a range field named by its label, which says its value in words", () => {
+    const out = html(<Slider {...props} onValueChange={() => undefined} />);
+    const id = out.match(/<label for="([^"]+)"[^>]*>Классы<\/label>/)![1];
+    const input = out.match(/<input [^>]*>/)![0];
+    expect(input).toContain(`id="${id}"`);
+    expect(input).toContain('type="range"');
+    expect(input).toContain('aria-valuetext="4 класса"');
+    expect(input).toContain('value="4"');
+  });
+
+  it("gives the moved value as a number", () => {
+    const onValueChange = vi.fn();
+    let tree: ReactElement<Record<string, unknown>>[] = [];
+    // Slider asks React for an id, so the test calls it inside a component.
+    function Probe() {
+      tree = elements(Slider({ ...props, onValueChange }));
+      return null;
+    }
+    html(<Probe />);
+    const input = tree.find((e) => e.type === "input")!.props as {
+      onChange: (event: { target: { value: string } }) => void;
+    };
+    input.onChange({ target: { value: "7" } });
+    expect(onValueChange).toHaveBeenCalledWith(7);
+  });
+});
+
+describe("Progress", () => {
+  it("is a strip on a track, or a plain bar in the tone asked for", () => {
+    const strip = html(<Progress value={40} />);
+    expect(strip).toContain("bg-grid");
+    expect(strip).toContain("bg-action");
+    const bar = html(<Progress variant="bar" tone="primary" value={40} />);
+    expect(bar).not.toContain("bg-grid");
+    expect(bar).toContain("bg-primary");
+    expect(bar).toContain("translateX(-60%)");
   });
 });

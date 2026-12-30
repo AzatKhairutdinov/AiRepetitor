@@ -91,3 +91,14 @@ extend-glob = ["exampleLessons.ts", "Entry.screenshot.tsx"]
 
 [type.entryexample.extend-words]
 vas = "vas"
+
+# Real German, French, Spanish and Serbian words, and one wrong English answer, of the demo lesson of the start page (ADR 0087). Review: 2027-06-30.
+[type.startpage]
+extend-glob = ["startTexts.ts"]
+
+[type.startpage.extend-words]
+habe = "habe"
+haved = "haved"
+ove = "ove"
+pris = "pris"
+ser = "ser"

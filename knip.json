@@ -15,7 +15,13 @@
       "entry": ["src/auth.cli.ts", "src/**/*.test.ts", "scripts/password-set.ts"]
     },
     "apps/web": {
-      "entry": ["src/components/ui/**/*.tsx", "src/**/*.test.{ts,tsx}", "src/**/*.screenshot.tsx"]
+      "entry": [
+        "src/components/ui/**/*.tsx",
+        "src/**/*.test.{ts,tsx}",
+        "src/**/*.screenshot.tsx",
+        "src/scopes/auth/startMain.tsx",
+        "src/scopes/auth/startRender.tsx"
+      ]
     }
   }
 }

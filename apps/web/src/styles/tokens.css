@@ -158,6 +158,12 @@
   :root:has([data-slot="app-shell"]) {
     scroll-padding-top: calc(var(--cover-height) + 0.75rem);
   }
+
+  /* A link of the menu of the start page moves to its block. With less motion it jumps (below). */
+  :root:has([data-slot="start-page"]) {
+    scroll-behavior: smooth;
+    scroll-padding-top: 1rem;
+  }
 }
 
 /* A device that asks for reduced motion gets none. */
@@ -227,6 +233,12 @@
   --font-sans: "Onest Variable", ui-sans-serif, system-ui, sans-serif;
   /* From this width the notebook lies open with two sheets; below it shows one. */
   --breakpoint-spread: 56.25rem;
+  /* The start page: its sheet gets margins round it, its menu its links, its first block its right side. */
+  --breakpoint-page: 52.5rem;
+  --breakpoint-menu: 60rem;
+  --breakpoint-wide: 78rem;
+  /* Below it the comparison table of the start page stacks each row. */
+  --breakpoint-compare: 45rem;
   /* The least height of a sheet of the notebook where the window is narrow: `min-h-sheet`. */
   --min-height-sheet: 85svh;
   /* A hand-drawn line appears from its start. */
@@ -245,6 +257,17 @@
   --animate-doodle: doodle 1.4s ease-out 1s backwards;
   /* A square of a sheet that waits comes in once, as a doodle does. */
   --animate-hatch: doodle 0.9s ease-out backwards;
+  /* A line that the notebook of the start page just got: it lies on the marker, then fades. */
+  --animate-new-row: new-row 1.6s;
+
+  /* On the marker the blue words take the blue that reads there. */
+  @keyframes new-row {
+    0%,
+    60% {
+      background-color: var(--marker);
+      --primary: var(--brand-on-marker);
+    }
+  }
 
   @keyframes draw {
     from {
@@ -441,6 +464,43 @@
   }
 }
 
+/*
+ * The one long sheet of the start page: the sheet above, with its red line at the left also on a
+ * narrow window, which the page keeps to one column.
+ */
+@utility sheet-squared-long {
+  @apply sheet-squared;
+
+  @media (40rem <= width < 52.5rem) {
+    background-image:
+      linear-gradient(90deg, transparent 23px, var(--margin-line) 23px 25px, transparent 25px),
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  }
+}
+
+/*
+ * The column of the start page: a whole number of 24 px squares, 1248 px at most, so no square of
+ * its sheet is cut. A narrow window gives it the whole width.
+ */
+@utility start-width {
+  box-sizing: border-box;
+  margin-inline: auto;
+
+  @media (width >= 52.5rem) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 1.5rem);
+    justify-content: center;
+    max-width: calc(1248px + 48px);
+    padding-inline: 24px;
+
+    & > * {
+      grid-column: 1 / -1;
+      min-width: 0;
+    }
+  }
+}
+
 /* The closed notebook: its darker spine at the left, narrower on a phone. */
 @utility notebook-cover {
   background-image: linear-gradient(90deg, var(--notebook-spine) 32px, var(--notebook) 32px);
@@ -528,6 +588,24 @@
     z-index: -1;
     background-color: var(--marker);
     clip-path: polygon(0 12%, 50% 3%, 100% 9%, 99% 90%, 48% 96%, 1% 91%);
+  }
+}
+
+/*
+ * The same marker line by line, for a span round the text of a heading that may wrap: under each line
+ * it is only as wide as its text, and it reaches as far past the text as `stroke-marker` does. An
+ * image takes no token, so it repeats --marker of each scheme.
+ */
+@utility marker-lines {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><path fill='oklch(0.8636 0.1738 89.554)' fill-opacity='.45' d='M0 12L50 3L100 9L99 90L48 96L1 91Z'/></svg>");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: calc(100% - 16px) calc(1lh - 10px);
+
+  @variant dark {
+    background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><path fill='oklch(0.8709 0.1613 89.09)' fill-opacity='.27' d='M0 12L50 3L100 9L99 90L48 96L1 91Z'/></svg>");
   }
 }
 
