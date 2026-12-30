@@ -60,7 +60,7 @@ export function ClassForm({ first = false }: { first?: boolean }) {
               <Text as="h1" variant="sheetTitle">
                 {first ? "Первый класс" : "Новый класс"}
               </Text>
-              <Field>
+              <Field className="mt-8">
                 <FieldLabel htmlFor="class-name">Название</FieldLabel>
                 <Input
                   id="class-name"
@@ -106,7 +106,7 @@ export function ClassForm({ first = false }: { first?: boolean }) {
               </div>
               {noLanguage && <FieldError>Обведите язык</FieldError>}
               {problem && <Failure reason={problem} />}
-              <div className="flex flex-wrap items-center gap-4">
+              <div className="mt-8 flex flex-wrap items-center gap-4">
                 <Button type="submit" disabled={createClass.isPending}>
                   Завести класс
                 </Button>

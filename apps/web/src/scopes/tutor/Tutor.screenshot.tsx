@@ -18,6 +18,7 @@ import type {
   ClassLesson,
   ClassNotebook,
   Classroom,
+  Digest,
   Journal as JournalData,
   ProfileList,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
@@ -141,14 +142,30 @@ function cabinet(at: string, classes: Classroom[] = [CLASSROOM], seed?: (put: Pu
   });
 }
 
-const openLesson = () =>
+/** A lesson with a table wider than a phone. */
+const WIDE: Digest = {
+  ...DIGEST,
+  blocks: [
+    {
+      ...DIGEST.blocks[0]!,
+      table: {
+        columns: ["Инфинитив", "Прошедшее", "Причастие прошедшего времени"],
+        rows: [["walk", "walked", "walked"]].map((row) =>
+          row.map((word) => ({ segments: [{ text: word, changed: false }] })),
+        ),
+      },
+    },
+  ],
+};
+
+const openLesson = (digest = DIGEST) =>
   cabinet(`/tutor/classes/${CLASSROOM.id}/lessons/m1`, [CLASSROOM], (put) => {
     put(getMaterialsGetMaterialQueryKey("m1"), {
       ...MATERIAL,
       profileId: CLASSROOM.profileId,
       createdAt: LESSONS[1]!.createdAt,
     });
-    put(getMaterialsGetDigestQueryKey("m1"), DIGEST);
+    put(getMaterialsGetDigestQueryKey("m1"), digest);
   });
 
 const button = (name: string) => page.getByRole("button", { name, exact: true });
@@ -208,6 +225,25 @@ describe.each(SIZES)("the cabinet on a $size", ({ size, width }) => {
     await button("Отменить правки").click();
     await expect.element(topic).toHaveValue("Past Simple");
     await expect.element(button("Выдать классу")).toBeVisible();
+  });
+
+  it("corrects a wide table after its rule, its words whole", async () => {
+    openLesson(WIDE);
+    const field = (name: string) => page.getByRole("textbox", { name, exact: true }).first();
+    await expect.element(field("Заголовок столбца")).toBeVisible();
+    const table = document.querySelector("table")!;
+    // A broken word takes a second line.
+    for (const cell of table.querySelectorAll("textarea"))
+      if (!cell.value.includes(" "))
+        expect(cell.clientHeight, cell.value).toBe(parseFloat(getComputedStyle(cell).lineHeight));
+    // The table scrolls in its own box, and the page does not.
+    const box = table.parentElement!;
+    expect(box.scrollWidth > box.clientWidth).toBe(size === "phone");
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+    const follows = (before: Element, after: Element) =>
+      before.compareDocumentPosition(after) === Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(follows(field("Объяснение").element(), table), "the rule is first").toBe(true);
+    expect(follows(table, field("Фраза").element()), "the examples are last").toBe(true);
   });
 
   it("asks «Кому выдать» with all learners ticked, and gives nothing with none", async () => {

@@ -217,7 +217,7 @@ function LessonSheet({ lessonId }: { lessonId: string }) {
         {classroom.name}, {lessonDate(material.createdAt)}
       </Text>
       {editable && shown && !ticked && (
-        <Field className="self-stretch">
+        <Field className="mt-4 self-stretch">
           <FieldLabel htmlFor="lesson-topic">Тема урока</FieldLabel>
           <Input
             id="lesson-topic"

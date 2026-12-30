@@ -77,46 +77,52 @@ function EditTable({
   // The names of the columns of a table of examples say which column holds what.
   const fixed = exampleColumns(block.view) !== undefined;
   return (
-    <Table className="my-2 w-auto max-w-full bg-sheet text-base">
-      <TableHeader>
-        <TableRow>
-          {table.columns.map((column, c) => (
-            <TableHead key={c}>
-              {fixed ? (
-                column
-              ) : (
-                <EditableText
-                  value={column}
-                  label="Заголовок столбца"
-                  onChange={(text) => onColumns(replaced(table.columns, c, text))}
-                />
-              )}
-            </TableHead>
-          ))}
-          <TableHead>
-            <span className="sr-only">Убрать строку</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {table.rows.map((row, r) => (
-          <TableRow key={r} className="group/row">
-            {row.map((cell, c) => (
-              <TableCell key={c} className="align-middle text-primary">
-                <EditableText
-                  value={cell.segments.map((s) => s.text).join("")}
-                  label={table.columns[c] || "Ячейка"}
-                  onChange={(text) => onChange(withCell(block, r, c, text))}
-                />
-              </TableCell>
+    // A table wider than its column scrolls in this box, which adds nothing to the width of the
+    // column. The padding keeps the hover field of the first column in the box.
+    <div className="relative my-2 -ml-2 w-0 min-w-full overflow-x-auto pl-2">
+      <Table className="w-auto max-w-full bg-sheet text-base">
+        <TableHeader>
+          <TableRow>
+            {table.columns.map((column, c) => (
+              <TableHead key={c}>
+                {fixed ? (
+                  column
+                ) : (
+                  <EditableText
+                    value={column}
+                    label="Заголовок столбца"
+                    wholeWords
+                    onChange={(text) => onColumns(replaced(table.columns, c, text))}
+                  />
+                )}
+              </TableHead>
             ))}
-            <TableCell className="align-middle">
-              <RemoveRow onClick={() => onChange(withoutRow(block, r))} />
-            </TableCell>
+            <TableHead>
+              <span className="sr-only">Убрать строку</span>
+            </TableHead>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {table.rows.map((row, r) => (
+            <TableRow key={r} className="group/row">
+              {row.map((cell, c) => (
+                <TableCell key={c} className="align-middle text-primary">
+                  <EditableText
+                    value={cell.segments.map((s) => s.text).join("")}
+                    label={table.columns[c] || "Ячейка"}
+                    wholeWords
+                    onChange={(text) => onChange(withCell(block, r, c, text))}
+                  />
+                </TableCell>
+              ))}
+              <TableCell className="align-middle">
+                <RemoveRow onClick={() => onChange(withoutRow(block, r))} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   );
 }
 
@@ -292,9 +298,9 @@ function EditExamples({ block, onChange }: { block: DigestBlock; onChange: OnBlo
 }
 
 /**
- * One topic under correction, laid out as «Конспект»: its view and explanation at the left and its
- * examples at the right; a retelling is one column. `views` is that of the whole lesson: an older
- * lesson has none and shows its plain table.
+ * One topic under correction: its explanation and then its view at the left and its examples at the
+ * right, so it reads rule, table, examples. A retelling is one column, its explanation last.
+ * `views` is that of the whole lesson: an older lesson has none and shows its plain table.
  */
 export function EditTopic({
   block,
@@ -346,8 +352,8 @@ export function EditTopic({
     <SpreadRow
       left={
         <>
-          {view}
           {explanation}
+          {view}
         </>
       }
       right={examples}
