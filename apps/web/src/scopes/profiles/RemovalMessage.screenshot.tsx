@@ -8,10 +8,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import type { Profile } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { DICTIONARY, PROFILE } from "../../screenshot/fixtures.ts";
-import { show } from "../../screenshot/harness.tsx";
+import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { RemovalMessage } from "./RemovalMessage.tsx";
 
-// «Скачать всё» in the message after removal, in a browser. The tests take no picture: they make
+// «Скачать всё» in the message after removal, in a browser: one picture, and tests that make
 // real files.
 
 const LEFT: Profile = {
@@ -77,6 +77,14 @@ const button = (name: string) => page.getByRole("button", { name });
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+it("shows «Скачать всё» in the message, on a phone 360 px wide", async () => {
+  await page.viewport(360, 800);
+  draw([LEFT]);
+  await expect.element(button("Скачать всё")).toBeVisible();
+  expect(message().element().getBoundingClientRect().width).toBeLessThanOrEqual(360);
+  await matchScreen("removal-message-phone", message(), 360);
 });
 
 it("gives the notebook of the left class with no list, and stays open", async () => {

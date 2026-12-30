@@ -108,4 +108,5 @@ it("shows «Скачать всё» for a notebook with words, on a phone 360 px
   });
   await expect.element(page.getByRole("button", { name: "Скачать всё" })).toBeVisible();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+  await matchScreen("my-data-download-phone", undefined, 360);
 });
