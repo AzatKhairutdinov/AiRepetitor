@@ -17,7 +17,8 @@ const file = resolve(src, "../start-page.html");
 describe("the built start page", { timeout: 60_000 }, async () => {
   const plugin = startPage("http://api") as unknown as PagePlugin;
   const { html } = await plugin.transformIndexHtml(readFileSync(file, "utf8"), { filename: file });
-  const { first, how, only, tutor, questions, end, menu, tryFree, noCard } = START_TEXTS;
+  const { first, how, demo, only, grow, tutor, questions, end, menu, tryFree, noCard } =
+    START_TEXTS;
 
   it("holds the texts of all its blocks and all five answers without a script", () => {
     const texts = [
@@ -53,6 +54,40 @@ describe("the built start page", { timeout: 60_000 }, async () => {
     }
   });
 
+  it("holds the first state of the example lesson and of the notebook without a script", () => {
+    const [lesson, ...others] = demo.lessons;
+    const texts = [
+      demo.heading,
+      demo.lead,
+      ...demo.lessons.map((each) => each.language),
+      ...Object.values(demo.parts),
+      lesson.heading,
+      lesson.rule,
+      ...lesson.examples.flatMap((example) => [example.text, example.translation]),
+      grow.heading,
+      grow.lead,
+      grow.choose,
+      grow.rulesTitle,
+      grow.wordsTitle,
+      ...grow.lessons.slice(0, 2).flatMap((each) => [...each.rules, ...each.words]),
+    ];
+    expect(demo.lessons.map((each) => each.language)).toEqual([
+      "Испанский",
+      "Английский",
+      "Сербский",
+      "Французский",
+      "Немецкий",
+    ]);
+    for (const text of texts) {
+      expect(html).toContain(text);
+    }
+    // Only the first language and tab, and the rules of two lessons of the five.
+    for (const other of others) expect(html).not.toContain(other.rule);
+    for (const rule of grow.lessons.slice(2).flatMap((each) => each.rules)) {
+      expect(html).not.toContain(rule);
+    }
+  });
+
   it("has one first-level heading and one second-level heading for each later block", () => {
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
     expect(html.match(/<h2[\s>]/g)).toHaveLength(html.match(/<section /g)!.length - 1);
@@ -62,6 +97,7 @@ describe("the built start page", { timeout: 60_000 }, async () => {
     const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)];
     expect(links.map(([, href, text]) => [text, href])).toEqual([
       [menu.how, "#how"],
+      [menu.demo, "#demo"],
       [menu.tutor, "#tutor"],
       [menu.questions, "#qa"],
       [menu.signIn, "/sign-in"],
@@ -72,6 +108,7 @@ describe("the built start page", { timeout: 60_000 }, async () => {
     const entries = ENTRY_ADDRESSES.map((entry) => entry.path);
     expect(entries).toEqual(expect.arrayContaining(["/sign-up", "/sign-up/tutor", "/sign-in"]));
     expect(html).toContain('id="how"');
+    expect(html).toContain('id="demo"');
     expect(html).toContain('id="tutor"');
     expect(html).toContain('id="qa"');
   });

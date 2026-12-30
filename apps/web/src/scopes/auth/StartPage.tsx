@@ -10,6 +10,8 @@ import {
   QuestionsBlock,
   TutorBlock,
 } from "./StartBlocks.tsx";
+import { DemoBlock } from "./StartDemo.tsx";
+import { GrowBlock } from "./StartGrow.tsx";
 import { START_TEXTS } from "./startTexts.ts";
 
 /** The menu on the cover. A narrow window keeps the logo and «Войти» only. */
@@ -21,6 +23,9 @@ function StartMenu() {
       <nav className="hidden flex-wrap gap-2 menu:flex">
         <Button asChild variant="menu" size="wrap">
           <a href="#how">{menu.how}</a>
+        </Button>
+        <Button asChild variant="menu" size="wrap">
+          <a href="#demo">{menu.demo}</a>
         </Button>
         <Button asChild variant="menu" size="wrap">
           <a href="#tutor">{menu.tutor}</a>
@@ -47,7 +52,9 @@ export function StartPage() {
       <main className="sheet-squared-long wrap-break-word text-foreground page:rounded-panel">
         <FirstBlock />
         <HowBlock />
+        <DemoBlock />
         <OnlyBlock />
+        <GrowBlock />
         <TutorBlock />
         <QuestionsBlock />
         <EndBlock />
