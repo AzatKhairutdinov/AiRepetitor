@@ -5,9 +5,9 @@ const DRAFT_MINUTES = 10;
 
 /**
  * Every text of the start page, with those of the blocks that come later: the cards (`pile`), the
- * example lesson (`demo`), the growing notebook (`grow`), the calculator of a tutor (`tutor`) and
- * the comparison table (`compare`). The page and its blocks only read it. «Отзывы», the legal links
- * and the prices are not part of the page.
+ * example lesson (`demo`), the growing notebook (`grow`) and the comparison table (`compare`). The
+ * page and its blocks only read it. «Отзывы», the legal links and the prices are not part of the
+ * page.
  */
 export const START_TEXTS = {
   title: `Конспекты и тренировки по вашим урокам языка | ${PRODUCT_NAME}`,
