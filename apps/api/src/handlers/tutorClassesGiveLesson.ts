@@ -13,8 +13,8 @@ import {
   TutorClassesGiveLessonResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
+import { giveLesson } from "../scopes/tutor/index.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
-import { NOT_SERVED_YET } from "../shared/reasons.ts";
 
 const factory = createFactory();
 export const tutorClassesGiveLessonHandlers = factory.createHandlers(
@@ -22,7 +22,12 @@ export const tutorClassesGiveLessonHandlers = factory.createHandlers(
   zValidator("json", TutorClassesGiveLessonBody),
   zValidator("response", TutorClassesGiveLessonResponse),
   async (c: TutorClassesGiveLessonContext) => {
-    if (!(await currentUserId(c))) return unauthorized(c);
-    return c.json({ message: NOT_SERVED_YET }, 403);
+    // Tutor access is checked by the tutorOnly middleware on /tutor/*.
+    const userId = await currentUserId(c);
+    if (!userId) return unauthorized(c);
+    const { classId, lessonId } = c.req.valid("param");
+    const result = await giveLesson(c.env, userId, classId, lessonId, c.req.valid("json"));
+    if (!result.ok) return c.json({ message: result.message }, result.status);
+    return c.json(result.value, 200);
   },
 );

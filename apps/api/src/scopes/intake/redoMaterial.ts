@@ -12,6 +12,7 @@ import { material, materialFlow, source } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { instanceId, processingInstance } from "../../shared/instanceId.ts";
 import {
+  CLASS_NOTEBOOK_LESSONS,
   LESSON_REDO_CLOSED,
   NOTEBOOK_READ_ONLY,
   PROCESSING_BROKE,
@@ -25,6 +26,7 @@ import {
   type RetryResult,
   currentMaterial,
   isReadOnly,
+  learnsIn,
   ownedMaterial,
   storedDigest,
   waitingFlow,
@@ -49,6 +51,9 @@ export async function redoMaterial(
   if (!row) return { ok: false, error: "notFound" };
   if (await isReadOnly(d, row.profileId)) {
     return { ok: false, error: "conflict", message: NOTEBOOK_READ_ONLY };
+  }
+  if (await learnsIn(d, userId, row.profileId)) {
+    return { ok: false, error: "conflict", message: CLASS_NOTEBOOK_LESSONS };
   }
   // A closed class lesson causes no call of a model.
   if ((await classLessonsClosed(env, row.profileId))([row.id])) {

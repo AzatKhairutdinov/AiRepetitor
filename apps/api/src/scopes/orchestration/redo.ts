@@ -2,18 +2,19 @@
 // status: the old lesson stays shown until the new one takes its place.
 import { and, asc, eq, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { material, source } from "../../db/schema.ts";
+import { classroom, material, profile, source } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
 import { flowRunId } from "../../shared/instanceId.ts";
 import { redoFactsOf } from "../../shared/redo.ts";
 import { readAgain } from "../extraction/index.ts";
+import { classLessonFrom, tutorsClass } from "./classLesson.ts";
 import { changeAndTakeTurn, finishTextbookEdit } from "./queue.ts";
 
 /**
- * The Sources of a run, in order; a redo adds what the run has to know of it. One call to D1 for
- * both, since every run makes it. A run from the beginning (`fromStart`) of a redo sends the files
+ * The Sources of a run, in order; a redo and a class lesson add what the run has to know of them.
+ * One call to D1 for all, since every run makes it. A run from the beginning (`fromStart`) of a redo sends the files
  * back to be read, so no result of the reading comes before the run that waits for it. With no
- * redo the answer is the plain list, as a run started before the redo recorded it.
+ * redo and no class the answer is the plain list, as a run started before the redo recorded it.
  */
 export async function startOfRun(env: Env, materialId: string, fromStart: boolean) {
   const rows = await drizzle(env.DB)
@@ -23,18 +24,26 @@ export async function startOfRun(env: Env, materialId: string, fromStart: boolea
       facts: material.redoFacts,
       forced: material.forced,
       runId: material.processingRunId,
+      classroomId: classroom.id,
+      originId: material.originId,
+      givenAt: material.givenAt,
     })
     .from(source)
     .innerJoin(material, eq(material.id, source.materialId))
+    .innerJoin(profile, eq(profile.id, material.profileId))
+    .leftJoin(classroom, tutorsClass)
     .where(eq(source.materialId, materialId))
     .orderBy(asc(source.position));
   const sourceIds = rows.map((r) => r.sourceId);
   const [row] = rows;
   const facts = row && redoFactsOf({ redoFacts: row.facts });
-  if (!row?.state || !facts) return sourceIds;
+  const classLesson = row && classLessonFrom(row);
+  if (!row?.state || !facts)
+    return classLesson ? { sourceIds, redo: null, classLesson } : sourceIds;
   if (fromStart) await readAgain(env, materialId);
   return {
     sourceIds,
+    classLesson,
     redo: {
       /** Tells the Chat Messages of this run from those of the lesson before. */
       run: flowRunId(materialId, row.runId, "redo"),

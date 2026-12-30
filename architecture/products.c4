@@ -1,4 +1,4 @@
-// Три продукта и 18 скоупов. Деление 10 / 4 / 4 взято как предположение: владелец проверяет его
+// Три продукта и 19 скоупов. Деление 11 / 4 / 4 взято как предположение: владелец проверяет его
 // при просмотре карты.
 
 model {
@@ -65,6 +65,16 @@ model {
       link ../apps/web/src/scopes/textbook/TextbookScreen.tsx 'Экран Учебника'
       link ../content/templates/textbook.md 'Шаблон Учебника'
       link ../docs/research/textbook-structure.md 'Исследование: устройство Учебника'
+    }
+    tutor = scope 'Кабинет преподавателя' {
+      description 'Преподаватель, которому владелец приложения открыл доступ, ведёт классы: добавляет учеников по имени, делает уроки, выдаёт их отмеченным ученикам, исправляет и читает «Журнал». Файлы урока класс обрабатывает один раз. Ученик, которого убрали из класса, сохраняет всё изученное. Экранов пока нет.'
+      link ../apps/api/src/scopes/tutor/classes.ts 'Классы и ученики'
+      link ../apps/api/src/scopes/tutor/lessons.ts 'Уроки класса, выдача и исправление'
+      link ../apps/api/src/scopes/tutor/journal.ts '«Журнал»'
+      link ../apps/api/src/scopes/tutor/access.ts 'Защита кабинета'
+      link ../scripts/tutor-grant.sh 'Выдача доступа преподавателя'
+      link ../apps/api/scripts/password-set.ts 'Новый пароль'
+      link ../docs/adr/0083-giving-a-lesson-runs-its-processing-again.md 'ADR 0083: выдача урока'
     }
     chat = scope 'Чат' {
       description 'Репетитор рассказывает Ученику в Чате Материала, что происходит с Обработкой. Если Репетитор недоступен, пишет готовая реплика.'

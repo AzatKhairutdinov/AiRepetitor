@@ -89,7 +89,7 @@ async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
   const [[row], [stored], [edited], topics, entries, angles, links, sources, lessons] =
     await d.batch([
       d
-        .select({ material, language: profile.language })
+        .select({ material, language: profile.language, classroomId: profile.classroomId })
         .from(material)
         .innerJoin(profile, eq(profile.id, material.profileId))
         .where(eq(material.id, materialId)),
@@ -118,7 +118,8 @@ async function loadEditInput(env: Env, materialId: string): Promise<EditInput> {
     // A redo edits by its new Digest, which takes the place of the old one with the edit.
     digest: readDigest(row.material.redoDigest ?? stored.digest),
     redoDigest: row.material.redoDigest,
-    redo: row.material.redoDigest !== null,
+    // A corrected class lesson takes the place of all it gave, as a lesson made again does.
+    redo: row.material.redoDigest !== null || (!!row.classroomId && !!edited?.digest),
     previous: edited?.digest ? readDigest(edited.digest) : null,
     view: buildView({ topics, entries, angles, links, sources, lessons }),
     titles: sectionTitles(playbook),
@@ -378,7 +379,7 @@ export async function applyEditStep(
     named,
     applyKey: flowKey,
     alongside,
-    redo: input.redoDigest ? { forgetHelp } : undefined,
+    redo: input.redo ? { forgetHelp } : undefined,
   });
   return { type: "SAVED", touched, skipped };
 }

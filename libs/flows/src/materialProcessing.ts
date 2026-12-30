@@ -4,7 +4,7 @@ import { type StateMeta, WAITS_FOR_LEARNER } from "./meta.ts";
 import { type PersistedFlow, snapshotAt } from "./runtime.ts";
 
 /** Bump when states or context change shape; stored next to each snapshot in D1. */
-export const MATERIAL_PROCESSING_VERSION = 18;
+export const MATERIAL_PROCESSING_VERSION = 19;
 
 export interface MaterialProcessingInput {
   sourceIds: string[];
@@ -12,7 +12,15 @@ export interface MaterialProcessingInput {
   forced?: boolean;
   /** «Сделать заново» of a finished lesson; absent for its first Processing. */
   redo?: RedoInput;
+  /** Set for a lesson of a class, in the class notebook of the Tutor. */
+  classLesson?: ClassLesson;
 }
+
+/**
+ * A lesson of a class: the Tutor did not give it to the learners yet, or did. «Учебник» of the
+ * class takes it only when it is given.
+ */
+export type ClassLesson = "waiting" | "given";
 
 /** What a redo knows of the old lesson, so that a weaker result never replaces it. */
 export interface RedoInput {
@@ -78,6 +86,10 @@ export interface MaterialProcessingContext {
   forced: boolean;
   /** Set while the flow makes a finished lesson again. */
   redo: RedoInput | null;
+  /** Null for a lesson of no class. */
+  classLesson: ClassLesson | null;
+  /** The Digest only retells the files. */
+  retelling: boolean;
 }
 
 /** States a retry can return to. Only a redo fails in «words» or «textbook». */
@@ -107,6 +119,8 @@ export type MaterialProcessingEvent =
   | { type: "WORDS_DONE"; words: LessonWord[] }
   /** The words of a word step run again are in the Dictionary. */
   | { type: "WORDS_SAVED" }
+  /** The learners have the lesson of the class, with its homework. */
+  | { type: "LESSON_COPIED" }
   /** The «Правка Учебника» flow ended: applied, or not (not accepted, or the model failed). */
   | { type: "TEXTBOOK_DONE"; applied: boolean }
   | { type: "MODEL_FAILED" }
@@ -170,6 +184,10 @@ export const materialProcessing = setup({
     editTextbook: () => {},
     /** Workflow: in its turn of the queue, the words go into the Dictionary with no edit. */
     saveWords: () => {},
+    /** Workflow: copy a given class lesson to each learner it is due to. */
+    copyToLearners: () => {},
+    /** Workflow: make the homework of a corrected class lesson again. */
+    remakeHomework: () => {},
     /** Workflow: sleep AUTO_RETRY_MINUTES, then AUTO_RETRY. */
     pauseBeforeRetry: () => {},
     textbookDone: assign({ textbook: "done" as const }),
@@ -177,6 +195,9 @@ export const materialProcessing = setup({
       event.type === "DIGEST_DONE"
         ? { answeredWords: event.words ?? null, namedWords: event.named ?? [] }
         : {},
+    ),
+    keepRetelling: assign(({ event }) =>
+      event.type === "DIGEST_DONE" ? { retelling: event.retelling === true } : {},
     ),
     keepWords: assign(({ event }) => (event.type === "WORDS_DONE" ? { words: event.words } : {})),
     giveUpWords: assign({ words: null, wordsFailed: true }),
@@ -235,6 +256,12 @@ export const materialProcessing = setup({
     /** Words of a word step run again, not in the Dictionary yet. */
     wordsToSave: ({ context }) => context.wordsFailed && context.words !== null,
     redo: ({ context }) => context.redo !== null,
+    waitingLesson: ({ context }) => context.classLesson === "waiting",
+    givenLesson: ({ context }) => context.classLesson === "given",
+    givenRetelling: ({ context, event }) =>
+      context.classLesson === "given" && event.type === "DIGEST_DONE" && event.retelling === true,
+    appliedGiven: ({ context, event }) =>
+      context.classLesson === "given" && event.type === "TEXTBOOK_DONE" && event.applied,
     lostSource: ({ context }) => context.awaiting.length === 0 && lostSource(context),
     forcedAndFinished: ({ context }) => context.forced && context.awaiting.length === 0,
     redoNoneFits: ({ context, event }) =>
@@ -259,6 +286,8 @@ export const materialProcessing = setup({
     autoRetries: 0,
     forced: input.forced ?? false,
     redo: input.redo ?? null,
+    classLesson: input.classLesson ?? null,
+    retelling: false,
   }),
   states: {
     extracting: {
@@ -365,8 +394,24 @@ export const materialProcessing = setup({
             actions: { type: "weakerResult", params: { at: "digest" } },
             description: "заново: вместо Конспекта только пересказ",
           },
+          {
+            guard: "givenRetelling",
+            target: "copying",
+            actions: ["keepRetelling", "resetAutoRetries"],
+            description: "выданный урок класса: пересказ, ученикам без Учебника",
+          },
           // A retelling has nothing for the Textbook and the Dictionary.
-          { guard: "retelling", target: "done", description: "пересказ, Учебник не меняется" },
+          {
+            guard: "retelling",
+            target: "done",
+            actions: "keepRetelling",
+            description: "пересказ, Учебник не меняется",
+          },
+          {
+            guard: "waitingLesson",
+            target: "done",
+            description: "урок класса: Учебник после «Выдать классу»",
+          },
           { target: "words", actions: ["keepAnsweredWords", "resetAutoRetries"] },
         ],
         NO_LANGUAGE: [
@@ -466,6 +511,12 @@ export const materialProcessing = setup({
       on: {
         TEXTBOOK_DONE: [
           {
+            guard: "appliedGiven",
+            target: "copying",
+            actions: ["textbookDone", "resetAutoRetries"],
+            description: "выданный урок класса: правка внесена",
+          },
+          {
             guard: "appliedWithoutWords",
             target: "wordsFailed",
             actions: "textbookDone",
@@ -562,7 +613,15 @@ export const materialProcessing = setup({
       } satisfies StateMeta,
       entry: "saveWords",
       on: {
-        WORDS_SAVED: { target: "done", actions: "wordsSaved" },
+        WORDS_SAVED: [
+          {
+            guard: "givenLesson",
+            target: "copying",
+            actions: ["wordsSaved", "resetAutoRetries"],
+            description: "выданный урок класса: слова ученикам",
+          },
+          { target: "done", actions: "wordsSaved" },
+        ],
         PROCESSING_BROKE: [
           {
             guard: "autoRetryLeft",
@@ -572,6 +631,44 @@ export const materialProcessing = setup({
           },
           { target: "wordsFailed", description: "сбой снова" },
         ],
+      },
+    },
+    copying: {
+      meta: { owner: "code", title: "Урок ученикам класса" } satisfies StateMeta,
+      entry: ["copyToLearners", "remakeHomework"],
+      on: {
+        LESSON_COPIED: [
+          { guard: "wordsFailed", target: "wordsFailed", description: "взяты не все слова" },
+          { target: "done" },
+        ],
+        PROCESSING_BROKE: [
+          {
+            guard: "autoRetryLeft",
+            target: "copyingRetrying",
+            actions: "countAutoRetry",
+            description: "первый сбой подряд",
+          },
+          { target: "copyingFailed", description: "сбой снова" },
+        ],
+      },
+    },
+    copyingRetrying: {
+      meta: {
+        owner: "system",
+        title: `Урок не у всех учеников, повторю через ${AUTO_RETRY_MINUTES} минут`,
+      } satisfies StateMeta,
+      entry: "pauseBeforeRetry",
+      on: { AUTO_RETRY: "copying" },
+    },
+    copyingFailed: {
+      // Not final: the lesson stays readable for the Tutor, and «Повторить» copies it again.
+      tags: [WAITS_FOR_LEARNER],
+      meta: {
+        owner: "system",
+        title: "Урок не у всех учеников, кнопка «Повторить»",
+      } satisfies StateMeta,
+      on: {
+        RETRY: { target: "copying", actions: "resetAutoRetries", description: "копии заново" },
       },
     },
     done: {
@@ -664,6 +761,10 @@ export interface ProcessingFacts {
   forced: boolean;
   /** The Material is being made again. */
   redo?: RedoInput;
+  /** Set for a lesson of a class. */
+  classLesson?: ClassLesson;
+  /** The Digest of a class lesson only retells the files. */
+  retelling?: boolean;
 }
 
 /**
@@ -672,6 +773,7 @@ export interface ProcessingFacts {
  * in the words of the lesson; Sources still to read go on in the reading; some read go on in the check of
  * the files, which judges only those not judged yet and leads to «noLanguage» again when none
  * fits; after «Всё равно разобрать» they go on in the Digest with no check; none read is «Ошибка».
+ * A class lesson that is not given ends with its Digest; a given retelling goes on in its copies.
  */
 export function rebuildProcessing(
   facts: ProcessingFacts,
@@ -694,13 +796,19 @@ export function rebuildProcessing(
     autoRetries: 0,
     forced: facts.forced,
     redo: facts.redo ?? null,
+    classLesson: facts.classLesson ?? null,
+    retelling: facts.retelling ?? false,
     ...over,
   });
   const at = (value: string, c: MaterialProcessingContext) =>
     snapshotAt(materialProcessing, value, c) as PersistedFlow<MaterialProcessingContext>;
 
   // Once the Digest is shown, a Source that never finished counts as not read.
-  if (facts.digestShown) return at("words", context({ failed: [...failed, ...awaiting] }));
+  if (facts.digestShown) {
+    const shown = context({ failed: [...failed, ...awaiting] });
+    if (facts.classLesson === "waiting") return at("done", shown);
+    return at(facts.classLesson === "given" && facts.retelling ? "copying" : "words", shown);
+  }
   if (awaiting.length > 0) return at("extracting", context({ awaiting }));
   if (lostSource(context({}))) return at("failed", context({ failure: "weakerResult" }));
   if (extracted.length > 0) return at(facts.forced ? "digest" : "relevance", context({}));

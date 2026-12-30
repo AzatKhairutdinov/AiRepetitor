@@ -28,6 +28,7 @@ import { postMessages } from "../chat/index.ts";
 import { saveMaterialFlow } from "../observability/index.ts";
 import { jobProgress, reconcileSources, sourcesToRetry } from "../extraction/index.ts";
 import { redoFactsOf } from "../../shared/redo.ts";
+import { classLessonOf } from "./classLesson.ts";
 import { finishProcessing, finishRedo } from "./finish.ts";
 import { finishTextbookEdit, takeTextbookTurn } from "./queue.ts";
 import { failRedo } from "./redo.ts";
@@ -37,9 +38,12 @@ import { throttledLook } from "./throttle.ts";
 type Saved = PersistedFlow<MaterialProcessingContext>;
 
 /** The pauses before an automatic retry. */
-const PAUSED = new Set(["retrying", "textbookRetrying", "wordsRetrying"]);
+const PAUSED = new Set(["retrying", "textbookRetrying", "wordsRetrying", "copyingRetrying"]);
 
-/** The working states after the Digest is written: only the words and the edit are left. */
+/** The states of the copies that a given class lesson makes for its learners. */
+const COPYING = new Set(["copying", "copyingRetrying", "copyingFailed"]);
+
+/** The working states after the Digest is written: the words, the edit and class copies are left. */
 const EDITING = new Set([
   "words",
   "wordsRetrying",
@@ -47,6 +51,8 @@ const EDITING = new Set([
   "textbookRetrying",
   "wordsAgain",
   "wordsSaving",
+  "copying",
+  "copyingRetrying",
 ]);
 
 /** States whose run a restart kills: a step or a pause is going on. */
@@ -56,7 +62,7 @@ const WORKING = new Set(["extracting", "relevance", "digest", "retrying", ...EDI
 const IN_TURN = new Set(["textbook", "textbookRetrying", "wordsSaving"]);
 
 /** States that no run leaves by itself: an edit still pending there has nothing to drive it. */
-const EDIT_OVER = new Set(["textbookFailed", "wordsFailed", "done"]);
+const EDIT_OVER = new Set(["textbookFailed", "wordsFailed", "copyingFailed", "done"]);
 
 /** A run at long work with no progress for this long is ended, whatever the engine says. */
 const STALL_MINUTES = 30;
@@ -115,6 +121,13 @@ async function lastProgress(env: Env, row: Looked): Promise<number> {
 const minutesSince = (at: number) => Math.floor((Date.now() - at) / 60_000);
 
 /**
+ * A redo of a given class lesson whose new lesson is in place: the copies for the learners may be
+ * left, and only its flow makes them.
+ */
+const copiesLeft = (redoState: string | null, saved: Saved | null) =>
+  redoState === "swapped" && saved?.context.classLesson === "given";
+
+/**
  * Whether the reading of the awaited Source is over or lost and the run did not go on. A file that
  * is queued or being read may take hours with no progress mark, so it never ends a run. A result is
  * left to the run for 5 minutes after the job ended and after the flow last moved. A missing job is
@@ -147,6 +160,8 @@ async function readingNotTaken(
  *
  * - A pending edit whose flow is over: nothing drives it, after 5 quiet minutes. The same for a redo
  *   that is not over, and for a redo whose new lesson is in place and still not said.
+ * - That last one of a given class lesson goes by the state of its flow, since copies are left.
+ *   Where the copies wait for «Повторить», it is not stuck.
  * - A «Повторить» of a redo that no run took, after 5 quiet minutes.
  * - «noLanguage» in «processing»: «Всё равно разобрать» queued the Material and no run took it, or
  *   the restart came before its status said «нет конспекта». Also after 5 quiet minutes.
@@ -162,11 +177,15 @@ async function readingNotTaken(
 async function isStuck(env: Env, row: Looked, saved: Saved | null): Promise<boolean> {
   const value = saved?.value;
   const redoRuns = row.redoState === "running" || row.redoState === "editing";
-  if (row.redoState === "swapped" || (value === "failed" && redoRuns))
+  const copies = copiesLeft(row.redoState, saved);
+  if ((row.redoState === "swapped" && !copies) || (value === "failed" && (redoRuns || copies)))
     return minutesSince(await lastProgress(env, row)) >= UNDRIVEN_MINUTES;
   if (value !== undefined && EDIT_OVER.has(value))
     return (
-      (row.textbookStatus === "pending" || redoRuns) &&
+      (row.textbookStatus === "pending" ||
+        redoRuns ||
+        // A «failed» one waits for «Повторить».
+        (copies && row.textbookStatus !== "failed")) &&
       minutesSince(await lastProgress(env, row)) >= UNDRIVEN_MINUTES
     );
   if (value === "noLanguage")
@@ -255,7 +274,11 @@ export async function resumeFlow(env: Env, materialId: string): Promise<FlowStep
   if (!current && value === "failed") return { snapshot: saved, actions: [] };
   let to: FlowStep;
   let event: string;
-  const retried = value === "failed" || value === "textbookFailed" || value === "wordsFailed";
+  const retried =
+    value === "failed" ||
+    value === "textbookFailed" ||
+    value === "wordsFailed" ||
+    value === "copyingFailed";
   if (retried) {
     event = "RETRY";
     to = advanceFlow(materialProcessing, saved, {
@@ -317,7 +340,8 @@ async function failRedoAfterRestart(
  * Otherwise the Material fails with the reason of the restart. Either way
  * «Повторить» starts a run again: from the saved flow, or from the beginning when none is saved.
  * A Material in «noLanguage» with no press of «Всё равно разобрать» has nothing that failed: it
- * only gets that status. A redo fails on its own, apart from the Material (`failRedoAfterRestart`).
+ * only gets that status. A redo fails on its own, apart from the Material (`failRedoAfterRestart`);
+ * once its new lesson is in place, the copies for the class fail as an edit does.
  */
 async function failAfterRestart(env: Env, materialId: string): Promise<void> {
   let saved = await savedFlow(env, materialId);
@@ -325,7 +349,8 @@ async function failAfterRestart(env: Env, materialId: string): Promise<void> {
     .select({ redoState: material.redoState })
     .from(material)
     .where(eq(material.id, materialId));
-  if (redoState) return failRedoAfterRestart(env, materialId, saved);
+  if (redoState && !(copiesLeft(redoState, saved) && COPYING.has(saved!.value)))
+    return failRedoAfterRestart(env, materialId, saved);
   if (saved?.value === "noLanguage") {
     if (!(await isForced(env, materialId))) {
       await drizzle(env.DB)
@@ -340,8 +365,13 @@ async function failAfterRestart(env: Env, materialId: string): Promise<void> {
     await moveFlow(env, materialId, saved, to, "ANALYZE_ANYWAY");
     saved = to.snapshot as Saved;
   }
-  const wordsLost = saved?.context.textbook === "done";
-  const editLost = !!saved && (EDITING.has(saved.value) || saved.value === "textbookFailed");
+  // A class lesson whose copies are left fails as its edit does, so «Повторить» makes them.
+  const wordsLost = saved?.context.textbook === "done" && !COPYING.has(saved.value);
+  const editLost =
+    !!saved &&
+    (EDITING.has(saved.value) ||
+      saved.value === "textbookFailed" ||
+      saved.value === "copyingFailed");
   // The word step before the edit stays where it is: «Повторить» runs it, then the edit.
   const beforeEdit = !wordsLost && (saved?.value === "words" || saved?.value === "wordsRetrying");
   if (saved && WORKING.has(saved.value) && !beforeEdit) await breakForGood(env, materialId, saved);
@@ -402,6 +432,7 @@ async function upgradeFlow(env: Env, materialId: string, version: number): Promi
     // A redo shows nothing new until all of it worked.
     digestShown: !redo && row.status === "digestReady",
     forced: row.forced,
+    classLesson: await classLessonOf(env, materialId),
     ...(redo ? { redo: { readBefore: redo.readBefore, fullBefore: redo.fullBefore } } : {}),
   });
   const noneRead = to.value === "failed";
@@ -531,7 +562,8 @@ export async function recoverProcessing(env: Env): Promise<void> {
       const older = flow.version !== MATERIAL_PROCESSING_VERSION;
       const saved = older ? null : (JSON.parse(flow.snapshot) as Saved);
       if (!(await isStuck(env, row, saved))) continue;
-      if (row.redoState === "swapped") {
+      // A given class lesson has copies to make after the swap, which only a run does.
+      if (row.redoState === "swapped" && !copiesLeft(row.redoState, saved)) {
         await endRun(env, row.id);
         await finishRedo(env, row.id);
         continue;

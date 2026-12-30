@@ -12,7 +12,7 @@
       ]
     },
     "apps/api": {
-      "entry": ["src/auth.cli.ts", "src/**/*.test.ts"]
+      "entry": ["src/auth.cli.ts", "src/**/*.test.ts", "scripts/password-set.ts"]
     },
     "apps/web": {
       "entry": ["src/components/ui/**/*.tsx", "src/**/*.test.{ts,tsx}", "src/**/*.screenshot.tsx"]
