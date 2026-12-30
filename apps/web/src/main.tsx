@@ -6,6 +6,7 @@ import { Providers } from "./app/Providers.tsx";
 import { ShellRoute } from "./app/ShellRoute.tsx";
 import {
   accountRoutes,
+  entryRoutes,
   joinRoutes,
   shownEmail,
   SignIn,
@@ -41,6 +42,7 @@ function useAccount() {
 const routes: RouteObject[] = [
   ...profileStartRoutes,
   ...startRoutes,
+  ...entryRoutes,
   {
     element: <ShellRoute preloads={teamPreloads} useAccount={useAccount} />,
     children: [

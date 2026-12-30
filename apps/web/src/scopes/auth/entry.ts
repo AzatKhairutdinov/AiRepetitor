@@ -13,6 +13,13 @@ export const PASSWORD_MIN = 8;
 /** The answer to «Кто вы?». It only says where a new account starts: nothing stores it. */
 export type EntryRole = "tutor" | "learner";
 
+/** The addresses that open one of the two forms; «/sign-up/tutor» has «Репетитор» chosen already. */
+export const ENTRY_ADDRESSES: { path: string; mode: EntryMode; role?: EntryRole }[] = [
+  { path: "/sign-in", mode: "signIn" },
+  { path: "/sign-up", mode: "signUp" },
+  { path: "/sign-up/tutor", mode: "signUp", role: "tutor" },
+];
+
 /**
  * What the person typed. Sign-in does not read the name or the role; its «email» holds the e-mail or
  * the login.

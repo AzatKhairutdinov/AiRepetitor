@@ -4,7 +4,7 @@ import { markSignedIn } from "./browserMarks.ts";
 import { clearPassword } from "./signInDraft.ts";
 
 export { shownEmail } from "./email.ts";
-export { accountRoutes, joinRoutes, startRoutes } from "./routes.tsx";
+export { accountRoutes, entryRoutes, joinRoutes, startRoutes } from "./routes.tsx";
 export { SignIn } from "./SignIn.tsx";
 export { SignOutButton, useSignOut } from "./SignOutButton.tsx";
 
