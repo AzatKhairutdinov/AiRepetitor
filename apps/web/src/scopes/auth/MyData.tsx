@@ -25,12 +25,18 @@ import type { ClassNotebook } from "../../../../../libs/contract/src/client/api.
 import { useStartProfileId } from "@/shared/lastOpened.ts";
 import { authClient } from "./auth.ts";
 import { addEmail, changePassword, FIELD_LIMITS, type MyDataValues, saveMyData } from "./myData.ts";
-import { EMAIL_REASON, MY_DATA_LOAD_REASON, MY_DATA_REASON, PASSWORD_REASON } from "./reasons.ts";
+import {
+  EMAIL_REASON,
+  FORGOT_PASSWORD,
+  MY_DATA_LOAD_REASON,
+  MY_DATA_REASON,
+  PASSWORD_REASON,
+} from "./reasons.ts";
 
 /** What a learner reads under «Пароль»: how to get a new one without an e-mail. */
 const NEW_PASSWORD = {
   tutor: "Забудете пароль – попросите у преподавателя новую ссылку для входа.",
-  owner: "Забыли пароль? Напишите преподавателю: новый пароль даст владелец приложения.",
+  owner: FORGOT_PASSWORD,
 } as const;
 
 /** What the page shows of the account. An account with only a login has no `email`. */

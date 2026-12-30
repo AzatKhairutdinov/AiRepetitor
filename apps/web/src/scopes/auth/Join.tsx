@@ -18,7 +18,7 @@ import { shownEmail } from "./email.ts";
 import { checkEntry, ENTRY_BUTTON, PASSWORD_MIN, sendEntry } from "./entry.ts";
 import { entryClient } from "./entryClient.ts";
 import { checkNewAccount, checkNewPassword, type JoinProblem, sendByLink } from "./join.ts";
-import { ENTRY_FAILURE } from "./reasons.ts";
+import { ENTRY_FAILURE, FORGOT_PASSWORD } from "./reasons.ts";
 import { useSignOut } from "./SignOutButton.tsx";
 
 const JOIN_BUTTON = "Войти в класс";
@@ -306,6 +306,7 @@ export function Join({ open = openPage }: { open?: (path: string) => void }) {
           required
           {...field("password", password, setPassword)}
         />
+        {invitation.state === "signIn" && <Text>{FORGOT_PASSWORD}</Text>}
         <TutorSees />
       </>
     ),

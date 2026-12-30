@@ -29,6 +29,10 @@ export const PASSWORD_REASON = {
   server: "Не удалось изменить пароль: ошибка на сервере. Нажмите «Сохранить пароль» ещё раз.",
 } as const;
 
+/** What a learner of a class reads when no link sets their password: on a link and under «Пароль». */
+export const FORGOT_PASSWORD =
+  "Забыли пароль? Напишите преподавателю: новый пароль даст владелец приложения.";
+
 /** What the person reads on the entry sheet when a field or the server's answer stops them. Each names one action. */
 export const ENTRY_REASON = {
   roleEmpty: "Обведите, кто вы",

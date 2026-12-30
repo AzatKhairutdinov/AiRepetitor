@@ -142,6 +142,8 @@ it("signs nobody in for an account that keeps its password, and offers no new on
     .element(page.getByText("Войдите в свой аккаунт, чтобы открыть класс."))
     .toBeVisible();
   await expect.element(field("Почта или логин")).toBeVisible();
+  const forgot = "Забыли пароль? Напишите преподавателю: новый пароль даст владелец приложения.";
+  await expect.element(page.getByText(forgot)).toBeVisible();
   expect(button("Создать новый аккаунт").query()).toBeNull();
 });
 

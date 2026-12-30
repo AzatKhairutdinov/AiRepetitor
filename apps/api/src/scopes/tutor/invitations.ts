@@ -131,8 +131,15 @@ export async function getInvitation(env: Env, token: string): Promise<Invitation
   return { state, className: room.name, tutorName: shownName(tutor) };
 }
 
-/** The account of a member gets the class notebook and the lessons already due to the member. */
-async function enterClass(env: Env, { member }: Link, userId: string): Promise<string> {
+/**
+ * The account of a member gets the class notebook and the lessons already due to the member. A
+ * repeat changes nothing, so each later entry by a link finishes one that stopped halfway.
+ */
+async function enterClass(
+  env: Env,
+  member: { id: string; classroomId: string },
+  userId: string,
+): Promise<string> {
   await drizzle(env.DB).update(classMember).set({ userId }).where(eq(classMember.id, member.id));
   const notebook = await openClassProfile(env, userId, member.classroomId);
   await giveEarlierLessons(env, member.id);
@@ -159,7 +166,7 @@ export async function createAccountByLink(
     await giveLinkBack(env, link);
     return turnedAway(409, LOGIN_TAKEN);
   }
-  const profileId = await enterClass(env, link, account.userId);
+  const profileId = await orGiveBack(env, link, enterClass(env, link.member, account.userId));
   return { ok: true, value: { profileId, cookies: account.cookies } };
 }
 
@@ -188,12 +195,12 @@ export async function joinByLink(
     );
   // In the class already: their notebook, and no second membership under another name of the list.
   if (present) {
-    if (present.id === member.id) await takeLink(env, link);
-    const notebook = await openClassProfile(env, userId, room.id);
-    return { ok: true, value: { profileId: notebook!.id } };
+    const taken = present.id === member.id && (await takeLink(env, link));
+    const entry = enterClass(env, { id: present.id, classroomId: room.id }, userId);
+    return { ok: true, value: { profileId: await (taken ? orGiveBack(env, link, entry) : entry) } };
   }
   if (!(await takeLink(env, link))) return turnedAway(404, LINK_DEAD);
-  const profileId = await orGiveBack(env, link, enterClass(env, link, userId));
+  const profileId = await orGiveBack(env, link, enterClass(env, member, userId));
   return { ok: true, value: { profileId } };
 }
 
@@ -211,6 +218,9 @@ export async function setPasswordByLink(
     return turnedAway(403, LINK_SIGNS_NOBODY_IN);
   }
   if (!(await takeLink(env, link))) return turnedAway(404, LINK_DEAD);
-  const cookies = await orGiveBack(env, link, setLoginPassword(env, userId, password));
+  const work = enterClass(env, link.member, userId).then(() =>
+    setLoginPassword(env, userId, password),
+  );
+  const cookies = await orGiveBack(env, link, work);
   return { ok: true, value: { cookies } };
 }
