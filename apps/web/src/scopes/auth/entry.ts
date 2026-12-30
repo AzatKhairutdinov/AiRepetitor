@@ -1,4 +1,4 @@
-import { FIELD_LIMITS } from "./myData.ts";
+import { EMAIL_SHAPE, FIELD_LIMITS } from "./myData.ts";
 import { ENTRY_FAILURE, ENTRY_REASON } from "./reasons.ts";
 
 /** Which of the two forms the entry sheet shows. */
@@ -31,8 +31,7 @@ export function checkEntry(
   const problem = (field: keyof EntryValues, text: string) => ({ field, text });
   if (mode === "signUp" && !name.trim()) return problem("name", ENTRY_REASON.nameEmpty);
   if (!email.trim()) return problem("email", ENTRY_REASON.emailEmpty);
-  if (!/^[^\s@]+@[^\s.@]+(\.[^\s.@]+)+$/.test(email.trim()))
-    return problem("email", ENTRY_REASON.emailForm);
+  if (!EMAIL_SHAPE.test(email.trim())) return problem("email", ENTRY_REASON.emailForm);
   if (!password) return problem("password", ENTRY_REASON.passwordEmpty);
   // A short password at sign-in is only a wrong one.
   if (mode === "signUp" && password.length < PASSWORD_MIN)
