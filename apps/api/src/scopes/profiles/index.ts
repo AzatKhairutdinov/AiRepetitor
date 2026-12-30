@@ -2,6 +2,7 @@ export { LANGUAGES, languageName } from "./languages.ts";
 export {
   createProfile,
   findProfile,
+  linkSetsPassword,
   listProfiles,
   openClassProfile,
   readRemovalMessage,

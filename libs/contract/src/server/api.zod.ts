@@ -388,6 +388,7 @@ export const ProfilesListProfilesResponse = zod.object({
   "tutor": zod.boolean().describe('The account is let in as a Tutor.'),
   "login": zod.string().optional().describe('The login of an account that has one.'),
   "email": zod.string().optional().describe('Absent for an account that has only a login.'),
+  "newPasswordFrom": zod.enum(['tutor', 'owner']).describe('Who gives a new password to a person who forgot theirs. "tutor": the Tutor, with a new link.\n"owner": the owner of the app.').optional().describe('For the line under «Пароль». Absent for an account with an e-mail and no class.'),
   "removalMessageDue": zod.boolean().describe('«Вы больше не в классе» is still to be read.')
 })
 

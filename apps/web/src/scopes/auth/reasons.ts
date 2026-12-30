@@ -27,13 +27,18 @@ export const PASSWORD_REASON = {
 
 /** What the person reads on the entry sheet when a field or the server's answer stops them. Each names one action. */
 export const ENTRY_REASON = {
+  roleEmpty: "Обведите, кто вы",
   nameEmpty: "Впишите имя",
+  signInEmpty: "Впишите почту или логин",
+  loginEmpty: "Придумайте логин",
+  loginForm: "Логин – от 3 до 30 латинских букв, цифр, точек или знаков «_».",
+  newPasswordEmpty: "Придумайте пароль",
   emailEmpty: "Впишите почту",
   emailForm: "Проверьте почту: нужен вид name@example.com",
   passwordEmpty: "Впишите пароль",
   short: "Пароль короче 8 символов. Впишите пароль длиннее.",
   long: "Пароль длиннее 128 символов. Впишите пароль короче.",
-  wrong: "Неверная почта или пароль. Проверьте их и нажмите «Войти» ещё раз.",
+  wrong: "Неверная почта, логин или пароль. Проверьте их и нажмите «Войти» ещё раз.",
   taken: "Эта почта уже занята. Нажмите «Уже есть аккаунт? Войти».",
 } as const;
 

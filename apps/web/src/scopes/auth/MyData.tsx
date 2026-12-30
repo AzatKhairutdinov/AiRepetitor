@@ -23,11 +23,20 @@ import {
 import { Text } from "@/components/ui/text.tsx";
 import { useStartProfileId } from "@/shared/lastOpened.ts";
 import { authClient } from "./auth.ts";
+import { shownEmail } from "./email.ts";
 import { changePassword, FIELD_LIMITS, type MyDataValues, saveMyData } from "./myData.ts";
 import { MY_DATA_REASON, PASSWORD_REASON } from "./reasons.ts";
 
+/** What a learner reads under «Пароль»: how to get a new one without an e-mail. */
+const NEW_PASSWORD = {
+  tutor: "Забудете пароль – попросите у преподавателя новую ссылку для входа.",
+  owner: "Забыли пароль? Напишите преподавателю: новый пароль даст владелец приложения.",
+} as const;
+
 /** What the page shows of the account. */
-type Account = { email: string } & { [K in keyof MyDataValues]?: string | null };
+type Account = { email: string; username?: string | null } & {
+  [K in keyof MyDataValues]?: string | null;
+};
 
 interface MyDataPageProps {
   account: Account;
@@ -37,6 +46,8 @@ interface MyDataPageProps {
   change?: Parameters<typeof changePassword>[1];
   /** The address of the learner side, for a Tutor. */
   learnerSide?: string;
+  /** Who gives a learner of a class a new password. */
+  newPasswordFrom?: keyof typeof NEW_PASSWORD;
 }
 
 /** The fields of the account and «Сохранить». */
@@ -56,6 +67,9 @@ function AccountForm({ account, update }: Required<Pick<MyDataPageProps, "accoun
     setState("saving");
     setState(await saveMyData(values, update));
   }
+
+  // An account with only a login has no e-mail to show.
+  const email = shownEmail(account.email);
 
   const field = (key: keyof MyDataValues, label: string, autoComplete: string, type = "text") => (
     <Field>
@@ -82,9 +96,9 @@ function AccountForm({ account, update }: Required<Pick<MyDataPageProps, "accoun
       {field("lastName", "Фамилия", "family-name")}
       <Field>
         <Text variant="small" className="font-medium">
-          Почта
+          {email ? "Почта" : "Логин"}
         </Text>
-        <Text className="break-all">{account.email}</Text>
+        <Text className="break-all">{email ?? account.username}</Text>
       </Field>
       {field("phone", "Номер телефона", "tel", "tel")}
       {field("country", "Страна", "country-name")}
@@ -172,6 +186,7 @@ export function MyDataPage({
   update = (values) => authClient.updateUser(values),
   change = (body) => authClient.changePassword(body),
   learnerSide,
+  newPasswordFrom,
 }: MyDataPageProps) {
   return (
     <DetailPage title="Мои данные" titleSize="sheet" className="mx-auto w-full max-w-xl">
@@ -179,6 +194,14 @@ export function MyDataPage({
         <AccountForm account={account} update={update} />
       </Glass>
       <Glass className="p-4 md:p-6">
+        {newPasswordFrom && (
+          <div className="flex flex-col gap-2 pb-6">
+            <Text as="h2" className="font-bold">
+              Пароль
+            </Text>
+            <Text>{NEW_PASSWORD[newPasswordFrom]}</Text>
+          </div>
+        )}
         <Collapsible className="flex flex-col">
           <CollapsibleTrigger asChild>
             <Button type="button" variant="outline">
@@ -219,6 +242,7 @@ export function MyData() {
       key={session.data.user.id}
       account={session.data.user}
       learnerSide={list?.tutor ? learnerSide : undefined}
+      newPasswordFrom={list?.newPasswordFrom}
     />
   );
 }

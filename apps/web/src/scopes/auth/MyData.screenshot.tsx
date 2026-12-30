@@ -34,6 +34,16 @@ it("offers only «Русский» as the native language", async () => {
   expect(page.getByRole("option").elements()).toHaveLength(1);
 });
 
+it("shows a learner the login and how to get a new password, not the internal address", async () => {
+  myData({
+    account: { ...ANNA, email: "0b1c@login.invalid", username: "anna" },
+    newPasswordFrom: "owner",
+  });
+  await expect.element(page.getByText("anna", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("новый пароль даст владелец приложения.")).toBeVisible();
+  expect(document.body.textContent).not.toContain("login.invalid");
+});
+
 it("says that the current password is wrong", async () => {
   myData({ change: async () => ({ error: { code: "INVALID_PASSWORD" } }) });
   await openPassword();

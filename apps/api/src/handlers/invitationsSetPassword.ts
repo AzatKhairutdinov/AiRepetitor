@@ -12,13 +12,17 @@ import {
   InvitationsSetPasswordBody,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { NOT_SERVED_YET } from "../shared/reasons.ts";
+import { setPasswordByLink } from "../scopes/tutor/index.ts";
 
 const factory = createFactory();
 export const invitationsSetPasswordHandlers = factory.createHandlers(
   zValidator("param", InvitationsSetPasswordParams),
   zValidator("json", InvitationsSetPasswordBody),
   async (c: InvitationsSetPasswordContext) => {
-    return c.json({ message: NOT_SERVED_YET }, 403);
+    const { token } = c.req.valid("param");
+    const result = await setPasswordByLink(c.env, token, c.req.valid("json").password);
+    if (!result.ok) return c.json({ message: result.message }, result.status);
+    for (const cookie of result.value.cookies) c.header("set-cookie", cookie, { append: true });
+    return c.body(null, 204);
   },
 );

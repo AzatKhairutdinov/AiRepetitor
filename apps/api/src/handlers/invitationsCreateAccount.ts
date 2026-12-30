@@ -12,13 +12,18 @@ import {
   InvitationsCreateAccountBody,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { NOT_SERVED_YET } from "../shared/reasons.ts";
+import { createAccountByLink } from "../scopes/tutor/index.ts";
 
 const factory = createFactory();
 export const invitationsCreateAccountHandlers = factory.createHandlers(
   zValidator("param", InvitationsCreateAccountParams),
   zValidator("json", InvitationsCreateAccountBody),
   async (c: InvitationsCreateAccountContext) => {
-    return c.json({ message: NOT_SERVED_YET }, 403);
+    const { token } = c.req.valid("param");
+    const result = await createAccountByLink(c.env, token, c.req.valid("json"));
+    if (!result.ok) return c.json({ message: result.message }, result.status);
+    const { profileId, cookies } = result.value;
+    for (const cookie of cookies) c.header("set-cookie", cookie, { append: true });
+    return c.json({ profileId }, 201);
   },
 );

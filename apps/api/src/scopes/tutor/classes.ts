@@ -15,6 +15,7 @@ import { CLASS_NOT_FOUND, LEARNER_NOT_FOUND, NAME_MISSING } from "../../shared/r
 import { openClassProfile, releaseClassProfile } from "../profiles/index.ts";
 import { forgetMemberMistakes } from "../workouts/index.ts";
 import { ownClass } from "./access.ts";
+import { linkEnd } from "./link.ts";
 import { type TutorResult, done, refused } from "./result.ts";
 
 type Room = typeof classroom.$inferSelect;
@@ -91,7 +92,7 @@ export async function createClass(
   return done(toClassroom(room!, notebook!.id, []));
 }
 
-/** «Добавить в класс»: by name only. */
+/** «Добавить в класс»: by name only. The learner gets a link that works 7 days. */
 export async function addLearner(
   env: Env,
   tutorId: string,
@@ -104,7 +105,7 @@ export async function addLearner(
   const member = { id: crypto.randomUUID(), name, userId: null };
   await drizzle(env.DB)
     .insert(classMember)
-    .values({ ...member, classroomId: classId });
+    .values({ ...member, classroomId: classId, linkExpiresAt: linkEnd() });
   return done(toLearner(member));
 }
 

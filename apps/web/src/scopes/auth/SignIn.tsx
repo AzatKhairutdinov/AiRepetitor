@@ -1,27 +1,38 @@
 import { type FormEvent, useCallback, useState } from "react";
 import { useNavigate } from "react-router";
+import { CircledButton } from "@/components/kit/circled.tsx";
 import { Doodles } from "@/components/kit/doodles.tsx";
 import { EntryField, EntrySheet } from "@/components/kit/entry-sheet.tsx";
 import { NotebookCover } from "@/components/kit/notebook-cover.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { authClient } from "./auth.ts";
+import { FieldError } from "@/components/ui/field.tsx";
+import { Text } from "@/components/ui/text.tsx";
 import { coverSeen, rememberCover, signedInBefore } from "./browserMarks.ts";
 import {
   checkEntry,
   ENTRY_BUTTON,
-  type EntryClient,
   type EntryMode,
   type EntryProblem,
+  type EntryRole,
   PASSWORD_MIN,
   sendEntry,
 } from "./entry.ts";
+import { entryClient } from "./entryClient.ts";
 import { FIELD_LIMITS } from "./myData.ts";
-import { clearPassword, loadDraft, saveEmail, saveName, savePassword } from "./signInDraft.ts";
+import {
+  clearPassword,
+  loadDraft,
+  saveEmail,
+  saveName,
+  savePassword,
+  saveRole,
+} from "./signInDraft.ts";
 
-const client: EntryClient = {
-  signIn: (body) => authClient.signIn.email(body),
-  signUp: (body) => authClient.signUp.email(body),
-};
+/** The two answers to «Кто вы?». */
+const ROLES: [EntryRole, string][] = [
+  ["tutor", "Репетитор"],
+  ["learner", "Ученик"],
+];
 
 /** The words of each form. `fill` tells the password manager whether it holds a known password or a new one. */
 const FORM = {
@@ -50,6 +61,7 @@ export function SignIn() {
   const [mode, setMode] = useState<EntryMode>(() => (signedInBefore() ? "signIn" : "signUp"));
   // What the person typed comes back after the page was hidden or reloaded.
   const [draft] = useState(loadDraft);
+  const [role, setRole] = useState(draft.role);
   const [name, setName] = useState(draft.name);
   const [email, setEmail] = useState(draft.email);
   const [password, setPassword] = useState(draft.password);
@@ -60,12 +72,12 @@ export function SignIn() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = event.currentTarget.elements;
-    const values = { name, email, password };
+    const values = { name, email, password, role };
     let found = checkEntry(mode, values);
     if (!found) {
       setProblem(null);
       setSending(true);
-      found = await sendEntry(mode, values, client);
+      found = await sendEntry(mode, values, entryClient);
       // Also after a success: should the session not arrive, the button still works.
       setSending(false);
     }
@@ -77,8 +89,9 @@ export function SignIn() {
     clearPassword();
     if (mode === "signUp") {
       saveName("");
+      saveRole("");
       // A new account starts at the first page, not at the address it happened to open.
-      navigate("/", { replace: true });
+      navigate(role === "tutor" ? "/tutor-start" : "/", { replace: true });
     }
   }
 
@@ -122,6 +135,33 @@ export function SignIn() {
       }
     >
       {mode === "signUp" && (
+        <div className="flex flex-col items-start gap-2">
+          <Text as="h2" variant="heading">
+            Кто вы?
+          </Text>
+          <div role="group" aria-label="Кто вы?" className="flex flex-wrap gap-6 px-4">
+            {ROLES.map(([value, label], i) => (
+              <CircledButton
+                key={value}
+                type="button"
+                // The name takes the focus when the question has no answer.
+                name={i === 0 ? "role" : undefined}
+                aria-pressed={role === value}
+                onClick={() => {
+                  setRole(value);
+                  saveRole(value);
+                  setProblem(null);
+                }}
+              >
+                {label}
+              </CircledButton>
+            ))}
+          </div>
+          {problem?.field === "role" && <FieldError>{problem.text}</FieldError>}
+          <Text variant="muted">Если вы и преподаёте, и учитесь, вторую роль добавите потом.</Text>
+        </div>
+      )}
+      {mode === "signUp" && (
         <EntryField
           label="Имя"
           autoComplete="name"
@@ -134,9 +174,10 @@ export function SignIn() {
         />
       )}
       <EntryField
-        label="Почта"
-        type="email"
+        label={mode === "signUp" ? "Почта" : "Почта или логин"}
+        type={mode === "signUp" ? "email" : "text"}
         autoComplete="username"
+        autoCapitalize="none"
         required
         {...field("email", email, (value) => {
           setEmail(value);

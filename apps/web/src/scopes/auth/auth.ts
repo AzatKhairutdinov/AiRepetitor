@@ -1,4 +1,4 @@
-import { inferAdditionalFields } from "better-auth/client/plugins";
+import { inferAdditionalFields, usernameClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 
 const optional = { type: "string", required: false } as const;
@@ -10,5 +10,6 @@ export const authClient = createAuthClient({
     inferAdditionalFields({
       user: { firstName: optional, lastName: optional, phone: optional, country: optional },
     }),
+    usernameClient(),
   ],
 });

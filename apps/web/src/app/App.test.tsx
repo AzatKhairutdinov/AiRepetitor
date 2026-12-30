@@ -5,10 +5,17 @@ import { App } from "./App.tsx";
 
 const routes = [{ path: "/", element: <p>Выбор профиля</p> }];
 
-const render = (session: { data: unknown; isPending: boolean }) =>
+const openRoutes = [{ path: "/join/:token", element: <p>Приглашение в класс</p> }];
+
+const render = (session: { data: unknown; isPending: boolean }, at = "/") =>
   renderToStaticMarkup(
-    <MemoryRouter initialEntries={["/"]}>
-      <App routes={routes} useSession={() => session} signIn={<p>Вход</p>} />
+    <MemoryRouter initialEntries={[at]}>
+      <App
+        routes={routes}
+        openRoutes={openRoutes}
+        useSession={() => session}
+        signIn={<p>Вход</p>}
+      />
     </MemoryRouter>,
   );
 
@@ -21,6 +28,14 @@ describe("App", () => {
     const out = render({ data: null, isPending: false });
     expect(out).toContain("Вход");
     expect(out).not.toContain("Выбор профиля");
+  });
+
+  it("shows an open page with no session, and while the session is read", () => {
+    for (const isPending of [true, false]) {
+      const out = render({ data: null, isPending }, "/join/abc");
+      expect(out).toContain("Приглашение в класс");
+      expect(out).not.toContain("Вход");
+    }
   });
 
   it("draws the route table when there is a session", () => {

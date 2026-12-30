@@ -12,15 +12,18 @@ import {
   InvitationsJoinClassResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
+import { joinByLink } from "../scopes/tutor/index.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
-import { NOT_SERVED_YET } from "../shared/reasons.ts";
 
 const factory = createFactory();
 export const invitationsJoinClassHandlers = factory.createHandlers(
   zValidator("param", InvitationsJoinClassParams),
   zValidator("response", InvitationsJoinClassResponse),
   async (c: InvitationsJoinClassContext) => {
-    if (!(await currentUserId(c))) return unauthorized(c);
-    return c.json({ message: NOT_SERVED_YET }, 403);
+    const userId = await currentUserId(c);
+    if (!userId) return unauthorized(c);
+    const result = await joinByLink(c.env, c.req.valid("param").token, userId);
+    if (!result.ok) return c.json({ message: result.message }, result.status);
+    return c.json(result.value, 200);
   },
 );

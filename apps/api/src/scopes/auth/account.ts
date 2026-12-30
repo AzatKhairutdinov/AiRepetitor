@@ -8,6 +8,9 @@ import type { Env } from "../../shared/env.ts";
 /** The end of the address that an account with only a login gets. Nobody sees the address. */
 const INTERNAL_EMAIL_DOMAIN = "@login.invalid";
 
+export const internalEmail = () => `${crypto.randomUUID()}${INTERNAL_EMAIL_DOMAIN}`;
+export const isInternalEmail = (email: string) => email.endsWith(INTERNAL_EMAIL_DOMAIN);
+
 type User = typeof user.$inferSelect;
 
 const loginOf = (row: Pick<User, "username" | "displayUsername">) =>
@@ -33,7 +36,7 @@ export async function accountState(env: Env, userId: string) {
     .leftJoin(tutorAccess, eq(tutorAccess.email, sql`lower(${user.email})`))
     .where(eq(user.id, userId));
   const login = row && loginOf(row);
-  const email = row?.email.endsWith(INTERNAL_EMAIL_DOMAIN) ? undefined : row?.email;
+  const email = row && !isInternalEmail(row.email) ? row.email : undefined;
   return {
     tutor: Boolean(row?.access),
     ...(login && { login }),
