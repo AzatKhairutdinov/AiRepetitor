@@ -9,7 +9,9 @@ function useAccount() {
   return { email: "anna@example.com", signOut: button, failure };
 }
 
-// The widest window of «Мой профиль»: an account with the Team links, with «Выйти» at its end.
+// The tallest window of the name: an account with the Team links, with «Выйти из аккаунта» at its end.
+const signOut = () => page.getByRole("button", { name: "Выйти из аккаунта" });
+
 const accountWindow = async () => {
   show(<Text className="h-200">Экран профиля</Text>, {
     inShell: true,
@@ -18,19 +20,19 @@ const accountWindow = async () => {
     useAccount,
     seed: () => undefined,
   });
-  await page.getByRole("button", { name: "Мой профиль" }).click();
-  await expect.element(page.getByRole("button", { name: "Выйти" })).toBeVisible();
+  await page.getByRole("button", { name: "anna@example.com" }).click();
+  await expect.element(signOut()).toBeInTheDocument();
 };
 
-it("shows «Выйти» in the window of «Мой профиль» on a desktop", async () => {
+it("shows «Выйти из аккаунта» in the window of the name on a desktop", async () => {
   await accountWindow();
   await matchScreen("header-sign-out-desktop");
 });
 
-it("shows «Выйти» inside a phone screen 360 px wide, with no sideways scroll", async () => {
+it("shows «Выйти из аккаунта» inside a phone screen 360 px wide, with no sideways scroll", async () => {
   await page.viewport(360, 800);
   await accountWindow();
-  const { right } = page.getByRole("button", { name: "Выйти" }).element().getBoundingClientRect();
+  const { right } = signOut().element().getBoundingClientRect();
   expect(right).toBeLessThanOrEqual(360);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
   await matchScreen("header-sign-out-phone", undefined, 360);

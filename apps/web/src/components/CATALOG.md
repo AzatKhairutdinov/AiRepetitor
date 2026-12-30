@@ -28,6 +28,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 
 ## Own parts (`components/kit`)
 
+- `AccountWindow`, `initialOf` (`kit/account-window.tsx`): The window of the name: who is signed in, the languages and classes, and what an account can do.
 - `AppShell` (`kit/app-shell.tsx`): The cover of the notebook round the screens: the top menu, which stays on scroll, then the paper.
 - `Banner` (`kit/banner.tsx`): A notice above or inside a screen, with an optional title, in an info, error, right, wrong or hint look.
 - `Cell`, `CellRow`, `cellRowClass` (`kit/cell-row.tsx`): A row of square letter cells that never wraps: a long word makes all cells and letters smaller.
@@ -38,6 +39,7 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `DetailPage` (`kit/detail-page.tsx`): The template of a detail screen: a header with the state of the thing, the sections and an optional side column.
 - `Doodles`, `Hatching` (`kit/doodles.tsx`): Quiet pen doodles of the day on a sheet: in its margin, in its empty bottom corner and in its squares while it waits.
 - `FixNumber`, `PenRows`, `PenStrike`, `PenWrite`, `Struck`, `Tick`, `TickBox`, `Wave` (`kit/drawn.tsx`): The hand-drawn marks of the notebook: the wave under a word, the tick, the box and the red corrections.
+- `EditableText` (`kit/editable-text.tsx`): A text of a page that is changed where it stands: it looks like the text around it until the pointer or the focus is on it.
 - `EmptyState` (`kit/empty-state.tsx`): A message for a list or a page with nothing in it, with an optional action that fills it.
 - `EntryField`, `EntrySheet` (`kit/entry-sheet.tsx`): The sheet of the entry on the dark cover: a title, framed fields, one yellow button and, on a step, «n из N»; squared for a step that waits.
 - `Fork` (`kit/fork.tsx`): A choice between forms: a question, then for each answer a branch with a form and an example.
@@ -58,5 +60,5 @@ Build screens from these parts. Run `mise run generate` after you change a descr
 - `Spread`, `SpreadBar`, `SpreadFull`, `SpreadRow`, `SpreadTitle` (`kit/spread.tsx`): The open notebook: two squared sheets with red margins and a fold; one sheet where the window is narrow.
 - `StatusBadge` (`kit/status-badge.tsx`): A small label for the state of a thing: waiting, in progress, done or failed.
 - `Toast` (`kit/toast.tsx`): A short message fixed at the bottom of the screen with one action, e.g. to take a change back.
-- `AccountList`, `TopMenu` (`kit/top-menu.tsx`): The one menu of the app: «Bluepen», the tabs of the four pages, the theme switch and «Мой профиль».
+- `TopMenu` (`kit/top-menu.tsx`): The one menu of the app: «Bluepen», the tabs of the side on the screen and the name with its window.
 - `UnderlineTabs` (`kit/underline-tabs.tsx`): Tabs inside a page, e.g. the tasks of a homework: a hand-drawn blue line under the current one.

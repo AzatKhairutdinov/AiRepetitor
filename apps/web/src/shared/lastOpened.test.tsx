@@ -2,7 +2,16 @@ import { getProfileMaterialsListMaterialsQueryKey } from "@airepetitor/contract/
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { lessonToOpen, rememberLesson, rememberProfile, useStartProfileId } from "./lastOpened.ts";
+import {
+  lastClass,
+  lastSide,
+  lessonToOpen,
+  rememberClass,
+  rememberLesson,
+  rememberProfile,
+  rememberSide,
+  useStartProfileId,
+} from "./lastOpened.ts";
 
 const lesson = (id: string, createdAt: string) => ({
   id,
@@ -52,6 +61,17 @@ describe("lessonToOpen", () => {
     vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked });
     rememberLesson("p1", "old");
     expect(lessonToOpen("p1", LESSONS)).toBe("new");
+  });
+});
+
+describe("the cabinet on this device", () => {
+  it("remembers the class and the side of the app that it showed last", () => {
+    expect(lastClass()).toBeNull();
+    expect(lastSide()).toBeUndefined();
+    rememberClass("c2");
+    rememberSide("tutor");
+    expect(lastClass()).toBe("c2");
+    expect(lastSide()).toBe("tutor");
   });
 });
 

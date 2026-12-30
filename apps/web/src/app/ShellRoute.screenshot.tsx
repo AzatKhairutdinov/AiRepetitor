@@ -31,7 +31,7 @@ function StandIn() {
 
 const open = () => show(<StandIn />, { inShell: true, at: home, seed: () => undefined });
 
-/** Opens a list of the menu from the keyboard, so that no hover of the pointer closes it. */
+/** Opens a window of the menu from the keyboard. */
 const openList = async (name: string) => {
   (page.getByRole("button", { name }).element() as HTMLElement).focus();
   await userEvent.keyboard("{Enter}");
@@ -75,8 +75,8 @@ it("opens each new page from its start", async () => {
   await move(`${home}/textbook/t1`, () => follow("Открыть правило"));
   await move(`${home}/dictionary`, () => follow("Словарь"));
   await move("/account", async () => {
-    await openList("Мой профиль");
-    await follow("Мои данные");
+    await openList("anna@example.com");
+    await follow("Мои данные и пароль");
   });
   // A link on the page itself, far down it.
   await move(`${home}/dictionary`, () => follow("Слова урока в словаре"));

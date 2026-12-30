@@ -5,6 +5,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { PRODUCT_NAME } from "@/lib/product.ts";
 import { Button } from "../ui/button.tsx";
 import { ShareBar } from "../ui/share-bar.tsx";
+import { AccountWindow } from "./account-window.tsx";
 import { AppShell } from "./app-shell.tsx";
 import { Banner } from "./banner.tsx";
 import { Cell, CellRow } from "./cell-row.tsx";
@@ -15,6 +16,7 @@ import { DataTable } from "./data-table.tsx";
 import { DetailPage } from "./detail-page.tsx";
 import { Doodles, Hatching } from "./doodles.tsx";
 import { FixNumber, PenRows, PenStrike, PenWrite, Struck, Tick, TickBox } from "./drawn.tsx";
+import { EditableText } from "./editable-text.tsx";
 import { EmptyState } from "./empty-state.tsx";
 import { EntryField, EntrySheet } from "./entry-sheet.tsx";
 import { Fork } from "./fork.tsx";
@@ -31,16 +33,11 @@ import { Picker, PickerList, filterItems } from "./picker.tsx";
 import { Picture } from "./picture.tsx";
 import { RuleCheck, RuleCheckOutcome } from "./rule-check.tsx";
 import { Scale } from "./scale.tsx";
-import {
-  NavigationMenuContent,
-  NavigationMenuLink,
-  NavigationMenuTrigger,
-} from "../ui/navigation-menu.tsx";
 import { Section } from "./section.tsx";
 import { Spread, SpreadBar, SpreadRow, SpreadTitle } from "./spread.tsx";
 import { StatusBadge } from "./status-badge.tsx";
 import { Toast } from "./toast.tsx";
-import { AccountList, TopMenu } from "./top-menu.tsx";
+import { TopMenu } from "./top-menu.tsx";
 import { UnderlineTabs } from "./underline-tabs.tsx";
 
 const html = renderToStaticMarkup;
@@ -407,7 +404,7 @@ describe("TopMenu", () => {
   const menu = (props: Partial<Parameters<typeof TopMenu>[0]> = {}) => ({
     profileId: "p1",
     profiles: PROFILES,
-    email: "anna@example.com",
+    name: "anna@example.com",
     ...props,
   });
   const draw = (props: Partial<Parameters<typeof TopMenu>[0]> = {}, at = "/profiles/p1") =>
@@ -416,12 +413,11 @@ describe("TopMenu", () => {
         <TopMenu {...menu(props)} />
       </MemoryRouter>,
     );
-  const trigger = (out: string, name: string) =>
-    out.match(new RegExp(`<button[^>]*>(?=${name})`))![0];
+  const trigger = (out: string) => out.match(/<button[^>]*aria-haspopup="dialog"[^>]*>/)![0];
   const link = (out: string, href: string) =>
     out.match(new RegExp(`<a[^>]*href="${href}"[^>]*>`))![0];
 
-  it("shows the logo to the first page, a tab for each of the four pages and the profile mark", () => {
+  it("shows the logo to the first page, a tab for each of the four pages and the name", () => {
     // On a page of none of the four, so no tab is marked.
     const out = draw({}, "/account");
     expect(out).toMatch(/<a[^>]*href="\/"[^>]*><span data-slot="logo"/);
@@ -436,9 +432,10 @@ describe("TopMenu", () => {
     }
     expect(out).not.toContain("скоро");
     expect(out).toMatch(/<span aria-hidden="true"[^>]*rounded-full[^>]*>A<\/span>/);
-    expect(out).toContain("Мой профиль");
-    // No list is open from the start.
-    expect(out).not.toContain("Выйти");
+    expect(out).toContain(">anna@example.com<");
+    // The window is not open from the start.
+    expect(out).not.toContain("Мои данные и пароль");
+    expect(out).not.toContain("Тёмная тема");
   });
 
   it("has no «Конспекты», no «Учебник» and no «Словарь» without a language", () => {
@@ -446,7 +443,7 @@ describe("TopMenu", () => {
     expect(out).not.toContain("Конспекты");
     expect(out).not.toContain("Учебник");
     expect(out).not.toContain("Словарь");
-    expect(out).toContain("Мой профиль");
+    expect(out).toContain(">anna@example.com<");
   });
 
   it("marks «Конспекты» on a lesson and «Учебник» on the textbook and on a topic", () => {
@@ -488,45 +485,28 @@ describe("TopMenu", () => {
     expect(link(out, "/profiles/p1/textbook")).not.toContain("aria-current");
   });
 
-  it("opens «Мой профиль» with the email, the languages and «Выйти»", () => {
-    const out = draw({ defaultList: "account", signOut: <b>Выйти</b> });
-    expect(out).toContain("anna@example.com");
-    expect(out).toContain(">Язык<");
-    expect(link(out.slice(out.indexOf(">Язык<")), "/profiles/p1")).toContain('aria-current="page"');
-    expect(out).toContain('>Английский<span aria-hidden="true">✓</span></a>');
-    expect(link(out, "/profiles/p2")).not.toContain("aria-current");
-    expect(out).toMatch(/<a[^>]*href="\/profiles\/p2"[^>]*>Испанский<\/a>/);
-    expect(out).toMatch(/<a[^>]*href="\/languages"[^>]*>\+ Добавить новый язык<\/a>/);
-    expect(out).toContain("<b>Выйти</b>");
-    expect(out).not.toContain("Команда");
+  it("has «Уроки» and «Журнал» of the class on the Tutor side, and no other tab", () => {
+    const cabinet = { tutorSide: true, classId: "c1", profileId: undefined };
+    const onLessons = draw(cabinet, "/tutor/classes/c1/lessons/m1");
+    expect(onLessons).toMatch(/<a[^>]*href="\/tutor"[^>]*><span data-slot="logo"/);
+    expect(link(onLessons, "/tutor/classes/c1")).toContain('aria-current="page"');
+    expect(link(onLessons, "/tutor/classes/c1/journal")).not.toContain("aria-current");
+    for (const word of ["Конспекты", "Учебник", "Словарь", "Тренажёр", "скоро"])
+      expect(onLessons).not.toContain(word);
+    const inJournal = draw(cabinet, "/tutor/classes/c1/journal");
+    expect(link(inJournal, "/tutor/classes/c1/journal")).toContain('aria-current="page"');
+    expect(link(inJournal, "/tutor/classes/c1")).not.toContain("aria-current");
   });
 
-  it("shows the first name and its letter, else the email", () => {
-    const named = draw({ defaultList: "account", firstName: "Юля" });
-    expect(named).toContain(">Юля<");
-    expect(named).not.toContain("anna@example.com");
-    expect(named).toMatch(/<span aria-hidden="true"[^>]*rounded-full[^>]*>Ю<\/span>/);
-    for (const firstName of [null, "", "  "]) {
-      const out = draw({ defaultList: "account", firstName });
-      expect(out).toContain(">anna@example.com<");
-      expect(out).toMatch(/<span aria-hidden="true"[^>]*rounded-full[^>]*>A<\/span>/);
-    }
+  it("has no tabs on the Tutor side before the first class", () => {
+    const out = draw({ tutorSide: true, profileId: undefined }, "/tutor");
+    for (const word of ["Уроки", "Журнал", "Тренажёр"]) expect(out).not.toContain(word);
   });
 
-  it("leads from «Мой профиль» to «Мои данные» and marks that page", () => {
-    const elsewhere = draw({ defaultList: "account" });
-    expect(link(elsewhere, "/account")).not.toContain("aria-current");
-    const there = draw({ defaultList: "account" }, "/account");
-    expect(there).toMatch(/<a[^>]*href="\/account"[^>]*>Мои данные<\/a>/);
-    expect(link(there, "/account")).toContain('aria-current="page"');
-    expect(trigger(there, "<span")).toContain('data-active=""');
-  });
-
-  it("shows the «Команда» links in «Мой профиль» to an account with team access", () => {
-    const out = draw({ defaultList: "account", team: true });
-    expect(out).toContain(">Команда<");
-    for (const to of ["flows", "costs", "map", "standards", "settings"])
-      expect(out).toContain(`href="/team/${to}"`);
+  it("marks the name on «Мои данные» and on a Team page", () => {
+    for (const at of ["/account", "/team/flows"])
+      expect(trigger(draw({}, at))).toContain('data-active=""');
+    expect(trigger(draw())).not.toContain("data-active");
   });
 
   // TopMenu reads the address, so the test calls it inside a component that stands in a router.
@@ -544,28 +524,134 @@ describe("TopMenu", () => {
     return tree;
   };
 
-  it("has one list, that of «Мой профиль»", () => {
-    const tree = called({});
-    expect(tree.filter((e) => e.type === NavigationMenuTrigger)).toHaveLength(1);
-    expect(tree.filter((e) => e.type === NavigationMenuContent)).toHaveLength(1);
+  it("reports the pointer and the focus on the name of a Team account, to load early", () => {
+    const name = (team: boolean, onTeamIntent: () => void) =>
+      called({ team, onTeamIntent }).find((e) => e.props["variant"] === "account")!.props as {
+        onPointerEnter: () => void;
+        onFocus: () => void;
+      };
+    const onTeamIntent = vi.fn();
+    name(true, onTeamIntent).onPointerEnter();
+    name(true, onTeamIntent).onFocus();
+    expect(onTeamIntent.mock.calls).toEqual([["/team"], ["/team"]]);
+    const other = vi.fn();
+    name(false, other).onFocus();
+    expect(other).not.toHaveBeenCalled();
+  });
+});
+
+describe("AccountWindow", () => {
+  type Props = Parameters<typeof AccountWindow>[0];
+  const CLASS = {
+    id: "p3",
+    language: "es" as const,
+    name: "Испанский",
+    createdAt: "2026-03-03T08:00:00Z",
+    classroomId: "c1",
+    className: "Испанский A2",
+    tutorName: "Анна",
+  };
+  const draw = (props: Partial<Props> = {}, at = "/profiles/p1") =>
+    html(
+      <MemoryRouter initialEntries={[at]}>
+        <AccountWindow name="Юля" profiles={PROFILES} currentId="p1" {...props} />
+      </MemoryRouter>,
+    );
+  const link = (out: string, href: string) =>
+    out.match(new RegExp(`<a[^>]*href="${href}"[^>]*>`))![0];
+  const languages = [{ code: "fr" as const, name: "Французский" }];
+
+  it("shows the letter, the name, the role, the languages and what the account can do", () => {
+    const out = draw({ languages, signOut: <b>Выйти из аккаунта</b> });
+    expect(out).toMatch(/<span aria-hidden="true"[^>]*rounded-full[^>]*>Ю<\/span>/);
+    expect(out).toContain(">Юля<");
+    expect(out).toContain(">Ученик<");
+    expect(out).toContain(">Мои языки<");
+    expect(link(out, "/profiles/p1")).toContain('aria-current="page"');
+    expect(link(out, "/profiles/p2")).not.toContain("aria-current");
+    expect(out).toContain("+ Добавить язык");
+    expect(link(out, "/account")).not.toContain("aria-current");
+    expect(out).toContain("Мои данные и пароль");
+    expect(out).toContain("Тёмная тема");
+    expect(out).toContain("<b>Выйти из аккаунта</b>");
+    for (const word of ["Мои классы", "Команда", "Вернуться в кабинет"])
+      expect(out).not.toContain(word);
   });
 
-  it("has the theme switch just left of «Мой профиль», with the words «Тёмная тема»", () => {
-    for (const props of [{}, { profileId: undefined, profiles: [] }]) {
-      const out = draw(props);
-      const [button] = out.match(/<button[^>]*>Тёмная тема<\/button>/)!;
-      const after = out.slice(out.indexOf(button) + button.length);
-      expect(after).toContain("Мой профиль");
-      expect(after).not.toContain(">Тренажёр");
-    }
+  it("has no «+ Добавить язык» for a person with every offered language", () => {
+    expect(draw({ languages: [] })).not.toContain("Добавить");
+  });
+
+  it("shows a class learner the classes, each with its Tutor, and no languages", () => {
+    const out = draw({ profiles: [], classes: [CLASS], currentId: "p3", languages });
+    expect(out).toContain(">Мои классы<");
+    expect(out).toContain("Испанский A2 · Анна");
+    expect(link(out, "/profiles/p3")).toContain('aria-current="page"');
+    expect(out).toContain("Чтобы добавить ещё один класс, откройте ссылку от преподавателя.");
+    expect(out).not.toContain("Мои языки");
+    expect(out).not.toContain("Добавить язык");
+  });
+
+  it("shows both groups, and marks a notebook from a former class «только чтение»", () => {
+    const former = { ...PROFILES[1]!, id: "p4", readOnly: true, formerClass: "Испанский A2" };
+    const out = draw({ profiles: [...PROFILES, former], classes: [CLASS] });
+    expect(out).toContain(">Мои языки<");
+    expect(out).toContain(">Мои классы<");
+    expect(out).toContain("Испанский · из класса «Испанский A2»");
+    expect(out).toContain(">только чтение<");
+  });
+
+  it("lists no language and no class on the Tutor side", () => {
+    const out = draw({ tutorSide: true, tutor: true, classes: [CLASS], languages });
+    expect(out).toContain(">Преподаватель<");
+    for (const word of ["Мои языки", "Мои классы", "Добавить", "Вернуться в кабинет"])
+      expect(out).not.toContain(word);
+  });
+
+  it("leads a Tutor on the learner side back to the cabinet", () => {
+    const out = draw({ tutor: true });
+    expect(link(out, "/tutor")).toBeDefined();
+    expect(out).toContain(">Вернуться в кабинет<");
+  });
+
+  it("asks which language to add in place of the lists, with «Назад»", () => {
+    const out = draw({ languages, defaultAdding: true, problem: "Не получилось." });
+    expect(out).toContain("Какой язык добавить?");
+    expect(out).toContain(">Французский<");
+    expect(out).toContain(">Назад<");
+    expect(out).toContain("Не получилось.");
+    expect(out).not.toContain("Мои языки");
+  });
+
+  it("marks «Мои данные и пароль» on its page", () => {
+    expect(link(draw({ onMyData: true }, "/account"), "/account")).toContain('aria-current="page"');
+  });
+
+  it("shows the «Команда» links to an account with team access", () => {
+    const out = draw({ team: true });
+    expect(out).toContain(">Команда<");
+    for (const to of ["flows", "costs", "map", "standards", "settings"])
+      expect(out).toContain(`href="/team/${to}"`);
+  });
+
+  const parts = (props: Partial<Props> = {}) =>
+    elements(AccountWindow({ name: "Юля", profiles: [], ...props }));
+
+  it("reports the pointer and the focus on «Карта системы», so its page can load early", () => {
+    const onTeamIntent = vi.fn();
+    const map = parts({ team: true, onTeamIntent }).find((e) => e.props["to"] === "/team/map")!
+      .props as { onPointerEnter: () => void; onFocus: () => void };
+    map.onPointerEnter();
+    map.onFocus();
+    expect(onTeamIntent.mock.calls).toEqual([["/team/map"], ["/team/map"]]);
   });
 
   it("switches the theme on a press, and then names the theme that leads back", () => {
     const dataset: { theme?: string } = {};
     vi.stubGlobal("document", { documentElement: { dataset } });
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
-    // The menu draws the button as a part of its own, so the test calls that part too.
-    const part = called({}).find(
+    // The window draws the button as a part of its own, so the test calls that part too.
+    const part = parts().find(
       (e) => typeof e.type === "function" && e.type.name === "ThemeButton",
     )!;
     const button = () => {
@@ -590,34 +676,38 @@ describe("TopMenu", () => {
     expect(button().children).toBe("Тёмная тема");
     vi.unstubAllGlobals();
   });
-
-  it("reports the pointer and the focus on «Мой профиль» of a Team account, to load early", () => {
-    const account = (team: boolean, onTeamIntent: () => void) =>
-      called({ team, onTeamIntent })
-        .filter((e) => e.type === NavigationMenuTrigger)
-        .at(-1)!.props as { onPointerEnter: () => void; onFocus: () => void };
-    const onTeamIntent = vi.fn();
-    account(true, onTeamIntent).onPointerEnter();
-    account(true, onTeamIntent).onFocus();
-    expect(onTeamIntent.mock.calls).toEqual([["/team"], ["/team"]]);
-    const other = vi.fn();
-    account(false, other).onFocus();
-    expect(other).not.toHaveBeenCalled();
-  });
 });
 
-describe("AccountList", () => {
-  it("reports the pointer and the focus on «Карта системы», so its page can load early", () => {
-    const onTeamIntent = vi.fn();
-    const tree = elements(AccountList({ profiles: [], team: true, onTeamIntent }));
-    const link = tree.find((e) => e.props["to"] === "/team/map")!.props as {
-      onPointerEnter: () => void;
-      onFocus: () => void;
+describe("EditableText", () => {
+  const field = (value: string, onChange: (value: string) => void = () => undefined) =>
+    elements(EditableText({ value, label: "Перевод", onChange })).find(
+      (e) => e.type === "textarea",
+    )!.props as {
+      onChange: (event: { target: { value: string } }) => void;
+      onKeyDown: (event: {
+        key: string;
+        preventDefault: () => void;
+        currentTarget: { blur: () => void };
+      }) => void;
     };
-    link.onPointerEnter();
-    link.onFocus();
-    expect(onTeamIntent.mock.calls).toEqual([["/team/map"], ["/team/map"]]);
-    expect(tree.some((e) => e.type === NavigationMenuLink)).toBe(true);
+
+  it("is a field named by its label, over its own text", () => {
+    const out = html(<EditableText value="дом" label="Перевод" onChange={() => undefined} />);
+    expect(out).toMatch(/<textarea[^>]*aria-label="Перевод"[^>]*>дом<\/textarea>/);
+    expect(out).toMatch(/<span aria-hidden="true"[^>]*>дом<\/span>/);
+  });
+
+  it("keeps a pasted text to one paragraph", () => {
+    const onChange = vi.fn();
+    field("", onChange).onChange({ target: { value: "один\n\n два" } });
+    expect(onChange).toHaveBeenCalledWith("один два");
+  });
+
+  it("is left by Enter, which adds no line", () => {
+    const event = { key: "Enter", preventDefault: vi.fn(), currentTarget: { blur: vi.fn() } };
+    field("дом").onKeyDown(event);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(event.currentTarget.blur).toHaveBeenCalled();
   });
 });
 

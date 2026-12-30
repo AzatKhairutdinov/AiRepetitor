@@ -38,7 +38,11 @@ function Translation({
   profileId,
   request,
   script,
-}: Pick<Tapped, "profileId" | "request"> & { script: (text: string) => string }) {
+  canAdd,
+}: Pick<Tapped, "profileId" | "request"> & {
+  script: (text: string) => string;
+  canAdd: boolean;
+}) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ["translateWord", profileId, request],
@@ -99,6 +103,7 @@ function Translation({
           Уже в словаре
         </Text>
       ) : (
+        canAdd &&
         state === "translated" && (
           <>
             {(add.isError || (add.data && add.data.status !== 200)) && (
@@ -124,10 +129,13 @@ function Translation({
 export function WordWindow({
   tapped: { element, profileId, request, word },
   script,
+  canAdd = true,
   onClose,
 }: {
   tapped: Tapped;
   script: (text: string) => string;
+  /** `false` for a lesson that takes no change: no «В словарь». */
+  canAdd?: boolean;
   onClose: () => void;
 }) {
   const anchor = useRef(element);
@@ -161,7 +169,7 @@ export function WordWindow({
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
         <div aria-live="polite">
-          <Translation profileId={profileId} request={request} script={script} />
+          <Translation profileId={profileId} request={request} script={script} canAdd={canAdd} />
         </div>
       </PopoverContent>
     </Popover>

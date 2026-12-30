@@ -6,11 +6,9 @@ import { EntrySheet } from "@/components/kit/entry-sheet.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { cn } from "@/lib/utils.ts";
+import { OFFERED_LANGUAGES } from "@/shared/labels.ts";
 import type { LanguageCode } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { SignOutButton } from "../auth/index.ts";
-
-/** The languages the first step offers, in this order. */
-const OFFERED: LanguageCode[] = ["es", "en", "sr", "fr", "de"];
 
 interface Props {
   /** The language chosen before. */
@@ -28,7 +26,7 @@ export function LanguageStep({ saved, onContinue }: Props) {
   const [failed, setFailed] = useState(false);
 
   const items = languages.data?.status === 200 ? languages.data.data.items : undefined;
-  const offered = OFFERED.flatMap((code) => items?.find((l) => l.code === code) ?? []);
+  const offered = OFFERED_LANGUAGES.flatMap((code) => items?.find((l) => l.code === code) ?? []);
   const listFailed = languages.isError || (languages.data && !items);
 
   async function submit(e: FormEvent) {

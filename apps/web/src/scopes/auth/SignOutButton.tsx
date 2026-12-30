@@ -42,7 +42,7 @@ export function SignOutFailed({ reason, retrying, onRetry, onClose }: FailedProp
   );
 }
 
-/** The look of the button: bordered, a link in a card, or a full row in the window of the menu. */
+/** The look of the button: bordered, a link in a card, or a full row in the window of the name. */
 type Variant = "outline" | "link" | "menu";
 
 /**
@@ -72,13 +72,13 @@ export function useSignOut(variant: Variant = "outline") {
     button: (
       <Button
         type="button"
-        variant={inMenu ? "tint" : variant}
-        size={inMenu ? "lg" : "sm"}
+        variant={inMenu ? "outline" : variant}
+        size={inMenu ? "choice" : "sm"}
         className={inMenu ? "w-full" : undefined}
         disabled={working}
         onClick={signOut}
       >
-        Выйти
+        {inMenu ? "Выйти из аккаунта" : "Выйти"}
       </Button>
     ),
     failure: failure && (

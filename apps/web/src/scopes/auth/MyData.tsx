@@ -1,4 +1,6 @@
+import { useProfilesListProfiles } from "@airepetitor/contract/react-query";
 import { type FormEvent, useState } from "react";
+import { Link } from "react-router";
 import { Banner } from "@/components/kit/banner.tsx";
 import { DetailPage } from "@/components/kit/detail-page.tsx";
 import { Glass } from "@/components/kit/glass.tsx";
@@ -19,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select.tsx";
 import { Text } from "@/components/ui/text.tsx";
+import { useStartProfileId } from "@/shared/lastOpened.ts";
 import { authClient } from "./auth.ts";
 import { changePassword, FIELD_LIMITS, type MyDataValues, saveMyData } from "./myData.ts";
 import { MY_DATA_REASON, PASSWORD_REASON } from "./reasons.ts";
@@ -32,6 +35,8 @@ interface MyDataPageProps {
   update?: Parameters<typeof saveMyData>[1];
   /** Changes the password. A test gives its own; the app calls the auth client. */
   change?: Parameters<typeof changePassword>[1];
+  /** The address of the learner side, for a Tutor. */
+  learnerSide?: string;
 }
 
 /** The fields of the account and «Сохранить». */
@@ -166,6 +171,7 @@ export function MyDataPage({
   account,
   update = (values) => authClient.updateUser(values),
   change = (body) => authClient.changePassword(body),
+  learnerSide,
 }: MyDataPageProps) {
   return (
     <DetailPage title="Мои данные" titleSize="sheet" className="mx-auto w-full max-w-xl">
@@ -184,6 +190,17 @@ export function MyDataPage({
           </CollapsibleContent>
         </Collapsible>
       </Glass>
+      {learnerSide && (
+        <Glass className="flex flex-col items-start gap-2 p-4 md:p-6">
+          <Text as="h2" className="font-bold">
+            Вы и сами учите язык?
+          </Text>
+          <Text>Загружайте свои уроки и занимайтесь по ним, как ученик.</Text>
+          <Button asChild variant="link" size="flush">
+            <Link to={learnerSide}>Открыть сторону ученика</Link>
+          </Button>
+        </Glass>
+      )}
     </DetailPage>
   );
 }
@@ -191,6 +208,17 @@ export function MyDataPage({
 /** «Мои данные» of the signed-in account. */
 export function MyData() {
   const session = authClient.useSession();
+  const res = useProfilesListProfiles().data;
+  const list = res?.status === 200 ? res.data : undefined;
+  const lastId = useStartProfileId([...(list?.items ?? []), ...(list?.classes ?? [])]);
   if (!session.data) return <Loading />;
-  return <MyDataPage key={session.data.user.id} account={session.data.user} />;
+  // The learner side opens with the last notebook, else with the choice of a language.
+  const learnerSide = lastId ? `/profiles/${lastId}` : "/languages";
+  return (
+    <MyDataPage
+      key={session.data.user.id}
+      account={session.data.user}
+      learnerSide={list?.tutor ? learnerSide : undefined}
+    />
+  );
 }
