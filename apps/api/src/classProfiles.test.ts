@@ -14,7 +14,7 @@ import {
   releaseClassProfile,
 } from "./scopes/profiles/index.ts";
 import type { Env } from "./shared/env.ts";
-import { NOT_SERVED_YET } from "./shared/reasons.ts";
+import { NOT_SERVED_YET, TUTOR_ONLY } from "./shared/reasons.ts";
 
 // Generated per run so no secret-looking literals live in the repo.
 const randomValue = () => `${crypto.randomUUID()}${crypto.randomUUID()}`;
@@ -213,11 +213,25 @@ const PUBLIC: [string, string, unknown?][] = [
   ["POST", "/invitations/t/password", PASSWORD],
 ];
 
-describe("operations that have no behaviour yet", () => {
-  it("refuses each one", async () => {
+/** A link for a learner and the entry by it come later. */
+const notServed = ([, path]: [string, string, unknown?]) =>
+  path.startsWith("/invitations/") || path.endsWith("/link");
+
+describe("operations of the classes", () => {
+  it("refuses each Tutor operation without Tutor access", async () => {
     const person = await newAccount();
-    for (const [method, path, body] of [...SIGNED_IN, ...PUBLIC]) {
+    for (const [method, path, body] of SIGNED_IN.filter(([, p]) => p.startsWith("/tutor/"))) {
       const res = await request(method, path, person.cookie, body);
+      expect([method, path, res.status]).toEqual([method, path, 403]);
+      expect(await res.json()).toEqual({ message: TUTOR_ONLY });
+    }
+  });
+
+  it("refuses each operation that has no behaviour yet", async () => {
+    const tutor = await newAccount();
+    await db.insert(tutorAccess).values({ email: tutor.email });
+    for (const [method, path, body] of [...SIGNED_IN, ...PUBLIC].filter(notServed)) {
+      const res = await request(method, path, tutor.cookie, body);
       expect([method, path, res.status]).toEqual([method, path, 403]);
       expect(await res.json()).toEqual({ message: NOT_SERVED_YET });
     }

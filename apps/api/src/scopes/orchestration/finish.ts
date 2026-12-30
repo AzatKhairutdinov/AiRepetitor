@@ -24,8 +24,9 @@ export async function finishProcessing(
 ): Promise<void> {
   // Only the final states reach here; anything else would be a machine bug.
   const status = FINAL_STATUS[ended.value];
-  const { textbook, redo } = ended.context as MaterialProcessingContext;
-  if (redo) return finishRedo(env, materialId);
+  const { textbook, redo, classLesson, retelling } = ended.context as MaterialProcessingContext;
+  // A class lesson that is not given changes no Textbook, so its new Digest goes in here.
+  if (redo) return finishRedo(env, materialId, classLesson === "waiting" && !retelling);
   await finishTextbookEdit(
     env,
     materialId,
@@ -45,9 +46,10 @@ export async function finishProcessing(
 /**
  * The end of a redo: the new lesson takes the place of the old one, and the Chat says so, with the
  * warnings of the new result. The edit of the Textbook put it in place already; a retelling has no
- * edit, so it goes in here. Name, date, place in the list and status stay. A repeat changes nothing.
+ * edit, so it goes in here. So does a class lesson that is not given yet (`held`), which has no edit
+ * either. Name, date, place in the list and status stay. A repeat changes nothing.
  */
-export async function finishRedo(env: Env, materialId: string): Promise<void> {
+export async function finishRedo(env: Env, materialId: string, held = false): Promise<void> {
   const d = drizzle(env.DB);
   const [row] = await d
     .select({ material, language: profile.language })
@@ -61,9 +63,9 @@ export async function finishRedo(env: Env, materialId: string): Promise<void> {
   if (redoDigest !== null) {
     await d.batch([
       ...swapDigestStatements(d, materialId, redoDigest, playbookEdition!),
-      noteRedoWarning(d, materialId, { retelling: true }),
+      ...(held ? [] : [noteRedoWarning(d, materialId, { retelling: true })]),
     ]);
-    facts = { ...facts, retelling: true };
+    if (!held) facts = { ...facts, retelling: true };
   }
   const files = await d
     .select({

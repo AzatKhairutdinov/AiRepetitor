@@ -25,6 +25,7 @@ import type {
   TextbookStatus,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import {
+  classroom,
   material,
   materialDigest,
   materialFlow,
@@ -84,10 +85,20 @@ const db = (env: Env) => drizzle(env.DB);
 
 async function ownsProfile(d: DrizzleD1Database, userId: string, profileId: string) {
   const [row] = await d
-    .select({ readOnly: profile.readOnly })
+    .select({ readOnly: profile.readOnly, classTutorId: classroom.tutorId })
     .from(profile)
+    .leftJoin(classroom, eq(classroom.id, profile.classroomId))
     .where(and(eq(profile.id, profileId), eq(profile.userId, userId)));
   return row;
+}
+
+/**
+ * Whether this notebook of the user is that of a class they learn in: its lessons come from the
+ * Tutor, so the learner adds none and makes none again.
+ */
+export async function learnsIn(d: DrizzleD1Database, userId: string, profileId: string) {
+  const owned = await ownsProfile(d, userId, profileId);
+  return !!owned?.classTutorId && owned.classTutorId !== userId;
 }
 
 /** A read-only notebook takes no change: no lesson comes, goes or runs again in it. */
@@ -252,6 +263,7 @@ export type CreateResult =
   | { ok: true; created: CreatedMaterial }
   | { ok: false; error: "notFound" }
   | { ok: false; error: "readOnly" }
+  | { ok: false; error: "classNotebook" }
   | { ok: false; error: "badRequest"; message: string };
 
 export async function createMaterial(
@@ -265,6 +277,9 @@ export async function createMaterial(
   const owned = await ownsProfile(d, userId, profileId);
   if (!owned) return { ok: false, error: "notFound" };
   if (owned.readOnly) return { ok: false, error: "readOnly" };
+  if (owned.classTutorId && owned.classTutorId !== userId) {
+    return { ok: false, error: "classNotebook" };
+  }
   if (request.sources.length === 0) {
     return { ok: false, error: "badRequest", message: "Добавьте хотя бы один файл" };
   }
@@ -597,7 +612,13 @@ export async function analyzeAnyway(
  * The states a «Повторить» goes on from when the Textbook edit did not go in. A restart may leave
  * the Material in the word step before the edit, or in «wordsFailed» with the edit lost too.
  */
-const EDIT_STOPPED = new Set(["textbookFailed", "words", "wordsRetrying", "wordsFailed"]);
+const EDIT_STOPPED = new Set([
+  "textbookFailed",
+  "words",
+  "wordsRetrying",
+  "wordsFailed",
+  "copyingFailed",
+]);
 
 /**
  * «Повторить» of a Textbook edit that did not go in, or of the words the word step did not take:

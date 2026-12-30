@@ -14,7 +14,7 @@ import {
 
 import { createMaterial } from "../scopes/intake/index.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
-import { NOTEBOOK_READ_ONLY } from "../shared/reasons.ts";
+import { CLASS_NOTEBOOK_LESSONS, NOTEBOOK_READ_ONLY } from "../shared/reasons.ts";
 import { storageFor } from "../shared/storage.ts";
 
 const factory = createFactory();
@@ -36,6 +36,7 @@ export const profileMaterialsCreateMaterialHandlers = factory.createHandlers(
     if (result.ok) return c.json(result.created, 201);
     if (result.error === "notFound") return c.json({ message: "Профиль не найден" }, 404);
     if (result.error === "readOnly") return c.json({ message: NOTEBOOK_READ_ONLY }, 403);
+    if (result.error === "classNotebook") return c.json({ message: CLASS_NOTEBOOK_LESSONS }, 403);
     return c.json({ message: result.message }, 400);
   },
 );

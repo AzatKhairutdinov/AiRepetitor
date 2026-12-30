@@ -7,19 +7,22 @@ import { lookForUploadsToPurge } from "./scopes/lifecycle/index.ts";
 import { lookForOneTimeJobs, lookForProcessingToResume } from "./scopes/orchestration/index.ts";
 import { localStorageRoutes } from "./shared/storage.ts";
 import { teamOnly } from "./scopes/teamAccess/index.ts";
+import { lookForOldMistakes, tutorOnly } from "./scopes/tutor/index.ts";
 
 const app = new Hono<{ Bindings: Env }>();
 
 // A restart kills the Workflow runs that were working. The first request after the start, and then
 // a request every 5 minutes at most, looks for their Materials and starts their Processing again
 // from the saved result. The same requests start the one-time jobs on data from before an update,
-// and delete the files that arrived after the delete of an uploading Material.
+// and delete the files that arrived after the delete of an uploading Material, and the mistakes of
+// class learners that are older than 60 days.
 // Workers have no start hook; an app that serves a page has started.
 app.use(async (c, next) => {
   const looks = [
     c.env?.PROCESSING ? lookForProcessingToResume(c.env) : null,
     c.env?.ONE_TIME_JOBS ? lookForOneTimeJobs(c.env) : null,
     c.env?.DB ? lookForUploadsToPurge(c.env) : null,
+    c.env?.DB ? lookForOldMistakes(c.env) : null,
   ];
   for (const look of looks) {
     if (!look) continue;
@@ -59,6 +62,8 @@ app.route("/", localStorageRoutes);
 app.use("/worker/*", workerOnly);
 // Team pages: the "team" role only.
 app.use("/team/*", teamOnly);
+// The Tutor's cabinet: accounts with Tutor access only.
+app.use("/tutor/*", tutorOnly);
 app.route("/", routes);
 
 // Files of the web build (/assets/…, icons) match no API route.

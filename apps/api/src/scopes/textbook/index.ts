@@ -48,3 +48,4 @@ export {
   openWord,
 } from "./closedLessons.ts";
 export { copyLessonContent, updateLessonCopies } from "./lessonCopy.ts";
+export { deliverLesson } from "./classDelivery.ts";

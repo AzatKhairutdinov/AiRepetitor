@@ -121,6 +121,26 @@ To give an account the Team role, replace `name@example.com` with its email and 
 docker compose -f deploy/compose.yaml exec -w /app/apps/api app /app/node_modules/.bin/wrangler d1 execute DB --local --persist-to /data --config wrangler.prod.toml --command "UPDATE user SET role = 'team' WHERE email = 'name@example.com'"
 ```
 
+### The Tutor's cabinet
+
+To open the Tutor's cabinet to a person, run this command with the e-mail of their account. You can run it before or after the person signs up:
+
+```sh
+mise run tutor:grant name@example.com --prod
+```
+
+### A new password
+
+To set a new password for a person, run this command with their e-mail or their login:
+
+```sh
+mise run password:set name@example.com --prod
+```
+
+The command asks for the password two times and does not show it. It needs the packages of the repository on the Mac (`pnpm install`).
+
+Without `--prod`, both commands write to the local database of `mise run dev`.
+
 ### Restore of a copy
 
 Every day at 03:15 the backup service writes `airepetitor-<time>.tar.gz` into `~/Backups/airepetitor` and keeps the 5 newest days. For the seconds of the copy it stops the app and Garage.

@@ -28,6 +28,7 @@ import { postMessages } from "../chat/index.ts";
 import { saveMaterialFlow } from "../observability/index.ts";
 import { jobProgress, reconcileSources, sourcesToRetry } from "../extraction/index.ts";
 import { redoFactsOf } from "../../shared/redo.ts";
+import { classLessonOf } from "./classLesson.ts";
 import { finishProcessing, finishRedo } from "./finish.ts";
 import { finishTextbookEdit, takeTextbookTurn } from "./queue.ts";
 import { failRedo } from "./redo.ts";
@@ -37,9 +38,12 @@ import { throttledLook } from "./throttle.ts";
 type Saved = PersistedFlow<MaterialProcessingContext>;
 
 /** The pauses before an automatic retry. */
-const PAUSED = new Set(["retrying", "textbookRetrying", "wordsRetrying"]);
+const PAUSED = new Set(["retrying", "textbookRetrying", "wordsRetrying", "copyingRetrying"]);
 
-/** The working states after the Digest is written: only the words and the edit are left. */
+/** The states of the copies that a given class lesson makes for its learners. */
+const COPYING = new Set(["copying", "copyingRetrying", "copyingFailed"]);
+
+/** The working states after the Digest is written: the words, the edit and class copies are left. */
 const EDITING = new Set([
   "words",
   "wordsRetrying",
@@ -47,6 +51,8 @@ const EDITING = new Set([
   "textbookRetrying",
   "wordsAgain",
   "wordsSaving",
+  "copying",
+  "copyingRetrying",
 ]);
 
 /** States whose run a restart kills: a step or a pause is going on. */
@@ -56,7 +62,7 @@ const WORKING = new Set(["extracting", "relevance", "digest", "retrying", ...EDI
 const IN_TURN = new Set(["textbook", "textbookRetrying", "wordsSaving"]);
 
 /** States that no run leaves by itself: an edit still pending there has nothing to drive it. */
-const EDIT_OVER = new Set(["textbookFailed", "wordsFailed", "done"]);
+const EDIT_OVER = new Set(["textbookFailed", "wordsFailed", "copyingFailed", "done"]);
 
 /** A run at long work with no progress for this long is ended, whatever the engine says. */
 const STALL_MINUTES = 30;
@@ -255,7 +261,11 @@ export async function resumeFlow(env: Env, materialId: string): Promise<FlowStep
   if (!current && value === "failed") return { snapshot: saved, actions: [] };
   let to: FlowStep;
   let event: string;
-  const retried = value === "failed" || value === "textbookFailed" || value === "wordsFailed";
+  const retried =
+    value === "failed" ||
+    value === "textbookFailed" ||
+    value === "wordsFailed" ||
+    value === "copyingFailed";
   if (retried) {
     event = "RETRY";
     to = advanceFlow(materialProcessing, saved, {
@@ -340,8 +350,13 @@ async function failAfterRestart(env: Env, materialId: string): Promise<void> {
     await moveFlow(env, materialId, saved, to, "ANALYZE_ANYWAY");
     saved = to.snapshot as Saved;
   }
-  const wordsLost = saved?.context.textbook === "done";
-  const editLost = !!saved && (EDITING.has(saved.value) || saved.value === "textbookFailed");
+  // A class lesson whose copies are left fails as its edit does, so «Повторить» makes them.
+  const wordsLost = saved?.context.textbook === "done" && !COPYING.has(saved.value);
+  const editLost =
+    !!saved &&
+    (EDITING.has(saved.value) ||
+      saved.value === "textbookFailed" ||
+      saved.value === "copyingFailed");
   // The word step before the edit stays where it is: «Повторить» runs it, then the edit.
   const beforeEdit = !wordsLost && (saved?.value === "words" || saved?.value === "wordsRetrying");
   if (saved && WORKING.has(saved.value) && !beforeEdit) await breakForGood(env, materialId, saved);
@@ -402,6 +417,7 @@ async function upgradeFlow(env: Env, materialId: string, version: number): Promi
     // A redo shows nothing new until all of it worked.
     digestShown: !redo && row.status === "digestReady",
     forced: row.forced,
+    classLesson: await classLessonOf(env, materialId),
     ...(redo ? { redo: { readBefore: redo.readBefore, fullBefore: redo.fullBefore } } : {}),
   });
   const noneRead = to.value === "failed";
@@ -531,7 +547,8 @@ export async function recoverProcessing(env: Env): Promise<void> {
       const older = flow.version !== MATERIAL_PROCESSING_VERSION;
       const saved = older ? null : (JSON.parse(flow.snapshot) as Saved);
       if (!(await isStuck(env, row, saved))) continue;
-      if (row.redoState === "swapped") {
+      // A given class lesson has copies to make after the swap, which only a run does.
+      if (row.redoState === "swapped" && saved?.context.classLesson !== "given") {
         await endRun(env, row.id);
         await finishRedo(env, row.id);
         continue;

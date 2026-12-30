@@ -27,6 +27,8 @@ import type {
   DictionaryWordForms,
   Digest,
   DigestBlock,
+  Journal,
+  LearnerJournal,
   Material,
   MaterialCostList,
   MaterialList,
@@ -40,7 +42,15 @@ import { PLAYBOOK_EDITION } from "./playbook.generated.ts";
 import type { Env, ProcessingParams } from "./shared/env.ts";
 import { FakeS3 } from "./shared/fakeS3.testing.ts";
 import app from "./index.ts";
-import { VERB_FORMS_NOT_FOUND, WORDS_NOT_TAKEN } from "./shared/reasons.ts";
+import {
+  CLASS_NOTEBOOK_LESSONS,
+  CLASS_NOT_FOUND,
+  LESSON_ALREADY_GIVEN,
+  NO_LEARNER_TICKED,
+  TUTOR_ONLY,
+  VERB_FORMS_NOT_FOUND,
+  WORDS_NOT_TAKEN,
+} from "./shared/reasons.ts";
 import {
   type ProcessingStep,
   finishTextbookEdit,
@@ -51,6 +61,7 @@ import {
   takeTextbookTurn,
 } from "./scopes/orchestration/index.ts";
 import { purgeDeletedUploads, purgeOriginals } from "./scopes/lifecycle/index.ts";
+import { giveEarlierLessons } from "./scopes/tutor/index.ts";
 import { markOldLessons, saveDigest } from "./scopes/digest/index.ts";
 import {
   applyEditStep,
@@ -8035,5 +8046,370 @@ describe("Главные фразы старых уроков", () => {
     await lookForOneTimeJobs(jobs, Date.now() + 4 * 60 * 60 * 1000);
     expect(create).toHaveBeenCalledTimes(1);
     await plainDb.prepare("DELETE FROM profile WHERE id = ?").bind(profileId).run();
+  });
+});
+
+describe("Кабинет преподавателя", () => {
+  interface Member {
+    id: string;
+    learner: Learner;
+  }
+  interface Room {
+    id: string;
+    profileId: string;
+  }
+
+  /** An account that the product owner let in, as `mise run tutor:grant` does. */
+  async function signUpTutor() {
+    const tutor = await signUp();
+    await plainDb.prepare("INSERT INTO tutor_access (email) VALUES (?)").bind(tutor.email).run();
+    return tutor;
+  }
+
+  async function newClass(tutor: Learner): Promise<Room> {
+    const res = await tutor.call("/tutor/classes", post({ name: "Вторник", language: "es" }));
+    expect(res.status).toBe(201);
+    return (await res.json()) as Room;
+  }
+
+  /** Adds a learner by name and lets them in: the entry by a link is not served yet. */
+  async function addMember(tutor: Learner, room: Room, name: string, learner?: Learner) {
+    const res = await tutor.call(`/tutor/classes/${room.id}/learners`, post({ name }));
+    expect(res.status).toBe(201);
+    const { id } = (await res.json()) as { id: string };
+    const member: Member = { id, learner: learner ?? (await signUp()) };
+    await enter(member);
+    return member;
+  }
+
+  const enter = ({ id, learner }: Member) =>
+    plainDb
+      .prepare(
+        "UPDATE class_member SET user_id = (SELECT id FROM user WHERE email = ?) WHERE id = ?",
+      )
+      .bind(learner.email, id)
+      .run();
+
+  /** The notebook of a learner in a class; undefined while they have none. */
+  const notebookOf = async ({ learner }: Member, room: Room) =>
+    (
+      await plainDb
+        .prepare(
+          `SELECT p.id FROM profile p JOIN user u ON u.id = p.user_id
+           WHERE u.email = ? AND p.classroom_id = ?`,
+        )
+        .bind(learner.email, room.id)
+        .first<{ id: string }>()
+    )?.id;
+
+  const lessonsIn = async (profileId: string | undefined, { learner }: Member) =>
+    profileId
+      ? ((await learner.json(`/profiles/${profileId}/materials`)) as MaterialList).items
+      : [];
+  const lessonsOf = async (member: Member, room: Room) =>
+    lessonsIn(await notebookOf(member, room), member);
+
+  /** A lesson in the Tutor's notebook of the class, processed. */
+  async function classLesson(tutor: Learner, room: Room) {
+    const lessonId = await upload(tutor, room.profileId, ["lesson.txt"]);
+    await work();
+    return lessonId;
+  }
+
+  async function give(tutor: Learner, room: Room, lessonId: string, members: Member[]) {
+    const res = await tutor.call(
+      `/tutor/classes/${room.id}/lessons/${lessonId}/give`,
+      post({ learnerIds: members.map((m) => m.id) }),
+    );
+    await workflows.settle();
+    return res;
+  }
+
+  async function correct(tutor: Learner, room: Room, lessonId: string, topic: string) {
+    const shown = (await tutor.json(`/materials/${lessonId}/digest`)) as Digest;
+    const res = await tutor.call(
+      `/tutor/classes/${room.id}/lessons/${lessonId}`,
+      put({ topic, digest: { ...shown, about: `${topic}: исправлено.` } }),
+    );
+    expect(res.status).toBe(200);
+    await workflows.settle();
+  }
+
+  const asked = (role: Role) => models.requests.filter((r) => r.role === role).length;
+  const house = () =>
+    lessonWords(
+      oldWord({ topic: "Дом и быт", word: "la mesa", article: "la", translation: "стол" }),
+    );
+  const NEW_RULE = "Прошедшее время глаголов на -ar кончается на -é.";
+  const correctedEdit = edit({
+    updateEntries: [{ entry: "E1", rule: [NEW_RULE], view: sheetView, examples: [example] }],
+    upsertAngles: [{ entry: "E1", heading: "По-новому", text: "Иначе." }],
+  });
+
+  it("processes a lesson one time and gives it to the ticked learners", async () => {
+    models.queued.textbookEdit = [firstEdit];
+    models.queued.digest = [house()];
+    const tutor = await signUpTutor();
+    const room = await newClass(tutor);
+    const masha = await addMember(tutor, room, "Маша");
+    const petya = await addMember(tutor, room, "Петя");
+    const zhenya = await addMember(tutor, room, "Женя");
+    const lessonId = await classLesson(tutor, room);
+
+    // Not given yet: no learner sees it, and the class has no «Учебник» of it.
+    const lessons = `/tutor/classes/${room.id}/lessons`;
+    expect((await tutor.json(lessons)).items).toEqual([
+      expect.not.objectContaining({ givenAt: expect.anything() }),
+    ]);
+    expect(await lessonsOf(masha, room)).toEqual([]);
+    expect(asked("textbookEdit")).toBe(0);
+
+    const nobody = await give(tutor, room, lessonId, []);
+    expect(nobody.status).toBe(400);
+    expect(await nobody.json()).toEqual({ message: NO_LEARNER_TICKED });
+    expect(await lessonsOf(masha, room)).toEqual([]);
+
+    const given = await give(tutor, room, lessonId, [masha, petya]);
+    expect(given.status).toBe(200);
+    expect(await given.json()).toMatchObject({ id: lessonId, givenAt: expect.any(String) });
+
+    // Two learners and one upload: one Processing.
+    expect([asked("digest"), asked("textbookEdit")]).toEqual([1, 1]);
+    for (const member of [masha, petya]) {
+      const profileId = (await notebookOf(member, room))!;
+      expect(await lessonsOf(member, room)).toEqual([
+        expect.objectContaining({ status: "digestReady" }),
+      ]);
+      expect(await entriesOf(member.learner, profileId)).toEqual(["Окончания: Через таблицу"]);
+      expect(
+        JSON.stringify(await member.learner.json(`/profiles/${profileId}/dictionary`)),
+      ).toContain("mesa");
+    }
+    expect(await lessonsOf(zhenya, room)).toEqual([]);
+
+    const again = await give(tutor, room, lessonId, [zhenya]);
+    expect(again.status).toBe(400);
+    expect(await again.json()).toEqual({ message: LESSON_ALREADY_GIVEN });
+  });
+
+  it("gives a later learner the lessons of the whole class and those ticked for them", async () => {
+    const tutor = await signUpTutor();
+    const room = await newClass(tutor);
+    const masha = await addMember(tutor, room, "Маша");
+    const petya = await addMember(tutor, room, "Петя");
+    // Ticked before Петя entered.
+    await plainDb
+      .prepare("UPDATE class_member SET user_id = NULL WHERE id = ?")
+      .bind(petya.id)
+      .run();
+    const forAll = await classLesson(tutor, room);
+    expect((await give(tutor, room, forAll, [masha, petya])).status).toBe(200);
+    const forPetya = await classLesson(tutor, room);
+    expect((await give(tutor, room, forPetya, [petya])).status).toBe(200);
+    // Not given to anyone.
+    await classLesson(tutor, room);
+
+    await enter(petya);
+    await giveEarlierLessons(env, petya.id);
+    expect(await lessonsOf(petya, room)).toHaveLength(2);
+    // A repeat adds nothing.
+    await giveEarlierLessons(env, petya.id);
+    expect(await lessonsOf(petya, room)).toHaveLength(2);
+
+    const zhenya = await addMember(tutor, room, "Женя");
+    await giveEarlierLessons(env, zhenya.id);
+    expect(await lessonsOf(zhenya, room)).toHaveLength(1);
+  });
+
+  it("corrects a given lesson of the learners who are in the class", async () => {
+    models.queued.textbookEdit = [firstEdit];
+    const tutor = await signUpTutor();
+    const room = await newClass(tutor);
+    const masha = await addMember(tutor, room, "Маша");
+    const petya = await addMember(tutor, room, "Петя");
+    const zhenya = await addMember(tutor, room, "Женя");
+    const lessonId = await classLesson(tutor, room);
+    await give(tutor, room, lessonId, [masha, petya, zhenya]);
+    const own = (await notebookOf(zhenya, room))!;
+    const before = (await lessonsIn(own, zhenya))[0]!;
+    expect(
+      (await tutor.call(`/tutor/classes/${room.id}/learners/${zhenya.id}`, { method: "DELETE" }))
+        .status,
+    ).toBe(204);
+    // Маша started the homework of the lesson, Петя only opened it.
+    const [started, opened] = [
+      (await lessonsOf(masha, room))[0]!.id,
+      (await lessonsOf(petya, room))[0]!.id,
+    ];
+    await plainDb.batch([
+      plainDb
+        .prepare("INSERT INTO homework (material_id, answers) VALUES (?, ?)")
+        .bind(started, '{"gaps":[]}'),
+      plainDb.prepare("INSERT INTO homework (material_id) VALUES (?)").bind(opened),
+    ]);
+
+    models.queued.textbookEdit = [correctedEdit];
+    await correct(tutor, room, lessonId, "Тема");
+
+    for (const member of [masha, petya]) {
+      const [lesson] = await lessonsOf(member, room);
+      expect(lesson).toMatchObject({ title: "Тема" });
+      expect(await member.learner.json(`/materials/${lesson!.id}/digest`)).toMatchObject({
+        about: "Тема: исправлено.",
+      });
+      const profileId = (await notebookOf(member, room))!;
+      expect(await entriesOf(member.learner, profileId)).toEqual(["Окончания: По-новому"]);
+    }
+    const kept = await plainDb
+      .prepare("SELECT material_id FROM homework WHERE material_id IN (?, ?)")
+      .bind(started, opened)
+      .all<{ material_id: string }>();
+    expect(kept.results).toEqual([{ material_id: started }]);
+    // Женя keeps the lesson as it was, in a notebook of their own.
+    expect(await lessonsIn(own, zhenya)).toEqual([before]);
+    expect(await entriesOf(zhenya.learner, own)).toEqual(["Окончания: Через таблицу"]);
+  });
+
+  it("keeps all of a removed learner, and gives them a new notebook when they are back", async () => {
+    models.queued.textbookEdit = [firstEdit];
+    const tutor = await signUpTutor();
+    const room = await newClass(tutor);
+    const masha = await addMember(tutor, room, "Маша");
+    const lessonId = await classLesson(tutor, room);
+    await give(tutor, room, lessonId, [masha]);
+    const old = (await notebookOf(masha, room))!;
+
+    const removed = await tutor.call(`/tutor/classes/${room.id}/learners/${masha.id}`, {
+      method: "DELETE",
+    });
+    expect(removed.status).toBe(204);
+    expect((await tutor.json("/tutor/classes")).items[0].learners).toEqual([]);
+    expect(await notebookOf(masha, room)).toBeUndefined();
+    expect(await lessonsIn(old, masha)).toHaveLength(1);
+    expect(await entriesOf(masha.learner, old)).toHaveLength(1);
+
+    const back = await addMember(tutor, room, "Маша", masha.learner);
+    await giveEarlierLessons(env, back.id);
+    const fresh = await notebookOf(back, room);
+    expect(fresh).not.toBe(old);
+    expect(await lessonsIn(fresh, back)).toHaveLength(1);
+  });
+
+  it("refuses all but the Tutor of the class, and uploads of a class learner", async () => {
+    const tutor = await signUpTutor();
+    const room = await newClass(tutor);
+    const petya = await addMember(tutor, room, "Петя", await signUp({ team: true }));
+    const lessonId = await classLesson(tutor, room);
+    await give(tutor, room, lessonId, [petya]);
+    const profileId = (await notebookOf(petya, room))!;
+    const [copy] = await lessonsOf(petya, room);
+
+    const base = `/tutor/classes/${room.id}`;
+    const operations: [string, RequestInit?][] = [
+      [`${base}/learners`, post({ name: "Оля" })],
+      [`${base}/learners/${petya.id}`],
+      [`${base}/learners/${petya.id}`, { method: "DELETE" }],
+      [`${base}/lessons`],
+      [
+        `${base}/lessons/${lessonId}`,
+        put({ topic: "", digest: await tutor.json(`/materials/${lessonId}/digest`) }),
+      ],
+      [`${base}/lessons/${lessonId}/give`, post({ learnerIds: [petya.id] })],
+      [`${base}/journal`],
+    ];
+    const other = await signUpTutor();
+    for (const [path, init] of operations) {
+      const stranger = await petya.learner.call(path, init);
+      expect([path, stranger.status]).toEqual([path, 403]);
+      expect(await stranger.json()).toEqual({ message: TUTOR_ONLY });
+      const res = await other.call(path, init);
+      expect([path, res.status]).toEqual([path, 404]);
+      expect(await res.json()).toEqual({ message: CLASS_NOT_FOUND });
+    }
+    expect(await other.json("/tutor/classes")).toEqual({ items: [] });
+
+    const sources = [{ fileName: "own.txt", mimeType: "text/plain", size: BODY_BYTES }];
+    const uploaded = await petya.learner.call(
+      `/profiles/${profileId}/materials`,
+      post({ sources }),
+    );
+    expect(uploaded.status).toBe(403);
+    expect(await uploaded.json()).toEqual({ message: CLASS_NOTEBOOK_LESSONS });
+    const redo = await petya.learner.call(`/team/materials/${copy!.id}/redo`, post());
+    expect(redo.status).toBe(409);
+    expect(await redo.json()).toEqual({ message: CLASS_NOTEBOOK_LESSONS });
+  });
+
+  it("shows in «Журнал» the mistakes that most of the class makes, and no letter", async () => {
+    models.queued.textbookEdit = [firstEdit];
+    models.queued.digest = [house()];
+    const tutor = await signUpTutor();
+    const room = await newClass(tutor);
+    const masha = await addMember(tutor, room, "Маша");
+    const petya = await addMember(tutor, room, "Петя");
+    const lessonId = await classLesson(tutor, room);
+    await give(tutor, room, lessonId, [masha, petya]);
+
+    // Four rules of the class notebook of the Tutor; only the first has a short name.
+    const rules = ["r1", "r2", "r3", "r4"].map((name) => `${room.id}-${name}`);
+    const topicId = `${room.id}-topic`;
+    const word = await plainDb
+      .prepare("SELECT id FROM dictionary_word WHERE profile_id = ?")
+      .bind(await notebookOf(masha, room))
+      .first<{ id: string }>();
+    let kept = 0;
+    const mistake = (member: Member, ruleId: string | null, wordId: string | null = null) =>
+      plainDb
+        .prepare(
+          `INSERT INTO mistake (id, member_id, rule_id, word_id, wrong_form, right_form)
+           VALUES (?, ?, ?, ?, 'hable', 'hablé')`,
+        )
+        .bind(`${room.id}-${++kept}`, member.id, ruleId, wordId);
+    await plainDb.batch([
+      plainDb
+        .prepare(
+          `INSERT INTO textbook_topic (id, profile_id, section, title, position)
+           VALUES (?, ?, 'grammar', 'Разное', 9)`,
+        )
+        .bind(topicId, room.profileId),
+      ...rules.map((id, i) =>
+        plainDb
+          .prepare(
+            `INSERT INTO textbook_entry (id, topic_id, title, rule, examples, position, mistake_name)
+             VALUES (?, ?, ?, '[]', '[]', ?, ?)`,
+          )
+          .bind(id, topicId, `Правило ${i + 1}`, i, i === 0 ? "Путает el и la" : null),
+      ),
+      mistake(masha, rules[0]!),
+      mistake(petya, rules[0]!),
+      mistake(masha, rules[1]!),
+      mistake(masha, rules[1]!),
+      mistake(masha, rules[1]!),
+      mistake(masha, rules[2]!),
+      mistake(masha, rules[2]!),
+      mistake(masha, rules[3]!),
+      mistake(masha, null, word!.id),
+      mistake(masha, null, word!.id),
+    ]);
+
+    const journal = await tutor.json<Journal>(`/tutor/classes/${room.id}/journal`);
+    expect(journal.lessons).toEqual([expect.objectContaining({ id: lessonId })]);
+    expect(journal.learners).toEqual(
+      ["Маша", "Петя"].map((name) => expect.objectContaining({ name, homework: [false], days: 0 })),
+    );
+    expect(journal.mistakes.map((m) => [m.rule, m.learners.toSorted()])).toEqual([
+      ["Путает el и la", ["Маша", "Петя"]],
+      ["Правило 2", ["Маша"]],
+      ["Правило 3", ["Маша"]],
+    ]);
+
+    const learner = await tutor.json<LearnerJournal>(
+      `/tutor/classes/${room.id}/learners/${masha.id}`,
+    );
+    expect(learner.rules).toEqual([
+      { rule: "Правило 2", wrong: "hable", right: "hablé", count: 3 },
+      { rule: "Правило 3", wrong: "hable", right: "hablé", count: 2 },
+    ]);
+    expect(learner.words).toEqual(["la mesa"]);
   });
 });

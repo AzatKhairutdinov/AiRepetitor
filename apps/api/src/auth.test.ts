@@ -1,5 +1,7 @@
+import { hashPassword } from "better-auth/crypto";
 import { env as workerEnv } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { passwordStatements } from "../scripts/password-sql.ts";
 import { cheapPasswordHash, isCheapHash } from "./auth.testing.ts";
 import type { Env } from "./shared/env.ts";
 import app from "./index.ts";
@@ -209,5 +211,45 @@ describe("production hashing", () => {
       productionEnv(),
     );
     expect(wrong.status).toBe(401);
+  });
+});
+
+describe("the password command", () => {
+  // The command writes the hash of Better Auth, so no cheap hash of the tests here.
+  const real = { ...env, TEST_PASSWORD_HASH: undefined };
+  const signIn = async (email: string, password: string) =>
+    (await app.request("/api/auth/sign-in/email", json({ email, password }), real)).status;
+  const setPassword = async (who: string, password: string) => {
+    const statements = passwordStatements(who, await hashPassword(password), Date.now());
+    const results = await env.DB.batch(statements.map((sql) => env.DB.prepare(sql)));
+    return results.at(-1)!.results.length;
+  };
+  const credentials = { email: "Forgetful@example.com", password: randomValue(), name: "Student" };
+
+  it("sets a new password for an e-mail and for a login", async () => {
+    const signUp = await app.request("/api/auth/sign-up/email", json(credentials), real);
+    expect(signUp.status).toBe(200);
+    const [byEmail, byLogin] = [randomValue().slice(0, 40), randomValue().slice(0, 40)];
+
+    expect(await setPassword("FORGETFUL@example.com", byEmail)).toBe(1);
+    expect(await signIn(credentials.email, byEmail)).toBe(200);
+    expect(await signIn(credentials.email, credentials.password)).toBe(401);
+
+    await env.DB.prepare("UPDATE user SET username = 'masha' WHERE email = ?")
+      .bind(credentials.email.toLowerCase())
+      .run();
+    expect(await setPassword("Masha", byLogin)).toBe(1);
+    expect(await signIn(credentials.email, byLogin)).toBe(200);
+  });
+
+  it("gives an account without a password one", async () => {
+    await env.DB.prepare("DELETE FROM account WHERE provider_id = 'credential'").run();
+    const password = randomValue().slice(0, 40);
+    expect(await setPassword(credentials.email, password)).toBe(1);
+    expect(await signIn(credentials.email, password)).toBe(200);
+  });
+
+  it("finds no account for another name, however it is written", async () => {
+    expect(await setPassword("nobody' OR '1' = '1", randomValue())).toBe(0);
   });
 });

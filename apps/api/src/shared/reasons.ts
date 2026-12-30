@@ -215,5 +215,20 @@ export const NOTEBOOK_READ_ONLY = "Эта тетрадь только для ч�
 export const LESSON_REDO_CLOSED =
   "Это урок из класса, в котором вы больше не учитесь. Сделать его заново нельзя.";
 
+/** An upload or «Сделать заново» of a learner in the notebook of a class. */
+export const CLASS_NOTEBOOK_LESSONS =
+  "Это тетрадь класса. Уроки в неё добавляет преподаватель, изменить их нельзя.";
+
+// The Tutor's cabinet.
+
+export const TUTOR_ONLY = "Кабинет открыт только преподавателю.";
+export const CLASS_NOT_FOUND = "Класс не найден";
+export const LEARNER_NOT_FOUND = "Ученик не найден";
+export const LESSON_NOT_FOUND = "Урок не найден";
+export const LESSON_NOT_READY = "Урок ещё готовится. Подождите и попробуйте снова.";
+export const LESSON_ALREADY_GIVEN = "Урок уже выдан.";
+export const NO_LEARNER_TICKED = "Отметьте хотя бы одного ученика.";
+export const NAME_MISSING = "Впишите название.";
+
 /** An operation of the Tutor's cabinet or of a link to a class that the app does not serve yet. */
 export const NOT_SERVED_YET = "Это пока не работает.";
