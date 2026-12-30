@@ -24,7 +24,9 @@ function rules(file: string): Map<string, Map<string, string>> {
 interface BuildOptions {
   target: string[];
   sourcemap?: boolean;
-  rolldownOptions: { output: { codeSplitting: { groups: { name: string; test: RegExp }[] } } };
+  rolldownOptions: {
+    output: { codeSplitting: { groups: { name: string; test: RegExp; entriesAware?: boolean }[] } };
+  };
 }
 
 const headers = rules(read("../public/_headers"));
@@ -67,6 +69,10 @@ describe("options of the production build", async () => {
     ]) {
       expect(core?.test.test(pnpm(name)), name).toBe(true);
     }
+  });
+
+  it("splits that chunk by page, so the start page loads neither the router nor the queries", () => {
+    expect(core?.entriesAware).toBe(true);
   });
 
   it("leaves the libraries of one page and the app code out of the core chunk", () => {
