@@ -1,12 +1,14 @@
 import { expect, it, onTestFinished, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import { show } from "../../screenshot/harness.tsx";
+import { CARTOON_END, drawCartoon } from "./startCartoonArt.ts";
 import { StartPage } from "./StartPage.tsx";
 import { START_TEXTS } from "./startTexts.ts";
 
-// The blocks of the start page that a visitor can try. These tests take no picture.
+// The blocks of the start page that a visitor can try, and its two drawings. These tests take no
+// picture.
 
-const { demo, grow } = START_TEXTS;
+const { between, cartoon, demo, grow, tryFree } = START_TEXTS;
 
 const open = () => show(<StartPage />, { seed: () => undefined });
 const button = (name: string) => page.getByRole("button", { name, exact: true });
@@ -122,4 +124,153 @@ it("shows both blocks in a window 360 px wide, with nothing past its side", asyn
     }
   }
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+});
+
+const drawing = () => document.querySelector('[data-slot="start-cartoon"] svg')!;
+const picture = () => drawing().innerHTML;
+/** The picture of a moment, written the way the page writes it. */
+const pictureAt = (moment: number) => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.innerHTML = drawCartoon(moment);
+  return svg.innerHTML;
+};
+/** The button of the cartoon; `null` while it cannot be seen or pressed. */
+const again = () => button(cartoon.again).query();
+const lines = () => document.querySelector('[data-slot="start-lines"]')!;
+
+/** A visitor who does not ask for less motion, with the frames of the screen in the hand of the test. */
+const withMotion = async () => {
+  const motion = (value: "reduce" | "no-preference") =>
+    cdp().send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value }],
+    });
+  await motion("no-preference");
+  onTestFinished(async () => {
+    await motion("reduce");
+  });
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+};
+
+/** Lets frames pass one by one until the cartoon moves on from the picture of `moment`. */
+const movesFrom = (moment: number) =>
+  expect
+    .poll(() => {
+      vi.advanceTimersByTime(16);
+      return picture();
+    })
+    .not.toBe(pictureAt(moment));
+
+/** The page with the cartoon playing: it has shown its first picture and moves on. */
+const playing = async () => {
+  await withMotion();
+  open();
+  await expect.poll(picture).toBe(pictureAt(0));
+  await movesFrom(0);
+};
+
+/** Lets the cartoon come to its end. */
+const toTheEnd = async (milliseconds = CARTOON_END * 1000) => {
+  vi.advanceTimersByTime(milliseconds);
+  await expect.element(button(cartoon.again)).toBeVisible();
+  expect(picture()).toBe(pictureAt(CARTOON_END));
+};
+
+it("shows the block on the progress right after the first screen, with its graph", async () => {
+  open();
+  const sections = [...document.querySelectorAll("section")];
+  expect(sections[1]!.id).toBe("between");
+  expect(sections[1]!.querySelector('[data-slot="pen-frame"]')).not.toBeNull();
+  await expect.element(page.getByRole("heading", { name: between.heading })).toBeInTheDocument();
+  expect(sections[1]!.querySelector("p")!.textContent).toBe(between.text);
+  await expect.element(page.getByRole("img", { name: between.graphLabel })).toBeInTheDocument();
+  const labels = [...sections[1]!.querySelectorAll("text")].map((label) => label.textContent);
+  expect(labels).toEqual([
+    between.lesson,
+    between.lesson,
+    between.lesson,
+    between.without,
+    between.withProduct,
+  ]);
+  // With less motion the two lines stand there, with no wait for the graph to come on the screen.
+  expect(getComputedStyle(lines()).visibility).toBe("visible");
+});
+
+it("draws the lines of the graph once half of it comes on the screen", async () => {
+  await page.viewport(1280, 600);
+  await withMotion();
+  open();
+  expect(getComputedStyle(lines()).visibility).toBe("hidden");
+  page.getByRole("img", { name: between.graphLabel }).element().scrollIntoView();
+  await expect.poll(() => getComputedStyle(lines()).visibility).toBe("visible");
+  expect(lines().classList).toContain("animate-graph");
+});
+
+it("shows the last picture of the cartoon still to a visitor who asks for less motion", async () => {
+  open();
+  await expect.element(page.getByRole("img", { name: cartoon.pictureLabel })).toBeInTheDocument();
+  await expect.poll(picture).toBe(pictureAt(CARTOON_END));
+  expect(again()).toBeNull();
+});
+
+it("shows the cartoon still at a given moment", async () => {
+  await withMotion();
+  show(<StartPage moment={4} />, { seed: () => undefined });
+  await expect.poll(picture).toBe(pictureAt(4));
+  vi.advanceTimersByTime(1000);
+  expect(picture()).toBe(pictureAt(4));
+  expect(again()).toBeNull();
+});
+
+it("plays the cartoon when half of it comes on the screen, and not before", async () => {
+  await page.viewport(360, 400);
+  await withMotion();
+  open();
+  await expect.poll(picture).toBe(pictureAt(0));
+  vi.advanceTimersByTime(2000);
+  expect(picture()).toBe(pictureAt(0));
+  drawing().scrollIntoView();
+  await movesFrom(0);
+});
+
+it("plays the cartoon once for about 12 seconds, then again from the button", async () => {
+  const below = () => document.querySelector("#between")!.getBoundingClientRect().top + scrollY;
+  await withMotion();
+  open();
+  const place = below();
+  await expect.poll(picture).toBe(pictureAt(0));
+  await movesFrom(0);
+  vi.advanceTimersByTime(10_000);
+  expect(again()).toBeNull();
+  await toTheEnd(2000);
+  expect(below()).toBe(place);
+  // It does not start by itself, also when it goes off the screen and comes back.
+  document.querySelector("#end")!.scrollIntoView();
+  drawing().scrollIntoView();
+  vi.advanceTimersByTime(2000);
+  expect(picture()).toBe(pictureAt(CARTOON_END));
+
+  await button(cartoon.again).click();
+  await movesFrom(CARTOON_END);
+  expect(again()).toBeNull();
+  await toTheEnd();
+});
+
+it("plays the cartoon again from the keyboard", async () => {
+  await playing();
+  await toTheEnd();
+  // The button comes next after the last link of the first block.
+  [...document.querySelectorAll<HTMLElement>("#first a")].at(-1)!.focus();
+  expect(document.activeElement!.textContent).toBe(tryFree);
+  await userEvent.tab();
+  expect(document.activeElement).toBe(again());
+  await userEvent.keyboard("{Enter}");
+  await movesFrom(CARTOON_END);
+});
+
+it("goes on from the same moment when the window gets narrower than 1248 px", async () => {
+  await playing();
+  vi.advanceTimersByTime(6000);
+  await page.viewport(1000, 800);
+  // A cartoon that started once more would not be at its end yet.
+  await toTheEnd(6000);
 });

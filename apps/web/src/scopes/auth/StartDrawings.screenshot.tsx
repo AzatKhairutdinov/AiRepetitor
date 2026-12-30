@@ -21,7 +21,9 @@ async function open(width: number) {
   await page.viewport(width, 800);
   show(<StartPage />, { seed: () => undefined });
   await document.fonts.ready;
-  await expect.poll(() => document.querySelectorAll('[data-slot="pen-frame"] svg')).toHaveLength(9);
+  await expect
+    .poll(() => document.querySelectorAll('[data-slot="pen-frame"] svg'))
+    .toHaveLength(10);
 }
 
 /** The lines of text and the controls of a block. */
@@ -141,4 +143,57 @@ it("marks a heading of two lines line by line", async () => {
   expect(style.getPropertyValue("box-decoration-break")).toBe("clone");
   expect(style.backgroundImage).toContain("data:image/svg+xml");
   expect(getComputedStyle(wrapped.parentElement!, "::before").content).toBe("none");
+});
+
+const cartoon = () => document.querySelector('[data-slot="start-cartoon"] svg')!;
+const again = () => document.querySelector('[data-slot="start-cartoon"] button')!;
+const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+
+it.each([1248, 1360])("puts the cartoon right of the headline at %i px", async (width) => {
+  await open(width);
+  const drawing = cartoon().getBoundingClientRect();
+  expect(drawing.left).toBeGreaterThanOrEqual(rect("#first h1").right);
+  // Below the patch of the day, 5 squares tall, and the button stays in the block.
+  expect(drawing.top - rect("#first").top).toBeGreaterThanOrEqual(120);
+  expect(again().getBoundingClientRect().bottom).toBeLessThanOrEqual(rect("#first").bottom);
+});
+
+it.each([360, 768, 1247])("puts the cartoon under the button at %i px", async (width) => {
+  await open(width);
+  const drawing = cartoon().getBoundingClientRect();
+  // The caption under «Попробовать бесплатно».
+  const caption = [...document.querySelectorAll("#first p")].at(-1)!;
+  expect(caption.textContent).toBe(START_TEXTS.noCard);
+  expect(drawing.top).toBeGreaterThanOrEqual(caption.getBoundingClientRect().bottom);
+  expect(drawing.width).toBeLessThanOrEqual(528);
+  expect(again().getBoundingClientRect().top).toBeGreaterThanOrEqual(drawing.bottom);
+});
+
+/** The graph of the progress block, and the text beside or over it. */
+const graph = () => rect('#between [role="img"]');
+const said = () => rect("#between p");
+
+it.each([840, 1360])("puts the graph right of its text at %i px", async (width) => {
+  await open(width);
+  expect(graph().left).toBeGreaterThanOrEqual(said().right);
+});
+
+it.each([360, 839])("puts the graph under its text at %i px", async (width) => {
+  await open(width);
+  expect(graph().top).toBeGreaterThanOrEqual(said().bottom);
+});
+
+it.each([360, 1360])("keeps the labels and the lines of the drawings at %i px", async (width) => {
+  await open(width);
+  for (const label of document.querySelectorAll("#between text"))
+    expect(parseFloat(getComputedStyle(label).fontSize)).toBeGreaterThanOrEqual(14);
+  await expect.poll(() => cartoon().childElementCount).toBeGreaterThan(0);
+  const lines = document.querySelectorAll(
+    '#between path[stroke], [data-slot="start-cartoon"] [stroke]',
+  );
+  expect(lines.length).toBeGreaterThan(20);
+  for (const line of lines) {
+    expect(getComputedStyle(line).strokeWidth).toBe("1.4px");
+    expect(getComputedStyle(line).vectorEffect).toBe("non-scaling-stroke");
+  }
 });

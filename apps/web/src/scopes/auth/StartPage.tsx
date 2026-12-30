@@ -14,6 +14,7 @@ import {
 } from "./StartBlocks.tsx";
 import { DemoBlock } from "./StartDemo.tsx";
 import { GrowBlock } from "./StartGrow.tsx";
+import { ProgressBlock } from "./StartProgress.tsx";
 import { START_TEXTS } from "./startTexts.ts";
 
 /** The menu on the cover. A narrow window keeps the logo and «Войти» only. */
@@ -45,14 +46,16 @@ function StartMenu() {
 
 /**
  * The page a signed-out person sees at the main address (ADR 0087): one squared sheet with all its
- * blocks. The build renders it to HTML and the browser hydrates it.
+ * blocks. The build renders it to HTML and the browser hydrates it. The picture tests give a
+ * `moment` of the cartoon, in seconds, to see it still there.
  */
-export function StartPage() {
+export function StartPage({ moment }: { moment?: number }) {
   return (
     <div data-slot="start-page" className="start-width pb-6 text-lg leading-6 page:pb-12">
       <StartMenu />
       <main className="sheet-squared-long wrap-break-word text-foreground page:rounded-panel">
-        <FirstBlock />
+        <FirstBlock moment={moment} />
+        <ProgressBlock />
         <PileBlock />
         <HowBlock />
         <DemoBlock />

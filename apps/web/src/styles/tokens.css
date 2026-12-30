@@ -243,6 +243,8 @@
   --min-height-sheet: 85svh;
   /* A hand-drawn line appears from its start. */
   --animate-draw: draw 0.3s ease-out;
+  /* The two lines of the graph of the start page, drawn once from the left. */
+  --animate-graph: draw 2.4s ease-in-out;
   /*
    * The red pen crosses a mistake out, then writes the right answer by it: one second together. Only
    * the keyframes hide what is not drawn yet, so with less motion both are there at once.
