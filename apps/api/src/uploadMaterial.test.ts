@@ -8060,8 +8060,8 @@ describe("Кабинет преподавателя", () => {
   }
 
   /** An account that the product owner let in, as `mise run tutor:grant` does. */
-  async function signUpTutor() {
-    const tutor = await signUp();
+  async function signUpTutor({ team = false } = {}) {
+    const tutor = await signUp({ team });
     await plainDb.prepare("INSERT INTO tutor_access (email) VALUES (?)").bind(tutor.email).run();
     return tutor;
   }
@@ -8338,6 +8338,87 @@ describe("Кабинет преподавателя", () => {
     const redo = await petya.learner.call(`/team/materials/${copy!.id}/redo`, post());
     expect(redo.status).toBe(409);
     expect(await redo.json()).toEqual({ message: CLASS_NOTEBOOK_LESSONS });
+  });
+
+  /** «Сделать заново» of a given lesson, with the copy of the new lesson for Маша not going in. */
+  async function redoneWithNoCopy() {
+    models.queued.textbookEdit = [firstEdit];
+    const tutor = await signUpTutor({ team: true });
+    const room = await newClass(tutor);
+    const masha = await addMember(tutor, room, "Маша");
+    const lessonId = await classLesson(tutor, room);
+    await give(tutor, room, lessonId, [masha]);
+    const copyId = (await lessonsOf(masha, room))[0]!.id;
+    await plainDb
+      .prepare(
+        `CREATE TRIGGER no_copy BEFORE UPDATE ON material_digest
+         WHEN NEW.material_id = '${copyId}' BEGIN SELECT RAISE(ABORT, 'no copy'); END`,
+      )
+      .run();
+    models.answers.textbookEdit = () => correctedEdit;
+    expect((await tutor.call(`/team/materials/${lessonId}/redo`, post())).status).toBe(200);
+    await workflows.settle();
+    await work();
+    expect((await materialOf(tutor, lessonId)).textbookStatus).toBe("failed");
+    const runs = () =>
+      [...workflows.instances].filter(([id]) => id.startsWith(`material-${lessonId}`));
+    return { tutor, lessonId, runs };
+  }
+
+  const copiesGoIn = () => plainDb.prepare("DROP TRIGGER IF EXISTS no_copy").run();
+
+  /** The look for runs to resume, after a time with no progress. */
+  async function recoverLater() {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.advanceTimersByTime(6 * 60_000);
+      await recoverProcessing(env);
+      await workflows.settle();
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  async function expectRedone(tutor: Learner, lessonId: string) {
+    const shown = await materialOf(tutor, lessonId);
+    expect(shown.textbookStatus).toBe("done");
+    expect(shown.redoState).toBeUndefined();
+    expect((await chatOf(tutor, lessonId)).at(-1)).toBe("Урок сделан заново.");
+  }
+
+  it("leaves the failed copies of a redone lesson to «Повторить»", async () => {
+    try {
+      const { tutor, lessonId, runs } = await redoneWithNoCopy();
+      const before = runs().length;
+
+      await recoverLater();
+      expect(runs()).toHaveLength(before);
+
+      await copiesGoIn();
+      expect((await tutor.call(`/materials/${lessonId}/retry`, post())).status).toBe(200);
+      await workflows.settle();
+      await expectRedone(tutor, lessonId);
+    } finally {
+      await copiesGoIn();
+    }
+  });
+
+  it("resumes the copies of a redone lesson whose run died", async () => {
+    try {
+      const { tutor, lessonId, runs } = await redoneWithNoCopy();
+      await copiesGoIn();
+      // The restart came before the run wrote that the copies wait for «Повторить».
+      runs().at(-1)![1].kill();
+      await plainDb
+        .prepare("UPDATE material SET textbook_status = 'done' WHERE id = ?")
+        .bind(lessonId)
+        .run();
+
+      await recoverLater();
+      await expectRedone(tutor, lessonId);
+    } finally {
+      await copiesGoIn();
+    }
   });
 
   it("shows in «Журнал» the mistakes that most of the class makes, and no letter", async () => {

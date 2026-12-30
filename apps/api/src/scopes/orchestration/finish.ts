@@ -102,5 +102,7 @@ export async function finishRedo(env: Env, materialId: string, held = false): Pr
     redoState: null,
     redoReason: null,
     redoFacts: null,
+    // Still «pending» after «Повторить» of the copies for the learners of a class.
+    textbookStatus: sql`replace(${material.textbookStatus}, 'pending', 'done')`,
   });
 }
