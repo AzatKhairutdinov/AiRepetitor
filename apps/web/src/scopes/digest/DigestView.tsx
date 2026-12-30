@@ -2,6 +2,7 @@ import { wordGroups } from "@airepetitor/formats/words";
 import { useState } from "react";
 import type { Digest, DigestBlock } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
+import { EditableText } from "@/components/kit/editable-text.tsx";
 import { Picker } from "@/components/kit/picker.tsx";
 import { RuleCheck } from "@/components/kit/rule-check.tsx";
 import { Spread, SpreadBar, SpreadFull, SpreadRow, SpreadTitle } from "@/components/kit/spread.tsx";
@@ -27,6 +28,7 @@ import {
   blockDomId,
 } from "@/shared/study/parts.tsx";
 import { Target, TargetLanguageProvider, WordSource } from "@/shared/study/target.tsx";
+import { EditTopic, EditWords } from "./DigestEdit.tsx";
 import { Marked, markLesson } from "./marker.tsx";
 
 /** A heading on the sheet; it sits on the lines of the grid. */
@@ -173,7 +175,23 @@ function RetoldTopic({ block }: { block: DigestBlock }) {
  * The words of the lesson under the topics: the verbs first and the others by topic, or one list
  * «Слова» in a lesson with no groups. On the open notebook they take both sheets.
  */
-function LessonWords({ words, retelling }: { words: Digest["words"]; retelling: boolean }) {
+function LessonWords({
+  words,
+  retelling,
+  onChange,
+}: {
+  words: Digest["words"];
+  retelling: boolean;
+  /** The words of a lesson under correction, also while it has none. */
+  onChange?: (words: Digest["words"]) => void;
+}) {
+  const heading = (
+    <StudyHeading as="h2" className={wordsHeadingClass}>
+      Слова
+    </StudyHeading>
+  );
+  if (onChange)
+    return <EditWords words={words} heading={heading} retelling={retelling} onChange={onChange} />;
   if (words.length === 0) return null;
   const groups = wordGroups(words);
   const column = cn("mt-6", retelling && "max-w-3xl print:max-w-none");
@@ -195,11 +213,6 @@ function LessonWords({ words, retelling }: { words: Digest["words"]; retelling: 
         </div>
       </SpreadFull>
     );
-  const heading = (
-    <StudyHeading as="h2" className={wordsHeadingClass}>
-      Слова
-    </StudyHeading>
-  );
   if (retelling)
     return (
       <section>
@@ -235,6 +248,9 @@ function LessonWords({ words, retelling }: { words: Digest["words"]; retelling: 
  *
  * Each rule has «Здесь ошибка», a retelling has none. A tap on a word of the studied language
  * opens its translation.
+ *
+ * With `onEdit` the lesson is under its Tutor's correction: each of its texts changes where it
+ * stands (DigestEdit.tsx), and it has no «Здесь ошибка», no translations and no switch of letters.
  */
 export function DigestView({
   digest,
@@ -246,12 +262,13 @@ export function DigestView({
   serbian,
   actions,
   checks,
+  onEdit,
   children,
   doodles,
 }: {
   digest: Digest;
-  /** The lesson of the words that the Learner taps. */
-  lesson: { profileId: string; materialId: string };
+  /** The lesson of the words that the Learner taps; none where no word opens its translation. */
+  lesson?: { profileId: string; materialId: string };
   /** The heading of the page, «Урок N». */
   heading: React.ReactNode;
   /** The topic of the lesson; none when the heading says it all. */
@@ -263,23 +280,32 @@ export function DigestView({
   serbian: boolean;
   /** Buttons at the end of the lesson; paper leaves them out. */
   actions?: React.ReactNode;
-  checks: RuleChecks;
+  /**
+   * The actions of «Здесь ошибка». A lesson that takes no change, e.g. a closed or a read-only one,
+   * has none: then it shows no «Здесь ошибка» and no «В словарь».
+   */
+  checks?: RuleChecks;
+  /** Takes each change of the Tutor's correction. */
+  onEdit?: (digest: Digest) => void;
   /** What stands under the lesson, on the same sheets; paper leaves it out. */
   children?: React.ReactNode;
   /** The doodles of the sheets: a direct part of them, so they take the whole sheet. */
   doodles?: React.ReactNode;
 }) {
   const [script, setScript] = useSerbianScript();
+  // A correction changes the stored letters.
+  const switches = serbian && !onEdit;
   const marked = markLesson(digest);
   const views = digest.blocks.some((b) => b.view);
   const retelling = digest.blocks.some((b) => b.view?.kind === "lines");
 
   return (
     <TargetLanguageProvider
-      cyrillic={serbian && script === "cyrillic"}
-      profileId={lesson.profileId}
+      cyrillic={switches && script === "cyrillic"}
+      profileId={onEdit ? undefined : lesson?.profileId}
+      canAdd={checks !== undefined}
     >
-      <WordSource materialId={lesson.materialId} topic={title}>
+      <WordSource materialId={lesson?.materialId} topic={title}>
         <Spread fold={!retelling}>
           <StudyArticle aria-label="Конспект" className="max-w-none leading-6 wrap-break-word">
             {/* Tables and words follow the width of the sheets. */}
@@ -288,9 +314,9 @@ export function DigestView({
                 heading={heading}
                 title={title}
                 aside={
-                  (serbian || aside) && (
+                  (switches || aside) && (
                     <>
-                      {serbian && <ScriptToggle script={script} onChange={setScript} />}
+                      {switches && <ScriptToggle script={script} onChange={setScript} />}
                       {aside}
                     </>
                   )
@@ -304,7 +330,16 @@ export function DigestView({
                   className="pt-6"
                   left={
                     <Paragraph className="my-0">
-                      <Marked pieces={marked.about} />
+                      {onEdit ? (
+                        <EditableText
+                          className="grid"
+                          value={digest.about}
+                          label="О чём урок"
+                          onChange={(about) => onEdit({ ...digest, about })}
+                        />
+                      ) : (
+                        <Marked pieces={marked.about} />
+                      )}
                     </Paragraph>
                   }
                 />
@@ -312,7 +347,12 @@ export function DigestView({
               {digest.blocks.length > 0 && <Topics blocks={digest.blocks} fold={!retelling} />}
 
               {digest.blocks.map((block, b) => {
-                const check = (
+                const change = (next: DigestBlock) =>
+                  onEdit?.({
+                    ...digest,
+                    blocks: digest.blocks.map((old, i) => (i === b ? next : old)),
+                  });
+                const check = checks && !onEdit && (
                   <RuleCheck
                     checkId={digest.openFixes?.[block.id]}
                     check={(note) => checks.check(block.id, note)}
@@ -328,10 +368,26 @@ export function DigestView({
                     >
                       <SpreadTitle fold={!retelling}>
                         <StudyHeading as="h2" className={headingClass}>
-                          <Target text={block.title} asWritten />
+                          {onEdit ? (
+                            <EditableText
+                              className="grid"
+                              value={block.title}
+                              label="Тема"
+                              onChange={(text) => change({ ...block, title: text })}
+                            />
+                          ) : (
+                            <Target text={block.title} asWritten />
+                          )}
                         </StudyHeading>
                       </SpreadTitle>
-                      {retelling ? (
+                      {onEdit ? (
+                        <EditTopic
+                          block={block}
+                          views={views}
+                          retelling={retelling}
+                          onChange={change}
+                        />
+                      ) : retelling ? (
                         <RetoldTopic block={block} />
                       ) : views ? (
                         <Rule block={block} check={check} />
@@ -367,7 +423,11 @@ export function DigestView({
                 );
               })}
 
-              <LessonWords words={digest.words} retelling={retelling} />
+              <LessonWords
+                words={digest.words}
+                retelling={retelling}
+                onChange={onEdit && ((words) => onEdit({ ...digest, words }))}
+              />
 
               {actions && (
                 <SpreadFull className="flex flex-wrap gap-2 pt-6 print:hidden">

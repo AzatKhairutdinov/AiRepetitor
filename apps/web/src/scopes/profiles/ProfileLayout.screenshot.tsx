@@ -73,11 +73,11 @@ it("opens each tab at once, with the keyboard only", async () => {
   await expect.element(page.getByText("Урок открыт")).toBeVisible();
 });
 
-it("shows the menu with its tabs and the account list on a phone 360 px wide, with no sideways scroll", async () => {
+it("shows the menu with its tabs and the window of the name on a phone 360 px wide, with no sideways scroll", async () => {
   await page.viewport(360, 800);
   home();
-  await page.getByRole("button", { name: "Мой профиль" }).click();
-  await expect.element(page.getByRole("link", { name: "Мои данные" })).toBeVisible();
+  await page.getByRole("button", { name: "anna@example.com" }).click();
+  await expect.element(page.getByRole("link", { name: "Мои данные и пароль" })).toBeVisible();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
   await matchScreen("menu-phone", undefined, 360);
 });

@@ -34,10 +34,10 @@ describe("SignOutButton", () => {
     expect(link).toMatch(/<button[^>]*type="button"[^>]*>Выйти<\/button>/);
   });
 
-  it("fills the row in the window of the menu", () => {
+  it("is «Выйти из аккаунта» across the window of the name", () => {
     const out = renderToStaticMarkup(<SignOutButton variant="menu" />);
     expect(out).toContain("w-full");
-    expect(out).toMatch(/<button[^>]*type="button"[^>]*>Выйти<\/button>/);
+    expect(out).toMatch(/<button[^>]*type="button"[^>]*>Выйти из аккаунта<\/button>/);
   });
 });
 

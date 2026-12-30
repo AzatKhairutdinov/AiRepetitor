@@ -12,6 +12,7 @@ import { observabilityRoutes, preloadTeamMap } from "./scopes/observability/inde
 import { playbookRoutes } from "./scopes/playbook/index.ts";
 import { languageRoutes, profileRoute, profileStartRoutes } from "./scopes/profiles/index.ts";
 import { textbookRoutes, textbookTeamRoutes } from "./scopes/textbook/index.ts";
+import { tutorRoutes } from "./scopes/tutor/index.ts";
 import { workoutsRoutes } from "./scopes/workouts/index.ts";
 import { startTheme } from "./shared/theme.ts";
 import "./styles/tokens.css";
@@ -19,12 +20,13 @@ import "./styles/tokens.css";
 // The Team menu and the link «Карта системы» start loading the map before its page opens.
 const teamPreloads = { "/team": preloadTeamMap, "/team/map": preloadTeamMap };
 
-// What the menu shows of the account: the first name and the email of the session, and «Выйти».
+// What the menu shows of the account: the names and the email of the session, and «Выйти из аккаунта».
 // Not the stored `name`: an account made before «Создать аккаунт» asked for «Имя» holds its email there.
 function useAccount() {
   const user = useSession().data?.user;
   const { button, failure } = useSignOut("menu");
-  return { firstName: user?.firstName, email: user?.email, signOut: button, failure };
+  const { firstName, lastName, email } = user ?? {};
+  return { firstName, lastName, email, signOut: button, failure };
 }
 
 // The route table: each scope gives its routes through its index.ts, and the shell draws them.
@@ -35,6 +37,7 @@ const routes: RouteObject[] = [
     children: [
       ...languageRoutes,
       ...accountRoutes,
+      ...tutorRoutes,
       ...observabilityRoutes,
       ...economyRoutes,
       ...extractionTeamRoutes,
