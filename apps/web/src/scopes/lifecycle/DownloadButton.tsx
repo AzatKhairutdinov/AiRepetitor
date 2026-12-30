@@ -105,6 +105,8 @@ function Download({ target }: { target: Target }) {
     }
   };
 
+  const label = target.part === "notebook" ? "Скачать всё" : "Скачать";
+
   const press = () => {
     if (state === "busy") return;
     if (state === "failed" && chosen) void make(chosen);
@@ -117,7 +119,7 @@ function Download({ target }: { target: Target }) {
       {state === "failed" && <Banner tone="error">Не удалось подготовить файл.</Banner>}
       {/* A button that is busy stays in reach of the keyboard, so the focus does not get lost. */}
       <Button type="button" variant="outline" aria-disabled={state === "busy"} onClick={press}>
-        {state === "busy" ? "Готовим файл…" : state === "failed" ? "Повторить" : "Скачать"}
+        {state === "busy" ? "Готовим файл…" : state === "failed" ? "Повторить" : label}
       </Button>
       <span role="status" className="sr-only">
         {state === "busy" && "Готовим файл…"}
@@ -144,7 +146,10 @@ function Download({ target }: { target: Target }) {
   );
 }
 
-/** The quiet button «Скачать», which gives a PDF file. It hides when there is nothing to download. */
+/**
+ * The quiet button that gives a PDF file: «Скачать всё» for a whole notebook, «Скачать» for a part
+ * of one. It hides when there is nothing to download.
+ */
 export function DownloadButton({ target }: { target: Target }) {
   // Another notebook or lesson in the same place starts anew: a failure belongs to what was pressed.
   const of =

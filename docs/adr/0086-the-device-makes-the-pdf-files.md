@@ -1,6 +1,6 @@
 # The person's device makes the PDF files, with pdfmake
 
-«Скачать» gives «Словарь», a lesson, «Учебник» or a whole notebook as a PDF file. It is in the `lifecycle` web scope.
+«Скачать» gives «Словарь», a lesson or «Учебник» as a PDF file, and «Скачать всё» gives a whole notebook. The button is in the `lifecycle` web scope.
 
 **Where.** The browser makes the file from the reads that the app already has, read again at each press. So a download costs nothing, needs no change of the API, and has the texts with all corrections.
 

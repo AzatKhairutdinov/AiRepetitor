@@ -6,6 +6,7 @@ import {
 import { expect, it } from "vitest";
 import { page } from "vitest/browser";
 import type { ClassNotebook } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { DICTIONARY } from "../../screenshot/fixtures.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { MyDataPage } from "./MyData.tsx";
 
@@ -96,4 +97,15 @@ it("fits a phone screen 360 px wide, with no sideways scroll", async () => {
   await expect.element(page.getByLabelText("Новый пароль")).toBeVisible();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
   await matchScreen("my-data-phone", undefined, 360);
+});
+
+it("shows «Скачать всё» for a notebook with words, on a phone 360 px wide", async () => {
+  await page.viewport(360, 800);
+  myData({ classes: [NOTEBOOK] }, (put) => {
+    put(getProfilesGetDictionaryQueryKey(NOTEBOOK.id), DICTIONARY);
+    put(getProfilesGetTextbookQueryKey(NOTEBOOK.id), { sections: [] });
+    put(getProfileMaterialsListMaterialsQueryKey(NOTEBOOK.id), { items: [] });
+  });
+  await expect.element(page.getByRole("button", { name: "Скачать всё" })).toBeVisible();
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
 });

@@ -148,7 +148,13 @@ describe("own and class notebooks", () => {
     const list = await listProfiles(env, person.id);
     expect(list.classes).toEqual([]);
     expect(list.items).toEqual([
-      { id: notebook!.id, language: "es", name: "Испанский", createdAt: notebook!.createdAt },
+      {
+        id: notebook!.id,
+        language: "es",
+        name: "Испанский",
+        createdAt: notebook!.createdAt,
+        removalMessageDue: true,
+      },
     ]);
     expect(await lessonsOf(notebook!.id)).toEqual([lesson]);
     expect(await createProfile(env, person.id, "es")).toBeNull();
@@ -185,6 +191,28 @@ describe("own and class notebooks", () => {
     const read = await request("POST", "/profiles/removal-message/read", person.cookie);
     expect(read.status).toBe(204);
     expect(await due()).toMatchObject({ removalMessageDue: false });
+  });
+
+  it("marks each notebook that came from a class until the person reads the message", async () => {
+    const [tutor, person] = [await newAccount(), await newAccount()];
+    const own = await createProfile(env, person.id, "es");
+    const room = await newClass(tutor.id, "Испанский A2");
+    const other = await newClass(tutor.id, "Испанский B1");
+    const first = await openClassProfile(env, person.id, room);
+    const second = await openClassProfile(env, person.id, other);
+    const marked = async () =>
+      (await listProfiles(env, person.id)).items
+        .filter((p) => p.removalMessageDue)
+        .map((p) => p.id);
+
+    await releaseClassProfile(env, person.id, room);
+    expect(await marked()).toEqual([first!.id]);
+    await releaseClassProfile(env, person.id, other);
+    expect((await marked()).sort()).toEqual([first!.id, second!.id].sort());
+
+    await request("POST", "/profiles/removal-message/read", person.cookie);
+    expect(await marked()).toEqual([]);
+    expect((await listProfiles(env, person.id)).items.map((p) => p.id)).toContain(own!.id);
   });
 });
 

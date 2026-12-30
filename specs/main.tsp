@@ -97,6 +97,9 @@ model Profile {
 
   /** The name of the class that a read-only notebook came from: «Испанский · из класса «…»». */
   formerClass?: string;
+
+  /** The notebook came from a class, and «Вы больше не в классе» is still to be read. */
+  removalMessageDue?: boolean;
 }
 
 /** The notebook of one class of the account. */

@@ -2868,6 +2868,9 @@ components:
         formerClass:
           type: string
           description: 'The name of the class that a read-only notebook came from: «Испанский · из класса «…»».'
+        removalMessageDue:
+          type: boolean
+          description: The notebook came from a class, and «Вы больше не в классе» is still to be read.
         className:
           type: string
         tutorName:
@@ -4762,6 +4765,9 @@ components:
         formerClass:
           type: string
           description: 'The name of the class that a read-only notebook came from: «Испанский · из класса «…»».'
+        removalMessageDue:
+          type: boolean
+          description: The notebook came from a class, and «Вы больше не в классе» is still to be read.
       description: One Learner studying one language.
     ProfileList:
       type: object
