@@ -69,4 +69,9 @@ jobs:
           echo "running: mise run $CHECK"
           devcontainer up --workspace-folder .
           devcontainer exec --workspace-folder . --remote-env "GITHUB_TOKEN=$GITHUB_TOKEN" --remote-env CI=true \
-            bash -lc "pnpm install --frozen-lockfile && mise run $CHECK"
+            bash -lc "pnpm install --frozen-lockfile && mise run $CHECK > .git/check.log 2>&1"
+      # The output goes through a file: the test of the system map prints a line of 438 000 characters,
+      # and after it `devcontainer exec` lost the rest of the output and now and then failed.
+      - name: The output of the check
+        if: always()
+        run: if [ -f .git/check.log ]; then cut -c1-1000 .git/check.log; fi
