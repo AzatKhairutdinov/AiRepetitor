@@ -160,7 +160,7 @@ describe("a file", () => {
   it("draws the lines of a table thin and grey", async () => {
     const layouts = vi.spyOn(pdfMake, "addTableLayouts");
     const columns = ["Лицо", "Форма"];
-    const rows = [[{ segments: [{ text: "yo" }] }, { segments: [{ text: "soy" }] }]];
+    const rows = [["yo", "soy"].map((text) => ({ segments: [{ text, changed: false }] }))];
     const pages = await made([table({ columns, rows }, asWritten, asWritten)]);
     const { thinLines } = layouts.mock.calls[0]![0];
     layouts.mockRestore();
