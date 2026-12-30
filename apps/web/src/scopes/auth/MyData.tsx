@@ -21,8 +21,13 @@ import {
   SelectValue,
 } from "@/components/ui/select.tsx";
 import { Text } from "@/components/ui/text.tsx";
-import type { ClassNotebook } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import type {
+  ClassNotebook,
+  Profile,
+} from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { notebookName } from "@/shared/labels.ts";
 import { useStartProfileId } from "@/shared/lastOpened.ts";
+import { DownloadButton } from "../lifecycle/index.ts";
 import { authClient } from "./auth.ts";
 import { addEmail, changePassword, FIELD_LIMITS, type MyDataValues, saveMyData } from "./myData.ts";
 import {
@@ -58,6 +63,8 @@ interface MyDataPageProps {
   learnerSide?: string;
   /** Who gives a learner of a class a new password. */
   newPasswordFrom?: keyof typeof NEW_PASSWORD;
+  /** The own notebooks, a former class notebook included. */
+  profiles?: readonly Profile[];
   /** The classes the person learns in. */
   classes?: readonly ClassNotebook[];
   /** A learner of a class with no own notebook: the page asks for no phone, country or language. */
@@ -282,9 +289,17 @@ export function MyDataPage({
   readEmail = () => Promise.resolve(account.email),
   learnerSide,
   newPasswordFrom,
+  profiles = [],
   classes = [],
   classOnly = false,
 }: MyDataPageProps) {
+  // The notebooks to download, each under its name in the window of the name. A class that the
+  // person teaches is in neither list.
+  const notebooks = [...profiles, ...classes].map((n) => ({
+    id: n.id,
+    language: n.language,
+    name: notebookName(n),
+  }));
   return (
     <DetailPage title="Мои данные" titleSize="sheet" className="mx-auto w-full max-w-xl">
       <Glass className="p-4 md:p-6">
@@ -312,6 +327,12 @@ export function MyDataPage({
         </Collapsible>
       </Glass>
       {classes.length > 0 && <ClassSheet classes={classes} />}
+      {notebooks.length > 0 && (
+        // With nothing to download the button is not there, and its sheet goes with it.
+        <Glass className="p-4 empty:hidden md:p-6">
+          <DownloadButton target={{ part: "notebook", notebooks }} />
+        </Glass>
+      )}
       {learnerSide && (
         <Glass className="flex flex-col items-start gap-2 p-4 md:p-6">
           <Text as="h2" className="font-bold">
@@ -356,6 +377,7 @@ export function MyData() {
       }}
       learnerSide={list.tutor ? learnerSide : undefined}
       newPasswordFrom={list.newPasswordFrom}
+      profiles={list.items}
       classes={list.classes}
       classOnly={list.classes.length > 0 && list.items.length === 0 && !list.tutor}
     />
