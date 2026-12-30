@@ -7,6 +7,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Banner } from "@/components/kit/banner.tsx";
 import { CentredPage } from "@/components/kit/centred-page.tsx";
+import { Hatching } from "@/components/kit/doodles.tsx";
 import { EntrySheet } from "@/components/kit/entry-sheet.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -100,6 +101,8 @@ export function WaitStep({ materialId, returned, onFiles, onLesson }: Props) {
               </li>
             ))}
           </ul>
+          {/* Only while the lesson is being prepared. */}
+          {!FINAL_STATUSES.has(material.status) && <Hatching />}
           {/* Under the names, so that they stay on the squares when the lesson stops. */}
           <LessonStop
             material={material}

@@ -9,13 +9,15 @@ interface Props {
   locked: boolean;
   /** The bar of each file; on unless the screen shows it only while the files are sent. */
   bars?: boolean;
+  /** «Убрать» is a text link at the right edge, as on the files step of the entry. */
+  link?: boolean;
   onRemove: (id: string) => void;
   /** The Learner swaps a file that failed the check for another one. */
   onReplace: (id: string) => void;
 }
 
 /** The files picked for a lesson: each with its bar or why it cannot go, and «Убрать». */
-export function PickedFiles({ picked, locked, bars = true, onRemove, onReplace }: Props) {
+export function PickedFiles({ picked, locked, bars = true, link, onRemove, onReplace }: Props) {
   return (
     <ul className="m-0 flex list-none flex-col gap-2 p-0">
       {picked.map((p) => (
@@ -36,8 +38,8 @@ export function PickedFiles({ picked, locked, bars = true, onRemove, onReplace }
             {!locked && (
               <Button
                 type="button"
-                variant="ghost"
-                size="sm"
+                variant={link ? "link" : "ghost"}
+                size={link ? "flush" : "sm"}
                 onClick={() => onRemove(p.id)}
                 aria-label={`Убрать ${p.file.name}`}
               >

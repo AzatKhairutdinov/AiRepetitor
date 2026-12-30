@@ -38,7 +38,7 @@ function StepBar({ n, of, onBack }: { n: number; of: number; onBack?: () => void
   return (
     <div data-slot="step-bar" className="-mt-4 mb-4 flex min-h-11 items-center gap-4">
       {onBack && (
-        <Button type="button" variant="link" onClick={onBack}>
+        <Button type="button" variant="link" size="flush" onClick={onBack}>
           Назад
         </Button>
       )}
@@ -68,6 +68,7 @@ function EntrySheet({
   below,
   cover,
   squared,
+  doodles,
   children,
 }: {
   /** The heading of the sheet. */
@@ -90,6 +91,8 @@ function EntrySheet({
   cover?: React.ReactNode;
   /** Squares on the whole sheet and the red line, also on a phone; the other steps keep a strip. */
   squared?: boolean;
+  /** The doodles of the day on the sheet. */
+  doodles?: React.ReactNode;
   /** The fields. */
   children: React.ReactNode;
 }) {
@@ -134,6 +137,7 @@ function EntrySheet({
             </form>
           )}
           {below && <div className="mt-4 flex justify-center">{below}</div>}
+          {doodles}
         </div>
         {cover}
       </div>

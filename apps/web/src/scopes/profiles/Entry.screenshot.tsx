@@ -277,6 +277,16 @@ describe("the files step", () => {
     expect(account.calls.filter((c) => !c.startsWith("GET "))).toEqual([]);
   });
 
+  it("puts «Назад» and «Убрать» at the edges of the heading and of the file field", async () => {
+    await filesStep();
+    await pick(pdf());
+    await expect.element(button("Убрать a.pdf")).toBeVisible();
+    const box = (part: { element: () => Element }) => part.element().getBoundingClientRect();
+    expect(box(button("Назад")).left).toBe(box(heading(FILES_STEP)).left);
+    const field = page.getByRole("button", { name: /^Выберите файлы/ });
+    expect(box(button("Убрать a.pdf")).right).toBe(box(field).right);
+  });
+
   it("takes files by drag", async () => {
     await filesStep();
     const dropped = new DataTransfer();
@@ -570,6 +580,20 @@ describe("the example", () => {
     await expect.element(heading(FILES_STEP)).toBeVisible();
     await expect.element(button("Убрать a.pdf")).toBeVisible();
     expect(account.calls.slice(before)).toEqual([]);
+  });
+
+  it("has doodles on the first two pages and none on the task", async () => {
+    await filesStep();
+    const doodles = () => document.querySelectorAll('[data-slot="doodles"] [data-place]');
+    await button("Посмотреть пример").click();
+    for (const title of ["Конспект", "Учебник"]) {
+      await expect.element(heading(title)).toBeVisible();
+      await expect.poll(() => doodles().length).toBeGreaterThan(0);
+      expect(doodles().length).toBeLessThanOrEqual(2);
+      await button("Дальше").click();
+    }
+    await expect.element(heading("Тренажёр")).toBeVisible();
+    expect(document.querySelector('[data-slot="doodles"]')).toBeNull();
   });
 
   it("draws the three pages", async () => {
