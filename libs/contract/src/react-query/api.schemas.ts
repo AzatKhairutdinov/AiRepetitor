@@ -1679,6 +1679,18 @@ export interface NewPasswordRequest {
   password: string;
 }
 
+/**
+ * Who gives a new password to a person who forgot theirs. "tutor": the Tutor, with a new link.
+ * "owner": the owner of the app.
+ */
+export type NewPasswordSource = typeof NewPasswordSource[keyof typeof NewPasswordSource];
+
+
+export const NewPasswordSource = {
+  tutor: 'tutor',
+  owner: 'owner',
+} as const;
+
 export type PairsTaskKind = typeof PairsTaskKind[keyof typeof PairsTaskKind];
 
 
@@ -1972,6 +1984,8 @@ export interface ProfileList {
   login?: string;
   /** Absent for an account that has only a login. */
   email?: string;
+  /** For the line under «Пароль». Absent for an account with an e-mail and no class. */
+  newPasswordFrom?: NewPasswordSource;
   /** «Вы больше не в классе» is still to be read. */
   removalMessageDue: boolean;
 }

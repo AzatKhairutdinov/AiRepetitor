@@ -25,7 +25,19 @@ import type { ClassNotebook } from "../../../../../libs/contract/src/client/api.
 import { useStartProfileId } from "@/shared/lastOpened.ts";
 import { authClient } from "./auth.ts";
 import { addEmail, changePassword, FIELD_LIMITS, type MyDataValues, saveMyData } from "./myData.ts";
-import { EMAIL_REASON, MY_DATA_LOAD_REASON, MY_DATA_REASON, PASSWORD_REASON } from "./reasons.ts";
+import {
+  EMAIL_REASON,
+  FORGOT_PASSWORD,
+  MY_DATA_LOAD_REASON,
+  MY_DATA_REASON,
+  PASSWORD_REASON,
+} from "./reasons.ts";
+
+/** What a learner reads under «Пароль»: how to get a new one without an e-mail. */
+const NEW_PASSWORD = {
+  tutor: "Забудете пароль – попросите у преподавателя новую ссылку для входа.",
+  owner: FORGOT_PASSWORD,
+} as const;
 
 /** What the page shows of the account. An account with only a login has no `email`. */
 type Account = { email?: string | undefined; login?: string | undefined } & {
@@ -44,6 +56,8 @@ interface MyDataPageProps {
   readEmail?: Parameters<typeof addEmail>[2];
   /** The address of the learner side, for a Tutor. */
   learnerSide?: string;
+  /** Who gives a learner of a class a new password. */
+  newPasswordFrom?: keyof typeof NEW_PASSWORD;
   /** The classes the person learns in. */
   classes?: readonly ClassNotebook[];
   /** A learner of a class with no own notebook: the page asks for no phone, country or language. */
@@ -267,6 +281,7 @@ export function MyDataPage({
   changeEmail = (body) => authClient.changeEmail(body),
   readEmail = () => Promise.resolve(account.email),
   learnerSide,
+  newPasswordFrom,
   classes = [],
   classOnly = false,
 }: MyDataPageProps) {
@@ -277,6 +292,14 @@ export function MyDataPage({
       </Glass>
       <EmailForm missing={!account.email} changeEmail={changeEmail} readEmail={readEmail} />
       <Glass className="p-4 md:p-6">
+        {newPasswordFrom && (
+          <div className="flex flex-col gap-2 pb-6">
+            <Text as="h2" className="font-bold">
+              Пароль
+            </Text>
+            <Text>{NEW_PASSWORD[newPasswordFrom]}</Text>
+          </div>
+        )}
         <Collapsible className="flex flex-col">
           <CollapsibleTrigger asChild>
             <Button type="button" variant="outline">
@@ -332,6 +355,7 @@ export function MyData() {
         return data?.status === 200 ? data.data.email : undefined;
       }}
       learnerSide={list.tutor ? learnerSide : undefined}
+      newPasswordFrom={list.newPasswordFrom}
       classes={list.classes}
       classOnly={list.classes.length > 0 && list.items.length === 0 && !list.tutor}
     />

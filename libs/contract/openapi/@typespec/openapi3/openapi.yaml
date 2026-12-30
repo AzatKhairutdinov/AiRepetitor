@@ -4445,6 +4445,14 @@ components:
           type: string
           minLength: 8
           maxLength: 128
+    NewPasswordSource:
+      type: string
+      enum:
+        - tutor
+        - owner
+      description: |-
+        Who gives a new password to a person who forgot theirs. "tutor": the Tutor, with a new link.
+        "owner": the owner of the app.
     NewSource:
       type: object
       required:
@@ -4781,6 +4789,10 @@ components:
         email:
           type: string
           description: Absent for an account that has only a login.
+        newPasswordFrom:
+          allOf:
+            - $ref: '#/components/schemas/NewPasswordSource'
+          description: For the line under «Пароль». Absent for an account with an e-mail and no class.
         removalMessageDue:
           type: boolean
           description: «Вы больше не в классе» is still to be read.

@@ -6,12 +6,13 @@ import {
   getProfileMaterialsListMaterialsQueryKey,
   getProfilesListProfilesQueryKey,
   getTutorClassesGetJournalQueryKey,
+  getTutorClassesGetLearnerQueryKey,
   getTutorClassesListClassesQueryKey,
   getTutorClassesListLessonsQueryKey,
 } from "@airepetitor/contract/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 import { Route } from "react-router";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Text } from "@/components/ui/text.tsx";
 import type {
@@ -89,6 +90,18 @@ const JOURNAL: JournalData = {
       learners: ["Борис"],
     },
   ],
+};
+
+const INVITATION = "https://repetitor.local/join/u3~1~abc";
+
+/** What «Журнал» reads of Глеб, who has not entered. */
+const WAITING = {
+  id: "u3",
+  name: "Глеб",
+  entered: false,
+  link: { url: INVITATION, expiresAt: "2027-01-05T08:00:00Z" },
+  rules: [],
+  words: [],
 };
 
 const TUTOR: ProfileList = { items: [], classes: [], tutor: true, removalMessageDue: false };
@@ -259,14 +272,24 @@ describe.each(SIZES)("the cabinet on a $size", ({ size, width }) => {
   });
 
   it("shows «Журнал» and warns before it removes a learner", async () => {
-    cabinet(`/tutor/classes/${CLASSROOM.id}/journal`, [CLASSROOM], (put) =>
-      put(getTutorClassesGetJournalQueryKey(CLASSROOM.id), JOURNAL),
-    );
+    cabinet(`/tutor/classes/${CLASSROOM.id}/journal`, [CLASSROOM], (put) => {
+      put(getTutorClassesGetJournalQueryKey(CLASSROOM.id), JOURNAL);
+      put(getTutorClassesGetLearnerQueryKey(CLASSROOM.id, WAITING.id), WAITING);
+    });
     await expect.element(text("Какие ошибки у класса")).toBeVisible();
     await picture("tutor-journal");
 
-    // Глеб has not entered, so nothing more is read for them.
+    // Глеб has not entered: the panel has the link and no mistakes.
     await button("Глеб").click();
+    const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    await button("Скопировать приглашение").click();
+    expect(copy).toHaveBeenCalledWith(
+      `Привет! Вот вход в наш класс: ${INVITATION}\nПридумайте логин и пароль.`,
+    );
+    copy.mockRestore();
+    await expect.element(button("Скопировано")).toBeVisible();
+    await expect.element(button("Новая ссылка для входа")).toBeVisible();
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
     await button("Убрать из класса").click();
     await expect.element(button("Да, убрать")).toBeVisible();
     await button("Нет").click();

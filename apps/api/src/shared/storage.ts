@@ -5,6 +5,7 @@
 import { AwsClient } from "aws4fetch";
 import { Hono } from "hono";
 import type { Env } from "./env.ts";
+import { hmac, sameText } from "./signing.ts";
 
 interface WriteLink {
   url: string;
@@ -326,27 +327,11 @@ function bindingStore(env: Env): ObjectStore {
 
 // --- Local signed links ------------------------------------------------------
 
-const encoder = new TextEncoder();
-
-async function hmac(secret: string, message: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(`storage:${secret}`),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message)));
-  return btoa(String.fromCharCode(...mac))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
-}
-
+const signingKey = (env: Env) => `storage:${env.BETTER_AUTH_SECRET}`;
 const payload = (method: string, key: string, expires: number) => `${method}\n${key}\n${expires}`;
 
 function localSignedStorage(env: Env, origin: string): Storage {
-  const secret = env.BETTER_AUTH_SECRET;
+  const secret = signingKey(env);
   const link = async (method: "GET" | "PUT", key: string, ttl: number) => {
     const expires = Math.floor(Date.now() / 1000) + ttl;
     const sig = await hmac(secret, payload(method, key, expires));
@@ -362,14 +347,6 @@ function localSignedStorage(env: Env, origin: string): Storage {
       throw new Error("An upload in parts needs S3 settings");
     },
   };
-}
-
-/** Constant-time comparison of two strings. */
-export function sameText(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
 }
 
 /** R2 needs a body of known length: workerd's FixedLengthStream, or a buffer under Node tests. */
@@ -392,7 +369,7 @@ localStorageRoutes.on(["GET", "PUT"], "/storage/:key{.+}", async (c) => {
   const sig = c.req.query("sig") ?? "";
   const method = c.req.method as "GET" | "PUT";
   if (!Number.isFinite(expires) || expires < Date.now() / 1000) return c.text("Link expired", 403);
-  if (!sameText(sig, await hmac(c.env.BETTER_AUTH_SECRET, payload(method, key, expires)))) {
+  if (!sameText(sig, await hmac(signingKey(c.env), payload(method, key, expires)))) {
     return c.text("Bad signature", 403);
   }
   if (method === "PUT") {

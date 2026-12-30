@@ -12,15 +12,20 @@ import {
   TutorClassesCreateLinkResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
+import { createLink } from "../scopes/tutor/index.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
-import { NOT_SERVED_YET } from "../shared/reasons.ts";
 
 const factory = createFactory();
 export const tutorClassesCreateLinkHandlers = factory.createHandlers(
   zValidator("param", TutorClassesCreateLinkParams),
   zValidator("response", TutorClassesCreateLinkResponse),
   async (c: TutorClassesCreateLinkContext) => {
-    if (!(await currentUserId(c))) return unauthorized(c);
-    return c.json({ message: NOT_SERVED_YET }, 403);
+    // Tutor access is checked by the tutorOnly middleware on /tutor/*.
+    const userId = await currentUserId(c);
+    if (!userId) return unauthorized(c);
+    const { classId, learnerId } = c.req.valid("param");
+    const result = await createLink(c.env, userId, classId, learnerId);
+    if (!result.ok) return c.json({ message: result.message }, result.status);
+    return c.json(result.value, 200);
   },
 );

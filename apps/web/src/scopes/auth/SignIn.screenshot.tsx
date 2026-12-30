@@ -12,7 +12,9 @@ import { SignIn } from "./SignIn.tsx";
 // The auth client keeps the `fetch` it started with, so the test stands in for the client itself.
 vi.mock("./auth.ts", () => {
   const taken = () => vi.fn(() => Promise.resolve({ error: null }));
-  return { authClient: { signIn: { email: taken() }, signUp: { email: taken() } } };
+  return {
+    authClient: { signIn: { email: taken(), username: taken() }, signUp: { email: taken() } },
+  };
 });
 
 beforeEach(() => {
@@ -94,7 +96,7 @@ it("shows «Вход» first where somebody signed in before", async () => {
   openSheet();
   await expect.element(heading("Вход")).toBeVisible();
   expect(field("Имя").query()).toBeNull();
-  await expect.element(field("Почта")).toHaveAttribute("autocomplete", "username");
+  await expect.element(field("Почта или логин")).toHaveAttribute("autocomplete", "username");
   await expect.element(field("Пароль")).toHaveAttribute("autocomplete", "current-password");
 });
 
@@ -111,25 +113,48 @@ it("switches between the two forms by the link under the button", async () => {
   expect(document.body.textContent).not.toMatch(/Забыли пароль|услови/);
 });
 
+it("asks «Кто вы?» and sends nothing with no answer", async () => {
+  openSheet();
+  await expect.element(heading("Кто вы?")).toBeVisible();
+  await button("Создать аккаунт").click();
+  await expect.element(page.getByRole("alert")).toHaveTextContent("Обведите, кто вы");
+  await expect.element(button("Репетитор")).toHaveFocus();
+  expect(authClient.signUp.email).not.toHaveBeenCalled();
+});
+
 it("names the empty field, moves to it and sends nothing", async () => {
   openSheet();
+  await button("Ученик").click();
   await button("Создать аккаунт").click();
   await expect.element(page.getByRole("alert")).toHaveTextContent("Впишите имя");
   await expect.element(field("Имя")).toHaveFocus();
   expect(authClient.signUp.email).not.toHaveBeenCalled();
 });
 
-it("keeps the typed name and email over a reload", async () => {
+it("keeps the role, the name and the email over a reload", async () => {
   openSheet();
+  await button("Репетитор").click();
   await field("Имя").fill("Аня");
   await field("Почта").fill("anna@example.com");
   await button("Перезагрузить").click();
   await expect.element(field("Имя")).toHaveValue("Аня");
   await expect.element(field("Почта")).toHaveValue("anna@example.com");
+  await expect.element(button("Репетитор")).toHaveAttribute("aria-pressed", "true");
+});
+
+it("leads a new «Репетитор» to the start of a Tutor", async () => {
+  openSheet();
+  await button("Репетитор").click();
+  await field("Имя").fill("Анна");
+  await field("Почта").fill("anna@example.com");
+  await field("Пароль").fill(typed);
+  await button("Создать аккаунт").click();
+  await expect.element(page.getByTestId("address")).toMatchTextContent(/^\/tutor-start$/);
 });
 
 it("makes the account with «Имя» and opens the first page", async () => {
   openSheet();
+  await button("Ученик").click();
   await field("Имя").fill("Аня");
   await field("Почта").fill("anna@example.com");
   await field("Пароль").fill(typed);
@@ -174,7 +199,7 @@ it("shows the sheet «Вход» with what is wrong", async () => {
   localStorage.setItem("airepetitor.signedIn", "1");
   openSheet(<SignIn />);
   await button("Войти").click();
-  await expect.element(page.getByRole("alert")).toHaveTextContent("Впишите почту");
+  await expect.element(page.getByRole("alert")).toHaveTextContent("Впишите почту или логин");
   await matchScreen("sign-in");
 });
 

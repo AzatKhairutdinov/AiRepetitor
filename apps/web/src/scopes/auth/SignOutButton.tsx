@@ -49,7 +49,10 @@ type Variant = "outline" | "link" | "menu";
  * «Выйти» and the window of a failed sign-out, apart: a list of the menu unmounts when it closes,
  * so the window must lie outside it.
  */
-export function useSignOut(variant: Variant = "outline") {
+export function useSignOut(
+  variant: Variant = "outline",
+  reload: () => void = () => window.location.replace("/"),
+) {
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<SignOutFailure | null>(null);
 
@@ -58,7 +61,7 @@ export function useSignOut(variant: Variant = "outline") {
     const result = await endSession({
       signOut: () => authClient.signOut(),
       clearPassword,
-      reload: () => window.location.replace("/"),
+      reload,
     });
     // After a sign-out the page reloads, so the button stays disabled until then.
     if (result !== "ended") {

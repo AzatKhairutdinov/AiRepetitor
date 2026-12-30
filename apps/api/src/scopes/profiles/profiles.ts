@@ -58,6 +58,37 @@ async function classNotebooks(env: Env, userId: string): Promise<ProfileList["cl
   }));
 }
 
+/** The Tutor of the class of each notebook of a person; null for an own notebook. */
+async function notebookTutors(env: Env, userId: string): Promise<(string | null)[]> {
+  const rows = await db(env)
+    .selectDistinct({ tutorId: classroom.tutorId })
+    .from(profile)
+    .leftJoin(classroom, eq(classroom.id, profile.classroomId))
+    .where(eq(profile.userId, userId));
+  return rows.map((row) => row.tutorId);
+}
+
+/**
+ * Whether a link of this Tutor may set a new password: the account has no e-mail, and no notebook
+ * outside the classes of this Tutor. So a link never opens another notebook.
+ */
+export async function linkSetsPassword(env: Env, userId: string, tutorId: string) {
+  const { email } = await accountState(env, userId);
+  return !email && (await notebookTutors(env, userId)).every((tutor) => tutor === tutorId);
+}
+
+/** Who gives a new password: the one Tutor whose link may set it, else the owner of the app. */
+async function newPasswordFrom(
+  env: Env,
+  userId: string,
+  email: string | undefined,
+  inClass: boolean,
+): Promise<ProfileList["newPasswordFrom"]> {
+  if (email) return inClass ? "owner" : undefined;
+  const tutors = await notebookTutors(env, userId);
+  return tutors.length === 1 && tutors[0] ? "tutor" : "owner";
+}
+
 /** What the screens read about the notebooks and the account of a person. */
 export async function listProfiles(env: Env, userId: string): Promise<ProfileList> {
   const [own, classes, account] = await Promise.all([
@@ -65,7 +96,8 @@ export async function listProfiles(env: Env, userId: string): Promise<ProfileLis
     classNotebooks(env, userId),
     accountState(env, userId),
   ]);
-  return { ...own, classes, ...account };
+  const source = await newPasswordFrom(env, userId, account.email, classes.length > 0);
+  return { ...own, classes, ...account, ...(source && { newPasswordFrom: source }) };
 }
 
 /** A Profile of this Learner, or null; another Learner's Profile looks the same as a missing one. */

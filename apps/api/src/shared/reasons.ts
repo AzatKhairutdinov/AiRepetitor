@@ -230,5 +230,19 @@ export const LESSON_ALREADY_GIVEN = "Урок уже выдан.";
 export const NO_LEARNER_TICKED = "Отметьте хотя бы одного ученика.";
 export const NAME_MISSING = "Впишите название.";
 
-/** An operation of the Tutor's cabinet or of a link to a class that the app does not serve yet. */
-export const NOT_SERVED_YET = "Это пока не работает.";
+// Reasons of the entry of a learner by the Tutor's link.
+
+/** The link is used, older than 7 days or replaced. */
+export const LINK_DEAD = "Ссылка больше не работает";
+export const LOGIN_TAKEN = "Этот логин занят. Придумайте другой.";
+/** The Tutor opened the link of their own learner. */
+export const LINK_OWN_CLASS = "Это ваш класс. Такую ссылку открывает ученик.";
+/** The learner of the link has an account, and another one is signed in. */
+export const LINK_OTHER_ACCOUNT = "Это ссылка другого ученика. Выйдите и войдите в свой аккаунт.";
+/** The learner of the link has an account already. */
+export const LINK_HAS_ACCOUNT = "Аккаунт по этой ссылке уже есть. Обновите страницу и войдите.";
+/** The account has an e-mail or a notebook outside the classes of the Tutor. */
+export const LINK_SIGNS_NOBODY_IN = "Эта ссылка не меняет пароль. Войдите в свой аккаунт.";
+
+/** The e-mail of an account does not change once it has one. */
+export const EMAIL_STAYS = "Почту аккаунта изменить нельзя.";

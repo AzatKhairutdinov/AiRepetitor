@@ -108,6 +108,15 @@ model ClassNotebook {
   tutorName: string;
 }
 
+/**
+ * Who gives a new password to a person who forgot theirs. "tutor": the Tutor, with a new link.
+ * "owner": the owner of the app.
+ */
+union NewPasswordSource {
+  "tutor",
+  "owner",
+}
+
 model ProfileList {
   /** The own notebooks, a former class notebook included. A class notebook is not among them. */
   items: Profile[];
@@ -122,6 +131,9 @@ model ProfileList {
 
   /** Absent for an account that has only a login. */
   email?: string;
+
+  /** For the line under «Пароль». Absent for an account with an e-mail and no class. */
+  newPasswordFrom?: NewPasswordSource;
 
   /** «Вы больше не в классе» is still to be read. */
   removalMessageDue: boolean;

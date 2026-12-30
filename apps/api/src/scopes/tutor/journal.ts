@@ -12,6 +12,7 @@ import { classMistakes, classPractice } from "../workouts/index.ts";
 import { ownClass } from "./access.ts";
 import { currentMembers, toLearner } from "./classes.ts";
 import { lessonsOf } from "./lessons.ts";
+import { linkOf } from "./link.ts";
 import { type TutorResult, done, refused } from "./result.ts";
 
 /** The given lessons that «Домашка» has a column for. */
@@ -99,5 +100,10 @@ export async function getLearner(
     count: group.length,
   }));
   const words = often((m) => m.word?.id).map((group) => group[0]!.word!.text);
-  return done({ ...toLearner(member), rules, words });
+  const { linkExpiresAt } = member;
+  const link =
+    linkExpiresAt && linkExpiresAt.getTime() > Date.now()
+      ? await linkOf(env, member.id, linkExpiresAt)
+      : undefined;
+  return done({ ...toLearner(member), ...(link && { link }), rules, words });
 }

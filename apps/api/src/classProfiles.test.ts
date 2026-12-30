@@ -14,7 +14,7 @@ import {
   releaseClassProfile,
 } from "./scopes/profiles/index.ts";
 import type { Env } from "./shared/env.ts";
-import { NOT_SERVED_YET, TUTOR_ONLY } from "./shared/reasons.ts";
+import { TUTOR_ONLY } from "./shared/reasons.ts";
 
 // Generated per run so no secret-looking literals live in the repo.
 const randomValue = () => `${crypto.randomUUID()}${crypto.randomUUID()}`;
@@ -116,6 +116,7 @@ describe("own and class notebooks", () => {
       classes: [{ ...notebook, className: "Испанский A2", tutorName: "Анна Петрова" }],
       tutor: false,
       email: person.email,
+      newPasswordFrom: "owner",
       removalMessageDue: false,
     });
     // The Tutor's notebook of the class is neither an own language nor a class of the Tutor.
@@ -190,7 +191,6 @@ describe("own and class notebooks", () => {
 const CLASS = "/tutor/classes";
 const LEARNER = `${CLASS}/c/learners/l`;
 const LESSON = `${CLASS}/c/lessons/m`;
-const PASSWORD = { password: randomValue() };
 
 /** Each operation that needs a session, with a body that passes its validator. */
 const SIGNED_IN: [string, string, unknown?][] = [
@@ -207,16 +207,6 @@ const SIGNED_IN: [string, string, unknown?][] = [
   ["POST", "/invitations/t/join"],
 ];
 
-const PUBLIC: [string, string, unknown?][] = [
-  ["GET", "/invitations/t"],
-  ["POST", "/invitations/t/account", { ...PASSWORD, login: "masha" }],
-  ["POST", "/invitations/t/password", PASSWORD],
-];
-
-/** A link for a learner and the entry by it come later. */
-const notServed = ([, path]: [string, string, unknown?]) =>
-  path.startsWith("/invitations/") || path.endsWith("/link");
-
 describe("operations of the classes", () => {
   it("refuses each Tutor operation without Tutor access", async () => {
     const person = await newAccount();
@@ -224,16 +214,6 @@ describe("operations of the classes", () => {
       const res = await request(method, path, person.cookie, body);
       expect([method, path, res.status]).toEqual([method, path, 403]);
       expect(await res.json()).toEqual({ message: TUTOR_ONLY });
-    }
-  });
-
-  it("refuses each operation that has no behaviour yet", async () => {
-    const tutor = await newAccount();
-    await db.insert(tutorAccess).values({ email: tutor.email });
-    for (const [method, path, body] of [...SIGNED_IN, ...PUBLIC].filter(notServed)) {
-      const res = await request(method, path, tutor.cookie, body);
-      expect([method, path, res.status]).toEqual([method, path, 403]);
-      expect(await res.json()).toEqual({ message: NOT_SERVED_YET });
     }
   });
 

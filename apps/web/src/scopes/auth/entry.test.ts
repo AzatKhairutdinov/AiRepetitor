@@ -3,12 +3,21 @@ import { checkEntry, type EntryClient, type EntryValues, sendEntry } from "./ent
 
 const typed = "Zx9-kq41";
 const tooShort = "kq41";
-const filled: EntryValues = { name: " Аня ", email: " anna@example.com ", password: typed };
+const filled: EntryValues = {
+  name: " Аня ",
+  email: " anna@example.com ",
+  password: typed,
+  role: "learner",
+};
 
 /** An auth client that answers every call the same way. */
 function clientWith(error: { code?: string; status?: number } | null = null) {
   const answer = () => Promise.resolve({ error });
-  return { signIn: vi.fn(answer), signUp: vi.fn(answer) } satisfies EntryClient;
+  return {
+    signIn: vi.fn(answer),
+    signInByLogin: vi.fn(answer),
+    signUp: vi.fn(answer),
+  } satisfies EntryClient;
 }
 
 describe("checkEntry", () => {
@@ -18,6 +27,7 @@ describe("checkEntry", () => {
   });
 
   it.each([
+    [{ role: undefined, name: "" }, "role", "Обведите, кто вы"],
     [{ name: "  " }, "name", "Впишите имя"],
     [{ email: "" }, "email", "Впишите почту"],
     [{ email: "anna@example" }, "email", "Проверьте почту: нужен вид name@example.com"],
@@ -25,6 +35,14 @@ describe("checkEntry", () => {
     [{ password: tooShort }, "password", "Пароль короче 8 символов. Впишите пароль длиннее."],
   ])("names the field to fix in a new account: %j", (wrong, field, text) => {
     expect(checkEntry("signUp", { ...filled, ...wrong })).toEqual({ field, text });
+  });
+
+  it("takes a login at sign-in, with no role", () => {
+    expect(checkEntry("signIn", { ...filled, email: "anna", role: undefined })).toBeNull();
+    expect(checkEntry("signIn", { ...filled, email: " " })).toEqual({
+      field: "email",
+      text: "Впишите почту или логин",
+    });
   });
 
   it("leaves a short password at sign-in to the server", () => {
@@ -55,18 +73,30 @@ describe("sendEntry", () => {
     expect(client.signUp).not.toHaveBeenCalled();
   });
 
+  it("sends a text with no «@» to sign in as a login", async () => {
+    const client = clientWith();
+    expect(await sendEntry("signIn", { ...filled, email: " Anna_1 " }, client)).toBeNull();
+    expect(client.signInByLogin).toHaveBeenCalledWith({ username: "Anna_1", password: typed });
+    expect(client.signIn).not.toHaveBeenCalled();
+  });
+
+  it.each(["INVALID_USERNAME_OR_PASSWORD", "INVALID_USERNAME", "USERNAME_TOO_SHORT"])(
+    "says that the pair is wrong on %s",
+    async (code) => {
+      expect(await sendEntry("signIn", filled, clientWith({ code, status: 401 }))).toEqual({
+        text: "Неверная почта, логин или пароль. Проверьте их и нажмите «Войти» ещё раз.",
+      });
+    },
+  );
+
   it.each([
     [
       { code: "INVALID_EMAIL_OR_PASSWORD", status: 401 },
-      { text: "Неверная почта или пароль. Проверьте их и нажмите «Войти» ещё раз." },
+      { text: "Неверная почта, логин или пароль. Проверьте их и нажмите «Войти» ещё раз." },
     ],
     [
       { code: "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL", status: 422 },
       { field: "email", text: "Эта почта уже занята. Нажмите «Уже есть аккаунт? Войти»." },
-    ],
-    [
-      { code: "INVALID_EMAIL", status: 400 },
-      { field: "email", text: "Проверьте почту: нужен вид name@example.com" },
     ],
     [
       { code: "PASSWORD_TOO_SHORT", status: 400 },
@@ -87,7 +117,7 @@ describe("sendEntry", () => {
 
   it("names the button to press when the server cannot be reached", async () => {
     const offline = () => Promise.reject(new TypeError("offline"));
-    const client = { signIn: offline, signUp: offline };
+    const client = { signIn: offline, signInByLogin: offline, signUp: offline };
     expect(await sendEntry("signUp", filled, client)).toEqual({
       text: "Нет связи с сервером. Нажмите «Создать аккаунт» ещё раз.",
     });

@@ -38,7 +38,7 @@ function EditableText({
         placeholder={label}
         className={cn(
           CELL_CLASS,
-          "m-0 h-full w-0 min-w-full resize-none overflow-hidden rounded-sm border-0 bg-transparent text-inherit [font:inherit] placeholder:text-muted-foreground hover:bg-accent hover:ring-4 hover:ring-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
+          "m-0 h-full w-0 min-w-full resize-none overflow-hidden rounded-sm border-0 bg-transparent text-inherit [font:inherit] [letter-spacing:inherit] placeholder:text-muted-foreground hover:bg-accent hover:ring-4 hover:ring-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
         )}
         onChange={(event) => onChange(oneParagraph(event.target.value))}
         onKeyDown={(event) => {

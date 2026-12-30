@@ -1,4 +1,7 @@
-import { useTutorClassesGetLearner } from "@airepetitor/contract/react-query";
+import {
+  useTutorClassesCreateLink,
+  useTutorClassesGetLearner,
+} from "@airepetitor/contract/react-query";
 import { useState } from "react";
 import { Struck } from "@/components/kit/drawn.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
@@ -11,7 +14,7 @@ import type {
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { useClass } from "./classroom.ts";
 import { Failure } from "./Failure.tsx";
-import { readFailure } from "./reasons.ts";
+import { readFailure, sendFailure } from "./reasons.ts";
 
 /** Rules with a mistake: the rule name, one phrase struck through and its correction. */
 function Mistakes({
@@ -55,7 +58,41 @@ export function ClassMistakes({ mistakes }: { mistakes: ClassMistake[] }) {
   );
 }
 
-/** What one learner gets wrong, and «Убрать из класса». */
+/** The link of a learner while it works, with «Скопировать приглашение». */
+function Invitation({ url, entered }: { url: string; entered: boolean }) {
+  const [copied, setCopied] = useState<boolean>();
+
+  async function copy() {
+    const text = entered
+      ? `Привет! Вот новая ссылка для входа в наш класс: ${url}`
+      : `Привет! Вот вход в наш класс: ${url}\nПридумайте логин и пароль.`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <>
+      <Text>
+        {entered
+          ? "Новая ссылка:"
+          : "Отправьте ссылку в Telegram или WhatsApp. Логин и пароль ученик придумает сам."}
+      </Text>
+      <Text className="text-primary wrap-anywhere">{url}</Text>
+      <Button type="button" onClick={() => void copy()}>
+        {copied ? "Скопировано" : "Скопировать приглашение"}
+      </Button>
+      {copied === false && (
+        <Text role="alert">Не удалось скопировать. Выделите ссылку выше и скопируйте её.</Text>
+      )}
+    </>
+  );
+}
+
+/** What one learner gets wrong, their link and «Убрать из класса». */
 export function LearnerPanel({
   learner,
   onRemove,
@@ -65,14 +102,25 @@ export function LearnerPanel({
   onRemove: () => Promise<string | undefined>;
 }) {
   const { classroom } = useClass();
-  const query = useTutorClassesGetLearner(classroom.id, learner.id, {
-    query: { enabled: learner.entered },
-  });
+  const query = useTutorClassesGetLearner(classroom.id, learner.id);
+  const createLink = useTutorClassesCreateLink();
+  const [linking, setLinking] = useState(false);
   const details = query.data?.status === 200 ? query.data.data : undefined;
   const unread = readFailure(query.data, query.isError);
   const [warned, setWarned] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [problem, setProblem] = useState<string>();
+
+  /** «Новая ссылка для входа»: the earlier link stops working. */
+  async function newLink() {
+    setLinking(true);
+    const reason = await sendFailure(() =>
+      createLink.mutateAsync({ classId: classroom.id, learnerId: learner.id }),
+    );
+    setProblem(reason);
+    if (!reason) await query.refetch();
+    setLinking(false);
+  }
 
   async function remove() {
     setRemoving(true);
@@ -87,8 +135,8 @@ export function LearnerPanel({
       </Text>
       {!learner.entered && <Text variant="muted">Ждём входа</Text>}
       {unread !== undefined && <Failure reason={unread} onRetry={() => void query.refetch()} />}
-      {learner.entered && unread === undefined && !details && <Loading />}
-      {details && (
+      {unread === undefined && !details && <Loading />}
+      {details && learner.entered && (
         <>
           <Text variant="muted">Ошибки в правилах</Text>
           {details.rules.length > 0 ? (
@@ -104,6 +152,22 @@ export function LearnerPanel({
           <Text variant="muted">Не даются слова</Text>
           <Text className="wrap-break-word">{details.words.join(", ") || "Таких нет"}</Text>
         </>
+      )}
+      {details && (
+        <div className="flex w-full flex-col items-start gap-2">
+          {details.link && (
+            <Invitation key={details.link.url} url={details.link.url} entered={learner.entered} />
+          )}
+          <Button
+            type="button"
+            variant="link"
+            size="flush"
+            disabled={linking}
+            onClick={() => void newLink()}
+          >
+            Новая ссылка для входа
+          </Button>
+        </div>
       )}
       {problem && <Failure reason={problem} />}
       {warned ? (

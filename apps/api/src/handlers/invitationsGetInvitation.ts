@@ -12,13 +12,13 @@ import {
   InvitationsGetInvitationResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
-import { NOT_SERVED_YET } from "../shared/reasons.ts";
+import { getInvitation } from "../scopes/tutor/index.ts";
 
 const factory = createFactory();
 export const invitationsGetInvitationHandlers = factory.createHandlers(
   zValidator("param", InvitationsGetInvitationParams),
   zValidator("response", InvitationsGetInvitationResponse),
   async (c: InvitationsGetInvitationContext) => {
-    return c.json({ message: NOT_SERVED_YET }, 403);
+    return c.json(await getInvitation(c.env, c.req.valid("param").token), 200);
   },
 );
