@@ -29,4 +29,10 @@ describe("RemovalText", () => {
     expect(out).toContain(">Позже</button>");
     expect(out).toMatch(/<a[^>]*href="\/account"[^>]*>Добавить почту<\/a>/);
   });
+
+  // With no base reset, a browser underlines a link and adds its padding to its height.
+  it("draws «Добавить почту», a link, as a button", () => {
+    const classes = /<a[^>]*class="([^"]*)"/.exec(draw(true))?.[1]?.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["box-border", "no-underline"]));
+  });
 });
