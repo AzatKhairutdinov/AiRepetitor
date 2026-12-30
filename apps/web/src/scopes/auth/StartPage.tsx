@@ -2,7 +2,14 @@ import { Logo } from "@/components/kit/logo.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { PRODUCT_NAME } from "@/lib/product.ts";
-import { EndBlock, FirstBlock, HowBlock, OnlyBlock, QuestionsBlock } from "./StartBlocks.tsx";
+import {
+  EndBlock,
+  FirstBlock,
+  HowBlock,
+  OnlyBlock,
+  QuestionsBlock,
+  TutorBlock,
+} from "./StartBlocks.tsx";
 import { START_TEXTS } from "./startTexts.ts";
 
 /** The menu on the cover. A narrow window keeps the logo and «Войти» only. */
@@ -14,6 +21,9 @@ function StartMenu() {
       <nav className="hidden flex-wrap gap-2 menu:flex">
         <Button asChild variant="menu" size="wrap">
           <a href="#how">{menu.how}</a>
+        </Button>
+        <Button asChild variant="menu" size="wrap">
+          <a href="#tutor">{menu.tutor}</a>
         </Button>
         <Button asChild variant="menu" size="wrap">
           <a href="#qa">{menu.questions}</a>
@@ -38,6 +48,7 @@ export function StartPage() {
         <FirstBlock />
         <HowBlock />
         <OnlyBlock />
+        <TutorBlock />
         <QuestionsBlock />
         <EndBlock />
       </main>
