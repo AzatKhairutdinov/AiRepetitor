@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import type { ClassNotebook } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { MyDataPage } from "./MyData.tsx";
@@ -6,7 +7,12 @@ import { MyDataPage } from "./MyData.tsx";
 const draw = (
   account: Parameters<typeof MyDataPage>[0]["account"],
   props: Partial<Parameters<typeof MyDataPage>[0]> = {},
-) => renderToStaticMarkup(<MyDataPage account={account} {...props} />);
+) =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <MyDataPage account={account} {...props} />
+    </MemoryRouter>,
+  );
 const input = (out: string, name: string) =>
   out.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))![0];
 
