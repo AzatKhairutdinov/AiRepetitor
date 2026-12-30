@@ -6,7 +6,12 @@ import { describe, expect, it } from "vitest";
 import type { ProfileContext } from "@/shared/profile.ts";
 import { ProfileHome } from "./ProfileHome.tsx";
 
-const PROFILE = { id: "p1", language: "en", name: "Английский", createdAt: "2026-03-01T08:00:00Z" };
+const PROFILE: ProfileContext["profile"] = {
+  id: "p1",
+  language: "en",
+  name: "Английский",
+  createdAt: "2026-03-01T08:00:00Z",
+};
 
 const draw = (
   materials: ProfileContext["materials"],

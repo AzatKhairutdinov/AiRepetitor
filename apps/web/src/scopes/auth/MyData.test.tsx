@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import type { ClassNotebook } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { MyDataPage } from "./MyData.tsx";
 
 const draw = (
@@ -71,7 +72,7 @@ describe("MyDataPage", () => {
     expect(out).toContain(">Добавить почту</button>");
   });
 
-  const classes = [
+  const classes: ClassNotebook[] = [
     {
       id: "p9",
       language: "es",

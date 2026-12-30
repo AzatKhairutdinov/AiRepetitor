@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type { Profile } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { uploadTarget } from "./uploadTarget.ts";
 
-const notebook = (id: string, language: string, readOnly?: boolean) => ({
+const notebook = (id: string, language: Profile["language"], readOnly?: boolean): Profile => ({
   id,
   language,
   name: language,
