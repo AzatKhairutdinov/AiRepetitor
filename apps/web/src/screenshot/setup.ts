@@ -15,6 +15,7 @@ document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: dark
   : "light";
 
 // The doodles of the sheets change with the date of the device, so every run takes one day.
+// `vi.useFakeTimers` drops this date unless its `toFake` names "Date".
 beforeEach(() => {
   vi.setSystemTime(new Date("2027-01-15T12:00:00Z"));
 });
