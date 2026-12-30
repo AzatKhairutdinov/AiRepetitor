@@ -237,6 +237,8 @@
   --breakpoint-page: 52.5rem;
   --breakpoint-menu: 60rem;
   --breakpoint-wide: 78rem;
+  /* Below it the comparison table of the start page stacks each row. */
+  --breakpoint-compare: 45rem;
   /* The least height of a sheet of the notebook where the window is narrow: `min-h-sheet`. */
   --min-height-sheet: 85svh;
   /* A hand-drawn line appears from its start. */

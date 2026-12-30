@@ -1,14 +1,40 @@
 /** A table with a header, rows and cells in a fixed look. */
+import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+const tableVariants = cva("w-full border-collapse text-foreground", {
+  variants: {
+    variant: {
+      default: "text-sm",
+      // Two answers to the same rows, side by side: the last column is the one to notice. Below
+      // 720 px the name of a row stands above its two cells.
+      compare: [
+        "table-fixed text-base leading-6 wrap-break-word compare:text-lg",
+        "[&_:is(th,td)]:px-3 [&_:is(th,td)]:pt-3 [&_:is(th,td)]:pb-2.75 [&_:is(th,td)]:align-top",
+        "compare:[&_:is(th,td)]:px-6 compare:[&_tr>:first-child]:pl-0",
+        "compare:[&_thead_tr>:first-child]:w-1/4",
+        "[&_tr>:last-child]:bg-secondary [&_td:nth-child(2)]:text-muted-foreground",
+        "[&_td:last-child]:font-semibold",
+        "max-compare:block max-compare:[&_:is(thead,tbody)]:block",
+        "max-compare:[&_tr]:grid max-compare:[&_tr]:grid-cols-2",
+        "max-compare:[&_thead_tr>:first-child]:hidden",
+        "max-compare:[&_tr>:nth-child(2)]:pl-0",
+        "max-compare:[&_tbody_th]:col-span-2 max-compare:[&_tbody_th]:px-0",
+        "max-compare:[&_tbody_th]:pt-6 max-compare:[&_tbody_th]:text-xl",
+      ],
+    },
+  },
+  defaultVariants: { variant: "default" },
+});
+
+function Table({
+  className,
+  variant,
+  ...props
+}: React.ComponentProps<"table"> & VariantProps<typeof tableVariants>) {
   return (
-    <table
-      data-slot="table"
-      className={cn("w-full border-collapse text-sm text-foreground", className)}
-      {...props}
-    />
+    <table data-slot="table" className={cn(tableVariants({ variant }), className)} {...props} />
   );
 }
 
