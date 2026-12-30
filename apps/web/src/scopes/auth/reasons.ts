@@ -24,3 +24,23 @@ export const PASSWORD_REASON = {
   network: "Не удалось изменить пароль: нет связи с сервером. Нажмите «Сохранить пароль» ещё раз.",
   server: "Не удалось изменить пароль: ошибка на сервере. Нажмите «Сохранить пароль» ещё раз.",
 } as const;
+
+/** What the person reads on the entry sheet when a field or the server's answer stops them. Each names one action. */
+export const ENTRY_REASON = {
+  nameEmpty: "Впишите имя",
+  emailEmpty: "Впишите почту",
+  emailForm: "Проверьте почту: нужен вид name@example.com",
+  passwordEmpty: "Впишите пароль",
+  short: "Пароль короче 8 символов. Впишите пароль длиннее.",
+  long: "Пароль длиннее 128 символов. Впишите пароль короче.",
+  wrong: "Неверная почта или пароль. Проверьте их и нажмите «Войти» ещё раз.",
+  taken: "Эта почта уже занята. Нажмите «Уже есть аккаунт? Войти».",
+} as const;
+
+/** What the person reads when a send from the entry sheet fails for no fault of theirs; `button` is the button to press. */
+export const ENTRY_FAILURE = {
+  network: (button: string) => `Нет связи с сервером. Нажмите «${button}» ещё раз.`,
+  server: (button: string) => `Ошибка на сервере. Нажмите «${button}» ещё раз.`,
+  tooMany: (button: string) =>
+    `Слишком много попыток. Подождите минуту и нажмите «${button}» ещё раз.`,
+} as const;

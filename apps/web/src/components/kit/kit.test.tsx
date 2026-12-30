@@ -13,9 +13,10 @@ import { CircledButton } from "./circled.tsx";
 import { Combobox, comboboxKey } from "./combobox.tsx";
 import { DataTable } from "./data-table.tsx";
 import { DetailPage } from "./detail-page.tsx";
-import { Doodles } from "./doodles.tsx";
+import { Doodles, Hatching } from "./doodles.tsx";
 import { FixNumber, PenRows, PenStrike, PenWrite, Struck, Tick, TickBox } from "./drawn.tsx";
 import { EmptyState } from "./empty-state.tsx";
+import { EntryField, EntrySheet } from "./entry-sheet.tsx";
 import { Fork } from "./fork.tsx";
 import { Formula } from "./formula.tsx";
 import { Glass, glassClass } from "./glass.tsx";
@@ -23,6 +24,7 @@ import { LetterCells } from "./letter-cells.tsx";
 import { ListPage } from "./list-page.tsx";
 import { Loading } from "./loading.tsx";
 import { Logo } from "./logo.tsx";
+import { NotebookCover } from "./notebook-cover.tsx";
 import { PageHeader } from "./page-header.tsx";
 import { Pen, inkPath, putsPenBack } from "./pen.tsx";
 import { Picker, PickerList, filterItems } from "./picker.tsx";
@@ -55,6 +57,16 @@ describe("Doodles", () => {
     expect(out).toMatch(/^<div data-slot="doodles" aria-hidden="true" class="[^"]*"><\/div>$/);
     expect(out).toContain("pointer-events-none");
     expect(out).toContain("print:hidden");
+  });
+});
+
+describe("Hatching", () => {
+  it("is a box hidden from a screen reader, clicks and paper, with no square before the browser", () => {
+    const out = html(<Hatching />);
+    expect(out).toMatch(/^<div data-slot="hatching" aria-hidden="true" class="[^"]*">/);
+    expect(out).toContain("pointer-events-none");
+    expect(out).toContain("print:hidden");
+    expect(out).not.toContain("<path");
   });
 });
 
@@ -1237,5 +1249,81 @@ describe("Pen", () => {
         [10, 10],
       ]),
     ).toBe("M0.0 0.0Q10.0 0.0 10.0 5.0L10.0 10.0");
+  });
+});
+
+describe("NotebookCover", () => {
+  it("is a button «Открыть тетрадь» with the name of the product and the three labels", () => {
+    const out = html(<NotebookCover onOpen={() => undefined} />);
+    expect(out).toContain("<button");
+    expect(out).toContain('aria-label="Открыть тетрадь"');
+    for (const word of [PRODUCT_NAME, "Конспекты", "Уроки", "Тренажёр"])
+      expect(out).toContain(word);
+    expect(out).not.toContain("animate-turn-cover");
+  });
+});
+
+describe("EntrySheet", () => {
+  const sheet = (props: Partial<Parameters<typeof EntrySheet>[0]> = {}) =>
+    html(
+      <MemoryRouter>
+        <EntrySheet title="Вход" action="Войти" onSubmit={() => undefined} {...props}>
+          <EntryField id="email" label="Почта" />
+        </EntrySheet>
+      </MemoryRouter>,
+    );
+
+  it("shows the title, the fields and one button that sends the form", () => {
+    const out = sheet();
+    expect(out).toContain("<h1");
+    expect(out).toContain(">Вход</h1>");
+    expect(out).toContain('for="email"');
+    expect(out.match(/type="submit"/g)).toHaveLength(1);
+    expect(out).toContain(">Войти</button>");
+    expect(out).not.toContain('role="alert"');
+    expect(out).not.toContain("inert");
+  });
+
+  it("has no step bar unless a step is given", () => {
+    expect(sheet()).not.toContain("Шаг ");
+  });
+
+  it("shows the step as «n из N», with «Назад» only when there is a way back", () => {
+    const first = sheet({ step: { n: 1, of: 4 } });
+    expect(first).toContain('aria-label="Шаг 1 из 4"');
+    expect(first).toContain("1 из 4");
+    expect(first).not.toContain("Назад");
+    const second = sheet({ step: { n: 2, of: 4, onBack: () => undefined } });
+    expect(second).toContain('aria-label="Шаг 2 из 4"');
+    expect(second).toContain(">Назад</button>");
+  });
+
+  it("holds the doodles of the sheet", () => {
+    expect(sheet({ doodles: <i>каракули</i> })).toContain("<i>каракули</i>");
+  });
+
+  it("has no form and no button on a sheet that only waits", () => {
+    const out = html(
+      <EntrySheet squared title="Готовим урок">
+        <p>Урок.pdf</p>
+      </EntrySheet>,
+    );
+    expect(out).toContain("sheet-squared");
+    expect(out).toContain("<p>Урок.pdf</p>");
+    expect(out).not.toContain("<form");
+    expect(out).not.toContain('type="submit"');
+  });
+
+  it("says what is wrong with the form and with a field", () => {
+    expect(sheet({ problem: "Нет связи" })).toContain("Нет связи");
+    const out = html(<EntryField id="email" label="Почта" problem="Впишите почту" />);
+    expect(out).toContain('aria-invalid="true"');
+    expect(out).toContain('aria-describedby="email-problem"');
+    expect(out).toContain('id="email-problem"');
+    expect(out).toContain("Впишите почту");
+  });
+
+  it("takes no focus under its cover", () => {
+    expect(sheet({ cover: <NotebookCover onOpen={() => undefined} /> })).toContain("inert");
   });
 });

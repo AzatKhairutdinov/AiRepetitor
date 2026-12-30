@@ -197,6 +197,44 @@ interface Profiles {
   ): SetDictionaryWordKnownResponse | BadRequestError | UnauthorizedError | NotFoundError;
 }
 
+// --- The entry of a new Learner ----------------------------------------------
+
+/** The step of the entry a new Learner stands on. */
+union OnboardingStep {
+  "lang",
+  "first",
+  "wait",
+  "finished",
+}
+
+/** Where one account stands in the entry. */
+model Onboarding {
+  step: OnboardingStep;
+
+  /** The language the Learner chose; absent before the choice. */
+  language?: LanguageCode;
+
+  /** The Material of the first lesson, one of this account; absent with no lesson. */
+  materialId?: string;
+}
+
+/** The record of this account; 404 when it has saved none. */
+@route("/onboarding")
+@get
+op getOnboarding(): Onboarding | UnauthorizedError | NotFoundError;
+
+/**
+ * Saves the whole record of this account: a field that the body leaves out is empty after it.
+ * 404 when `materialId` is not a Material of this account.
+ */
+@route("/onboarding")
+@put
+op saveOnboarding(@body body: Onboarding):
+  | Onboarding
+  | BadRequestError
+  | UnauthorizedError
+  | NotFoundError;
+
 // --- Trainer -----------------------------------------------------------------
 
 /** The time the Learner gives to one session of «Тренажёр», in minutes. */

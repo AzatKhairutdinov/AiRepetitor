@@ -91,6 +91,22 @@ export const material = sqliteTable("material", {
     .notNull(),
 });
 
+/**
+ * Where an account stands in the entry of a new Learner: one row for each account, none before the
+ * first save. It goes with the account.
+ */
+export const onboarding = sqliteTable("onboarding", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** OnboardingStep of the contract. */
+  step: text("step").notNull(),
+  /** LanguageCode of the contract; null before the choice. */
+  language: text("language"),
+  /** The first lesson; null with no lesson, also after the Learner deleted it. */
+  materialId: text("material_id").references(() => material.id, { onDelete: "set null" }),
+});
+
 /** One file within a Material. */
 export const source = sqliteTable("source", {
   id: text("id").primaryKey(),

@@ -1,6 +1,7 @@
-// The pen doodles of the working screens (ADR 0076): a port of the drawing code of the design. One
-// seed always gives one drawing, so the order of the calls of `random` is part of the drawing. The
-// drawings stand on the squares of the sheet and take the colour of the text round them.
+// The pen doodles of the working screens (ADR 0076) and of the entry (ADR 0079): a port of the
+// drawing code of the design. One seed always gives one drawing, so the order of the calls of
+// `random` is part of the drawing. The drawings stand on the squares of the sheet and take the colour
+// of the text round them.
 
 /** A square of the sheet, in px. */
 export const U = 24;
@@ -406,6 +407,52 @@ const spiral = () => {
   );
 };
 
+const smallHeart = () => {
+  const p = heart(24, 23, 17);
+  return curve(p, 1.4, 0.8) + (random() < 0.6 ? hatch(p, -45 + jitter(12), 3.6) : "");
+};
+
+const snail = () => {
+  const phase = random() * 6;
+  const turns = 2.6 + random() * 0.6;
+  return curve(
+    Array.from({ length: 70 }, (_, i): Point => {
+      const t = i / 69;
+      const q = 20 * t ** 0.8;
+      const turn = t * turns * 6.283 + phase;
+      return [24 + Math.cos(turn) * q, 24 + Math.sin(turn) * q * 0.92];
+    }),
+    1.4,
+    0.8,
+  );
+};
+
+const diamond = () => {
+  const p: Point[] = [
+    [24, 4],
+    [43, 24],
+    [24, 44],
+    [5, 24],
+  ];
+  const inner = p.map(([x, y]): Point => [24 + (x - 24) * 0.5, 24 + (y - 24) * 0.5]);
+  return poly(p, 1.4, 0.4) + hatch(inner, jitter(80), 3.2) + poly(inner, 1.3, 0.2);
+};
+
+const bloom = () => {
+  const a = random() * 6;
+  const petals = Array.from({ length: 90 }, (_, i): Point => {
+    const t = (i / 89) * 6.5;
+    const q = 10 + 11 * Math.abs(Math.sin(t * 2.5 + a)) ** 0.7;
+    return [24 + Math.cos(t) * q, 24 + Math.sin(t) * q];
+  });
+  const outer = curve(petals, 1.4, 0.8);
+  const eye = Array.from({ length: 20 }, (_, i): Point => {
+    const t = (i / 19) * 7;
+    return [24 + Math.cos(t) * 3.5, 24 + Math.sin(t) * 3.5];
+  });
+  return outer + curve(eye, 1.3, 0.3);
+};
+
 const group = (x: number, y: number, art: string) =>
   `<g transform="translate(${x} ${y})">${art}</g>`;
 
@@ -448,35 +495,44 @@ export function quiet(h: number, s = 1, w = 2): Doodle[] {
   return [one, doodle(lower, second.rows, second.draw())];
 }
 
-/** A patch of hatched squares with a ragged left edge. */
-const patch = (w: number, h: number, s: number) => {
+/** A patch of hatched squares with a ragged left edge, or with `both` edges ragged. */
+const patch = (w: number, h: number, s: number, both = false) => {
   const weave = WEAVES[s % 4]!;
   const rows: string[] = [];
   let left = 0;
+  let right = w;
   for (let y = 0; y < h; y++) {
     let row = "";
     for (let x = 0; x < w; x++)
-      row += x < left ? " " : random() < 0.07 && weave(x, y) !== " " ? "x" : weave(x, y);
+      row +=
+        x < left || x >= right ? " " : random() < 0.07 && weave(x, y) !== " " ? "x" : weave(x, y);
     rows.push(row);
-    left += random() < 0.35 ? 0 : random() < 0.7 ? 1 : 2;
+    if (both) {
+      left += random() < 0.3 ? 1 : 0;
+      right -= random() < 0.45 ? 1 : 0;
+    } else left += random() < 0.35 ? 0 : random() < 0.7 ? 1 : 2;
   }
   return rows;
 };
 
+/** The squares of a patch; a space leaves its square empty. */
+const cells = (rows: readonly string[]) =>
+  rows
+    .map((row, y) => [...row].map((ch, x) => (ch === " " ? "" : cell(ch, x * U, y * U))).join(""))
+    .join("");
+
 /**
  * The empty foot of a sheet, e.g. on a break: a patch in the corner, a line and a figure. It takes 16
- * by 6 squares.
+ * by 6 squares. `shift` moves the line to the right, for a sheet that cuts off the left of the
+ * drawing.
  */
-export function corner(s = 1): Doodle {
+export function corner(s = 1, shift = 0): Doodle {
   seed(s * 5477);
   const rows = patch(7, 5, s).reverse();
   const line = LINES[pick(["wave", "loops", "bursts", "zigzag", "scales"] as const)];
   const figure = pick([star, hatchedHeart, lightning, flower, crystal, tangle, spiral]);
-  const shade = rows
-    .map((row, y) => [...row].map((ch, x) => (ch === " " ? "" : cell(ch, x * U, y * U))).join(""))
-    .join("");
-  const patchArt = group(9 * U, U, shade);
-  const lineArt = group(0, (6 - Math.ceil(line.height)) * U, line.draw(5));
+  const patchArt = group(9 * U, U, cells(rows));
+  const lineArt = group(shift, (6 - Math.ceil(line.height)) * U, line.draw(5));
   const top = Math.floor(random() * 2) * U;
   return {
     x: 0,
@@ -485,6 +541,80 @@ export function corner(s = 1): Doodle {
     height: 6 * U,
     art: patchArt + lineArt + group(6 * U, top, figure()),
   };
+}
+
+/**
+ * The strip at the left of a sheet of the entry, 2 squares wide and 22 tall: a patch of hatched
+ * squares, a column of loops and three small figures, with an empty square between two of them. A
+ * doodle that finds no room is left out.
+ */
+export function compose(s = 1): Doodle[] {
+  const [width, height] = [2, 22];
+  seed(s * 7919 + width);
+  const rows = patch(width, 4, s, true);
+  /** The rows of squares that a doodle takes. */
+  const taken = new Set<number>();
+  rows.forEach((row, y) => {
+    if (row.trim()) taken.add(y + 1);
+  });
+  const box = (row: number, tall: number, art: string): Doodle => ({
+    x: 0,
+    y: row * U,
+    width: width * U,
+    height: tall * U,
+    art,
+  });
+  const doodles = [box(1, rows.length, cells(rows))];
+  const put = (tall: number, draw: () => string) => {
+    for (let i = 0; i < 260; i++) {
+      // The design picks a column too; a doodle is as wide as the strip.
+      random();
+      const row = Math.floor(random() * (height - tall + 1));
+      if (Array.from({ length: tall + 2 }, (_, k) => row - 1 + k).some((y) => taken.has(y)))
+        continue;
+      for (let y = row; y < row + tall; y++) taken.add(y);
+      doodles.push(box(row, tall, draw()));
+      return;
+    }
+  };
+  const figures = [
+    { tall: 2, draw: smallHeart },
+    { tall: 2, draw: snail },
+    { tall: 2, draw: diamond },
+    { tall: 2, draw: bloom },
+    { tall: 2, draw: star },
+    { tall: 3, draw: lightning },
+    { tall: 2, draw: tangle },
+  ];
+  // No figure comes twice.
+  const figure = () => {
+    const [next] = figures.splice(Math.floor(random() * figures.length), 1);
+    put(next!.tall, next!.draw);
+  };
+  figure();
+  put(6, () => `<g transform="translate(43 0) rotate(90)">${LINES.loops.draw(5)}</g>`);
+  figure();
+  figure();
+  return doodles;
+}
+
+/**
+ * The squares of a sheet that waits, row by row: 14 rows of up to `columns` squares, with an uneven
+ * right edge. Each square is a doodle of its own, so they can come one after another.
+ */
+export function hatching(s: number, columns: number): Doodle[] {
+  seed(s * 31 + 7);
+  const weave = WEAVES[[1, 0, 2][s % 3]!]!;
+  const squares: { x: number; y: number; ch: string }[] = [];
+  for (let y = 0; y < 14; y++) {
+    const end = columns - Math.floor(random() * 3);
+    for (let x = 0; x < end; x++) squares.push({ x, y, ch: random() < 0.06 ? "x" : weave(x, y) });
+  }
+  return squares.map(({ x, y, ch }) => {
+    // Its own seed: a square looks the same in a narrow and in a wide sheet.
+    seed(s * 977 + y * 41 + x + 1);
+    return { x: x * U, y: y * U, width: U, height: U, art: cell(ch, 0, 0) };
+  });
 }
 
 /** The number of the day of the device. */

@@ -84,6 +84,7 @@ export default defineConfig({
         "/storage",
         "/team",
         "/sources",
+        "/onboarding",
       ].map((p) => [p, api]),
     ),
   },

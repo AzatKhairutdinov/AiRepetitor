@@ -43,6 +43,7 @@ import type {
   NextTask,
   NextTaskRequest,
   NotFoundError,
+  Onboarding,
   OpenHomeworkRequest,
   Preparation,
   Profile,
@@ -767,6 +768,120 @@ export const materialsConfirmUpload = async (materialId: string, options?: Reque
 
   const data: materialsConfirmUploadResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as materialsConfirmUploadResponse
+}
+
+
+
+export type getOnboardingResponse200 = {
+  data: Onboarding
+  status: 200
+}
+
+export type getOnboardingResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type getOnboardingResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type getOnboardingResponseSuccess = (getOnboardingResponse200) & {
+  headers: Headers;
+};
+export type getOnboardingResponseError = (getOnboardingResponse401 | getOnboardingResponse404) & {
+  headers: Headers;
+};
+
+export type getOnboardingResponse = (getOnboardingResponseSuccess | getOnboardingResponseError)
+
+export const getGetOnboardingUrl = () => {
+
+
+
+
+  return `/onboarding`
+}
+
+/**
+ * The record of this account; 404 when it has saved none.
+ */
+export const getOnboarding = async ( options?: RequestInit): Promise<getOnboardingResponse> => {
+
+  const res = await fetch(getGetOnboardingUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getOnboardingResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getOnboardingResponse
+}
+
+
+
+export type saveOnboardingResponse200 = {
+  data: Onboarding
+  status: 200
+}
+
+export type saveOnboardingResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type saveOnboardingResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type saveOnboardingResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type saveOnboardingResponseSuccess = (saveOnboardingResponse200) & {
+  headers: Headers;
+};
+export type saveOnboardingResponseError = (saveOnboardingResponse400 | saveOnboardingResponse401 | saveOnboardingResponse404) & {
+  headers: Headers;
+};
+
+export type saveOnboardingResponse = (saveOnboardingResponseSuccess | saveOnboardingResponseError)
+
+export const getSaveOnboardingUrl = () => {
+
+
+
+
+  return `/onboarding`
+}
+
+/**
+ * Saves the whole record of this account: a field that the body leaves out is empty after it.
+ * 404 when `materialId` is not a Material of this account.
+ */
+export const saveOnboarding = async (onboarding: Onboarding, options?: RequestInit): Promise<saveOnboardingResponse> => {
+
+  const res = await fetch(getSaveOnboardingUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', onboarding, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: saveOnboardingResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as saveOnboardingResponse
 }
 
 
