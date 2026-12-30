@@ -53,7 +53,9 @@ const topicDomId = (topicId: string) => `topic-${topicId}`;
  * The Textbook of a Profile as one long notebook: every Section and Topic, under a list of the Topics
  * that stays on top and names the one on screen (ADR 0065). With `topicId` the notebook opens at that
  * Topic, and paper gets that Topic only. «см. также» leads to the Entry it names. Each Entry has
- * «Здесь ошибка». A tap on a word of the studied language opens its translation.
+ * «Здесь ошибка», except one that comes only from closed class lessons. A tap on a word of the studied
+ * language opens its translation. A read-only notebook gives no `checks`: it has no «Здесь ошибка»
+ * and no «В словарь».
  */
 export function TextbookView({
   textbook,
@@ -66,7 +68,7 @@ export function TextbookView({
   serbian: boolean;
   profileId: string;
   topicId?: string;
-  checks: RuleChecks;
+  checks?: RuleChecks;
 }) {
   const [script, setScript] = useSerbianScript();
   const { hash, key } = useLocation();
@@ -101,7 +103,11 @@ export function TextbookView({
   }));
 
   return (
-    <TargetLanguageProvider cyrillic={serbian && script === "cyrillic"} profileId={profileId}>
+    <TargetLanguageProvider
+      cyrillic={serbian && script === "cyrillic"}
+      profileId={profileId}
+      canAdd={checks !== undefined}
+    >
       <Spread>
         <StudyArticle aria-label="Учебник" className="max-w-none leading-6 wrap-break-word">
           {/* Tables follow the width of the sheets. */}
@@ -282,7 +288,7 @@ function Entry({
   /** A thin line over the Entry: each one of a Topic but the first, which stands under its name. */
   ruled: boolean;
   entryPath: (id: string) => string;
-  checks: RuleChecks;
+  checks?: RuleChecks;
 }) {
   const [open, setOpen] = useState(false);
   const { rule, view, table, examples, angles, seeAlso } = entry;
@@ -377,12 +383,14 @@ function Entry({
           </CollapsibleContent>
         </Collapsible>
       )}
-      <RuleCheck
-        checkId={entry.checkId}
-        check={(note) => checks.check(entry.id, note)}
-        takeBack={checks.takeBack}
-        show={(text) => <Target text={text} />}
-      />
+      {checks && !entry.closed && (
+        <RuleCheck
+          checkId={entry.checkId}
+          check={(note) => checks.check(entry.id, note)}
+          takeBack={checks.takeBack}
+          show={(text) => <Target text={text} />}
+        />
+      )}
       {seeAlso.length > 0 && (
         <Paragraph className="text-muted-foreground">
           См. также:{" "}

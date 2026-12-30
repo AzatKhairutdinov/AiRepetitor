@@ -51,12 +51,15 @@ export function DictionaryView({
   dictionary,
   language,
   languageName,
+  readOnly,
 }: {
   profileId: string;
   dictionary: Dictionary;
   language: LanguageCode;
   /** The language in Russian, e.g. «Испанский». */
   languageName: string;
+  /** A read-only notebook: its words take no change. */
+  readOnly?: boolean;
 }) {
   const [script, setScript] = useSerbianScript();
   const serbian = language === "sr";
@@ -163,6 +166,7 @@ export function DictionaryView({
       underRow={!wide}
       unsorted={word.topicId === unsortedId}
       show={show}
+      readOnly={readOnly}
       onKnown={(on) => {
         dismissMove();
         known.mark({ id: word.id, name: show(word.word) }, on);
@@ -391,7 +395,7 @@ function Row({
 /**
  * The details of one word: the word in large text, its translation, the form of a verb, «Спряжение» of
  * a verb with a ready table, the example, the button of its Topic and the button of the mark «Знаю».
- * Under a row the word and the translation are in the row already. The buttons are named with the word
+ * A read-only notebook has neither of the two buttons. Under a row the word and the translation are in the row already. The buttons are named with the word
  * for a screen reader.
  */
 function WordDetails({
@@ -399,6 +403,7 @@ function WordDetails({
   underRow,
   unsorted,
   show,
+  readOnly,
   onKnown,
   onTopic,
   onForms,
@@ -410,6 +415,7 @@ function WordDetails({
   unsorted: boolean;
   /** Puts a target-language text into the script on the screen. */
   show: (text: string) => string;
+  readOnly?: boolean;
   /** Puts the mark «Знаю» on the word or removes it. */
   onKnown: (known: boolean) => void;
   /** Opens the window of Topics; gets the button. */
@@ -469,25 +475,27 @@ function WordDetails({
         </Button>
       )}
       {word.example && <Text className="mt-2">{show(word.example)}</Text>}
-      <div className="mt-6 flex flex-col items-start gap-4">
-        <Button
-          type="button"
-          size="choice"
-          variant="outline"
-          aria-label={`Тема слова ${name}: ${unsorted ? "не выбрана" : word.topic}. Изменить`}
-          onClick={(event) => onTopic(event.currentTarget)}
-        >
-          {unsorted ? "Выбрать тему" : `Тема: ${word.topic}`}
-        </Button>
-        <Button
-          type="button"
-          size="choice"
-          aria-label={`${word.known ? "Вернуть в тренировки" : "Уже знаю"}: ${name}`}
-          onClick={() => onKnown(!word.known)}
-        >
-          {word.known ? "Вернуть в тренировки" : "Уже знаю"}
-        </Button>
-      </div>
+      {!readOnly && (
+        <div className="mt-6 flex flex-col items-start gap-4">
+          <Button
+            type="button"
+            size="choice"
+            variant="outline"
+            aria-label={`Тема слова ${name}: ${unsorted ? "не выбрана" : word.topic}. Изменить`}
+            onClick={(event) => onTopic(event.currentTarget)}
+          >
+            {unsorted ? "Выбрать тему" : `Тема: ${word.topic}`}
+          </Button>
+          <Button
+            type="button"
+            size="choice"
+            aria-label={`${word.known ? "Вернуть в тренировки" : "Уже знаю"}: ${name}`}
+            onClick={() => onKnown(!word.known)}
+          >
+            {word.known ? "Вернуть в тренировки" : "Уже знаю"}
+          </Button>
+        </div>
+      )}
     </>
   );
 }

@@ -50,10 +50,10 @@ const DICTIONARY = {
   ],
 };
 
-const draw = (answer: object, language = "es", name = "Испанский") => {
+const draw = (answer: object, language = "es", name = "Испанский", readOnly = false) => {
   const client = new QueryClient();
   client.setQueryData(getProfilesGetDictionaryQueryKey("p1"), answer);
-  const profile = { id: "p1", language, name, createdAt: "2026-03-01T08:00:00Z" };
+  const profile = { id: "p1", language, name, createdAt: "2026-03-01T08:00:00Z", readOnly };
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/profiles/p1/dictionary"]}>
@@ -238,6 +238,13 @@ describe("DictionaryScreen", () => {
     const principalParts = [{ form: "showed" }, { form: "shown", irregular: true }];
     const out = draw(only({ word: "show", principalParts, hasForms: true }), "en");
     expect(out).toContain('>showed</span>, <span class="font-bold text-changed">shown</span></p>');
+  });
+
+  it("has no button that changes a word in a read-only notebook", () => {
+    layout.wide = true;
+    const out = draw({ status: 200, data: DICTIONARY }, "es", "Испанский", true);
+    expect(headings(out, 2)).toEqual(["la almohada"]);
+    expect(actions(out)).toEqual([]);
   });
 
   it("shows «Спряжение» for a verb with a ready table only", () => {

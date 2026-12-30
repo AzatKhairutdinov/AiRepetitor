@@ -46,7 +46,7 @@ export function TextbookScreen() {
           serbian={profile.language === "sr"}
           profileId={profile.id}
           topicId={topicId}
-          checks={checks}
+          checks={profile.readOnly ? undefined : checks}
         />
       </Pen>
     </main>

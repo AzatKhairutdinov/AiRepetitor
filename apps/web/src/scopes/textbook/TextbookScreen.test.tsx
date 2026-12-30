@@ -69,6 +69,7 @@ const draw = (
     textbook = TEXTBOOK as object,
     language = "en",
     profileId = "p1",
+    readOnly = false,
     /** The answer to the read of the textbook; `null` while it has none. */
     answer = { status: 200, data: textbook } as object | null,
     screen = <TextbookScreen />,
@@ -78,7 +79,8 @@ const draw = (
 ) => {
   const client = new QueryClient();
   if (answer) client.setQueryData(getProfilesGetTextbookQueryKey(profileId), answer);
-  const context = { profile: { ...PROFILE, id: profileId, language }, materials: [] };
+  const profile = { ...PROFILE, id: profileId, language, readOnly };
+  const context = { profile, materials: [] };
   const out = renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[at]}>
@@ -217,6 +219,21 @@ describe("TextbookScreen", () => {
     expect(out).toContain("Такой темы в учебнике нет. Выберите тему в списке.");
     expect(topics(out).map((t) => t.id)).toEqual(["t1", "t2", "t3"]);
     for (const topic of topics(out)) expect(topic.classes).not.toContain("print:hidden");
+  });
+
+  it("has no «Здесь ошибка» in a read-only notebook", () => {
+    expect(draw("/profiles/p1/textbook")).toContain(">Здесь ошибка<");
+    expect(draw("/profiles/p1/textbook", { readOnly: true })).not.toContain("Здесь ошибка");
+  });
+
+  it("has no «Здесь ошибка» on a rule of closed class lessons only", () => {
+    const entries = [{ ...entry("e1", "Past Simple"), closed: true }, entry("e2", "Past Perfect")];
+    const topics = [{ id: "t1", title: "Прошедшее время", entries }];
+    const textbook = { sections: [{ key: "grammar", title: "Грамматика", topics }] };
+    const out = draw("/profiles/p1/textbook", { textbook });
+    const [closed, open] = out.split('id="study-').slice(1);
+    expect(closed).not.toContain("Здесь ошибка");
+    expect(open).toContain(">Здесь ошибка<");
   });
 
   it.each(["/profiles/p1/textbook", "/profiles/p1/textbook/t1"])(
