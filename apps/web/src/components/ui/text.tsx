@@ -42,6 +42,8 @@ const textVariants = cva("m-0", {
       startHeading:
         "text-[1.75rem] leading-9 font-extrabold tracking-tight wrap-break-word text-foreground page:text-4xl page:leading-12",
       startSubheading: "text-xl leading-6 font-bold wrap-break-word text-foreground",
+      // The name of a topic in a drawn lesson.
+      startTopic: "text-2xl leading-8 font-bold wrap-break-word text-foreground",
       // The number of a step.
       startNumber: "text-5xl leading-12 font-extrabold text-primary",
       // A result of the start page, e.g. the time a tutor saves.

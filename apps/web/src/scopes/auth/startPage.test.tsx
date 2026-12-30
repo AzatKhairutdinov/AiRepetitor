@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { firstLoad, src } from "@/firstLoad.ts";
 import { startPage } from "../../../startPagePlugin.ts";
 import { ENTRY_ADDRESSES } from "./entry.ts";
+import { ScatteredCards } from "./StartPile.tsx";
 import { START_TEXTS } from "./startTexts.ts";
 import { tutorWeek } from "./startWeek.ts";
 
@@ -17,14 +19,43 @@ const file = resolve(src, "../start-page.html");
 describe("the built start page", { timeout: 60_000 }, async () => {
   const plugin = startPage("http://api") as unknown as PagePlugin;
   const { html } = await plugin.transformIndexHtml(readFileSync(file, "utf8"), { filename: file });
-  const { first, how, demo, only, grow, tutor, questions, end, menu, tryFree, noCard } =
-    START_TEXTS;
+  const {
+    first,
+    pile,
+    how,
+    demo,
+    only,
+    grow,
+    tutor,
+    compare,
+    questions,
+    end,
+    menu,
+    tryFree,
+    noCard,
+  } = START_TEXTS;
 
   it("holds the texts of all its blocks and all five answers without a script", () => {
     const texts = [
       first.heading,
       `${first.question} ${START_TEXTS.description}`,
       ...first.trial,
+      pile.heading,
+      pile.lead,
+      pile.photo,
+      pile.recording.name,
+      pile.recording.length,
+      ...pile.chat.flatMap((message) => [message.text, message.time]),
+      pile.exercise.title,
+      pile.exercise.task,
+      ...pile.exercise.lines.flatMap((line) => [line.text, line.verb]),
+      pile.exercise.file,
+      pile.board,
+      pile.notes,
+      ...pile.tabs,
+      pile.topic,
+      pile.rule,
+      ...pile.examples.flatMap((example) => [example.text, example.translation]),
       how.heading,
       how.lead,
       ...how.steps.flatMap((step) => [step.title, step.text]),
@@ -41,6 +72,10 @@ describe("the built start page", { timeout: 60_000 }, async () => {
       tutor.withProduct,
       tutor.saved,
       tutor.action,
+      compare.heading,
+      compare.lead,
+      ...compare.columns,
+      ...compare.rows.flatMap((row) => [row.when, row.chat, row.product]),
       questions.heading,
       ...questions.list.flatMap((item) => [item.question, item.answer]),
       end.heading,
@@ -52,6 +87,27 @@ describe("the built start page", { timeout: 60_000 }, async () => {
     for (const text of texts) {
       expect(html).toContain(text);
     }
+  });
+
+  it("holds its blocks in the order of the request", () => {
+    const blocks = [...html.matchAll(/<section id="([^"]+)"/g)].map(([, id]) => id);
+    expect(blocks).toEqual([
+      "first",
+      "pile",
+      "how",
+      "demo",
+      "only",
+      "grow",
+      "tutor",
+      "why",
+      "qa",
+      "end",
+    ]);
+  });
+
+  it("names each moment of the comparison as the header of its row", () => {
+    const names = [...html.matchAll(/<th[^>]*scope="row"[^>]*>([^<]*)<\/th>/g)];
+    expect(names.map(([, name]) => name)).toEqual(START_TEXTS.compare.rows.map((row) => row.when));
   });
 
   it("holds the first state of the example lesson and of the notebook without a script", () => {
@@ -83,8 +139,11 @@ describe("the built start page", { timeout: 60_000 }, async () => {
     }
     // Only the first language and tab, and the rules of two lessons of the five.
     for (const other of others) expect(html).not.toContain(other.rule);
+    // The calm sheet of the scattered cards names one of those rules too, so look in the block only.
+    const notebook = html.match(/<section id="grow".*?<\/section>/su)?.[0] ?? "";
+    expect(notebook).toContain(grow.heading);
     for (const rule of grow.lessons.slice(2).flatMap((each) => each.rules)) {
-      expect(html).not.toContain(rule);
+      expect(notebook).not.toContain(rule);
     }
   });
 
@@ -137,6 +196,31 @@ describe("the built start page", { timeout: 60_000 }, async () => {
   // The build for the browser puts a small picture into the page itself, and so must the render.
   it("holds the logo as the browser's script draws it", () => {
     expect(html).toContain('src="data:image/svg+xml,');
+  });
+});
+
+describe("the scattered cards", () => {
+  const { pile } = START_TEXTS;
+  const cards = (photos: Record<string, string>) =>
+    renderToStaticMarkup(<ScatteredCards photos={photos} />);
+  const stripes = /data-slot="start-stripes"/g;
+
+  it("are one picture for a screen reader, with the names of the materials", () => {
+    expect(cards({})).toMatch(
+      new RegExp(`^<div role="img" aria-label="${pile.picturesLabel}"`, "u"),
+    );
+  });
+
+  it("show stripes on the three photo cards while they have no picture file", () => {
+    const out = cards({});
+    expect(out.match(stripes)).toHaveLength(3);
+    expect(out).not.toContain("<img");
+  });
+
+  it("show a picture in the card with its file name, and stripes on the two others", () => {
+    const out = cards({ "./start-photos/board.jpg": "/assets/board.jpg" });
+    expect(out).toMatch(new RegExp(`>${pile.board}</b><img src="/assets/board.jpg"`, "u"));
+    expect(out.match(stripes)).toHaveLength(2);
   });
 });
 

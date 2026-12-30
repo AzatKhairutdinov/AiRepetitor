@@ -3,10 +3,12 @@ import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { PRODUCT_NAME } from "@/lib/product.ts";
 import {
+  CompareBlock,
   EndBlock,
   FirstBlock,
   HowBlock,
   OnlyBlock,
+  PileBlock,
   QuestionsBlock,
   TutorBlock,
 } from "./StartBlocks.tsx";
@@ -51,11 +53,13 @@ export function StartPage() {
       <StartMenu />
       <main className="sheet-squared-long wrap-break-word text-foreground page:rounded-panel">
         <FirstBlock />
+        <PileBlock />
         <HowBlock />
         <DemoBlock />
         <OnlyBlock />
         <GrowBlock />
         <TutorBlock />
+        <CompareBlock />
         <QuestionsBlock />
         <EndBlock />
       </main>

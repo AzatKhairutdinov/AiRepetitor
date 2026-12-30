@@ -6,8 +6,17 @@ import { Questions } from "@/components/kit/questions.tsx";
 import { Slider } from "@/components/kit/slider.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Progress } from "@/components/ui/progress.tsx";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
+import { CalmSheet, ScatteredCards } from "./StartPile.tsx";
 import { START_TEXTS } from "./startTexts.ts";
 import { tutorWeek } from "./startWeek.ts";
 
@@ -89,6 +98,22 @@ export function FirstBlock() {
         <Text variant="ruledMuted" className="mt-4">
           {noCard}
         </Text>
+      </div>
+    </section>
+  );
+}
+
+export function PileBlock() {
+  const { pile } = START_TEXTS;
+  return (
+    <section id="pile" className={sheetClass}>
+      <Heading>{pile.heading}</Heading>
+      <Text variant="start" className="mb-8 max-w-180 page:mb-12">
+        {pile.lead}
+      </Text>
+      <div className="grid grid-cols-1 gap-8 page:grid-cols-2 page:gap-x-12 wide:gap-x-18">
+        <ScatteredCards />
+        <CalmSheet />
       </div>
     </section>
   );
@@ -206,6 +231,45 @@ export function TutorBlock() {
       <Button asChild variant="link" size="wrap" className="mt-8 -ml-3">
         <a href="/sign-up/tutor">{tutor.action}</a>
       </Button>
+    </section>
+  );
+}
+
+/**
+ * The product beside a chat with a neural network, one moment in each row. The roles are stated, as
+ * some browsers drop those of a table that a narrow window stacks.
+ */
+export function CompareBlock() {
+  const { compare } = START_TEXTS;
+  return (
+    <section id="why" className={sheetClass}>
+      <Heading>{compare.heading}</Heading>
+      <Text variant="start" className="mb-6 max-w-180">
+        {compare.lead}
+      </Text>
+      <Table variant="compare" role="table">
+        <TableHeader role="rowgroup">
+          <TableRow role="row">
+            <TableCell role="cell" />
+            {compare.columns.map((column) => (
+              <TableHead key={column} role="columnheader" scope="col">
+                {column}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody role="rowgroup">
+          {compare.rows.map((row) => (
+            <TableRow key={row.when} role="row">
+              <TableHead role="rowheader" scope="row">
+                {row.when}
+              </TableHead>
+              <TableCell role="cell">{row.chat}</TableCell>
+              <TableCell role="cell">{row.product}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </section>
   );
 }

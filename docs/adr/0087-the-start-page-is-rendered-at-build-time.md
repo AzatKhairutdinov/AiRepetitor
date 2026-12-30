@@ -10,6 +10,8 @@ A signed-out person who opens the main address sees a page about Bluepen. A sign
 
 **Texts.** All texts of the whole page are in `apps/web/src/scopes/auth/startTexts.ts`, also the texts of blocks that are not built yet.
 
+**Photos.** Three cards of the page show a photo of the owner. The build takes `notebook.jpg`, `board.jpg` and `notes.jpg` from `apps/web/src/scopes/auth/start-photos/`, when they are there. A card with no file shows stripes, so a new photo needs one file and a build, and no code.
+
 **Loading.** The start page imports no router, query client, lesson, trainer or team code. It loads React, the parts that it shows and the one stylesheet of the app. A shared chunk now holds only modules that the same entries use (`entriesAware`), so the start page does not get the modules of the app.
 
 **Considered options:**
