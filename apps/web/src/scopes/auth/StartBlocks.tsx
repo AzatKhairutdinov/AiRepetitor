@@ -8,16 +8,25 @@ import { cn } from "@/lib/utils.ts";
 import { START_TEXTS } from "./startTexts.ts";
 
 // The space round each block. The red line of the sheet stands in the left one.
-const sheetClass =
+export const sheetClass =
   "box-border py-12 pr-6 pl-12 page:py-18 page:pr-18 page:pl-24 wide:pr-24 wide:pl-30";
 
-function Heading({ children }: { children: string }) {
+export function Heading({ children }: { children: string }) {
   return (
     <Text
       as="h2"
       variant="startHeading"
       className="mb-2 -ml-3 box-border w-fit max-w-full px-3 stroke-marker"
     >
+      {children}
+    </Text>
+  );
+}
+
+/** The line or two under the heading of a block. */
+export function Lead({ children }: { children: string }) {
+  return (
+    <Text variant="start" className="mb-8 max-w-180 page:mb-12">
       {children}
     </Text>
   );
@@ -86,9 +95,7 @@ export function HowBlock() {
   return (
     <section id="how" className={sheetClass}>
       <Heading>{how.heading}</Heading>
-      <Text variant="start" className="mb-8 max-w-180 page:mb-12">
-        {how.lead}
-      </Text>
+      <Lead>{how.lead}</Lead>
       <div className="grid grid-cols-1 gap-8 page:grid-cols-3 page:gap-12">
         {how.steps.map((step, at) => (
           <div key={step.title} className="min-w-0">

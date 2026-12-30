@@ -263,7 +263,8 @@ export const START_TEXTS = {
     chooseLabel: "Сколько уроков прошли",
     rulesTitle: "Учебник",
     wordsTitle: "Словарь",
-    // The words are Spanish.
+    // The language of the words.
+    code: "es",
     lessons: [
       {
         name: "Урок 1",
