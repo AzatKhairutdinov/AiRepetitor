@@ -167,7 +167,7 @@ describe("a file", () => {
     const node = { table: { body: [[], []], widths: ["auto", "auto"] } };
     expect(thinLines!.hLineWidth(1, node)).toBe(0.5);
     expect(thinLines!.hLineColor(1, node)).toBe(paperColour(ASSETS.tokens, "--line"));
-    expect(pages[0]).toContain("soy");
+    expect(pages[0]).toContain("yosoy");
   });
 
   it("names in its list of contents the page where each topic starts", async () => {
