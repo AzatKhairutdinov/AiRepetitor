@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useState } from "react";
-import { useNavigate } from "react-router";
+import { matchPath, useLocation, useNavigate } from "react-router";
 import { CircledButton } from "@/components/kit/circled.tsx";
 import { Doodles } from "@/components/kit/doodles.tsx";
 import { EntryField, EntrySheet } from "@/components/kit/entry-sheet.tsx";
@@ -10,6 +10,7 @@ import { Text } from "@/components/ui/text.tsx";
 import { coverSeen, rememberCover, signedInBefore } from "./browserMarks.ts";
 import {
   checkEntry,
+  ENTRY_ADDRESSES,
   ENTRY_BUTTON,
   type EntryMode,
   type EntryProblem,
@@ -50,7 +51,7 @@ const FORM = {
   },
 } as const;
 
-/** What a signed-out person sees: the notebook cover once in a tab, then «Создать аккаунт» or «Вход». */
+/** What a signed-out person sees: the notebook cover once in a tab, then «Создать аккаунт» or «Вход», as the address says. */
 export function SignIn() {
   const navigate = useNavigate();
   const [covered, setCovered] = useState(() => !coverSeen());
@@ -58,10 +59,15 @@ export function SignIn() {
     rememberCover();
     setCovered(false);
   }, []);
-  const [mode, setMode] = useState<EntryMode>(() => (signedInBefore() ? "signIn" : "signUp"));
+  const { pathname } = useLocation();
+  // An address of one form names the form and may answer «Кто вы?»; only the first draw reads it.
+  const address = ENTRY_ADDRESSES.find(({ path }) => matchPath(path, pathname));
+  const [mode, setMode] = useState<EntryMode>(
+    () => address?.mode ?? (signedInBefore() ? "signIn" : "signUp"),
+  );
   // What the person typed comes back after the page was hidden or reloaded.
   const [draft] = useState(loadDraft);
-  const [role, setRole] = useState(draft.role);
+  const [role, setRole] = useState(address?.role ?? draft.role);
   const [name, setName] = useState(draft.name);
   const [email, setEmail] = useState(draft.email);
   const [password, setPassword] = useState(draft.password);
@@ -90,7 +96,8 @@ export function SignIn() {
     if (mode === "signUp") {
       saveName("");
       saveRole("");
-      // A new account starts at the first page, not at the address it happened to open.
+      // A new account starts at the first page, not at the address it happened to open. The session
+      // may come first and redirect an entry address: this later step still wins.
       navigate(role === "tutor" ? "/tutor-start" : "/", { replace: true });
     }
   }
