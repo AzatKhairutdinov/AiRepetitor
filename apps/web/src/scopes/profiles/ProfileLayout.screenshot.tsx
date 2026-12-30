@@ -112,7 +112,7 @@ it.each([1280, 360])("stops a jump below the menu, not under it, %i px wide", as
 });
 
 it("reads the list again while a lesson is in processing, after the Learner left its card", async () => {
-  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
   onTestFinished(() => void vi.useRealTimers());
   // The newest lesson opens; the other one is still in processing.
   home();

@@ -285,7 +285,7 @@ const phoneFits = () => expect(document.documentElement.scrollWidth).toBeLessTha
 let now = 0;
 /** A session whose clock moves only by `pass`, with its first task on the screen. */
 async function timed(minutes: number, tasks: object[]) {
-  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
   vi.spyOn(performance, "now").mockImplementation(() => now);
   const sent = api({ minutes, tasks });
   open();
@@ -1303,7 +1303,7 @@ describe("pictures", () => {
   // The bar of a session follows the real time, so its width would differ from run to run. The
   // clock stands here, so a tick shows 0 seconds.
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     vi.spyOn(performance, "now").mockImplementation(() => now);
   });
   afterEach(() => {
