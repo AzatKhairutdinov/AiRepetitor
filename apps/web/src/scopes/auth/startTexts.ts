@@ -4,8 +4,7 @@ import { PRODUCT_NAME } from "@/lib/product.ts";
 const DRAFT_MINUTES = 10;
 
 /**
- * Every text of the start page, with those of the blocks that come later: the cards (`pile`), the
- * example lesson (`demo`), the growing notebook (`grow`), the calculator of a tutor (`tutor`) and
+ * Every text of the start page, with those of the blocks that come later: the cards (`pile`) and
  * the comparison table (`compare`). The page and its blocks only read it. «Отзывы», the legal links
  * and the prices are not part of the page.
  */
@@ -263,7 +262,8 @@ export const START_TEXTS = {
     chooseLabel: "Сколько уроков прошли",
     rulesTitle: "Учебник",
     wordsTitle: "Словарь",
-    // The words are Spanish.
+    // The language of the words.
+    code: "es",
     lessons: [
       {
         name: "Урок 1",

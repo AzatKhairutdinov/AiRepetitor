@@ -257,6 +257,17 @@
   --animate-doodle: doodle 1.4s ease-out 1s backwards;
   /* A square of a sheet that waits comes in once, as a doodle does. */
   --animate-hatch: doodle 0.9s ease-out backwards;
+  /* A line that the notebook of the start page just got: it lies on the marker, then fades. */
+  --animate-new-row: new-row 1.6s;
+
+  /* On the marker the blue words take the blue that reads there. */
+  @keyframes new-row {
+    0%,
+    60% {
+      background-color: var(--marker);
+      --primary: var(--brand-on-marker);
+    }
+  }
 
   @keyframes draw {
     from {

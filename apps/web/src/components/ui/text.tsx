@@ -46,6 +46,9 @@ const textVariants = cva("m-0", {
       startTopic: "text-2xl leading-8 font-bold wrap-break-word text-foreground",
       // The number of a step.
       startNumber: "text-5xl leading-12 font-extrabold text-primary",
+      // A result of the start page, e.g. the time a tutor saves.
+      startSum:
+        "text-4xl leading-12 font-extrabold tracking-tight text-foreground page:text-5xl page:leading-14",
     },
   },
   defaultVariants: { variant: "body" },

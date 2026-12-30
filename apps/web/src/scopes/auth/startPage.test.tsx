@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { firstLoad, src } from "@/firstLoad.ts";
 import { startPage } from "../../../startPagePlugin.ts";
 import { ENTRY_ADDRESSES } from "./entry.ts";
 import { ScatteredCards } from "./StartPile.tsx";
 import { START_TEXTS } from "./startTexts.ts";
+import { tutorWeek } from "./startWeek.ts";
 
 /** The part of the start page plugin these tests call. */
 interface PagePlugin {
@@ -18,7 +19,21 @@ const file = resolve(src, "../start-page.html");
 describe("the built start page", { timeout: 60_000 }, async () => {
   const plugin = startPage("http://api") as unknown as PagePlugin;
   const { html } = await plugin.transformIndexHtml(readFileSync(file, "utf8"), { filename: file });
-  const { first, pile, how, only, compare, questions, end, menu, tryFree, noCard } = START_TEXTS;
+  const {
+    first,
+    pile,
+    how,
+    demo,
+    only,
+    grow,
+    tutor,
+    compare,
+    questions,
+    end,
+    menu,
+    tryFree,
+    noCard,
+  } = START_TEXTS;
 
   it("holds the texts of all its blocks and all five answers without a script", () => {
     const texts = [
@@ -47,6 +62,16 @@ describe("the built start page", { timeout: 60_000 }, async () => {
       only.heading,
       only.text,
       ...only.ticks.flatMap((tick) => [tick.lead, tick.text]),
+      tutor.heading,
+      tutor.lead,
+      tutor.classes,
+      tutor.lessonsEach,
+      tutor.minutesEach,
+      tutor.oneLearner,
+      tutor.now,
+      tutor.withProduct,
+      tutor.saved,
+      tutor.action,
       compare.heading,
       compare.lead,
       ...compare.columns,
@@ -66,12 +91,60 @@ describe("the built start page", { timeout: 60_000 }, async () => {
 
   it("holds its blocks in the order of the request", () => {
     const blocks = [...html.matchAll(/<section id="([^"]+)"/g)].map(([, id]) => id);
-    expect(blocks).toEqual(["first", "pile", "how", "only", "why", "qa", "end"]);
+    expect(blocks).toEqual([
+      "first",
+      "pile",
+      "how",
+      "demo",
+      "only",
+      "grow",
+      "tutor",
+      "why",
+      "qa",
+      "end",
+    ]);
   });
 
   it("names each moment of the comparison as the header of its row", () => {
     const names = [...html.matchAll(/<th[^>]*scope="row"[^>]*>([^<]*)<\/th>/g)];
     expect(names.map(([, name]) => name)).toEqual(START_TEXTS.compare.rows.map((row) => row.when));
+  });
+
+  it("holds the first state of the example lesson and of the notebook without a script", () => {
+    const [lesson, ...others] = demo.lessons;
+    const texts = [
+      demo.heading,
+      demo.lead,
+      ...demo.lessons.map((each) => each.language),
+      ...Object.values(demo.parts),
+      lesson.heading,
+      lesson.rule,
+      ...lesson.examples.flatMap((example) => [example.text, example.translation]),
+      grow.heading,
+      grow.lead,
+      grow.choose,
+      grow.rulesTitle,
+      grow.wordsTitle,
+      ...grow.lessons.slice(0, 2).flatMap((each) => [...each.rules, ...each.words]),
+    ];
+    expect(demo.lessons.map((each) => each.language)).toEqual([
+      "Испанский",
+      "Английский",
+      "Сербский",
+      "Французский",
+      "Немецкий",
+    ]);
+    for (const text of texts) {
+      expect(html).toContain(text);
+    }
+    // Only the first language and tab, and the rules of two lessons of the five.
+    for (const other of others) expect(html).not.toContain(other.rule);
+    // The calm sheet of the scattered cards names one of those rules too, so look in the block only.
+    const notebook = html.match(/<section id="grow".*?<\/section>/su)?.[0] ?? "";
+    expect(notebook).toContain(grow.heading);
+    for (const rule of grow.lessons.slice(2).flatMap((each) => each.rules)) {
+      expect(notebook).not.toContain(rule);
+    }
   });
 
   it("has one first-level heading and one second-level heading for each later block", () => {
@@ -83,15 +156,37 @@ describe("the built start page", { timeout: 60_000 }, async () => {
     const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)];
     expect(links.map(([, href, text]) => [text, href])).toEqual([
       [menu.how, "#how"],
+      [menu.demo, "#demo"],
+      [menu.tutor, "#tutor"],
       [menu.questions, "#qa"],
       [menu.signIn, "/sign-in"],
       [tryFree, "/sign-up"],
+      [tutor.action, "/sign-up/tutor"],
       [tryFree, "/sign-up"],
     ]);
     const entries = ENTRY_ADDRESSES.map((entry) => entry.path);
-    expect(entries).toEqual(expect.arrayContaining(["/sign-up", "/sign-in"]));
+    expect(entries).toEqual(expect.arrayContaining(["/sign-up", "/sign-up/tutor", "/sign-in"]));
     expect(html).toContain('id="how"');
+    expect(html).toContain('id="demo"');
+    expect(html).toContain('id="tutor"');
     expect(html).toContain('id="qa"');
+  });
+
+  it("holds the calculator of a tutor with its first result without a script", () => {
+    const sliders = [...html.matchAll(/<input [^>]*type="range"[^>]*>/g)].map(([input]) =>
+      ["min", "max", "step", "value", "aria-valuetext"].map(
+        (name) => input.match(new RegExp(` ${name}="([^"]*)"`))?.[1],
+      ),
+    );
+    expect(sliders).toEqual([
+      ["1", "20", undefined, "4", "4 класса"],
+      ["1", "5", undefined, "1", "1 урок в неделю"],
+      ["15", "120", "5", "30", "30 минут"],
+    ]);
+    for (const time of ["2 ч", "40 мин", "1 ч 20 мин"]) {
+      expect(html).toContain(`>${time}<`);
+    }
+    expect(html).toContain(">Это примерный расчёт: 10 минут на проверку готового черновика.<");
   });
 
   it("shows no reviews, no legal links and no prices", () => {
@@ -126,6 +221,39 @@ describe("the scattered cards", () => {
     const out = cards({ "./start-photos/board.jpg": "/assets/board.jpg" });
     expect(out).toMatch(new RegExp(`>${pile.board}</b><img src="/assets/board.jpg"`, "u"));
     expect(out.match(stripes)).toHaveLength(2);
+  });
+});
+
+describe("the count of the calculator for a tutor", () => {
+  it("counts the three times again when a slider moves", () => {
+    expect(tutorWeek({ classes: 6, lessonsPerWeek: 2, minutes: 45 })).toMatchObject({
+      classes: "6 классов",
+      lessonsEach: "2 урока в неделю",
+      minutesEach: "45 минут",
+      now: "9 ч",
+      withProduct: "2 ч",
+      saved: "7 ч",
+    });
+    expect(tutorWeek({ classes: 1, lessonsPerWeek: 5, minutes: 15 })).toMatchObject({
+      classes: "1 класс",
+      lessonsEach: "5 уроков в неделю",
+      now: "1 ч 15 мин",
+      withProduct: "50 мин",
+      saved: "25 мин",
+    });
+    expect(tutorWeek({ classes: 20, lessonsPerWeek: 5, minutes: 120 })).toMatchObject({
+      now: "200 ч",
+      withProduct: "16 ч 40 мин",
+      saved: "183 ч 20 мин",
+    });
+  });
+
+  it("takes the check minutes from the one place in the texts", () => {
+    const { tutor } = START_TEXTS;
+    const set = tutor.draftMinutes;
+    onTestFinished(() => void (tutor.draftMinutes = set));
+    tutor.draftMinutes = 20;
+    expect(tutorWeek(tutor.start)).toMatchObject({ withProduct: "1 ч 20 мин", saved: "40 мин" });
   });
 });
 
