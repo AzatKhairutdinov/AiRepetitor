@@ -235,6 +235,12 @@ describe("the file of a lesson", () => {
     ]);
   });
 
+  it("gives the question of a fork and «Почему?» the space of a new part above", async () => {
+    const text = JSON.stringify(await made(lesson("m2")));
+    for (const heading of ["О чём вы говорите?", "Почему?"])
+      expect(text).toContain(JSON.stringify({ text: heading, style: "label", margin: [0, 8, 0, 0] }));
+  });
+
   it("has the texts of the page of a lesson made in an older form", async () => {
     const text = lines(await made(lesson("m1")));
     expect(text.slice(0, 7)).toEqual([

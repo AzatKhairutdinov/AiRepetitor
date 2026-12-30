@@ -1,5 +1,5 @@
-// Real files, made with the three fonts, read back from their bytes: what a person can search and
-// copy, and what stands on which page.
+// Real files, made with the fonts of the app, read back from their bytes: what a person can search
+// and copy, and what stands on which page.
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import pdfMake from "pdfmake/build/pdfmake.js";
@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Dictionary, Textbook } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { dictionaryPart } from "./dictionaryPart.ts";
 import { createPdf, paperColour } from "./render.ts";
-import type { Block, Sheet } from "./sheet.ts";
+import { type Block, type Sheet, asWritten, table } from "./sheet.ts";
 import { textbookPart } from "./textbookPart.ts";
 
 const file = (name: string) => readFileSync(new URL(name, import.meta.url));
@@ -16,6 +16,7 @@ const ASSETS = {
   regular: file("./Onest-Regular.ttf"),
   semibold: file("./Onest-SemiBold.ttf"),
   bold: file("./Onest-Bold.ttf"),
+  second: file("./NotoSans-Regular.ttf"),
   tokens: file("../../styles/tokens.css").toString("utf8"),
 };
 
@@ -27,7 +28,8 @@ const sheet = (content: Block[]): Sheet => ({
 
 /**
  * The lines of text of each page, as a reader of PDF files gets them: the glyphs of each page,
- * turned back into letters by the table of their font. Enough for the files of pdfmake only.
+ * turned back into letters by the table of their font. A sign that the font does not have, which
+ * the file shows as an empty box, reads as «□». Enough for the files of pdfmake only.
  */
 function pagesOf(pdf: string): string[][] {
   const objects = new Map(
@@ -44,9 +46,11 @@ function pagesOf(pdf: string): string[][] {
   const letters = (font: string) => {
     const map = stream(/\/ToUnicode (\d+) 0 R/.exec(objects.get(font)!)![1]!);
     const list = /beginbfrange\s*<\w+>\s*<\w+>\s*\[([\s\S]*?)\]/.exec(map)![1]!;
-    return [...list.matchAll(/<([^>]*)>/g)].map((m) =>
+    const all = [...list.matchAll(/<([^>]*)>/g)].map((m) =>
       String.fromCharCode(...m[1]!.split(" ").map((hex) => Number.parseInt(hex, 16))),
     );
+    // The first glyph of a font is its empty box.
+    return ["□", ...all.slice(1)];
   };
   const tree = [...objects.values()].find((o) => o.includes("/Type /Pages"))!;
   const kids = /\/Kids \[([^\]]*)\]/.exec(tree)![1]!;
@@ -136,6 +140,34 @@ describe("a file", () => {
     const pages = await made([{ text: letters }, { text: "semi‐bold non‑breaking" }]);
     expect(pages[0]).toContain(letters);
     expect(pages[0]).toContain("semi-bold non-breaking");
+  });
+
+  it("draws with its second font the sounds that Onest does not have", async () => {
+    const [sounds, word] = ["ɪ ə ʃ ŋ ɛ̃", "[ˈʃɪp], θ"];
+    const pdf = await bytes([
+      { text: sounds },
+      { text: [{ text: word, style: "word" }], style: "topic" },
+    ]);
+    expect(pagesOf(pdf)[0]).toEqual(expect.arrayContaining([sounds, word]));
+    expect(pdf).toContain("NotoSans");
+  });
+
+  it("writes with other signs, or leaves out, what neither font has", async () => {
+    const pages = await made([{ text: "a ↔ b ⇒ c ✔️ ✗ ∅ ✅ 好 d" }]);
+    expect(pages[0]).toContain("a ←→ b → c ✓ × Ø   d");
+  });
+
+  it("draws the lines of a table thin and grey", async () => {
+    const layouts = vi.spyOn(pdfMake, "addTableLayouts");
+    const columns = ["Лицо", "Форма"];
+    const rows = [[{ segments: [{ text: "yo" }] }, { segments: [{ text: "soy" }] }]];
+    const pages = await made([table({ columns, rows }, asWritten, asWritten)]);
+    const { thinLines } = layouts.mock.calls[0]![0];
+    layouts.mockRestore();
+    const node = { table: { body: [[], []], widths: ["auto", "auto"] } };
+    expect(thinLines!.hLineWidth(1, node)).toBe(0.5);
+    expect(thinLines!.hLineColor(1, node)).toBe(paperColour(ASSETS.tokens, "--line"));
+    expect(pages[0]).toContain("soy");
   });
 
   it("names in its list of contents the page where each topic starts", async () => {

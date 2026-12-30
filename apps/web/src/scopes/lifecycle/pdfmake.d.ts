@@ -6,9 +6,20 @@ declare module "pdfmake/build/pdfmake.js" {
     getBuffer(): Promise<Uint8Array>;
   }
   type FontFiles = Record<"normal" | "bold" | "italics" | "bolditalics", string>;
+  interface TableNode {
+    table: { body: unknown[]; widths: unknown[] };
+  }
+  interface TableLayout {
+    hLineWidth(line: number, node: TableNode): number;
+    vLineWidth(line: number, node: TableNode): number;
+    hLineColor(line: number, node: TableNode): string;
+    paddingLeft(column: number, node: TableNode): number;
+    paddingRight(column: number, node: TableNode): number;
+  }
   const pdfMake: {
     addVirtualFileSystem(files: Record<string, { data: Uint8Array }>): void;
     setFonts(families: Record<string, FontFiles>): void;
+    addTableLayouts(layouts: Record<string, TableLayout>): void;
     createPdf(definition: object): Pdf;
   };
   export default pdfMake;

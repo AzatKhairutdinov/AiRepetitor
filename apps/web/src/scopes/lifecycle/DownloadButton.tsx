@@ -50,10 +50,9 @@ function useFilled(target: Target): Notebook[] | undefined {
     ),
   });
   const digests = useQueries({
-    queries:
-      target.part === "lesson" && notebooks.length > 0
-        ? [getMaterialsGetDigestQueryOptions(target.materialId, KEPT)]
-        : [],
+    queries: (target.part === "lesson" && notebooks.length > 0 ? [target.materialId] : []).map(
+      (id) => getMaterialsGetDigestQueryOptions(id, KEPT),
+    ),
   });
   if ([...dictionaries, ...textbooks, ...lists, ...digests].some((r) => r.isPending))
     return undefined;

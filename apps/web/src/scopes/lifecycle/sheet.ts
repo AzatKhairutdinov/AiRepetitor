@@ -19,8 +19,8 @@ export type Look =
   | "grey"
   | "changed";
 
-/** A part of a line, with its own look. */
-export type Run = string | { text: string; style?: Look };
+/** A part of a line, with its own look. fonts.ts adds `font` to what Onest cannot draw. */
+export type Run = string | { text: string; style?: Look; font?: string };
 
 export interface Block {
   text?: string | Run[];
@@ -38,7 +38,7 @@ export interface Block {
     keepWithHeaderRows: number;
     dontBreakRows: boolean;
   };
-  layout?: "lightHorizontalLines";
+  layout?: "thinLines";
   margin?: [left: number, top: number, right: number, bottom: number];
   pageBreak?: "before";
   /** The list of contents, with the number of the page of each block that has `tocItem`. */
@@ -76,7 +76,8 @@ export const grey = (text: string): Run => ({ text, style: "grey" });
 
 export const paragraph = (text: string): Block => ({ text, margin: [0, 0, 0, 4] });
 
-export const label = (text: string): Block => ({ text, style: "label" });
+/** A heading inside a rule, e.g. «Почему?», with the space of a new part of the rule above. */
+export const label = (text: string): Block => ({ text, style: "label", margin: [0, 8, 0, 0] });
 
 /** One line that never parts from itself at the end of a page, e.g. a word and its translation. */
 export const line = (...runs: Run[]): Block => keep([{ text: runs, margin: [0, 0, 0, 2] }]);
@@ -107,7 +108,7 @@ export function table({ columns, rows }: DigestTable, inScript: Show, heading: S
         ),
       ],
     },
-    layout: "lightHorizontalLines",
+    layout: "thinLines",
     margin: [0, 2, 0, 6],
   };
 }

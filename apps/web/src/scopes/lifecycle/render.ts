@@ -3,13 +3,16 @@
 import pdfMake from "pdfmake/build/pdfmake.js";
 import logo from "@/components/kit/logo-main.svg?raw";
 import { PRODUCT_NAME } from "@/lib/product.ts";
-import type { Block, Look, Sheet } from "./sheet.ts";
+import { SECOND_FONT, inFonts } from "./fonts.ts";
+import type { Look, Sheet } from "./sheet.ts";
 
 /** What render.ts cannot load by itself: the fonts, and the tokens of the app with its colours. */
 export interface Assets {
   regular: Uint8Array;
   semibold: Uint8Array;
   bold: Uint8Array;
+  /** Noto Sans, for the signs that Onest does not have. */
+  second: Uint8Array;
   tokens: string;
 }
 
@@ -52,27 +55,36 @@ const family = (normal: string, bold: string) => ({
   bolditalics: bold,
 });
 
-// Onest has no sign for these two hyphens, which a model may write: a plain hyphen says the same.
-const plainHyphens = (content: Block[]): Block[] =>
-  JSON.parse(JSON.stringify(content).replace(/[\u2010\u2011]/g, "-"));
-
 export function createPdf({ title, notebook, content }: Sheet, assets: Assets) {
-  const [ink, mute, brand, changed, marker] = [
+  const [ink, mute, brand, changed, marker, rule] = [
     "--ink",
     "--mute",
     "--brand",
     "--changed",
     "--marker",
+    "--line",
   ].map((name) => paperColour(assets.tokens, name));
   const semibold = "OnestSemiBold";
   pdfMake.addVirtualFileSystem({
     "Onest-Regular.ttf": { data: assets.regular },
     "Onest-SemiBold.ttf": { data: assets.semibold },
     "Onest-Bold.ttf": { data: assets.bold },
+    "NotoSans-Regular.ttf": { data: assets.second },
   });
   pdfMake.setFonts({
     Onest: family("Onest-Regular.ttf", "Onest-Bold.ttf"),
     [semibold]: family("Onest-SemiBold.ttf", "Onest-Bold.ttf"),
+    [SECOND_FONT]: family("NotoSans-Regular.ttf", "NotoSans-Regular.ttf"),
+  });
+  // The lines of a table are thin and grey, like the lines of the page: a file saves ink.
+  pdfMake.addTableLayouts({
+    thinLines: {
+      hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0 : 0.5),
+      vLineWidth: () => 0,
+      hLineColor: () => rule!,
+      paddingLeft: (i) => (i === 0 ? 0 : 8),
+      paddingRight: (i, node) => (i === node.table.widths.length - 1 ? 0 : 8),
+    },
   });
   return pdfMake.createPdf({
     pageSize: "A4",
@@ -100,14 +112,14 @@ export function createPdf({ title, notebook, content }: Sheet, assets: Assets) {
           {
             stack: [
               { text: PRODUCT_NAME, style: "brand" },
-              { text: notebook, style: "grey" },
+              ...inFonts([{ text: notebook, style: "grey" }], assets.regular, assets.second),
             ],
             width: "*",
           },
         ],
         columnGap: 8,
       },
-      ...plainHyphens(content),
+      ...inFonts(content, assets.regular, assets.second),
     ],
     footer: (page: number) => ({
       text: String(page),
