@@ -1,6 +1,7 @@
 /** The notebook of the start page that grows with each lesson a visitor picks. It saves nothing. */
 import type * as React from "react";
 import { useState } from "react";
+import { PenFrame } from "@/components/kit/drawn.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
@@ -36,6 +37,7 @@ export function GrowBlock() {
 
   return (
     <section id="grow" className={sheetClass}>
+      <PenFrame seed={6} />
       <Heading>{grow.heading}</Heading>
       <Lead>{grow.lead}</Lead>
       <Text as="h3" variant="startSubheading" className="mb-3">

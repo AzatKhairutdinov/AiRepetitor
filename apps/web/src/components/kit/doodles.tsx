@@ -1,7 +1,16 @@
-/** Quiet pen doodles of the day on a sheet: in its margin, in its empty bottom corner and in its squares while it waits. */
+/** Quiet pen doodles of the day on a sheet: in its margin, at its top or bottom corner and in its squares while it waits. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils.ts";
-import { compose, corner, type Doodle, hatching, quiet, today, U } from "./doodle-art.ts";
+import {
+  compose,
+  corner,
+  type Doodle,
+  hatching,
+  quiet,
+  startPatch,
+  today,
+  U,
+} from "./doodle-art.ts";
 
 // The number of a screen or of a step of the entry goes into the seed, so two differ on one day.
 const SCREENS = {
@@ -18,17 +27,24 @@ const SCREENS = {
   exampleWords: 11,
   exampleRule: 12,
   wait: 13,
+  start: 14,
 } as const;
 
 type Screen = keyof typeof SCREENS;
 // "entry" and "example" are for the sheet of the entry, which has a strip and no margin on a phone.
-type Place = "margin" | "corner" | "both" | "entry" | "example";
-type Placed = Doodle & { place: "margin" | "strip" | "corner" };
+// "top" is for the first screen of the start page.
+type Place = "margin" | "corner" | "both" | "entry" | "example" | "top";
+type Placed = Doodle & { place: "margin" | "strip" | "corner" | "top" };
 
 const seedOf = (screen: Screen) => Math.abs(today()) * 61 + SCREENS[screen];
 
-/** How strong the pen is at each place; the strip of the entry has the full pen. */
-const OPACITY_CLASS = { margin: "opacity-62", strip: undefined, corner: "opacity-75" } as const;
+/** How strong the pen is at each place; the strip of the entry and the top have the full pen. */
+const OPACITY_CLASS = {
+  margin: "opacity-62",
+  strip: undefined,
+  corner: "opacity-75",
+  top: undefined,
+} as const;
 
 /** The screens that have shown their doodles in this visit: from then on they show them at once. */
 const shown = new Set<Screen>();
@@ -117,6 +133,11 @@ function placeDoodles(layer: HTMLElement, place: Place, seed: number): Placed[] 
     const foot = corner(seed, 2 * U);
     doodles.push({ ...foot, x: width - foot.width, y: height - foot.height, place: "corner" });
   }
+  // The breakpoint `wide`: a narrower start page has no drawing at its top.
+  if (place === "top" && window.matchMedia("(width >= 78rem)").matches) {
+    const drawing = startPatch(seed);
+    doodles.push({ ...drawing, x: width - drawing.width, place: "top" });
+  }
   if (place === "corner" || place === "both") {
     // On the squares of the sheet, between its red lines.
     const foot = corner(seed);
@@ -200,7 +221,11 @@ function Doodles({ screen, place }: { screen: Screen; place: Place }) {
               transform={`translate(${doodle.x} ${doodle.y})`}
             >
               <g
-                className={cn(OPACITY_CLASS[doodle.place], appearing && "animate-doodle")}
+                className={cn(
+                  OPACITY_CLASS[doodle.place],
+                  // The start page comes in sooner than a working screen.
+                  appearing && (doodle.place === "top" ? "animate-hatch" : "animate-doodle"),
+                )}
                 onAnimationEnd={() => setAppearing(false)}
                 dangerouslySetInnerHTML={{ __html: doodle.art }}
               />

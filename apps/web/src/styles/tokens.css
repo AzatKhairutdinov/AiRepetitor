@@ -592,6 +592,24 @@
 }
 
 /*
+ * The same marker line by line, for a span round the text of a heading that may wrap: under each line
+ * it is only as wide as its text, and it reaches as far past the text as `stroke-marker` does. An
+ * image takes no token, so it repeats --marker of each scheme.
+ */
+@utility marker-lines {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><path fill='oklch(0.8636 0.1738 89.554)' fill-opacity='.45' d='M0 12L50 3L100 9L99 90L48 96L1 91Z'/></svg>");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: calc(100% - 16px) calc(1lh - 10px);
+
+  @variant dark {
+    background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><path fill='oklch(0.8709 0.1613 89.09)' fill-opacity='.27' d='M0 12L50 3L100 9L99 90L48 96L1 91Z'/></svg>");
+  }
+}
+
+/*
  * The marker band of a topic name, drawn by hand (ADR 0067): across the notebook, from 54 px of each
  * side, and on a narrow window across its one sheet. The name keeps to the left sheet, clear of the
  * fold. On screen these sizes of the name win over its own classes; paper keeps those.

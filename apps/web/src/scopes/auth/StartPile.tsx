@@ -157,8 +157,8 @@ export function CalmSheet() {
           </span>
         ))}
       </div>
-      <Text as="h3" variant="startTopic" className="mb-4 -ml-2 w-fit max-w-full px-2 stroke-marker">
-        {topic}
+      <Text as="h3" variant="startTopic" className="mb-4 -ml-2 w-fit max-w-full">
+        <span className="marker-lines px-2">{topic}</span>
       </Text>
       <Text variant="start">{rule}</Text>
       <div className="mt-6 flex flex-col gap-4">

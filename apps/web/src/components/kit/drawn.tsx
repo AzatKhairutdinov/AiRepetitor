@@ -1,7 +1,8 @@
-/** The hand-drawn marks of the notebook: the wave under a word, the tick, the box and the red corrections. */
-import type * as React from "react";
+/** The hand-drawn marks of the notebook: the wave under a word, the tick, the box, the frame of a block and the red corrections. */
+import * as React from "react";
 import { cn } from "@/lib/utils.ts";
 import { cellRowClass } from "./cell-row.tsx";
+import { penFrame, penLine } from "./doodle-art.ts";
 
 /** A line drawn by hand under what is chosen or what opens a list. It takes the colour of its text. */
 function Wave({ className }: { className?: string }) {
@@ -185,4 +186,52 @@ function FixNumber({ className, ...props }: React.ComponentProps<"sup">) {
   );
 }
 
-export { FixNumber, PenRows, PenStrike, PenWrite, Struck, Tick, TickBox, Wave };
+/**
+ * The frame of a block, drawn by the pen inside the box round it, which is `relative isolate`: four
+ * strokes that cross at the corners. In a window narrower than 840 px it is one line at the top of
+ * the box. It is drawn in the browser, and again when the box changes its size. `seed` picks how the
+ * strokes waver.
+ */
+function PenFrame({ seed }: { seed: number }) {
+  const boxRef = React.useRef<HTMLDivElement>(null);
+  const [{ width, height }, setSize] = React.useState({ width: 0, height: 0 });
+
+  React.useEffect(() => {
+    const box = boxRef.current!;
+    const sizes = new ResizeObserver(() =>
+      setSize({ width: box.offsetWidth, height: box.offsetHeight }),
+    );
+    sizes.observe(box);
+    return () => sizes.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={boxRef}
+      data-slot="pen-frame"
+      aria-hidden="true"
+      className="pointer-events-none absolute top-0 right-5 left-10 -z-10 h-2 text-primary page:top-6 page:right-8 page:bottom-6 page:left-16 page:h-auto wide:right-12 wide:left-18 print:hidden"
+    >
+      {width > 0 && (
+        <svg
+          className="block size-full overflow-visible"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        >
+          <g data-part="frame" className="hidden page:inline">
+            {penFrame(width, height, seed).map((d) => (
+              <path key={d} d={d} />
+            ))}
+          </g>
+          <g data-part="line" className="page:hidden">
+            <path d={penLine(width, seed)} />
+          </g>
+        </svg>
+      )}
+    </div>
+  );
+}
+
+export { FixNumber, PenFrame, PenRows, PenStrike, PenWrite, Struck, Tick, TickBox, Wave };

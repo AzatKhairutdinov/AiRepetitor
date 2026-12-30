@@ -1,7 +1,7 @@
-// The pen doodles of the working screens (ADR 0076) and of the entry (ADR 0079): a port of the
-// drawing code of the design. One seed always gives one drawing, so the order of the calls of
-// `random` is part of the drawing. The drawings stand on the squares of the sheet and take the colour
-// of the text round them.
+// The pen doodles of the working screens (ADR 0076), of the entry (ADR 0079) and of the start page,
+// with the pen frames of that page: a port of the drawing code of the designs. One seed always gives
+// one drawing, so the order of the calls of `random` is part of the drawing. The drawings stand on
+// the squares of the sheet and take the colour of the text round them.
 
 /** A square of the sheet, in px. */
 export const U = 24;
@@ -541,6 +541,60 @@ export function corner(s = 1, shift = 0): Doodle {
     height: 6 * U,
     art: patchArt + lineArt + group(6 * U, top, figure()),
   };
+}
+
+/**
+ * The hatched patch at the top right of the first screen of the start page: 7 by 5 squares of the
+ * sheet, with a ragged left edge.
+ */
+export function startPatch(s: number): Doodle {
+  const [width, height] = [7, 5];
+  // The design gives its strip 15 squares, and the number is a part of the seed.
+  seed(s * 7919 + 15);
+  return { x: 0, y: 0, width: width * U, height: height * U, art: cells(patch(width, height, s)) };
+}
+
+/** A long line of the pen from one point to another: it wavers in slow bends. */
+const bent = ([x1, y1]: Point, [x2, y2]: Point) => {
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  const n = Math.max(2, Math.round(length / 170));
+  const p = Array.from({ length: n + 1 }, (_, i): Point => {
+    const t = i / n;
+    const off = jitter(2) / length;
+    return [x1 + (x2 - x1) * t - (y2 - y1) * off, y1 + (y2 - y1) * t + (x2 - x1) * off];
+  });
+  let d = `M${at(p[0]!)}`;
+  for (let i = 1; i < p.length; i++) {
+    const from = p[i - 1]!;
+    const to = p[i]!;
+    const before = p[i - 2] ?? from;
+    const after = p[i + 1] ?? to;
+    const out: Point = [from[0] + (to[0] - before[0]) / 6, from[1] + (to[1] - before[1]) / 6];
+    const into: Point = [to[0] - (after[0] - from[0]) / 6, to[1] - (after[1] - from[1]) / 6];
+    d += `C${at(out)} ${at(into)} ${at(to)}`;
+  }
+  return d;
+};
+
+/**
+ * The frame round a box `width` by `height`: the paths of its top, right, bottom and left stroke.
+ * Each stroke runs past both corners.
+ */
+export function penFrame(width: number, height: number, s: number): string[] {
+  seed(s * 7919);
+  const over = () => 3 + random() * 6;
+  return [
+    bent([-over(), random() * 4], [width + over(), -random() * 3]),
+    bent([width + random() * 3, -over()], [width - random() * 3, height + over()]),
+    bent([width + over(), height - random() * 3], [-over(), height + random() * 3]),
+    bent([-random() * 3, height + over()], [random() * 3, -over()]),
+  ];
+}
+
+/** The one line of the pen over a block in a narrow window, `width` long. */
+export function penLine(width: number, s: number): string {
+  seed(s * 7919);
+  return bent([0, 2 + random() * 3], [width, 2 + random() * 3]);
 }
 
 /**
