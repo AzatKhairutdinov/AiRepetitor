@@ -17,6 +17,7 @@ const TIME = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" 
 /**
  * «О материале», the line under the lesson: the status, the Tutor's Chat, the files, «Сделать
  * заново» and «Удалить материал». It is closed under a ready lesson and open while Processing runs or after it failed.
+ * In a read-only notebook the lesson takes no change: no «Повторить» and no «Удалить материал».
  */
 export function AboutMaterial({
   material,
@@ -27,6 +28,7 @@ export function AboutMaterial({
   onRetrySource,
   onDelete,
   redo,
+  readOnly,
 }: {
   material: Material;
   messages: readonly Message[];
@@ -39,6 +41,7 @@ export function AboutMaterial({
   onDelete: () => void;
   /** «Сделать заново», when the lesson offers it; `blocked` says why it cannot start. */
   redo?: { blocked?: string; pending: boolean; onStart: () => void };
+  readOnly?: boolean;
 }) {
   // The Learner's own choice wins; until then the status decides.
   const [chosen, setChosen] = useState<boolean | null>(null);
@@ -93,16 +96,19 @@ export function AboutMaterial({
               <li key={s.id} className="mb-2">
                 {s.fileName} — {SOURCE_STATUS[s.status]}
                 {s.errorReason && <Banner tone="error">{s.errorReason}</Banner>}
-                {s.status === "failed" && material.status === "failed" && !interrupted && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="mt-1"
-                    onClick={() => onRetrySource(s.id)}
-                  >
-                    Повторить
-                  </Button>
-                )}
+                {!readOnly &&
+                  s.status === "failed" &&
+                  material.status === "failed" &&
+                  !interrupted && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="mt-1"
+                      onClick={() => onRetrySource(s.id)}
+                    >
+                      Повторить
+                    </Button>
+                  )}
               </li>
             ))}
           </ul>
@@ -115,9 +121,11 @@ export function AboutMaterial({
               Сделать заново
             </Button>
           )}
-          <Button type="button" variant="outline" disabled={deleting} onClick={onDelete}>
-            Удалить материал
-          </Button>
+          {!readOnly && (
+            <Button type="button" variant="outline" disabled={deleting} onClick={onDelete}>
+              Удалить материал
+            </Button>
+          )}
         </div>
       </CollapsibleContent>
     </Collapsible>

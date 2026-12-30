@@ -1,7 +1,10 @@
-import type { MY_DATA_REASON, PASSWORD_REASON } from "./reasons.ts";
+import type { EMAIL_REASON, MY_DATA_REASON, PASSWORD_REASON } from "./reasons.ts";
 
 /** The longest value of each field; the API refuses a longer one (apps/api/src/scopes/auth/auth.ts). */
 export const FIELD_LIMITS = { firstName: 100, lastName: 100, phone: 32, country: 100 } as const;
+
+/** What an e-mail looks like, for a check before anything is sent. */
+export const EMAIL_SHAPE = /^[^\s@]+@[^\s.@]+(\.[^\s.@]+)+$/;
 
 /** The fields the Student can change on «Мои данные». */
 export type MyDataValues = Record<keyof typeof FIELD_LIMITS, string>;
@@ -23,6 +26,27 @@ export async function saveMyData(
       country: country.trim(),
     });
     return result.error ? "server" : "saved";
+  } catch {
+    return "network";
+  }
+}
+
+/**
+ * Gives an account with only a login its e-mail. The server answers with success also when another
+ * account has the address, so the address of the account is read again.
+ */
+export async function addEmail(
+  typed: string,
+  change: (body: { newEmail: string }) => Answer,
+  read: () => Promise<string | undefined>,
+): Promise<"added" | keyof typeof EMAIL_REASON> {
+  const newEmail = typed.trim().toLowerCase();
+  if (!newEmail) return "empty";
+  if (!EMAIL_SHAPE.test(newEmail)) return "form";
+  try {
+    const { error } = await change({ newEmail });
+    if (error) return error.code === "INVALID_EMAIL" ? "form" : "server";
+    return (await read()) === newEmail ? "added" : "taken";
   } catch {
     return "network";
   }

@@ -70,7 +70,8 @@ function Translation({
 
   if (query.isFetching) return <Text variant="muted">Перевожу…</Text>;
   const answer = query.data;
-  if (answer?.state === "limit") return <Text>{answer.text}</Text>;
+  // A closed class lesson has no new translations, so «Повторить» would bring none.
+  if (answer?.state === "limit" || answer?.state === "closed") return <Text>{answer.text}</Text>;
   if (!answer || answer.state === "failed")
     return (
       <div className="flex flex-col items-start gap-2">

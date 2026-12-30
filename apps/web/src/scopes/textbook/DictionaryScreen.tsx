@@ -33,6 +33,7 @@ export function DictionaryScreen() {
       dictionary={res.data}
       language={profile.language}
       languageName={profile.name}
+      readOnly={profile.readOnly}
     />
   );
 }

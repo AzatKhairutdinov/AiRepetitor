@@ -149,14 +149,22 @@ function Trainer({
         )}
       </main>
     );
+  // What «Домашка» says where the person cannot load a lesson into this notebook.
+  const noHomework = profile.classroomId
+    ? "Домашка появится, когда преподаватель выдаст урок."
+    : profile.readOnly
+      ? "Домашки по урокам класса закрыты."
+      : undefined;
   return (
     <StartView
       {...res.data}
+      classNotebook={!!profile.classroomId}
       problem={problem}
       homework={
         <HomeworkCard
           profileId={profile.id}
           materials={materials}
+          empty={noHomework}
           onOpen={(lesson) =>
             setHomework({
               materialId: lesson.materialId,
