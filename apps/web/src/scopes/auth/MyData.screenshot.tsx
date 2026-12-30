@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { page } from "vitest/browser";
+import type { ClassNotebook } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { MyDataPage } from "./MyData.tsx";
 
@@ -9,6 +10,17 @@ const ANNA = {
   lastName: "Петрова",
   phone: "+7 900 000-00-00",
   country: "Россия",
+};
+// A name of its own: the style check reads a string beside «class» as CSS classes.
+const CLASS_NAME = "Английский A2";
+const NOTEBOOK: ClassNotebook = {
+  id: "p9",
+  language: "en",
+  name: "Английский",
+  createdAt: "2026-03-01T08:00:00Z",
+  classroomId: "c1",
+  className: CLASS_NAME,
+  tutorName: "Анна Смирнова",
 };
 
 const myData = (props: Partial<Parameters<typeof MyDataPage>[0]> = {}) =>
@@ -34,14 +46,17 @@ it("offers only «Русский» as the native language", async () => {
   expect(page.getByRole("option").elements()).toHaveLength(1);
 });
 
-it("shows a learner the login and how to get a new password, not the internal address", async () => {
+it("shows a learner of a class the login and how to get a new password", async () => {
+  // The list of notebooks gives no e-mail for an account with only a login.
   myData({
-    account: { ...ANNA, email: "0b1c@login.invalid", username: "anna" },
+    account: { ...ANNA, email: undefined, login: "anna" },
+    classes: [NOTEBOOK],
+    classOnly: true,
     newPasswordFrom: "owner",
   });
   await expect.element(page.getByText("anna", { exact: true })).toBeVisible();
-  await expect.element(page.getByText("новый пароль даст владелец приложения.")).toBeVisible();
-  expect(document.body.textContent).not.toContain("login.invalid");
+  await expect.element(page.getByText(/новый пароль даст владелец приложения\./)).toBeVisible();
+  await matchScreen("my-data-learner");
 });
 
 it("says that the current password is wrong", async () => {

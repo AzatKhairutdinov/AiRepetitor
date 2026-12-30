@@ -79,8 +79,8 @@ describe.each([
 
 it("shows what the Tutor sees before the person enters", async () => {
   link({ state: "join", ...CLASS });
-  await expect.element(page.getByText("Преподаватель увидит, какие домашки")).toBeVisible();
-  await expect.element(page.getByText("Всё письмо преподаватель не увидит.")).toBeVisible();
+  await expect.element(page.getByText(/Преподаватель увидит, какие домашки/)).toBeVisible();
+  await expect.element(page.getByText(/Всё письмо преподаватель не увидит\./)).toBeVisible();
 });
 
 it("makes an account from a login and a password, and opens the class notebook", async () => {
@@ -103,13 +103,13 @@ it("sends nothing while the login breaks the rules, and says a taken login", asy
   await field("Придумайте логин").fill("a b");
   await field("Придумайте пароль").fill(typed);
   await button("Войти в класс").click();
-  await expect.element(page.getByRole("alert")).toHaveTextContent("Логин – от 3 до 30");
+  await expect.element(page.getByRole("alert")).toMatchTextContent(/Логин – от 3 до 30/);
   await expect.element(field("Придумайте логин")).toHaveFocus();
   expect(call).not.toHaveBeenCalled();
 
   await field("Придумайте логин").fill("anna");
   await button("Войти в класс").click();
-  await expect.element(page.getByRole("alert")).toHaveTextContent("Этот логин занят.");
+  await expect.element(page.getByRole("alert")).toMatchTextContent(/Этот логин занят\./);
   expect(open).not.toHaveBeenCalled();
 });
 
@@ -128,7 +128,7 @@ it("signs a person with an account in, then adds the class", async () => {
 it("adds the class to the signed-in account, and never shows its internal address", async () => {
   session({ email: "0b1c@login.invalid", username: "anna" });
   link({ state: "join", ...CLASS });
-  await expect.element(page.getByText("Вы вошли как anna.")).toBeVisible();
+  await expect.element(page.getByText(/Вы вошли как anna\./)).toBeVisible();
   expect(document.body.textContent).not.toContain("login.invalid");
   await expect.element(button("Выйти")).toBeVisible();
   serve(200, { profileId: "p7" });

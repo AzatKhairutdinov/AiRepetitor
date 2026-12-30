@@ -21,7 +21,9 @@ describe.each([
   it("says to a person who is not let in why, with the way on", async () => {
     await page.viewport(width, 800);
     start(false);
-    await expect.element(page.getByText("Кабинет репетитора пока в пробном режиме.")).toBeVisible();
+    await expect
+      .element(page.getByText(/Кабинет репетитора пока в пробном режиме\./))
+      .toBeVisible();
     await expect
       .element(page.getByRole("link", { name: "Продолжить как ученик" }))
       .toHaveAttribute("href", "/");
