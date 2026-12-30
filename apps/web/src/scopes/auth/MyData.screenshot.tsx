@@ -1,6 +1,12 @@
+import {
+  getProfileMaterialsListMaterialsQueryKey,
+  getProfilesGetDictionaryQueryKey,
+  getProfilesGetTextbookQueryKey,
+} from "@airepetitor/contract/react-query";
 import { expect, it } from "vitest";
 import { page } from "vitest/browser";
 import type { ClassNotebook } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { DICTIONARY } from "../../screenshot/fixtures.ts";
 import { matchScreen, show } from "../../screenshot/harness.tsx";
 import { MyDataPage } from "./MyData.tsx";
 
@@ -23,13 +29,16 @@ const NOTEBOOK: ClassNotebook = {
   tutorName: "Анна Смирнова",
 };
 
-const myData = (props: Partial<Parameters<typeof MyDataPage>[0]> = {}) =>
+const myData = (
+  props: Partial<Parameters<typeof MyDataPage>[0]> = {},
+  seed: Parameters<typeof show>[1]["seed"] = () => undefined,
+) =>
   show(<MyDataPage account={ANNA} {...props} />, {
     inShell: true,
     at: "/account",
     route: "/account",
     useAccount: () => ({ firstName: ANNA.firstName, email: ANNA.email }),
-    seed: () => undefined,
+    seed,
   });
 
 const openPassword = () => page.getByRole("button", { name: "Изменить пароль" }).click();
@@ -48,12 +57,20 @@ it("offers only «Русский» as the native language", async () => {
 
 it("shows a learner of a class the login and how to get a new password", async () => {
   // The list of notebooks gives no e-mail for an account with only a login.
-  myData({
-    account: { ...ANNA, email: undefined, login: "anna" },
-    classes: [NOTEBOOK],
-    classOnly: true,
-    newPasswordFrom: "owner",
-  });
+  myData(
+    {
+      account: { ...ANNA, email: undefined, login: "anna" },
+      classes: [NOTEBOOK],
+      classOnly: true,
+      newPasswordFrom: "owner",
+    },
+    // The class notebook is still empty, so the page has no download button.
+    (put) => {
+      put(getProfilesGetDictionaryQueryKey(NOTEBOOK.id), { choices: [], topics: [] });
+      put(getProfilesGetTextbookQueryKey(NOTEBOOK.id), { sections: [] });
+      put(getProfileMaterialsListMaterialsQueryKey(NOTEBOOK.id), { items: [] });
+    },
+  );
   await expect.element(page.getByText("anna", { exact: true })).toBeVisible();
   await expect.element(page.getByText(/новый пароль даст владелец приложения\./)).toBeVisible();
   await matchScreen("my-data-learner");
@@ -80,4 +97,16 @@ it("fits a phone screen 360 px wide, with no sideways scroll", async () => {
   await expect.element(page.getByLabelText("Новый пароль")).toBeVisible();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
   await matchScreen("my-data-phone", undefined, 360);
+});
+
+it("shows «Скачать всё» for a notebook with words, on a phone 360 px wide", async () => {
+  await page.viewport(360, 800);
+  myData({ classes: [NOTEBOOK] }, (put) => {
+    put(getProfilesGetDictionaryQueryKey(NOTEBOOK.id), DICTIONARY);
+    put(getProfilesGetTextbookQueryKey(NOTEBOOK.id), { sections: [] });
+    put(getProfileMaterialsListMaterialsQueryKey(NOTEBOOK.id), { items: [] });
+  });
+  await expect.element(page.getByRole("button", { name: "Скачать всё" })).toBeVisible();
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+  await matchScreen("my-data-download-phone", undefined, 360);
 });

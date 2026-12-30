@@ -17,12 +17,29 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog.tsx";
 import { Text } from "@/components/ui/text.tsx";
+import { notebookName } from "@/shared/labels.ts";
+import type { Profile } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { DownloadButton } from "../lifecycle/index.ts";
 
 /**
  * The words of the message and its buttons. An account with no e-mail is asked to add one, because
- * the Tutor can no longer give it a new password; «Позже» puts that off.
+ * the Tutor can no longer give it a new password; «Позже» puts that off. «Скачать всё» gives the
+ * notebook that came from the class, and leaves the message open.
  */
-export function RemovalText({ askEmail, onClose }: { askEmail: boolean; onClose: () => void }) {
+export function RemovalText({
+  askEmail,
+  profiles,
+  onClose,
+}: {
+  askEmail: boolean;
+  /** The own notebooks: the server marks the one that came from the class. */
+  profiles: readonly Profile[];
+  onClose: () => void;
+}) {
+  // More than one after two removals with no read between: the button then asks which one.
+  const fromClass = profiles
+    .filter((p) => p.removalMessageDue)
+    .map((p) => ({ id: p.id, language: p.language, name: notebookName(p) }));
   return (
     <>
       <DialogHeader>
@@ -34,6 +51,7 @@ export function RemovalText({ askEmail, onClose }: { askEmail: boolean; onClose:
           Добавьте почту в «Мои данные»: преподаватель больше не сможет выдать вам новый пароль.
         </Text>
       )}
+      <DownloadButton target={{ part: "notebook", notebooks: fromClass }} />
       <DialogFooter>
         {askEmail ? (
           <>
@@ -78,7 +96,7 @@ export function RemovalMessage() {
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent closeLabel="Закрыть">
-        <RemovalText askEmail={!list.email} onClose={close} />
+        <RemovalText askEmail={!list.email} profiles={list.items} onClose={close} />
       </DialogContent>
     </Dialog>
   );

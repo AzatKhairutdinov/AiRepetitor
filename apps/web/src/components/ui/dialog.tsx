@@ -34,7 +34,8 @@ const contentVariants = cva(
   {
     variants: {
       variant: {
-        default: "",
+        // On a phone the padding and the border count in the width, so the window fits the screen.
+        default: "max-sm:box-border",
         // An ivory sheet with a list to choose from. On a phone it comes from the bottom.
         sheet:
           "box-border border-ivory-line bg-ivory sm:max-w-xl max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:max-w-full max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none",

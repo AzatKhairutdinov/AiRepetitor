@@ -31,6 +31,7 @@ import {
   StudyHeading,
   blockDomId,
 } from "@/shared/study/parts.tsx";
+import { listedExamples } from "@/shared/study/listed.ts";
 import {
   type Line,
   Target,
@@ -63,12 +64,15 @@ export function TextbookView({
   profileId,
   topicId,
   checks,
+  download,
 }: {
   textbook: Textbook;
   serbian: boolean;
   profileId: string;
   topicId?: string;
   checks?: RuleChecks;
+  /** «Скачать» of «Учебник», under its title. */
+  download?: React.ReactNode;
 }) {
   const [script, setScript] = useSerbianScript();
   const { hash, key } = useLocation();
@@ -115,9 +119,12 @@ export function TextbookView({
             <SpreadRow
               className={cn(linked && "print:hidden")}
               left={
-                <Text as="h1" variant="sheetTitle" className="print:text-base print:leading-6">
-                  Учебник
-                </Text>
+                <>
+                  <Text as="h1" variant="sheetTitle" className="print:text-base print:leading-6">
+                    Учебник
+                  </Text>
+                  <div className="mt-2 empty:hidden print:hidden">{download}</div>
+                </>
               }
               right={
                 serbian && (
@@ -297,13 +304,7 @@ function Entry({
   const comparedLines = oneLine(
     compared ? [compared.question, ...compared.branches.flatMap((b) => [b.label, b.form])] : [],
   );
-  const shown = new Set([
-    ...(view?.fork?.branches.map((b) => b.example) ?? []),
-    ...(view?.kind === "simple"
-      ? (view.table?.rows.flat().map((c) => c.segments.map((s) => s.text).join("")) ?? [])
-      : []),
-  ]);
-  const listed = examples.filter((e) => !shown.has(e.target));
+  const listed = listedExamples(entry);
 
   // One line is 48 px high and two are 72 px, so what follows stays on the squares of the sheet.
   const title = (

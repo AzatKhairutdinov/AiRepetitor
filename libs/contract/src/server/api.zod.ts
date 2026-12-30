@@ -372,7 +372,8 @@ export const ProfilesListProfilesResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "classroomId": zod.string().optional().describe('Set for the notebook of a class: only the lessons of the Tutor go into it.'),
   "readOnly": zod.boolean().optional().describe('A former class notebook beside an own one of the same language: it takes no change.'),
-  "formerClass": zod.string().optional().describe('The name of the class that a read-only notebook came from: «Испанский · из класса «…»».')
+  "formerClass": zod.string().optional().describe('The name of the class that a read-only notebook came from: «Испанский · из класса «…»».'),
+  "removalMessageDue": zod.boolean().optional().describe('The notebook came from a class, and «Вы больше не в классе» is still to be read.')
 }).describe('One Learner studying one language.')).describe('The own notebooks, a former class notebook included. A class notebook is not among them.'),
   "classes": zod.array(zod.object({
   "id": zod.string(),
@@ -382,6 +383,7 @@ export const ProfilesListProfilesResponse = zod.object({
   "classroomId": zod.string().optional().describe('Set for the notebook of a class: only the lessons of the Tutor go into it.'),
   "readOnly": zod.boolean().optional().describe('A former class notebook beside an own one of the same language: it takes no change.'),
   "formerClass": zod.string().optional().describe('The name of the class that a read-only notebook came from: «Испанский · из класса «…»».'),
+  "removalMessageDue": zod.boolean().optional().describe('The notebook came from a class, and «Вы больше не в классе» is still to be read.'),
   "className": zod.string(),
   "tutorName": zod.string().describe('«Имя» and «Фамилия» of the Tutor, else their login or e-mail.')
 }).describe('The notebook of one class of the account.')),
@@ -404,7 +406,8 @@ export const ProfilesCreateProfileResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "classroomId": zod.string().optional().describe('Set for the notebook of a class: only the lessons of the Tutor go into it.'),
   "readOnly": zod.boolean().optional().describe('A former class notebook beside an own one of the same language: it takes no change.'),
-  "formerClass": zod.string().optional().describe('The name of the class that a read-only notebook came from: «Испанский · из класса «…»».')
+  "formerClass": zod.string().optional().describe('The name of the class that a read-only notebook came from: «Испанский · из класса «…»».'),
+  "removalMessageDue": zod.boolean().optional().describe('The notebook came from a class, and «Вы больше не в классе» is still to be read.')
 }).describe('One Learner studying one language.')
 
 
@@ -422,7 +425,8 @@ export const ProfilesGetProfileResponse = zod.object({
   "createdAt": zod.iso.datetime({"offset":true}),
   "classroomId": zod.string().optional().describe('Set for the notebook of a class: only the lessons of the Tutor go into it.'),
   "readOnly": zod.boolean().optional().describe('A former class notebook beside an own one of the same language: it takes no change.'),
-  "formerClass": zod.string().optional().describe('The name of the class that a read-only notebook came from: «Испанский · из класса «…»».')
+  "formerClass": zod.string().optional().describe('The name of the class that a read-only notebook came from: «Испанский · из класса «…»».'),
+  "removalMessageDue": zod.boolean().optional().describe('The notebook came from a class, and «Вы больше не в классе» is still to be read.')
 }).describe('One Learner studying one language.')
 
 

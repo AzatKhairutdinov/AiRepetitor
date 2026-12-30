@@ -1,8 +1,25 @@
+import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
-import type { ClassNotebook } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import { describe, expect, it, vi } from "vitest";
+import type {
+  ClassNotebook,
+  Profile,
+} from "../../../../../libs/contract/src/client/api.schemas.ts";
+import type { DownloadButton } from "../lifecycle/index.ts";
 import { MyDataPage } from "./MyData.tsx";
+
+// The button has its own tests. Here it only lists the notebooks that the page gives it.
+vi.mock("../lifecycle/index.ts", () => ({
+  DownloadButton: ({ target }: ComponentProps<typeof DownloadButton>) =>
+    target.part === "notebook" && (
+      <ul>
+        {target.notebooks.map((n) => (
+          <li key={n.id}>{`${n.id} ${n.language} ${n.name}`}</li>
+        ))}
+      </ul>
+    ),
+}));
 
 const draw = (
   account: Parameters<typeof MyDataPage>[0]["account"],
@@ -106,6 +123,29 @@ describe("MyDataPage", () => {
     expect(out).toContain(">Мой класс<");
     expect(input(out, "phone")).toContain(`value="${account.phone}"`);
     expect(out).toContain("Родной язык");
+  });
+
+  const own: Profile = {
+    id: "p1",
+    language: "es",
+    name: "Испанский",
+    createdAt: "2026-01-01T08:00:00Z",
+  };
+  const left: Profile = { ...own, id: "p2", readOnly: true, formerClass: "Испанский B1" };
+  const offered = (out: string) => [...out.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1]);
+
+  it("offers to download the own notebooks and the classes, under the names of the window", () => {
+    const out = draw(account, { profiles: [own, left], classes });
+    expect(offered(out)).toEqual([
+      "p1 es Испанский",
+      "p2 es Испанский · из класса «Испанский B1»",
+      "p9 es Испанский A2 · Анна",
+    ]);
+  });
+
+  it("offers a Tutor the own notebooks only, not the classes that they teach", () => {
+    const out = draw(account, { profiles: [own], learnerSide: "/languages" });
+    expect(offered(out)).toEqual(["p1 es Испанский"]);
   });
 
   it("asks a Tutor «Вы и сами учите язык?»", () => {

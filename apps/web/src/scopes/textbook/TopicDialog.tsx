@@ -10,7 +10,7 @@ import type {
   DictionaryChoice,
   DictionaryChoiceGroup,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import type { Entry } from "./dictionary.ts";
+import type { Entry } from "@/shared/dictionaryWords.ts";
 
 /** The window that asks where a word goes: every fixed Topic, those of life first. */
 export function TopicDialog({

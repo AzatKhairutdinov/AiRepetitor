@@ -88,11 +88,13 @@ model {
       link ../content/templates/chat.md 'Готовые реплики'
     }
     lifecycle = scope 'Жизненный цикл данных' {
-      description 'Оригиналы файлов стираются через 7 дней после успешной Обработки. Ученик может удалить Материал целиком, в том числе отменить загрузку: тогда не остаётся ни одного файла.'
+      description 'Оригиналы файлов стираются через 7 дней после успешной Обработки. Ученик может удалить Материал целиком, в том числе отменить загрузку: тогда не остаётся ни одного файла. «Словарь», урок и «Учебник» Ученик скачивает кнопкой «Скачать» как PDF, а всю тетрадь – кнопкой «Скачать всё» в «Мои данные» и в сообщении после удаления из класса: файл делает его устройство.'
       link ../apps/api/src/scopes/lifecycle/retention.ts 'Срок хранения оригиналов'
       link ../apps/api/src/scopes/lifecycle/deleteMaterial.ts 'Удаление Материала: данные и файлы'
       link ../apps/api/src/scopes/lifecycle/uploadPurge.ts 'Файлы, пришедшие после отмены загрузки'
       link ../apps/api/src/handlers/materialsDeleteMaterial.ts 'Удаление Материала'
+      link ../apps/web/src/scopes/lifecycle/index.ts '«Скачать»: файлы PDF'
+      link ../docs/adr/0086-the-device-makes-the-pdf-files.md 'ADR 0086: файл PDF делает устройство'
       link ../apps/api/wrangler.toml 'Расписание очистки'
       link ../docs/domain/model.md 'Доменная модель'
     }

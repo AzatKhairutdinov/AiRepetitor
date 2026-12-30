@@ -4,7 +4,8 @@ import type {
   DictionaryWord,
   LanguageCode,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
-import { alphabetical, headword, moveWord, searchWords } from "./dictionary.ts";
+import { alphabetical, headword } from "@/shared/dictionaryWords.ts";
+import { moveWord, searchWords } from "./dictionary.ts";
 
 /** A Dictionary of one Topic. */
 const dictionary = (...words: Partial<DictionaryWord>[]): Dictionary => ({

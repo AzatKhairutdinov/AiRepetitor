@@ -9,7 +9,7 @@ The Tutor's cabinet needs classes, and lessons that reach each learner of a clas
 
 `GET /profiles` lists the own notebooks in `items` and the class notebooks of a learner in `classes`. Code that asks for the own languages of a person reads `items` only.
 
-**The end of a membership.** `releaseClassProfile` clears `classroomId` on the same row, so the notebook keeps all its content. Beside a writable own notebook of the same language, the row is `readOnly` and keeps the class name in `formerClass`.
+**The end of a membership.** `releaseClassProfile` clears `classroomId` on the same row, so the notebook keeps all its content. Beside a writable own notebook of the same language, the row is `readOnly` and keeps the class name in `formerClass`. The row has `removalMessageDue` until the person reads the removal message, and the API gives this mark with the notebook: «Скачать всё» in the message takes the marked notebooks.
 
 **The account.** The list of profiles also gives the Tutor state (`tutor_access`, by e-mail), the login, the e-mail and whether the removal message is still due. A login account has an internal address, and the API does not give it.
 

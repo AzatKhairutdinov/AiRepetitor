@@ -10,6 +10,13 @@ import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
+import {
+  type Entry,
+  alphabetical,
+  headword,
+  listedTopics,
+  splitForm,
+} from "@/shared/dictionaryWords.ts";
 import { ScriptToggle, useSerbianScript } from "@/shared/serbian/script.tsx";
 import { latinToCyrillic } from "@airepetitor/formats/serbian";
 import type {
@@ -17,19 +24,13 @@ import type {
   LanguageCode,
 } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { ConjugationView } from "./ConjugationView.tsx";
-import { type Entry, alphabetical, headword, searchWords } from "./dictionary.ts";
+import { searchWords } from "./dictionary.ts";
 import { TopicDialog } from "./TopicDialog.tsx";
 import { useKnownMark } from "./useKnownMark.ts";
 import { useWideScreen } from "./useWideScreen.ts";
 import { type Move, useWordMoves } from "./useWordMoves.ts";
 
 const rowId = (id: string) => `word-${id}`;
-
-/** The «я» pronoun at the start of a verb form, as each language writes it. */
-const PRONOUN = /^(?:(?:yo|je|eu|io|ich|ja) |j['’])/;
-
-/** The order of the names of the Topics on the screen. */
-const byTitle = new Intl.Collator("ru");
 
 /** The id of «Все слова» in the list of Topics. */
 const ALL = "all";
@@ -52,6 +53,7 @@ export function DictionaryView({
   language,
   languageName,
   readOnly,
+  download,
 }: {
   profileId: string;
   dictionary: Dictionary;
@@ -60,6 +62,8 @@ export function DictionaryView({
   languageName: string;
   /** A read-only notebook: its words take no change. */
   readOnly?: boolean;
+  /** «Скачать» of «Словарь», under its title. */
+  download?: React.ReactNode;
 }) {
   const [script, setScript] = useSerbianScript();
   const serbian = language === "sr";
@@ -89,13 +93,8 @@ export function DictionaryView({
     [dictionary, language, cyrillic],
   );
   // A Topic with no words is not listed. A chosen Topic that left the Dictionary or lost its last
-  // word filters nothing. «Разобрать» comes first, then the rest by name. The window of Topics keeps
-  // the order of the Dictionary.
-  const topics = dictionary.topics
-    .filter((t) => t.words.length > 0)
-    .toSorted(
-      (a, b) => Number(!!b.unsorted) - Number(!!a.unsorted) || byTitle.compare(a.title, b.title),
-    );
+  // word filters nothing. The window of Topics keeps the order of the Dictionary.
+  const topics = listedTopics(dictionary);
   const topic = topics.find((t) => t.id === topicId);
   const listed = useMemo(() => {
     if (query.trim()) return searchWords(words, query, language);
@@ -211,6 +210,7 @@ export function DictionaryView({
               Словарь
             </Text>
             <Text variant="muted">{languageName}</Text>
+            <div className="mt-2 empty:hidden">{download}</div>
             {serbian && <ScriptToggle script={script} onChange={setScript} />}
             {!first ? (
               <EmptyState className="mt-6" title="Здесь появятся слова после первого материала." />
@@ -425,7 +425,7 @@ function WordDetails({
 }) {
   // The form is red, its pronoun is not: the pronoun is the same for every verb. A form that follows
   // the rule is not red at all, as in «Спряжение».
-  const pronoun = word.form?.match(PRONOUN)?.[0] ?? "";
+  const [pronoun, stem] = splitForm(word.form ?? "");
   const irregularClass = "font-bold text-changed";
   const name = show(headword(word));
   return (
@@ -448,7 +448,7 @@ function WordDetails({
           ) : (
             <>
               {show(pronoun)}
-              <span className={irregularClass}>{show(word.form.slice(pronoun.length))}</span>
+              <span className={irregularClass}>{show(stem)}</span>
             </>
           )}
         </Text>
