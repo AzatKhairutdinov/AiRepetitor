@@ -1,6 +1,7 @@
 import {
   getMaterialsGetDigestQueryKey,
   getMaterialsGetMaterialQueryKey,
+  getTeamListFlowsQueryKey,
 } from "@airepetitor/contract/react-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement } from "react";
@@ -9,8 +10,9 @@ import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { Pen } from "@/components/kit/pen.tsx";
 import type * as SerbianScript from "@/shared/serbian/script.tsx";
-import type { Material } from "../../../../../libs/contract/src/client/api.schemas.ts";
+import type { Material, Profile } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { DIGEST, MATERIAL, MATERIAL_LIST, PROFILE } from "../../screenshot/fixtures.ts";
+import { AboutMaterial } from "./AboutMaterial.tsx";
 import { MaterialCard } from "./MaterialCard.tsx";
 
 // The choice of Serbian script lives in the browser, so a static page has none to read.
@@ -26,6 +28,9 @@ const draw = (
     digest = { status: 200, data: DIGEST } as object | null,
     screen = <MaterialCard />,
     answer = material && ({ status: 200, data: material } as object | null),
+    profile = PROFILE as Profile,
+    /** An account of the Team. */
+    team = false,
   } = {},
 ) => {
   const id = material?.id ?? MATERIAL.id;
@@ -33,7 +38,8 @@ const draw = (
   if (answer) client.setQueryData(getMaterialsGetMaterialQueryKey(id), answer);
   if (digest && material?.status === "digestReady")
     client.setQueryData(getMaterialsGetDigestQueryKey(id), digest);
-  const context = { profile: PROFILE, materials: MATERIAL_LIST.items };
+  if (team) client.setQueryData(getTeamListFlowsQueryKey(), { status: 200, data: { items: [] } });
+  const context = { profile, materials: MATERIAL_LIST.items };
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[`/profiles/${PROFILE.id}/materials/${id}`]}>
@@ -99,5 +105,80 @@ describe("the pen of a lesson page", () => {
     expect(ready).not.toBeNull();
     expect(penKey({ ...MATERIAL, id: "m2" })).not.toBe(ready);
     expect(penKey({ ...MATERIAL, status: "processing" })).not.toBe(ready);
+  });
+});
+
+/** What the page of a ready lesson gives to its parts, for an account of the Team. */
+const lessonParts = (profile: Profile, material = MATERIAL) => {
+  interface Parts {
+    aside: ReactElement | false;
+    checks?: object;
+    children: ReactElement<Parameters<typeof AboutMaterial>[0]>;
+  }
+  let parts: Parts | undefined;
+  function Probe() {
+    const pen = MaterialCard().props.children as ReactElement<{ children: ReactElement<Parts> }>;
+    parts = pen.props.children.props;
+    return null;
+  }
+  draw(material, { screen: <Probe />, profile, team: true });
+  const { aside, checks, children } = parts!;
+  return {
+    upload: aside ? renderToStaticMarkup(aside) : "",
+    checks,
+    redo: children.props.redo,
+  };
+};
+
+describe("the lesson of a class notebook and of a read-only one", () => {
+  it("offers «Загрузить материал» and «Сделать заново» in an own notebook", () => {
+    const { upload, checks, redo } = lessonParts(PROFILE);
+    expect(upload).toContain("Загрузить материал");
+    expect(checks).toBeDefined();
+    expect(redo).toBeDefined();
+  });
+
+  it("offers neither of the two in a class notebook", () => {
+    const { upload, redo } = lessonParts({ ...PROFILE, classroomId: "c1" });
+    expect(upload).toBe("");
+    expect(redo).toBeUndefined();
+  });
+
+  it("offers «Загрузить урок» and no change in a read-only notebook", () => {
+    const { upload, checks, redo } = lessonParts({ ...PROFILE, readOnly: true });
+    expect(upload).toContain("Загрузить урок");
+    expect(checks).toBeUndefined();
+    expect(redo).toBeUndefined();
+  });
+
+  it("has no «Здесь ошибка» on a closed class lesson", () => {
+    const { checks, redo } = lessonParts(PROFILE, { ...MATERIAL, closed: true });
+    expect(checks).toBeUndefined();
+    expect(redo).toBeUndefined();
+  });
+
+  it("shows no «Повторить» and no «Удалить материал» under a read-only lesson", () => {
+    const failed: Material = {
+      ...MATERIAL,
+      status: "failed",
+      sources: [{ ...MATERIAL.sources[0]!, status: "failed" }],
+    };
+    const about = (readOnly: boolean) =>
+      renderToStaticMarkup(
+        <AboutMaterial
+          material={failed}
+          messages={[]}
+          error={null}
+          interrupted={false}
+          deleting={false}
+          onRetrySource={() => undefined}
+          onDelete={() => undefined}
+          readOnly={readOnly}
+        />,
+      );
+    for (const button of [">Повторить<", ">Удалить материал<"]) {
+      expect(about(false)).toContain(button);
+      expect(about(true)).not.toContain(button);
+    }
   });
 });

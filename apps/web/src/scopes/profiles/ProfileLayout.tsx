@@ -1,6 +1,7 @@
 import {
   useProfileMaterialsListMaterials,
   useProfilesGetProfile,
+  useProfilesListProfiles,
 } from "@airepetitor/contract/react-query";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { Link, Outlet, useNavigate, useParams } from "react-router";
@@ -10,6 +11,8 @@ import { rememberLesson, rememberProfile } from "@/shared/lastOpened.ts";
 import type { ProfileContext } from "@/shared/profile.ts";
 import { profileRowClass } from "@/shared/profileRow.ts";
 import { UploadDialog } from "../intake/index.ts";
+import { RemovalMessage } from "./RemovalMessage.tsx";
+import { uploadTarget } from "./uploadTarget.ts";
 
 /** Gives the screens of one language its lessons, and remembers what this device opened last. */
 export function ProfileLayout() {
@@ -17,6 +20,7 @@ export function ProfileLayout() {
   const navigate = useNavigate();
   const [uploading, setUploading] = useState(false);
 
+  const list = useProfilesListProfiles().data;
   const profileQuery = useProfilesGetProfile(profileId);
   const materialsQuery = useProfileMaterialsListMaterials(profileId);
 
@@ -52,6 +56,8 @@ export function ProfileLayout() {
       </main>
     );
 
+  const uploadTo = uploadTarget(profile, list?.status === 200 ? list.data.items : []);
+
   const context: ProfileContext = {
     profile,
     materials,
@@ -66,14 +72,15 @@ export function ProfileLayout() {
       </Suspense>
       {uploading && (
         <UploadDialog
-          profileId={profile.id}
+          profileId={uploadTo}
           onClose={() => setUploading(false)}
           onUploaded={(materialId) => {
             setUploading(false);
-            void navigate(`/profiles/${profile.id}/materials/${materialId}`);
+            void navigate(`/profiles/${uploadTo}/materials/${materialId}`);
           }}
         />
       )}
+      <RemovalMessage />
     </div>
   );
 }

@@ -34,11 +34,14 @@ export function lessonName(materials: readonly MaterialSummary[], lesson: Homewo
 export function HomeworkCard({
   profileId,
   materials,
+  empty = "Загрузите урок, и здесь появится домашка по нему.",
   onOpen,
 }: {
   profileId: string;
   /** All lessons of the language, the newest first. */
   materials: readonly MaterialSummary[];
+  /** What the card says with no lesson to do. */
+  empty?: string;
   onOpen: (lesson: HomeworkLesson) => void;
 }) {
   const { data: res, isError, refetch } = useTrainerListHomework(profileId);
@@ -61,7 +64,7 @@ export function HomeworkCard({
       ) : !lessons ? (
         <Loading />
       ) : lessons.length === 0 ? (
-        <Text variant="muted">Загрузите урок, и здесь появится домашка по нему.</Text>
+        <Text variant="muted">{empty}</Text>
       ) : (
         <>
           <ul className="m-0 flex list-none flex-col p-0">
