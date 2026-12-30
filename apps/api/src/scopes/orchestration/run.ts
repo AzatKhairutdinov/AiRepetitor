@@ -68,8 +68,9 @@ import {
   saveWords,
   trimEditStep,
   writeEdit,
+  deliverLesson,
 } from "../textbook/index.ts";
-import { forgetHelpStatements } from "../workouts/index.ts";
+import { forgetHelpStatements, remakeClassHomework } from "../workouts/index.ts";
 
 type FlowEvent = { type: string };
 
@@ -478,7 +479,9 @@ export async function runProcessing(
         await fixCurrentEdition(env, materialId);
       });
     const start = await stepJson("sources", () => startOfRun(env, materialId, !resumed));
-    const { sourceIds, redo } = Array.isArray(start) ? { sourceIds: start, redo: null } : start;
+    const { sourceIds, redo, classLesson } = Array.isArray(start)
+      ? { sourceIds: start, redo: null, classLesson: undefined }
+      : start;
 
     const processing = (prefix: string, resume: FlowStep | null): FlowSpec => ({
       machine: materialProcessing,
@@ -486,6 +489,7 @@ export async function runProcessing(
       ...(resume ? { resume } : {}),
       input: {
         sourceIds,
+        ...(classLesson ? { classLesson } : {}),
         ...(redo
           ? {
               forced: redo.forced,
@@ -549,6 +553,15 @@ export async function runProcessing(
             return { type: "WORDS_SAVED" };
           },
         },
+        copyToLearners: { step: () => deliverLesson(env, materialId, forgetHelpStatements) },
+        // With no new homework the old one stays, and the step breaks, so the machine retries it.
+        remakeHomework: {
+          step: async () => {
+            const failed = await remakeClassHomework(env, materialId);
+            if (failed) throw new Error(`No new homework of ${materialId}: ${failed.reason}`);
+            return { type: "LESSON_COPIED" };
+          },
+        },
       },
       awaited: (context) => awaitedEvent(context as MaterialProcessingContext),
       confirm: async (c) => {
@@ -559,6 +572,7 @@ export async function runProcessing(
         if (state === "textbookFailed") return waitForEditRetry(key, { textbookStatus: "failed" });
         if (state === "wordsFailed")
           return waitForEditRetry(key, { textbookStatus: "done", wordsError: WORDS_NOT_TAKEN });
+        if (state === "copyingFailed") return waitForEditRetry(key, { textbookStatus: "failed" });
         if (state === "noLanguage") return waitForAnalyzeAnyway(key);
         // The Material shows «Ошибка» and gives up its place in the Textbook queue, so the
         // Materials after it go into the Textbook without it. A redo shows its failure over the

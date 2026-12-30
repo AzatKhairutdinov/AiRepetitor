@@ -54,7 +54,7 @@ function serve(start: Partial<Account> = {}) {
       return account.onboarding ? [200, account.onboarding] : missing;
     }
     if (path === "/profiles") {
-      if (method === "GET") return [200, { items: account.profiles }];
+      if (method === "GET") return [200, { ...PROFILES, items: account.profiles }];
       const made = { ...SPANISH, ...(body as Partial<Profile>) };
       account.profiles.push(made);
       return [201, made];

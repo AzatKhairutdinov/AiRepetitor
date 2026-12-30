@@ -37,11 +37,12 @@ vi.mock("@/shared/serbian/script.tsx", async (original) => ({
 /** The lessons of the language, the newest first: «Урок 3» is the first one. */
 const materials = HOMEWORK_LIST.items.map((item) => ({ id: item.materialId }));
 
-const draw = (answer?: object, language = "es", lessons = HOMEWORK_LIST) => {
+const draw = (answer?: object, language = "es", lessons = HOMEWORK_LIST, notebook = {}) => {
   const client = new QueryClient();
   if (answer) client.setQueryData(getTrainerGetStartQueryKey("p1"), answer);
   client.setQueryData(getTrainerListHomeworkQueryKey("p1"), { status: 200, data: lessons });
-  const profile = { id: "p1", language, name: "Язык", createdAt: "2026-03-01T08:00:00Z" };
+  const createdAt = "2026-03-01T08:00:00Z";
+  const profile = { id: "p1", language, name: "Язык", createdAt, ...notebook };
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/profiles/p1/trainer"]}>
@@ -67,6 +68,30 @@ describe("workoutsRoutes", () => {
 });
 
 describe("TrainerScreen", () => {
+  const closed = { status: 200, data: { ...TRAINER_START, ready: false, closed: true } };
+  const none = { items: [] };
+
+  it("says that the practice of class lessons is closed, with «Загрузить урок»", () => {
+    const out = draw(closed, "es", none);
+    expect(out).toContain(
+      "Тренировки по урокам класса закрыты. Загрузите свой урок, и здесь появятся задания.",
+    );
+    expect(out).toMatch(/<button[^>]*>Загрузить урок<\/button>/);
+  });
+
+  it("offers no upload in a class notebook with no lesson", () => {
+    const empty = { status: 200, data: { ...TRAINER_START, ready: false } };
+    const out = draw(empty, "es", none, { classroomId: "c1" });
+    expect(out).toContain("Задания появятся, когда преподаватель выдаст урок.");
+    expect(out).toContain("Домашка появится, когда преподаватель выдаст урок.");
+    expect(out).not.toContain("Загрузить");
+  });
+
+  it("says in a read-only notebook that the homework of class lessons is closed", () => {
+    const out = draw(closed, "es", none, { readOnly: true });
+    expect(out).toContain("Домашки по урокам класса закрыты.");
+  });
+
   it("shows the heading «Тренажёр», two times with their counts and «Домашка по уроку»", () => {
     const out = draw({ status: 200, data: TRAINER_START });
     expect(out).toMatch(/<h1[^>]*>Тренажёр<\/h1>/);

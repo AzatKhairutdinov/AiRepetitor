@@ -3,7 +3,8 @@ import { authClient } from "./auth.ts";
 import { markSignedIn } from "./browserMarks.ts";
 import { clearPassword } from "./signInDraft.ts";
 
-export { accountRoutes } from "./routes.tsx";
+export { shownEmail } from "./email.ts";
+export { accountRoutes, joinRoutes, startRoutes } from "./routes.tsx";
 export { SignIn } from "./SignIn.tsx";
 export { SignOutButton, useSignOut } from "./SignOutButton.tsx";
 

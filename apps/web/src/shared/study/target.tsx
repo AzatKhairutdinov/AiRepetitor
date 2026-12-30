@@ -60,15 +60,17 @@ const SourceContext = createContext<Source>({});
 /**
  * The script of the target language for everything inside, and the one window of its words.
  * `cyrillic` shows Serbian Latin text in Cyrillic. With `profileId`, a word of a text under a
- * `WordSource` opens the window.
+ * `WordSource` opens the window. With `canAdd={false}` the window has no «В словарь».
  */
 export function TargetLanguageProvider({
   cyrillic = false,
   profileId,
+  canAdd = true,
   children,
 }: {
   cyrillic?: boolean;
   profileId?: string;
+  canAdd?: boolean;
   children: React.ReactNode;
 }) {
   const script = cyrillic ? latinToCyrillic : same;
@@ -93,6 +95,7 @@ export function TargetLanguageProvider({
           key={tapped.key}
           tapped={tapped}
           script={script}
+          canAdd={canAdd}
           // A window that closes late must not close the next one.
           onClose={() => setTapped((now) => (now === tapped ? undefined : now))}
         />

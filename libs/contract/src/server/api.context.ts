@@ -8,18 +8,24 @@ import type { Context, Env } from 'hono';
 
 import type {
 AddDictionaryWordRequest,
+  AddLearnerRequest,
   AnswerRequest,
   AsrProviderSetting,
   CheckHomeworkRequest,
   ClaimJobRequest,
   CompleteJobRequest,
+  CorrectLessonRequest,
+  CreateClassRequest,
   CreateMaterialRequest,
   CreateProfileRequest,
+  GiveLessonRequest,
   HintRequest,
   HomeworkAnswers,
   LanguageCode,
+  LearnerAccountRequest,
   MaterialsDeleteMaterialParams,
   MoveDictionaryWordRequest,
+  NewPasswordRequest,
   NextTaskRequest,
   Onboarding,
   OpenHomeworkRequest,
@@ -33,6 +39,26 @@ AddDictionaryWordRequest,
 } from './api.schemas.ts';
 
 export type HealthContext<E extends Env = any> = Context<E, '/health'>
+export type InvitationsGetInvitationContext<E extends Env = any> = Context<E, '/invitations/:token', { in: { param: {
+ token: string,
+ }, }, out: { param: {
+ token: string,
+ }, } }>
+export type InvitationsCreateAccountContext<E extends Env = any> = Context<E, '/invitations/:token/account', { in: { param: {
+ token: string,
+ },json: LearnerAccountRequest, }, out: { param: {
+ token: string,
+ },json: LearnerAccountRequest, } }>
+export type InvitationsJoinClassContext<E extends Env = any> = Context<E, '/invitations/:token/join', { in: { param: {
+ token: string,
+ }, }, out: { param: {
+ token: string,
+ }, } }>
+export type InvitationsSetPasswordContext<E extends Env = any> = Context<E, '/invitations/:token/password', { in: { param: {
+ token: string,
+ },json: NewPasswordRequest, }, out: { param: {
+ token: string,
+ },json: NewPasswordRequest, } }>
 export type ListLanguagesContext<E extends Env = any> = Context<E, '/languages'>
 export type GetVerbCreditsContext<E extends Env = any> = Context<E, '/languages/:language/verb-credits', { in: { param: {
  language: LanguageCode,
@@ -90,6 +116,7 @@ export type GetOnboardingContext<E extends Env = any> = Context<E, '/onboarding'
 export type SaveOnboardingContext<E extends Env = any> = Context<E, '/onboarding', { in: { json: Onboarding, }, out: { json: Onboarding, } }>
 export type ProfilesListProfilesContext<E extends Env = any> = Context<E, '/profiles'>
 export type ProfilesCreateProfileContext<E extends Env = any> = Context<E, '/profiles', { in: { json: CreateProfileRequest, }, out: { json: CreateProfileRequest, } }>
+export type ProfilesReadRemovalMessageContext<E extends Env = any> = Context<E, '/profiles/removal-message/read'>
 export type ProfilesGetProfileContext<E extends Env = any> = Context<E, '/profiles/:profileId', { in: { param: {
  profileId: string,
  }, }, out: { param: {
@@ -264,6 +291,58 @@ export type TeamSettingsSetAsrProviderContext<E extends Env = any> = Context<E, 
 export type TeamGetStandardsContext<E extends Env = any> = Context<E, '/team/standards'>
 export type TeamSaveStandardsContext<E extends Env = any> = Context<E, '/team/standards', { in: { json: SaveStandardsRequest, }, out: { json: SaveStandardsRequest, } }>
 export type TeamListVerbsContext<E extends Env = any> = Context<E, '/team/verbs'>
+export type TutorClassesListClassesContext<E extends Env = any> = Context<E, '/tutor/classes'>
+export type TutorClassesCreateClassContext<E extends Env = any> = Context<E, '/tutor/classes', { in: { json: CreateClassRequest, }, out: { json: CreateClassRequest, } }>
+export type TutorClassesGetJournalContext<E extends Env = any> = Context<E, '/tutor/classes/:classId/journal', { in: { param: {
+ classId: string,
+ }, }, out: { param: {
+ classId: string,
+ }, } }>
+export type TutorClassesAddLearnerContext<E extends Env = any> = Context<E, '/tutor/classes/:classId/learners', { in: { param: {
+ classId: string,
+ },json: AddLearnerRequest, }, out: { param: {
+ classId: string,
+ },json: AddLearnerRequest, } }>
+export type TutorClassesGetLearnerContext<E extends Env = any> = Context<E, '/tutor/classes/:classId/learners/:learnerId', { in: { param: {
+ classId: string,
+    learnerId: string,
+ }, }, out: { param: {
+ classId: string,
+    learnerId: string,
+ }, } }>
+export type TutorClassesRemoveLearnerContext<E extends Env = any> = Context<E, '/tutor/classes/:classId/learners/:learnerId', { in: { param: {
+ classId: string,
+    learnerId: string,
+ }, }, out: { param: {
+ classId: string,
+    learnerId: string,
+ }, } }>
+export type TutorClassesCreateLinkContext<E extends Env = any> = Context<E, '/tutor/classes/:classId/learners/:learnerId/link', { in: { param: {
+ classId: string,
+    learnerId: string,
+ }, }, out: { param: {
+ classId: string,
+    learnerId: string,
+ }, } }>
+export type TutorClassesListLessonsContext<E extends Env = any> = Context<E, '/tutor/classes/:classId/lessons', { in: { param: {
+ classId: string,
+ }, }, out: { param: {
+ classId: string,
+ }, } }>
+export type TutorClassesCorrectLessonContext<E extends Env = any> = Context<E, '/tutor/classes/:classId/lessons/:lessonId', { in: { param: {
+ classId: string,
+    lessonId: string,
+ },json: CorrectLessonRequest, }, out: { param: {
+ classId: string,
+    lessonId: string,
+ },json: CorrectLessonRequest, } }>
+export type TutorClassesGiveLessonContext<E extends Env = any> = Context<E, '/tutor/classes/:classId/lessons/:lessonId/give', { in: { param: {
+ classId: string,
+    lessonId: string,
+ },json: GiveLessonRequest, }, out: { param: {
+ classId: string,
+    lessonId: string,
+ },json: GiveLessonRequest, } }>
 export type WorkerClaimJobContext<E extends Env = any> = Context<E, '/worker/claim', { in: { json: ClaimJobRequest, }, out: { json: ClaimJobRequest, } }>
 export type WorkerCompleteJobContext<E extends Env = any> = Context<E, '/worker/jobs/:jobId/complete', { in: { param: {
  jobId: string,

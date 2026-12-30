@@ -23,9 +23,12 @@
 // build, to write or to fill a gap with no word with the same root has no hint. A 60-minute session
 // takes the words and the rules of the last lesson first (lesson.ts). The app starts no new one since
 // «Домашка» (ADR 0061), and an open one goes on.
+// A person who left the class gets no task from its closed lessons (ADR 0081), and a session on them
+// ends. A wrong answer of a learner of a class is kept for the Tutor (mistakes.ts, ADR 0082).
 import { cyrillicToLatin } from "@airepetitor/formats/serbian";
-import { and, desc, eq, getTableColumns, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, isNull, ne } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
+import { alias } from "drizzle-orm/sqlite-core";
 import type {
   AnswerRequest,
   AnswerVerdict,
@@ -44,6 +47,7 @@ import type {
 import {
   dictionaryTopic,
   dictionaryWord,
+  material,
   profile,
   ruleProgress,
   textbookEntry,
@@ -67,12 +71,16 @@ import { findProfile } from "../profiles/index.ts";
 import {
   type TextbookRule,
   UNSORTED_TOPIC,
+  asksClosedLesson,
+  closedLessonIds,
   exampleTranslations,
+  openWord,
   textbookRules,
 } from "../textbook/index.ts";
 import { type Said, reviewRight } from "./correction.ts";
 import { hearSpeech } from "./hear.ts";
 import { explanation, hint, wrongWords } from "./hints.ts";
+import { taught } from "./homework.ts";
 import {
   type Slip,
   judgeAnswer,
@@ -82,6 +90,7 @@ import {
   sessionCanJudge,
 } from "./judge.ts";
 import { lastLesson } from "./lesson.ts";
+import { mistakeStatements, taskMistakes } from "./mistakes.ts";
 import { judgePart, partOf } from "./parts.ts";
 import { NEW_WORD, afterAnswer, daysUntil, startOfDay } from "./progress.ts";
 import { replyTask, wordsWithQuestion, writeQuestions } from "./replies.ts";
@@ -264,7 +273,7 @@ async function dictionaryWords(d: DrizzleD1Database, profileId: string) {
     .from(dictionaryWord)
     .innerJoin(dictionaryTopic, eq(dictionaryTopic.id, dictionaryWord.topicId))
     .leftJoin(wordProgress, eq(wordProgress.wordId, dictionaryWord.id))
-    .where(eq(dictionaryWord.profileId, profileId));
+    .where(and(eq(dictionaryWord.profileId, profileId), openWord(d)));
   type Stored = Word & { dueAt: Date | null; mistakes: number };
   return rows.map(({ entry, topic, topicKey, level, dueAt, mistakes }): Stored => ({
     id: entry.id,
@@ -292,6 +301,40 @@ async function hasWordsToAsk(d: DrizzleD1Database, profileId: string): Promise<b
 async function asksKnownWord(d: DrizzleD1Database, profileId: string, { wordIds }: BuiltTask) {
   const words = await dictionaryWords(d, profileId);
   return words.some((w) => w.known && wordIds.includes(w.id));
+}
+
+/**
+ * Whether «Тренажёр» is off in this notebook: a read-only one, while the own notebook of its
+ * language has a lesson.
+ */
+async function offInReadOnly(d: DrizzleD1Database, profileId: string): Promise<boolean> {
+  const own = alias(profile, "own");
+  const lessons = await d
+    .select({ id: material.id })
+    .from(profile)
+    .innerJoin(
+      own,
+      and(
+        eq(own.userId, profile.userId),
+        eq(own.language, profile.language),
+        isNull(own.classroomId),
+        eq(own.readOnly, false),
+      ),
+    )
+    .innerJoin(material, eq(material.profileId, own.id))
+    .where(and(eq(profile.id, profileId), eq(profile.readOnly, true), taught))
+    .limit(1);
+  return lessons.length > 0;
+}
+
+/** Whether a session has to end: «Тренажёр» is off here, or its task asks about a closed lesson. */
+async function ended(
+  d: DrizzleD1Database,
+  profileId: string,
+  last: BuiltTask | undefined,
+): Promise<boolean> {
+  if (await offInReadOnly(d, profileId)) return true;
+  return Boolean(last) && asksClosedLesson(d, profileId, last!.wordIds, last!.rule?.entryId);
 }
 
 /** A session as `ownWorkout` reads it. */
@@ -433,9 +476,17 @@ export async function getTrainerStart(
   const toAsk = words.filter((w) => !w.known);
   const levels = { recognise: 0, build: 0, write: 0 };
   for (const word of toAsk) levels[word.level]++;
-  const ready = toAsk.length > 0 || (await textbookRules(d, profileId)).length > 0;
-  const allKnown = words.length > 0 && toAsk.length === 0;
-  return { ready, plans: OFFERED, levels, ...(allKnown && { allKnown }) };
+  const off = await offInReadOnly(d, profileId);
+  const ready = !off && (toAsk.length > 0 || (await textbookRules(d, profileId)).length > 0);
+  const closed = off || (!ready && (await closedLessonIds(d, profileId)).size > 0);
+  const allKnown = !closed && words.length > 0 && toAsk.length === 0;
+  return {
+    ready,
+    plans: OFFERED,
+    levels,
+    ...(allKnown && { allKnown }),
+    ...(closed && { closed }),
+  };
 }
 
 /** A new session, or why there is none. */
@@ -444,13 +495,14 @@ export async function startWorkout(
   userId: string,
   profileId: string,
   minutes: WorkoutMinutes,
-): Promise<Workout | "notFound" | "empty" | "closed"> {
+): Promise<Workout | "notFound" | "empty" | "closed" | "readOnly" | "lessonsClosed"> {
   if (!(await findProfile(env, userId, profileId))) return "notFound";
   // A screen that was open before «Домашка» can still ask for 60 minutes.
   if (!OFFERED.some((p) => p.minutes === minutes)) return "closed";
   const d = drizzle(env.DB);
+  if (await offInReadOnly(d, profileId)) return "readOnly";
   if (!(await hasWordsToAsk(d, profileId)) && (await textbookRules(d, profileId)).length === 0)
-    return "empty";
+    return (await closedLessonIds(d, profileId)).size > 0 ? "lessonsClosed" : "empty";
   const id = crypto.randomUUID();
   await d.insert(workout).values({ id, profileId, minutes });
   return { id, minutes };
@@ -568,6 +620,7 @@ export async function prepareRules(
   const d = drizzle(env.DB);
   const row = await ownWorkout(d, userId, profileId, workoutId);
   if (!row) return null;
+  if (await offInReadOnly(d, row.profileId)) return {};
   const lesson = await lessonOf(d, row);
   const rules = await inOrder(d, row, await profileRules(d, row.profileId), lesson?.rules);
   const words = (await dictionaryWords(d, row.profileId)).filter((w) => !w.known);
@@ -1057,6 +1110,10 @@ export async function nextTask(
   const saved = { activeSeconds: seconds, ...(noVoice && { voiceOff: true }) };
   const saveTime = () => d.update(workout).set(saved).where(eq(workout.id, row.id));
   let last = row.task ? storedTask(row.task) : undefined;
+  if (await ended(d, row.profileId, last)) {
+    await saveTime();
+    return {};
+  }
   let unsaid = false;
   if (last && !last.verdict) {
     unsaid = row.voiceOff && last.task.kind === "speak" && !last.unheard;
@@ -1187,6 +1244,7 @@ export async function getHint(
   if (!row) return "notFound";
   const last = row.task ? storedTask(row.task) : undefined;
   if (!last || last.task.number !== number || last.verdict || retired(last)) return "stale";
+  if (await ended(d, row.profileId, last)) return "stale";
   if (!last.hinted) {
     const marked = await d
       .update(workout)
@@ -1231,7 +1289,7 @@ export async function hearTask(
     return offersRecording(last.task) ? last : undefined;
   };
   const offered = row.voiceOff ? undefined : waiting(row.task);
-  if (!offered) return "stale";
+  if (!offered || (await ended(d, row.profileId, offered))) return "stale";
   // The answer to the last recording can be lost on its way: sent again, it is not heard again.
   if (offered.lastRecording) return { text: offered.heard ?? "", again: false };
   const heard = await hearSpeech(env, row.id, audio, row.language);
@@ -1344,6 +1402,7 @@ export async function answerTask(
   if (last.verdict) return last.verdict;
   // The open screen then asks for the next task, and no mistake is counted.
   if (retired(last)) return "stale";
+  if (await ended(d, row.profileId, last)) return "stale";
   if (last.task.kind === "speak")
     return (
       (await answerSpoken(env, d, row, last, answer)) ??
@@ -1452,6 +1511,16 @@ export async function answerTask(
     }),
     ...(days.size === 1 && { days: [...days][0]! }),
   };
+  const mistakes = await mistakeStatements(
+    d,
+    row.profileId,
+    taskMistakes(
+      last,
+      { ...answer, ...(reply && { text: reply }) },
+      results,
+      `${row.id}:${answer.number}`,
+    ),
+  );
   await d.batch([
     d
       .update(workout)
@@ -1482,6 +1551,7 @@ export async function answerTask(
         .values({ wordId, ...progress })
         .onConflictDoUpdate({ target: wordProgress.wordId, set: progress }),
     ),
+    ...mistakes,
   ]);
   return verdict;
 }
@@ -1502,6 +1572,8 @@ async function answerSpoken(
   const [phrase, russian] = [last.shown[0]!, last.task.text];
   let correct = false;
   let mistake: string | undefined;
+  /** What the Learner said or typed. */
+  let answered: string | undefined;
   let reviewed: Awaited<ReturnType<typeof review>> | undefined;
   if (!answer.showAnswer) {
     // `checkHeard` asks about the text the app showed, never about one that the browser sends. After
@@ -1509,6 +1581,7 @@ async function answerSpoken(
     const typed = !answer.checkHeard && last.unheard ? answer.text?.trim() : undefined;
     const heard = answer.checkHeard ? last.heard : typed;
     if (!heard) return "stale";
+    answered = heard;
     correct = [phrase, ...(last.accept ?? [])].some((text) =>
       saysPhrase(text, heard, row.language),
     );
@@ -1536,6 +1609,20 @@ async function answerSpoken(
     ...reviewed,
     ...(mistake && { explanation: [{ text: mistake }] }),
   };
+  const mistakes = await mistakeStatements(
+    d,
+    row.profileId,
+    answered && !correct
+      ? [
+          {
+            id: `${row.id}:${answer.number}:0`,
+            wordId: last.wordIds[0],
+            wrong: answered,
+            right: phrase,
+          },
+        ]
+      : [],
+  );
   await d.batch([
     d
       .update(workout)
@@ -1556,6 +1643,7 @@ async function answerSpoken(
         hintUsed: Boolean(last.hinted),
       })
       .onConflictDoNothing(),
+    ...mistakes,
   ]);
   return verdict;
 }
@@ -1665,6 +1753,11 @@ async function answerRule(
   if (!next) await save;
   else {
     const progress = { intervalStep: next.intervalStep, dueAt: next.dueAt };
+    const mistakes = await mistakeStatements(
+      d,
+      row.profileId,
+      taskMistakes(last, answer, [correct], `${row.id}:${answer.number}`),
+    );
     await d.batch([
       save,
       d
@@ -1684,6 +1777,7 @@ async function answerRule(
         .insert(ruleProgress)
         .values({ entryId, ...progress })
         .onConflictDoUpdate({ target: ruleProgress.entryId, set: progress }),
+      ...mistakes,
     ]);
   }
   return verdict;

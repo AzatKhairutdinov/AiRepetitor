@@ -14,6 +14,7 @@ import {
 
 import { deleteMaterial } from "../scopes/lifecycle/index.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
+import { NOTEBOOK_READ_ONLY } from "../shared/reasons.ts";
 
 const factory = createFactory();
 export const materialsDeleteMaterialHandlers = factory.createHandlers(
@@ -26,6 +27,7 @@ export const materialsDeleteMaterialHandlers = factory.createHandlers(
     const { stopProcessing } = c.req.valid("query");
     const result = await deleteMaterial(c.env, userId, materialId, stopProcessing);
     if (result === "notFound") return c.json({ message: "Материал не найден" }, 404);
+    if (result === "readOnly") return c.json({ message: NOTEBOOK_READ_ONLY }, 403);
     if (result === "busy") return c.json({ message: "Подождите, пока материал обработается" }, 409);
     return c.body(null, 204);
   },

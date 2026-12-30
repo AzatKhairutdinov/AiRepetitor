@@ -22,6 +22,8 @@ export default defineConfig(async () => {
       include: [
         "src/auth.test.ts",
         "src/uploadMaterial.test.ts",
+        "src/classProfiles.test.ts",
+        "src/invitations.test.ts",
         "src/onboarding.test.ts",
         "src/scopes/playbook/playbook.test.ts",
         "src/scopes/workouts/workouts.test.ts",
@@ -29,6 +31,7 @@ export default defineConfig(async () => {
         "src/scopes/textbook/ruleCheck.test.ts",
         "src/scopes/textbook/wordTranslate.test.ts",
         "src/scopes/textbook/addWord.test.ts",
+        "src/scopes/textbook/lessonCopy.test.ts",
       ],
       setupFiles: ["src/test-setup.ts"],
     },

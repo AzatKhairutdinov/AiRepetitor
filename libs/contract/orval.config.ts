@@ -84,7 +84,25 @@ export default defineConfig({
               onMutations: ["profileMaterialsCreateMaterial"],
               invalidates: ["profileMaterialsListMaterials"],
             },
-            { onMutations: ["profilesCreateProfile"], invalidates: ["profilesListProfiles"] },
+            {
+              onMutations: [
+                "profilesCreateProfile",
+                "profilesReadRemovalMessage",
+                "invitationsCreateAccount",
+                "invitationsJoinClass",
+              ],
+              invalidates: ["profilesListProfiles"],
+            },
+            { onMutations: ["tutorClassesCreateClass"], invalidates: ["tutorClassesListClasses"] },
+            {
+              onMutations: ["tutorClassesAddLearner", "tutorClassesRemoveLearner"],
+              invalidates: ["tutorClassesListClasses", "tutorClassesGetJournal"],
+            },
+            { onMutations: ["tutorClassesCreateLink"], invalidates: ["tutorClassesGetLearner"] },
+            {
+              onMutations: ["tutorClassesCorrectLesson", "tutorClassesGiveLesson"],
+              invalidates: ["tutorClassesListLessons", "tutorClassesGetJournal"],
+            },
           ],
         },
       },

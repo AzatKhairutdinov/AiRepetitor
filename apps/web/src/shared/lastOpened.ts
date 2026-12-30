@@ -59,3 +59,20 @@ export function useStartProfileId(profiles: Profile[]): string | undefined {
   const best = newest.reduce((at, date, i) => (date > newest[at]! ? i : at), 0);
   return profiles[best]!.id;
 }
+
+const CLASS_KEY = "airepetitor.lastClass";
+
+/** The class of the cabinet that this device opened last. */
+export const lastClass = () => read(CLASS_KEY);
+
+export const rememberClass = (classId: string) => write(CLASS_KEY, classId);
+
+const SIDE_KEY = "airepetitor.lastSide";
+
+/** The side of the app that this device showed last: the cabinet or the notebooks. */
+export const lastSide = () => {
+  const side = read(SIDE_KEY);
+  return side === "tutor" || side === "learner" ? side : undefined;
+};
+
+export const rememberSide = (side: "tutor" | "learner") => write(SIDE_KEY, side);

@@ -7,15 +7,23 @@
 import type {
   AddDictionaryWordRequest,
   AddDictionaryWordResponse,
+  AddLearnerRequest,
   AnswerRequest,
   AnswerVerdict,
   AsrProviderSetting,
   BadRequestError,
   CheckHomeworkRequest,
   ClaimJobRequest,
+  ClassLearner,
+  ClassLesson,
+  ClassLessonList,
+  Classroom,
+  ClassroomList,
   CodeChecks,
   CompleteJobRequest,
   ConflictError,
+  CorrectLessonRequest,
+  CreateClassRequest,
   CreateMaterialRequest,
   CreateProfileRequest,
   CreatedMaterial,
@@ -24,6 +32,7 @@ import type {
   Digest,
   FlowList,
   ForbiddenError,
+  GiveLessonRequest,
   Health,
   Heard,
   Hint,
@@ -31,8 +40,14 @@ import type {
   Homework,
   HomeworkAnswers,
   HomeworkList,
+  Invitation,
+  InvitationLink,
+  JoinedClass,
+  Journal,
   LanguageCode,
   LanguageList,
+  LearnerAccountRequest,
+  LearnerJournal,
   Material,
   MaterialCostList,
   MaterialList,
@@ -40,6 +55,7 @@ import type {
   MessageList,
   MoveDictionaryWordRequest,
   MoveDictionaryWordResponse,
+  NewPasswordRequest,
   NextTask,
   NextTaskRequest,
   NotFoundError,
@@ -138,6 +154,239 @@ export const health = async ( options?: RequestInit): Promise<healthResponse> =>
 
   const data: healthResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as healthResponse
+}
+
+
+
+export type invitationsGetInvitationResponse200 = {
+  data: Invitation
+  status: 200
+}
+
+export type invitationsGetInvitationResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type invitationsGetInvitationResponseSuccess = (invitationsGetInvitationResponse200) & {
+  headers: Headers;
+};
+export type invitationsGetInvitationResponseError = (invitationsGetInvitationResponse403) & {
+  headers: Headers;
+};
+
+export type invitationsGetInvitationResponse = (invitationsGetInvitationResponseSuccess | invitationsGetInvitationResponseError)
+
+export const getInvitationsGetInvitationUrl = (token: string,) => {
+
+
+
+
+  return `/invitations/${token}`
+}
+
+/**
+ * Needs no account.
+ */
+export const invitationsGetInvitation = async (token: string, options?: RequestInit): Promise<invitationsGetInvitationResponse> => {
+
+  const res = await fetch(getInvitationsGetInvitationUrl(token),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: invitationsGetInvitationResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as invitationsGetInvitationResponse
+}
+
+
+
+export type invitationsCreateAccountResponse201 = {
+  data: JoinedClass
+  status: 201
+}
+
+export type invitationsCreateAccountResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type invitationsCreateAccountResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type invitationsCreateAccountResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type invitationsCreateAccountResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type invitationsCreateAccountResponseSuccess = (invitationsCreateAccountResponse201) & {
+  headers: Headers;
+};
+export type invitationsCreateAccountResponseError = (invitationsCreateAccountResponse400 | invitationsCreateAccountResponse403 | invitationsCreateAccountResponse404 | invitationsCreateAccountResponse409) & {
+  headers: Headers;
+};
+
+export type invitationsCreateAccountResponse = (invitationsCreateAccountResponseSuccess | invitationsCreateAccountResponseError)
+
+export const getInvitationsCreateAccountUrl = (token: string,) => {
+
+
+
+
+  return `/invitations/${token}/account`
+}
+
+/**
+ * Makes an account with a login, signs it in and adds the class. 409 when the login is taken.
+ */
+export const invitationsCreateAccount = async (token: string,
+    learnerAccountRequest: LearnerAccountRequest, options?: RequestInit): Promise<invitationsCreateAccountResponse> => {
+
+  const res = await fetch(getInvitationsCreateAccountUrl(token),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', learnerAccountRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: invitationsCreateAccountResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as invitationsCreateAccountResponse
+}
+
+
+
+export type invitationsJoinClassResponse200 = {
+  data: JoinedClass
+  status: 200
+}
+
+export type invitationsJoinClassResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type invitationsJoinClassResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type invitationsJoinClassResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type invitationsJoinClassResponseSuccess = (invitationsJoinClassResponse200) & {
+  headers: Headers;
+};
+export type invitationsJoinClassResponseError = (invitationsJoinClassResponse401 | invitationsJoinClassResponse403 | invitationsJoinClassResponse404) & {
+  headers: Headers;
+};
+
+export type invitationsJoinClassResponse = (invitationsJoinClassResponseSuccess | invitationsJoinClassResponseError)
+
+export const getInvitationsJoinClassUrl = (token: string,) => {
+
+
+
+
+  return `/invitations/${token}/join`
+}
+
+/**
+ * Adds the class to the signed-in account.
+ */
+export const invitationsJoinClass = async (token: string, options?: RequestInit): Promise<invitationsJoinClassResponse> => {
+
+  const res = await fetch(getInvitationsJoinClassUrl(token),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: invitationsJoinClassResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as invitationsJoinClassResponse
+}
+
+
+
+export type invitationsSetPasswordResponse204 = {
+  data: void
+  status: 204
+}
+
+export type invitationsSetPasswordResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type invitationsSetPasswordResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type invitationsSetPasswordResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type invitationsSetPasswordResponseSuccess = (invitationsSetPasswordResponse204) & {
+  headers: Headers;
+};
+export type invitationsSetPasswordResponseError = (invitationsSetPasswordResponse400 | invitationsSetPasswordResponse403 | invitationsSetPasswordResponse404) & {
+  headers: Headers;
+};
+
+export type invitationsSetPasswordResponse = (invitationsSetPasswordResponseSuccess | invitationsSetPasswordResponseError)
+
+export const getInvitationsSetPasswordUrl = (token: string,) => {
+
+
+
+
+  return `/invitations/${token}/password`
+}
+
+/**
+ * Sets a new password, only for an account with no e-mail and no notebook outside this Tutor.
+ */
+export const invitationsSetPassword = async (token: string,
+    newPasswordRequest: NewPasswordRequest, options?: RequestInit): Promise<invitationsSetPasswordResponse> => {
+
+  const res = await fetch(getInvitationsSetPasswordUrl(token),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newPasswordRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: invitationsSetPasswordResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as invitationsSetPasswordResponse
 }
 
 
@@ -294,6 +543,11 @@ export type materialsDeleteMaterialResponse401 = {
   status: 401
 }
 
+export type materialsDeleteMaterialResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type materialsDeleteMaterialResponse404 = {
   data: NotFoundError
   status: 404
@@ -307,7 +561,7 @@ export type materialsDeleteMaterialResponse409 = {
 export type materialsDeleteMaterialResponseSuccess = (materialsDeleteMaterialResponse204) & {
   headers: Headers;
 };
-export type materialsDeleteMaterialResponseError = (materialsDeleteMaterialResponse401 | materialsDeleteMaterialResponse404 | materialsDeleteMaterialResponse409) & {
+export type materialsDeleteMaterialResponseError = (materialsDeleteMaterialResponse401 | materialsDeleteMaterialResponse403 | materialsDeleteMaterialResponse404 | materialsDeleteMaterialResponse409) & {
   headers: Headers;
 };
 
@@ -333,7 +587,8 @@ export const getMaterialsDeleteMaterialUrl = (materialId: string,
  * Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
  * its Angles, and Entries and Topics nothing else holds.
  * Without `stopProcessing`, 409 while the Material waits for or goes through Processing.
- * With it, deletes the Material in any status and stops its Processing.
+ * With it, deletes the Material in any status and stops its Processing. 403 in a read-only
+ * notebook.
  */
 export const materialsDeleteMaterial = async (materialId: string,
     params?: MaterialsDeleteMaterialParams, options?: RequestInit): Promise<materialsDeleteMaterialResponse> => {
@@ -983,6 +1238,56 @@ export const profilesCreateProfile = async (createProfileRequest: CreateProfileR
 
 
 
+export type profilesReadRemovalMessageResponse204 = {
+  data: void
+  status: 204
+}
+
+export type profilesReadRemovalMessageResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesReadRemovalMessageResponseSuccess = (profilesReadRemovalMessageResponse204) & {
+  headers: Headers;
+};
+export type profilesReadRemovalMessageResponseError = (profilesReadRemovalMessageResponse401) & {
+  headers: Headers;
+};
+
+export type profilesReadRemovalMessageResponse = (profilesReadRemovalMessageResponseSuccess | profilesReadRemovalMessageResponseError)
+
+export const getProfilesReadRemovalMessageUrl = () => {
+
+
+
+
+  return `/profiles/removal-message/read`
+}
+
+/**
+ * The person has read «Вы больше не в классе»: it is not due again.
+ */
+export const profilesReadRemovalMessage = async ( options?: RequestInit): Promise<profilesReadRemovalMessageResponse> => {
+
+  const res = await fetch(getProfilesReadRemovalMessageUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesReadRemovalMessageResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as profilesReadRemovalMessageResponse
+}
+
+
+
 export type profilesGetProfileResponse200 = {
   data: Profile
   status: 200
@@ -1105,6 +1410,11 @@ export type profilesAddDictionaryWordResponse401 = {
   status: 401
 }
 
+export type profilesAddDictionaryWordResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesAddDictionaryWordResponse404 = {
   data: NotFoundError
   status: 404
@@ -1113,7 +1423,7 @@ export type profilesAddDictionaryWordResponse404 = {
 export type profilesAddDictionaryWordResponseSuccess = (profilesAddDictionaryWordResponse200) & {
   headers: Headers;
 };
-export type profilesAddDictionaryWordResponseError = (profilesAddDictionaryWordResponse400 | profilesAddDictionaryWordResponse401 | profilesAddDictionaryWordResponse404) & {
+export type profilesAddDictionaryWordResponseError = (profilesAddDictionaryWordResponse400 | profilesAddDictionaryWordResponse401 | profilesAddDictionaryWordResponse403 | profilesAddDictionaryWordResponse404) & {
   headers: Headers;
 };
 
@@ -1221,6 +1531,11 @@ export type profilesSetDictionaryWordKnownResponse401 = {
   status: 401
 }
 
+export type profilesSetDictionaryWordKnownResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesSetDictionaryWordKnownResponse404 = {
   data: NotFoundError
   status: 404
@@ -1229,7 +1544,7 @@ export type profilesSetDictionaryWordKnownResponse404 = {
 export type profilesSetDictionaryWordKnownResponseSuccess = (profilesSetDictionaryWordKnownResponse200) & {
   headers: Headers;
 };
-export type profilesSetDictionaryWordKnownResponseError = (profilesSetDictionaryWordKnownResponse400 | profilesSetDictionaryWordKnownResponse401 | profilesSetDictionaryWordKnownResponse404) & {
+export type profilesSetDictionaryWordKnownResponseError = (profilesSetDictionaryWordKnownResponse400 | profilesSetDictionaryWordKnownResponse401 | profilesSetDictionaryWordKnownResponse403 | profilesSetDictionaryWordKnownResponse404) & {
   headers: Headers;
 };
 
@@ -1282,6 +1597,11 @@ export type profilesMoveDictionaryWordResponse401 = {
   status: 401
 }
 
+export type profilesMoveDictionaryWordResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesMoveDictionaryWordResponse404 = {
   data: NotFoundError
   status: 404
@@ -1290,7 +1610,7 @@ export type profilesMoveDictionaryWordResponse404 = {
 export type profilesMoveDictionaryWordResponseSuccess = (profilesMoveDictionaryWordResponse200) & {
   headers: Headers;
 };
-export type profilesMoveDictionaryWordResponseError = (profilesMoveDictionaryWordResponse400 | profilesMoveDictionaryWordResponse401 | profilesMoveDictionaryWordResponse404) & {
+export type profilesMoveDictionaryWordResponseError = (profilesMoveDictionaryWordResponse400 | profilesMoveDictionaryWordResponse401 | profilesMoveDictionaryWordResponse403 | profilesMoveDictionaryWordResponse404) & {
   headers: Headers;
 };
 
@@ -1395,6 +1715,11 @@ export type profileMaterialsCreateMaterialResponse401 = {
   status: 401
 }
 
+export type profileMaterialsCreateMaterialResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profileMaterialsCreateMaterialResponse404 = {
   data: NotFoundError
   status: 404
@@ -1403,7 +1728,7 @@ export type profileMaterialsCreateMaterialResponse404 = {
 export type profileMaterialsCreateMaterialResponseSuccess = (profileMaterialsCreateMaterialResponse201) & {
   headers: Headers;
 };
-export type profileMaterialsCreateMaterialResponseError = (profileMaterialsCreateMaterialResponse400 | profileMaterialsCreateMaterialResponse401 | profileMaterialsCreateMaterialResponse404) & {
+export type profileMaterialsCreateMaterialResponseError = (profileMaterialsCreateMaterialResponse400 | profileMaterialsCreateMaterialResponse401 | profileMaterialsCreateMaterialResponse403 | profileMaterialsCreateMaterialResponse404) & {
   headers: Headers;
 };
 
@@ -1418,7 +1743,7 @@ export const getProfileMaterialsCreateMaterialUrl = (profileId: string,) => {
 }
 
 /**
- * Registers a Material and its Sources and returns a write link per file.
+ * Registers a Material and its Sources and returns a write link per file. 403: read-only.
  */
 export const profileMaterialsCreateMaterial = async (profileId: string,
     createMaterialRequest: CreateMaterialRequest, options?: RequestInit): Promise<profileMaterialsCreateMaterialResponse> => {
@@ -1454,6 +1779,11 @@ export type profilesCheckRuleResponse401 = {
   status: 401
 }
 
+export type profilesCheckRuleResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesCheckRuleResponse404 = {
   data: NotFoundError
   status: 404
@@ -1462,7 +1792,7 @@ export type profilesCheckRuleResponse404 = {
 export type profilesCheckRuleResponseSuccess = (profilesCheckRuleResponse200) & {
   headers: Headers;
 };
-export type profilesCheckRuleResponseError = (profilesCheckRuleResponse400 | profilesCheckRuleResponse401 | profilesCheckRuleResponse404) & {
+export type profilesCheckRuleResponseError = (profilesCheckRuleResponse400 | profilesCheckRuleResponse401 | profilesCheckRuleResponse403 | profilesCheckRuleResponse404) & {
   headers: Headers;
 };
 
@@ -1478,7 +1808,8 @@ export const getProfilesCheckRuleUrl = (profileId: string,) => {
 
 /**
  * «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
- * fixes both places when it is wrong.
+ * fixes both places when it is wrong. 403 on a rule of closed class lessons only, and in a
+ * read-only notebook.
  */
 export const profilesCheckRule = async (profileId: string,
     ruleCheckRequest: RuleCheckRequest, options?: RequestInit): Promise<profilesCheckRuleResponse> => {
@@ -1509,6 +1840,11 @@ export type profilesTakeBackRuleFixResponse401 = {
   status: 401
 }
 
+export type profilesTakeBackRuleFixResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesTakeBackRuleFixResponse404 = {
   data: NotFoundError
   status: 404
@@ -1517,7 +1853,7 @@ export type profilesTakeBackRuleFixResponse404 = {
 export type profilesTakeBackRuleFixResponseSuccess = (profilesTakeBackRuleFixResponse200) & {
   headers: Headers;
 };
-export type profilesTakeBackRuleFixResponseError = (profilesTakeBackRuleFixResponse401 | profilesTakeBackRuleFixResponse404) & {
+export type profilesTakeBackRuleFixResponseError = (profilesTakeBackRuleFixResponse401 | profilesTakeBackRuleFixResponse403 | profilesTakeBackRuleFixResponse404) & {
   headers: Headers;
 };
 
@@ -1728,6 +2064,11 @@ export type trainerOpenHomeworkResponse401 = {
   status: 401
 }
 
+export type trainerOpenHomeworkResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type trainerOpenHomeworkResponse404 = {
   data: NotFoundError
   status: 404
@@ -1736,7 +2077,7 @@ export type trainerOpenHomeworkResponse404 = {
 export type trainerOpenHomeworkResponseSuccess = (trainerOpenHomeworkResponse200) & {
   headers: Headers;
 };
-export type trainerOpenHomeworkResponseError = (trainerOpenHomeworkResponse401 | trainerOpenHomeworkResponse404) & {
+export type trainerOpenHomeworkResponseError = (trainerOpenHomeworkResponse401 | trainerOpenHomeworkResponse403 | trainerOpenHomeworkResponse404) & {
   headers: Headers;
 };
 
@@ -1785,6 +2126,11 @@ export type trainerSaveHomeworkAnswersResponse401 = {
   status: 401
 }
 
+export type trainerSaveHomeworkAnswersResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type trainerSaveHomeworkAnswersResponse404 = {
   data: NotFoundError
   status: 404
@@ -1798,7 +2144,7 @@ export type trainerSaveHomeworkAnswersResponse409 = {
 export type trainerSaveHomeworkAnswersResponseSuccess = (trainerSaveHomeworkAnswersResponse200) & {
   headers: Headers;
 };
-export type trainerSaveHomeworkAnswersResponseError = (trainerSaveHomeworkAnswersResponse401 | trainerSaveHomeworkAnswersResponse404 | trainerSaveHomeworkAnswersResponse409) & {
+export type trainerSaveHomeworkAnswersResponseError = (trainerSaveHomeworkAnswersResponse401 | trainerSaveHomeworkAnswersResponse403 | trainerSaveHomeworkAnswersResponse404 | trainerSaveHomeworkAnswersResponse409) & {
   headers: Headers;
 };
 
@@ -1846,6 +2192,11 @@ export type trainerCheckHomeworkPartResponse401 = {
   status: 401
 }
 
+export type trainerCheckHomeworkPartResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type trainerCheckHomeworkPartResponse404 = {
   data: NotFoundError
   status: 404
@@ -1859,7 +2210,7 @@ export type trainerCheckHomeworkPartResponse409 = {
 export type trainerCheckHomeworkPartResponseSuccess = (trainerCheckHomeworkPartResponse200) & {
   headers: Headers;
 };
-export type trainerCheckHomeworkPartResponseError = (trainerCheckHomeworkPartResponse401 | trainerCheckHomeworkPartResponse404 | trainerCheckHomeworkPartResponse409) & {
+export type trainerCheckHomeworkPartResponseError = (trainerCheckHomeworkPartResponse401 | trainerCheckHomeworkPartResponse403 | trainerCheckHomeworkPartResponse404 | trainerCheckHomeworkPartResponse409) & {
   headers: Headers;
 };
 
@@ -3058,6 +3409,609 @@ export const teamListVerbs = async ( options?: RequestInit): Promise<teamListVer
 
   const data: teamListVerbsResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as teamListVerbsResponse
+}
+
+
+
+export type tutorClassesListClassesResponse200 = {
+  data: ClassroomList
+  status: 200
+}
+
+export type tutorClassesListClassesResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesListClassesResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesListClassesResponseSuccess = (tutorClassesListClassesResponse200) & {
+  headers: Headers;
+};
+export type tutorClassesListClassesResponseError = (tutorClassesListClassesResponse401 | tutorClassesListClassesResponse403) & {
+  headers: Headers;
+};
+
+export type tutorClassesListClassesResponse = (tutorClassesListClassesResponseSuccess | tutorClassesListClassesResponseError)
+
+export const getTutorClassesListClassesUrl = () => {
+
+
+
+
+  return `/tutor/classes`
+}
+
+export const tutorClassesListClasses = async ( options?: RequestInit): Promise<tutorClassesListClassesResponse> => {
+
+  const res = await fetch(getTutorClassesListClassesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesListClassesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesListClassesResponse
+}
+
+
+
+export type tutorClassesCreateClassResponse201 = {
+  data: Classroom
+  status: 201
+}
+
+export type tutorClassesCreateClassResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type tutorClassesCreateClassResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesCreateClassResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesCreateClassResponseSuccess = (tutorClassesCreateClassResponse201) & {
+  headers: Headers;
+};
+export type tutorClassesCreateClassResponseError = (tutorClassesCreateClassResponse400 | tutorClassesCreateClassResponse401 | tutorClassesCreateClassResponse403) & {
+  headers: Headers;
+};
+
+export type tutorClassesCreateClassResponse = (tutorClassesCreateClassResponseSuccess | tutorClassesCreateClassResponseError)
+
+export const getTutorClassesCreateClassUrl = () => {
+
+
+
+
+  return `/tutor/classes`
+}
+
+export const tutorClassesCreateClass = async (createClassRequest: CreateClassRequest, options?: RequestInit): Promise<tutorClassesCreateClassResponse> => {
+
+  const res = await fetch(getTutorClassesCreateClassUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', createClassRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesCreateClassResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesCreateClassResponse
+}
+
+
+
+export type tutorClassesGetJournalResponse200 = {
+  data: Journal
+  status: 200
+}
+
+export type tutorClassesGetJournalResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesGetJournalResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesGetJournalResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type tutorClassesGetJournalResponseSuccess = (tutorClassesGetJournalResponse200) & {
+  headers: Headers;
+};
+export type tutorClassesGetJournalResponseError = (tutorClassesGetJournalResponse401 | tutorClassesGetJournalResponse403 | tutorClassesGetJournalResponse404) & {
+  headers: Headers;
+};
+
+export type tutorClassesGetJournalResponse = (tutorClassesGetJournalResponseSuccess | tutorClassesGetJournalResponseError)
+
+export const getTutorClassesGetJournalUrl = (classId: string,) => {
+
+
+
+
+  return `/tutor/classes/${classId}/journal`
+}
+
+export const tutorClassesGetJournal = async (classId: string, options?: RequestInit): Promise<tutorClassesGetJournalResponse> => {
+
+  const res = await fetch(getTutorClassesGetJournalUrl(classId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesGetJournalResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesGetJournalResponse
+}
+
+
+
+export type tutorClassesAddLearnerResponse201 = {
+  data: ClassLearner
+  status: 201
+}
+
+export type tutorClassesAddLearnerResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type tutorClassesAddLearnerResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesAddLearnerResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesAddLearnerResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type tutorClassesAddLearnerResponseSuccess = (tutorClassesAddLearnerResponse201) & {
+  headers: Headers;
+};
+export type tutorClassesAddLearnerResponseError = (tutorClassesAddLearnerResponse400 | tutorClassesAddLearnerResponse401 | tutorClassesAddLearnerResponse403 | tutorClassesAddLearnerResponse404) & {
+  headers: Headers;
+};
+
+export type tutorClassesAddLearnerResponse = (tutorClassesAddLearnerResponseSuccess | tutorClassesAddLearnerResponseError)
+
+export const getTutorClassesAddLearnerUrl = (classId: string,) => {
+
+
+
+
+  return `/tutor/classes/${classId}/learners`
+}
+
+/**
+ * «Добавить в класс»: by name only. The learner gets a link that works 7 days.
+ */
+export const tutorClassesAddLearner = async (classId: string,
+    addLearnerRequest: AddLearnerRequest, options?: RequestInit): Promise<tutorClassesAddLearnerResponse> => {
+
+  const res = await fetch(getTutorClassesAddLearnerUrl(classId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', addLearnerRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesAddLearnerResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesAddLearnerResponse
+}
+
+
+
+export type tutorClassesGetLearnerResponse200 = {
+  data: LearnerJournal
+  status: 200
+}
+
+export type tutorClassesGetLearnerResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesGetLearnerResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesGetLearnerResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type tutorClassesGetLearnerResponseSuccess = (tutorClassesGetLearnerResponse200) & {
+  headers: Headers;
+};
+export type tutorClassesGetLearnerResponseError = (tutorClassesGetLearnerResponse401 | tutorClassesGetLearnerResponse403 | tutorClassesGetLearnerResponse404) & {
+  headers: Headers;
+};
+
+export type tutorClassesGetLearnerResponse = (tutorClassesGetLearnerResponseSuccess | tutorClassesGetLearnerResponseError)
+
+export const getTutorClassesGetLearnerUrl = (classId: string,
+    learnerId: string,) => {
+
+
+
+
+  return `/tutor/classes/${classId}/learners/${learnerId}`
+}
+
+export const tutorClassesGetLearner = async (classId: string,
+    learnerId: string, options?: RequestInit): Promise<tutorClassesGetLearnerResponse> => {
+
+  const res = await fetch(getTutorClassesGetLearnerUrl(classId,learnerId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesGetLearnerResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesGetLearnerResponse
+}
+
+
+
+export type tutorClassesRemoveLearnerResponse204 = {
+  data: void
+  status: 204
+}
+
+export type tutorClassesRemoveLearnerResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesRemoveLearnerResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesRemoveLearnerResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type tutorClassesRemoveLearnerResponseSuccess = (tutorClassesRemoveLearnerResponse204) & {
+  headers: Headers;
+};
+export type tutorClassesRemoveLearnerResponseError = (tutorClassesRemoveLearnerResponse401 | tutorClassesRemoveLearnerResponse403 | tutorClassesRemoveLearnerResponse404) & {
+  headers: Headers;
+};
+
+export type tutorClassesRemoveLearnerResponse = (tutorClassesRemoveLearnerResponseSuccess | tutorClassesRemoveLearnerResponseError)
+
+export const getTutorClassesRemoveLearnerUrl = (classId: string,
+    learnerId: string,) => {
+
+
+
+
+  return `/tutor/classes/${classId}/learners/${learnerId}`
+}
+
+/**
+ * «Убрать из класса»: the person keeps their notebook and gets no new lessons.
+ */
+export const tutorClassesRemoveLearner = async (classId: string,
+    learnerId: string, options?: RequestInit): Promise<tutorClassesRemoveLearnerResponse> => {
+
+  const res = await fetch(getTutorClassesRemoveLearnerUrl(classId,learnerId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesRemoveLearnerResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as tutorClassesRemoveLearnerResponse
+}
+
+
+
+export type tutorClassesCreateLinkResponse200 = {
+  data: InvitationLink
+  status: 200
+}
+
+export type tutorClassesCreateLinkResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesCreateLinkResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesCreateLinkResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type tutorClassesCreateLinkResponseSuccess = (tutorClassesCreateLinkResponse200) & {
+  headers: Headers;
+};
+export type tutorClassesCreateLinkResponseError = (tutorClassesCreateLinkResponse401 | tutorClassesCreateLinkResponse403 | tutorClassesCreateLinkResponse404) & {
+  headers: Headers;
+};
+
+export type tutorClassesCreateLinkResponse = (tutorClassesCreateLinkResponseSuccess | tutorClassesCreateLinkResponseError)
+
+export const getTutorClassesCreateLinkUrl = (classId: string,
+    learnerId: string,) => {
+
+
+
+
+  return `/tutor/classes/${classId}/learners/${learnerId}/link`
+}
+
+/**
+ * A new link for the learner, also «Новая ссылка для входа». The earlier link stops working.
+ */
+export const tutorClassesCreateLink = async (classId: string,
+    learnerId: string, options?: RequestInit): Promise<tutorClassesCreateLinkResponse> => {
+
+  const res = await fetch(getTutorClassesCreateLinkUrl(classId,learnerId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesCreateLinkResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesCreateLinkResponse
+}
+
+
+
+export type tutorClassesListLessonsResponse200 = {
+  data: ClassLessonList
+  status: 200
+}
+
+export type tutorClassesListLessonsResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesListLessonsResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesListLessonsResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type tutorClassesListLessonsResponseSuccess = (tutorClassesListLessonsResponse200) & {
+  headers: Headers;
+};
+export type tutorClassesListLessonsResponseError = (tutorClassesListLessonsResponse401 | tutorClassesListLessonsResponse403 | tutorClassesListLessonsResponse404) & {
+  headers: Headers;
+};
+
+export type tutorClassesListLessonsResponse = (tutorClassesListLessonsResponseSuccess | tutorClassesListLessonsResponseError)
+
+export const getTutorClassesListLessonsUrl = (classId: string,) => {
+
+
+
+
+  return `/tutor/classes/${classId}/lessons`
+}
+
+/**
+ * «Уроки», the newest first.
+ */
+export const tutorClassesListLessons = async (classId: string, options?: RequestInit): Promise<tutorClassesListLessonsResponse> => {
+
+  const res = await fetch(getTutorClassesListLessonsUrl(classId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesListLessonsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesListLessonsResponse
+}
+
+
+
+export type tutorClassesCorrectLessonResponse200 = {
+  data: ClassLesson
+  status: 200
+}
+
+export type tutorClassesCorrectLessonResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type tutorClassesCorrectLessonResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesCorrectLessonResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesCorrectLessonResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type tutorClassesCorrectLessonResponseSuccess = (tutorClassesCorrectLessonResponse200) & {
+  headers: Headers;
+};
+export type tutorClassesCorrectLessonResponseError = (tutorClassesCorrectLessonResponse400 | tutorClassesCorrectLessonResponse401 | tutorClassesCorrectLessonResponse403 | tutorClassesCorrectLessonResponse404) & {
+  headers: Headers;
+};
+
+export type tutorClassesCorrectLessonResponse = (tutorClassesCorrectLessonResponseSuccess | tutorClassesCorrectLessonResponseError)
+
+export const getTutorClassesCorrectLessonUrl = (classId: string,
+    lessonId: string,) => {
+
+
+
+
+  return `/tutor/classes/${classId}/lessons/${lessonId}`
+}
+
+/**
+ * Saves a correction. Learners who have the lesson see it, and their answers stay.
+ */
+export const tutorClassesCorrectLesson = async (classId: string,
+    lessonId: string,
+    correctLessonRequest: CorrectLessonRequest, options?: RequestInit): Promise<tutorClassesCorrectLessonResponse> => {
+
+  const res = await fetch(getTutorClassesCorrectLessonUrl(classId,lessonId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', correctLessonRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesCorrectLessonResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesCorrectLessonResponse
+}
+
+
+
+export type tutorClassesGiveLessonResponse200 = {
+  data: ClassLesson
+  status: 200
+}
+
+export type tutorClassesGiveLessonResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type tutorClassesGiveLessonResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesGiveLessonResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesGiveLessonResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type tutorClassesGiveLessonResponseSuccess = (tutorClassesGiveLessonResponse200) & {
+  headers: Headers;
+};
+export type tutorClassesGiveLessonResponseError = (tutorClassesGiveLessonResponse400 | tutorClassesGiveLessonResponse401 | tutorClassesGiveLessonResponse403 | tutorClassesGiveLessonResponse404) & {
+  headers: Headers;
+};
+
+export type tutorClassesGiveLessonResponse = (tutorClassesGiveLessonResponseSuccess | tutorClassesGiveLessonResponseError)
+
+export const getTutorClassesGiveLessonUrl = (classId: string,
+    lessonId: string,) => {
+
+
+
+
+  return `/tutor/classes/${classId}/lessons/${lessonId}/give`
+}
+
+/**
+ * «Выдать классу». 400 when the class has learners and none is ticked.
+ */
+export const tutorClassesGiveLesson = async (classId: string,
+    lessonId: string,
+    giveLessonRequest: GiveLessonRequest, options?: RequestInit): Promise<tutorClassesGiveLessonResponse> => {
+
+  const res = await fetch(getTutorClassesGiveLessonUrl(classId,lessonId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', giveLessonRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesGiveLessonResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesGiveLessonResponse
 }
 
 

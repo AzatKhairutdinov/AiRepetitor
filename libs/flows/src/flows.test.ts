@@ -71,6 +71,9 @@ const SIMULATION: Record<
   [materialProcessing.id]: {
     inputs: [
       { sourceIds: ["a", "b"] },
+      // A lesson of a class, before and after it is given.
+      { sourceIds: ["a", "b"], classLesson: "waiting" },
+      { sourceIds: ["a", "b"], classLesson: "given" },
       // «Сделать заново»: a redo of a full and of a thin «Конспект».
       ...[true, false].map((fullBefore) => ({
         sourceIds: ["a", "b"],
@@ -90,6 +93,7 @@ const SIMULATION: Record<
       { type: "NO_LANGUAGE" },
       { type: "WORDS_DONE", words: [] },
       { type: "WORDS_SAVED" },
+      { type: "LESSON_COPIED" },
       { type: "TEXTBOOK_DONE", applied: true },
       { type: "MODEL_FAILED" },
       { type: "PROCESSING_BROKE" },
@@ -534,6 +538,60 @@ describe("«Обработка материала»: fallback paths", () => {
   });
 });
 
+describe("«Обработка материала»: a lesson of a class", () => {
+  const read: Ev[] = [
+    { type: "SOURCE_DONE", sourceId: "a", ok: true },
+    { type: "JUDGED", fit: 1, skippedFiles: [] },
+  ];
+  const lesson = (classLesson: "waiting" | "given") =>
+    startFlow(materialProcessing, { sourceIds: ["a"], classLesson });
+  const applied: Ev = { type: "TEXTBOOK_DONE", applied: true };
+  const broke: Ev = { type: "PROCESSING_BROKE" };
+
+  it("takes a lesson that is not given to no Textbook and no Dictionary", () => {
+    const step = run(materialProcessing, lesson("waiting"), [...read, { type: "DIGEST_DONE" }]);
+    expect(step.snapshot.value).toBe("done");
+    expect(step.actions).toEqual([]);
+  });
+
+  it("copies a given lesson to the learners after the Textbook of the class has it", () => {
+    const step = run(materialProcessing, lesson("given"), [
+      ...read,
+      { type: "DIGEST_DONE" },
+      { type: "WORDS_DONE", words: [] },
+      applied,
+    ]);
+    expect(step.snapshot.value).toBe("copying");
+    expect(step.actions.map((a) => a.type)).toEqual(["copyToLearners", "remakeHomework"]);
+    const done = run(materialProcessing, step, [{ type: "LESSON_COPIED" }]);
+    expect(done.snapshot.value).toBe("done");
+  });
+
+  it("retries the copies one time, then waits for «Повторить», which copies them again", () => {
+    const copying = run(materialProcessing, lesson("given"), [
+      ...read,
+      { type: "DIGEST_DONE", retelling: true },
+    ]);
+    expect(copying.snapshot.value).toBe("copying");
+    const failed = run(materialProcessing, copying, [broke, { type: "AUTO_RETRY" }, broke]);
+    expect(failed.snapshot.value).toBe("copyingFailed");
+    expect(stopsHere(materialProcessing, failed.snapshot)).toBe(true);
+    const retried = run(materialProcessing, failed, [{ type: "RETRY" }]);
+    expect(retried.snapshot.value).toBe("copying");
+  });
+
+  it("copies the lesson even when not all of its words were taken", () => {
+    const step = run(materialProcessing, lesson("given"), [
+      ...read,
+      { type: "DIGEST_DONE" },
+      { type: "MODEL_FAILED" },
+      applied,
+      { type: "LESSON_COPIED" },
+    ]);
+    expect(step.snapshot.value).toBe("wordsFailed");
+  });
+});
+
 describe("«Обработка материала»: «Сделать заново»", () => {
   const redo = { readBefore: ["a"], fullBefore: true };
   const start = (over: { forced?: boolean; fullBefore?: boolean } = {}) =>
@@ -673,7 +731,17 @@ describe("«Обработка материала»: rebuilt from facts", () => 
       autoRetries: 0,
       forced: false,
       redo: null,
+      classLesson: null,
+      retelling: false,
     });
+  });
+
+  it("ends a class lesson that is not given with its Digest, and copies a given retelling", () => {
+    const shown = { ...facts, read: ["a", "b", "c"], failed: [], digestShown: true };
+    expect(rebuildProcessing({ ...shown, classLesson: "waiting" }).value).toBe("done");
+    expect(rebuildProcessing({ ...shown, classLesson: "given" }).value).toBe("words");
+    const retold = rebuildProcessing({ ...shown, classLesson: "given", retelling: true });
+    expect(retold.value).toBe("copying");
   });
 
   it("goes on in the check of the files with the Sources that were read when none waits", () => {

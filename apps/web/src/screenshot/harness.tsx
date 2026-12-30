@@ -1,4 +1,5 @@
 import {
+  getListLanguagesQueryKey,
   getProfileMaterialsListMaterialsQueryKey,
   getProfilesGetTextbookQueryKey,
   getProfilesListProfilesQueryKey,
@@ -14,7 +15,7 @@ import { page, userEvent } from "vitest/browser";
 import type { MaterialSummary, Profile } from "../../../../libs/contract/src/client/api.schemas.ts";
 import { ShellRoute } from "../app/ShellRoute.tsx";
 import { profileRowClass } from "../shared/profileRow.ts";
-import { PROFILE } from "./fixtures.ts";
+import { LANGUAGES, PROFILE, PROFILES } from "./fixtures.ts";
 
 /** What the screen shows in the screenshot: the data of a language, when the screen sits in it. */
 interface LanguageData {
@@ -33,6 +34,8 @@ interface Screen {
   inProfile?: LanguageData & { reload?: () => void };
   /** Draws the screen under the top menu. On by default for a screen of a language; the Team screens ask for it. */
   inShell?: boolean;
+  /** The menu has the links of the Team. On by default; `false` for an account with no Team access. */
+  team?: boolean;
   /** Reads what the menu shows of the account (the entry file gives the session's email and «Выйти»). */
   useAccount?: ComponentProps<typeof ShellRoute>["useAccount"];
   /** Fills the cache with what the screen reads. A call to the network fails the test. */
@@ -101,6 +104,7 @@ export function show(
     nested,
     inProfile,
     inShell = inProfile !== undefined,
+    team = true,
     useAccount = useAnna,
     seed,
   }: Screen,
@@ -114,8 +118,10 @@ export function show(
   // What the menu reads: the Team answer, one language, no lessons and an empty textbook. The screen
   // may seed its own after.
   if (inShell) {
-    put(getTeamListFlowsQueryKey(), { items: [] });
-    put(getProfilesListProfilesQueryKey(), { items: [PROFILE] });
+    if (team) put(getTeamListFlowsQueryKey(), { items: [] });
+    else client.setQueryData(getTeamListFlowsQueryKey(), { ...answer({}), status: 403 });
+    put(getProfilesListProfilesQueryKey(), { ...PROFILES, items: [PROFILE] });
+    put(getListLanguagesQueryKey(), LANGUAGES);
     put(getProfileMaterialsListMaterialsQueryKey(PROFILE.id), { items: [] });
     put(getProfilesGetTextbookQueryKey(PROFILE.id), { sections: [] });
   }

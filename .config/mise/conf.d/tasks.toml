@@ -185,6 +185,14 @@ run = "bash apps/worker/scripts/install-launchd.sh"
 description = "Give an account the Team role: mise run team:grant <email>"
 run = "bash scripts/team-grant.sh"
 
+[tasks."tutor:grant"]
+description = "Open the Tutor's cabinet to an e-mail: mise run tutor:grant <email> [--prod]"
+run = "bash scripts/tutor-grant.sh"
+
+[tasks."password:set"]
+description = "Set a new password: mise run password:set <e-mail or login> [--prod]"
+run = "node apps/api/scripts/password-set.ts"
+
 [tasks."db:generate"]
 description = "Generate a SQL migration from apps/api/src/db/schema.ts"
 run = "pnpm --filter @airepetitor/api exec drizzle-kit generate"

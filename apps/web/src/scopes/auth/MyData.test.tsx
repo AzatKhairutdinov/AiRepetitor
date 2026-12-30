@@ -1,9 +1,18 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
+import type { ClassNotebook } from "../../../../../libs/contract/src/client/api.schemas.ts";
 import { MyDataPage } from "./MyData.tsx";
 
-const draw = (account: Parameters<typeof MyDataPage>[0]["account"]) =>
-  renderToStaticMarkup(<MyDataPage account={account} />);
+const draw = (
+  account: Parameters<typeof MyDataPage>[0]["account"],
+  props: Partial<Parameters<typeof MyDataPage>[0]> = {},
+) =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <MyDataPage account={account} {...props} />
+    </MemoryRouter>,
+  );
 const input = (out: string, name: string) =>
   out.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))![0];
 
@@ -23,7 +32,7 @@ describe("MyDataPage", () => {
       "Имя",
       "Фамилия",
       "Почта",
-      "Номер телефона",
+      "Телефон, если хотите",
       "Страна",
       "Родной язык",
       "Изменить пароль",
@@ -57,5 +66,50 @@ describe("MyDataPage", () => {
     const out = draw(account);
     expect(out).toMatch(/<p[^>]*>anna@example\.com<\/p>/);
     expect(out).not.toContain('value="anna@example.com"');
+    expect(out).not.toContain("Добавить почту");
+    expect(out).not.toContain("Мой класс");
+  });
+
+  it("shows the login of an account with no email, with a field to add one", () => {
+    const out = draw({ login: "dmitry" });
+    expect(out).toContain(">Логин<");
+    expect(out).toMatch(/<p[^>]*>dmitry<\/p>/);
+    expect(input(out, "email")).toContain('value=""');
+    expect(out).toContain(">Добавить почту</button>");
+  });
+
+  const classes: ClassNotebook[] = [
+    {
+      id: "p9",
+      language: "es",
+      name: "Испанский",
+      createdAt: "2026-03-01T08:00:00Z",
+      classroomId: "c1",
+      className: "Испанский A2",
+      tutorName: "Анна",
+    },
+  ];
+
+  it("shows a learner of a class the class, the Tutor and what the Tutor sees", () => {
+    const out = draw({ login: "dmitry" }, { classes, classOnly: true });
+    expect(out).toContain(">Мой класс<");
+    expect(out).toContain("Испанский A2");
+    expect(out.replaceAll("<!-- -->", "")).toContain("Преподаватель: Анна");
+    expect(out).toContain(">Что видит преподаватель<");
+    expect(out).toContain("Всё письмо преподаватель не увидит. Ошибки хранятся 60 дней.");
+    for (const name of ["phone", "country"]) expect(out).not.toContain(`name="${name}"`);
+    expect(out).not.toContain("Родной язык");
+  });
+
+  it("shows the fields of both to a person with own notebooks and a class", () => {
+    const out = draw(account, { classes });
+    expect(out).toContain(">Мой класс<");
+    expect(input(out, "phone")).toContain(`value="${account.phone}"`);
+    expect(out).toContain("Родной язык");
+  });
+
+  it("asks a Tutor «Вы и сами учите язык?»", () => {
+    const out = draw(account, { learnerSide: "/languages" });
+    expect(out).toContain("Вы и сами учите язык?");
   });
 });

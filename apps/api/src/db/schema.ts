@@ -30,66 +30,176 @@ export const profile = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),
+    /**
+     * A class notebook: the class whose lessons it holds. The one of the Tutor holds the lessons of
+     * the class, the one of a member holds the copies given to them. Null: an own notebook.
+     */
+    classroomId: text("classroom_id").references(() => classroom.id),
+    /** The name of the class of a former class notebook that is read-only; null otherwise. */
+    formerClass: text("former_class"),
+    /** A former class notebook beside an own one of its language: it takes no change. */
+    readOnly: integer("read_only", { mode: "boolean" }).default(false).notNull(),
+    /** The person was removed and has not marked the removal message as read. */
+    removalMessageDue: integer("removal_message_due", { mode: "boolean" }).default(false).notNull(),
   },
-  (table) => [uniqueIndex("profile_user_language_uq").on(table.userId, table.language)],
+  // Both are partial. Their conditions name the columns without the table: SQLite takes no other
+  // form in an index.
+  (table) => [
+    uniqueIndex("profile_user_language_uq")
+      .on(table.userId, table.language)
+      .where(sql`classroom_id is null and read_only = 0`),
+    uniqueIndex("profile_user_classroom_uq")
+      .on(table.userId, table.classroomId)
+      .where(sql`classroom_id is not null`),
+  ],
 );
 
-/** Everything a Learner sent in one upload. */
-export const material = sqliteTable("material", {
-  id: text("id").primaryKey(),
-  profileId: text("profile_id")
-    .notNull()
-    .references(() => profile.id, { onDelete: "cascade" }),
-  title: text("title"),
-  status: text("status").notNull(),
-  /**
-   * The Learner pressed «Всё равно разобрать»: all files are analysed, though none has anything
-   * about the language, and the Digest holds only what they hold.
-   */
-  forced: integer("forced", { mode: "boolean" }).default(false).notNull(),
-  /** Russian reason shown to the Learner when status is failed. */
-  errorReason: text("error_reason"),
-  /**
-   * TextbookStatus of the contract: pending from the upload (it keeps the Material's place in the
-   * Textbook queue), done or failed after the edit; null while the Material is in «ошибка».
-   */
-  textbookStatus: text("textbook_status"),
-  /**
-   * Russian reason shown to the Learner when not all the words of the lesson were taken into the
-   * Dictionary; null otherwise.
-   */
-  wordsError: text("words_error"),
-  /** Place in the Profile's Textbook queue: the upload, or the last «Повторить» of the edit. */
-  textbookQueuedAt: integer("textbook_queued_at", { mode: "timestamp_ms" }),
-  /** Playbook edition fixed when Processing started; every call of this Processing uses it. */
-  playbookEdition: text("playbook_edition"),
-  /**
-   * Id of the Workflow run of this Material's Processing. A restart kills the run; the new one
-   * has a new id, since a Workflow id cannot be used twice. Null for a Material from before this
-   * column: its run has the id of `instanceId`.
-   */
-  processingRunId: text("processing_run_id"),
-  /** Sum of model calls during Processing (each one is a model_call row), in millionths of a dollar. */
-  costMicroUsd: integer("cost_micro_usd").default(0).notNull(),
-  /** When Processing ended successfully (digestReady); originals expire 7 days later. */
-  processedAt: integer("processed_at", { mode: "timestamp_ms" }),
-  /**
-   * «Сделать заново», apart from `status` and `textbookStatus`, which keep describing the old
-   * content until the whole redo worked. «running»: the files are read and the new result is
-   * made. «editing»: it waits for or takes its turn of the Textbook queue. «failed»: it waits for
-   * «Повторить». «swapped»: the new content is in place and the Chat is not told yet. Null: none.
-   */
-  redoState: text("redo_state", { enum: ["running", "editing", "failed", "swapped"] }),
-  /** Russian reason shown to the Learner when a redo failed. */
-  redoReason: text("redo_reason"),
-  /** The new Digest of a redo, kept aside until it replaces the one of `materialDigest`. */
-  redoDigest: text("redo_digest"),
-  /** JSON `RedoFacts`: what the redo knows of the old lesson and keeps for the Chat. */
-  redoFacts: text("redo_facts"),
+// --- Classes: a Tutor, a class and its members ----------------------------------------------------
+
+/** The e-mails that the product owner let into the Tutor side, before or after the sign-up. */
+export const tutorAccess = sqliteTable("tutor_access", {
+  /** In lower case, as the e-mail of an account is stored. */
+  email: text("email").primaryKey(),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
     .notNull(),
 });
+
+/** A class of a Tutor, with one language. */
+export const classroom = sqliteTable(
+  "classroom",
+  {
+    id: text("id").primaryKey(),
+    tutorId: text("tutor_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    language: text("language").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [index("classroom_tutor_idx").on(table.tutorId)],
+);
+
+/** A learner of a class, as the Tutor added them by name. */
+export const classMember = sqliteTable(
+  "class_member",
+  {
+    id: text("id").primaryKey(),
+    classroomId: text("classroom_id")
+      .notNull()
+      .references(() => classroom.id, { onDelete: "cascade" }),
+    /** Null until the learner enters. */
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    /** The name the Tutor typed. */
+    name: text("name").notNull(),
+    /**
+     * When the one entry link that works now ends. A new link sets a new time, so the older link
+     * stops. A use clears it. Null: no link works.
+     */
+    linkExpiresAt: integer("link_expires_at", { mode: "timestamp_ms" }),
+    /** When the Tutor removed the learner from the class. */
+    removedAt: integer("removed_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    index("class_member_classroom_idx").on(table.classroomId),
+    index("class_member_user_idx").on(table.userId),
+  ],
+);
+
+/** Everything a Learner sent in one upload. */
+export const material = sqliteTable(
+  "material",
+  {
+    id: text("id").primaryKey(),
+    profileId: text("profile_id")
+      .notNull()
+      .references(() => profile.id, { onDelete: "cascade" }),
+    title: text("title"),
+    status: text("status").notNull(),
+    /**
+     * The Learner pressed «Всё равно разобрать»: all files are analysed, though none has anything
+     * about the language, and the Digest holds only what they hold.
+     */
+    forced: integer("forced", { mode: "boolean" }).default(false).notNull(),
+    /** Russian reason shown to the Learner when status is failed. */
+    errorReason: text("error_reason"),
+    /**
+     * TextbookStatus of the contract: pending from the upload (it keeps the Material's place in the
+     * Textbook queue), done or failed after the edit; null while the Material is in «ошибка».
+     */
+    textbookStatus: text("textbook_status"),
+    /**
+     * Russian reason shown to the Learner when not all the words of the lesson were taken into the
+     * Dictionary; null otherwise.
+     */
+    wordsError: text("words_error"),
+    /** Place in the Profile's Textbook queue: the upload, or the last «Повторить» of the edit. */
+    textbookQueuedAt: integer("textbook_queued_at", { mode: "timestamp_ms" }),
+    /** Playbook edition fixed when Processing started; every call of this Processing uses it. */
+    playbookEdition: text("playbook_edition"),
+    /**
+     * Id of the Workflow run of this Material's Processing. A restart kills the run; the new one
+     * has a new id, since a Workflow id cannot be used twice. Null for a Material from before this
+     * column: its run has the id of `instanceId`.
+     */
+    processingRunId: text("processing_run_id"),
+    /** Sum of model calls during Processing (each one is a model_call row), in millionths of a dollar. */
+    costMicroUsd: integer("cost_micro_usd").default(0).notNull(),
+    /** When Processing ended successfully (digestReady); originals expire 7 days later. */
+    processedAt: integer("processed_at", { mode: "timestamp_ms" }),
+    /**
+     * «Сделать заново», apart from `status` and `textbookStatus`, which keep describing the old
+     * content until the whole redo worked. «running»: the files are read and the new result is
+     * made. «editing»: it waits for or takes its turn of the Textbook queue. «failed»: it waits for
+     * «Повторить». «swapped»: the new content is in place and the Chat is not told yet. Null: none.
+     */
+    redoState: text("redo_state", { enum: ["running", "editing", "failed", "swapped"] }),
+    /** Russian reason shown to the Learner when a redo failed. */
+    redoReason: text("redo_reason"),
+    /** The new Digest of a redo, kept aside until it replaces the one of `materialDigest`. */
+    redoDigest: text("redo_digest"),
+    /** JSON `RedoFacts`: what the redo knows of the old lesson and keeps for the Chat. */
+    redoFacts: text("redo_facts"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    /**
+     * The class lesson this is a copy of; null for any other lesson. No foreign key: the copy stays
+     * with the learner.
+     */
+    originId: text("origin_id"),
+    /** Of a class lesson: when the Tutor gave it first; null while the learners do not see it. */
+    givenAt: integer("given_at", { mode: "timestamp_ms" }),
+    /** Of a class lesson: given to the whole class, so a learner who joins later gets it too. */
+    givenToAll: integer("given_to_all", { mode: "boolean" }).default(false).notNull(),
+  },
+  (table) => [
+    // A notebook holds one copy of a class lesson.
+    uniqueIndex("material_origin_profile_uq").on(table.originId, table.profileId),
+  ],
+);
+
+/** The members that a class lesson was given to. */
+export const lessonGiven = sqliteTable(
+  "lesson_given",
+  {
+    materialId: text("material_id")
+      .notNull()
+      .references(() => material.id, { onDelete: "cascade" }),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => classMember.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.materialId, table.memberId] }),
+    index("lesson_given_member_idx").on(table.memberId),
+  ],
+);
 
 /**
  * Where an account stands in the entry of a new Learner: one row for each account, none before the
@@ -378,8 +488,13 @@ export const textbookTopic = sqliteTable(
     section: text("section").notNull(),
     title: text("title").notNull(),
     position: integer("position").notNull(),
+    /** The Topic of a class notebook this is a copy of; null for any other Topic. */
+    originId: text("origin_id"),
   },
-  (table) => [index("textbook_topic_profile_idx").on(table.profileId)],
+  (table) => [
+    index("textbook_topic_profile_idx").on(table.profileId),
+    index("textbook_topic_origin_idx").on(table.originId),
+  ],
 );
 
 /**
@@ -410,8 +525,18 @@ export const textbookEntry = sqliteTable(
      */
     tenses: text("tenses"),
     position: integer("position").notNull(),
+    /** The Entry of a class notebook this is a copy of; null for any other Entry. */
+    originId: text("origin_id"),
+    /**
+     * A short name of the usual mistake against the rule, as «Путает set и estar»; null when the
+     * rule has none, and then its title stands for it.
+     */
+    mistakeName: text("mistake_name"),
   },
-  (table) => [index("textbook_entry_topic_idx").on(table.topicId)],
+  (table) => [
+    index("textbook_entry_topic_idx").on(table.topicId),
+    index("textbook_entry_origin_idx").on(table.originId),
+  ],
 );
 
 /** Materials the rule, table and examples of an Entry came from. Not shown to the Learner. */
@@ -569,8 +694,11 @@ export const dictionaryTopic = sqliteTable(
     position: integer("position").notNull(),
     /** Marks a fixed Topic and «Разобрать» (shared/topics.ts); null for an older Topic. */
     key: text("key"),
+    /** The Topic of a class notebook this is a copy of; null for any other Topic. */
+    originId: text("origin_id"),
   },
   (table) => [
+    index("dictionary_topic_origin_idx").on(table.originId),
     index("dictionary_topic_profile_idx").on(table.profileId),
     uniqueIndex("dictionary_topic_profile_key_idx").on(table.profileId, table.key),
   ],
@@ -620,8 +748,11 @@ export const dictionaryWord = sqliteTable(
     partOfSpeech: text("part_of_speech"),
     /** The Learner added it with «В словарь»: a lesson made again does not drop it. */
     addedByLearner: integer("added_by_learner", { mode: "boolean" }).default(false).notNull(),
+    /** The word of a class notebook this is a copy of; null for any other word. */
+    originId: text("origin_id"),
   },
   (table) => [
+    index("dictionary_word_origin_idx").on(table.originId),
     uniqueIndex("dictionary_word_profile_key_uq").on(table.profileId, table.wordKey),
     index("dictionary_word_topic_idx").on(table.topicId),
   ],
@@ -918,4 +1049,37 @@ export const ruleTask = sqliteTable(
     playbookEdition: text("playbook_edition").notNull(),
   },
   (table) => [index("rule_task_entry_idx").on(table.entryId)],
+);
+
+// --- Mistakes of the learners of a class ----------------------------------------------------------
+
+/**
+ * One wrong answer of a member in their class notebook, for «Журнал» of the Tutor. A person without
+ * a class has none. A rule or a word that goes takes its mistakes with it.
+ */
+export const mistake = sqliteTable(
+  "mistake",
+  {
+    id: text("id").primaryKey(),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => classMember.id, { onDelete: "cascade" }),
+    /** The Entry of «Учебник» of the member that the answer broke; null for a word alone. */
+    ruleId: text("rule_id").references(() => textbookEntry.id, { onDelete: "cascade" }),
+    /** The word of «Словарь» of the member that the answer missed; null for a rule alone. */
+    wordId: text("word_id").references(() => dictionaryWord.id, { onDelete: "cascade" }),
+    /** A short phrase with the mistake, never a whole letter. */
+    wrong: text("wrong_form").notNull(),
+    right: text("right_form").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    index("mistake_member_idx").on(table.memberId, table.createdAt),
+    // The delete of the old mistakes reads by time alone.
+    index("mistake_created_idx").on(table.createdAt),
+    index("mistake_rule_idx").on(table.ruleId),
+    index("mistake_word_idx").on(table.wordId),
+  ],
 );

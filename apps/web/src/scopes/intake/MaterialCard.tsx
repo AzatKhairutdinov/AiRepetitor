@@ -137,6 +137,11 @@ export function MaterialCard() {
   const redoMaterial = useTeamRedoMaterial();
   // As the menu does: the account is of the Team when the Team endpoint lets it in.
   const team = useTeamListFlows().data?.status === 200;
+  // The lessons of a class come from the Tutor: its notebook takes no upload and no redo. A
+  // read-only notebook takes no change at all.
+  const classNotebook = !!profile.classroomId;
+  const readOnly = !!profile.readOnly;
+  const redoes = team && !classNotebook && !readOnly;
 
   // The save of the words and a redo change the shown Digest. When one of them ends while the lesson
   // is open, the Digest is read again.
@@ -220,9 +225,11 @@ export function MaterialCard() {
     void retry("top", () => retryMaterial.mutateAsync({ materialId: material.id }));
   const redo = (at: ActionError["at"]) =>
     void retry(at, () => redoMaterial.mutateAsync({ materialId: material.id }));
-  // «Сделать заново» is for the Team, on a lesson whose «Конспект» and «Учебник» are done.
+  // «Сделать заново» is for the Team, on a lesson whose «Конспект» and «Учебник» are done. A closed
+  // class lesson asks no model again.
   const canRedo =
-    team &&
+    redoes &&
+    !material.closed &&
     digest !== null &&
     !material.redoState &&
     (!material.textbookStatus || material.textbookStatus === "done");
@@ -244,9 +251,10 @@ export function MaterialCard() {
   const topError = errorAt("top");
 
   const heading = <LessonHeading material={material} label={names.heading} />;
-  const upload = (
+  // In a read-only notebook the upload goes into the own notebook of the language (ProfileLayout).
+  const upload = !classNotebook && (
     <Button type="button" onClick={openUpload}>
-      Загрузить материал
+      {readOnly ? "Загрузить урок" : "Загрузить материал"}
     </Button>
   );
   const notices =
@@ -255,9 +263,11 @@ export function MaterialCard() {
         {material.status === "digestReady" && editError && (
           <div className="flex flex-col items-start gap-2">
             <Banner tone="error">{editError}</Banner>
-            <Button type="button" onClick={retryMaterialNow}>
-              Повторить
-            </Button>
+            {!readOnly && (
+              <Button type="button" onClick={retryMaterialNow}>
+                Повторить
+              </Button>
+            )}
           </div>
         )}
         {material.redoState === "running" && (
@@ -266,7 +276,7 @@ export function MaterialCard() {
         {material.redoState === "failed" && (
           <div className="flex flex-col items-start gap-2">
             <Banner tone="error">{material.redoErrorReason}</Banner>
-            {team && (
+            {redoes && (
               <Button type="button" disabled={redoMaterial.isPending} onClick={() => redo("top")}>
                 Повторить
               </Button>
@@ -285,6 +295,7 @@ export function MaterialCard() {
       deleting={deleteMaterial.isPending}
       onRetrySource={(sourceId) => void retry("about", () => retrySource.mutateAsync({ sourceId }))}
       onDelete={() => void remove(material)}
+      readOnly={readOnly}
       redo={
         canRedo
           ? {
@@ -317,7 +328,7 @@ export function MaterialCard() {
             notices={notices}
             serbian={profile.language === "sr"}
             actions={lessonLinks}
-            checks={ruleChecks}
+            checks={material.closed || readOnly ? undefined : ruleChecks}
             doodles={<Doodles screen="lesson" place="margin" />}
           >
             {about}

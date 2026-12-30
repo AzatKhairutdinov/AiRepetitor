@@ -22,7 +22,7 @@ import { askStructured } from "../digest/index.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
 import { type Playbook, currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
-import { exampleTranslations } from "../textbook/index.ts";
+import { exampleTranslations, openLessonIds } from "../textbook/index.ts";
 import { sharesBeginning } from "./hints.ts";
 import { instructions, review, sha256Hex } from "./rules.ts";
 import { SENTENCE_KIND } from "./sentences.ts";
@@ -256,6 +256,7 @@ async function lackingWords(env: Env, ids?: readonly string[]): Promise<Lacking[
         inArray(profile.language, TRAINER_LANGUAGES),
         // «Тренажёр» does not ask a word marked «Знаю».
         isNull(dictionaryWord.knownAt),
+        inArray(dictionaryWordSource.materialId, openLessonIds(d)),
         ids && inArray(dictionaryWord.id, [...ids]),
       ),
     )

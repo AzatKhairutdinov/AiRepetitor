@@ -13,6 +13,7 @@ import {
   TrainerOpenHomeworkResponse,
 } from "../../../../libs/contract/src/server/api.zod.ts";
 
+import { HOMEWORK_CLOSED } from "../shared/reasons.ts";
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 import { openHomework } from "../scopes/workouts/index.ts";
 
@@ -35,6 +36,7 @@ export const trainerOpenHomeworkHandlers = factory.createHandlers(
     }
     const made = await opened;
     if (!made) return c.json({ message: "Урок не найден" }, 404);
+    if (made === "closed") return c.json({ message: HOMEWORK_CLOSED }, 403);
     return c.json(made, 200);
   },
 );

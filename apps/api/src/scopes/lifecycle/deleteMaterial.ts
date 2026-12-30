@@ -6,7 +6,7 @@ import { material, profile, source, sourceText, uploadPurge } from "../../db/sch
 import type { Env } from "../../shared/env.ts";
 import { runInstance } from "../../shared/instanceId.ts";
 import { objectStoreFor } from "../../shared/storage.ts";
-import { ownedMaterial } from "../intake/index.ts";
+import { isReadOnly, ownedMaterial } from "../intake/index.ts";
 import { takeTextbookTurn } from "../orchestration/index.ts";
 import { forgetMaterialStatements } from "../textbook/index.ts";
 import { deleteMaterialFolders } from "./uploadPurge.ts";
@@ -28,7 +28,7 @@ const HAS_RUN = new Set<MaterialStatus>([
   "noLanguage",
 ]);
 
-export type DeleteResult = "ok" | "notFound" | "busy";
+export type DeleteResult = "ok" | "notFound" | "busy" | "readOnly";
 
 /**
  * Deletes a Material: D1 rows go first (Sources, Source texts, jobs, its Digest, Chat, Check
@@ -45,6 +45,7 @@ export async function deleteMaterial(
   const d = drizzle(env.DB);
   const row = await ownedMaterial(d, userId, materialId);
   if (!row) return "notFound";
+  if (await isReadOnly(d, row.profileId)) return "readOnly";
   if (!stopProcessing && !DELETABLE.has(row.status as MaterialStatus)) return "busy";
 
   const files = await d

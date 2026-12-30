@@ -11,7 +11,7 @@ views {
 
   view scopes {
     title 'Продукты и скоупы'
-    description 'Три продукта и 18 скоупов в них.'
+    description 'Три продукта и 19 скоупов в них.'
     include learnerApp, teamConsole, devPlatform
     include learnerApp.*, teamConsole.*, devPlatform.*
   }

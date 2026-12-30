@@ -11,9 +11,10 @@ const buttonVariants = cva(
     variants: {
       variant: {
         // The main action of a screen: a yellow stroke. A button that holds a choice, with
-        // `aria-pressed`, stays blue.
+        // `aria-pressed`, stays blue. On a link too, e.g. «Добавить почту»: no underline, and the
+        // height of a button.
         default:
-          "bg-primary text-primary-foreground hover:bg-primary/90 [&:not([aria-pressed])]:stroke-action",
+          "box-border bg-primary text-primary-foreground no-underline hover:bg-primary/90 [&:not([aria-pressed])]:stroke-action",
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         outline: "border-input bg-card text-foreground hover:bg-accent",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
@@ -39,6 +40,12 @@ const buttonVariants = cva(
         // Words on the dark cover of the notebook, e.g. «Тёмная тема».
         cover:
           "bg-transparent text-on-cover underline underline-offset-4 hover:bg-cover-tab focus-visible:outline-action",
+        // The name on the cover that opens its window.
+        account:
+          "bg-transparent text-on-cover underline-offset-4 hover:bg-cover-tab focus-visible:outline-action data-[active]:underline data-[state=open]:bg-cover-tab",
+        // A full row of the window of the name; the page on the screen is filled.
+        window:
+          "box-border border-foreground bg-transparent text-foreground no-underline hover:bg-accent aria-[current]:bg-foreground aria-[current]:text-background",
         // A row of a drop list: the marker lies under the current one.
         row: "box-border justify-between bg-transparent text-foreground no-underline hover:bg-accent aria-[current]:font-bold aria-[current]:stroke-marker",
         // A heading or a word that opens a drop list.

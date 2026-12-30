@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.0.0
  */
 import {
+  matchQuery,
   useMutation,
   useQuery,
   useQueryClient
@@ -28,15 +29,23 @@ import type {
 import type {
   AddDictionaryWordRequest,
   AddDictionaryWordResponse,
+  AddLearnerRequest,
   AnswerRequest,
   AnswerVerdict,
   AsrProviderSetting,
   BadRequestError,
   CheckHomeworkRequest,
   ClaimJobRequest,
+  ClassLearner,
+  ClassLesson,
+  ClassLessonList,
+  Classroom,
+  ClassroomList,
   CodeChecks,
   CompleteJobRequest,
   ConflictError,
+  CorrectLessonRequest,
+  CreateClassRequest,
   CreateMaterialRequest,
   CreateProfileRequest,
   CreatedMaterial,
@@ -45,6 +54,7 @@ import type {
   Digest,
   FlowList,
   ForbiddenError,
+  GiveLessonRequest,
   Health,
   Heard,
   Hint,
@@ -52,8 +62,14 @@ import type {
   Homework,
   HomeworkAnswers,
   HomeworkList,
+  Invitation,
+  InvitationLink,
+  JoinedClass,
+  Journal,
   LanguageCode,
   LanguageList,
+  LearnerAccountRequest,
+  LearnerJournal,
   Material,
   MaterialCostList,
   MaterialList,
@@ -61,6 +77,7 @@ import type {
   MessageList,
   MoveDictionaryWordRequest,
   MoveDictionaryWordResponse,
+  NewPasswordRequest,
   NextTask,
   NextTaskRequest,
   NotFoundError,
@@ -247,6 +264,476 @@ export function useHealth<TData = Awaited<ReturnType<typeof health>>, TError = u
 
 
 
+
+export type invitationsGetInvitationResponse200 = {
+  data: Invitation
+  status: 200
+}
+
+export type invitationsGetInvitationResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type invitationsGetInvitationResponseSuccess = (invitationsGetInvitationResponse200) & {
+  headers: Headers;
+};
+export type invitationsGetInvitationResponseError = (invitationsGetInvitationResponse403) & {
+  headers: Headers;
+};
+
+export type invitationsGetInvitationResponse = (invitationsGetInvitationResponseSuccess | invitationsGetInvitationResponseError)
+
+export const getInvitationsGetInvitationUrl = (token: string,) => {
+
+
+
+
+  return `/invitations/${token}`
+}
+
+/**
+ * Needs no account.
+ */
+export const invitationsGetInvitation = async (token: string, options?: RequestInit): Promise<invitationsGetInvitationResponse> => {
+
+  const res = await fetch(getInvitationsGetInvitationUrl(token),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: invitationsGetInvitationResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as invitationsGetInvitationResponse
+}
+
+
+
+
+
+export const getInvitationsGetInvitationQueryKey = (token: string,) => {
+    return [
+    `/invitations/${token}`
+    ] as const;
+    }
+
+
+export const getInvitationsGetInvitationQueryOptions = <TData = Awaited<ReturnType<typeof invitationsGetInvitation>>, TError = ForbiddenError>(token: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof invitationsGetInvitation>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getInvitationsGetInvitationQueryKey(token);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof invitationsGetInvitation>>> = ({ signal }) => invitationsGetInvitation(token, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: token !== null && token !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof invitationsGetInvitation>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type InvitationsGetInvitationQueryResult = NonNullable<Awaited<ReturnType<typeof invitationsGetInvitation>>>
+export type InvitationsGetInvitationQueryError = ForbiddenError
+
+
+/** Needs no account. */
+export function useInvitationsGetInvitation<TData = Awaited<ReturnType<typeof invitationsGetInvitation>>, TError = ForbiddenError>(
+ token: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof invitationsGetInvitation>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof invitationsGetInvitation>>,
+          TError,
+          Awaited<ReturnType<typeof invitationsGetInvitation>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Needs no account. */
+export function useInvitationsGetInvitation<TData = Awaited<ReturnType<typeof invitationsGetInvitation>>, TError = ForbiddenError>(
+ token: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof invitationsGetInvitation>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof invitationsGetInvitation>>,
+          TError,
+          Awaited<ReturnType<typeof invitationsGetInvitation>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Needs no account. */
+export function useInvitationsGetInvitation<TData = Awaited<ReturnType<typeof invitationsGetInvitation>>, TError = ForbiddenError>(
+ token: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof invitationsGetInvitation>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Needs no account. */
+export function useInvitationsGetInvitation<TData = Awaited<ReturnType<typeof invitationsGetInvitation>>, TError = ForbiddenError>(
+ token: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof invitationsGetInvitation>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getInvitationsGetInvitationQueryOptions(token,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type invitationsCreateAccountResponse201 = {
+  data: JoinedClass
+  status: 201
+}
+
+export type invitationsCreateAccountResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type invitationsCreateAccountResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type invitationsCreateAccountResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type invitationsCreateAccountResponse409 = {
+  data: ConflictError
+  status: 409
+}
+
+export type invitationsCreateAccountResponseSuccess = (invitationsCreateAccountResponse201) & {
+  headers: Headers;
+};
+export type invitationsCreateAccountResponseError = (invitationsCreateAccountResponse400 | invitationsCreateAccountResponse403 | invitationsCreateAccountResponse404 | invitationsCreateAccountResponse409) & {
+  headers: Headers;
+};
+
+export type invitationsCreateAccountResponse = (invitationsCreateAccountResponseSuccess | invitationsCreateAccountResponseError)
+
+export const getInvitationsCreateAccountUrl = (token: string,) => {
+
+
+
+
+  return `/invitations/${token}/account`
+}
+
+/**
+ * Makes an account with a login, signs it in and adds the class. 409 when the login is taken.
+ */
+export const invitationsCreateAccount = async (token: string,
+    learnerAccountRequest: LearnerAccountRequest, options?: RequestInit): Promise<invitationsCreateAccountResponse> => {
+
+  const res = await fetch(getInvitationsCreateAccountUrl(token),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(learnerAccountRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: invitationsCreateAccountResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as invitationsCreateAccountResponse
+}
+
+
+
+
+
+export const getInvitationsCreateAccountMutationKey = () => ['invitationsCreateAccount'] as const;
+
+export const getInvitationsCreateAccountMutationOptions = <TError = BadRequestError | ForbiddenError | NotFoundError | ConflictError,
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof invitationsCreateAccount>>, TError,InvitationsCreateAccountMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof invitationsCreateAccount>>, TError,InvitationsCreateAccountMutationVariables, TContext> => {
+
+const mutationKey = getInvitationsCreateAccountMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof invitationsCreateAccount>>, InvitationsCreateAccountMutationVariables> = (props) => {
+          const {token,data} = props ?? {};
+
+          return  invitationsCreateAccount(token,data,fetchOptions)
+        }
+
+  const onSuccess = (data: Awaited<ReturnType<typeof invitationsCreateAccount>>, variables: InvitationsCreateAccountMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ queryKey: getProfilesListProfilesQueryKey() });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
+
+
+
+
+  return  { ...mutationOptions, mutationFn, onSuccess }}
+
+    export type InvitationsCreateAccountMutationResult = NonNullable<Awaited<ReturnType<typeof invitationsCreateAccount>>>
+    export type InvitationsCreateAccountMutationBody = LearnerAccountRequest
+    export type InvitationsCreateAccountMutationError = BadRequestError | ForbiddenError | NotFoundError | ConflictError
+    export type InvitationsCreateAccountMutationVariables = {token: string;data: LearnerAccountRequest}
+
+    /** Makes an account with a login, signs it in and adds the class. 409 when the login is taken. */
+export const useInvitationsCreateAccount = <TError = BadRequestError | ForbiddenError | NotFoundError | ConflictError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof invitationsCreateAccount>>, TError,InvitationsCreateAccountMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof invitationsCreateAccount>>,
+        TError,
+        InvitationsCreateAccountMutationVariables,
+        TContext
+      > => {
+      const backupQueryClient = useQueryClient();
+      return useMutation(getInvitationsCreateAccountMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
+    }
+
+export type invitationsJoinClassResponse200 = {
+  data: JoinedClass
+  status: 200
+}
+
+export type invitationsJoinClassResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type invitationsJoinClassResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type invitationsJoinClassResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type invitationsJoinClassResponseSuccess = (invitationsJoinClassResponse200) & {
+  headers: Headers;
+};
+export type invitationsJoinClassResponseError = (invitationsJoinClassResponse401 | invitationsJoinClassResponse403 | invitationsJoinClassResponse404) & {
+  headers: Headers;
+};
+
+export type invitationsJoinClassResponse = (invitationsJoinClassResponseSuccess | invitationsJoinClassResponseError)
+
+export const getInvitationsJoinClassUrl = (token: string,) => {
+
+
+
+
+  return `/invitations/${token}/join`
+}
+
+/**
+ * Adds the class to the signed-in account.
+ */
+export const invitationsJoinClass = async (token: string, options?: RequestInit): Promise<invitationsJoinClassResponse> => {
+
+  const res = await fetch(getInvitationsJoinClassUrl(token),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: invitationsJoinClassResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as invitationsJoinClassResponse
+}
+
+
+
+
+
+export const getInvitationsJoinClassMutationKey = () => ['invitationsJoinClass'] as const;
+
+export const getInvitationsJoinClassMutationOptions = <TError = UnauthorizedError | ForbiddenError | NotFoundError,
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof invitationsJoinClass>>, TError,InvitationsJoinClassMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof invitationsJoinClass>>, TError,InvitationsJoinClassMutationVariables, TContext> => {
+
+const mutationKey = getInvitationsJoinClassMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof invitationsJoinClass>>, InvitationsJoinClassMutationVariables> = (props) => {
+          const {token} = props ?? {};
+
+          return  invitationsJoinClass(token,fetchOptions)
+        }
+
+  const onSuccess = (data: Awaited<ReturnType<typeof invitationsJoinClass>>, variables: InvitationsJoinClassMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ queryKey: getProfilesListProfilesQueryKey() });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
+
+
+
+
+  return  { ...mutationOptions, mutationFn, onSuccess }}
+
+    export type InvitationsJoinClassMutationResult = NonNullable<Awaited<ReturnType<typeof invitationsJoinClass>>>
+
+    export type InvitationsJoinClassMutationError = UnauthorizedError | ForbiddenError | NotFoundError
+    export type InvitationsJoinClassMutationVariables = {token: string}
+
+    /** Adds the class to the signed-in account. */
+export const useInvitationsJoinClass = <TError = UnauthorizedError | ForbiddenError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof invitationsJoinClass>>, TError,InvitationsJoinClassMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof invitationsJoinClass>>,
+        TError,
+        InvitationsJoinClassMutationVariables,
+        TContext
+      > => {
+      const backupQueryClient = useQueryClient();
+      return useMutation(getInvitationsJoinClassMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
+    }
+
+export type invitationsSetPasswordResponse204 = {
+  data: void
+  status: 204
+}
+
+export type invitationsSetPasswordResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type invitationsSetPasswordResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type invitationsSetPasswordResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type invitationsSetPasswordResponseSuccess = (invitationsSetPasswordResponse204) & {
+  headers: Headers;
+};
+export type invitationsSetPasswordResponseError = (invitationsSetPasswordResponse400 | invitationsSetPasswordResponse403 | invitationsSetPasswordResponse404) & {
+  headers: Headers;
+};
+
+export type invitationsSetPasswordResponse = (invitationsSetPasswordResponseSuccess | invitationsSetPasswordResponseError)
+
+export const getInvitationsSetPasswordUrl = (token: string,) => {
+
+
+
+
+  return `/invitations/${token}/password`
+}
+
+/**
+ * Sets a new password, only for an account with no e-mail and no notebook outside this Tutor.
+ */
+export const invitationsSetPassword = async (token: string,
+    newPasswordRequest: NewPasswordRequest, options?: RequestInit): Promise<invitationsSetPasswordResponse> => {
+
+  const res = await fetch(getInvitationsSetPasswordUrl(token),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(newPasswordRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: invitationsSetPasswordResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as invitationsSetPasswordResponse
+}
+
+
+
+
+
+export const getInvitationsSetPasswordMutationKey = () => ['invitationsSetPassword'] as const;
+
+export const getInvitationsSetPasswordMutationOptions = <TError = BadRequestError | ForbiddenError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof invitationsSetPassword>>, TError,InvitationsSetPasswordMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof invitationsSetPassword>>, TError,InvitationsSetPasswordMutationVariables, TContext> => {
+
+const mutationKey = getInvitationsSetPasswordMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof invitationsSetPassword>>, InvitationsSetPasswordMutationVariables> = (props) => {
+          const {token,data} = props ?? {};
+
+          return  invitationsSetPassword(token,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type InvitationsSetPasswordMutationResult = NonNullable<Awaited<ReturnType<typeof invitationsSetPassword>>>
+    export type InvitationsSetPasswordMutationBody = NewPasswordRequest
+    export type InvitationsSetPasswordMutationError = BadRequestError | ForbiddenError | NotFoundError
+    export type InvitationsSetPasswordMutationVariables = {token: string;data: NewPasswordRequest}
+
+    /** Sets a new password, only for an account with no e-mail and no notebook outside this Tutor. */
+export const useInvitationsSetPassword = <TError = BadRequestError | ForbiddenError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof invitationsSetPassword>>, TError,InvitationsSetPasswordMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof invitationsSetPassword>>,
+        TError,
+        InvitationsSetPasswordMutationVariables,
+        TContext
+      > => {
+      return useMutation(getInvitationsSetPasswordMutationOptions(options), queryClient);
+    }
 
 export type listLanguagesResponse200 = {
   data: LanguageList
@@ -623,6 +1110,11 @@ export type materialsDeleteMaterialResponse401 = {
   status: 401
 }
 
+export type materialsDeleteMaterialResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type materialsDeleteMaterialResponse404 = {
   data: NotFoundError
   status: 404
@@ -636,7 +1128,7 @@ export type materialsDeleteMaterialResponse409 = {
 export type materialsDeleteMaterialResponseSuccess = (materialsDeleteMaterialResponse204) & {
   headers: Headers;
 };
-export type materialsDeleteMaterialResponseError = (materialsDeleteMaterialResponse401 | materialsDeleteMaterialResponse404 | materialsDeleteMaterialResponse409) & {
+export type materialsDeleteMaterialResponseError = (materialsDeleteMaterialResponse401 | materialsDeleteMaterialResponse403 | materialsDeleteMaterialResponse404 | materialsDeleteMaterialResponse409) & {
   headers: Headers;
 };
 
@@ -662,7 +1154,8 @@ export const getMaterialsDeleteMaterialUrl = (materialId: string,
  * Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
  * its Angles, and Entries and Topics nothing else holds.
  * Without `stopProcessing`, 409 while the Material waits for or goes through Processing.
- * With it, deletes the Material in any status and stops its Processing.
+ * With it, deletes the Material in any status and stops its Processing. 403 in a read-only
+ * notebook.
  */
 export const materialsDeleteMaterial = async (materialId: string,
     params?: MaterialsDeleteMaterialParams, options?: RequestInit): Promise<materialsDeleteMaterialResponse> => {
@@ -689,7 +1182,7 @@ export const materialsDeleteMaterial = async (materialId: string,
 
 export const getMaterialsDeleteMaterialMutationKey = () => ['materialsDeleteMaterial'] as const;
 
-export const getMaterialsDeleteMaterialMutationOptions = <TError = UnauthorizedError | NotFoundError | ConflictError,
+export const getMaterialsDeleteMaterialMutationOptions = <TError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError,
     TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof materialsDeleteMaterial>>, TError,MaterialsDeleteMaterialMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof materialsDeleteMaterial>>, TError,MaterialsDeleteMaterialMutationVariables, TContext> => {
 
@@ -723,16 +1216,17 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type MaterialsDeleteMaterialMutationResult = NonNullable<Awaited<ReturnType<typeof materialsDeleteMaterial>>>
 
-    export type MaterialsDeleteMaterialMutationError = UnauthorizedError | NotFoundError | ConflictError
+    export type MaterialsDeleteMaterialMutationError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError
     export type MaterialsDeleteMaterialMutationVariables = {materialId: string;params?: MaterialsDeleteMaterialParams}
 
     /**
  * Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
  * its Angles, and Entries and Topics nothing else holds.
  * Without `stopProcessing`, 409 while the Material waits for or goes through Processing.
- * With it, deletes the Material in any status and stops its Processing.
+ * With it, deletes the Material in any status and stops its Processing. 403 in a read-only
+ * notebook.
  */
-export const useMaterialsDeleteMaterial = <TError = UnauthorizedError | NotFoundError | ConflictError,
+export const useMaterialsDeleteMaterial = <TError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof materialsDeleteMaterial>>, TError,MaterialsDeleteMaterialMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof materialsDeleteMaterial>>,
@@ -2099,6 +2593,110 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       return useMutation(getProfilesCreateProfileMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }
 
+export type profilesReadRemovalMessageResponse204 = {
+  data: void
+  status: 204
+}
+
+export type profilesReadRemovalMessageResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type profilesReadRemovalMessageResponseSuccess = (profilesReadRemovalMessageResponse204) & {
+  headers: Headers;
+};
+export type profilesReadRemovalMessageResponseError = (profilesReadRemovalMessageResponse401) & {
+  headers: Headers;
+};
+
+export type profilesReadRemovalMessageResponse = (profilesReadRemovalMessageResponseSuccess | profilesReadRemovalMessageResponseError)
+
+export const getProfilesReadRemovalMessageUrl = () => {
+
+
+
+
+  return `/profiles/removal-message/read`
+}
+
+/**
+ * The person has read «Вы больше не в классе»: it is not due again.
+ */
+export const profilesReadRemovalMessage = async ( options?: RequestInit): Promise<profilesReadRemovalMessageResponse> => {
+
+  const res = await fetch(getProfilesReadRemovalMessageUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: profilesReadRemovalMessageResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as profilesReadRemovalMessageResponse
+}
+
+
+
+
+
+export const getProfilesReadRemovalMessageMutationKey = () => ['profilesReadRemovalMessage'] as const;
+
+export const getProfilesReadRemovalMessageMutationOptions = <TError = UnauthorizedError,
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesReadRemovalMessage>>, TError,void, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof profilesReadRemovalMessage>>, TError,void, TContext> => {
+
+const mutationKey = getProfilesReadRemovalMessageMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof profilesReadRemovalMessage>>, void> = () => {
+
+
+          return  profilesReadRemovalMessage(fetchOptions)
+        }
+
+  const onSuccess = (data: Awaited<ReturnType<typeof profilesReadRemovalMessage>>, variables: void, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ queryKey: getProfilesListProfilesQueryKey() });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
+
+
+
+
+  return  { ...mutationOptions, mutationFn, onSuccess }}
+
+    export type ProfilesReadRemovalMessageMutationResult = NonNullable<Awaited<ReturnType<typeof profilesReadRemovalMessage>>>
+
+    export type ProfilesReadRemovalMessageMutationError = UnauthorizedError
+
+
+    /** The person has read «Вы больше не в классе»: it is not due again. */
+export const useProfilesReadRemovalMessage = <TError = UnauthorizedError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesReadRemovalMessage>>, TError,void, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof profilesReadRemovalMessage>>,
+        TError,
+        void,
+        TContext
+      > => {
+      const backupQueryClient = useQueryClient();
+      return useMutation(getProfilesReadRemovalMessageMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
+    }
+
 export type profilesGetProfileResponse200 = {
   data: Profile
   status: 200
@@ -2371,6 +2969,11 @@ export type profilesAddDictionaryWordResponse401 = {
   status: 401
 }
 
+export type profilesAddDictionaryWordResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesAddDictionaryWordResponse404 = {
   data: NotFoundError
   status: 404
@@ -2379,7 +2982,7 @@ export type profilesAddDictionaryWordResponse404 = {
 export type profilesAddDictionaryWordResponseSuccess = (profilesAddDictionaryWordResponse200) & {
   headers: Headers;
 };
-export type profilesAddDictionaryWordResponseError = (profilesAddDictionaryWordResponse400 | profilesAddDictionaryWordResponse401 | profilesAddDictionaryWordResponse404) & {
+export type profilesAddDictionaryWordResponseError = (profilesAddDictionaryWordResponse400 | profilesAddDictionaryWordResponse401 | profilesAddDictionaryWordResponse403 | profilesAddDictionaryWordResponse404) & {
   headers: Headers;
 };
 
@@ -2421,7 +3024,7 @@ export const profilesAddDictionaryWord = async (profileId: string,
 
 export const getProfilesAddDictionaryWordMutationKey = () => ['profilesAddDictionaryWord'] as const;
 
-export const getProfilesAddDictionaryWordMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const getProfilesAddDictionaryWordMutationOptions = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesAddDictionaryWord>>, TError,ProfilesAddDictionaryWordMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof profilesAddDictionaryWord>>, TError,ProfilesAddDictionaryWordMutationVariables, TContext> => {
 
@@ -2450,11 +3053,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type ProfilesAddDictionaryWordMutationResult = NonNullable<Awaited<ReturnType<typeof profilesAddDictionaryWord>>>
     export type ProfilesAddDictionaryWordMutationBody = AddDictionaryWordRequest
-    export type ProfilesAddDictionaryWordMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type ProfilesAddDictionaryWordMutationError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError
     export type ProfilesAddDictionaryWordMutationVariables = {profileId: string;data: AddDictionaryWordRequest}
 
     /** «В словарь»: puts the word of a stored translation into the Profile's Dictionary. */
-export const useProfilesAddDictionaryWord = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const useProfilesAddDictionaryWord = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesAddDictionaryWord>>, TError,ProfilesAddDictionaryWordMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof profilesAddDictionaryWord>>,
@@ -2620,6 +3223,11 @@ export type profilesSetDictionaryWordKnownResponse401 = {
   status: 401
 }
 
+export type profilesSetDictionaryWordKnownResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesSetDictionaryWordKnownResponse404 = {
   data: NotFoundError
   status: 404
@@ -2628,7 +3236,7 @@ export type profilesSetDictionaryWordKnownResponse404 = {
 export type profilesSetDictionaryWordKnownResponseSuccess = (profilesSetDictionaryWordKnownResponse200) & {
   headers: Headers;
 };
-export type profilesSetDictionaryWordKnownResponseError = (profilesSetDictionaryWordKnownResponse400 | profilesSetDictionaryWordKnownResponse401 | profilesSetDictionaryWordKnownResponse404) & {
+export type profilesSetDictionaryWordKnownResponseError = (profilesSetDictionaryWordKnownResponse400 | profilesSetDictionaryWordKnownResponse401 | profilesSetDictionaryWordKnownResponse403 | profilesSetDictionaryWordKnownResponse404) & {
   headers: Headers;
 };
 
@@ -2672,7 +3280,7 @@ export const profilesSetDictionaryWordKnown = async (profileId: string,
 
 export const getProfilesSetDictionaryWordKnownMutationKey = () => ['profilesSetDictionaryWordKnown'] as const;
 
-export const getProfilesSetDictionaryWordKnownMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const getProfilesSetDictionaryWordKnownMutationOptions = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesSetDictionaryWordKnown>>, TError,ProfilesSetDictionaryWordKnownMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof profilesSetDictionaryWordKnown>>, TError,ProfilesSetDictionaryWordKnownMutationVariables, TContext> => {
 
@@ -2701,11 +3309,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type ProfilesSetDictionaryWordKnownMutationResult = NonNullable<Awaited<ReturnType<typeof profilesSetDictionaryWordKnown>>>
     export type ProfilesSetDictionaryWordKnownMutationBody = SetDictionaryWordKnownRequest
-    export type ProfilesSetDictionaryWordKnownMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type ProfilesSetDictionaryWordKnownMutationError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError
     export type ProfilesSetDictionaryWordKnownMutationVariables = {profileId: string;wordId: string;data: SetDictionaryWordKnownRequest}
 
     /** Marks a word of the Profile's Dictionary as known, or removes the mark. */
-export const useProfilesSetDictionaryWordKnown = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const useProfilesSetDictionaryWordKnown = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesSetDictionaryWordKnown>>, TError,ProfilesSetDictionaryWordKnownMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof profilesSetDictionaryWordKnown>>,
@@ -2731,6 +3339,11 @@ export type profilesMoveDictionaryWordResponse401 = {
   status: 401
 }
 
+export type profilesMoveDictionaryWordResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesMoveDictionaryWordResponse404 = {
   data: NotFoundError
   status: 404
@@ -2739,7 +3352,7 @@ export type profilesMoveDictionaryWordResponse404 = {
 export type profilesMoveDictionaryWordResponseSuccess = (profilesMoveDictionaryWordResponse200) & {
   headers: Headers;
 };
-export type profilesMoveDictionaryWordResponseError = (profilesMoveDictionaryWordResponse400 | profilesMoveDictionaryWordResponse401 | profilesMoveDictionaryWordResponse404) & {
+export type profilesMoveDictionaryWordResponseError = (profilesMoveDictionaryWordResponse400 | profilesMoveDictionaryWordResponse401 | profilesMoveDictionaryWordResponse403 | profilesMoveDictionaryWordResponse404) & {
   headers: Headers;
 };
 
@@ -2783,7 +3396,7 @@ export const profilesMoveDictionaryWord = async (profileId: string,
 
 export const getProfilesMoveDictionaryWordMutationKey = () => ['profilesMoveDictionaryWord'] as const;
 
-export const getProfilesMoveDictionaryWordMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const getProfilesMoveDictionaryWordMutationOptions = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesMoveDictionaryWord>>, TError,ProfilesMoveDictionaryWordMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof profilesMoveDictionaryWord>>, TError,ProfilesMoveDictionaryWordMutationVariables, TContext> => {
 
@@ -2812,11 +3425,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type ProfilesMoveDictionaryWordMutationResult = NonNullable<Awaited<ReturnType<typeof profilesMoveDictionaryWord>>>
     export type ProfilesMoveDictionaryWordMutationBody = MoveDictionaryWordRequest
-    export type ProfilesMoveDictionaryWordMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type ProfilesMoveDictionaryWordMutationError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError
     export type ProfilesMoveDictionaryWordMutationVariables = {profileId: string;wordId: string;data: MoveDictionaryWordRequest}
 
     /** Puts a word of the Profile's Dictionary into the Topic the Learner chose, or back. */
-export const useProfilesMoveDictionaryWord = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const useProfilesMoveDictionaryWord = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesMoveDictionaryWord>>, TError,ProfilesMoveDictionaryWordMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof profilesMoveDictionaryWord>>,
@@ -2967,6 +3580,11 @@ export type profileMaterialsCreateMaterialResponse401 = {
   status: 401
 }
 
+export type profileMaterialsCreateMaterialResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profileMaterialsCreateMaterialResponse404 = {
   data: NotFoundError
   status: 404
@@ -2975,7 +3593,7 @@ export type profileMaterialsCreateMaterialResponse404 = {
 export type profileMaterialsCreateMaterialResponseSuccess = (profileMaterialsCreateMaterialResponse201) & {
   headers: Headers;
 };
-export type profileMaterialsCreateMaterialResponseError = (profileMaterialsCreateMaterialResponse400 | profileMaterialsCreateMaterialResponse401 | profileMaterialsCreateMaterialResponse404) & {
+export type profileMaterialsCreateMaterialResponseError = (profileMaterialsCreateMaterialResponse400 | profileMaterialsCreateMaterialResponse401 | profileMaterialsCreateMaterialResponse403 | profileMaterialsCreateMaterialResponse404) & {
   headers: Headers;
 };
 
@@ -2990,7 +3608,7 @@ export const getProfileMaterialsCreateMaterialUrl = (profileId: string,) => {
 }
 
 /**
- * Registers a Material and its Sources and returns a write link per file.
+ * Registers a Material and its Sources and returns a write link per file. 403: read-only.
  */
 export const profileMaterialsCreateMaterial = async (profileId: string,
     createMaterialRequest: CreateMaterialRequest, options?: RequestInit): Promise<profileMaterialsCreateMaterialResponse> => {
@@ -3017,7 +3635,7 @@ export const profileMaterialsCreateMaterial = async (profileId: string,
 
 export const getProfileMaterialsCreateMaterialMutationKey = () => ['profileMaterialsCreateMaterial'] as const;
 
-export const getProfileMaterialsCreateMaterialMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const getProfileMaterialsCreateMaterialMutationOptions = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profileMaterialsCreateMaterial>>, TError,ProfileMaterialsCreateMaterialMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof profileMaterialsCreateMaterial>>, TError,ProfileMaterialsCreateMaterialMutationVariables, TContext> => {
 
@@ -3051,11 +3669,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type ProfileMaterialsCreateMaterialMutationResult = NonNullable<Awaited<ReturnType<typeof profileMaterialsCreateMaterial>>>
     export type ProfileMaterialsCreateMaterialMutationBody = CreateMaterialRequest
-    export type ProfileMaterialsCreateMaterialMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type ProfileMaterialsCreateMaterialMutationError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError
     export type ProfileMaterialsCreateMaterialMutationVariables = {profileId: string;data: CreateMaterialRequest}
 
-    /** Registers a Material and its Sources and returns a write link per file. */
-export const useProfileMaterialsCreateMaterial = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+    /** Registers a Material and its Sources and returns a write link per file. 403: read-only. */
+export const useProfileMaterialsCreateMaterial = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profileMaterialsCreateMaterial>>, TError,ProfileMaterialsCreateMaterialMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof profileMaterialsCreateMaterial>>,
@@ -3082,6 +3700,11 @@ export type profilesCheckRuleResponse401 = {
   status: 401
 }
 
+export type profilesCheckRuleResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesCheckRuleResponse404 = {
   data: NotFoundError
   status: 404
@@ -3090,7 +3713,7 @@ export type profilesCheckRuleResponse404 = {
 export type profilesCheckRuleResponseSuccess = (profilesCheckRuleResponse200) & {
   headers: Headers;
 };
-export type profilesCheckRuleResponseError = (profilesCheckRuleResponse400 | profilesCheckRuleResponse401 | profilesCheckRuleResponse404) & {
+export type profilesCheckRuleResponseError = (profilesCheckRuleResponse400 | profilesCheckRuleResponse401 | profilesCheckRuleResponse403 | profilesCheckRuleResponse404) & {
   headers: Headers;
 };
 
@@ -3106,7 +3729,8 @@ export const getProfilesCheckRuleUrl = (profileId: string,) => {
 
 /**
  * «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
- * fixes both places when it is wrong.
+ * fixes both places when it is wrong. 403 on a rule of closed class lessons only, and in a
+ * read-only notebook.
  */
 export const profilesCheckRule = async (profileId: string,
     ruleCheckRequest: RuleCheckRequest, options?: RequestInit): Promise<profilesCheckRuleResponse> => {
@@ -3133,7 +3757,7 @@ export const profilesCheckRule = async (profileId: string,
 
 export const getProfilesCheckRuleMutationKey = () => ['profilesCheckRule'] as const;
 
-export const getProfilesCheckRuleMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const getProfilesCheckRuleMutationOptions = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesCheckRule>>, TError,ProfilesCheckRuleMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof profilesCheckRule>>, TError,ProfilesCheckRuleMutationVariables, TContext> => {
 
@@ -3162,14 +3786,15 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type ProfilesCheckRuleMutationResult = NonNullable<Awaited<ReturnType<typeof profilesCheckRule>>>
     export type ProfilesCheckRuleMutationBody = RuleCheckRequest
-    export type ProfilesCheckRuleMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type ProfilesCheckRuleMutationError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError
     export type ProfilesCheckRuleMutationVariables = {profileId: string;data: RuleCheckRequest}
 
     /**
  * «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
- * fixes both places when it is wrong.
+ * fixes both places when it is wrong. 403 on a rule of closed class lessons only, and in a
+ * read-only notebook.
  */
-export const useProfilesCheckRule = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+export const useProfilesCheckRule = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesCheckRule>>, TError,ProfilesCheckRuleMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof profilesCheckRule>>,
@@ -3190,6 +3815,11 @@ export type profilesTakeBackRuleFixResponse401 = {
   status: 401
 }
 
+export type profilesTakeBackRuleFixResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type profilesTakeBackRuleFixResponse404 = {
   data: NotFoundError
   status: 404
@@ -3198,7 +3828,7 @@ export type profilesTakeBackRuleFixResponse404 = {
 export type profilesTakeBackRuleFixResponseSuccess = (profilesTakeBackRuleFixResponse200) & {
   headers: Headers;
 };
-export type profilesTakeBackRuleFixResponseError = (profilesTakeBackRuleFixResponse401 | profilesTakeBackRuleFixResponse404) & {
+export type profilesTakeBackRuleFixResponseError = (profilesTakeBackRuleFixResponse401 | profilesTakeBackRuleFixResponse403 | profilesTakeBackRuleFixResponse404) & {
   headers: Headers;
 };
 
@@ -3241,7 +3871,7 @@ export const profilesTakeBackRuleFix = async (profileId: string,
 
 export const getProfilesTakeBackRuleFixMutationKey = () => ['profilesTakeBackRuleFix'] as const;
 
-export const getProfilesTakeBackRuleFixMutationOptions = <TError = UnauthorizedError | NotFoundError,
+export const getProfilesTakeBackRuleFixMutationOptions = <TError = UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesTakeBackRuleFix>>, TError,ProfilesTakeBackRuleFixMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof profilesTakeBackRuleFix>>, TError,ProfilesTakeBackRuleFixMutationVariables, TContext> => {
 
@@ -3270,11 +3900,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type ProfilesTakeBackRuleFixMutationResult = NonNullable<Awaited<ReturnType<typeof profilesTakeBackRuleFix>>>
 
-    export type ProfilesTakeBackRuleFixMutationError = UnauthorizedError | NotFoundError
+    export type ProfilesTakeBackRuleFixMutationError = UnauthorizedError | ForbiddenError | NotFoundError
     export type ProfilesTakeBackRuleFixMutationVariables = {profileId: string;checkId: string}
 
     /** «Вернуть, как было»: takes the fix of a rule check back, while the rules still hold it. */
-export const useProfilesTakeBackRuleFix = <TError = UnauthorizedError | NotFoundError,
+export const useProfilesTakeBackRuleFix = <TError = UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profilesTakeBackRuleFix>>, TError,ProfilesTakeBackRuleFixMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof profilesTakeBackRuleFix>>,
@@ -3684,6 +4314,11 @@ export type trainerOpenHomeworkResponse401 = {
   status: 401
 }
 
+export type trainerOpenHomeworkResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type trainerOpenHomeworkResponse404 = {
   data: NotFoundError
   status: 404
@@ -3692,7 +4327,7 @@ export type trainerOpenHomeworkResponse404 = {
 export type trainerOpenHomeworkResponseSuccess = (trainerOpenHomeworkResponse200) & {
   headers: Headers;
 };
-export type trainerOpenHomeworkResponseError = (trainerOpenHomeworkResponse401 | trainerOpenHomeworkResponse404) & {
+export type trainerOpenHomeworkResponseError = (trainerOpenHomeworkResponse401 | trainerOpenHomeworkResponse403 | trainerOpenHomeworkResponse404) & {
   headers: Headers;
 };
 
@@ -3737,7 +4372,7 @@ export const trainerOpenHomework = async (profileId: string,
 
 export const getTrainerOpenHomeworkMutationKey = () => ['trainerOpenHomework'] as const;
 
-export const getTrainerOpenHomeworkMutationOptions = <TError = UnauthorizedError | NotFoundError,
+export const getTrainerOpenHomeworkMutationOptions = <TError = UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerOpenHomework>>, TError,TrainerOpenHomeworkMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof trainerOpenHomework>>, TError,TrainerOpenHomeworkMutationVariables, TContext> => {
 
@@ -3766,14 +4401,14 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type TrainerOpenHomeworkMutationResult = NonNullable<Awaited<ReturnType<typeof trainerOpenHomework>>>
     export type TrainerOpenHomeworkMutationBody = OpenHomeworkRequest
-    export type TrainerOpenHomeworkMutationError = UnauthorizedError | NotFoundError
+    export type TrainerOpenHomeworkMutationError = UnauthorizedError | ForbiddenError | NotFoundError
     export type TrainerOpenHomeworkMutationVariables = {profileId: string;materialId: string;data: OpenHomeworkRequest}
 
     /**
  * Opens the homework of a lesson. The first call makes it with the model and keeps it. A later
  * call gives the kept one, or "making" while another call makes it.
  */
-export const useTrainerOpenHomework = <TError = UnauthorizedError | NotFoundError,
+export const useTrainerOpenHomework = <TError = UnauthorizedError | ForbiddenError | NotFoundError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerOpenHomework>>, TError,TrainerOpenHomeworkMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof trainerOpenHomework>>,
@@ -3794,6 +4429,11 @@ export type trainerSaveHomeworkAnswersResponse401 = {
   status: 401
 }
 
+export type trainerSaveHomeworkAnswersResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type trainerSaveHomeworkAnswersResponse404 = {
   data: NotFoundError
   status: 404
@@ -3807,7 +4447,7 @@ export type trainerSaveHomeworkAnswersResponse409 = {
 export type trainerSaveHomeworkAnswersResponseSuccess = (trainerSaveHomeworkAnswersResponse200) & {
   headers: Headers;
 };
-export type trainerSaveHomeworkAnswersResponseError = (trainerSaveHomeworkAnswersResponse401 | trainerSaveHomeworkAnswersResponse404 | trainerSaveHomeworkAnswersResponse409) & {
+export type trainerSaveHomeworkAnswersResponseError = (trainerSaveHomeworkAnswersResponse401 | trainerSaveHomeworkAnswersResponse403 | trainerSaveHomeworkAnswersResponse404 | trainerSaveHomeworkAnswersResponse409) & {
   headers: Headers;
 };
 
@@ -3851,7 +4491,7 @@ export const trainerSaveHomeworkAnswers = async (profileId: string,
 
 export const getTrainerSaveHomeworkAnswersMutationKey = () => ['trainerSaveHomeworkAnswers'] as const;
 
-export const getTrainerSaveHomeworkAnswersMutationOptions = <TError = UnauthorizedError | NotFoundError | ConflictError,
+export const getTrainerSaveHomeworkAnswersMutationOptions = <TError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerSaveHomeworkAnswers>>, TError,TrainerSaveHomeworkAnswersMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof trainerSaveHomeworkAnswers>>, TError,TrainerSaveHomeworkAnswersMutationVariables, TContext> => {
 
@@ -3880,11 +4520,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type TrainerSaveHomeworkAnswersMutationResult = NonNullable<Awaited<ReturnType<typeof trainerSaveHomeworkAnswers>>>
     export type TrainerSaveHomeworkAnswersMutationBody = HomeworkAnswers
-    export type TrainerSaveHomeworkAnswersMutationError = UnauthorizedError | NotFoundError | ConflictError
+    export type TrainerSaveHomeworkAnswersMutationError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError
     export type TrainerSaveHomeworkAnswersMutationVariables = {profileId: string;materialId: string;data: HomeworkAnswers}
 
     /** Keeps what the Learner has written, so that it is there on another device. */
-export const useTrainerSaveHomeworkAnswers = <TError = UnauthorizedError | NotFoundError | ConflictError,
+export const useTrainerSaveHomeworkAnswers = <TError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerSaveHomeworkAnswers>>, TError,TrainerSaveHomeworkAnswersMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof trainerSaveHomeworkAnswers>>,
@@ -3905,6 +4545,11 @@ export type trainerCheckHomeworkPartResponse401 = {
   status: 401
 }
 
+export type trainerCheckHomeworkPartResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
 export type trainerCheckHomeworkPartResponse404 = {
   data: NotFoundError
   status: 404
@@ -3918,7 +4563,7 @@ export type trainerCheckHomeworkPartResponse409 = {
 export type trainerCheckHomeworkPartResponseSuccess = (trainerCheckHomeworkPartResponse200) & {
   headers: Headers;
 };
-export type trainerCheckHomeworkPartResponseError = (trainerCheckHomeworkPartResponse401 | trainerCheckHomeworkPartResponse404 | trainerCheckHomeworkPartResponse409) & {
+export type trainerCheckHomeworkPartResponseError = (trainerCheckHomeworkPartResponse401 | trainerCheckHomeworkPartResponse403 | trainerCheckHomeworkPartResponse404 | trainerCheckHomeworkPartResponse409) & {
   headers: Headers;
 };
 
@@ -3962,7 +4607,7 @@ export const trainerCheckHomeworkPart = async (profileId: string,
 
 export const getTrainerCheckHomeworkPartMutationKey = () => ['trainerCheckHomeworkPart'] as const;
 
-export const getTrainerCheckHomeworkPartMutationOptions = <TError = UnauthorizedError | NotFoundError | ConflictError,
+export const getTrainerCheckHomeworkPartMutationOptions = <TError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerCheckHomeworkPart>>, TError,TrainerCheckHomeworkPartMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof trainerCheckHomeworkPart>>, TError,TrainerCheckHomeworkPartMutationVariables, TContext> => {
 
@@ -3991,11 +4636,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type TrainerCheckHomeworkPartMutationResult = NonNullable<Awaited<ReturnType<typeof trainerCheckHomeworkPart>>>
     export type TrainerCheckHomeworkPartMutationBody = CheckHomeworkRequest
-    export type TrainerCheckHomeworkPartMutationError = UnauthorizedError | NotFoundError | ConflictError
+    export type TrainerCheckHomeworkPartMutationError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError
     export type TrainerCheckHomeworkPartMutationVariables = {profileId: string;materialId: string;data: CheckHomeworkRequest}
 
     /** «Проверить»: checks one part with the saved answers. */
-export const useTrainerCheckHomeworkPart = <TError = UnauthorizedError | NotFoundError | ConflictError,
+export const useTrainerCheckHomeworkPart = <TError = UnauthorizedError | ForbiddenError | NotFoundError | ConflictError,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trainerCheckHomeworkPart>>, TError,TrainerCheckHomeworkPartMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof trainerCheckHomeworkPart>>,
@@ -6428,6 +7073,1242 @@ export function useTeamListVerbs<TData = Awaited<ReturnType<typeof teamListVerbs
 
 
 
+
+export type tutorClassesListClassesResponse200 = {
+  data: ClassroomList
+  status: 200
+}
+
+export type tutorClassesListClassesResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesListClassesResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesListClassesResponseSuccess = (tutorClassesListClassesResponse200) & {
+  headers: Headers;
+};
+export type tutorClassesListClassesResponseError = (tutorClassesListClassesResponse401 | tutorClassesListClassesResponse403) & {
+  headers: Headers;
+};
+
+export type tutorClassesListClassesResponse = (tutorClassesListClassesResponseSuccess | tutorClassesListClassesResponseError)
+
+export const getTutorClassesListClassesUrl = () => {
+
+
+
+
+  return `/tutor/classes`
+}
+
+export const tutorClassesListClasses = async ( options?: RequestInit): Promise<tutorClassesListClassesResponse> => {
+
+  const res = await fetch(getTutorClassesListClassesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesListClassesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesListClassesResponse
+}
+
+
+
+
+
+export const getTutorClassesListClassesQueryKey = () => {
+    return [
+    `/tutor/classes`
+    ] as const;
+    }
+
+
+export const getTutorClassesListClassesQueryOptions = <TData = Awaited<ReturnType<typeof tutorClassesListClasses>>, TError = UnauthorizedError | ForbiddenError>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesListClasses>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTutorClassesListClassesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof tutorClassesListClasses>>> = ({ signal }) => tutorClassesListClasses({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof tutorClassesListClasses>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type TutorClassesListClassesQueryResult = NonNullable<Awaited<ReturnType<typeof tutorClassesListClasses>>>
+export type TutorClassesListClassesQueryError = UnauthorizedError | ForbiddenError
+
+
+export function useTutorClassesListClasses<TData = Awaited<ReturnType<typeof tutorClassesListClasses>>, TError = UnauthorizedError | ForbiddenError>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesListClasses>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof tutorClassesListClasses>>,
+          TError,
+          Awaited<ReturnType<typeof tutorClassesListClasses>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTutorClassesListClasses<TData = Awaited<ReturnType<typeof tutorClassesListClasses>>, TError = UnauthorizedError | ForbiddenError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesListClasses>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof tutorClassesListClasses>>,
+          TError,
+          Awaited<ReturnType<typeof tutorClassesListClasses>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTutorClassesListClasses<TData = Awaited<ReturnType<typeof tutorClassesListClasses>>, TError = UnauthorizedError | ForbiddenError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesListClasses>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTutorClassesListClasses<TData = Awaited<ReturnType<typeof tutorClassesListClasses>>, TError = UnauthorizedError | ForbiddenError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesListClasses>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getTutorClassesListClassesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type tutorClassesCreateClassResponse201 = {
+  data: Classroom
+  status: 201
+}
+
+export type tutorClassesCreateClassResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type tutorClassesCreateClassResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesCreateClassResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesCreateClassResponseSuccess = (tutorClassesCreateClassResponse201) & {
+  headers: Headers;
+};
+export type tutorClassesCreateClassResponseError = (tutorClassesCreateClassResponse400 | tutorClassesCreateClassResponse401 | tutorClassesCreateClassResponse403) & {
+  headers: Headers;
+};
+
+export type tutorClassesCreateClassResponse = (tutorClassesCreateClassResponseSuccess | tutorClassesCreateClassResponseError)
+
+export const getTutorClassesCreateClassUrl = () => {
+
+
+
+
+  return `/tutor/classes`
+}
+
+export const tutorClassesCreateClass = async (createClassRequest: CreateClassRequest, options?: RequestInit): Promise<tutorClassesCreateClassResponse> => {
+
+  const res = await fetch(getTutorClassesCreateClassUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createClassRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesCreateClassResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesCreateClassResponse
+}
+
+
+
+
+
+export const getTutorClassesCreateClassMutationKey = () => ['tutorClassesCreateClass'] as const;
+
+export const getTutorClassesCreateClassMutationOptions = <TError = BadRequestError | UnauthorizedError | ForbiddenError,
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof tutorClassesCreateClass>>, TError,TutorClassesCreateClassMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof tutorClassesCreateClass>>, TError,TutorClassesCreateClassMutationVariables, TContext> => {
+
+const mutationKey = getTutorClassesCreateClassMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof tutorClassesCreateClass>>, TutorClassesCreateClassMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  tutorClassesCreateClass(data,fetchOptions)
+        }
+
+  const onSuccess = (data: Awaited<ReturnType<typeof tutorClassesCreateClass>>, variables: TutorClassesCreateClassMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ queryKey: getTutorClassesListClassesQueryKey() });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
+
+
+
+
+  return  { ...mutationOptions, mutationFn, onSuccess }}
+
+    export type TutorClassesCreateClassMutationResult = NonNullable<Awaited<ReturnType<typeof tutorClassesCreateClass>>>
+    export type TutorClassesCreateClassMutationBody = CreateClassRequest
+    export type TutorClassesCreateClassMutationError = BadRequestError | UnauthorizedError | ForbiddenError
+    export type TutorClassesCreateClassMutationVariables = {data: CreateClassRequest}
+
+    export const useTutorClassesCreateClass = <TError = BadRequestError | UnauthorizedError | ForbiddenError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof tutorClassesCreateClass>>, TError,TutorClassesCreateClassMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof tutorClassesCreateClass>>,
+        TError,
+        TutorClassesCreateClassMutationVariables,
+        TContext
+      > => {
+      const backupQueryClient = useQueryClient();
+      return useMutation(getTutorClassesCreateClassMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
+    }
+
+export type tutorClassesGetJournalResponse200 = {
+  data: Journal
+  status: 200
+}
+
+export type tutorClassesGetJournalResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesGetJournalResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesGetJournalResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type tutorClassesGetJournalResponseSuccess = (tutorClassesGetJournalResponse200) & {
+  headers: Headers;
+};
+export type tutorClassesGetJournalResponseError = (tutorClassesGetJournalResponse401 | tutorClassesGetJournalResponse403 | tutorClassesGetJournalResponse404) & {
+  headers: Headers;
+};
+
+export type tutorClassesGetJournalResponse = (tutorClassesGetJournalResponseSuccess | tutorClassesGetJournalResponseError)
+
+export const getTutorClassesGetJournalUrl = (classId: string,) => {
+
+
+
+
+  return `/tutor/classes/${classId}/journal`
+}
+
+export const tutorClassesGetJournal = async (classId: string, options?: RequestInit): Promise<tutorClassesGetJournalResponse> => {
+
+  const res = await fetch(getTutorClassesGetJournalUrl(classId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesGetJournalResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesGetJournalResponse
+}
+
+
+
+
+
+export const getTutorClassesGetJournalQueryKey = (classId: string,) => {
+    return [
+    `/tutor/classes/${classId}/journal`
+    ] as const;
+    }
+
+
+export const getTutorClassesGetJournalQueryOptions = <TData = Awaited<ReturnType<typeof tutorClassesGetJournal>>, TError = UnauthorizedError | ForbiddenError | NotFoundError>(classId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesGetJournal>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTutorClassesGetJournalQueryKey(classId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof tutorClassesGetJournal>>> = ({ signal }) => tutorClassesGetJournal(classId, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: classId !== null && classId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof tutorClassesGetJournal>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type TutorClassesGetJournalQueryResult = NonNullable<Awaited<ReturnType<typeof tutorClassesGetJournal>>>
+export type TutorClassesGetJournalQueryError = UnauthorizedError | ForbiddenError | NotFoundError
+
+
+export function useTutorClassesGetJournal<TData = Awaited<ReturnType<typeof tutorClassesGetJournal>>, TError = UnauthorizedError | ForbiddenError | NotFoundError>(
+ classId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesGetJournal>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof tutorClassesGetJournal>>,
+          TError,
+          Awaited<ReturnType<typeof tutorClassesGetJournal>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTutorClassesGetJournal<TData = Awaited<ReturnType<typeof tutorClassesGetJournal>>, TError = UnauthorizedError | ForbiddenError | NotFoundError>(
+ classId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesGetJournal>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof tutorClassesGetJournal>>,
+          TError,
+          Awaited<ReturnType<typeof tutorClassesGetJournal>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTutorClassesGetJournal<TData = Awaited<ReturnType<typeof tutorClassesGetJournal>>, TError = UnauthorizedError | ForbiddenError | NotFoundError>(
+ classId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesGetJournal>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTutorClassesGetJournal<TData = Awaited<ReturnType<typeof tutorClassesGetJournal>>, TError = UnauthorizedError | ForbiddenError | NotFoundError>(
+ classId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesGetJournal>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getTutorClassesGetJournalQueryOptions(classId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type tutorClassesAddLearnerResponse201 = {
+  data: ClassLearner
+  status: 201
+}
+
+export type tutorClassesAddLearnerResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type tutorClassesAddLearnerResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesAddLearnerResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesAddLearnerResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type tutorClassesAddLearnerResponseSuccess = (tutorClassesAddLearnerResponse201) & {
+  headers: Headers;
+};
+export type tutorClassesAddLearnerResponseError = (tutorClassesAddLearnerResponse400 | tutorClassesAddLearnerResponse401 | tutorClassesAddLearnerResponse403 | tutorClassesAddLearnerResponse404) & {
+  headers: Headers;
+};
+
+export type tutorClassesAddLearnerResponse = (tutorClassesAddLearnerResponseSuccess | tutorClassesAddLearnerResponseError)
+
+export const getTutorClassesAddLearnerUrl = (classId: string,) => {
+
+
+
+
+  return `/tutor/classes/${classId}/learners`
+}
+
+/**
+ * «Добавить в класс»: by name only. The learner gets a link that works 7 days.
+ */
+export const tutorClassesAddLearner = async (classId: string,
+    addLearnerRequest: AddLearnerRequest, options?: RequestInit): Promise<tutorClassesAddLearnerResponse> => {
+
+  const res = await fetch(getTutorClassesAddLearnerUrl(classId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(addLearnerRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesAddLearnerResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesAddLearnerResponse
+}
+
+
+
+
+
+export const getTutorClassesAddLearnerMutationKey = () => ['tutorClassesAddLearner'] as const;
+
+export const getTutorClassesAddLearnerMutationOptions = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof tutorClassesAddLearner>>, TError,TutorClassesAddLearnerMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof tutorClassesAddLearner>>, TError,TutorClassesAddLearnerMutationVariables, TContext> => {
+
+const mutationKey = getTutorClassesAddLearnerMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof tutorClassesAddLearner>>, TutorClassesAddLearnerMutationVariables> = (props) => {
+          const {classId,data} = props ?? {};
+
+          return  tutorClassesAddLearner(classId,data,fetchOptions)
+        }
+
+  const onSuccess = (data: Awaited<ReturnType<typeof tutorClassesAddLearner>>, variables: TutorClassesAddLearnerMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => [getTutorClassesListClassesQueryKey()].some((queryKey) => matchQuery({ queryKey }, query)) || (typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/tutor/classes/')) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
+
+
+
+
+  return  { ...mutationOptions, mutationFn, onSuccess }}
+
+    export type TutorClassesAddLearnerMutationResult = NonNullable<Awaited<ReturnType<typeof tutorClassesAddLearner>>>
+    export type TutorClassesAddLearnerMutationBody = AddLearnerRequest
+    export type TutorClassesAddLearnerMutationError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError
+    export type TutorClassesAddLearnerMutationVariables = {classId: string;data: AddLearnerRequest}
+
+    /** «Добавить в класс»: by name only. The learner gets a link that works 7 days. */
+export const useTutorClassesAddLearner = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof tutorClassesAddLearner>>, TError,TutorClassesAddLearnerMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof tutorClassesAddLearner>>,
+        TError,
+        TutorClassesAddLearnerMutationVariables,
+        TContext
+      > => {
+      const backupQueryClient = useQueryClient();
+      return useMutation(getTutorClassesAddLearnerMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
+    }
+
+export type tutorClassesGetLearnerResponse200 = {
+  data: LearnerJournal
+  status: 200
+}
+
+export type tutorClassesGetLearnerResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesGetLearnerResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesGetLearnerResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type tutorClassesGetLearnerResponseSuccess = (tutorClassesGetLearnerResponse200) & {
+  headers: Headers;
+};
+export type tutorClassesGetLearnerResponseError = (tutorClassesGetLearnerResponse401 | tutorClassesGetLearnerResponse403 | tutorClassesGetLearnerResponse404) & {
+  headers: Headers;
+};
+
+export type tutorClassesGetLearnerResponse = (tutorClassesGetLearnerResponseSuccess | tutorClassesGetLearnerResponseError)
+
+export const getTutorClassesGetLearnerUrl = (classId: string,
+    learnerId: string,) => {
+
+
+
+
+  return `/tutor/classes/${classId}/learners/${learnerId}`
+}
+
+export const tutorClassesGetLearner = async (classId: string,
+    learnerId: string, options?: RequestInit): Promise<tutorClassesGetLearnerResponse> => {
+
+  const res = await fetch(getTutorClassesGetLearnerUrl(classId,learnerId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesGetLearnerResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesGetLearnerResponse
+}
+
+
+
+
+
+export const getTutorClassesGetLearnerQueryKey = (classId: string,
+    learnerId: string,) => {
+    return [
+    `/tutor/classes/${classId}/learners/${learnerId}`
+    ] as const;
+    }
+
+
+export const getTutorClassesGetLearnerQueryOptions = <TData = Awaited<ReturnType<typeof tutorClassesGetLearner>>, TError = UnauthorizedError | ForbiddenError | NotFoundError>(classId: string,
+    learnerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesGetLearner>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTutorClassesGetLearnerQueryKey(classId,learnerId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof tutorClassesGetLearner>>> = ({ signal }) => tutorClassesGetLearner(classId,learnerId, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: classId !== null && classId !== undefined && learnerId !== null && learnerId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof tutorClassesGetLearner>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type TutorClassesGetLearnerQueryResult = NonNullable<Awaited<ReturnType<typeof tutorClassesGetLearner>>>
+export type TutorClassesGetLearnerQueryError = UnauthorizedError | ForbiddenError | NotFoundError
+
+
+export function useTutorClassesGetLearner<TData = Awaited<ReturnType<typeof tutorClassesGetLearner>>, TError = UnauthorizedError | ForbiddenError | NotFoundError>(
+ classId: string,
+    learnerId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesGetLearner>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof tutorClassesGetLearner>>,
+          TError,
+          Awaited<ReturnType<typeof tutorClassesGetLearner>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTutorClassesGetLearner<TData = Awaited<ReturnType<typeof tutorClassesGetLearner>>, TError = UnauthorizedError | ForbiddenError | NotFoundError>(
+ classId: string,
+    learnerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesGetLearner>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof tutorClassesGetLearner>>,
+          TError,
+          Awaited<ReturnType<typeof tutorClassesGetLearner>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTutorClassesGetLearner<TData = Awaited<ReturnType<typeof tutorClassesGetLearner>>, TError = UnauthorizedError | ForbiddenError | NotFoundError>(
+ classId: string,
+    learnerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesGetLearner>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useTutorClassesGetLearner<TData = Awaited<ReturnType<typeof tutorClassesGetLearner>>, TError = UnauthorizedError | ForbiddenError | NotFoundError>(
+ classId: string,
+    learnerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesGetLearner>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getTutorClassesGetLearnerQueryOptions(classId,learnerId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type tutorClassesRemoveLearnerResponse204 = {
+  data: void
+  status: 204
+}
+
+export type tutorClassesRemoveLearnerResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesRemoveLearnerResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesRemoveLearnerResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type tutorClassesRemoveLearnerResponseSuccess = (tutorClassesRemoveLearnerResponse204) & {
+  headers: Headers;
+};
+export type tutorClassesRemoveLearnerResponseError = (tutorClassesRemoveLearnerResponse401 | tutorClassesRemoveLearnerResponse403 | tutorClassesRemoveLearnerResponse404) & {
+  headers: Headers;
+};
+
+export type tutorClassesRemoveLearnerResponse = (tutorClassesRemoveLearnerResponseSuccess | tutorClassesRemoveLearnerResponseError)
+
+export const getTutorClassesRemoveLearnerUrl = (classId: string,
+    learnerId: string,) => {
+
+
+
+
+  return `/tutor/classes/${classId}/learners/${learnerId}`
+}
+
+/**
+ * «Убрать из класса»: the person keeps their notebook and gets no new lessons.
+ */
+export const tutorClassesRemoveLearner = async (classId: string,
+    learnerId: string, options?: RequestInit): Promise<tutorClassesRemoveLearnerResponse> => {
+
+  const res = await fetch(getTutorClassesRemoveLearnerUrl(classId,learnerId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesRemoveLearnerResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as tutorClassesRemoveLearnerResponse
+}
+
+
+
+
+
+export const getTutorClassesRemoveLearnerMutationKey = () => ['tutorClassesRemoveLearner'] as const;
+
+export const getTutorClassesRemoveLearnerMutationOptions = <TError = UnauthorizedError | ForbiddenError | NotFoundError,
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof tutorClassesRemoveLearner>>, TError,TutorClassesRemoveLearnerMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof tutorClassesRemoveLearner>>, TError,TutorClassesRemoveLearnerMutationVariables, TContext> => {
+
+const mutationKey = getTutorClassesRemoveLearnerMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof tutorClassesRemoveLearner>>, TutorClassesRemoveLearnerMutationVariables> = (props) => {
+          const {classId,learnerId} = props ?? {};
+
+          return  tutorClassesRemoveLearner(classId,learnerId,fetchOptions)
+        }
+
+  const onSuccess = (data: Awaited<ReturnType<typeof tutorClassesRemoveLearner>>, variables: TutorClassesRemoveLearnerMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => [getTutorClassesListClassesQueryKey()].some((queryKey) => matchQuery({ queryKey }, query)) || (typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/tutor/classes/')) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
+
+
+
+
+  return  { ...mutationOptions, mutationFn, onSuccess }}
+
+    export type TutorClassesRemoveLearnerMutationResult = NonNullable<Awaited<ReturnType<typeof tutorClassesRemoveLearner>>>
+
+    export type TutorClassesRemoveLearnerMutationError = UnauthorizedError | ForbiddenError | NotFoundError
+    export type TutorClassesRemoveLearnerMutationVariables = {classId: string;learnerId: string}
+
+    /** «Убрать из класса»: the person keeps their notebook and gets no new lessons. */
+export const useTutorClassesRemoveLearner = <TError = UnauthorizedError | ForbiddenError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof tutorClassesRemoveLearner>>, TError,TutorClassesRemoveLearnerMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof tutorClassesRemoveLearner>>,
+        TError,
+        TutorClassesRemoveLearnerMutationVariables,
+        TContext
+      > => {
+      const backupQueryClient = useQueryClient();
+      return useMutation(getTutorClassesRemoveLearnerMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
+    }
+
+export type tutorClassesCreateLinkResponse200 = {
+  data: InvitationLink
+  status: 200
+}
+
+export type tutorClassesCreateLinkResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesCreateLinkResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesCreateLinkResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type tutorClassesCreateLinkResponseSuccess = (tutorClassesCreateLinkResponse200) & {
+  headers: Headers;
+};
+export type tutorClassesCreateLinkResponseError = (tutorClassesCreateLinkResponse401 | tutorClassesCreateLinkResponse403 | tutorClassesCreateLinkResponse404) & {
+  headers: Headers;
+};
+
+export type tutorClassesCreateLinkResponse = (tutorClassesCreateLinkResponseSuccess | tutorClassesCreateLinkResponseError)
+
+export const getTutorClassesCreateLinkUrl = (classId: string,
+    learnerId: string,) => {
+
+
+
+
+  return `/tutor/classes/${classId}/learners/${learnerId}/link`
+}
+
+/**
+ * A new link for the learner, also «Новая ссылка для входа». The earlier link stops working.
+ */
+export const tutorClassesCreateLink = async (classId: string,
+    learnerId: string, options?: RequestInit): Promise<tutorClassesCreateLinkResponse> => {
+
+  const res = await fetch(getTutorClassesCreateLinkUrl(classId,learnerId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesCreateLinkResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesCreateLinkResponse
+}
+
+
+
+
+
+export const getTutorClassesCreateLinkMutationKey = () => ['tutorClassesCreateLink'] as const;
+
+export const getTutorClassesCreateLinkMutationOptions = <TError = UnauthorizedError | ForbiddenError | NotFoundError,
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof tutorClassesCreateLink>>, TError,TutorClassesCreateLinkMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof tutorClassesCreateLink>>, TError,TutorClassesCreateLinkMutationVariables, TContext> => {
+
+const mutationKey = getTutorClassesCreateLinkMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof tutorClassesCreateLink>>, TutorClassesCreateLinkMutationVariables> = (props) => {
+          const {classId,learnerId} = props ?? {};
+
+          return  tutorClassesCreateLink(classId,learnerId,fetchOptions)
+        }
+
+  const onSuccess = (data: Awaited<ReturnType<typeof tutorClassesCreateLink>>, variables: TutorClassesCreateLinkMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => (typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/tutor/classes/')) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
+
+
+
+
+  return  { ...mutationOptions, mutationFn, onSuccess }}
+
+    export type TutorClassesCreateLinkMutationResult = NonNullable<Awaited<ReturnType<typeof tutorClassesCreateLink>>>
+
+    export type TutorClassesCreateLinkMutationError = UnauthorizedError | ForbiddenError | NotFoundError
+    export type TutorClassesCreateLinkMutationVariables = {classId: string;learnerId: string}
+
+    /** A new link for the learner, also «Новая ссылка для входа». The earlier link stops working. */
+export const useTutorClassesCreateLink = <TError = UnauthorizedError | ForbiddenError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof tutorClassesCreateLink>>, TError,TutorClassesCreateLinkMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof tutorClassesCreateLink>>,
+        TError,
+        TutorClassesCreateLinkMutationVariables,
+        TContext
+      > => {
+      const backupQueryClient = useQueryClient();
+      return useMutation(getTutorClassesCreateLinkMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
+    }
+
+export type tutorClassesListLessonsResponse200 = {
+  data: ClassLessonList
+  status: 200
+}
+
+export type tutorClassesListLessonsResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesListLessonsResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesListLessonsResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type tutorClassesListLessonsResponseSuccess = (tutorClassesListLessonsResponse200) & {
+  headers: Headers;
+};
+export type tutorClassesListLessonsResponseError = (tutorClassesListLessonsResponse401 | tutorClassesListLessonsResponse403 | tutorClassesListLessonsResponse404) & {
+  headers: Headers;
+};
+
+export type tutorClassesListLessonsResponse = (tutorClassesListLessonsResponseSuccess | tutorClassesListLessonsResponseError)
+
+export const getTutorClassesListLessonsUrl = (classId: string,) => {
+
+
+
+
+  return `/tutor/classes/${classId}/lessons`
+}
+
+/**
+ * «Уроки», the newest first.
+ */
+export const tutorClassesListLessons = async (classId: string, options?: RequestInit): Promise<tutorClassesListLessonsResponse> => {
+
+  const res = await fetch(getTutorClassesListLessonsUrl(classId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesListLessonsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesListLessonsResponse
+}
+
+
+
+
+
+export const getTutorClassesListLessonsQueryKey = (classId: string,) => {
+    return [
+    `/tutor/classes/${classId}/lessons`
+    ] as const;
+    }
+
+
+export const getTutorClassesListLessonsQueryOptions = <TData = Awaited<ReturnType<typeof tutorClassesListLessons>>, TError = UnauthorizedError | ForbiddenError | NotFoundError>(classId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesListLessons>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTutorClassesListLessonsQueryKey(classId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof tutorClassesListLessons>>> = ({ signal }) => tutorClassesListLessons(classId, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: classId !== null && classId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof tutorClassesListLessons>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type TutorClassesListLessonsQueryResult = NonNullable<Awaited<ReturnType<typeof tutorClassesListLessons>>>
+export type TutorClassesListLessonsQueryError = UnauthorizedError | ForbiddenError | NotFoundError
+
+
+/** «Уроки», the newest first. */
+export function useTutorClassesListLessons<TData = Awaited<ReturnType<typeof tutorClassesListLessons>>, TError = UnauthorizedError | ForbiddenError | NotFoundError>(
+ classId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesListLessons>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof tutorClassesListLessons>>,
+          TError,
+          Awaited<ReturnType<typeof tutorClassesListLessons>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** «Уроки», the newest first. */
+export function useTutorClassesListLessons<TData = Awaited<ReturnType<typeof tutorClassesListLessons>>, TError = UnauthorizedError | ForbiddenError | NotFoundError>(
+ classId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesListLessons>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof tutorClassesListLessons>>,
+          TError,
+          Awaited<ReturnType<typeof tutorClassesListLessons>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** «Уроки», the newest first. */
+export function useTutorClassesListLessons<TData = Awaited<ReturnType<typeof tutorClassesListLessons>>, TError = UnauthorizedError | ForbiddenError | NotFoundError>(
+ classId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesListLessons>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** «Уроки», the newest first. */
+export function useTutorClassesListLessons<TData = Awaited<ReturnType<typeof tutorClassesListLessons>>, TError = UnauthorizedError | ForbiddenError | NotFoundError>(
+ classId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tutorClassesListLessons>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getTutorClassesListLessonsQueryOptions(classId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type tutorClassesCorrectLessonResponse200 = {
+  data: ClassLesson
+  status: 200
+}
+
+export type tutorClassesCorrectLessonResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type tutorClassesCorrectLessonResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesCorrectLessonResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesCorrectLessonResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type tutorClassesCorrectLessonResponseSuccess = (tutorClassesCorrectLessonResponse200) & {
+  headers: Headers;
+};
+export type tutorClassesCorrectLessonResponseError = (tutorClassesCorrectLessonResponse400 | tutorClassesCorrectLessonResponse401 | tutorClassesCorrectLessonResponse403 | tutorClassesCorrectLessonResponse404) & {
+  headers: Headers;
+};
+
+export type tutorClassesCorrectLessonResponse = (tutorClassesCorrectLessonResponseSuccess | tutorClassesCorrectLessonResponseError)
+
+export const getTutorClassesCorrectLessonUrl = (classId: string,
+    lessonId: string,) => {
+
+
+
+
+  return `/tutor/classes/${classId}/lessons/${lessonId}`
+}
+
+/**
+ * Saves a correction. Learners who have the lesson see it, and their answers stay.
+ */
+export const tutorClassesCorrectLesson = async (classId: string,
+    lessonId: string,
+    correctLessonRequest: CorrectLessonRequest, options?: RequestInit): Promise<tutorClassesCorrectLessonResponse> => {
+
+  const res = await fetch(getTutorClassesCorrectLessonUrl(classId,lessonId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(correctLessonRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesCorrectLessonResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesCorrectLessonResponse
+}
+
+
+
+
+
+export const getTutorClassesCorrectLessonMutationKey = () => ['tutorClassesCorrectLesson'] as const;
+
+export const getTutorClassesCorrectLessonMutationOptions = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof tutorClassesCorrectLesson>>, TError,TutorClassesCorrectLessonMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof tutorClassesCorrectLesson>>, TError,TutorClassesCorrectLessonMutationVariables, TContext> => {
+
+const mutationKey = getTutorClassesCorrectLessonMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof tutorClassesCorrectLesson>>, TutorClassesCorrectLessonMutationVariables> = (props) => {
+          const {classId,lessonId,data} = props ?? {};
+
+          return  tutorClassesCorrectLesson(classId,lessonId,data,fetchOptions)
+        }
+
+  const onSuccess = (data: Awaited<ReturnType<typeof tutorClassesCorrectLesson>>, variables: TutorClassesCorrectLessonMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => (typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/tutor/classes/')) || (typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/tutor/classes/')) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
+
+
+
+
+  return  { ...mutationOptions, mutationFn, onSuccess }}
+
+    export type TutorClassesCorrectLessonMutationResult = NonNullable<Awaited<ReturnType<typeof tutorClassesCorrectLesson>>>
+    export type TutorClassesCorrectLessonMutationBody = CorrectLessonRequest
+    export type TutorClassesCorrectLessonMutationError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError
+    export type TutorClassesCorrectLessonMutationVariables = {classId: string;lessonId: string;data: CorrectLessonRequest}
+
+    /** Saves a correction. Learners who have the lesson see it, and their answers stay. */
+export const useTutorClassesCorrectLesson = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof tutorClassesCorrectLesson>>, TError,TutorClassesCorrectLessonMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof tutorClassesCorrectLesson>>,
+        TError,
+        TutorClassesCorrectLessonMutationVariables,
+        TContext
+      > => {
+      const backupQueryClient = useQueryClient();
+      return useMutation(getTutorClassesCorrectLessonMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
+    }
+
+export type tutorClassesGiveLessonResponse200 = {
+  data: ClassLesson
+  status: 200
+}
+
+export type tutorClassesGiveLessonResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type tutorClassesGiveLessonResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type tutorClassesGiveLessonResponse403 = {
+  data: ForbiddenError
+  status: 403
+}
+
+export type tutorClassesGiveLessonResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type tutorClassesGiveLessonResponseSuccess = (tutorClassesGiveLessonResponse200) & {
+  headers: Headers;
+};
+export type tutorClassesGiveLessonResponseError = (tutorClassesGiveLessonResponse400 | tutorClassesGiveLessonResponse401 | tutorClassesGiveLessonResponse403 | tutorClassesGiveLessonResponse404) & {
+  headers: Headers;
+};
+
+export type tutorClassesGiveLessonResponse = (tutorClassesGiveLessonResponseSuccess | tutorClassesGiveLessonResponseError)
+
+export const getTutorClassesGiveLessonUrl = (classId: string,
+    lessonId: string,) => {
+
+
+
+
+  return `/tutor/classes/${classId}/lessons/${lessonId}/give`
+}
+
+/**
+ * «Выдать классу». 400 when the class has learners and none is ticked.
+ */
+export const tutorClassesGiveLesson = async (classId: string,
+    lessonId: string,
+    giveLessonRequest: GiveLessonRequest, options?: RequestInit): Promise<tutorClassesGiveLessonResponse> => {
+
+  const res = await fetch(getTutorClassesGiveLessonUrl(classId,lessonId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(giveLessonRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tutorClassesGiveLessonResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tutorClassesGiveLessonResponse
+}
+
+
+
+
+
+export const getTutorClassesGiveLessonMutationKey = () => ['tutorClassesGiveLesson'] as const;
+
+export const getTutorClassesGiveLessonMutationOptions = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof tutorClassesGiveLesson>>, TError,TutorClassesGiveLessonMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof tutorClassesGiveLesson>>, TError,TutorClassesGiveLessonMutationVariables, TContext> => {
+
+const mutationKey = getTutorClassesGiveLessonMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof tutorClassesGiveLesson>>, TutorClassesGiveLessonMutationVariables> = (props) => {
+          const {classId,lessonId,data} = props ?? {};
+
+          return  tutorClassesGiveLesson(classId,lessonId,data,fetchOptions)
+        }
+
+  const onSuccess = (data: Awaited<ReturnType<typeof tutorClassesGiveLesson>>, variables: TutorClassesGiveLessonMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => (typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/tutor/classes/')) || (typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith('/tutor/classes/')) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
+
+
+
+
+  return  { ...mutationOptions, mutationFn, onSuccess }}
+
+    export type TutorClassesGiveLessonMutationResult = NonNullable<Awaited<ReturnType<typeof tutorClassesGiveLesson>>>
+    export type TutorClassesGiveLessonMutationBody = GiveLessonRequest
+    export type TutorClassesGiveLessonMutationError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError
+    export type TutorClassesGiveLessonMutationVariables = {classId: string;lessonId: string;data: GiveLessonRequest}
+
+    /** «Выдать классу». 400 when the class has learners and none is ticked. */
+export const useTutorClassesGiveLesson = <TError = BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof tutorClassesGiveLesson>>, TError,TutorClassesGiveLessonMutationVariables, TContext>, skipInvalidation?: boolean, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof tutorClassesGiveLesson>>,
+        TError,
+        TutorClassesGiveLessonMutationVariables,
+        TContext
+      > => {
+      const backupQueryClient = useQueryClient();
+      return useMutation(getTutorClassesGiveLessonMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
+    }
 
 export type workerClaimJobResponse200 = {
   data: WorkerJob

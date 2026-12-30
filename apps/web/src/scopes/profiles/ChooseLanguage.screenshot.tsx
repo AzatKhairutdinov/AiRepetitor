@@ -22,13 +22,13 @@ const languagePage = (profiles: typeof PROFILES) =>
   });
 
 it("shows the languages the Learner does not study yet, under the menu", async () => {
-  languagePage({ items: PROFILES.items.slice(0, 1) });
+  languagePage({ ...PROFILES, items: PROFILES.items.slice(0, 1) });
   await expect.element(page.getByRole("navigation", { name: "Меню" })).toBeVisible();
   await matchScreen("choose-language");
 });
 
 it("shows no menu at the first choice of a language", async () => {
-  languagePage({ items: [] });
+  languagePage({ ...PROFILES, items: [] });
   await expect.element(page.getByRole("button", { name: "Выйти" })).toBeVisible();
   await expect.element(page.getByRole("navigation", { name: "Меню" })).not.toBeInTheDocument();
   await matchScreen("choose-language-first");

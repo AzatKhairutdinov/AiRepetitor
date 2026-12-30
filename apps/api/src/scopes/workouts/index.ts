@@ -10,4 +10,16 @@ export {
   startWorkout,
 } from "./workouts.ts";
 export { forgetHelpStatements, hasWordsWithoutHelp, writeWordHelp } from "./wordHelp.ts";
-export { checkHomeworkPart, listHomework, openHomework, saveHomeworkAnswers } from "./homework.ts";
+export {
+  checkHomeworkPart,
+  listHomework,
+  openHomework,
+  remakeClassHomework,
+  saveHomeworkAnswers,
+} from "./homework.ts";
+export {
+  classMistakes,
+  classPractice,
+  deleteOldMistakes,
+  forgetMemberMistakes,
+} from "./journal.ts";

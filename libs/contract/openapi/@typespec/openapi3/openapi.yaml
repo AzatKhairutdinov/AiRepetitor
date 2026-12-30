@@ -15,6 +15,148 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+  /invitations/{token}:
+    get:
+      operationId: Invitations_getInvitation
+      description: Needs no account.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+  /invitations/{token}/account:
+    post:
+      operationId: Invitations_createAccount
+      description: Makes an account with a login, signs it in and adds the class. 409 when the login is taken.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinedClass'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConflictError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearnerAccountRequest'
+  /invitations/{token}/join:
+    post:
+      operationId: Invitations_joinClass
+      description: Adds the class to the signed-in account.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinedClass'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+  /invitations/{token}/password:
+    post:
+      operationId: Invitations_setPassword
+      description: Sets a new password, only for an account with no e-mail and no notebook outside this Tutor.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: There is no content to send for this request, but the headers may be useful.
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewPasswordRequest'
   /languages:
     get:
       operationId: listLanguages
@@ -83,7 +225,8 @@ paths:
         Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
         its Angles, and Entries and Topics nothing else holds.
         Without `stopProcessing`, 409 while the Material waits for or goes through Processing.
-        With it, deletes the Material in any status and stops its Processing.
+        With it, deletes the Material in any status and stops its Processing. 403 in a read-only
+        notebook.
       parameters:
         - name: materialId
           in: path
@@ -105,6 +248,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -475,6 +624,20 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CreateProfileRequest'
+  /profiles/removal-message/read:
+    post:
+      operationId: Profiles_readRemovalMessage
+      description: 'The person has read «Вы больше не в классе»: it is not due again.'
+      parameters: []
+      responses:
+        '204':
+          description: There is no content to send for this request, but the headers may be useful.
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
   /profiles/{profileId}:
     get:
       operationId: Profiles_getProfile
@@ -561,6 +724,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -641,6 +810,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -687,6 +862,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -729,7 +910,7 @@ paths:
                 $ref: '#/components/schemas/NotFoundError'
     post:
       operationId: ProfileMaterials_createMaterial
-      description: Registers a Material and its Sources and returns a write link per file.
+      description: 'Registers a Material and its Sources and returns a write link per file. 403: read-only.'
       parameters:
         - name: profileId
           in: path
@@ -755,6 +936,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -772,7 +959,8 @@ paths:
       operationId: Profiles_checkRule
       description: |-
         «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
-        fixes both places when it is wrong.
+        fixes both places when it is wrong. 403 on a rule of closed class lessons only, and in a
+        read-only notebook.
       parameters:
         - name: profileId
           in: path
@@ -798,6 +986,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -838,6 +1032,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -960,6 +1160,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -1000,6 +1206,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -1046,6 +1258,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -1772,6 +1990,397 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ForbiddenError'
+  /tutor/classes:
+    get:
+      operationId: TutorClasses_listClasses
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassroomList'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+    post:
+      operationId: TutorClasses_createClass
+      parameters: []
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Classroom'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateClassRequest'
+  /tutor/classes/{classId}/journal:
+    get:
+      operationId: TutorClasses_getJournal
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Journal'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+  /tutor/classes/{classId}/learners:
+    post:
+      operationId: TutorClasses_addLearner
+      description: '«Добавить в класс»: by name only. The learner gets a link that works 7 days.'
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassLearner'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddLearnerRequest'
+  /tutor/classes/{classId}/learners/{learnerId}:
+    get:
+      operationId: TutorClasses_getLearner
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: learnerId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearnerJournal'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+    delete:
+      operationId: TutorClasses_removeLearner
+      description: '«Убрать из класса»: the person keeps their notebook and gets no new lessons.'
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: learnerId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: There is no content to send for this request, but the headers may be useful.
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+  /tutor/classes/{classId}/learners/{learnerId}/link:
+    post:
+      operationId: TutorClasses_createLink
+      description: A new link for the learner, also «Новая ссылка для входа». The earlier link stops working.
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: learnerId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationLink'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+  /tutor/classes/{classId}/lessons:
+    get:
+      operationId: TutorClasses_listLessons
+      description: «Уроки», the newest first.
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassLessonList'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+  /tutor/classes/{classId}/lessons/{lessonId}:
+    put:
+      operationId: TutorClasses_correctLesson
+      description: Saves a correction. Learners who have the lesson see it, and their answers stay.
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: lessonId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassLesson'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectLessonRequest'
+  /tutor/classes/{classId}/lessons/{lessonId}/give:
+    post:
+      operationId: TutorClasses_giveLesson
+      description: «Выдать классу». 400 when the class has learners and none is ticked.
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: lessonId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassLesson'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestError'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForbiddenError'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GiveLessonRequest'
   /worker/claim:
     post:
       operationId: Worker_claimJob
@@ -1891,6 +2500,15 @@ components:
         wordId:
           type: string
           description: The id of the word of «Словарь».
+    AddLearnerRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
     AnswerRequest:
       type: object
       required:
@@ -2140,6 +2758,157 @@ components:
           items:
             $ref: '#/components/schemas/SourceKind'
           description: Source kinds this worker can extract; a worker without a model key leaves out images and media.
+    ClassLanguage:
+      type: string
+      enum:
+        - es
+        - en
+        - sr
+        - fr
+        - de
+      description: The languages a Tutor can make a class of.
+    ClassLearner:
+      type: object
+      required:
+        - id
+        - name
+        - entered
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        entered:
+          type: boolean
+          description: 'False while the learner has not entered by their link: «Ждём входа».'
+    ClassLesson:
+      type: object
+      required:
+        - id
+        - profileId
+        - status
+        - createdAt
+      properties:
+        id:
+          type: string
+        profileId:
+          type: string
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/MaterialStatus'
+        textbookStatus:
+          $ref: '#/components/schemas/TextbookStatus'
+        createdAt:
+          type: string
+          format: date-time
+        blockCount:
+          type: integer
+          format: int32
+          description: How many blocks its Digest has. Set in the list of Materials, once the Digest exists.
+        givenAt:
+          type: string
+          format: date-time
+          description: When the Tutor gave the lesson to the class.
+      description: «Готовится» until the status is digestReady, then «Проверьте», and «Выдан» with `givenAt`.
+    ClassLessonList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassLesson'
+    ClassMistake:
+      type: object
+      required:
+        - rule
+        - wrong
+        - right
+        - learners
+      properties:
+        rule:
+          type: string
+        wrong:
+          type: string
+        right:
+          type: string
+        learners:
+          type: array
+          items:
+            type: string
+          description: The names of the learners who make it.
+    ClassNotebook:
+      type: object
+      required:
+        - id
+        - language
+        - name
+        - createdAt
+        - className
+        - tutorName
+      properties:
+        id:
+          type: string
+        language:
+          $ref: '#/components/schemas/LanguageCode'
+        name:
+          type: string
+          description: Named after the language, in Russian.
+        createdAt:
+          type: string
+          format: date-time
+        classroomId:
+          type: string
+          description: 'Set for the notebook of a class: only the lessons of the Tutor go into it.'
+        readOnly:
+          type: boolean
+          description: 'A former class notebook beside an own one of the same language: it takes no change.'
+        formerClass:
+          type: string
+          description: 'The name of the class that a read-only notebook came from: «Испанский · из класса «…»».'
+        className:
+          type: string
+        tutorName:
+          type: string
+          description: «Имя» and «Фамилия» of the Tutor, else their login or e-mail.
+      description: The notebook of one class of the account.
+    Classroom:
+      type: object
+      required:
+        - id
+        - name
+        - language
+        - profileId
+        - createdAt
+        - learners
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        language:
+          $ref: '#/components/schemas/ClassLanguage'
+        profileId:
+          type: string
+          description: "The Tutor's notebook of the class: a new lesson is loaded into it."
+        createdAt:
+          type: string
+          format: date-time
+        learners:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassLearner'
+    ClassroomList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Classroom'
     CodeChecks:
       type: object
       required:
@@ -2217,6 +2986,19 @@ components:
       properties:
         message:
           type: string
+    CorrectLessonRequest:
+      type: object
+      required:
+        - topic
+        - digest
+      properties:
+        topic:
+          type: string
+          maxLength: 200
+          description: «Тема».
+        digest:
+          $ref: '#/components/schemas/Digest'
+      description: '«Сохранить»: the whole corrected lesson. An emptied field is left out.'
     CorrectionPart:
       type: object
       required:
@@ -2229,6 +3011,18 @@ components:
           type: boolean
           description: A word that was changed or added, or that stands next to a word that was removed.
       description: A part of the right form of an answer.
+    CreateClassRequest:
+      type: object
+      required:
+        - name
+        - language
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        language:
+          $ref: '#/components/schemas/ClassLanguage'
     CreateMaterialRequest:
       type: object
       required:
@@ -2704,6 +3498,16 @@ components:
           type: string
           description: The translation of the sentence; of the word when the sentence has none.
       description: '«Пропуск в предложении»: a sentence without the word, and words to choose from.'
+    GiveLessonRequest:
+      type: object
+      required:
+        - learnerIds
+      properties:
+        learnerIds:
+          type: array
+          items:
+            type: string
+      description: '«Выдать урок»: the ticked learners. Empty only for a class with no learners.'
     Health:
       type: object
       required:
@@ -3008,11 +3812,102 @@ components:
         checked:
           type: boolean
       description: "«Написать»: a text of the Learner's own."
+    Invitation:
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          $ref: '#/components/schemas/InvitationState'
+        className:
+          type: string
+          description: Absent for a dead link.
+        tutorName:
+          type: string
+          description: Absent for a dead link.
+    InvitationLink:
+      type: object
+      required:
+        - url
+        - expiresAt
+      properties:
+        url:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+      description: A link that lets one learner in. It works 7 days for one person.
+    InvitationState:
+      type: string
+      enum:
+        - join
+        - reset
+        - signIn
+        - dead
+      description: |-
+        What the page of a link offers. "join": the person makes a login and a password, or signs in with
+        an own account. "reset": the link sets a new password. "signIn": the person signs in, as the
+        link cannot set their password. "dead": the link is used, older than 7 days or replaced.
     JobOutcome:
       type: string
       enum:
         - success
         - failure
+    JoinedClass:
+      type: object
+      required:
+        - profileId
+      properties:
+        profileId:
+          type: string
+      description: The notebook of the class that the person entered.
+    Journal:
+      type: object
+      required:
+        - lessons
+        - learners
+        - mistakes
+      properties:
+        lessons:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassLesson'
+          description: 'The last three given lessons, the newest first: the columns of «Домашка».'
+        learners:
+          type: array
+          items:
+            $ref: '#/components/schemas/JournalLearner'
+        mistakes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassMistake'
+          maxItems: 3
+          description: '«Какие ошибки у класса»: at most three, the most common first.'
+    JournalLearner:
+      type: object
+      required:
+        - id
+        - name
+        - entered
+        - homework
+        - days
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        entered:
+          type: boolean
+          description: 'False while the learner has not entered by their link: «Ждём входа».'
+        homework:
+          type: array
+          items:
+            type: boolean
+          description: Whether the homework of each lesson of `Journal.lessons` is done, in their order.
+        days:
+          type: integer
+          format: int32
+          description: '«Дней из 7»: the days of practice among the last 7.'
     Language:
       type: object
       required:
@@ -3048,6 +3943,69 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Language'
+    LearnerAccountRequest:
+      type: object
+      required:
+        - password
+        - login
+      properties:
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        login:
+          type: string
+          minLength: 3
+          maxLength: 30
+          pattern: ^[A-Za-z0-9._]+$
+      description: A new account of a class learner, with no e-mail.
+    LearnerJournal:
+      type: object
+      required:
+        - id
+        - name
+        - entered
+        - rules
+        - words
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        entered:
+          type: boolean
+          description: 'False while the learner has not entered by their link: «Ждём входа».'
+        link:
+          allOf:
+            - $ref: '#/components/schemas/InvitationLink'
+          description: 'The current link, while it works: «Скопировать приглашение».'
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/LearnerMistake'
+        words:
+          type: array
+          items:
+            type: string
+          description: «Не даются слова».
+      description: 'One learner of «Журнал»: the rules and the words with 2 or more mistakes.'
+    LearnerMistake:
+      type: object
+      required:
+        - rule
+        - wrong
+        - right
+        - count
+      properties:
+        rule:
+          type: string
+        wrong:
+          type: string
+        right:
+          type: string
+        count:
+          type: integer
+          format: int32
     LessonWordAnswer:
       type: object
       required:
@@ -3188,6 +4146,9 @@ components:
         redoBlockedReason:
           type: string
           description: 'Russian reason why «Сделать заново» cannot start: an original file is deleted.'
+        closed:
+          type: boolean
+          description: 'A lesson of a class the Learner was removed from: «Здесь ошибка» and paid help are closed.'
         sources:
           type: array
           items:
@@ -3321,6 +4282,20 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Message'
+    MistakePhrase:
+      type: object
+      required:
+        - rule
+        - wrong
+        - right
+      properties:
+        rule:
+          type: string
+        wrong:
+          type: string
+        right:
+          type: string
+      description: 'A mistake of a rule: the short name of the rule, one phrase and its correction.'
     ModelCall:
       type: object
       required:
@@ -3461,6 +4436,23 @@ components:
         previousTopicId:
           type: string
           description: The id of the Topic the word was in.
+    NewPasswordRequest:
+      type: object
+      required:
+        - password
+      properties:
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+    NewPasswordSource:
+      type: string
+      enum:
+        - tutor
+        - owner
+      description: |-
+        Who gives a new password to a person who forgot theirs. "tutor": the Tutor, with a new link.
+        "owner": the owner of the app.
     NewSource:
       type: object
       required:
@@ -3761,16 +4753,49 @@ components:
         createdAt:
           type: string
           format: date-time
+        classroomId:
+          type: string
+          description: 'Set for the notebook of a class: only the lessons of the Tutor go into it.'
+        readOnly:
+          type: boolean
+          description: 'A former class notebook beside an own one of the same language: it takes no change.'
+        formerClass:
+          type: string
+          description: 'The name of the class that a read-only notebook came from: «Испанский · из класса «…»».'
       description: One Learner studying one language.
     ProfileList:
       type: object
       required:
         - items
+        - classes
+        - tutor
+        - removalMessageDue
       properties:
         items:
           type: array
           items:
             $ref: '#/components/schemas/Profile'
+          description: The own notebooks, a former class notebook included. A class notebook is not among them.
+        classes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassNotebook'
+        tutor:
+          type: boolean
+          description: The account is let in as a Tutor.
+        login:
+          type: string
+          description: The login of an account that has one.
+        email:
+          type: string
+          description: Absent for an account that has only a login.
+        newPasswordFrom:
+          allOf:
+            - $ref: '#/components/schemas/NewPasswordSource'
+          description: For the line under «Пароль». Absent for an account with an e-mail and no class.
+        removalMessageDue:
+          type: boolean
+          description: «Вы больше не в классе» is still to be read.
     RedoState:
       type: string
       enum:
@@ -4604,6 +5629,11 @@ components:
           type: array
           items:
             type: string
+        mistakeName:
+          type: string
+          description: |-
+            A short name of the usual mistake against the rule, as «Путает por и para», in Russian. The
+            Tutor of a class reads it. With none, the rule takes its title.
       description: createEntry(topic, title, rule, view?, table?, examples, exceptions?).
     TextbookCreateTopic:
       type: object
@@ -4717,6 +5747,9 @@ components:
         checkId:
           type: string
           description: The check whose fix of this Entry «Вернуть, как было» can still take back.
+        closed:
+          type: boolean
+          description: 'A rule of closed class lessons only: «Здесь ошибка» is hidden.'
     TextbookEntryIds:
       type: object
       required:
@@ -4865,6 +5898,9 @@ components:
         allKnown:
           type: boolean
           description: True when the Dictionary has words and each one is marked «Знаю».
+        closed:
+          type: boolean
+          description: 'True when only closed class lessons could give a task: the Learner was removed from them.'
     TrueFalseTask:
       type: object
       required:
@@ -5101,7 +6137,7 @@ components:
         base:
           allOf:
             - $ref: '#/components/schemas/TargetText'
-          description: The base form of `shown`, without its article. None for `limit` and `failed`.
+          description: The base form of `shown`, without its article. None for `limit`, `failed` and `closed`.
         article:
           $ref: '#/components/schemas/TargetText'
         translation:
@@ -5115,7 +6151,7 @@ components:
           description: «Словарь» already has the word.
         text:
           type: string
-          description: The reason for `limit` and `failed`.
+          description: The reason for `limit`, `failed` and `closed`.
       description: What the window by a tapped word shows.
     WordTranslationAnswer:
       type: object
@@ -5156,9 +6192,11 @@ components:
         - usual
         - limit
         - failed
+        - closed
       description: |-
         `usual`: the meaning that «Словарь» has, with no answer of the model. `limit`: the Profile used
         all new translations of the day. `failed`: no answer and no meaning in «Словарь».
+        `closed`: a lesson of a class the Learner was removed from, with no translation to show.
     WorkerJob:
       type: object
       required:

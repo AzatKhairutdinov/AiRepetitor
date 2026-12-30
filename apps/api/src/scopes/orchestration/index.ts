@@ -6,3 +6,4 @@ export { lookForProcessingToResume, recoverProcessing } from "./recovery.ts";
 export { finishTextbookEdit, startQueuedMaterials, takeTextbookTurn } from "./queue.ts";
 export { endRun, runIsAlive, startFirstRun, startResumedRun } from "./runs.ts";
 export { type ProcessingStep, runProcessing } from "./run.ts";
+export { startClassMerge } from "./classLesson.ts";

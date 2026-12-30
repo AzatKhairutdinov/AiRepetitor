@@ -5,7 +5,7 @@
 // sees the verb, and the job tries it again after each start of the app and once a day.
 import { verbBuiltKey, verbGroup, verbGroupKey } from "@airepetitor/formats/verbs";
 import type { WorkflowStep } from "cloudflare:workers";
-import { and, asc, eq, exists, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, lt, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
 import type { TeamVerb } from "../../../../../libs/contract/src/server/api.schemas.ts";
@@ -26,6 +26,7 @@ import { askStructured, fill } from "../digest/index.ts";
 import { tutorModel } from "../../shared/models/roles.ts";
 import { embeddedPlaybook } from "../playbook/index.ts";
 import { languageName } from "../profiles/index.ts";
+import { openLessonIds } from "./closedLessons.ts";
 import { titleKey } from "./dictionary.ts";
 import { listed } from "./readyTables.ts";
 import {
@@ -78,6 +79,7 @@ export const verbUses = (
       and(
         eq(profile.language, language),
         eq(dictionaryWord.partOfSpeech, "verb"),
+        inArray(dictionaryWordSource.materialId, openLessonIds(drizzle(env.DB))),
         verbs && sql`${dictionaryWord.wordKey} in ${listed(verbs)}`,
       ),
     )

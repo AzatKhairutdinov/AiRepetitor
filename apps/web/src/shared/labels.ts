@@ -1,4 +1,5 @@
 import type {
+  ClassLanguage,
   MaterialStatus,
   MaterialSummary,
   SourceStatus,
@@ -48,3 +49,6 @@ export const counted = (count: number, one: string, few: string, many: string) =
 
 /** «1 тема», «2 темы», «5 тем». */
 export const topicsLabel = (count: number) => counted(count, "тема", "темы", "тем");
+
+/** The languages offered for a new notebook and a new class; lessons in other languages stay. */
+export const OFFERED_LANGUAGES: ClassLanguage[] = ["es", "en", "sr", "fr", "de"];

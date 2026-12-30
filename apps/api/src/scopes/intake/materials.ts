@@ -25,6 +25,7 @@ import type {
   TextbookStatus,
 } from "../../../../../libs/contract/src/server/api.schemas.ts";
 import {
+  classroom,
   material,
   materialDigest,
   materialFlow,
@@ -33,13 +34,17 @@ import {
   source,
 } from "../../db/schema.ts";
 import type { Env } from "../../shared/env.ts";
-import { REDO_ORIGINAL_GONE, UPLOAD_INTERRUPTED } from "../../shared/reasons.ts";
+import {
+  NOTEBOOK_READ_ONLY,
+  REDO_ORIGINAL_GONE,
+  UPLOAD_INTERRUPTED,
+} from "../../shared/reasons.ts";
 import { processingInstance } from "../../shared/instanceId.ts";
 import { objectStoreFor, s3Settings, type Storage, type UploadCall } from "../../shared/storage.ts";
 import { postMessages } from "../chat/index.ts";
 import { readDigest } from "../digest/index.ts";
 import { runIsAlive, startQueuedMaterials, startResumedRun } from "../orchestration/index.ts";
-import { openDigestFixes } from "../textbook/index.ts";
+import { classLessonsClosed, openDigestFixes } from "../textbook/index.ts";
 
 /** A write link outlives a slow 1 GB upload. */
 const WRITE_LINK_TTL_SECONDS = 6 * 60 * 60;
@@ -80,10 +85,29 @@ const db = (env: Env) => drizzle(env.DB);
 
 async function ownsProfile(d: DrizzleD1Database, userId: string, profileId: string) {
   const [row] = await d
-    .select({ id: profile.id })
+    .select({ readOnly: profile.readOnly, classTutorId: classroom.tutorId })
     .from(profile)
+    .leftJoin(classroom, eq(classroom.id, profile.classroomId))
     .where(and(eq(profile.id, profileId), eq(profile.userId, userId)));
-  return Boolean(row);
+  return row;
+}
+
+/**
+ * Whether this notebook of the user is that of a class they learn in: its lessons come from the
+ * Tutor, so the learner adds none and makes none again.
+ */
+export async function learnsIn(d: DrizzleD1Database, userId: string, profileId: string) {
+  const owned = await ownsProfile(d, userId, profileId);
+  return !!owned?.classTutorId && owned.classTutorId !== userId;
+}
+
+/** A read-only notebook takes no change: no lesson comes, goes or runs again in it. */
+export async function isReadOnly(d: DrizzleD1Database, profileId: string) {
+  const [row] = await d
+    .select({ readOnly: profile.readOnly })
+    .from(profile)
+    .where(eq(profile.id, profileId));
+  return !!row?.readOnly;
 }
 
 /** The Material if it belongs to this Learner; someone else's looks the same as a missing one. */
@@ -184,7 +208,9 @@ export async function getMaterial(env: Env, userId: string, materialId: string) 
   if (!(await ownedMaterial(d, userId, materialId))) return null;
   await failStaleUploads(d, { materialId });
   const row = await ownedMaterial(d, userId, materialId);
-  return row ? withSources(d, row) : null;
+  if (!row) return null;
+  const isClosed = await classLessonsClosed(env, row.profileId);
+  return { ...(await withSources(d, row)), ...(isClosed([row.id]) && { closed: true }) };
 }
 
 /** The Digest of an owned Material; null when the Material is not the user's or has none yet. */
@@ -236,6 +262,8 @@ export async function listMessages(
 export type CreateResult =
   | { ok: true; created: CreatedMaterial }
   | { ok: false; error: "notFound" }
+  | { ok: false; error: "readOnly" }
+  | { ok: false; error: "classNotebook" }
   | { ok: false; error: "badRequest"; message: string };
 
 export async function createMaterial(
@@ -246,7 +274,12 @@ export async function createMaterial(
   request: CreateMaterialRequest,
 ): Promise<CreateResult> {
   const d = db(env);
-  if (!(await ownsProfile(d, userId, profileId))) return { ok: false, error: "notFound" };
+  const owned = await ownsProfile(d, userId, profileId);
+  if (!owned) return { ok: false, error: "notFound" };
+  if (owned.readOnly) return { ok: false, error: "readOnly" };
+  if (owned.classTutorId && owned.classTutorId !== userId) {
+    return { ok: false, error: "classNotebook" };
+  }
   if (request.sources.length === 0) {
     return { ok: false, error: "badRequest", message: "Добавьте хотя бы один файл" };
   }
@@ -523,6 +556,9 @@ export async function retryMaterial(
   const d = db(env);
   const row = await ownedMaterial(d, userId, materialId);
   if (!row) return { ok: false, error: "notFound" };
+  if (await isReadOnly(d, row.profileId)) {
+    return { ok: false, error: "conflict", message: NOTEBOOK_READ_ONLY };
+  }
   // A second press while the Material waits to be started again changes nothing.
   if (row.status === "queued" && ((await waitingFlow(d, row)) || (await neverStarted(d, row)))) {
     return { ok: true, material: await withSources(d, row) };
@@ -546,6 +582,9 @@ export async function analyzeAnyway(
   const d = db(env);
   const row = await ownedMaterial(d, userId, materialId);
   if (!row) return { ok: false, error: "notFound" };
+  if (await isReadOnly(d, row.profileId)) {
+    return { ok: false, error: "conflict", message: NOTEBOOK_READ_ONLY };
+  }
   // Every write takes only a Material that still waits, so a second press changes nothing.
   const waiting = and(eq(material.id, row.id), eq(material.status, "noLanguage"));
   const stillWaiting = d.select({ id: material.id }).from(material).where(waiting);
@@ -573,7 +612,13 @@ export async function analyzeAnyway(
  * The states a «Повторить» goes on from when the Textbook edit did not go in. A restart may leave
  * the Material in the word step before the edit, or in «wordsFailed» with the edit lost too.
  */
-const EDIT_STOPPED = new Set(["textbookFailed", "words", "wordsRetrying", "wordsFailed"]);
+const EDIT_STOPPED = new Set([
+  "textbookFailed",
+  "words",
+  "wordsRetrying",
+  "wordsFailed",
+  "copyingFailed",
+]);
 
 /**
  * «Повторить» of a Textbook edit that did not go in, or of the words the word step did not take:
@@ -670,6 +715,9 @@ export async function retrySource(
     .innerJoin(profile, eq(profile.id, material.profileId))
     .where(and(eq(source.id, sourceId), eq(profile.userId, userId)));
   if (!found) return { ok: false, error: "notFound" };
+  if (await isReadOnly(d, found.material.profileId)) {
+    return { ok: false, error: "conflict", message: NOTEBOOK_READ_ONLY };
+  }
   if (found.source.status !== "failed") {
     return { ok: false, error: "conflict", message: "Этот файл не в ошибке" };
   }

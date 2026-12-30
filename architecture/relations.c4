@@ -36,6 +36,14 @@ model {
   learnerApp.orchestration -> learnerApp.textbook 'просит дополнить Учебник'
   learnerApp.orchestration -> learnerApp.chat 'просит сообщить Ученику'
 
+  // Кабинет преподавателя
+  learnerApp.tutor -> learnerApp.auth 'проверяет доступ преподавателя'
+  learnerApp.tutor -> learnerApp.profiles 'открывает тетради класса'
+  learnerApp.tutor -> learnerApp.intake 'читает уроки класса'
+  learnerApp.tutor -> learnerApp.orchestration 'просит выдать урок'
+  learnerApp.tutor -> learnerApp.textbook 'даёт прошлые уроки новому ученику'
+  learnerApp.tutor -> learnerApp.workouts 'берёт данные для «Журнала»'
+
   // Извлечение текста
   learnerApp.extraction -> s3Storage 'читает оригиналы, пишет тексты'
   learnerApp.extraction -> xberg 'читает документы'

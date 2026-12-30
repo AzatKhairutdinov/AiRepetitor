@@ -60,11 +60,15 @@ export function StartView({
   plans,
   levels,
   allKnown,
+  closed,
+  classNotebook,
   problem,
   homework,
   onPick,
   onUpload,
 }: TrainerStart & {
+  /** The notebook of a class: its lessons come from the Tutor, so it offers no upload. */
+  classNotebook?: boolean;
   /** «Домашка по уроку». It stands also when the sessions have nothing to ask. */
   homework: React.ReactNode;
   /** Why the chosen session did not start. */
@@ -106,6 +110,17 @@ export function StartView({
                 </ul>
               ) : allKnown ? (
                 <EmptyState title="Все слова отмечены «Знаю». Чтобы тренировать слово, верните его в «Словаре»." />
+              ) : classNotebook ? (
+                <EmptyState title="Задания появятся, когда преподаватель выдаст урок." />
+              ) : closed ? (
+                <EmptyState
+                  title="Тренировки по урокам класса закрыты. Загрузите свой урок, и здесь появятся задания."
+                  action={
+                    <Button type="button" onClick={onUpload}>
+                      Загрузить урок
+                    </Button>
+                  }
+                />
               ) : (
                 <EmptyState
                   title="Загрузите урок, и здесь появятся задания."

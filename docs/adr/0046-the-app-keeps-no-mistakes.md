@@ -1,6 +1,6 @@
 # The app saves and shows no mistakes
 
-> Since [0066](0066-a-homework-keeps-what-the-check-changed.md) a homework keeps the wrong answers of its gaps and the fixes of its own text, inside itself. The app still keeps no list of mistakes. The rest of this record still holds.
+> Replaced by [0082](0082-class-practice-follows-the-class-and-keeps-its-mistakes.md) for class learners: the app keeps their mistakes for 60 days. For all other Learners it keeps no list of mistakes. Since [0066](0066-a-homework-keeps-what-the-check-changed.md) a homework keeps the wrong answers of its gaps and the fixes of its own text, inside itself.
 
 The owner does not want the app to save or show mistakes (decision of 2026-12-26, [task](https://127.0.0.1:19173/tasks/4dd40c24-bea2-417f-82ed-8620e9c3d31b)). «Конспект» had a section «Частые ошибки» and a rule view «Было → надо». «Учебник» had the same view.
 

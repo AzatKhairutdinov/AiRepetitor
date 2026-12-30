@@ -1,5 +1,7 @@
 # A right reply or translation with a slip is shown in its right form
 
+> Since [0082](0082-class-practice-follows-the-class-and-keeps-its-mistakes.md) a wrong reply of a class learner is kept with its sample as a mistake. The rest of this record still holds.
+
 «Ответьте собеседнику» and «Переведите вслух» judge the meaning only, so an answer with a slip is right. The Learner saw the sample or the lesson phrase and could not see the slip. Now the Learner sees their own sentence after «Чуть точнее», with the changed words marked, and one short Russian reason ([task](https://127.0.0.1:19173/tasks/4e6f9709-ff0c-4392-b68a-acc6aa40d7a1)).
 
 **One request.** The judging call also returns `corrected` and `reason`. There is no new model call, table or column, and the session limit stays. A wrong or missing field never changes the judgement.

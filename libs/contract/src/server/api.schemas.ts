@@ -21,6 +21,14 @@ export interface AddDictionaryWordResponse {
   wordId: string;
 }
 
+export interface AddLearnerRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+}
+
 /**
  * The answer to one task: the field that fits its kind.
  */
@@ -400,6 +408,142 @@ export interface ClaimJobRequest {
 }
 
 /**
+ * The languages a Tutor can make a class of.
+ */
+export type ClassLanguage = typeof ClassLanguage[keyof typeof ClassLanguage];
+
+
+export const ClassLanguage = {
+  es: 'es',
+  en: 'en',
+  sr: 'sr',
+  fr: 'fr',
+  de: 'de',
+} as const;
+
+export interface ClassLearner {
+  id: string;
+  name: string;
+  /** False while the learner has not entered by their link: «Ждём входа». */
+  entered: boolean;
+}
+
+/**
+ * uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed |
+ * noLanguage. noLanguage: no file has anything about the language, so there is no Digest. It is not
+ * a failure; «Всё равно разобрать» queues the Material again.
+ */
+export type MaterialStatus = typeof MaterialStatus[keyof typeof MaterialStatus];
+
+
+export const MaterialStatus = {
+  uploading: 'uploading',
+  uploaded: 'uploaded',
+  queued: 'queued',
+  processing: 'processing',
+  digestReady: 'digestReady',
+  failed: 'failed',
+  noLanguage: 'noLanguage',
+} as const;
+
+/**
+ * Whether this Material's Digest went into the Profile's Textbook: pending (waits for the Digest or
+ * for its turn, or being edited in, or retried by itself), done, failed (did not go in after the
+ * automatic retry; «Повторить» sets it pending again). Absent while it cannot
+ * be added, e.g. the Material is in «ошибка».
+ */
+export type TextbookStatus = typeof TextbookStatus[keyof typeof TextbookStatus];
+
+
+export const TextbookStatus = {
+  pending: 'pending',
+  done: 'done',
+  failed: 'failed',
+} as const;
+
+/**
+ * «Готовится» until the status is digestReady, then «Проверьте», and «Выдан» with `givenAt`.
+ */
+export interface ClassLesson {
+  id: string;
+  profileId: string;
+  title?: string;
+  status: MaterialStatus;
+  textbookStatus?: TextbookStatus;
+  createdAt: string;
+  /** How many blocks its Digest has. Set in the list of Materials, once the Digest exists. */
+  blockCount?: number;
+  /** When the Tutor gave the lesson to the class. */
+  givenAt?: string;
+}
+
+export interface ClassLessonList {
+  items: ClassLesson[];
+}
+
+export interface ClassMistake {
+  rule: string;
+  wrong: string;
+  right: string;
+  /** The names of the learners who make it. */
+  learners: string[];
+}
+
+/**
+ * ISO 639-1 code of a language a Learner can study.
+ */
+export type LanguageCode = typeof LanguageCode[keyof typeof LanguageCode];
+
+
+export const LanguageCode = {
+  en: 'en',
+  es: 'es',
+  fr: 'fr',
+  de: 'de',
+  it: 'it',
+  pt: 'pt',
+  zh: 'zh',
+  ja: 'ja',
+  ko: 'ko',
+  tr: 'tr',
+  sr: 'sr',
+} as const;
+
+/**
+ * The notebook of one class of the account.
+ */
+export interface ClassNotebook {
+  id: string;
+  language: LanguageCode;
+  /** Named after the language, in Russian. */
+  name: string;
+  createdAt: string;
+  /** Set for the notebook of a class: only the lessons of the Tutor go into it. */
+  classroomId?: string;
+  /** A former class notebook beside an own one of the same language: it takes no change. */
+  readOnly?: boolean;
+  /** The name of the class that a read-only notebook came from: «Испанский · из класса «…»». */
+  formerClass?: string;
+  className: string;
+  /** «Имя» and «Фамилия» of the Tutor, else their login or e-mail. */
+  tutorName: string;
+}
+
+export interface Classroom {
+  id: string;
+  name: string;
+  language: ClassLanguage;
+  /** The Tutor's notebook of the class: a new lesson is loaded into it. */
+  profileId: string;
+  createdAt: string;
+  learners: ClassLearner[];
+}
+
+export interface ClassroomList {
+  items: Classroom[];
+}
+
+/**
  * Code Checks of the Playbook (content/checks.yaml), validated by this model at generation.
  */
 export interface CodeChecks {
@@ -463,6 +607,96 @@ export interface ConflictError {
   message: string;
 }
 
+/**
+ * One branch of the map: a short name and the block it leads to.
+ */
+export interface DigestMapItem {
+  title: string;
+  blockId: string;
+}
+
+/**
+ * One rule of the Material.
+ */
+export interface DigestBlock {
+  /** Short id the map refers to, e.g. `b1`. */
+  id: string;
+  title: string;
+  /** Paragraphs of the rule. With a view, the lesson shows them behind «Почему?». */
+  rules: string[];
+  /** The table of a lesson written before the views. */
+  table?: DigestTable;
+  view?: RuleView;
+  examples: DigestExample[];
+}
+
+/**
+ * The group of a word of a new lesson: the verbs stand first, another word under its topic.
+ */
+export interface DigestWordGroup {
+  /** A verb stands under «Глаголы урока», a heading of the app. */
+  verb: boolean;
+  /** The heading of the topic of a word that is not a verb, in Russian. */
+  topic?: string;
+}
+
+export interface DigestWord {
+  word: TargetText;
+  translation: string;
+  note?: string;
+  group?: DigestWordGroup;
+}
+
+/**
+ * Block id → the check of «Здесь ошибка» whose fix of this rule «Вернуть, как было» can take back.
+ * Only the read of a lesson has it.
+ */
+export type DigestOpenFixes = {[key: string]: string};
+
+/**
+ * The Digest of one Material, by the Template «Карта материала».
+ */
+export interface Digest {
+  /** «О чём материал»: two or three sentences. */
+  about: string;
+  /** «Карта материала». */
+  map: DigestMapItem[];
+  blocks: DigestBlock[];
+  /** «Слова». */
+  words: DigestWord[];
+  /**
+     * A few short main phrases, copied word for word from `about` and the block rules. The lesson page
+     * puts a yellow marker behind each one.
+     */
+  keyPhrases?: string[];
+  /**
+     * Block id → the check of «Здесь ошибка» whose fix of this rule «Вернуть, как было» can take back.
+     * Only the read of a lesson has it.
+     */
+  openFixes?: DigestOpenFixes;
+}
+
+/**
+ * «Сохранить»: the whole corrected lesson. An emptied field is left out.
+ */
+export interface CorrectLessonRequest {
+  /**
+     * «Тема».
+     * @maxLength 200
+     */
+  topic: string;
+  digest: Digest;
+}
+
+export interface CreateClassRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  language: ClassLanguage;
+}
+
 export interface NewSource {
   fileName: string;
   mimeType: string;
@@ -487,62 +721,9 @@ export interface CreateMaterialRequest {
   skipped?: SkippedFile[];
 }
 
-/**
- * ISO 639-1 code of a language a Learner can study.
- */
-export type LanguageCode = typeof LanguageCode[keyof typeof LanguageCode];
-
-
-export const LanguageCode = {
-  en: 'en',
-  es: 'es',
-  fr: 'fr',
-  de: 'de',
-  it: 'it',
-  pt: 'pt',
-  zh: 'zh',
-  ja: 'ja',
-  ko: 'ko',
-  tr: 'tr',
-  sr: 'sr',
-} as const;
-
 export interface CreateProfileRequest {
   language: LanguageCode;
 }
-
-/**
- * uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed |
- * noLanguage. noLanguage: no file has anything about the language, so there is no Digest. It is not
- * a failure; «Всё равно разобрать» queues the Material again.
- */
-export type MaterialStatus = typeof MaterialStatus[keyof typeof MaterialStatus];
-
-
-export const MaterialStatus = {
-  uploading: 'uploading',
-  uploaded: 'uploaded',
-  queued: 'queued',
-  processing: 'processing',
-  digestReady: 'digestReady',
-  failed: 'failed',
-  noLanguage: 'noLanguage',
-} as const;
-
-/**
- * Whether this Material's Digest went into the Profile's Textbook: pending (waits for the Digest or
- * for its turn, or being edited in, or retried by itself), done, failed (did not go in after the
- * automatic retry; «Повторить» sets it pending again). Absent while it cannot
- * be added, e.g. the Material is in «ошибка».
- */
-export type TextbookStatus = typeof TextbookStatus[keyof typeof TextbookStatus];
-
-
-export const TextbookStatus = {
-  pending: 'pending',
-  done: 'done',
-  failed: 'failed',
-} as const;
 
 export type RedoState = typeof RedoState[keyof typeof RedoState];
 
@@ -607,6 +788,8 @@ export interface Material {
   redoErrorReason?: string;
   /** Russian reason why «Сделать заново» cannot start: an original file is deleted. */
   redoBlockedReason?: string;
+  /** A lesson of a class the Learner was removed from: «Здесь ошибка» and paid help are closed. */
+  closed?: boolean;
   sources: Source[];
 }
 
@@ -778,75 +961,6 @@ export interface DictionaryWordForms {
 }
 
 /**
- * Block id → the check of «Здесь ошибка» whose fix of this rule «Вернуть, как было» can take back.
- * Only the read of a lesson has it.
- */
-export type DigestOpenFixes = {[key: string]: string};
-
-/**
- * One branch of the map: a short name and the block it leads to.
- */
-export interface DigestMapItem {
-  title: string;
-  blockId: string;
-}
-
-/**
- * One rule of the Material.
- */
-export interface DigestBlock {
-  /** Short id the map refers to, e.g. `b1`. */
-  id: string;
-  title: string;
-  /** Paragraphs of the rule. With a view, the lesson shows them behind «Почему?». */
-  rules: string[];
-  /** The table of a lesson written before the views. */
-  table?: DigestTable;
-  view?: RuleView;
-  examples: DigestExample[];
-}
-
-/**
- * The group of a word of a new lesson: the verbs stand first, another word under its topic.
- */
-export interface DigestWordGroup {
-  /** A verb stands under «Глаголы урока», a heading of the app. */
-  verb: boolean;
-  /** The heading of the topic of a word that is not a verb, in Russian. */
-  topic?: string;
-}
-
-export interface DigestWord {
-  word: TargetText;
-  translation: string;
-  note?: string;
-  group?: DigestWordGroup;
-}
-
-/**
- * The Digest of one Material, by the Template «Карта материала».
- */
-export interface Digest {
-  /** «О чём материал»: two or three sentences. */
-  about: string;
-  /** «Карта материала». */
-  map: DigestMapItem[];
-  blocks: DigestBlock[];
-  /** «Слова». */
-  words: DigestWord[];
-  /**
-     * A few short main phrases, copied word for word from `about` and the block rules. The lesson page
-     * puts a yellow marker behind each one.
-     */
-  keyPhrases?: string[];
-  /**
-     * Block id → the check of «Здесь ошибка» whose fix of this rule «Вернуть, как было» can take back.
-     * Only the read of a lesson has it.
-     */
-  openFixes?: DigestOpenFixes;
-}
-
-/**
  * The part of speech of a word of «Словарь». The app stores it: a Spanish verb gets its forms.
  */
 export type PartOfSpeech = typeof PartOfSpeech[keyof typeof PartOfSpeech];
@@ -979,6 +1093,13 @@ export interface GapTask {
   options: TargetText[];
   /** The translation of the sentence; of the word when the sentence has none. */
   translation: string;
+}
+
+/**
+ * «Выдать урок»: the ticked learners. Empty only for a class with no learners.
+ */
+export interface GiveLessonRequest {
+  learnerIds: string[];
 }
 
 export type HealthStatus = typeof HealthStatus[keyof typeof HealthStatus];
@@ -1201,6 +1322,66 @@ export interface HomeworkList {
   items: HomeworkLesson[];
 }
 
+/**
+ * What the page of a link offers. "join": the person makes a login and a password, or signs in with
+ * an own account. "reset": the link sets a new password. "signIn": the person signs in, as the
+ * link cannot set their password. "dead": the link is used, older than 7 days or replaced.
+ */
+export type InvitationState = typeof InvitationState[keyof typeof InvitationState];
+
+
+export const InvitationState = {
+  join: 'join',
+  reset: 'reset',
+  signIn: 'signIn',
+  dead: 'dead',
+} as const;
+
+export interface Invitation {
+  state: InvitationState;
+  /** Absent for a dead link. */
+  className?: string;
+  /** Absent for a dead link. */
+  tutorName?: string;
+}
+
+/**
+ * A link that lets one learner in. It works 7 days for one person.
+ */
+export interface InvitationLink {
+  url: string;
+  expiresAt: string;
+}
+
+/**
+ * The notebook of the class that the person entered.
+ */
+export interface JoinedClass {
+  profileId: string;
+}
+
+export interface JournalLearner {
+  id: string;
+  name: string;
+  /** False while the learner has not entered by their link: «Ждём входа». */
+  entered: boolean;
+  /** Whether the homework of each lesson of `Journal.lessons` is done, in their order. */
+  homework: boolean[];
+  /** «Дней из 7»: the days of practice among the last 7. */
+  days: number;
+}
+
+export interface Journal {
+  /** The last three given lessons, the newest first: the columns of «Домашка». */
+  lessons: ClassLesson[];
+  learners: JournalLearner[];
+  /**
+     * «Какие ошибки у класса»: at most three, the most common first.
+     * @maxItems 3
+     */
+  mistakes: ClassMistake[];
+}
+
 export interface Language {
   code: LanguageCode;
   /** Russian name, also the name of a Profile for this language. */
@@ -1209,6 +1390,45 @@ export interface Language {
 
 export interface LanguageList {
   items: Language[];
+}
+
+/**
+ * A new account of a class learner, with no e-mail.
+ */
+export interface LearnerAccountRequest {
+  /**
+     * @minLength 8
+     * @maxLength 128
+     */
+  password: string;
+  /**
+     * @minLength 3
+     * @maxLength 30
+     * @pattern ^[A-Za-z0-9._]+$
+     */
+  login: string;
+}
+
+export interface LearnerMistake {
+  rule: string;
+  wrong: string;
+  right: string;
+  count: number;
+}
+
+/**
+ * One learner of «Журнал»: the rules and the words with 2 or more mistakes.
+ */
+export interface LearnerJournal {
+  id: string;
+  name: string;
+  /** False while the learner has not entered by their link: «Ждём входа». */
+  entered: boolean;
+  /** The current link, while it works: «Скопировать приглашение». */
+  link?: InvitationLink;
+  rules: LearnerMistake[];
+  /** «Не даются слова». */
+  words: string[];
 }
 
 export type LettersTaskKind = typeof LettersTaskKind[keyof typeof LettersTaskKind];
@@ -1428,6 +1648,15 @@ export interface MessageList {
 }
 
 /**
+ * A mistake of a rule: the short name of the rule, one phrase and its correction.
+ */
+export interface MistakePhrase {
+  rule: string;
+  wrong: string;
+  right: string;
+}
+
+/**
  * Where a word goes: exactly one of the two.
  */
 export interface MoveDictionaryWordRequest {
@@ -1441,6 +1670,26 @@ export interface MoveDictionaryWordResponse {
   /** The id of the Topic the word was in. */
   previousTopicId: string;
 }
+
+export interface NewPasswordRequest {
+  /**
+     * @minLength 8
+     * @maxLength 128
+     */
+  password: string;
+}
+
+/**
+ * Who gives a new password to a person who forgot theirs. "tutor": the Tutor, with a new link.
+ * "owner": the owner of the app.
+ */
+export type NewPasswordSource = typeof NewPasswordSource[keyof typeof NewPasswordSource];
+
+
+export const NewPasswordSource = {
+  tutor: 'tutor',
+  owner: 'owner',
+} as const;
 
 export type PairsTaskKind = typeof PairsTaskKind[keyof typeof PairsTaskKind];
 
@@ -1717,10 +1966,28 @@ export interface Profile {
   /** Named after the language, in Russian. */
   name: string;
   createdAt: string;
+  /** Set for the notebook of a class: only the lessons of the Tutor go into it. */
+  classroomId?: string;
+  /** A former class notebook beside an own one of the same language: it takes no change. */
+  readOnly?: boolean;
+  /** The name of the class that a read-only notebook came from: «Испанский · из класса «…»». */
+  formerClass?: string;
 }
 
 export interface ProfileList {
+  /** The own notebooks, a former class notebook included. A class notebook is not among them. */
   items: Profile[];
+  classes: ClassNotebook[];
+  /** The account is let in as a Tutor. */
+  tutor: boolean;
+  /** The login of an account that has one. */
+  login?: string;
+  /** Absent for an account that has only a login. */
+  email?: string;
+  /** For the line under «Пароль». Absent for an account with an e-mail and no class. */
+  newPasswordFrom?: NewPasswordSource;
+  /** «Вы больше не в классе» is still to be read. */
+  removalMessageDue: boolean;
 }
 
 /**
@@ -2042,6 +2309,8 @@ export interface TextbookEntry {
   angles: TextbookAngle[];
   /** The check whose fix of this Entry «Вернуть, как было» can still take back. */
   checkId?: string;
+  /** A rule of closed class lessons only: «Здесь ошибка» is hidden. */
+  closed?: boolean;
 }
 
 export interface TextbookTopic {
@@ -2074,6 +2343,11 @@ export interface TextbookCreateEntry {
   table?: DigestTable;
   examples: DigestExample[];
   exceptions?: string[];
+  /**
+     * A short name of the usual mistake against the rule, as «Путает por и para», in Russian. The
+     * Tutor of a class reads it. With none, the rule takes its title.
+     */
+  mistakeName?: string;
 }
 
 /**
@@ -2205,6 +2479,8 @@ export interface TrainerStart {
   levels: WordLevels;
   /** True when the Dictionary has words and each one is marked «Знаю». */
   allKnown?: boolean;
+  /** True when only closed class lessons could give a task: the Learner was removed from them. */
+  closed?: boolean;
 }
 
 export interface UnauthorizedError {
@@ -2253,6 +2529,7 @@ export interface WordTranslateRequest {
 /**
  * `usual`: the meaning that «Словарь» has, with no answer of the model. `limit`: the Profile used
  * all new translations of the day. `failed`: no answer and no meaning in «Словарь».
+ * `closed`: a lesson of a class the Learner was removed from, with no translation to show.
  */
 export type WordTranslationState = typeof WordTranslationState[keyof typeof WordTranslationState];
 
@@ -2262,6 +2539,7 @@ export const WordTranslationState = {
   usual: 'usual',
   limit: 'limit',
   failed: 'failed',
+  closed: 'closed',
 } as const;
 
 /**
@@ -2271,7 +2549,7 @@ export interface WordTranslation {
   state: WordTranslationState;
   /** The words of the line that the window is about, as the line has them: «dejar de», «me pongo». */
   shown: TargetText;
-  /** The base form of `shown`, without its article. None for `limit` and `failed`. */
+  /** The base form of `shown`, without its article. None for `limit`, `failed` and `closed`. */
   base?: TargetText;
   article?: TargetText;
   /** The Russian of the base form. */
@@ -2280,7 +2558,7 @@ export interface WordTranslation {
   formNote?: string;
   /** «Словарь» already has the word. */
   inDictionary?: boolean;
-  /** The reason for `limit` and `failed`. */
+  /** The reason for `limit`, `failed` and `closed`. */
   text?: string;
 }
 

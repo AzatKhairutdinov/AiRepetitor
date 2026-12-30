@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { Banner } from "@/components/kit/banner.tsx";
 import { CentredPage } from "@/components/kit/centred-page.tsx";
 import { Loading } from "@/components/kit/loading.tsx";
+import { OFFERED_LANGUAGES } from "@/shared/labels.ts";
 
 /** Creates a Profile for a language the Learner does not study yet. */
 export function ChooseLanguage() {
@@ -19,8 +20,10 @@ export function ChooseLanguage() {
   const profiles = useProfilesListProfiles();
   const createProfile = useProfilesCreateProfile();
   const [error, setError] = useState<string | null>(null);
-  // With a language already, the top menu is above this page.
-  const underMenu = profiles.data?.status === 200 && profiles.data.data.items.length > 0;
+  const list = profiles.data?.status === 200 ? profiles.data.data : undefined;
+  // With a notebook or a cabinet already, the top menu is above this page.
+  const underMenu =
+    list !== undefined && (list.items.length > 0 || list.classes.length > 0 || list.tutor);
 
   async function choose(code: LanguageCode) {
     setError(null);
@@ -42,10 +45,12 @@ export function ChooseLanguage() {
       </CentredPage>
     );
 
-  const taken = new Set(
-    profiles.data.status === 200 ? profiles.data.data.items.map((p) => p.language) : [],
+  // A read-only notebook does not take its language.
+  const taken = new Set(list?.items.filter((p) => !p.readOnly).map((p) => p.language));
+  const offered = langs.data.data.items;
+  const languages = OFFERED_LANGUAGES.flatMap(
+    (code) => offered.find((l) => l.code === code && !taken.has(l.code)) ?? [],
   );
-  const languages = langs.data.data.items.filter((l) => !taken.has(l.code));
 
   return (
     <CentredPage title="Какой язык вы изучаете?" underMenu={underMenu}>

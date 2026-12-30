@@ -15,6 +15,7 @@ import {
 
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 import { addDictionaryWord } from "../scopes/textbook/index.ts";
+import { NOTEBOOK_READ_ONLY } from "../shared/reasons.ts";
 
 const factory = createFactory();
 export const profilesAddDictionaryWordHandlers = factory.createHandlers(
@@ -27,6 +28,7 @@ export const profilesAddDictionaryWordHandlers = factory.createHandlers(
     const { profileId } = c.req.valid("param");
     const added = await addDictionaryWord(c.env, userId, profileId, c.req.valid("json"));
     if (added === "notFound") return c.json({ message: "Слово не найдено" }, 404);
+    if (added === "readOnly") return c.json({ message: NOTEBOOK_READ_ONLY }, 403);
     if (added === "badRequest") return c.json({ message: "Такого слова нет в строке" }, 400);
     return c.json(added, 200);
   },

@@ -88,10 +88,55 @@ model Profile {
   name: string;
 
   createdAt: utcDateTime;
+
+  /** Set for the notebook of a class: only the lessons of the Tutor go into it. */
+  classroomId?: string;
+
+  /** A former class notebook beside an own one of the same language: it takes no change. */
+  readOnly?: boolean;
+
+  /** The name of the class that a read-only notebook came from: «Испанский · из класса «…»». */
+  formerClass?: string;
+}
+
+/** The notebook of one class of the account. */
+model ClassNotebook {
+  ...Profile;
+  className: string;
+
+  /** «Имя» and «Фамилия» of the Tutor, else their login or e-mail. */
+  tutorName: string;
+}
+
+/**
+ * Who gives a new password to a person who forgot theirs. "tutor": the Tutor, with a new link.
+ * "owner": the owner of the app.
+ */
+union NewPasswordSource {
+  "tutor",
+  "owner",
 }
 
 model ProfileList {
+  /** The own notebooks, a former class notebook included. A class notebook is not among them. */
   items: Profile[];
+
+  classes: ClassNotebook[];
+
+  /** The account is let in as a Tutor. */
+  tutor: boolean;
+
+  /** The login of an account that has one. */
+  login?: string;
+
+  /** Absent for an account that has only a login. */
+  email?: string;
+
+  /** For the line under «Пароль». Absent for an account with an e-mail and no class. */
+  newPasswordFrom?: NewPasswordSource;
+
+  /** «Вы больше не в классе» is still to be read. */
+  removalMessageDue: boolean;
 }
 
 model CreateProfileRequest {
@@ -118,6 +163,11 @@ interface Profiles {
     @body body: Profile;
   } | UnauthorizedError | ConflictError;
 
+  /** The person has read «Вы больше не в классе»: it is not due again. */
+  @route("/removal-message/read")
+  @post
+  readRemovalMessage(): NoContentResponse | UnauthorizedError;
+
   @route("/{profileId}")
   @get
   getProfile(@path profileId: string): Profile | UnauthorizedError | NotFoundError;
@@ -129,14 +179,15 @@ interface Profiles {
 
   /**
    * «Здесь ошибка»: checks one rule of «Конспект» or «Учебник» against the language norm, and
-   * fixes both places when it is wrong.
+   * fixes both places when it is wrong. 403 on a rule of closed class lessons only, and in a
+   * read-only notebook.
    */
   @route("/{profileId}/rule-checks")
   @post
   checkRule(
     @path profileId: string,
     @body body: RuleCheckRequest,
-  ): RuleCheckResult | BadRequestError | UnauthorizedError | NotFoundError;
+  ): RuleCheckResult | BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError;
 
   /** «Вернуть, как было»: takes the fix of a rule check back, while the rules still hold it. */
   @route("/{profileId}/rule-checks/{checkId}/take-back")
@@ -144,7 +195,7 @@ interface Profiles {
   takeBackRuleFix(
     @path profileId: string,
     @path checkId: string,
-  ): RuleTakeBack | UnauthorizedError | NotFoundError;
+  ): RuleTakeBack | UnauthorizedError | ForbiddenError | NotFoundError;
 
   /** The Profile's Dictionary, by Topics. Which Materials gave a word is not shown. */
   @route("/{profileId}/dictionary")
@@ -168,7 +219,7 @@ interface Profiles {
   addDictionaryWord(
     @path profileId: string,
     @body body: AddDictionaryWordRequest,
-  ): AddDictionaryWordResponse | BadRequestError | UnauthorizedError | NotFoundError;
+  ): AddDictionaryWordResponse | BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError;
 
   /** The forms of a verb of the Profile's Dictionary that has a ready table: the window «Спряжение». */
   @route("/{profileId}/dictionary/words/{wordId}/forms")
@@ -185,7 +236,7 @@ interface Profiles {
     @path profileId: string,
     @path wordId: string,
     @body body: MoveDictionaryWordRequest,
-  ): MoveDictionaryWordResponse | BadRequestError | UnauthorizedError | NotFoundError;
+  ): MoveDictionaryWordResponse | BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError;
 
   /** Marks a word of the Profile's Dictionary as known, or removes the mark. */
   @route("/{profileId}/dictionary/words/{wordId}/known")
@@ -194,7 +245,7 @@ interface Profiles {
     @path profileId: string,
     @path wordId: string,
     @body body: SetDictionaryWordKnownRequest,
-  ): SetDictionaryWordKnownResponse | BadRequestError | UnauthorizedError | NotFoundError;
+  ): SetDictionaryWordKnownResponse | BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError;
 }
 
 // --- The entry of a new Learner ----------------------------------------------
@@ -298,6 +349,9 @@ model TrainerStart {
 
   /** True when the Dictionary has words and each one is marked «Знаю». */
   allKnown?: boolean;
+
+  /** True when only closed class lessons could give a task: the Learner was removed from them. */
+  closed?: boolean;
 }
 
 model StartWorkoutRequest {
@@ -1044,7 +1098,7 @@ interface Trainer {
     @path profileId: string,
     @path materialId: string,
     @body body: OpenHomeworkRequest,
-  ): Homework | UnauthorizedError | NotFoundError;
+  ): Homework | UnauthorizedError | ForbiddenError | NotFoundError;
 
   /** Keeps what the Learner has written, so that it is there on another device. */
   @route("/homework/{materialId}/answers")
@@ -1053,7 +1107,7 @@ interface Trainer {
     @path profileId: string,
     @path materialId: string,
     @body body: HomeworkAnswers,
-  ): Homework | UnauthorizedError | NotFoundError | ConflictError;
+  ): Homework | UnauthorizedError | ForbiddenError | NotFoundError | ConflictError;
 
   /** «Проверить»: checks one part with the saved answers. */
   @route("/homework/{materialId}/check")
@@ -1062,7 +1116,7 @@ interface Trainer {
     @path profileId: string,
     @path materialId: string,
     @body body: CheckHomeworkRequest,
-  ): Homework | UnauthorizedError | NotFoundError | ConflictError;
+  ): Homework | UnauthorizedError | ForbiddenError | NotFoundError | ConflictError;
 }
 
 // --- Materials ---------------------------------------------------------------
@@ -1163,6 +1217,9 @@ model Material {
   /** Russian reason why «Сделать заново» cannot start: an original file is deleted. */
   redoBlockedReason?: string;
 
+  /** A lesson of a class the Learner was removed from: «Здесь ошибка» and paid help are closed. */
+  closed?: boolean;
+
   sources: Source[];
 }
 
@@ -1255,12 +1312,12 @@ interface ProfileMaterials {
   @get
   listMaterials(@path profileId: string): MaterialList | UnauthorizedError | NotFoundError;
 
-  /** Registers a Material and its Sources and returns a write link per file. */
+  /** Registers a Material and its Sources and returns a write link per file. 403: read-only. */
   @post
   createMaterial(@path profileId: string, @body body: CreateMaterialRequest): {
     @statusCode _: 201;
     @body body: CreatedMaterial;
-  } | BadRequestError | UnauthorizedError | NotFoundError;
+  } | BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError;
 }
 
 @route("/materials/{materialId}")
@@ -1272,13 +1329,15 @@ interface Materials {
    * Deletes the Material with its Sources, files, Digest and Chat, and takes it out of the Textbook:
    * its Angles, and Entries and Topics nothing else holds.
    * Without `stopProcessing`, 409 while the Material waits for or goes through Processing.
-   * With it, deletes the Material in any status and stops its Processing.
+   * With it, deletes the Material in any status and stops its Processing. 403 in a read-only
+   * notebook.
    */
   @delete
   deleteMaterial(@path materialId: string, @query stopProcessing?: boolean):
     | NoContentResponse
     | ConflictError
     | UnauthorizedError
+    | ForbiddenError
     | NotFoundError;
 
   /** Called after every PUT finished: checks the files are in storage. */
@@ -1772,6 +1831,9 @@ model TextbookEntry {
 
   /** The check whose fix of this Entry «Вернуть, как было» can still take back. */
   checkId?: string;
+
+  /** A rule of closed class lessons only: «Здесь ошибка» is hidden. */
+  closed?: boolean;
 }
 
 model TextbookTopic {
@@ -2033,12 +2095,14 @@ model WordTranslateRequest {
 /**
  * `usual`: the meaning that «Словарь» has, with no answer of the model. `limit`: the Profile used
  * all new translations of the day. `failed`: no answer and no meaning in «Словарь».
+ * `closed`: a lesson of a class the Learner was removed from, with no translation to show.
  */
 union WordTranslationState {
   "translated",
   "usual",
   "limit",
   "failed",
+  "closed",
 }
 
 /** What the window by a tapped word shows. */
@@ -2048,7 +2112,7 @@ model WordTranslation {
   /** The words of the line that the window is about, as the line has them: «dejar de», «me pongo». */
   shown: TargetText;
 
-  /** The base form of `shown`, without its article. None for `limit` and `failed`. */
+  /** The base form of `shown`, without its article. None for `limit`, `failed` and `closed`. */
   base?: TargetText;
 
   article?: TargetText;
@@ -2062,7 +2126,7 @@ model WordTranslation {
   /** «Словарь» already has the word. */
   inDictionary?: boolean;
 
-  /** The reason for `limit` and `failed`. */
+  /** The reason for `limit`, `failed` and `closed`. */
   text?: string;
 }
 
@@ -2133,6 +2197,12 @@ model TextbookCreateEntry {
   table?: DigestTable;
   examples: DigestExample[];
   exceptions?: string[];
+
+  /**
+   * A short name of the usual mistake against the rule, as «Путает por и para», in Russian. The
+   * Tutor of a class reads it. With none, the rule takes its title.
+   */
+  mistakeName?: string;
 }
 
 /** updateEntry(entry, rule?, view?, table?, examples?, exceptions?): only the given parts change. */
@@ -2701,4 +2771,287 @@ interface TeamSettings {
   @route("/asr-provider")
   @put
   setAsrProvider(@body body: AsrProviderSetting): AsrProviderSetting | UnauthorizedError | ForbiddenError;
+}
+
+// --- Tutor -------------------------------------------------------------------
+// The cabinet of a Tutor. A lesson of a class is a Material in the Tutor's notebook of the class, so
+// its upload, its Digest, «Повторить» and «Всё равно разобрать» are the operations of a Material.
+
+/** The languages a Tutor can make a class of. */
+union ClassLanguage {
+  "es",
+  "en",
+  "sr",
+  "fr",
+  "de",
+}
+
+model ClassLearner {
+  id: string;
+  name: string;
+
+  /** False while the learner has not entered by their link: «Ждём входа». */
+  entered: boolean;
+}
+
+model Classroom {
+  id: string;
+  name: string;
+  language: ClassLanguage;
+
+  /** The Tutor's notebook of the class: a new lesson is loaded into it. */
+  profileId: string;
+
+  createdAt: utcDateTime;
+  learners: ClassLearner[];
+}
+
+model ClassroomList {
+  items: Classroom[];
+}
+
+model CreateClassRequest {
+  @minLength(1)
+  @maxLength(100)
+  name: string;
+
+  language: ClassLanguage;
+}
+
+model AddLearnerRequest {
+  @minLength(1)
+  @maxLength(100)
+  name: string;
+}
+
+/** «Готовится» until the status is digestReady, then «Проверьте», and «Выдан» with `givenAt`. */
+model ClassLesson {
+  ...MaterialSummary;
+
+  /** When the Tutor gave the lesson to the class. */
+  givenAt?: utcDateTime;
+}
+
+model ClassLessonList {
+  items: ClassLesson[];
+}
+
+/** «Сохранить»: the whole corrected lesson. An emptied field is left out. */
+model CorrectLessonRequest {
+  /** «Тема». */
+  @maxLength(200)
+  topic: string;
+
+  digest: Digest;
+}
+
+/** «Выдать урок»: the ticked learners. Empty only for a class with no learners. */
+model GiveLessonRequest {
+  learnerIds: string[];
+}
+
+model JournalLearner {
+  ...ClassLearner;
+
+  /** Whether the homework of each lesson of `Journal.lessons` is done, in their order. */
+  homework: boolean[];
+
+  /** «Дней из 7»: the days of practice among the last 7. */
+  days: int32;
+}
+
+/** A mistake of a rule: the short name of the rule, one phrase and its correction. */
+model MistakePhrase {
+  rule: string;
+  wrong: string;
+  right: string;
+}
+
+model ClassMistake {
+  ...MistakePhrase;
+
+  /** The names of the learners who make it. */
+  learners: string[];
+}
+
+model Journal {
+  /** The last three given lessons, the newest first: the columns of «Домашка». */
+  lessons: ClassLesson[];
+
+  learners: JournalLearner[];
+
+  /** «Какие ошибки у класса»: at most three, the most common first. */
+  @maxItems(3)
+  mistakes: ClassMistake[];
+}
+
+model LearnerMistake {
+  ...MistakePhrase;
+  count: int32;
+}
+
+/** A link that lets one learner in. It works 7 days for one person. */
+model InvitationLink {
+  url: string;
+  expiresAt: utcDateTime;
+}
+
+/** One learner of «Журнал»: the rules and the words with 2 or more mistakes. */
+model LearnerJournal {
+  ...ClassLearner;
+
+  /** The current link, while it works: «Скопировать приглашение». */
+  link?: InvitationLink;
+
+  rules: LearnerMistake[];
+
+  /** «Не даются слова». */
+  words: string[];
+}
+
+@route("/tutor/classes")
+interface TutorClasses {
+  @get
+  listClasses(): ClassroomList | UnauthorizedError | ForbiddenError;
+
+  @post
+  createClass(@body body: CreateClassRequest): {
+    @statusCode _: 201;
+    @body body: Classroom;
+  } | BadRequestError | UnauthorizedError | ForbiddenError;
+
+  /** «Добавить в класс»: by name only. The learner gets a link that works 7 days. */
+  @route("/{classId}/learners")
+  @post
+  addLearner(@path classId: string, @body body: AddLearnerRequest): {
+    @statusCode _: 201;
+    @body body: ClassLearner;
+  } | BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError;
+
+  @route("/{classId}/learners/{learnerId}")
+  @get
+  getLearner(
+    @path classId: string,
+    @path learnerId: string,
+  ): LearnerJournal | UnauthorizedError | ForbiddenError | NotFoundError;
+
+  /** «Убрать из класса»: the person keeps their notebook and gets no new lessons. */
+  @route("/{classId}/learners/{learnerId}")
+  @delete
+  removeLearner(
+    @path classId: string,
+    @path learnerId: string,
+  ): NoContentResponse | UnauthorizedError | ForbiddenError | NotFoundError;
+
+  /** A new link for the learner, also «Новая ссылка для входа». The earlier link stops working. */
+  @route("/{classId}/learners/{learnerId}/link")
+  @post
+  createLink(
+    @path classId: string,
+    @path learnerId: string,
+  ): InvitationLink | UnauthorizedError | ForbiddenError | NotFoundError;
+
+  /** «Уроки», the newest first. */
+  @route("/{classId}/lessons")
+  @get
+  listLessons(
+    @path classId: string,
+  ): ClassLessonList | UnauthorizedError | ForbiddenError | NotFoundError;
+
+  /** Saves a correction. Learners who have the lesson see it, and their answers stay. */
+  @route("/{classId}/lessons/{lessonId}")
+  @put
+  correctLesson(
+    @path classId: string,
+    @path lessonId: string,
+    @body body: CorrectLessonRequest,
+  ): ClassLesson | BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError;
+
+  /** «Выдать классу». 400 when the class has learners and none is ticked. */
+  @route("/{classId}/lessons/{lessonId}/give")
+  @post
+  giveLesson(
+    @path classId: string,
+    @path lessonId: string,
+    @body body: GiveLessonRequest,
+  ): ClassLesson | BadRequestError | UnauthorizedError | ForbiddenError | NotFoundError;
+
+  @route("/{classId}/journal")
+  @get
+  getJournal(@path classId: string): Journal | UnauthorizedError | ForbiddenError | NotFoundError;
+}
+
+// --- Entry by a link ---------------------------------------------------------
+
+/**
+ * What the page of a link offers. "join": the person makes a login and a password, or signs in with
+ * an own account. "reset": the link sets a new password. "signIn": the person signs in, as the
+ * link cannot set their password. "dead": the link is used, older than 7 days or replaced.
+ */
+union InvitationState {
+  "join",
+  "reset",
+  "signIn",
+  "dead",
+}
+
+model Invitation {
+  state: InvitationState;
+
+  /** Absent for a dead link. */
+  className?: string;
+
+  /** Absent for a dead link. */
+  tutorName?: string;
+}
+
+model NewPasswordRequest {
+  @minLength(8)
+  @maxLength(128)
+  password: string;
+}
+
+/** A new account of a class learner, with no e-mail. */
+model LearnerAccountRequest {
+  ...NewPasswordRequest;
+
+  @minLength(3)
+  @maxLength(30)
+  @pattern("^[A-Za-z0-9._]+$")
+  login: string;
+}
+
+/** The notebook of the class that the person entered. */
+model JoinedClass {
+  profileId: string;
+}
+
+@route("/invitations/{token}")
+interface Invitations {
+  /** Needs no account. */
+  @get
+  getInvitation(@path token: string): Invitation | ForbiddenError;
+
+  /** Makes an account with a login, signs it in and adds the class. 409 when the login is taken. */
+  @route("/account")
+  @post
+  createAccount(@path token: string, @body body: LearnerAccountRequest): {
+    @statusCode _: 201;
+    @body body: JoinedClass;
+  } | BadRequestError | ForbiddenError | NotFoundError | ConflictError;
+
+  /** Adds the class to the signed-in account. */
+  @route("/join")
+  @post
+  joinClass(
+    @path token: string,
+  ): JoinedClass | UnauthorizedError | ForbiddenError | NotFoundError;
+
+  /** Sets a new password, only for an account with no e-mail and no notebook outside this Tutor. */
+  @route("/password")
+  @post
+  setPassword(
+    @path token: string,
+    @body body: NewPasswordRequest,
+  ): NoContentResponse | BadRequestError | ForbiddenError | NotFoundError;
 }

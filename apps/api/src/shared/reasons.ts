@@ -143,6 +143,18 @@ export const HOMEWORK_TOO_LONG = "Текст очень длинный, поэт
 /** A part that has its result takes no new answers and no new check. */
 export const HOMEWORK_PART_CHECKED = "Эта часть уже проверена.";
 
+/** «Домашка» of a closed class lesson. */
+export const HOMEWORK_CLOSED =
+  "Домашка по урокам класса закрыта. Загрузите свой урок, и здесь появятся задания.";
+
+/** «Тренажёр» of a notebook where only closed class lessons could give a task. */
+export const TRAINER_CLOSED =
+  "Тренировки по урокам класса закрыты. Загрузите свой урок, и здесь появятся задания.";
+
+/** «Тренажёр» of a read-only notebook beside an own one of its language that has a lesson. */
+export const TRAINER_READ_ONLY =
+  "Здесь тренировки выключены. Занимайтесь в своей тетради этого языка.";
+
 /** Why the window «Спряжение» does not open: no such verb of the Learner with a ready table. */
 export const VERB_FORMS_NOT_FOUND = "Формы этого слова не найдены";
 
@@ -191,3 +203,46 @@ export const TRANSLATE_LIMIT = "Сегодня переводов новых с�
 
 /** The model gave no translation of a tapped word and «Словарь» has no meaning for it. */
 export const TRANSLATE_FAILED = "Не удалось перевести";
+
+/** A tapped word of a closed class lesson, with no translation that the app already has. */
+export const TRANSLATE_CLOSED = "Новые переводы в уроках класса закрыты.";
+
+/** «Здесь ошибка» on a rule that only closed class lessons give. */
+export const RULE_CHECK_CLOSED = "Это правило из уроков класса. Проверка в них закрыта.";
+
+/** A change of the «Учебник» or «Словарь» of a former class notebook that is read-only. */
+export const NOTEBOOK_READ_ONLY = "Эта тетрадь только для чтения. Изменить её нельзя.";
+export const LESSON_REDO_CLOSED =
+  "Это урок из класса, в котором вы больше не учитесь. Сделать его заново нельзя.";
+
+/** An upload or «Сделать заново» of a learner in the notebook of a class. */
+export const CLASS_NOTEBOOK_LESSONS =
+  "Это тетрадь класса. Уроки в неё добавляет преподаватель, изменить их нельзя.";
+
+// The Tutor's cabinet.
+
+export const TUTOR_ONLY = "Кабинет открыт только преподавателю.";
+export const CLASS_NOT_FOUND = "Класс не найден";
+export const LEARNER_NOT_FOUND = "Ученик не найден";
+export const LESSON_NOT_FOUND = "Урок не найден";
+export const LESSON_NOT_READY = "Урок ещё готовится. Подождите и попробуйте снова.";
+export const LESSON_ALREADY_GIVEN = "Урок уже выдан.";
+export const NO_LEARNER_TICKED = "Отметьте хотя бы одного ученика.";
+export const NAME_MISSING = "Впишите название.";
+
+// Reasons of the entry of a learner by the Tutor's link.
+
+/** The link is used, older than 7 days or replaced. */
+export const LINK_DEAD = "Ссылка больше не работает";
+export const LOGIN_TAKEN = "Этот логин занят. Придумайте другой.";
+/** The Tutor opened the link of their own learner. */
+export const LINK_OWN_CLASS = "Это ваш класс. Такую ссылку открывает ученик.";
+/** The learner of the link has an account, and another one is signed in. */
+export const LINK_OTHER_ACCOUNT = "Это ссылка другого ученика. Выйдите и войдите в свой аккаунт.";
+/** The learner of the link has an account already. */
+export const LINK_HAS_ACCOUNT = "Аккаунт по этой ссылке уже есть. Обновите страницу и войдите.";
+/** The account has an e-mail or a notebook outside the classes of the Tutor. */
+export const LINK_SIGNS_NOBODY_IN = "Эта ссылка не меняет пароль. Войдите в свой аккаунт.";
+
+/** The e-mail of an account does not change once it has one. */
+export const EMAIL_STAYS = "Почту аккаунта изменить нельзя.";

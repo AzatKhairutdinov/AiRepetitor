@@ -15,6 +15,7 @@ import {
 
 import { currentUserId, unauthorized } from "../scopes/auth/index.ts";
 import { setDictionaryWordKnown } from "../scopes/textbook/index.ts";
+import { NOTEBOOK_READ_ONLY } from "../shared/reasons.ts";
 
 const factory = createFactory();
 export const profilesSetDictionaryWordKnownHandlers = factory.createHandlers(
@@ -28,6 +29,7 @@ export const profilesSetDictionaryWordKnownHandlers = factory.createHandlers(
     const body = c.req.valid("json");
     const set = await setDictionaryWordKnown(c.env, userId, profileId, wordId, body);
     if (set === "notFound") return c.json({ message: "Слово не найдено" }, 404);
+    if (set === "readOnly") return c.json({ message: NOTEBOOK_READ_ONLY }, 403);
     return c.json(set, 200);
   },
 );

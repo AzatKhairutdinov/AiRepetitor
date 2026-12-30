@@ -42,14 +42,17 @@ export function SignOutFailed({ reason, retrying, onRetry, onClose }: FailedProp
   );
 }
 
-/** The look of the button: bordered, a link in a card, or a full row in the window of the menu. */
+/** The look of the button: bordered, a link in a card, or a full row in the window of the name. */
 type Variant = "outline" | "link" | "menu";
 
 /**
  * «Выйти» and the window of a failed sign-out, apart: a list of the menu unmounts when it closes,
  * so the window must lie outside it.
  */
-export function useSignOut(variant: Variant = "outline") {
+export function useSignOut(
+  variant: Variant = "outline",
+  reload: () => void = () => window.location.replace("/"),
+) {
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<SignOutFailure | null>(null);
 
@@ -58,7 +61,7 @@ export function useSignOut(variant: Variant = "outline") {
     const result = await endSession({
       signOut: () => authClient.signOut(),
       clearPassword,
-      reload: () => window.location.replace("/"),
+      reload,
     });
     // After a sign-out the page reloads, so the button stays disabled until then.
     if (result !== "ended") {
@@ -72,13 +75,13 @@ export function useSignOut(variant: Variant = "outline") {
     button: (
       <Button
         type="button"
-        variant={inMenu ? "tint" : variant}
-        size={inMenu ? "lg" : "sm"}
+        variant={inMenu ? "outline" : variant}
+        size={inMenu ? "choice" : "sm"}
         className={inMenu ? "w-full" : undefined}
         disabled={working}
         onClick={signOut}
       >
-        Выйти
+        {inMenu ? "Выйти из аккаунта" : "Выйти"}
       </Button>
     ),
     failure: failure && (

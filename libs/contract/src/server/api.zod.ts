@@ -12,6 +12,66 @@ export const HealthResponse = zod.object({
 })
 
 
+export const InvitationsGetInvitationParams = zod.object({
+  "token": zod.string()
+})
+
+export const InvitationsGetInvitationResponse = zod.object({
+  "state": zod.enum(['join', 'reset', 'signIn', 'dead']).describe('What the page of a link offers. "join": the person makes a login and a password, or signs in with\nan own account. "reset": the link sets a new password. "signIn": the person signs in, as the\nlink cannot set their password. "dead": the link is used, older than 7 days or replaced.'),
+  "className": zod.string().optional().describe('Absent for a dead link.'),
+  "tutorName": zod.string().optional().describe('Absent for a dead link.')
+})
+
+
+export const InvitationsCreateAccountParams = zod.object({
+  "token": zod.string()
+})
+
+export const invitationsCreateAccountBodyPasswordMin = 8;
+export const invitationsCreateAccountBodyPasswordMax = 128;
+
+export const invitationsCreateAccountBodyLoginMin = 3;
+export const invitationsCreateAccountBodyLoginMax = 30;
+
+
+export const invitationsCreateAccountBodyLoginRegExp = new RegExp('^[A-Za-z0-9._]+$');
+
+
+export const InvitationsCreateAccountBody = zod.object({
+  "password": zod.string().min(invitationsCreateAccountBodyPasswordMin).max(invitationsCreateAccountBodyPasswordMax),
+  "login": zod.string().min(invitationsCreateAccountBodyLoginMin).max(invitationsCreateAccountBodyLoginMax).regex(invitationsCreateAccountBodyLoginRegExp)
+}).describe('A new account of a class learner, with no e-mail.')
+
+export const InvitationsCreateAccountResponse = zod.object({
+  "profileId": zod.string()
+}).describe('The notebook of the class that the person entered.')
+
+
+export const InvitationsJoinClassParams = zod.object({
+  "token": zod.string()
+})
+
+export const InvitationsJoinClassResponse = zod.object({
+  "profileId": zod.string()
+}).describe('The notebook of the class that the person entered.')
+
+
+export const InvitationsSetPasswordParams = zod.object({
+  "token": zod.string()
+})
+
+export const invitationsSetPasswordBodyPasswordMin = 8;
+export const invitationsSetPasswordBodyPasswordMax = 128;
+
+
+
+export const InvitationsSetPasswordBody = zod.object({
+  "password": zod.string().min(invitationsSetPasswordBodyPasswordMin).max(invitationsSetPasswordBodyPasswordMax)
+})
+
+export const InvitationsSetPasswordResponse = zod.void()
+
+
 export const ListLanguagesResponse = zod.object({
   "items": zod.array(zod.object({
   "code": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.'),
@@ -46,6 +106,7 @@ export const MaterialsGetMaterialResponse = zod.object({
   "redoState": zod.enum(['running', 'failed']).optional().describe('Set while the lesson is made again («Сделать заново»), or after that failed. The old content\nstays until the whole redo worked.'),
   "redoErrorReason": zod.string().optional().describe('Russian reason why the redo failed, set when redoState is failed.'),
   "redoBlockedReason": zod.string().optional().describe('Russian reason why «Сделать заново» cannot start: an original file is deleted.'),
+  "closed": zod.boolean().optional().describe('A lesson of a class the Learner was removed from: «Здесь ошибка» and paid help are closed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -87,6 +148,7 @@ export const MaterialsAnalyzeAnywayResponse = zod.object({
   "redoState": zod.enum(['running', 'failed']).optional().describe('Set while the lesson is made again («Сделать заново»), or after that failed. The old content\nstays until the whole redo worked.'),
   "redoErrorReason": zod.string().optional().describe('Russian reason why the redo failed, set when redoState is failed.'),
   "redoBlockedReason": zod.string().optional().describe('Russian reason why «Сделать заново» cannot start: an original file is deleted.'),
+  "closed": zod.boolean().optional().describe('A lesson of a class the Learner was removed from: «Здесь ошибка» and paid help are closed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -211,6 +273,7 @@ export const MaterialsRetryMaterialResponse = zod.object({
   "redoState": zod.enum(['running', 'failed']).optional().describe('Set while the lesson is made again («Сделать заново»), or after that failed. The old content\nstays until the whole redo worked.'),
   "redoErrorReason": zod.string().optional().describe('Russian reason why the redo failed, set when redoState is failed.'),
   "redoBlockedReason": zod.string().optional().describe('Russian reason why «Сделать заново» cannot start: an original file is deleted.'),
+  "closed": zod.boolean().optional().describe('A lesson of a class the Learner was removed from: «Здесь ошибка» and paid help are closed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -267,6 +330,7 @@ export const MaterialsConfirmUploadResponse = zod.object({
   "redoState": zod.enum(['running', 'failed']).optional().describe('Set while the lesson is made again («Сделать заново»), or after that failed. The old content\nstays until the whole redo worked.'),
   "redoErrorReason": zod.string().optional().describe('Russian reason why the redo failed, set when redoState is failed.'),
   "redoBlockedReason": zod.string().optional().describe('Russian reason why «Сделать заново» cannot start: an original file is deleted.'),
+  "closed": zod.boolean().optional().describe('A lesson of a class the Learner was removed from: «Здесь ошибка» and paid help are closed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -305,8 +369,27 @@ export const ProfilesListProfilesResponse = zod.object({
   "id": zod.string(),
   "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.'),
   "name": zod.string().describe('Named after the language, in Russian.'),
-  "createdAt": zod.iso.datetime({"offset":true})
-}).describe('One Learner studying one language.'))
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "classroomId": zod.string().optional().describe('Set for the notebook of a class: only the lessons of the Tutor go into it.'),
+  "readOnly": zod.boolean().optional().describe('A former class notebook beside an own one of the same language: it takes no change.'),
+  "formerClass": zod.string().optional().describe('The name of the class that a read-only notebook came from: «Испанский · из класса «…»».')
+}).describe('One Learner studying one language.')).describe('The own notebooks, a former class notebook included. A class notebook is not among them.'),
+  "classes": zod.array(zod.object({
+  "id": zod.string(),
+  "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.'),
+  "name": zod.string().describe('Named after the language, in Russian.'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "classroomId": zod.string().optional().describe('Set for the notebook of a class: only the lessons of the Tutor go into it.'),
+  "readOnly": zod.boolean().optional().describe('A former class notebook beside an own one of the same language: it takes no change.'),
+  "formerClass": zod.string().optional().describe('The name of the class that a read-only notebook came from: «Испанский · из класса «…»».'),
+  "className": zod.string(),
+  "tutorName": zod.string().describe('«Имя» and «Фамилия» of the Tutor, else their login or e-mail.')
+}).describe('The notebook of one class of the account.')),
+  "tutor": zod.boolean().describe('The account is let in as a Tutor.'),
+  "login": zod.string().optional().describe('The login of an account that has one.'),
+  "email": zod.string().optional().describe('Absent for an account that has only a login.'),
+  "newPasswordFrom": zod.enum(['tutor', 'owner']).describe('Who gives a new password to a person who forgot theirs. "tutor": the Tutor, with a new link.\n"owner": the owner of the app.').optional().describe('For the line under «Пароль». Absent for an account with an e-mail and no class.'),
+  "removalMessageDue": zod.boolean().describe('«Вы больше не в классе» is still to be read.')
 })
 
 
@@ -318,8 +401,14 @@ export const ProfilesCreateProfileResponse = zod.object({
   "id": zod.string(),
   "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.'),
   "name": zod.string().describe('Named after the language, in Russian.'),
-  "createdAt": zod.iso.datetime({"offset":true})
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "classroomId": zod.string().optional().describe('Set for the notebook of a class: only the lessons of the Tutor go into it.'),
+  "readOnly": zod.boolean().optional().describe('A former class notebook beside an own one of the same language: it takes no change.'),
+  "formerClass": zod.string().optional().describe('The name of the class that a read-only notebook came from: «Испанский · из класса «…»».')
 }).describe('One Learner studying one language.')
+
+
+export const ProfilesReadRemovalMessageResponse = zod.void()
 
 
 export const ProfilesGetProfileParams = zod.object({
@@ -330,7 +419,10 @@ export const ProfilesGetProfileResponse = zod.object({
   "id": zod.string(),
   "language": zod.enum(['en', 'es', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'sr']).describe('ISO 639-1 code of a language a Learner can study.'),
   "name": zod.string().describe('Named after the language, in Russian.'),
-  "createdAt": zod.iso.datetime({"offset":true})
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "classroomId": zod.string().optional().describe('Set for the notebook of a class: only the lessons of the Tutor go into it.'),
+  "readOnly": zod.boolean().optional().describe('A former class notebook beside an own one of the same language: it takes no change.'),
+  "formerClass": zod.string().optional().describe('The name of the class that a read-only notebook came from: «Испанский · из класса «…»».')
 }).describe('One Learner studying one language.')
 
 
@@ -535,6 +627,7 @@ export const ProfileMaterialsCreateMaterialResponse = zod.object({
   "redoState": zod.enum(['running', 'failed']).optional().describe('Set while the lesson is made again («Сделать заново»), or after that failed. The old content\nstays until the whole redo worked.'),
   "redoErrorReason": zod.string().optional().describe('Russian reason why the redo failed, set when redoState is failed.'),
   "redoBlockedReason": zod.string().optional().describe('Russian reason why «Сделать заново» cannot start: an original file is deleted.'),
+  "closed": zod.boolean().optional().describe('A lesson of a class the Learner was removed from: «Здесь ошибка» and paid help are closed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -667,7 +760,8 @@ export const ProfilesGetTextbookResponse = zod.object({
   "heading": zod.string(),
   "text": zod.string()
 }).describe('One explanation of an Entry, as one Material gave it.')),
-  "checkId": zod.string().optional().describe('The check whose fix of this Entry «Вернуть, как было» can still take back.')
+  "checkId": zod.string().optional().describe('The check whose fix of this Entry «Вернуть, как было» can still take back.'),
+  "closed": zod.boolean().optional().describe('A rule of closed class lessons only: «Здесь ошибка» is hidden.')
 }))
 }))
 }))
@@ -695,7 +789,8 @@ export const TrainerGetStartResponse = zod.object({
   "build": zod.int().describe('The Learner builds the word from parts.'),
   "write": zod.int().describe('The Learner writes the word.')
 }).describe('How many words of the Dictionary are at each level.').describe('Without the words marked «Знаю».'),
-  "allKnown": zod.boolean().optional().describe('True when the Dictionary has words and each one is marked «Знаю».')
+  "allKnown": zod.boolean().optional().describe('True when the Dictionary has words and each one is marked «Знаю».'),
+  "closed": zod.boolean().optional().describe('True when only closed class lessons could give a task: the Learner was removed from them.')
 })
 
 
@@ -1184,14 +1279,14 @@ export const ProfilesTranslateWordBody = zod.object({
 }).describe('A tapped word: the line it stands in and its place there.')
 
 export const ProfilesTranslateWordResponse = zod.object({
-  "state": zod.enum(['translated', 'usual', 'limit', 'failed']).describe('`usual`: the meaning that «Словарь» has, with no answer of the model. `limit`: the Profile used\nall new translations of the day. `failed`: no answer and no meaning in «Словарь».'),
+  "state": zod.enum(['translated', 'usual', 'limit', 'failed', 'closed']).describe('`usual`: the meaning that «Словарь» has, with no answer of the model. `limit`: the Profile used\nall new translations of the day. `failed`: no answer and no meaning in «Словарь».\n`closed`: a lesson of a class the Learner was removed from, with no translation to show.'),
   "shown": zod.string().describe('TargetText: text in the target language').describe('The words of the line that the window is about, as the line has them: «dejar de», «me pongo».'),
-  "base": zod.string().describe('TargetText: text in the target language').optional().describe('The base form of `shown`, without its article. None for `limit` and `failed`.'),
+  "base": zod.string().describe('TargetText: text in the target language').optional().describe('The base form of `shown`, without its article. None for `limit`, `failed` and `closed`.'),
   "article": zod.string().optional().describe('TargetText: text in the target language'),
   "translation": zod.string().optional().describe('The Russian of the base form.'),
   "formNote": zod.string().optional().describe('What the form of `shown` is, when it differs from the base form.'),
   "inDictionary": zod.boolean().optional().describe('«Словарь» already has the word.'),
-  "text": zod.string().optional().describe('The reason for `limit` and `failed`.')
+  "text": zod.string().optional().describe('The reason for `limit`, `failed` and `closed`.')
 }).describe('What the window by a tapped word shows.')
 
 
@@ -1212,6 +1307,7 @@ export const RetrySourceResponse = zod.object({
   "redoState": zod.enum(['running', 'failed']).optional().describe('Set while the lesson is made again («Сделать заново»), or after that failed. The old content\nstays until the whole redo worked.'),
   "redoErrorReason": zod.string().optional().describe('Russian reason why the redo failed, set when redoState is failed.'),
   "redoBlockedReason": zod.string().optional().describe('Russian reason why «Сделать заново» cannot start: an original file is deleted.'),
+  "closed": zod.boolean().optional().describe('A lesson of a class the Learner was removed from: «Здесь ошибка» and paid help are closed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -1313,6 +1409,7 @@ export const TeamRedoMaterialResponse = zod.object({
   "redoState": zod.enum(['running', 'failed']).optional().describe('Set while the lesson is made again («Сделать заново»), or after that failed. The old content\nstays until the whole redo worked.'),
   "redoErrorReason": zod.string().optional().describe('Russian reason why the redo failed, set when redoState is failed.'),
   "redoBlockedReason": zod.string().optional().describe('Russian reason why «Сделать заново» cannot start: an original file is deleted.'),
+  "closed": zod.boolean().optional().describe('A lesson of a class the Learner was removed from: «Здесь ошибка» and paid help are closed.'),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "fileName": zod.string(),
@@ -1392,7 +1489,8 @@ export const TeamGetTextbookEditResponse = zod.object({
   "translation": zod.string(),
   "marked": zod.array(zod.string().describe('TargetText: text in the target language')).optional().describe('The point of the example: parts of `target`, letter for letter. The lesson marks them.')
 }).describe('A pair «target language → translation».')),
-  "exceptions": zod.array(zod.string()).optional()
+  "exceptions": zod.array(zod.string()).optional(),
+  "mistakeName": zod.string().optional().describe('A short name of the usual mistake against the rule, as «Путает por и para», in Russian. The\nTutor of a class reads it. With none, the rule takes its title.')
 }).describe('createEntry(topic, title, rule, view?, table?, examples, exceptions?).')),
   "updateEntries": zod.array(zod.object({
   "entry": zod.string(),
@@ -1572,6 +1670,281 @@ export const TeamListVerbsResponse = zod.object({
   "triedAt": zod.iso.datetime({"offset":true}).describe('When the app tried to prepare the table last.')
 }).describe('A verb of «Словарь» with no full table of its forms.'))
 })
+
+
+export const TutorClassesListClassesResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "language": zod.enum(['es', 'en', 'sr', 'fr', 'de']).describe('The languages a Tutor can make a class of.'),
+  "profileId": zod.string().describe('The Tutor\'s notebook of the class: a new lesson is loaded into it.'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "learners": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "entered": zod.boolean().describe('False while the learner has not entered by their link: «Ждём входа».')
+}))
+}))
+})
+
+
+export const tutorClassesCreateClassBodyNameMin = 1;
+export const tutorClassesCreateClassBodyNameMax = 100;
+
+
+
+export const TutorClassesCreateClassBody = zod.object({
+  "name": zod.string().min(tutorClassesCreateClassBodyNameMin).max(tutorClassesCreateClassBodyNameMax),
+  "language": zod.enum(['es', 'en', 'sr', 'fr', 'de']).describe('The languages a Tutor can make a class of.')
+})
+
+export const TutorClassesCreateClassResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "language": zod.enum(['es', 'en', 'sr', 'fr', 'de']).describe('The languages a Tutor can make a class of.'),
+  "profileId": zod.string().describe('The Tutor\'s notebook of the class: a new lesson is loaded into it.'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "learners": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "entered": zod.boolean().describe('False while the learner has not entered by their link: «Ждём входа».')
+}))
+})
+
+
+export const TutorClassesGetJournalParams = zod.object({
+  "classId": zod.string()
+})
+
+export const tutorClassesGetJournalResponseMistakesMax = 3;
+
+
+
+export const TutorClassesGetJournalResponse = zod.object({
+  "lessons": zod.array(zod.object({
+  "id": zod.string(),
+  "profileId": zod.string(),
+  "title": zod.string().optional(),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed', 'noLanguage']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed |\nnoLanguage. noLanguage: no file has anything about the language, so there is no Digest. It is not\na failure; «Всё равно разобрать» queues the Material again.'),
+  "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
+  "givenAt": zod.iso.datetime({"offset":true}).optional().describe('When the Tutor gave the lesson to the class.')
+}).describe('«Готовится» until the status is digestReady, then «Проверьте», and «Выдан» with `givenAt`.')).describe('The last three given lessons, the newest first: the columns of «Домашка».'),
+  "learners": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "entered": zod.boolean().describe('False while the learner has not entered by their link: «Ждём входа».'),
+  "homework": zod.array(zod.boolean()).describe('Whether the homework of each lesson of `Journal.lessons` is done, in their order.'),
+  "days": zod.int().describe('«Дней из 7»: the days of practice among the last 7.')
+})),
+  "mistakes": zod.array(zod.object({
+  "rule": zod.string(),
+  "wrong": zod.string(),
+  "right": zod.string(),
+  "learners": zod.array(zod.string()).describe('The names of the learners who make it.')
+})).max(tutorClassesGetJournalResponseMistakesMax).describe('«Какие ошибки у класса»: at most three, the most common first.')
+})
+
+
+export const TutorClassesAddLearnerParams = zod.object({
+  "classId": zod.string()
+})
+
+export const tutorClassesAddLearnerBodyNameMin = 1;
+export const tutorClassesAddLearnerBodyNameMax = 100;
+
+
+
+export const TutorClassesAddLearnerBody = zod.object({
+  "name": zod.string().min(tutorClassesAddLearnerBodyNameMin).max(tutorClassesAddLearnerBodyNameMax)
+})
+
+export const TutorClassesAddLearnerResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "entered": zod.boolean().describe('False while the learner has not entered by their link: «Ждём входа».')
+})
+
+
+export const TutorClassesGetLearnerParams = zod.object({
+  "classId": zod.string(),
+  "learnerId": zod.string()
+})
+
+export const TutorClassesGetLearnerResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "entered": zod.boolean().describe('False while the learner has not entered by their link: «Ждём входа».'),
+  "link": zod.object({
+  "url": zod.string(),
+  "expiresAt": zod.iso.datetime({"offset":true})
+}).describe('A link that lets one learner in. It works 7 days for one person.').optional().describe('The current link, while it works: «Скопировать приглашение».'),
+  "rules": zod.array(zod.object({
+  "rule": zod.string(),
+  "wrong": zod.string(),
+  "right": zod.string(),
+  "count": zod.int()
+})),
+  "words": zod.array(zod.string()).describe('«Не даются слова».')
+}).describe('One learner of «Журнал»: the rules and the words with 2 or more mistakes.')
+
+
+export const TutorClassesRemoveLearnerParams = zod.object({
+  "classId": zod.string(),
+  "learnerId": zod.string()
+})
+
+export const TutorClassesRemoveLearnerResponse = zod.void()
+
+
+export const TutorClassesCreateLinkParams = zod.object({
+  "classId": zod.string(),
+  "learnerId": zod.string()
+})
+
+export const TutorClassesCreateLinkResponse = zod.object({
+  "url": zod.string(),
+  "expiresAt": zod.iso.datetime({"offset":true})
+}).describe('A link that lets one learner in. It works 7 days for one person.')
+
+
+export const TutorClassesListLessonsParams = zod.object({
+  "classId": zod.string()
+})
+
+export const TutorClassesListLessonsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "profileId": zod.string(),
+  "title": zod.string().optional(),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed', 'noLanguage']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed |\nnoLanguage. noLanguage: no file has anything about the language, so there is no Digest. It is not\na failure; «Всё равно разобрать» queues the Material again.'),
+  "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
+  "givenAt": zod.iso.datetime({"offset":true}).optional().describe('When the Tutor gave the lesson to the class.')
+}).describe('«Готовится» until the status is digestReady, then «Проверьте», and «Выдан» with `givenAt`.'))
+})
+
+
+export const TutorClassesCorrectLessonParams = zod.object({
+  "classId": zod.string(),
+  "lessonId": zod.string()
+})
+
+export const tutorClassesCorrectLessonBodyTopicMax = 200;
+
+
+
+export const TutorClassesCorrectLessonBody = zod.object({
+  "topic": zod.string().max(tutorClassesCorrectLessonBodyTopicMax).describe('«Тема».'),
+  "digest": zod.object({
+  "about": zod.string().describe('«О чём материал»: two or three sentences.'),
+  "map": zod.array(zod.object({
+  "title": zod.string(),
+  "blockId": zod.string()
+}).describe('One branch of the map: a short name and the block it leads to.')).describe('«Карта материала».'),
+  "blocks": zod.array(zod.object({
+  "id": zod.string().describe('Short id the map refers to, e.g. `b1`.'),
+  "title": zod.string(),
+  "rules": zod.array(zod.string()).describe('Paragraphs of the rule. With a view, the lesson shows them behind «Почему?».'),
+  "table": zod.object({
+  "columns": zod.array(zod.string()).describe('Column headings, in Russian.'),
+  "rows": zod.array(zod.array(zod.object({
+  "segments": zod.array(zod.object({
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "changed": zod.boolean()
+}).describe('A part of a table cell or of a formula; `changed` marks the part that the rule is about.'))
+})))
+}).optional().describe('The table of a lesson written before the views.'),
+  "view": zod.object({
+  "kind": zod.enum(['table', 'fork', 'formula', 'picture', 'scale', 'simple', 'lines']).describe('The kinds of view a rule can have; the app draws each one. The Tutor picks the kind by the type of\nthe rule; the app builds a `simple` table from the examples in place of a wrong view, and `lines`\nfor a retelling.'),
+  "table": zod.object({
+  "columns": zod.array(zod.string()).describe('Column headings, in Russian.'),
+  "rows": zod.array(zod.array(zod.object({
+  "segments": zod.array(zod.object({
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "changed": zod.boolean()
+}).describe('A part of a table cell or of a formula; `changed` marks the part that the rule is about.'))
+})))
+}).optional().describe('Of a `table` or a `simple` view.'),
+  "formulas": zod.array(zod.object({
+  "parts": zod.array(zod.object({
+  "text": zod.string().describe('TargetText: text in the target language'),
+  "changed": zod.boolean()
+}).describe('A part of a table cell or of a formula; `changed` marks the part that the rule is about.')).describe('In the order of the phrase; the page puts «+» between them.'),
+  "result": zod.string().describe('TargetText: text in the target language').optional().describe('What the parts make; the page puts it after «→».')
+}).describe('How to build a phrase: «llevo + время», «-ar → -ado».')).optional().describe('Of a `formula` view; a `table` view may carry formulas too.'),
+  "fork": zod.object({
+  "question": zod.string().describe('In Russian: what the reader asks before the choice.'),
+  "branches": zod.array(zod.object({
+  "label": zod.string().describe('In Russian, e.g. «что есть».'),
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "example": zod.string().describe('TargetText: text in the target language')
+}).describe('One branch of a fork: when to take it, the form and a sentence with it.'))
+}).optional().describe('A choice between forms.'),
+  "picture": zod.array(zod.object({
+  "place": zod.enum(['on', 'above', 'below', 'inside', 'left', 'right', 'near', 'far', 'between', 'front', 'behind', 'opposite', 'corner', 'towards', 'away']).describe('What a picture draws: a dot at a place of a thing, or an arrow to a person or from one. The names\nin Russian are in libs/formats/src/pictures.ts.'),
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "caption": zod.string().describe('In Russian.')
+}).describe('One part of a picture of a place or a direction, with its words.')).optional(),
+  "scale": zod.array(zod.object({
+  "form": zod.string().describe('TargetText: text in the target language'),
+  "caption": zod.string().describe('In Russian.')
+}).describe('One step of a scale of «how often» or «how much».')).optional().describe('From the most to the least.'),
+  "lines": zod.array(zod.string()).optional().describe('The short lines of a retelling, in Russian.')
+}).optional().describe('A rule as a view: its kind and the parts that the kind needs.'),
+  "examples": zod.array(zod.object({
+  "target": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string(),
+  "marked": zod.array(zod.string().describe('TargetText: text in the target language')).optional().describe('The point of the example: parts of `target`, letter for letter. The lesson marks them.')
+}).describe('A pair «target language → translation».'))
+}).describe('One rule of the Material.')),
+  "words": zod.array(zod.object({
+  "word": zod.string().describe('TargetText: text in the target language'),
+  "translation": zod.string(),
+  "note": zod.string().optional(),
+  "group": zod.object({
+  "verb": zod.boolean().describe('A verb stands under «Глаголы урока», a heading of the app.'),
+  "topic": zod.string().optional().describe('The heading of the topic of a word that is not a verb, in Russian.')
+}).optional().describe('The group of a word of a new lesson: the verbs stand first, another word under its topic.')
+})).describe('«Слова».'),
+  "keyPhrases": zod.array(zod.string()).optional().describe('A few short main phrases, copied word for word from `about` and the block rules. The lesson page\nputs a yellow marker behind each one.'),
+  "openFixes": zod.record(zod.string(), zod.string()).optional().describe('Block id → the check of «Здесь ошибка» whose fix of this rule «Вернуть, как было» can take back.\nOnly the read of a lesson has it.')
+}).describe('The Digest of one Material, by the Template «Карта материала».')
+}).describe('«Сохранить»: the whole corrected lesson. An emptied field is left out.')
+
+export const TutorClassesCorrectLessonResponse = zod.object({
+  "id": zod.string(),
+  "profileId": zod.string(),
+  "title": zod.string().optional(),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed', 'noLanguage']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed |\nnoLanguage. noLanguage: no file has anything about the language, so there is no Digest. It is not\na failure; «Всё равно разобрать» queues the Material again.'),
+  "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
+  "givenAt": zod.iso.datetime({"offset":true}).optional().describe('When the Tutor gave the lesson to the class.')
+}).describe('«Готовится» until the status is digestReady, then «Проверьте», and «Выдан» with `givenAt`.')
+
+
+export const TutorClassesGiveLessonParams = zod.object({
+  "classId": zod.string(),
+  "lessonId": zod.string()
+})
+
+export const TutorClassesGiveLessonBody = zod.object({
+  "learnerIds": zod.array(zod.string())
+}).describe('«Выдать урок»: the ticked learners. Empty only for a class with no learners.')
+
+export const TutorClassesGiveLessonResponse = zod.object({
+  "id": zod.string(),
+  "profileId": zod.string(),
+  "title": zod.string().optional(),
+  "status": zod.enum(['uploading', 'uploaded', 'queued', 'processing', 'digestReady', 'failed', 'noLanguage']).describe('uploading → uploaded → queued (until its Processing starts) → processing → digestReady | failed |\nnoLanguage. noLanguage: no file has anything about the language, so there is no Digest. It is not\na failure; «Всё равно разобрать» queues the Material again.'),
+  "textbookStatus": zod.enum(['pending', 'done', 'failed']).optional().describe('Whether this Material\'s Digest went into the Profile\'s Textbook: pending (waits for the Digest or\nfor its turn, or being edited in, or retried by itself), done, failed (did not go in after the\nautomatic retry; «Повторить» sets it pending again). Absent while it cannot\nbe added, e.g. the Material is in «ошибка».'),
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "blockCount": zod.int().optional().describe('How many blocks its Digest has. Set in the list of Materials, once the Digest exists.'),
+  "givenAt": zod.iso.datetime({"offset":true}).optional().describe('When the Tutor gave the lesson to the class.')
+}).describe('«Готовится» until the status is digestReady, then «Проверьте», and «Выдан» with `givenAt`.')
 
 
 export const WorkerClaimJobHeader = zod.object({
