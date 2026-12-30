@@ -34,6 +34,16 @@ const textVariants = cva("m-0", {
       ruledMuted: "text-base leading-6 wrap-break-word text-muted-foreground",
       // The lines under a large title.
       lead: "text-xl text-muted-foreground",
+      // The start page, on squared paper: each line is a whole number of 24 px squares.
+      start: "text-lg leading-6 wrap-break-word text-foreground",
+      startLead: "text-xl leading-6 wrap-break-word text-foreground",
+      startTitle:
+        "text-4xl leading-10 font-extrabold tracking-tight text-balance wrap-break-word text-foreground page:text-5xl page:leading-14",
+      startHeading:
+        "text-[1.75rem] leading-9 font-extrabold tracking-tight wrap-break-word text-foreground page:text-4xl page:leading-12",
+      startSubheading: "text-xl leading-6 font-bold wrap-break-word text-foreground",
+      // The number of a step.
+      startNumber: "text-5xl leading-12 font-extrabold text-primary",
     },
   },
   defaultVariants: { variant: "body" },

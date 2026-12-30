@@ -11,7 +11,9 @@ model {
       description 'Ученик создаёт аккаунт и входит в него. Команда получает свою роль.'
       link ../apps/api/src/scopes/auth/auth.ts 'Вход на стороне API'
       link ../apps/web/src/scopes/auth/SignIn.tsx 'Экран входа'
+      link ../apps/web/src/scopes/auth/StartPage.tsx 'Стартовая страница'
       link ../docs/adr/0002-better-auth.md 'ADR 0002: Better Auth'
+      link ../docs/adr/0087-the-start-page-is-rendered-at-build-time.md 'ADR 0087: стартовая страница'
     }
     profiles = scope 'Профили языков' {
       description 'Ученик изучает несколько языков. У каждого языка свой Профиль: в нём лежат Материалы и Учебник.'

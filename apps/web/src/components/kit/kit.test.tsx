@@ -31,6 +31,7 @@ import { PageHeader } from "./page-header.tsx";
 import { Pen, inkPath, putsPenBack } from "./pen.tsx";
 import { Picker, PickerList, filterItems } from "./picker.tsx";
 import { Picture } from "./picture.tsx";
+import { Questions } from "./questions.tsx";
 import { RuleCheck, RuleCheckOutcome } from "./rule-check.tsx";
 import { Scale } from "./scale.tsx";
 import { Section } from "./section.tsx";
@@ -1415,5 +1416,19 @@ describe("EntrySheet", () => {
 
   it("takes no focus under its cover", () => {
     expect(sheet({ cover: <NotebookCover onOpen={() => undefined} /> })).toContain("inert");
+  });
+});
+
+describe("Questions", () => {
+  const items = [
+    { question: "Первый?", answer: "Да." },
+    { question: "Второй?", answer: "Нет." },
+  ];
+
+  it("holds each answer under its question, closed, so it opens without a script", () => {
+    const page = html(<Questions items={items} />);
+    expect(page.match(/<details /g)).toHaveLength(2);
+    expect(page).not.toContain("open=");
+    expect(page).toMatch(/<summary [^>]*>.*Первый\?.*<\/summary>.*Да\..*Второй\?.*Нет\./);
   });
 });

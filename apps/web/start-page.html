@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- The title, the description and the tags for a link come from the texts of the page:
+         startPagePlugin.ts adds them, and writes the page itself into the root (ADR 0087). -->
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/logo-icon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- The theme of index.html: on the page before the first paint. -->
+    <script>
+      (() => {
+        let theme = null;
+        try {
+          theme = localStorage.getItem("airepetitor.theme");
+        } catch {
+          // Storage blocked by the browser.
+        }
+        if (theme !== "light" && theme !== "dark") {
+          theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"><!--start-page--></div>
+    <script type="module" src="/src/scopes/auth/startMain.tsx"></script>
+  </body>
+</html>
