@@ -74,7 +74,7 @@ model {
       link ../apps/api/src/scopes/tutor/access.ts 'Защита кабинета'
       link ../scripts/tutor-grant.sh 'Выдача доступа преподавателя'
       link ../apps/api/scripts/password-set.ts 'Новый пароль'
-      link ../docs/adr/0076-giving-a-lesson-runs-its-processing-again.md 'ADR 0076: выдача урока'
+      link ../docs/adr/0083-giving-a-lesson-runs-its-processing-again.md 'ADR 0083: выдача урока'
     }
     chat = scope 'Чат' {
       description 'Репетитор рассказывает Ученику в Чате Материала, что происходит с Обработкой. Если Репетитор недоступен, пишет готовая реплика.'

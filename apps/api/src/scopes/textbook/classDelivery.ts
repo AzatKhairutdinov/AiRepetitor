@@ -1,4 +1,4 @@
-// A given class lesson in the notebooks of its learners (ADR 0076): the copy of the lesson and of
+// A given class lesson in the notebooks of its learners (ADR 0083): the copy of the lesson and of
 // its «Конспект», then its rules and words (`copyLessonContent`). The first call makes a copy, and
 // a later one takes a correction in place. No model is called.
 import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
