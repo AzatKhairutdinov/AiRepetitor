@@ -9,9 +9,10 @@ import { START_TEXTS } from "./startTexts.ts";
 
 /** The blocks after the first one, which the pen frames. */
 const blocks = () => [...document.querySelectorAll("main > section")].slice(1);
+/** The strokes of a block that show. `checkVisibility` says yes inside a hidden `<g>`, so ask for a box. */
 const strokes = (part: "frame" | "line", block: Element) =>
   [...block.querySelectorAll(`[data-part="${part}"] path`)]
-    .filter((path) => path.checkVisibility())
+    .filter((path) => path.getClientRects().length > 0)
     .map((path) => path.getBoundingClientRect());
 const patch = () => [...document.querySelectorAll('[data-place="top"] path')];
 const sheet = () => document.querySelector("main")!.getBoundingClientRect();
