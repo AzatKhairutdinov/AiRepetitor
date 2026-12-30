@@ -132,10 +132,13 @@ const lessonParts = (profile: Profile, material = MATERIAL) => {
 
 describe("the links under a lesson", () => {
   // With no base reset, a browser adds the padding of a link to its height.
-  it.each(["Слова урока в словаре", "Открыть учебник"])("draws «%s» as high as a button", (name) => {
-    const link = new RegExp(`<a[^>]*class="([^"]*)"[^>]*>${name}</a>`).exec(draw(MATERIAL));
-    expect(link?.[1]?.split(" ")).toContain("box-border");
-  });
+  it.each(["Слова урока в словаре", "Открыть учебник"])(
+    "draws «%s» as high as a button",
+    (name) => {
+      const link = new RegExp(`<a[^>]*class="([^"]*)"[^>]*>${name}</a>`).exec(draw(MATERIAL));
+      expect(link?.[1]?.split(" ")).toContain("box-border");
+    },
+  );
 });
 
 describe("the lesson of a class notebook and of a read-only one", () => {
