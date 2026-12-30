@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { PRODUCT_NAME } from "@/lib/product.ts";
 import { Button } from "../ui/button.tsx";
+import { Progress } from "../ui/progress.tsx";
 import { ShareBar } from "../ui/share-bar.tsx";
 import { AccountWindow } from "./account-window.tsx";
 import { AppShell } from "./app-shell.tsx";
@@ -35,6 +36,7 @@ import { Questions } from "./questions.tsx";
 import { RuleCheck, RuleCheckOutcome } from "./rule-check.tsx";
 import { Scale } from "./scale.tsx";
 import { Section } from "./section.tsx";
+import { Slider } from "./slider.tsx";
 import { Spread, SpreadBar, SpreadRow, SpreadTitle } from "./spread.tsx";
 import { StatusBadge } from "./status-badge.tsx";
 import { Toast } from "./toast.tsx";
@@ -1430,5 +1432,47 @@ describe("Questions", () => {
     expect(page.match(/<details /g)).toHaveLength(2);
     expect(page).not.toContain("open=");
     expect(page).toMatch(/<summary [^>]*>.*Первый\?.*<\/summary>.*Да\..*Второй\?.*Нет\./);
+  });
+});
+
+describe("Slider", () => {
+  const props = { label: "Классы", value: 4, valueText: "4 класса", min: 1, max: 20 };
+
+  it("is a range field named by its label, which says its value in words", () => {
+    const out = html(<Slider {...props} onValueChange={() => undefined} />);
+    const id = out.match(/<label for="([^"]+)"[^>]*>Классы<\/label>/)![1];
+    const input = out.match(/<input [^>]*>/)![0];
+    expect(input).toContain(`id="${id}"`);
+    expect(input).toContain('type="range"');
+    expect(input).toContain('aria-valuetext="4 класса"');
+    expect(input).toContain('value="4"');
+  });
+
+  it("gives the moved value as a number", () => {
+    const onValueChange = vi.fn();
+    let tree: ReactElement<Record<string, unknown>>[] = [];
+    // Slider asks React for an id, so the test calls it inside a component.
+    function Probe() {
+      tree = elements(Slider({ ...props, onValueChange }));
+      return null;
+    }
+    html(<Probe />);
+    const input = tree.find((e) => e.type === "input")!.props as {
+      onChange: (event: { target: { value: string } }) => void;
+    };
+    input.onChange({ target: { value: "7" } });
+    expect(onValueChange).toHaveBeenCalledWith(7);
+  });
+});
+
+describe("Progress", () => {
+  it("is a strip on a track, or a plain bar in the tone asked for", () => {
+    const strip = html(<Progress value={40} />);
+    expect(strip).toContain("bg-grid");
+    expect(strip).toContain("bg-action");
+    const bar = html(<Progress variant="bar" tone="primary" value={40} />);
+    expect(bar).not.toContain("bg-grid");
+    expect(bar).toContain("bg-primary");
+    expect(bar).toContain("translateX(-60%)");
   });
 });

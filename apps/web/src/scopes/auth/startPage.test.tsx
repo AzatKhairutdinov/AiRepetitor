@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { firstLoad, src } from "@/firstLoad.ts";
 import { startPage } from "../../../startPagePlugin.ts";
 import { ENTRY_ADDRESSES } from "./entry.ts";
 import { START_TEXTS } from "./startTexts.ts";
+import { tutorWeek } from "./startWeek.ts";
 
 /** The part of the start page plugin these tests call. */
 interface PagePlugin {
@@ -16,7 +17,8 @@ const file = resolve(src, "../start-page.html");
 describe("the built start page", { timeout: 60_000 }, async () => {
   const plugin = startPage("http://api") as unknown as PagePlugin;
   const { html } = await plugin.transformIndexHtml(readFileSync(file, "utf8"), { filename: file });
-  const { first, how, demo, only, grow, questions, end, menu, tryFree, noCard } = START_TEXTS;
+  const { first, how, demo, only, grow, tutor, questions, end, menu, tryFree, noCard } =
+    START_TEXTS;
 
   it("holds the texts of all its blocks and all five answers without a script", () => {
     const texts = [
@@ -29,6 +31,16 @@ describe("the built start page", { timeout: 60_000 }, async () => {
       only.heading,
       only.text,
       ...only.ticks.flatMap((tick) => [tick.lead, tick.text]),
+      tutor.heading,
+      tutor.lead,
+      tutor.classes,
+      tutor.lessonsEach,
+      tutor.minutesEach,
+      tutor.oneLearner,
+      tutor.now,
+      tutor.withProduct,
+      tutor.saved,
+      tutor.action,
       questions.heading,
       ...questions.list.flatMap((item) => [item.question, item.answer]),
       end.heading,
@@ -86,16 +98,36 @@ describe("the built start page", { timeout: 60_000 }, async () => {
     expect(links.map(([, href, text]) => [text, href])).toEqual([
       [menu.how, "#how"],
       [menu.demo, "#demo"],
+      [menu.tutor, "#tutor"],
       [menu.questions, "#qa"],
       [menu.signIn, "/sign-in"],
       [tryFree, "/sign-up"],
+      [tutor.action, "/sign-up/tutor"],
       [tryFree, "/sign-up"],
     ]);
     const entries = ENTRY_ADDRESSES.map((entry) => entry.path);
-    expect(entries).toEqual(expect.arrayContaining(["/sign-up", "/sign-in"]));
+    expect(entries).toEqual(expect.arrayContaining(["/sign-up", "/sign-up/tutor", "/sign-in"]));
     expect(html).toContain('id="how"');
     expect(html).toContain('id="demo"');
+    expect(html).toContain('id="tutor"');
     expect(html).toContain('id="qa"');
+  });
+
+  it("holds the calculator of a tutor with its first result without a script", () => {
+    const sliders = [...html.matchAll(/<input [^>]*type="range"[^>]*>/g)].map(([input]) =>
+      ["min", "max", "step", "value", "aria-valuetext"].map(
+        (name) => input.match(new RegExp(` ${name}="([^"]*)"`))?.[1],
+      ),
+    );
+    expect(sliders).toEqual([
+      ["1", "20", undefined, "4", "4 класса"],
+      ["1", "5", undefined, "1", "1 урок в неделю"],
+      ["15", "120", "5", "30", "30 минут"],
+    ]);
+    for (const time of ["2 ч", "40 мин", "1 ч 20 мин"]) {
+      expect(html).toContain(`>${time}<`);
+    }
+    expect(html).toContain(">Это примерный расчёт: 10 минут на проверку готового черновика.<");
   });
 
   it("shows no reviews, no legal links and no prices", () => {
@@ -105,6 +137,39 @@ describe("the built start page", { timeout: 60_000 }, async () => {
   // The build for the browser puts a small picture into the page itself, and so must the render.
   it("holds the logo as the browser's script draws it", () => {
     expect(html).toContain('src="data:image/svg+xml,');
+  });
+});
+
+describe("the count of the calculator for a tutor", () => {
+  it("counts the three times again when a slider moves", () => {
+    expect(tutorWeek({ classes: 6, lessonsPerWeek: 2, minutes: 45 })).toMatchObject({
+      classes: "6 классов",
+      lessonsEach: "2 урока в неделю",
+      minutesEach: "45 минут",
+      now: "9 ч",
+      withProduct: "2 ч",
+      saved: "7 ч",
+    });
+    expect(tutorWeek({ classes: 1, lessonsPerWeek: 5, minutes: 15 })).toMatchObject({
+      classes: "1 класс",
+      lessonsEach: "5 уроков в неделю",
+      now: "1 ч 15 мин",
+      withProduct: "50 мин",
+      saved: "25 мин",
+    });
+    expect(tutorWeek({ classes: 20, lessonsPerWeek: 5, minutes: 120 })).toMatchObject({
+      now: "200 ч",
+      withProduct: "16 ч 40 мин",
+      saved: "183 ч 20 мин",
+    });
+  });
+
+  it("takes the check minutes from the one place in the texts", () => {
+    const { tutor } = START_TEXTS;
+    const set = tutor.draftMinutes;
+    onTestFinished(() => void (tutor.draftMinutes = set));
+    tutor.draftMinutes = 20;
+    expect(tutorWeek(tutor.start)).toMatchObject({ withProduct: "1 ч 20 мин", saved: "40 мин" });
   });
 });
 

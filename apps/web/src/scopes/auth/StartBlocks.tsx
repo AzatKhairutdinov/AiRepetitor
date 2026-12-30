@@ -1,11 +1,15 @@
 /** The blocks of the start page, one part each, so a new block goes between them in StartPage. */
-import type * as React from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { Tick } from "@/components/kit/drawn.tsx";
+import { Glass } from "@/components/kit/glass.tsx";
 import { Questions } from "@/components/kit/questions.tsx";
+import { Slider } from "@/components/kit/slider.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { Progress } from "@/components/ui/progress.tsx";
 import { Text } from "@/components/ui/text.tsx";
 import { cn } from "@/lib/utils.ts";
 import { START_TEXTS } from "./startTexts.ts";
+import { tutorWeek } from "./startWeek.ts";
 
 // The space round each block. The red line of the sheet stands in the left one.
 export const sheetClass =
@@ -41,7 +45,7 @@ function TryFree() {
 }
 
 /** A list of short points, each with a tick. */
-function Ticks({ className, children, ...props }: React.ComponentProps<"ul">) {
+function Ticks({ className, children, ...props }: ComponentProps<"ul">) {
   return (
     <ul className={cn("m-0 flex list-none flex-col gap-3 p-0", className)} {...props}>
       {children}
@@ -49,7 +53,7 @@ function Ticks({ className, children, ...props }: React.ComponentProps<"ul">) {
   );
 }
 
-function Point({ children }: { children: React.ReactNode }) {
+function Point({ children }: { children: ReactNode }) {
   return (
     <li className="flex gap-3">
       <Tick className="size-6" />
@@ -132,6 +136,76 @@ export function OnlyBlock() {
           ))}
         </Ticks>
       </div>
+    </section>
+  );
+}
+
+/** The calculator of a tutor: the time of the lessons of a week, now and with the product. */
+export function TutorBlock() {
+  const { tutor } = START_TEXTS;
+  const [values, setValues] = useState(tutor.start);
+  const week = tutorWeek(values);
+  const set = (key: keyof typeof values) => (value: number) =>
+    setValues((before) => ({ ...before, [key]: value }));
+  return (
+    <section id="tutor" className={sheetClass}>
+      <Heading>{tutor.heading}</Heading>
+      <Text variant="start" className="mb-8 max-w-180 page:mb-12">
+        {tutor.lead}
+      </Text>
+      <div className="grid grid-cols-1 gap-8 page:grid-cols-2 page:gap-x-18">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Slider
+            label={tutor.classes}
+            valueText={week.classes}
+            min={1}
+            max={20}
+            value={values.classes}
+            onValueChange={set("classes")}
+          />
+          <Slider
+            label={tutor.lessonsEach}
+            valueText={week.lessonsEach}
+            min={1}
+            max={5}
+            value={values.lessonsPerWeek}
+            onValueChange={set("lessonsPerWeek")}
+          />
+          <Slider
+            label={tutor.minutesEach}
+            valueText={week.minutesEach}
+            min={15}
+            max={120}
+            step={5}
+            value={values.minutes}
+            onValueChange={set("minutes")}
+          />
+          <Text variant="ruledMuted">{tutor.oneLearner}</Text>
+        </div>
+        <Glass aria-live="polite" className="min-w-0 self-start px-4 py-6 page:p-8">
+          <div className="mb-2 flex justify-between gap-4">
+            <span className="min-w-0">{tutor.now}</span>
+            <b className="whitespace-nowrap">{week.now}</b>
+          </div>
+          {/* The bars only draw the two times written above them. */}
+          <Progress variant="bar" tone="primary" value={100} aria-hidden="true" />
+          <div className="mt-6 mb-2 flex justify-between gap-4">
+            <span className="min-w-0">{tutor.withProduct}</span>
+            <b className="whitespace-nowrap">{week.withProduct}</b>
+          </div>
+          <Progress variant="bar" value={week.share} aria-hidden="true" />
+          <Text variant="start" className="mt-6">
+            {tutor.saved}
+          </Text>
+          <Text variant="startSum">{week.saved}</Text>
+          <Text variant="ruledMuted" className="mt-2">
+            {tutor.estimate}
+          </Text>
+        </Glass>
+      </div>
+      <Button asChild variant="link" size="wrap" className="mt-8 -ml-3">
+        <a href="/sign-up/tutor">{tutor.action}</a>
+      </Button>
     </section>
   );
 }
