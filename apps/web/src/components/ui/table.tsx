@@ -18,7 +18,9 @@ const tableVariants = cva("w-full border-collapse text-foreground", {
         "[&_td:last-child]:font-semibold",
         "max-compare:block max-compare:[&_:is(thead,tbody)]:block",
         "max-compare:[&_tr]:grid max-compare:[&_tr]:grid-cols-2",
-        "max-compare:[&_thead_tr>:first-child]:hidden",
+        // Out of sight but not `hidden`: a screen reader counts this empty cell, so without it each
+        // column name moves one column to the left.
+        "max-compare:[&_thead_tr>:first-child]:sr-only",
         "max-compare:[&_tr>:nth-child(2)]:pl-0",
         "max-compare:[&_tbody_th]:col-span-2 max-compare:[&_tbody_th]:px-0",
         "max-compare:[&_tbody_th]:pt-6 max-compare:[&_tbody_th]:text-xl",
