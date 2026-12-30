@@ -1,4 +1,4 @@
-// What the app keeps of the wrong answers of the learners of a class (ADR 0075): for each one the
+// What the app keeps of the wrong answers of the learners of a class (ADR 0082): for each one the
 // short phrase with the mistake, the right one, and the rule or the word. Only work in the class
 // notebook of a current member is kept, so a person without a Tutor has none. The Tutor reads them
 // through journal.ts.
@@ -91,20 +91,15 @@ export async function mistakeStatements(
 
 /** What the Learner answered about the part `i` of a task, and what is right there. */
 function forms(
-  { task, right, shown, pictures, reply }: BuiltTask,
+  { task, right, shown, reply }: BuiltTask,
   answer: AnswerRequest,
   i: number,
-  words: readonly { id: string; word: string }[],
 ): [wrong: string | undefined, right: string] {
   if (task.kind === "choice") return [answer.choice, right[0]!];
   if (task.kind === "pairs") return [answer.pairs?.[i], right[i]!];
   if (task.kind === "trueFalse") {
     const said = answer.isTrue === undefined ? undefined : answer.isTrue ? "верно" : "неверно";
     return [said && `${task.translation}: ${said}`, right[0]!];
-  }
-  if (task.kind === "picture") {
-    const chosen = pictures!.find((p) => p.id === answer.choice)?.wordId;
-    return [words.find((w) => w.id === chosen)?.word, shown[0]!];
   }
   if (task.kind === "sort") {
     const misplaced = task.words
@@ -129,13 +124,12 @@ export function taskMistakes(
   built: BuiltTask,
   answer: AnswerRequest,
   results: readonly boolean[],
-  words: readonly { id: string; word: string }[],
   answerId: string,
 ): Mistake[] {
   if (answer.showAnswer) return [];
   return results.flatMap((correct, i) => {
     if (correct) return [];
-    const [wrong, right] = forms(built, answer, i, words);
+    const [wrong, right] = forms(built, answer, i);
     if (!wrong?.trim()) return [];
     const about = built.rule ? { ruleId: built.rule.entryId } : { wordId: built.wordIds[i] };
     return [{ id: `${answerId}:${i}`, ...about, wrong: wrong.trim(), right }];

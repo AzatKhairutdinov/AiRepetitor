@@ -1,5 +1,5 @@
 // What the cabinet of the Tutor reads about the work of the learners of a class, and what goes after
-// 60 days or with a learner (ADR 0075). Only work in the class notebook of a current member counts.
+// 60 days or with a learner (ADR 0082). Only work in the class notebook of a current member counts.
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import {

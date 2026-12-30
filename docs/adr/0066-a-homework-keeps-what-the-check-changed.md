@@ -1,6 +1,6 @@
 # A homework keeps what the check changed
 
-> Since [0071](0071-a-fix-of-a-letter-is-explained.md) a fix of the letter has a fuller explanation in place of one short line, and a repeated mistake is one line. Since [0075](0075-class-practice-follows-the-class-and-keeps-its-mistakes.md) the app keeps a list of the mistakes of class learners, and their wrong answers leave the homework after 60 days or at removal. The rest of this record still holds.
+> Since [0071](0071-a-fix-of-a-letter-is-explained.md) a fix of the letter has a fuller explanation in place of one short line, and a repeated mistake is one line. Since [0082](0082-class-practice-follows-the-class-and-keeps-its-mistakes.md) the app keeps a list of the mistakes of class learners, and their wrong answers leave the homework after 60 days or at removal. The rest of this record still holds.
 
 The check showed the right answer, but not why it changed the answer of the Learner. «Домашка» now takes the notebook look of [0065](0065-the-app-looks-like-a-school-notebook.md) and explains each fix ([task](https://127.0.0.1:19173/tasks/3741efbf-9685-4807-860c-ac86a5949002); the decisions of its request are of 2026-12-28).
 

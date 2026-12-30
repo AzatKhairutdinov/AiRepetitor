@@ -13,7 +13,7 @@ import {
   hasWordsWithoutForm,
   hasWordsWithoutPartOfSpeech,
 } from "../textbook/index.ts";
-import { hasPicturesToDraw, hasWordsWithoutHelp } from "../workouts/index.ts";
+import { hasWordsWithoutHelp } from "../workouts/index.ts";
 import { runStatusEnded } from "./runs.ts";
 import { throttledLook } from "./throttle.ts";
 
@@ -39,7 +39,6 @@ async function startOneTimeJobs(env: Env): Promise<void> {
     (await hasUncleanedWords(env)) ||
     (await hasWordsWithoutForm(env)) ||
     (await hasWordsWithoutHelp(env)) ||
-    (await hasPicturesToDraw(env)) ||
     (await hasWordsWithoutPartOfSpeech(env)) ||
     (await hasRulesWithoutTenses(env)) ||
     (await hasCardsWithoutExample(env)) ||

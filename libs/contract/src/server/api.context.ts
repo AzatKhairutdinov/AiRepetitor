@@ -27,6 +27,7 @@ AddDictionaryWordRequest,
   MoveDictionaryWordRequest,
   NewPasswordRequest,
   NextTaskRequest,
+  Onboarding,
   OpenHomeworkRequest,
   RuleCheckRequest,
   SaveStandardsRequest,
@@ -111,6 +112,8 @@ export type MaterialsConfirmUploadContext<E extends Env = any> = Context<E, '/ma
  }, }, out: { param: {
  materialId: string,
  }, } }>
+export type GetOnboardingContext<E extends Env = any> = Context<E, '/onboarding'>
+export type SaveOnboardingContext<E extends Env = any> = Context<E, '/onboarding', { in: { json: Onboarding, }, out: { json: Onboarding, } }>
 export type ProfilesListProfilesContext<E extends Env = any> = Context<E, '/profiles'>
 export type ProfilesCreateProfileContext<E extends Env = any> = Context<E, '/profiles', { in: { json: CreateProfileRequest, }, out: { json: CreateProfileRequest, } }>
 export type ProfilesReadRemovalMessageContext<E extends Env = any> = Context<E, '/profiles/removal-message/read'>

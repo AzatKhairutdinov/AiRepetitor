@@ -5,6 +5,7 @@ import {
   loadDraft,
   PASSWORD_LIFETIME_MS,
   saveEmail,
+  saveName,
   savePassword,
 } from "./signInDraft.ts";
 
@@ -38,14 +39,23 @@ const fresh = () => ({ email: memoryStore(), password: memoryStore() });
 
 describe("sign-in draft", () => {
   it("is empty when nothing was typed", () => {
-    expect(loadDraft(fresh(), 0)).toEqual({ email: "", password: "" });
+    expect(loadDraft(fresh(), 0)).toEqual({ name: "", email: "", password: "" });
   });
 
   it("gives back the email and the password that were saved", () => {
     const stores = fresh();
     saveEmail("a@b.c", stores);
     savePassword(typed, stores, 1000);
-    expect(loadDraft(stores, 2000)).toEqual({ email: "a@b.c", password: typed });
+    expect(loadDraft(stores, 2000)).toEqual({ name: "", email: "a@b.c", password: typed });
+  });
+
+  it("gives back the name, and not once it is cleared", () => {
+    const stores = fresh();
+    saveName("Аня", stores);
+    expect(loadDraft(stores, 0).name).toBe("Аня");
+    saveName("", stores);
+    expect(loadDraft(stores, 0).name).toBe("");
+    expect(stores.email.items.size).toBe(0);
   });
 
   it("keeps the email in the long store and the password in the tab store", () => {
@@ -84,7 +94,7 @@ describe("sign-in draft", () => {
     savePassword(typed, stores, 0);
     saveEmail("", stores);
     savePassword("", stores, 1);
-    expect(loadDraft(stores, 2)).toEqual({ email: "", password: "" });
+    expect(loadDraft(stores, 2)).toEqual({ name: "", email: "", password: "" });
     expect(stores.email.items.size).toBe(0);
     expect(stores.password.items.size).toBe(0);
   });
@@ -94,7 +104,7 @@ describe("sign-in draft", () => {
     saveEmail("a@b.c", stores);
     savePassword(typed, stores, 0);
     clearPassword(stores);
-    expect(loadDraft(stores, 1)).toEqual({ email: "a@b.c", password: "" });
+    expect(loadDraft(stores, 1)).toEqual({ name: "", email: "a@b.c", password: "" });
   });
 
   it("works when the browser blocks storage", () => {
@@ -104,7 +114,7 @@ describe("sign-in draft", () => {
       savePassword(typed, stores, 0);
       clearPassword(stores);
     }).not.toThrow();
-    expect(loadDraft(stores, 0)).toEqual({ email: "", password: "" });
-    expect(loadDraft({}, 0)).toEqual({ email: "", password: "" });
+    expect(loadDraft(stores, 0)).toEqual({ name: "", email: "", password: "" });
+    expect(loadDraft({}, 0)).toEqual({ name: "", email: "", password: "" });
   });
 });

@@ -81,6 +81,7 @@ import type {
   NextTask,
   NextTaskRequest,
   NotFoundError,
+  Onboarding,
   OpenHomeworkRequest,
   Preparation,
   Profile,
@@ -2121,6 +2122,250 @@ export const useMaterialsConfirmUpload = <TError = BadRequestError | Unauthorize
       > => {
       const backupQueryClient = useQueryClient();
       return useMutation(getMaterialsConfirmUploadMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
+    }
+
+export type getOnboardingResponse200 = {
+  data: Onboarding
+  status: 200
+}
+
+export type getOnboardingResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type getOnboardingResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type getOnboardingResponseSuccess = (getOnboardingResponse200) & {
+  headers: Headers;
+};
+export type getOnboardingResponseError = (getOnboardingResponse401 | getOnboardingResponse404) & {
+  headers: Headers;
+};
+
+export type getOnboardingResponse = (getOnboardingResponseSuccess | getOnboardingResponseError)
+
+export const getGetOnboardingUrl = () => {
+
+
+
+
+  return `/onboarding`
+}
+
+/**
+ * The record of this account; 404 when it has saved none.
+ */
+export const getOnboarding = async ( options?: RequestInit): Promise<getOnboardingResponse> => {
+
+  const res = await fetch(getGetOnboardingUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getOnboardingResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getOnboardingResponse
+}
+
+
+
+
+
+export const getGetOnboardingQueryKey = () => {
+    return [
+    `/onboarding`
+    ] as const;
+    }
+
+
+export const getGetOnboardingQueryOptions = <TData = Awaited<ReturnType<typeof getOnboarding>>, TError = UnauthorizedError | NotFoundError>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOnboarding>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOnboardingQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOnboarding>>> = ({ signal }) => getOnboarding({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOnboarding>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetOnboardingQueryResult = NonNullable<Awaited<ReturnType<typeof getOnboarding>>>
+export type GetOnboardingQueryError = UnauthorizedError | NotFoundError
+
+
+/** The record of this account; 404 when it has saved none. */
+export function useGetOnboarding<TData = Awaited<ReturnType<typeof getOnboarding>>, TError = UnauthorizedError | NotFoundError>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOnboarding>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOnboarding>>,
+          TError,
+          Awaited<ReturnType<typeof getOnboarding>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The record of this account; 404 when it has saved none. */
+export function useGetOnboarding<TData = Awaited<ReturnType<typeof getOnboarding>>, TError = UnauthorizedError | NotFoundError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOnboarding>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOnboarding>>,
+          TError,
+          Awaited<ReturnType<typeof getOnboarding>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The record of this account; 404 when it has saved none. */
+export function useGetOnboarding<TData = Awaited<ReturnType<typeof getOnboarding>>, TError = UnauthorizedError | NotFoundError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOnboarding>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** The record of this account; 404 when it has saved none. */
+export function useGetOnboarding<TData = Awaited<ReturnType<typeof getOnboarding>>, TError = UnauthorizedError | NotFoundError>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOnboarding>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetOnboardingQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type saveOnboardingResponse200 = {
+  data: Onboarding
+  status: 200
+}
+
+export type saveOnboardingResponse400 = {
+  data: BadRequestError
+  status: 400
+}
+
+export type saveOnboardingResponse401 = {
+  data: UnauthorizedError
+  status: 401
+}
+
+export type saveOnboardingResponse404 = {
+  data: NotFoundError
+  status: 404
+}
+
+export type saveOnboardingResponseSuccess = (saveOnboardingResponse200) & {
+  headers: Headers;
+};
+export type saveOnboardingResponseError = (saveOnboardingResponse400 | saveOnboardingResponse401 | saveOnboardingResponse404) & {
+  headers: Headers;
+};
+
+export type saveOnboardingResponse = (saveOnboardingResponseSuccess | saveOnboardingResponseError)
+
+export const getSaveOnboardingUrl = () => {
+
+
+
+
+  return `/onboarding`
+}
+
+/**
+ * Saves the whole record of this account: a field that the body leaves out is empty after it.
+ * 404 when `materialId` is not a Material of this account.
+ */
+export const saveOnboarding = async (onboarding: Onboarding, options?: RequestInit): Promise<saveOnboardingResponse> => {
+
+  const res = await fetch(getSaveOnboardingUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(onboarding)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: saveOnboardingResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as saveOnboardingResponse
+}
+
+
+
+
+
+export const getSaveOnboardingMutationKey = () => ['saveOnboarding'] as const;
+
+export const getSaveOnboardingMutationOptions = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveOnboarding>>, TError,SaveOnboardingMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof saveOnboarding>>, TError,SaveOnboardingMutationVariables, TContext> => {
+
+const mutationKey = getSaveOnboardingMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveOnboarding>>, SaveOnboardingMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  saveOnboarding(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveOnboardingMutationResult = NonNullable<Awaited<ReturnType<typeof saveOnboarding>>>
+    export type SaveOnboardingMutationBody = Onboarding
+    export type SaveOnboardingMutationError = BadRequestError | UnauthorizedError | NotFoundError
+    export type SaveOnboardingMutationVariables = {data: Onboarding}
+
+    /**
+ * Saves the whole record of this account: a field that the body leaves out is empty after it.
+ * 404 when `materialId` is not a Material of this account.
+ */
+export const useSaveOnboarding = <TError = BadRequestError | UnauthorizedError | NotFoundError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveOnboarding>>, TError,SaveOnboardingMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveOnboarding>>,
+        TError,
+        SaveOnboardingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveOnboardingMutationOptions(options), queryClient);
     }
 
 export type profilesListProfilesResponse200 = {

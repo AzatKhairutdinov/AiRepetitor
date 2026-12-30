@@ -84,3 +84,10 @@ offen = "offen"
 offener = "offener"
 skup = "skup"
 unter = "unter"
+
+# «vas» of the Serbian «molim vas» in the example of the entry and in its test. Review: 2027-06-29.
+[type.entryexample]
+extend-glob = ["exampleLessons.ts", "Entry.screenshot.tsx"]
+
+[type.entryexample.extend-words]
+vas = "vas"

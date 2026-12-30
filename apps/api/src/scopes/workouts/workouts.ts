@@ -22,10 +22,9 @@
 // sentences.ts. A hint leads by the texts that wordHelp.ts wrote ahead; a task to
 // build, to write or to fill a gap with no word with the same root has no hint. A 60-minute session
 // takes the words and the rules of the last lesson first (lesson.ts). The app starts no new one since
-// «Домашка» (ADR 0061), and an open one goes on. «Выберите картинку» shows the pictures that
-// pictures.ts stored.
-// A person who left the class gets no task from its closed lessons (ADR 0074), and a session on them
-// ends. A wrong answer of a learner of a class is kept for the Tutor (mistakes.ts, ADR 0075).
+// «Домашка» (ADR 0061), and an open one goes on.
+// A person who left the class gets no task from its closed lessons (ADR 0081), and a session on them
+// ends. A wrong answer of a learner of a class is kept for the Tutor (mistakes.ts, ADR 0082).
 import { cyrillicToLatin } from "@airepetitor/formats/serbian";
 import { and, desc, eq, getTableColumns, inArray, isNull, ne } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
@@ -66,7 +65,6 @@ import {
   TRAINER_VOICE_FAILED,
   TRAINER_VOICE_SPENT,
 } from "../../shared/reasons.ts";
-import { storageFor } from "../../shared/storage.ts";
 import { sessionMoneyLeft, voiceTasksOf } from "../economy/index.ts";
 import { currentEdition, loadPlaybook } from "../playbook/index.ts";
 import { findProfile } from "../profiles/index.ts";
@@ -94,7 +92,6 @@ import {
 import { lastLesson } from "./lesson.ts";
 import { mistakeStatements, taskMistakes } from "./mistakes.ts";
 import { judgePart, partOf } from "./parts.ts";
-import { wordPictures } from "./pictures.ts";
 import { NEW_WORD, afterAnswer, daysUntil, startOfDay } from "./progress.ts";
 import { replyTask, wordsWithQuestion, writeQuestions } from "./replies.ts";
 import { storedRuleTasks, writeRuleTasks } from "./rules.ts";
@@ -649,16 +646,6 @@ async function withRussian(
   }));
 }
 
-/** The words with the pictures of their meanings, for «Выберите картинку». */
-async function withPictures(
-  d: DrizzleD1Database,
-  profileId: string,
-  words: readonly Word[],
-): Promise<Word[]> {
-  const pictures = await wordPictures(d, profileId);
-  return words.map((w) => ({ ...w, pictures: pictures.get(w.id) ?? [] }));
-}
-
 /**
  * The words with a stored question that the session has not used, as many as it has reply turns
  * ahead: the other tasks take them after the words like them.
@@ -680,13 +667,8 @@ async function stepWords(turn: Turn, step: Step, lesson?: ReadonlySet<string>): 
 }
 
 /** The words of the Dictionary with all that each exercise needs, to see what a word has left. */
-async function allWords({ d, session, skipPictures }: Turn): Promise<Word[]> {
-  const words = await withRussian(
-    d,
-    session.profileId,
-    await dictionaryWords(d, session.profileId),
-  );
-  return skipPictures ? words : withPictures(d, session.profileId, words);
+async function allWords({ d, session }: Turn): Promise<Word[]> {
+  return withRussian(d, session.profileId, await dictionaryWords(d, session.profileId));
 }
 
 /** An answer of the session, as the next task needs it. */
@@ -748,8 +730,6 @@ interface Turn {
   spent: ReadonlySet<string>;
   /** See `tasksAhead`. */
   ahead: number;
-  /** A picture did not load in this session, so it gets no more «Выберите картинку». */
-  skipPictures: boolean;
   /** A task would have had voice, and the session gives no more. */
   voiceEnded?: boolean;
 }
@@ -798,13 +778,13 @@ async function otherTask(turn: Turn, step: Step, built: BuiltTask): Promise<Buil
  * makes way for another one from stored data, when there is one.
  */
 async function wordTask(turn: Turn, step: Step, only?: string): Promise<BuiltTask | null> {
-  const { d, session, asked, last, skipPictures, seen, learned, spent, ahead } = turn;
+  const { d, session, asked, last, seen, learned, spent, ahead } = turn;
   const lesson = (await lessonOf(d, session))?.words;
   const words = await stepWords(turn, step, lesson);
   // A «Словарь» with fewer words than the time asks for has only those to reach.
   const toReach = Math.min(planOf(session.minutes).words, words.filter((w) => !w.known).length);
   const built = buildTask({
-    words: skipPictures ? words : await withPictures(d, session.profileId, words),
+    words,
     asked: wordsAsked(asked),
     previous: last,
     step,
@@ -1056,9 +1036,6 @@ async function repeatTask(turn: Turn): Promise<LastTask | null> {
   return null;
 }
 
-/** A link of a picture works this long: a task can wait on the screen. */
-const PICTURE_LINK_SECONDS = 60 * 60;
-
 /** «Собери предложение» has no hint; the other tasks to build, write or say have one with a link. */
 async function lacksHint(env: Env, kind: WorkoutTask["kind"], wordId: string): Promise<boolean> {
   if (kind === "sentence") return true;
@@ -1068,28 +1045,13 @@ async function lacksHint(env: Env, kind: WorkoutTask["kind"], wordId: string): P
 
 /**
  * The task as the browser gets it: a task about one word names it, for «Уже знаю», and says when it
- * has no hint; «Выберите картинку» has a signed read link for each picture.
+ * has no hint.
  */
-async function asGiven(env: Env, built: BuiltTask): Promise<WorkoutTask> {
-  const { task, pictures, wordIds, rule } = built;
+async function asGiven(env: Env, { task, wordIds, rule }: BuiltTask): Promise<WorkoutTask> {
   if (rule || task.kind === "pairs") return task;
   const wordId = wordIds[0]!;
-  if (task.kind !== "picture") {
-    const noHint = await lacksHint(env, task.kind, wordId);
-    return { ...task, wordId, ...(noHint && { noHint }) } as WorkoutTask;
-  }
-  // The address the Learner uses: behind a proxy, the request has another one.
-  const storage = storageFor(env, new URL(env.BETTER_AUTH_URL).origin);
-  return {
-    ...task,
-    wordId,
-    pictures: await Promise.all(
-      pictures!.map(async ({ id, fileKey }) => ({
-        id,
-        url: await storage.readLink(fileKey, PICTURE_LINK_SECONDS),
-      })),
-    ),
-  };
+  const noHint = await lacksHint(env, task.kind, wordId);
+  return { ...task, wordId, ...(noHint && { noHint }) } as WorkoutTask;
 }
 
 /**
@@ -1108,6 +1070,9 @@ const nextOf = async (env: Env, last: LastTask, voiceOff: boolean): Promise<Next
 /** A task of «Повторите вслух», stored before «Переведите вслух»: it has no Russian to show. */
 const outdated = ({ task }: LastTask) => task.kind === "speak" && !task.text;
 
+/** A task of «Выберите картинку», stored before the app retired it (ADR 0074). It takes no answer. */
+const retired = ({ task }: LastTask) => (task.kind as string) === "picture";
+
 /** The last task without the repeat it was, so that its word or rule is still to come once more. */
 const notRepeated = (last: LastTask): LastTask =>
   last.repeat
@@ -1117,9 +1082,9 @@ const notRepeated = (last: LastTask): LastTask =>
 /**
  * The task the Learner does now: the last one while it has no answer, else a new one of the step of
  * this second. When the time for tasks is over, the words and rules with a mistake come once more;
- * then there is no task. So the Learner always finishes the current task. But a picture task whose
- * picture did not load, which `skipPictures` says, or a task about a word now marked «Знаю» makes
- * way for another one and counts for nothing. `noVoice` turns voice off for the rest of the session:
+ * then there is no task. So the Learner always finishes the current task. But a retired picture task
+ * or a task about a word now marked «Знаю» makes way for another one and counts for nothing.
+ * `noVoice` turns voice off for the rest of the session:
  * a «Переведите вслух» task on the screen makes way for a usual word task, unless its recognition
  * failed and it takes a typed text, and a reply stays, to be written. The session also turns voice
  * off when it gives no more, and the task given then says why. A stored task of «Повторите вслух»,
@@ -1135,7 +1100,7 @@ export async function nextTask(
   request: NextTaskRequest,
   later: (work: Promise<void>) => void,
 ): Promise<NextTask | null> {
-  const { activeSeconds, skipPictures = false, noVoice = false } = request;
+  const { activeSeconds, noVoice = false } = request;
   const d = drizzle(env.DB);
   const found = await ownWorkout(d, userId, profileId, workoutId);
   if (!found) return null;
@@ -1151,9 +1116,9 @@ export async function nextTask(
   }
   let unsaid = false;
   if (last && !last.verdict) {
-    const broken = skipPictures && last.task.kind === "picture";
     unsaid = row.voiceOff && last.task.kind === "speak" && !last.unheard;
-    if (!broken && !unsaid && !outdated(last) && !(await asksKnownWord(d, row.profileId, last))) {
+    const stored = retired(last) || outdated(last);
+    if (!unsaid && !stored && !(await asksKnownWord(d, row.profileId, last))) {
       await saveTime();
       return nextOf(env, last, row.voiceOff);
     }
@@ -1184,13 +1149,15 @@ export async function nextTask(
     learned: await learnedWords(d, row),
     spent: spentOnes(asked),
     ahead: tasksAhead(row.minutes, seconds, rules.length > 0),
-    skipPictures,
   };
   const step = stepAt(row.minutes, seconds, { words: hasWords, rules: rules.length > 0 });
-  // A task that could not be said makes way for a word task, whatever the time says now.
-  const instead = unsaid
-    ? await wordTask(turn, step && step !== "practiceRule" ? step : "writeFromMemory")
-    : null;
+  // A task that could not be said makes way for a word task, whatever the time says now. So does a
+  // retired picture task after the time; a replaced repeat comes back with the other repeats.
+  const lost = last && !last.verdict && retired(last) && !last.repeat;
+  const instead =
+    unsaid || (lost && step === null)
+      ? await wordTask(turn, step && step !== "practiceRule" ? step : "writeFromMemory")
+      : null;
   const built: LastTask | null =
     instead ??
     (step === null
@@ -1276,7 +1243,7 @@ export async function getHint(
   const row = await ownWorkout(d, userId, profileId, workoutId);
   if (!row) return "notFound";
   const last = row.task ? storedTask(row.task) : undefined;
-  if (!last || last.task.number !== number || last.verdict) return "stale";
+  if (!last || last.task.number !== number || last.verdict || retired(last)) return "stale";
   if (await ended(d, row.profileId, last)) return "stale";
   if (!last.hinted) {
     const marked = await d
@@ -1362,10 +1329,6 @@ export async function hearTask(
   }
 }
 
-/** «Выберите картинку»: the id of the picture of the word the task asks about. */
-const rightPicture = ({ pictures, wordIds }: BuiltTask) =>
-  pictures!.find((p) => p.wordId === wordIds[0])!.id;
-
 /** For each word of the task, or for its rule, whether the answer is right. */
 function check(built: BuiltTask, answer: AnswerRequest, language: string): boolean[] {
   const { task, right, accept = [], rule } = built;
@@ -1376,7 +1339,6 @@ function check(built: BuiltTask, answer: AnswerRequest, language: string): boole
   }
   if (task.kind === "pairs") return right.map((t, i) => answer.pairs?.[i] === t);
   if (task.kind === "choice") return [answer.choice === right[0]];
-  if (task.kind === "picture") return [answer.choice === rightPicture(built)];
   if (task.kind === "trueFalse") return [answer.isTrue === (task.translation === right[0])];
   const given = plain((task.kind === "gap" ? answer.choice : answer.text) ?? "", language);
   return [accept.some((text) => plain(text, language) === given)];
@@ -1438,6 +1400,8 @@ export async function answerTask(
   const last = row.task ? storedTask(row.task) : undefined;
   if (!last || last.task.number !== answer.number) return "stale";
   if (last.verdict) return last.verdict;
+  // The open screen then asks for the next task, and no mistake is counted.
+  if (retired(last)) return "stale";
   if (await ended(d, row.profileId, last)) return "stale";
   if (last.task.kind === "speak")
     return (
@@ -1534,11 +1498,7 @@ export async function answerTask(
   const wrong = dictionary && wrongWords(last, answer, dictionary, row.language);
   const verdict: AnswerVerdict = {
     correct,
-    rightAnswers: last.shown.map((word, i) => ({
-      word,
-      translation: last.right[i]!,
-      ...(last.task.kind === "picture" && { picture: rightPicture(last) }),
-    })),
+    rightAnswers: last.shown.map((word, i) => ({ word, translation: last.right[i]! })),
     ...(last.reply && { sample: last.reply.sample }),
     ...reviewed,
     ...(!correct && {
@@ -1558,7 +1518,6 @@ export async function answerTask(
       last,
       { ...answer, ...(reply && { text: reply }) },
       results,
-      dictionary ?? [],
       `${row.id}:${answer.number}`,
     ),
   );
@@ -1797,7 +1756,7 @@ async function answerRule(
     const mistakes = await mistakeStatements(
       d,
       row.profileId,
-      taskMistakes(last, answer, [correct], [], `${row.id}:${answer.number}`),
+      taskMistakes(last, answer, [correct], `${row.id}:${answer.number}`),
     );
     await d.batch([
       save,

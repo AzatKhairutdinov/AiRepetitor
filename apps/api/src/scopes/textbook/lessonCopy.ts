@@ -1,5 +1,5 @@
 // The copy of a class lesson in the notebook of a member: its rules of «Учебник» and its words of
-// «Словарь», each linked to its source by `originId` (ADR 0074). One write makes the copy, and the
+// «Словарь», each linked to its source by `originId` (ADR 0081). One write makes the copy, and the
 // same one takes a later correction of the source in place, so the progress of the member stays.
 // No model is called. The copy of the lesson itself and of its «Конспект» is made by the caller.
 import { and, eq, inArray, isNotNull } from "drizzle-orm";

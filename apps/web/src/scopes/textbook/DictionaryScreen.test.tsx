@@ -120,7 +120,7 @@ describe("DictionaryScreen", () => {
     expect(text(out)).toContain("Тема: Все слова");
   });
 
-  it("shows no drawings", () => {
+  it("shows no pictures of words", () => {
     for (const wide of [false, true]) {
       layout.wide = wide;
       expect(draw({ status: 200, data: DICTIONARY })).not.toContain("<img");

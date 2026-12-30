@@ -1,6 +1,6 @@
 // The lessons of a class are closed for a person who was removed from it: only free help stays on
 // them, and no model is called for them. This is the one place of that rule, so that a later
-// subscription can open them here (ADR 0074).
+// subscription can open them here (ADR 0081).
 import { and, eq, exists, inArray, isNotNull, isNull, not, notExists, or } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import {
