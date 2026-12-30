@@ -15,8 +15,18 @@ import { CircledButton } from "./circled.tsx";
 import { Combobox, comboboxKey } from "./combobox.tsx";
 import { DataTable } from "./data-table.tsx";
 import { DetailPage } from "./detail-page.tsx";
+import { penFrame, penLine } from "./doodle-art.ts";
 import { Doodles, Hatching } from "./doodles.tsx";
-import { FixNumber, PenRows, PenStrike, PenWrite, Struck, Tick, TickBox } from "./drawn.tsx";
+import {
+  FixNumber,
+  PenFrame,
+  PenRows,
+  PenStrike,
+  PenWrite,
+  Struck,
+  Tick,
+  TickBox,
+} from "./drawn.tsx";
 import { EditableText } from "./editable-text.tsx";
 import { EmptyState } from "./empty-state.tsx";
 import { EntryField, EntrySheet } from "./entry-sheet.tsx";
@@ -997,6 +1007,43 @@ describe("Spread", () => {
 });
 
 describe("the drawn marks", () => {
+  it("keeps the frame of a block from a screen reader, clicks and paper, empty before the browser", () => {
+    const out = html(<PenFrame seed={2} />);
+    expect(out).toMatch(/^<div data-slot="pen-frame" aria-hidden="true" class="[^"]*"><\/div>$/);
+    expect(out).toContain("pointer-events-none");
+    expect(out).toContain("print:hidden");
+  });
+
+  /** Where a stroke starts and ends. */
+  const ends = (path: string) => {
+    const n = path.match(/-?[\d.]+/g)!.map(Number);
+    return { from: { x: n[0]!, y: n[1]! }, to: { x: n.at(-2)!, y: n.at(-1)! } };
+  };
+
+  it("frames a block by four strokes that cross at the corners", () => {
+    for (let s = 2; s <= 10; s++) {
+      const [top, right, bottom, left] = penFrame(800, 600, s).map(ends);
+      for (const x of [top!.from.x, bottom!.to.x]) expect(x).toBeLessThan(0);
+      for (const x of [top!.to.x, bottom!.from.x]) expect(x).toBeGreaterThan(800);
+      for (const y of [right!.from.y, left!.to.y]) expect(y).toBeLessThan(0);
+      for (const y of [right!.to.y, left!.from.y]) expect(y).toBeGreaterThan(600);
+      // A stroke wavers by a few px round its side.
+      for (const x of [right!.from.x, right!.to.x])
+        expect(Math.abs(x - 800)).toBeLessThanOrEqual(5);
+      for (const y of [bottom!.from.y, bottom!.to.y])
+        expect(Math.abs(y - 600)).toBeLessThanOrEqual(5);
+    }
+  });
+
+  it("draws each block its own uneven strokes, the same each time", () => {
+    expect(penFrame(800, 600, 2)).toEqual(penFrame(800, 600, 2));
+    expect(penFrame(800, 600, 3)).not.toEqual(penFrame(800, 600, 2));
+    const { from, to } = ends(penLine(300, 2));
+    expect(from.x).toBeCloseTo(0, 0);
+    expect(to.x).toBeCloseTo(300, 0);
+    for (const y of [from.y, to.y]) expect(Math.abs(y - 3.5)).toBeLessThanOrEqual(3.5);
+  });
+
   it("draws a tick, with a name only when it says something", () => {
     expect(html(<Tick label="Выучено" />)).toContain('role="img" aria-label="Выучено"');
     expect(html(<Tick />)).toContain('aria-hidden="true"');

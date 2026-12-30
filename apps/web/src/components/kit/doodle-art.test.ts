@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compose, corner, type Doodle, hatching, quiet, today } from "./doodle-art.ts";
+import { compose, corner, type Doodle, hatching, quiet, startPatch, today } from "./doodle-art.ts";
 
 const day = new Date(2026, 11, 29, 9);
 const nextDay = new Date(2026, 11, 30, 9);
@@ -19,6 +19,7 @@ describe.each([
   ["the corner", (s: number) => [corner(s)]],
   ["the strip of the entry", (s: number) => compose(s)],
   ["the hatching of a sheet that waits", (s: number) => hatching(s, 17)],
+  ["the patch of the start page", (s: number) => [startPatch(s)]],
 ])("the drawing of %s", (_, draw) => {
   it("is the same for a screen all day", () => {
     expect(draw(seed(day, 1))).toEqual(draw(seed(day, 1)));
@@ -39,6 +40,37 @@ const strokes = (doodle: Doodle) =>
       ys: numbers.filter((_, i) => i % 2 === 1),
     };
   });
+
+describe("the patch of the start page", () => {
+  /** The squares of the sheet the patch hatches: each stroke stays in one of them. */
+  const squares = (s: number) =>
+    strokes(startPatch(s)).map(({ xs, ys }) => {
+      const column = Math.floor(Math.min(...xs) / 24);
+      const row = Math.floor(Math.min(...ys) / 24);
+      expect(Math.floor(Math.max(...xs) / 24)).toBe(column);
+      expect(Math.floor(Math.max(...ys) / 24)).toBe(row);
+      return { column, row };
+    });
+
+  it("hatches whole squares of 7 by 5, ragged at the left and straight at the right", () => {
+    for (const s of month) {
+      expect(startPatch(s)).toMatchObject({ width: 7 * 24, height: 5 * 24 });
+      const all = squares(s);
+      const rows = [...new Set(all.map(({ row }) => row))];
+      expect(rows[0]).toBe(0);
+      expect(Math.max(...rows)).toBeLessThan(5);
+      const inRow = rows.map((row) => all.filter((q) => q.row === row).map((q) => q.column));
+      for (const columns of inRow) expect(Math.max(...columns)).toBe(6);
+      const left = inRow.map((columns) => Math.min(...columns));
+      expect(left[0]).toBe(0);
+      expect(left).toEqual([...left].sort((a, b) => a - b));
+    }
+  });
+
+  it("is another patch on each day of a month", () => {
+    expect(new Set(month.map((s) => startPatch(s).art)).size).toBe(month.length);
+  });
+});
 
 describe("the hatched squares of a narrow window", () => {
   it("keep every stroke inside its square of the sheet", () => {

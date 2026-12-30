@@ -2,6 +2,7 @@
 import type * as React from "react";
 import { useState } from "react";
 import { CircledButton } from "@/components/kit/circled.tsx";
+import { PenFrame } from "@/components/kit/drawn.tsx";
 import { Glass } from "@/components/kit/glass.tsx";
 import { UnderlineTabs } from "@/components/kit/underline-tabs.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -18,12 +19,8 @@ type Lesson = (typeof demo.lessons)[number];
 function Side({ heading, children }: { heading: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <Text
-        as="h3"
-        variant="title"
-        className="mb-4 -ml-2 box-border w-fit max-w-full px-2 stroke-marker wrap-break-word"
-      >
-        {heading}
+      <Text as="h3" variant="title" className="mb-4 -ml-2 w-fit max-w-full wrap-break-word">
+        <span className="marker-lines px-2">{heading}</span>
       </Text>
       {children}
     </div>
@@ -110,6 +107,7 @@ export function DemoBlock() {
 
   return (
     <section id="demo" className={sheetClass}>
+      <PenFrame seed={4} />
       <Heading>{demo.heading}</Heading>
       <Lead>{demo.lead}</Lead>
       <div role="group" aria-label={demo.languagesLabel} className="mb-6 flex flex-wrap gap-2">
