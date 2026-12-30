@@ -86,7 +86,7 @@ describe("«Скачать»", () => {
   });
 });
 
-describe("«Скачать» of a whole notebook", () => {
+describe("«Скачать всё»", () => {
   const whole: Target = { part: "notebook", notebooks: [notebook()] };
   const empty = [dictionary(NO_WORDS), textbook(NO_TOPICS), lessons(NO_LESSONS)];
 
@@ -95,7 +95,7 @@ describe("«Скачать» of a whole notebook", () => {
     ["a textbook", [dictionary(NO_WORDS), textbook(), lessons(NO_LESSONS)]],
     ["a lesson", [dictionary(NO_WORDS), textbook(NO_TOPICS), lessons()]],
   ])("is there when the notebook has only %s", (_, answers) => {
-    expect(draw(whole, answers)).toContain(">Скачать</button>");
+    expect(draw(whole, answers)).toContain(">Скачать всё</button>");
   });
 
   it("is not there when no notebook has anything to show", () => {

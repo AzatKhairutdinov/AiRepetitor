@@ -10,7 +10,8 @@ import { DICTIONARY, PROFILE } from "../../screenshot/fixtures.ts";
 import { show } from "../../screenshot/harness.tsx";
 import { DownloadButton } from "./index.ts";
 
-// What a press of «Скачать» does in a browser. The tests take no picture: they make real files.
+// What a press of «Скачать» or «Скачать всё» does in a browser. The tests take no picture: they make
+// real files.
 
 type Target = ComponentProps<typeof DownloadButton>["target"];
 
@@ -122,7 +123,7 @@ it("says why there is no file and makes it at «Повторить»", async () 
 it("asks «Какую тетрадь скачать?» when more than one can give a file", async () => {
   serve();
   const saved = draw({ part: "notebook", notebooks: [NOTEBOOK, OTHER] });
-  await button("Скачать").click();
+  await button("Скачать всё").click();
   const dialog = page.getByRole("dialog", { name: "Какую тетрадь скачать?" });
   await expect.element(dialog.getByRole("button", { name: "Английский" })).toBeInTheDocument();
   await dialog.getByRole("button", { name: "Испанский" }).click();

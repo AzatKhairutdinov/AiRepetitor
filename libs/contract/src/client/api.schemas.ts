@@ -524,6 +524,8 @@ export interface ClassNotebook {
   readOnly?: boolean;
   /** The name of the class that a read-only notebook came from: «Испанский · из класса «…»». */
   formerClass?: string;
+  /** The notebook came from a class, and «Вы больше не в классе» is still to be read. */
+  removalMessageDue?: boolean;
   className: string;
   /** «Имя» and «Фамилия» of the Tutor, else their login or e-mail. */
   tutorName: string;
@@ -1972,6 +1974,8 @@ export interface Profile {
   readOnly?: boolean;
   /** The name of the class that a read-only notebook came from: «Испанский · из класса «…»». */
   formerClass?: string;
+  /** The notebook came from a class, and «Вы больше не в классе» is still to be read. */
+  removalMessageDue?: boolean;
 }
 
 export interface ProfileList {

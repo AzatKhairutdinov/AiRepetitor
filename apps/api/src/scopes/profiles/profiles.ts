@@ -24,6 +24,7 @@ const toProfile = (row: Row): Profile => ({
   ...(row.classroomId && { classroomId: row.classroomId }),
   ...(row.readOnly && { readOnly: true }),
   ...(row.formerClass && { formerClass: row.formerClass }),
+  ...(row.removalMessageDue && { removalMessageDue: true }),
 });
 
 const db = (env: Env) => drizzle(env.DB);
