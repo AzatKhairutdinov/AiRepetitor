@@ -9,7 +9,7 @@
   },
   "devDependencies": {
     "@airepetitor/workspace-plugin": "workspace:*",
-    "@cloudflare/vitest-plugin": "1.11.3",
+    "@cloudflare/vitest-plugin": "1.13.2",
     "@cloudflare/workers-types": "^5.20261207.1",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
@@ -17,7 +17,7 @@
     "@typespec/compiler": "1.19.0",
     "@typespec/http": "1.19.0",
     "@typespec/openapi3": "1.19.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "@vitest/browser-playwright": "5.1.0",
     "dependency-cruiser": "^17.0.0",
     "drizzle-kit": "^0.31.11",
